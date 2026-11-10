@@ -16,10 +16,10 @@ overlapping bookings, telemetry-driven vehicle state and maintenance tickets.
 
 | Name | Role |
 |------|------|
-| <Nome 1> | Team Coordinator |
-| <Nome 2> | Product Owner |
-| <Nome 3> | QA Engineer |
-| <Nome 4> | DevOps Master |
+| Afonso Santos | Team Coordinator |
+| Afonso Santos | Product Owner |
+| Nuno Costa | QA Engineer |
+| Francisco Correia | DevOps Master |
 
 (All members are also developers.)
 
