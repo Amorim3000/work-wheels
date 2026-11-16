@@ -1,6 +1,6 @@
 # User Stories
 
-These fifteen stories mirror PR #4 and the four canonical personas. Acceptance criteria use Given/When/Then and remain **unchecked** until implemented and verified. Jira story points, Xray tests and iteration assignments are pending.
+These fifteen stories mirror PR #4 and the four canonical personas. Acceptance criteria use Given/When/Then and remain **unchecked** until implemented and verified. Jira Stories and linked Xray Test issue records are now available in the [traceability matrix](../../development/traceability.md). The tests are not yet executed; story points and iteration assignment remain subject to planning.
 
 | Story | Persona | Priority | Size | GitHub |
 | --- | --- | --- | --- | --- |
