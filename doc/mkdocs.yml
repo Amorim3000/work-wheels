@@ -31,4 +31,5 @@ nav:
       - Getting started: development/index.md
       - CI/CD: development/ci.md
       - Jira and Xray: development/jira-xray.md
+      - Requirement-to-test traceability: development/traceability.md
       - Implementation plan: development/implementation-plan.md
