@@ -1,57 +1,81 @@
 # Work Wheels — Fleet-as-a-Service for corporate service pools
 
 [![CI](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml/badge.svg)](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml)
+[![Docs](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml/badge.svg)](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml)
 
-## 1. Project abstract
+## Project abstract
 
-**Work Wheels** is a light-mobility fleet-as-a-service platform. A specialised operator supplies
-e-bikes / cargo e-bikes and managed services (maintenance, battery management, relocation) to a large
-institutional client under SLAs. Concretisation: **Service pools** — the client's staff book vehicles for
-work trips; the client defines departments and per-department quotas, and the platform handles
-overlapping bookings, telemetry-driven vehicle state and maintenance tickets.
+Work Wheels provides managed light-mobility fleets (e-bikes and cargo e-bikes) to institutional clients, exemplified by the **fictional** Hospital da Ria. Employees reserve service-pool vehicles for work trips; managers set departmental rules and quotas; the operator handles vehicle state, telemetry, maintenance and relocation under SLAs.
 
-(TQS 2026/27, Universidade de Aveiro. All company/institution names are fictional.)
+**Status:** walking skeleton only. End-user booking, persistence, authentication, billing and the telemetry adapter are **not implemented** yet.
 
-## 2. Project team
+## Team
 
 | Name | Role |
-|------|------|
-| Afonso Santos | Team Coordinator |
-| Afonso Santos | Product Owner |
+| --- | --- |
+| Afonso Santos | Team Coordinator and Product Owner |
 | Nuno Costa | QA Engineer |
 | Francisco Correia | DevOps Master |
 
-(All members are also developers.)
+All team members contribute code and reviews.
 
-## 3. Project bookmarks
+## Project bookmarks
 
-- [Jira backlog](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog)
-- Xray / test dashboard: <link>
-- Documentation space: <link>
-- API documentation (OpenAPI): <link>
-- Static analysis dashboard (SonarQube): <link>
-- Observability dashboard (Grafana): <link>
-- Deployed application: <link>
+- [GitHub issues](https://github.com/Amorim3000/work-wheels/issues)
+- [Pull requests](https://github.com/Amorim3000/work-wheels/pulls)
+- [GitHub Actions](https://github.com/Amorim3000/work-wheels/actions)
+- [Documentation](https://amorim3000.github.io/work-wheels/) (available only after Pages is enabled and the documentation deployment succeeds)
+- Jira backlog: **link pending** (Jira project key and URL to be added)
+- Xray test dashboard: **link pending**
+- SonarQube dashboard: **link pending**
+- Observability dashboard: **link pending**
+- Deployed application: **link pending**
 - Related repositories: none (monorepo)
 
 ## Repository layout
 
-```
-README.md          this file
-AGENTS.md          agent instructions (AI2)
-CONTRIBUTING.md    code style + review checklist (Q5)
-.github/           CI workflows, pull request template
-docs/              reports (PDF) and presentation
-backend/           Spring Boot (Java 21) — REST API
-simulator/         fleet telemetry simulator (own container)
-frontend/          web UI
-e2e/               end-to-end tests (Playwright/Selenium)
-docker-compose.yml production-like environment (D3)
+```text
+app/
+  backend/      Spring Boot 4 / Java 21 API
+  frontend/     React + Vite web skeleton
+  simulator/    independent MQTT telemetry publisher
+  e2e/          Playwright tests (separate workflow)
+  load/         k6 smoke/load script
+  compose.yml   local infrastructure and applications
+doc/
+  mkdocs.yml    MkDocs configuration
+  requirements.txt
+  content/      architecture, ADRs, stories, QA evidence and developer guides
+docs/           PDF reports and presentations required by TQS
+.github/        CI, docs publishing, PR policy, dependency updates
+AGENTS.md       AI agent working agreement
+CONTRIBUTING.md contribution and review checklist
 ```
 
 ## Quick start
 
+Prerequisites: Java 21, Maven 3.9+, Node.js 22+, Python 3.12+, Docker and Docker Compose.
+
 ```bash
-docker compose up -d      # database, broker, simulator
-cd backend && mvn verify  # unit + integration tests
+# Backend: unit tests and the integration-test phase
+cd app/backend && mvn -B clean verify
+
+# Frontend
+cd ../frontend && npm install && npm run build
+
+# Docs, from repository root
+python -m pip install -r doc/requirements.txt
+mkdocs serve -f doc/mkdocs.yml
+mkdocs build -f doc/mkdocs.yml --strict
+
+# Optional local stack
+docker compose -f app/compose.yml up --build
 ```
+
+Backend status endpoint: `GET http://localhost:8080/api/v1/status`; health endpoint: `GET http://localhost:8080/actuator/health`. Local frontend: `http://localhost:3000/` when Compose is running.
+
+## Quality and delivery
+
+Pull requests must pass CI and receive human review. The strict docs check and backend/frontend checks are provided; protected-branch rules, deployment credentials, SonarQube, Jira/Xray and real staging/production CD **require project-owner setup and are not yet verified**. See [CI/CD setup](doc/content/development/ci.md) and [QA evidence](doc/content/qa/index.md).
+
+TQS 2026/27 — Universidade de Aveiro. Fictional organizations and synthetic development data only.

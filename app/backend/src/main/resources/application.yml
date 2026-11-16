@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: work-wheels
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

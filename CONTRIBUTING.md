@@ -1,26 +1,25 @@
-# Contributor guidelines
+# Contributing
 
-## Workflow
-1. Pick a story from the iteration board in Jira (`FLT-123`).
-2. Branch from `main`: `FLT-123-short-description`. One branch per story.
-3. Commit messages start with the key: `FLT-123 add quota check on booking`.
-4. Open a pull request using the template. Title starts with the key.
-5. CI must be green and another member must approve. Merge by squash.
+1. Pick a Jira story, confirm its key and acceptance criteria; use `<JIRA-KEY>-short-description` as the branch name. Until Jira is available, use an explicit `chore/` branch and mark the missing association.
+2. Branch from the current integration target (currently the architecture branch until it reaches main).
+3. Keep commits focused; include the Jira key when assigned. Open a PR with the template; do not push directly to main.
+4. Verify unit + integration phases, frontend build and strict MkDocs locally.
+5. Add Gherkin acceptance scenarios and test evidence for business features; add Xray Test links when configured.
+6. An independent human review and required CI checks are prerequisites for merging.
 
-## Code style (key choices)
-- Java 21, Google-style formatting (4-space indent acceptable, be consistent).
-- Layered packages: boundary / service / data / domain.
-- Business rules in domain/service, never in controllers.
-- Inject `Clock` for anything time-dependent.
-- Test names state the rule (`bookingIsRefusedWhenDepartmentQuotaIsFull`), one reason to fail each.
+## Code conventions
+
+- Java 21, constructor injection, layered modules; domain rules live outside controllers.
+- Time-dependent code uses an injected `Clock`.
+- Prefer small files and predictable error contracts.
+- Do not weaken tests, bypass gates, commit real private data or expose credentials.
 
 ## Review checklist
-- [ ] Story key in branch, commits and PR
-- [ ] Acceptance criteria covered by a Gherkin scenario or test
-- [ ] Business rule has a unit test; would it fail if the rule were broken?
-- [ ] No secrets, no real personal data
-- [ ] Quality gate passes; no new hotspots left unreviewed
-- [ ] AI-generated parts reviewed line by line by the author
 
-## References
-- Lab guides (JUnit, Spring Boot test slices, Cucumber, Playwright) and QA Manual in `docs/`.
+- [ ] Jira key / rationale and traceability
+- [ ] Acceptance criteria documented and testable
+- [ ] Unit, integration and (where needed) Gherkin scenarios updated
+- [ ] No new secret, vulnerability or data isolation risk
+- [ ] Changes to architecture documented in an ADR when warranted
+- [ ] CI and required quality gates green; human approval obtained
+- [ ] AI-generated edits reviewed line by line, with their contribution declared in the QA Manual

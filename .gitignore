@@ -1,0 +1,16 @@
+# Editor and build outputs
+.idea/
+.vscode/
+.DS_Store
+**/target/
+**/node_modules/
+**/dist/
+**/coverage/
+**/playwright-report/
+**/test-results/
+**/__pycache__/
+*.pyc
+.site/
+.env
+.env.*
+!.env.example

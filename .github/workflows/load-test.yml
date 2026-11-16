@@ -1,0 +1,23 @@
+name: Load test
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'Accessible backend base URL, e.g. https://staging.example'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    name: k6 smoke threshold
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/setup-k6-action@v1
+      - name: Run k6 on deployed status endpoint
+        run: k6 run app/load/k6-smoke.js
+        env:
+          BASE_URL: ${{ inputs.base_url }}/api/v1/status
