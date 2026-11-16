@@ -15,6 +15,65 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  authentik-db:
+    image: postgres:16.8-alpine
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: ${AUTHENTIK_POSTGRES_PASSWORD:?Copy .env.example to .env and set AUTHENTIK_POSTGRES_PASSWORD}
+    volumes:
+      - authentik_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d authentik -U authentik"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  authentik-server:
+    image: ghcr.io/goauthentik/server:2026.8.5
+    command: server
+    environment:
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?Copy .env.example to .env and set AUTHENTIK_SECRET_KEY}
+      AUTHENTIK_BOOTSTRAP_PASSWORD_HASH: ${AUTHENTIK_BOOTSTRAP_PASSWORD_HASH:?Copy .env.example to .env and set AUTHENTIK_BOOTSTRAP_PASSWORD_HASH}
+      AUTHENTIK_POSTGRESQL__HOST: authentik-db
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${AUTHENTIK_POSTGRES_PASSWORD:?Copy .env.example to .env and set AUTHENTIK_POSTGRES_PASSWORD}
+      AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+    volumes:
+      - ./authentik/blueprints:/blueprints/work-wheels:ro
+      - authentik_media:/media
+      - authentik_templates:/templates
+    depends_on:
+      authentik-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${AUTHENTIK_HTTP_PORT:-9000}:9000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"from urllib.request import urlopen; urlopen('http://localhost:9000/-/health/live/')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+  authentik-worker:
+    image: ghcr.io/goauthentik/server:2026.8.5
+    command: worker
+    environment:
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?Copy .env.example to .env and set AUTHENTIK_SECRET_KEY}
+      AUTHENTIK_POSTGRESQL__HOST: authentik-db
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${AUTHENTIK_POSTGRES_PASSWORD:?Copy .env.example to .env and set AUTHENTIK_POSTGRES_PASSWORD}
+      AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+      WW_DEMO_PASSWORD: ${WW_DEMO_PASSWORD:?Copy .env.example to .env and set WW_DEMO_PASSWORD}
+    volumes:
+      - ./authentik/blueprints:/blueprints/work-wheels:ro
+      - authentik_media:/media
+      - authentik_templates:/templates
+    depends_on:
+      authentik-db:
+        condition: service_healthy
+      authentik-server:
+        condition: service_healthy
   broker:
     image: eclipse-mosquitto:2
     volumes:
@@ -26,6 +85,8 @@ services:
     build: ./backend
     depends_on:
       db:
+        condition: service_healthy
+      authentik-server:
         condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
@@ -45,3 +106,6 @@ services:
 volumes:
   postgres_data:
   mqtt_data:
+  authentik_postgres_data:
+  authentik_media:
+  authentik_templates:
