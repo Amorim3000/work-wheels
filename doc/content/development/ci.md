@@ -1,20 +1,40 @@
-# CI and documentation deployment
+# CI/CD and documentation deployment
 
-## Required checks
+## Continuous integration
 
-- `CI / backend`: `mvn clean verify` (Surefire unit and Failsafe `*IT` tests), JaCoCo XML artifact
-- `CI / frontend`: TypeScript checking and Vite production build
-- `CI / mkdocs`: `mkdocs build --strict`
-- `CI / security`: dependency filesystem scan with Trivy (HIGH/CRITICAL)
-- `Docs / deploy`: publish MkDocs via the GitHub Pages artifact workflow from `main`
-- `E2E / playwright`: separate manual workflow, not part of every PR build
+The GitHub workflow `.github/workflows/ci.yml` runs for PRs to `main` and pushes to the active `WW-*` / `chore/**` development branches.
 
-## Pending external configuration
+| CI job | Check |
+| --- | --- |
+| `Backend unit` | Java 21 / Maven Surefire tests |
+| `Backend integration` | Maven `clean verify`, Failsafe and JaCoCo artifacts |
+| `Frontend build` | React / TypeScript and Vite build |
+| `MkDocs strict` | `mkdocs build -f doc/mkdocs.yml --strict` |
+| `Security scan` | Trivy filesystem scan, HIGH and CRITICAL |
+| `SonarQube` | Only runs real analysis if server, token and key are configured; **does not enforce a gate by default** |
 
-1. Enable **GitHub Pages → GitHub Actions** in repository settings; a repository admin may need to enable Pages for a private repository.
-2. Set **rulesets/branch protection**: require PR, 1 human approval, and the required backend/frontend/docs/security checks (after confirming exact job names). Without admin rights this cannot be enforced.
-3. Set `SONAR_TOKEN`, `SONAR_HOST_URL`, and `SONAR_PROJECT_KEY` for SonarQube; configure the new-code quality gate and verify it blocks the PR. The skeleton only collects JaCoCo coverage and does not claim Sonar compliance.
-4. Configure Jira, Xray Cloud credentials and a test-execution mapping. Do not mark PM5/T1/T3 complete until actual results are imported and visible in Xray.
-5. Configure a VM/staging and deployment secrets before adding CD; deploying solely because a skeleton exists is unsafe.
+Successful CI for the early skeleton: [GitHub Actions #43895351404](https://github.com/Amorim3000/work-wheels/actions/runs/43895351404). This proves the checks of that commit, not the still unconfigured tools.
 
-**Safety:** no auto-merge, no hidden publish, no production credentials committed. GitHub Actions workflow runs are evidence of their own result, not proof that unconfigured dashboards or deployments work.
+## Architecture and documentation provenance
+
+- The source [WW-21 architecture](https://work-wheels-tqs.atlassian.net/browse/WW-21) is now in `main`, merged via [PR #22](https://github.com/Amorim3000/work-wheels/pull/22).
+- The documentation migration preserves the diagram and the seven Accepted ADRs. [ADR register](../architecture/decisions/index.md).
+- `doc/content/` is the MkDocs source. `docs/` is reserved for TQS PDF deliverables.
+- `.github/workflows/docs-deploy.yml` publishes MkDocs from `main` using the official GitHub Pages artifact deployment. The job can only succeed if GitHub Pages is enabled and the repository's visibility/plan permits it.
+- Run strict docs locally as follows:
+
+```bash
+python -m pip install -r doc/requirements.txt
+mkdocs build -f doc/mkdocs.yml --strict
+```
+
+## Project owner configuration still required
+
+1. In **Settings → Pages**, select **GitHub Actions** as the build/deployment source. Verify the `Docs` workflow actually publishes and the URL resolves.
+2. In **Settings → Rules**, protect `main`: require pull requests, independent review and the exact check names observed after running CI. This needs repository admin rights.
+3. Supply `SONAR_TOKEN`, `SONAR_HOST_URL` and `SONAR_PROJECT_KEY` via repository secrets and variables. Run the job and prove the quality gate blocks failing code.
+4. Supply Xray Cloud client credentials securely, map Jira Tests and verify the Xray import workflow creates a real Test Execution from JUnit/Cucumber results. See [Jira/Xray guide](jira-xray.md).
+5. Provision a test VM or cloud environment, configure environment secrets and implement deployment/rollback. A Docker Compose file on its own is not an automated CD pipeline.
+6. Add and test actual domain rules, integration tests, end-to-end flows and nonfunctional measurements as they are implemented.
+
+**No merge or deployment should be automated without the team's review and the course's required evidence.**

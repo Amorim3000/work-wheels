@@ -1,16 +1,31 @@
-# Walking skeleton implementation plan
+# Implementation plan after the architecture merge
 
-**Goal:** establish a reviewable, buildable foundation that preserves the WW-21 architecture and enables incremental delivery of TQS stories.
+**Goal:** keep the [accepted architecture](../architecture/index.md) intact while progressively implementing a testable vertical slice of Work Wheels.
 
-## Work packages
+## Phase 0 — CI and walking skeleton (this PR)
 
-1. **Repository structure:** relocate architecture, ADRs and requirements into `doc/`, retain `docs/` for PDF deliverables, and create `app/`. Remove the one-time GitHub setup script.
-2. **Walking skeleton:** add a testable Spring Boot 4 API, React web shell and independent MQTT publisher without prematurely claiming business features.
-3. **Automated checks:** backend Surefire/Failsafe/JaCoCo; frontend compile; MkDocs strict; dependency scanning; E2E kept separate.
-4. **Publication:** use official GitHub Pages actions with minimum permissions, only on main.
-5. **Traceability:** mirror the fifteen existing User Stories as GitHub issues with acceptance criteria; link Jira and Xray when available.
-6. **Evidence:** preserve CI logs, screenshots, test execution IDs and deployment URLs in the QA Manual as each integration actually becomes functional.
+- Organize `app/`, `doc/` and `docs/` without altering the architecture decisions made in WW-21.
+- Build and test the Spring Boot 4 / Java 21 status endpoint, React placeholder and independent MQTT simulator.
+- Enforce backend, frontend, MkDocs and security checks in CI.
+- Link 15 feature Stories to Xray Test issues and preserve the original author's contribution.
+- Publish the architecture diagram, seven accepted ADRs, [dependency model](../architecture/components.md) and [implementation gaps](../architecture/implementation-gaps.md).
+- Prepare GitHub Pages, SonarQube, Xray import and VM deployment workflows, distinguishing placeholders from verified integrations.
 
-## Explicit non-goals of this branch
+## Phase 1 — first end-to-end vertical slice
 
-No real booking logic, production billing, identity-provider deployment, database migrations, telemetry ingestion, SonarQube gate enforcement without a server, or live CD to an unconfigured VM.
+1. Implement organization/vehicle persistence with PostgreSQL and two-tenant isolation tests (ADR 0002).
+2. Configure OIDC/Auth/Spring Security without building custom credential storage (ADR 0004).
+3. Implement one narrow, accepted booking flow: exclusion constraint, quota lock and readable refusal reasons (ADR 0003).
+4. Add Cucumber, integration tests and one real Xray Test Execution with CI evidence.
+5. Verify that the app can be deployed to a nonproduction VM and observed with health probes.
+
+## Phase 2 — telemetry and service operations
+
+- Replace the publishing-only simulator demonstration with a versioned MQTT ingestion adapter and fake source (ADR 0006).
+- Add latest vehicle state in PostgreSQL and history in TimescaleDB (ADR 0005).
+- Implement maintenance/fault workflows with idempotency, followed by department billing in a sandbox (ADR 0007).
+- Add load tests, latency/error targets, observability and an enforceable Sonar quality gate.
+
+## Scope and acceptance
+
+The initial CI skeleton is complete only when its **own** required checks pass on the current PR. A green skeleton build is not proof of completed booking, OIDC, tenancy, telemetry, Xray executions or CD. The official backlog remains [Jira WW](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog). No auto-merge.

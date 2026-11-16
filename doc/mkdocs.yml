@@ -8,28 +8,34 @@ theme:
   name: material
   features:
     - navigation.sections
+    - navigation.expand
+    - navigation.path
     - content.code.copy
 plugins:
   - search
 nav:
-  - Overview: index.md
+  - Home: index.md
   - Architecture:
-      - System overview: architecture/index.md
+      - Overview and diagram: architecture/index.md
+      - Components and modules: architecture/components.md
+      - ADR register: architecture/decisions/index.md
+      - Implementation gaps: architecture/implementation-gaps.md
       - ADR 0001 — Modular monolith: architecture/decisions/0001-modular-monolith.md
       - ADR 0002 — Multi-tenancy: architecture/decisions/0002-multi-tenancy.md
       - ADR 0003 — Booking consistency: architecture/decisions/0003-booking-consistency.md
       - ADR 0004 — Authentik: architecture/decisions/0004-authentik.md
       - ADR 0005 — Telemetry history: architecture/decisions/0005-telemetry-history-store.md
-      - ADR 0006 — Simulator integration: architecture/decisions/0006-simulator-integration.md
-      - ADR 0007 — Charges: architecture/decisions/0007-charges-billed-to-departments.md
+      - ADR 0006 — Simulator and MQTT: architecture/decisions/0006-simulator-integration.md
+      - ADR 0007 — Department billing: architecture/decisions/0007-charges-billed-to-departments.md
   - Requirements:
-      - Epics: requirements/epics.md
+      - Four epics: requirements/epics.md
       - Personas: requirements/personas.md
-      - User stories: requirements/user-stories/index.md
-  - QA and evidence: qa/index.md
+      - 15 User Stories: requirements/user-stories/index.md
+  - Quality:
+      - QA strategy and evidence: qa/index.md
+      - Jira and Xray: development/jira-xray.md
+      - Story / test traceability: development/traceability.md
   - Development:
       - Getting started: development/index.md
-      - CI/CD: development/ci.md
-      - Jira and Xray: development/jira-xray.md
-      - Requirement-to-test traceability: development/traceability.md
+      - CI and documentation deployment: development/ci.md
       - Implementation plan: development/implementation-plan.md

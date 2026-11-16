@@ -1,9 +1,9 @@
 name: CI
 on:
   push:
-    branches: [main, WW-21-develop-inicial-arquitecture, 'chore/**', 'WW-*']
+    branches: [main, 'WW-*', 'chore/**']
   pull_request:
-    branches: [main, WW-21-develop-inicial-arquitecture]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

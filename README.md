@@ -3,11 +3,9 @@
 [![CI](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml/badge.svg)](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml)
 [![Docs](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml/badge.svg)](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml)
 
-## Project abstract
+Work Wheels manages shared electric bikes and cargo bikes for institutional clients. Employees reserve vehicles for work trips, client managers configure quotas, and the operator handles fleet state, telemetry, maintenance and relocations.
 
-Work Wheels provides managed light-mobility fleets (e-bikes and cargo e-bikes) to institutional clients, exemplified by the **fictional** Hospital da Ria. Employees reserve service-pool vehicles for work trips; managers set departmental rules and quotas; the operator handles vehicle state, telemetry, maintenance and relocation under SLAs.
-
-**Status:** walking skeleton only. End-user booking, persistence, authentication, billing and the telemetry adapter are **not implemented** yet.
+**Project phase:** walking skeleton. The UI is a placeholder; bookings, login, persistent fleet management, telemetry ingestion, billing and deployment monitoring are not implemented yet.
 
 ## Team
 
@@ -17,65 +15,74 @@ Work Wheels provides managed light-mobility fleets (e-bikes and cargo e-bikes) t
 | Nuno Costa | QA Engineer |
 | Francisco Correia | DevOps Master |
 
-All team members contribute code and reviews.
+All team members contribute code and review.
 
-## Project bookmarks
+## Project links
 
-- [GitHub issues](https://github.com/Amorim3000/work-wheels/issues)
-- [Pull requests](https://github.com/Amorim3000/work-wheels/pulls)
-- [GitHub Actions](https://github.com/Amorim3000/work-wheels/actions)
-- [Documentation](https://amorim3000.github.io/work-wheels/) (available only after Pages is enabled and the documentation deployment succeeds)
-- Jira backlog: **link pending** (Jira project key and URL to be added)
-- Xray test dashboard: **link pending**
-- SonarQube dashboard: **link pending**
-- Observability dashboard: **link pending**
-- Deployed application: **link pending**
-- Related repositories: none (monorepo)
+- [WorkWheels Jira Scrum board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) — canonical backlog and sprint planning
+- [Jira product stories](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20labels%20%3D%20product-backlog) — 15 Stories
+- [Jira/Xray acceptance tests](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20labels%20%3D%20qa-test) — 16 Test issues (unexecuted)
+- [Jira tests dashboard](https://work-wheels-tqs.atlassian.net/jira/dashboards/10001)
+- [Architecture task WW-21](https://work-wheels-tqs.atlassian.net/browse/WW-21) and [merged architecture PR #22](https://github.com/Amorim3000/work-wheels/pull/22)
+- [GitHub Actions](https://github.com/Amorim3000/work-wheels/actions) and [Pull Requests](https://github.com/Amorim3000/work-wheels/pulls)
+- [MkDocs site](https://amorim3000.github.io/work-wheels/) — available only after the Pages workflow succeeds and GitHub Pages is enabled
 
-## Repository layout
+SonarQube, observability dashboards, a live deployed application, and Xray execution evidence **do not have verified public links yet**.
+
+## Repository structure
 
 ```text
 app/
-  backend/      Spring Boot 4 / Java 21 API
-  frontend/     React + Vite web skeleton
-  simulator/    independent MQTT telemetry publisher
-  e2e/          Playwright tests (separate workflow)
-  load/         k6 smoke/load script
-  compose.yml   local infrastructure and applications
+  backend/       Spring Boot 4 / Java 21 walking skeleton
+  frontend/      React / Vite placeholder
+  simulator/     independent synthetic MQTT publisher
+  e2e/           Playwright scaffold (manual workflow)
+  load/          k6 smoke-test script
+  compose.yml    local services, broker and application containers
 doc/
-  mkdocs.yml    MkDocs configuration
+  mkdocs.yml     site navigation and settings
   requirements.txt
-  content/      architecture, ADRs, stories, QA evidence and developer guides
-docs/           PDF reports and presentations required by TQS
-.github/        CI, docs publishing, PR policy, dependency updates
-AGENTS.md       AI agent working agreement
-CONTRIBUTING.md contribution and review checklist
+  content/
+    architecture/
+      architecture.svg / architecture.png
+      components.md / implementation-gaps.md
+      decisions/   seven accepted ADRs and their index
+    requirements/  epics, personas, US01–US15
+    qa/            QA strategy and evidence register
+    development/   CI guide, Jira/Xray matrix, implementation plan
+docs/             TQS deliverable PDFs and presentation artifacts
+.github/          CI, docs publishing, automation and PR checklist
 ```
 
-## Quick start
+**Architecture:** a [modular monolith with eight domain modules](doc/content/architecture/index.md), approved in [WW-21](https://work-wheels-tqs.atlassian.net/browse/WW-21). The [seven ADRs](doc/content/architecture/decisions/index.md) are **Accepted** in the merged architecture, but not all capabilities are implemented. The [gap register](doc/content/architecture/implementation-gaps.md) tracks what is still missing.
 
-Prerequisites: Java 21, Maven 3.9+, Node.js 22+, Python 3.12+, Docker and Docker Compose.
+## Developer quick start
+
+Requirements: Java 21, Maven 3.9+, Node 22+, Python 3.12+, Docker + Docker Compose.
 
 ```bash
-# Backend: unit tests and the integration-test phase
-cd app/backend && mvn -B clean verify
+# From repository root: backend tests
+mvn -B -ntp -f app/backend/pom.xml clean verify
 
-# Frontend
-cd ../frontend && npm install && npm run build
+# Frontend type-check and build
+cd app/frontend && npm install --no-audit --no-fund && npm run build
+cd ../..
 
-# Docs, from repository root
+# Docs (the same strict command used in CI)
 python -m pip install -r doc/requirements.txt
-mkdocs serve -f doc/mkdocs.yml
 mkdocs build -f doc/mkdocs.yml --strict
+mkdocs serve -f doc/mkdocs.yml
 
-# Optional local stack
+# Local containers (optional)
 docker compose -f app/compose.yml up --build
 ```
 
-Backend status endpoint: `GET http://localhost:8080/api/v1/status`; health endpoint: `GET http://localhost:8080/actuator/health`. Local frontend: `http://localhost:3000/` when Compose is running.
+Backend status: `GET http://localhost:8080/api/v1/status`; actuator health: `GET http://localhost:8080/actuator/health`. The Compose frontend is at `http://localhost:3000/`.
 
-## Quality and delivery
+## Delivery and verification
 
-Pull requests must pass CI and receive human review. The strict docs check and backend/frontend checks are provided; protected-branch rules, deployment credentials, SonarQube, Jira/Xray and real staging/production CD **require project-owner setup and are not yet verified**. See [CI/CD setup](doc/content/development/ci.md) and [QA evidence](doc/content/qa/index.md).
+Feature changes use Jira-linked branches and PRs targeting `main` **after** architecture integration. The initial skeleton CI checks backend tests, frontend build, strict MkDocs and Trivy. Separate workflows cover E2E, load testing and an Xray import template; they are not evidence of production readiness.
 
-TQS 2026/27 — Universidade de Aveiro. Fictional organizations and synthetic development data only.
+Repository administrators must enable and enforce branch protections and Pages, and supply SonarQube / Xray / VM deployment credentials. See the [CI and deployment guide](doc/content/development/ci.md) and the [QA register](doc/content/qa/index.md). **No auto-merge or production deployment** is part of the skeleton.
+
+TQS 2026/27, Universidade de Aveiro. All example organizations and test data are synthetic.

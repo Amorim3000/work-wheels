@@ -1,25 +1,34 @@
-# QA strategy and compliance evidence
+# Quality strategy and evidence register
 
-The TQS 2026/27 guidelines require evidence of functioning practices, not merely placeholder YAML.
+Evidence is required for compliance with TQS 2026/27. A test specification, a workflow YAML file, an accepted ADR and an executed test are **four distinct things**.
 
-| Practice | Skeleton | Evidence / next step |
+## Current verification summary
+
+- Jira `WW` contains four Epics, 15 feature Stories and linked acceptance Test issue records. [Requirement-to-test matrix](../development/traceability.md).
+- Xray issue type and Jira `tests` links were checked. The Tests are **not executed**, and no Xray Test Plan or real Test Execution is yet verified.
+- CI has previously passed for the skeleton ([example successful run](https://github.com/Amorim3000/work-wheels/actions/runs/43895351404)); review the latest PR execution independently before merging.
+- Seven architecture decisions are Accepted in [the merged architecture](../architecture/decisions/index.md). The [implementation gap register](../architecture/implementation-gaps.md) is explicit about missing modules.
+
+## TQS checklist
+
+| Practice | Current state | Evidence or next requirement |
 | --- | --- | --- |
-| PM1–PM4 Jira Scrum, story points, Git traceability, velocity | Pending Jira | Configure the Jira project and align story keys |
-| PM5 Xray coverage/import | Pending | Create Xray Tests and import a real execution |
-| T1 Cucumber BDD | Pending business features | Add `.feature` and step definitions with the first booking story |
-| T2 Unit tests | Initial infrastructure example | `app/backend/src/test` + CI backend job |
-| T3 Integration tests | Initial Spring context check | `*IT` via Failsafe; add PostgreSQL/Testcontainers and MQTT adapter tests later |
-| T4 E2E | Separate workflow scaffold | Run Playwright against a deployed test environment |
-| T5 Load/SLO | Script scaffold | Define thresholds, capture load-test evidence |
-| Q1 JaCoCo + SonarQube | JaCoCo configured | SonarQube server/token and dashboard pending |
-| Q2 Blocking quality gate | Pending admin/config | Add SonarQube, enforce GitHub required statuses |
-| Q3 Vulnerability scanning | CI Trivy job | Verify actual scan evidence and maintain Dependabot |
-| Q4 Human code review | Process documented | Require 1 approval via repository ruleset |
-| Q5 Contributor guidelines | Configured | `CONTRIBUTING.md` |
-| D1 Feature branches and protected main | Branch/PR in use | Admin to enforce protection |
-| D2 CI on push/PR | Workflow provisioned | Verify runs and their failure modes |
-| D3 Infrastructure-as-code | Local Compose | Separate production deployment definition later |
-| D4 Automated CD | Pending | Configure and verify deployment to department VM/cloud |
-| AI1–AI5 AI engineering evidence | Partial `AGENTS.md` | QA Manual, review policy and critical analysis needed |
+| PM1–PM4 — Jira Scrum, estimation, traceability, velocity | **Partial**: backlog and links exist | Confirm story points, iteration assignments, Git key linkage and sprint reports |
+| PM5 — Xray coverage and import | **Partial**: Story → Test links | Execute Tests and import a real CI run to a Test Execution |
+| T1 — Cucumber BDD | Pending | Implement `.feature` + step definitions for an actual business story |
+| T2 — Unit tests | Skeleton examples | Run and extend backend tests; link CI results |
+| T3 — Integration tests | Spring context IT scaffold | Add PostgreSQL/Testcontainers and MQTT adapter tests |
+| T4 — E2E | Separate Playwright workflow scaffold | Execute against a live test deployment and retain evidence |
+| T5 — Performance and SLO | k6 scaffold | Define meaningful targets and run with the booking flow |
+| Q1 — Coverage and SonarQube | JaCoCo configured | Configure Sonar instance and verify real analysis |
+| Q2 — Blocking quality gate | Not enforced | Configure Sonar token, gate and required check |
+| Q3 — Vulnerability scan | Trivy in CI | Review actual scan logs on current PR commit |
+| Q4 — Human code review | Process specified | Enforce required approval with repository ruleset |
+| Q5 — Contributor guidelines | `CONTRIBUTING.md` exists | Follow checklist and record evidence |
+| D1 — Feature branches / protected main | Branch/PR workflow used | Admin must enforce protected main |
+| D2 — CI | GitHub Actions workflow exists | Require successful checks on the final PR SHA |
+| D3 — Infrastructure as code | Development Compose | Configure separate VM deployment file/credentials |
+| D4 — CD to VM | Not yet verified | Build, deploy and check a real environment |
+| AI1–AI5 — responsible AI evidence | Guidance partially present | QA Manual declaration, review, critical evaluation and limitations |
 
-**Do not convert “scaffolded” into “compliant” without an actual successful/failed check and a URL to the evidence.**
+Do not mark any requirement complete without a link to a real check, Xray execution, PR review, report or deployed environment. Submission PDF files live in [`docs/`](https://github.com/Amorim3000/work-wheels/tree/main/docs) **after they are created**.
