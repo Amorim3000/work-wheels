@@ -1,0 +1,75 @@
+package pt.ua.workwheels.api;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import pt.ua.workwheels.iam.SecurityConfiguration;
+import pt.ua.workwheels.iam.AuthentikAuthoritiesConverter;
+import pt.ua.workwheels.organization.Membership;
+import pt.ua.workwheels.organization.MembershipService;
+
+@WebMvcTest(controllers = {StatusController.class, MeController.class, DemoDashboardController.class})
+@Import(SecurityConfiguration.class)
+class SecurityApiTest {
+    private static final UUID ORGANIZATION = UUID.fromString("1b7dc391-42ea-4c20-b19a-88d922a32c11");
+    private static final UUID DEPARTMENT = UUID.fromString("71f61a1b-68bb-4b81-a6a0-9e17a8790b32");
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private MembershipService membershipService;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    @Test
+    void publicStatusDoesNotRequireAToken() throws Exception {
+        mvc.perform(get("/api/v1/status"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void meRejectsMissingTokenWithJson401() throws Exception {
+        mvc.perform(get("/api/v1/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
+    void meReturnsRolesAndLocallyResolvedMembership() throws Exception {
+        org.mockito.BDDMockito.given(membershipService.findBySubject("marta.oliveira"))
+                .willReturn(java.util.Optional.of(new Membership("marta.oliveira", ORGANIZATION, DEPARTMENT, "Hospital da Ria", "Rehabilitation")));
+
+        mvc.perform(get("/api/v1/me").with(jwt().jwt(token -> token
+                        .subject("marta.oliveira")
+                        .claim("email", "marta.oliveira@example.test")
+                        .claim("name", "Marta Oliveira")
+                        .claim("groups", java.util.List.of("work-wheels-employee")))
+                        .authorities(new AuthentikAuthoritiesConverter())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subject").value("marta.oliveira"))
+                .andExpect(jsonPath("$.roles[0]").value("ROLE_EMPLOYEE"))
+                .andExpect(jsonPath("$.organization.name").value("Hospital da Ria"));
+    }
+
+    @Test
+    void employeeCannotReadFleetManagerDemonstration() throws Exception {
+        mvc.perform(get("/api/v1/demo/fleet").with(jwt().jwt(token -> token
+                        .subject("marta.oliveira")
+                        .claim("groups", java.util.List.of("work-wheels-employee")))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    }
+}

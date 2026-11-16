@@ -83,6 +83,11 @@ services:
       - "127.0.0.1:1883:1883"
   backend:
     build: ./backend
+    environment:
+      OIDC_ISSUER_URI: http://localhost:${AUTHENTIK_HTTP_PORT:-9000}/application/o/work-wheels/
+      OIDC_JWK_SET_URI: http://authentik-server:9000/application/o/work-wheels/jwks/
+      OIDC_AUDIENCE: work-wheels-api
+      CORS_ALLOWED_ORIGIN: http://localhost:3000
     depends_on:
       db:
         condition: service_healthy

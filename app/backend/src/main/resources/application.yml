@@ -1,6 +1,12 @@
 spring:
   application:
     name: work-wheels
+work-wheels:
+  security:
+    issuer-uri: ${OIDC_ISSUER_URI:http://localhost:9000/application/o/work-wheels/}
+    jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:9000/application/o/work-wheels/jwks/}
+    audience: ${OIDC_AUDIENCE:work-wheels-api}
+    allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
 management:
   endpoints:
     web:
