@@ -1,0 +1,22 @@
+# Architecture Decision Records
+
+The following decisions were approved in the [WW-21 architecture](https://work-wheels-tqs.atlassian.net/browse/WW-21), merged into [`main` via PR #22](https://github.com/Amorim3000/work-wheels/pull/22). This index preserves the decision **status from the merged source**.
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-modular-monolith.md) | Modular monolith with explicit backend boundaries | Accepted |
+| [0002](0002-multi-tenancy.md) | Shared-schema multi-tenancy with tenant isolation | Accepted |
+| [0003](0003-booking-consistency.md) | Database-backed overlapping-booking and quota protection | Accepted |
+| [0004](0004-authentik.md) | Authentik OIDC identity provider | Accepted |
+| [0005](0005-telemetry-history-store.md) | TimescaleDB history, PostgreSQL latest state | Accepted |
+| [0006](0006-simulator-integration.md) | Separate simulator, MQTT and `TelemetrySource` port | Accepted |
+| [0007](0007-charges-billed-to-departments.md) | Department-billed sandbox payments | Accepted |
+
+## How to interpret these decisions
+
+- **Accepted** means the team selected this architecture; it does **not** mean the code, infrastructure or tests exist.
+- Open questions and defaults stated inside an ADR remain open; do not silently turn them into shipped features.
+- Changes to an architectural decision require an explicit new ADR or a documented superseding decision; do not edit historical reasons to match the implementation after the fact.
+- Implementation evidence is tracked in the [gap register](../implementation-gaps.md) and the [QA manual](../../qa/index.md).
+
+The structure and diagrams are maintained in the MkDocs source under `doc/content/architecture/`. The `docs/` folder is reserved for TQS submission reports.

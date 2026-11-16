@@ -1,0 +1,48 @@
+# Components, modules and boundaries
+
+This page expands the [system architecture](index.md) approved in [WW-21](https://work-wheels-tqs.atlassian.net/browse/WW-21). The table describes the **intended architecture**; the test columns are planned coverage, not proof of execution.
+
+## Reading the diagram
+
+- Arrows indicate the direction of the request. `(Pull)` denotes polling or scraping.
+- The green boxes in the [architecture diagram](architecture.svg) represent code owned by the project.
+- Components outside Spring Boot run in separate containers; the intended deployment target is the department VM.
+
+## Components and test strategy
+
+| Component | Architectural responsibility | Intended verification |
+| --- | --- | --- |
+| React web application | Role-based UI for the four personas | Playwright, separate E2E workflow |
+| Authentik | OIDC sign-in and group-to-role mapping | Test tokens in backend tests; real instance in E2E |
+| Spring Boot input layer | REST API and Spring Security JWT verification | API integration tests, Cucumber |
+| Business modules | Rules and workflows within eight modules | Unit tests, Cucumber |
+| Telemetry adapter | MQTT validation, state updates and history writes | Mosquitto container tests, scripted fake source |
+| Persistence adapters | JPA, `TelemetryHistory`, `PaymentGateway` | Testcontainers (production-compatible image) |
+| PostgreSQL | Tenants, bookings, tickets, charges and latest state | Repository/integration tests |
+| TimescaleDB | Historical telemetry and analytics | Integration tests |
+| Mosquitto + simulator | Replaceable telemetry producer and broker | Fake `TelemetrySource` for domain tests |
+| Payment gateway | Simulated charges, later Stripe test mode | Fake success, failure and timeout |
+| Prometheus + Grafana | Technical metrics and service objectives | Deployed smoke checks |
+
+## Eight backend modules
+
+| Module | Owns | Allowed dependencies |
+| --- | --- | --- |
+| `iam` | Users, role mappings, tenant context | Shared kernel |
+| `organization` | Organizations, departments, hubs, booking rules and quotas | `iam` |
+| `fleet` | Vehicles, lifecycle, usage mode and latest telemetry state | `organization` |
+| `telemetry` | Simulator adapter, history and analytics | `fleet` via events |
+| `booking` | Availability, bookings, trips and quota enforcement | `fleet`, `organization`, `billing` |
+| `maintenance` | Tickets, SLAs, relocation | `fleet`, `booking`, `organization` |
+| `billing` | Deposits and overtime charges | Shared kernel |
+| `reporting` | Dashboard read models | Public module APIs only; read-only |
+
+## Enforced rules when domain modules exist
+
+1. Modules expose only their `api` packages; internal implementation packages do not become cross-module dependencies.
+2. Dependencies follow the table. To react to events from a module that must not be imported directly, use domain events.
+3. Domain classes import no Spring, JPA or MQTT types.
+4. Tenant-owned database access filters by `organization_id`; only operator roles have cross-organization access.
+5. The architecture requires ArchUnit tests and two-tenant repository integration tests. **These checks are not yet implemented in the walking skeleton**, so they must not be marked green in the QA manual.
+
+The original architecture's component and dependency model is preserved here. See [ADR 0001](decisions/0001-modular-monolith.md) and [ADR 0002](decisions/0002-multi-tenancy.md) for the authoritative rationale.
