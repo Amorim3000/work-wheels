@@ -10,4 +10,4 @@ Jira is the canonical backlog for the TQS course. Each story should have a Jira 
 4. Run Cucumber and JUnit, retaining results as CI artifacts; after securing the Xray import credentials, upload test execution evidence to Xray.
 5. Record the Xray Test Execution links in the PR and QA Manual compliance matrix.
 
-**Current status:** Jira/Xray were not available through the current execution integration; no Jira issues, Xray Tests or Test Executions are claimed by this branch.
+**Current status:** Jira `WW` is accessible. Fifteen stories are created or updated, with 15 new linked Test issue records. See the [traceability matrix](traceability.md). No actual Xray test runs or JUnit imports have been validated.
