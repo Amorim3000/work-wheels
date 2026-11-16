@@ -1,10 +1,6 @@
 # Architecture
 
-Work Wheels is a fleet-as-a-service platform: an operator supplies light vehicles and managed services to institutional clients, whose staff book them for work trips ("service pools").
-
 ![Architecture](architecture.png)
-
-Editable source: `architecture.svg`. **Status:** the history store (TimescaleDB) and Authentik are still *proposed*; see the ADRs.
 
 ## Reading the diagram
 
@@ -50,6 +46,4 @@ Editable source: `architecture.svg`. **Status:** the history store (TimescaleDB)
 
 ## Decisions
 
-[ADR index](../adr/): 0001 modular monolith, 0002 multi-tenancy, 0003 booking consistency, 0004 Authentik, 0005 telemetry history store, 0006 simulator integration, 0007 charges billed to departments. To add one, copy the shortest existing ADR and give it the next number.
-
-Full design (domain model, state machines, critical flows, open questions): see the architecture document linked from the project wiki.
+See [ADRs](../ADRs)

@@ -1,6 +1,6 @@
 # 0004. Authentik as identity provider
 
-**Status:** Proposed · 2026-11-16
+**Status:** Accepted · 2026-11-16
 
 **Context.** The platform needs registration, authentication and role-based access for four kinds of users. Password handling is not something we want to own.
 
@@ -13,5 +13,3 @@
 - Unit and integration tests use `spring-security-test` tokens and do not need Authentik.
 
 **Rejected.** Own JWT issuing with Spring Security: less infrastructure, but we would own credential storage and registration flows.
-
-**Fallback.** If Authentik slips the schedule, ship the skeleton with test tokens first; the resource-server configuration is the same.

@@ -1,6 +1,6 @@
 # 0003. Booking consistency
 
-**Status:** Proposed · 2026-11-16
+**Status:** Accepted · 2026-11-16
 
 **Context.** The core guarantees are no overlapping bookings and no department quota overrun, including under concurrent requests. Relocation must not interleave with a booking on the same vehicle.
 
