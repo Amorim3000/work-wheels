@@ -1,10 +1,10 @@
-# <NOME DO PRODUTO> — Fleet-as-a-Service for corporate service pools
+# Work Wheels — Fleet-as-a-Service for corporate service pools
 
-[![CI](https://github.com/<ORG_OU_USER>/<REPO>/actions/workflows/ci.yml/badge.svg)](https://github.com/<ORG_OU_USER>/<REPO>/actions/workflows/ci.yml)
+[![CI](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml/badge.svg)](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml)
 
 ## 1. Project abstract
 
-**<NOME DO PRODUTO>** is a light-mobility fleet-as-a-service platform. A specialised operator supplies
+**Work Wheels** is a light-mobility fleet-as-a-service platform. A specialised operator supplies
 e-bikes / cargo e-bikes and managed services (maintenance, battery management, relocation) to a large
 institutional client under SLAs. Concretisation: **Service pools** — the client's staff book vehicles for
 work trips; the client defines departments and per-department quotas, and the platform handles
@@ -25,7 +25,7 @@ overlapping bookings, telemetry-driven vehicle state and maintenance tickets.
 
 ## 3. Project bookmarks
 
-- Jira backlog: <link>
+- [Jira backlog](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog)
 - Xray / test dashboard: <link>
 - Documentation space: <link>
 - API documentation (OpenAPI): <link>
