@@ -1,0 +1,38 @@
+name: E2E
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'Accessible frontend URL (staging or deployed instance)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    name: Playwright smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test dependencies
+        run: npm install --no-audit --no-fund
+        working-directory: app/e2e
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: app/e2e
+      - name: Run deployed UI smoke tests
+        run: npm test
+        working-directory: app/e2e
+        env:
+          E2E_BASE_URL: ${{ inputs.base_url }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-junit
+          path: app/e2e/test-results/
+          if-no-files-found: warn

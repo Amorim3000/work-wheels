@@ -1,30 +1,25 @@
-# AGENTS.md — instructions for AI agents (keep consistent with the QA Manual)
+# AGENTS.md — Work Wheels
 
-## Project
-Spring Boot (Java 21) backend, web frontend, separate telemetry simulator. See README.md.
-
-## Build and test commands
-- Unit + slice tests (fast, no Docker): `cd backend && mvn test`
-- Integration tests (Testcontainers, needs Docker): `cd backend && mvn verify`
-- Naming: `*Test` = unit/slice (Surefire); `*IT` = integration/e2e (Failsafe).
-- Never run e2e tests on every build; they run in a dedicated CI job.
-
-## Code style
-- Layers: `boundary` (controllers), `service`, `data` (JPA), `domain` (rules, exceptions).
-- Controllers contain no business rules. Rules live in `domain`/`service` and are unit-tested.
-- Constructor injection; no field injection. Time via injected `Clock`, never `LocalDateTime.now()`.
-- Spring Boot 4 test API (`@MockitoBean`, not `@MockBean`).
-
-## Test rules
-- Every story needs: Gherkin scenario(s) for acceptance criteria, unit tests for the business rules.
-- A test must be able to fail: assert the requirement, not whatever the code returns.
-- Do not edit existing tests to make a change pass without explaining why in the PR.
-- Use synthetic data only.
-
-## Definition of done
-Story branch named `<JIRA-KEY>-short-name`; PR references the key; CI green (build, tests, quality gate);
-one human approval; acceptance scenarios linked to the story in Xray.
+This project follows the TQS 2026/27 QA Manual and the architecture decisions under `doc/content/architecture/decisions/`.
 
 ## Boundaries
-- Never commit secrets or credentials. Never merge: a human approves every PR.
-- Do not change CI, quality gate or branch protection without a human asking for it.
+- Java 21 / Spring Boot 4, modular monolith; React frontend and replaceable MQTT telemetry simulator.
+- Domains: iam, organization, fleet, telemetry, booking, maintenance, billing, reporting.
+- Domain code must not depend on Spring/JPA/MQTT classes; new modules expose only `api` to other modules.
+- Do not invent implemented features: walking skeleton is not booking, telematics processing or an authenticated platform.
+- Do not commit secrets or production/personal data. Use synthetic fixtures.
+
+## Commands
+- Backend: `cd app/backend && mvn -B clean verify`
+- Unit: `cd app/backend && mvn -B test`
+- Integration phase: `cd app/backend && mvn -B verify`
+- Frontend: `cd app/frontend && npm install && npm run build`
+- Documentation: `mkdocs build -f doc/mkdocs.yml --strict`
+- E2E: separate `workflow_dispatch` / `e2e/` script; not a required step on every build.
+
+## Process and acceptance
+- One Jira story per feature; branch and PR contain the actual Jira key. Never guess issue keys.
+- Each delivered story has acceptance criteria in Given/When/Then, Gherkin/Cucumber where relevant, unit tests for business rules, integration tests for adapters and Xray traceability once configured.
+- Keep tests meaningful: verify the rule independently from the implementation; don't weaken tests to make code pass.
+- PRs reference Jira and GitHub tracking, include evidence and state what is still pending.
+- No autonomous merge or production deployment; another human must approve.
