@@ -1,0 +1,7 @@
+# mvn clean verify (default tag filter 'not @wip') at the WW-56 branch, 2026-11-19 (filtered lines)
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.066 s -- in pt.ua.workwheels.api.StatusResponseTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.461 s -- in pt.ua.workwheels.ApplicationContextIT
+[WARNING] Tests run: 8, Failures: 0, Errors: 0, Skipped: 8, Time elapsed: 0.261 s -- in pt.ua.workwheels.acceptance.AcceptanceIT
+[WARNING] Tests run: 9, Failures: 0, Errors: 0, Skipped: 8
+[INFO] BUILD SUCCESS
