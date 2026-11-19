@@ -1,0 +1,18 @@
+# Scenario 1: clean tree, first analysis (baseline). Gate PASSED (vacuous: no new-code baseline yet)
+[INFO] --- jacoco:0.8.14:prepare-agent (default) @ work-wheels-backend ---
+[INFO] --- surefire:3.5.6:test (default-test) @ work-wheels-backend ---
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0
+[INFO] --- failsafe:3.5.4:integration-test (default) @ work-wheels-backend ---
+[WARNING] Tests run: 9, Failures: 0, Errors: 0, Skipped: 8
+[INFO] --- failsafe:3.5.4:verify (default) @ work-wheels-backend ---
+[INFO] --- jacoco:0.8.14:report (report) @ work-wheels-backend ---
+[INFO] Analyzed bundle 'Work Wheels Backend' with 13 classes
+[INFO] --- sonar:5.9.0.7382:sonar (default-cli) @ work-wheels-backend ---
+[INFO] Sensor JaCoCo XML Report Importer [jacoco]
+[INFO] Sensor JaCoCo XML Report Importer [jacoco] (done) | time=19ms
+[INFO] Analysis report uploaded in 102ms
+[INFO] Waiting for the analysis report to be processed (max 300s)
+[INFO] QUALITY GATE STATUS: PASSED - View details on http://localhost:9100/dashboard?id=ww-i2a
+[INFO] BUILD SUCCESS
+[INFO] Total time:  31.575 s
+EXIT=0

@@ -9,20 +9,15 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  publish:
-    name: Build and publish MkDocs
+  build:
+    name: Build MkDocs site
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,9 +27,34 @@ jobs:
           cache-dependency-path: doc/requirements.txt
       - run: python -m pip install -r doc/requirements.txt
       - run: mkdocs build --strict -f doc/mkdocs.yml
-      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
           path: .site
+
+  # Fails (red) while GitHub Pages is not enabled for the repository: the site is then NOT deployed and the job says so.
+  # Admin steps: doc/content/development/ci.md ("GitHub Pages").
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Report that nothing was deployed
+        if: failure()
+        run: |
+          {
+            echo "### Documentation NOT deployed"
+            echo
+            echo "The MkDocs strict build succeeded (job 'Build MkDocs site'), but publishing failed."
+            echo "Most likely cause: GitHub Pages is not enabled (Settings > Pages > Source: GitHub Actions) or the plan does not allow Pages for a private repository."
+            echo "See doc/content/development/ci.md."
+          } >> "$GITHUB_STEP_SUMMARY"

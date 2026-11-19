@@ -1,0 +1,2 @@
+java:S2077 MAJOR src/main/java/pt/ua/workwheels/demo/BadRepository.java 15 Make sure using a dynamically formatted SQL query is safe here.
+java:S4502 CRITICAL src/main/java/pt/ua/workwheels/iam/SecurityConfiguration.java 32 Make sure disabling Spring Security's CSRF protection is safe here.

@@ -1,0 +1,22 @@
+# Negative control: trivy sbom with a known-vulnerable synthetic SBOM (log4j-core 2.14.1) must exit non-zero
+2026-11-19T22:42:30Z	INFO	[vuln] Vulnerability scanning is enabled
+2026-11-19T22:42:30Z	INFO	Detected SBOM format	format="cyclonedx-json"
+2026-11-19T22:42:30Z	INFO	Number of language-specific files	num=1
+2026-11-19T22:42:30Z	INFO	[jar] Detecting vulnerabilities...
+Report Summary
+┌────────┬──────┬─────────────────┐
+│ Target │ Type │ Vulnerabilities │
+├────────┼──────┼─────────────────┤
+│ Java   │ jar  │        3        │
+└────────┴──────┴─────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+Java (jar)
+==========
+Total: 3 (HIGH: 1, CRITICAL: 2)
+┌─────────────────────────────────────┬────────────────┬──────────┬────────┬───────────────────┬───────────────────────┬────────────────────────────────────────────────────────────┐
+│               Library               │ Vulnerability  │ Severity │ Status │ Installed Version │     Fixed Version     │                           Title                            │
+├─────────────────────────────────────┼────────────────┼──────────┼────────┼───────────────────┼───────────────────────┼────────────────────────────────────────────────────────────┤
+│ org.apache.logging.log4j:log4j-core │ CVE-2021-44228 │ CRITICAL │ fixed  │ 2.14.1            │ 2.15.0, 2.3.1, 2.12.2 │ log4j-core: Remote code execution in Log4j 2.x when logs   │
+trivy exit=1
