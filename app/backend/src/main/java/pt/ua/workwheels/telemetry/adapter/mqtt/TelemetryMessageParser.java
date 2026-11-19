@@ -40,7 +40,7 @@ public class TelemetryMessageParser {
         if (!root.isObject()) throw new InvalidObservationException("payload is not a JSON object");
 
         JsonNode version = root.path("schema_version");
-        if (!version.isIntegralNumber() || version.asInt() != SUPPORTED_SCHEMA_VERSION) {
+        if (!version.isIntegralNumber() || !version.canConvertToInt() || version.asInt() != SUPPORTED_SCHEMA_VERSION) {
             throw new InvalidObservationException("unsupported schema_version");
         }
         String vehicleId = string(root, "vehicle_id");

@@ -68,6 +68,7 @@ class TelemetryMessageParserTest {
                 Arguments.of("observed_at without offset", t, json("50", "true", "[]", "2026-11-19T10:00:00", "1", "bike-001")),
                 Arguments.of("observed_at garbage", t, json("50", "true", "[]", "yesterday", "1", "bike-001")),
                 Arguments.of("unknown schema version", t, json("50", "true", "[]", "2026-11-19T10:00:00Z", "2", "bike-001")),
+                Arguments.of("schema version wraps to 1 when narrowed to int", t, json("50", "true", "[]", "2026-11-19T10:00:00Z", "4294967297", "bike-001")),
                 Arguments.of("schema version missing", t, valid().replace("\"schema_version\": 1,", "")),
                 Arguments.of("topic and payload vehicle differ", "fleet/bike-002/telemetry", valid()),
                 Arguments.of("wrong topic shape", "fleet/bike-001/events", valid()),
