@@ -7,7 +7,7 @@ on:
         required: true
         type: string
       scenario:
-        description: 'status-probe (availability only) or booking-flow (SLO1 and SLO2, needs the booking API and a token secret)'
+        description: 'status-probe (availability only) or booking-flow (SLO1 and SLO2, needs the booking API and a K6_BEARER_TOKENS secret)'
         required: true
         default: status-probe
         type: choice
@@ -33,7 +33,7 @@ jobs:
         run: k6 run --summary-export=k6-summary.json app/load/k6-booking-flow.js
         env:
           BASE_URL: ${{ inputs.base_url }}
-          TOKEN: ${{ secrets.K6_BEARER_TOKEN }}
+          TOKENS: ${{ secrets.K6_BEARER_TOKENS }}
       - uses: actions/upload-artifact@v4
         if: always() && inputs.scenario == 'booking-flow'
         with:
