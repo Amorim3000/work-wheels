@@ -33,7 +33,7 @@ File: `app/backend/src/test/resources/features/fleet/vehicle-registration.featur
 
 Jira-only criterion (global uniqueness vs organization assignment) has no scenario because the organization model is undefined.
 
-Result: `Tests run: 8, Failures: 7, Errors: 1, Skipped: 0` for `mvn verify -Dcucumber.filter.tags="@WW-25"`. The default build reports the same 8 scenarios as **skipped** (`@wip`).
+Result: `Tests run: 8, Failures: 7, Errors: 1, Skipped: 0` for `mvn verify -Dcucumber.filter.tags="@REQ_WW-25"`. The default build reports the same 8 scenarios as **skipped** (`@wip`).
 
 Run them yourself:
 
