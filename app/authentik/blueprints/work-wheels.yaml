@@ -85,7 +85,7 @@ entries:
       access_token_validity: minutes=15
       refresh_token_validity: days=0
       include_claims_in_id_token: true
-      sub_mode: user_uuid
+      sub_mode: user_username
       issuer_mode: per_provider
       authentication_flow: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
       authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
