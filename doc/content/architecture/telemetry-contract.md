@@ -66,7 +66,7 @@ Only `telemetry.adapter.mqtt` knows MQTT and JSON. `telemetry.domain`, `applicat
 
 ## Connection behaviour
 
-The backend starts without a broker. The first connect is retried in the background with backoff (1 s doubling to 30 s); after the first success the Paho client reconnects automatically. It subscribes again on every (re)connect, with a persistent session so QoS 1 messages queued while only this client was away are delivered. `/actuator/health` includes an `mqtt` component (`DOWN` while disconnected). The client id is fixed (`work-wheels-backend`), so exactly one backend instance may consume.
+The backend starts without a broker. The first connect is retried in the background with backoff (1 s doubling to 30 s); after the first success the Paho client reconnects automatically. It subscribes again on every (re)connect, with a persistent session (`cleanStart=false`, session expiry 1 h), which should make the broker queue QoS 1 messages while only this client is away; that is configured but **not covered by a test** (the outage test publishes after reconnecting, and its broker keeps no persistence). The aggregate `/actuator/health` goes `DOWN` (HTTP 503) while the broker is unreachable, through an MQTT health indicator; this is why the compose healthcheck of the backend uses `/api/v1/status` instead. The client id is fixed (`work-wheels-backend`), so exactly one backend instance may consume.
 
 ## Run it
 

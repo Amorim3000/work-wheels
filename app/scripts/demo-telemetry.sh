@@ -15,7 +15,7 @@ VEHICLE="${DEMO_VEHICLE:-bike-001}"
 
 echo "== waiting for backend"
 for _ in $(seq 1 60); do curl -fsS "$API/api/v1/status" >/dev/null 2>&1 && break; sleep 3; done
-curl -fsS "$API/actuator/health" | python3 -m json.tool || true   # includes the mqtt component (connected/disconnected)
+curl -fsS "$API/actuator/health" | python3 -m json.tool || true   # aggregate status; goes DOWN while the MQTT broker is unreachable
 
 echo "== real Authentik token for ines.duarte (fleet manager)"
 TOKEN=$(AUTHENTIK_URL="$IDP" python3 scripts/authentik_token.py --user ines.duarte)
