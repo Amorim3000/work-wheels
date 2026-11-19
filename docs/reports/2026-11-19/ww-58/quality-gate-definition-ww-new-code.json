@@ -1,0 +1,70 @@
+{
+    "name": "ww-new-code",
+    "conditions": [
+        {
+            "id": "dbe47006-9665-4f53-9fad-7b5b371956bb",
+            "metric": "new_coverage",
+            "op": "LT",
+            "error": "80",
+            "isCaycCondition": true
+        },
+        {
+            "id": "01cdb88c-95d2-4c33-9b1d-32701a9926a5",
+            "metric": "new_violations",
+            "op": "GT",
+            "error": "0",
+            "isCaycCondition": true
+        },
+        {
+            "id": "7f89a6de-eba4-4367-937d-87610c8e480c",
+            "metric": "new_security_hotspots_reviewed",
+            "op": "LT",
+            "error": "100",
+            "isCaycCondition": true
+        },
+        {
+            "id": "67f3350c-b9d7-4558-8df5-67e4693ff435",
+            "metric": "new_duplicated_lines_density",
+            "op": "GT",
+            "error": "3",
+            "isCaycCondition": true
+        },
+        {
+            "id": "77790444-2649-44de-8cc4-b6025dd2d716",
+            "metric": "new_reliability_rating",
+            "op": "GT",
+            "error": "1",
+            "isCaycCondition": true
+        },
+        {
+            "id": "8dbbd3d4-b500-47ee-9043-6231a447d4c3",
+            "metric": "new_security_rating",
+            "op": "GT",
+            "error": "1",
+            "isCaycCondition": true
+        },
+        {
+            "id": "6f54ec41-7bd9-40a7-b6f0-9e707b647963",
+            "metric": "new_maintainability_rating",
+            "op": "GT",
+            "error": "1",
+            "isCaycCondition": true
+        }
+    ],
+    "isBuiltIn": false,
+    "actions": {
+        "rename": true,
+        "setAsDefault": false,
+        "copy": true,
+        "associateProjects": false,
+        "delete": false,
+        "manageConditions": true,
+        "delegate": true,
+        "manageAiCodeAssurance": false
+    },
+    "caycStatus": "over-compliant",
+    "isDefault": true,
+    "hasStandardConditions": true,
+    "hasMQRConditions": false,
+    "isAiCodeSupported": false
+}
