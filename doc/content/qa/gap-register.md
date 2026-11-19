@@ -1,0 +1,34 @@
+# Register of unresolved gaps
+
+Status on 2026-11-19. Each gap names the exact blocker and the action that closes it. Nothing here is hidden in a *Partial* row of the [quality manual](quality-manual.md).
+
+| ID | Gap | Blocker (verified) | Closing action | Owner | Practice |
+|---|----------------|--------------------------------|---------------------------|-------|-----|
+| G-01 | No real Xray Test Execution | No Xray Cloud API key: repository secrets list returns 0 secrets; the Atlassian MCP offers no Xray key tool; the GitHub account is not admin so it cannot add secrets | A Jira admin creates an Xray API key (Jira → Apps → Xray → Global settings → API keys) and a repo admin stores `XRAY_CLIENT_ID` and `XRAY_CLIENT_SECRET` as Actions secrets. A Jira API token is **not** an Xray key | Nuno + Jira admin | PM5, T1 |
+| G-02 | No Xray Test Plan, Test Execution or Test Set exists | JQL `issuetype in ("Test Plan","Test Execution","Test Set")` returns none | Create a Test Plan for I2 once G-01 is closed | Nuno | PM5 |
+| G-03 | WW-25 not implemented | `main` has no vehicle code or persistence; no WW-25 branch; the assignee's agent was not reachable | Implement WW-25; then run the Cucumber scenarios of PR WW-56 | Afonso (assignee) | T1, AI4 |
+| G-04 | Vehicle `type` and required attributes undefined | US05 and Jira WW-25 only say "type and attributes" | Product Owner defines the enum and mandatory attributes (README mentions electric and cargo bikes) | Afonso | T1 |
+| G-05 | Authentication not on `main` | OIDC/roles work exists only in unpushed local commits | Merge it, then replace the pending auth step in the Cucumber steps | Francisco | T1 |
+| G-06 | Jira and repository acceptance criteria differ | WW-26…WW-35 have 5–6 criteria, repository has 7 for all; WW-25 numbering differs | Pick one source of truth, update the other | Afonso + Nuno | PM2 |
+| G-07 | Xray Tests are collections, not atomic Tests | Done only for WW-25 (WW-60…WW-66 created from WW-40). The other 15 Test issues hold 4–6 scenarios each | Split the rest as each story is implemented | Nuno | PM5 |
+| G-08 | 14 of 15 stories have no points or sprint; sprint I2 not started | Jira data | Estimate; start sprint | Afonso | PM1, PM2 |
+| G-09 | Burndown and velocity not exported | Not opened | Export I1 reports | Afonso | PM4 |
+| G-10 | `main` protection and mandatory review not verifiable | Non-admin account; rulesets list empty; PR #23 merged with 0 reviews | Admin enables a ruleset (PR, 1 approval, required checks) | Francisco | D1, Q4 |
+| G-11 | Quality gate not enforced | No Sonar secrets; job only warns | Configure Sonar and a required check; show a blocked PR | Francisco | Q1, Q2 |
+| G-12 | Docs workflow failed on `main`; Pages status not verifiable | Run 44059863899 failed (log not retrievable); the Pages API returns 404 for a non-admin account | Admin checks Pages settings; re-run the failed job only | Francisco | D2 |
+| G-13 | SLOs not agreed; k6 not run on a business flow | Booking flow does not exist; PO has not approved the proposal | PO approves SLOs; run k6 in I3/I4 | Afonso + Nuno | T5 |
+| G-14 | E2E workflow never run | `gh run list --workflow E2E` is empty; no deployed instance | Deploy a test instance, run once | Francisco | T4 |
+| G-15 | No continuous delivery or VM IaC | None exists | Deployment compose, deploy job, seeded synthetic data | Francisco | D3, D4 |
+| G-16 | AI use before this manual cannot be quantified | 0 AI trailers on 37 commits | Declarations by each member; trailers from now on | All | AI1, AI5 |
+| G-17 | Independent AI review has no human disposition | See [AI log](ai-log.md) | Human decides each finding | Nuno | AI3 |
+| G-18 | Dependabot PRs #24–#36 open; #35 CI failure unexamined | Not triaged | Triage, merge or close | Francisco | Q3 |
+| G-19 | Student numbers and legal names missing | Not in repository; Jira and README names differ | Team supplies | Afonso | cover |
+| G-20 | Official assignment text of 17/11/2026 not available to the author | Not in repository | Check the matrix against it | Nuno | all |
+
+## Recorded runs
+
+Real runs executed for this manual. Raw logs are not committed (no value, large); the commands are reproducible.
+
+| Date | Command | Result |
+|---|---|---|
+| 2026-11-19 | `docker run maven:3.9.11-eclipse-temurin-21 mvn -B -ntp clean verify` in `app/backend` at `origin/main` 8d9e19f | `BUILD SUCCESS`; Surefire: 1 test (`StatusResponseTest`) passed; Failsafe: 1 test (`ApplicationContextIT`) passed; 0 failures, 0 skipped |
