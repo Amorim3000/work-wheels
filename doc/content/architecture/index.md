@@ -4,7 +4,7 @@ The architecture of Work Wheels was designed in [WW-21](https://work-wheels-tqs.
 
 ![Work Wheels system architecture](architecture.png)
 
-[Open the vector architecture diagram](architecture.svg)
+[Open the vector architecture diagram](architecture.svg) · The diagram was redrawn in [WW-54](https://work-wheels-tqs.atlassian.net/browse/WW-54): see the [audit](audit.md) for what was wrong and the [technology rationale](technology-rationale.md) for what each component does and whether the MVP needs it. Border styles show what exists on `main`, what is only designed and what is optional.
 
 ## Architectural approach
 
@@ -19,10 +19,11 @@ The architectural source of truth is the [ADR register](decisions/index.md). All
 | React web client | Role-based interface for the four personas |
 | Authentik | OpenID Connect identity provider |
 | Spring Boot API | REST endpoints, token checks and business modules |
-| PostgreSQL / TimescaleDB | Operational state and telemetry history |
+| PostgreSQL (TimescaleDB extension planned) | Operational state, latest vehicle state and telemetry history; one instance, no extra service |
 | Mosquitto + simulator | External telemetry messages through an MQTT adapter |
 | Payment gateway | Replaceable billing adapter with a simulated implementation first |
-| Prometheus + Grafana | Metrics and operational dashboards |
+| Prometheus (planned) | Application metrics for the technical KPIs; see [ADR 0008](decisions/0008-observability-scope.md) (proposed) |
+| Grafana (optional) | Dashboards over Prometheus only; a valued practice, not a core requirement |
 
 For the full contract, test approach and boundaries, see [components and module dependencies](components.md).
 
@@ -40,4 +41,4 @@ The initial walking skeleton provides a Spring Boot status/health endpoint, a Re
 
 ## Source preservation
 
-The original diagram is migrated without binary changes from `docs/architecture/`; all seven ADRs in this documentation are copied from the architecture merged to `main`, preserving their accepted statuses and decisions. The documentation restructure is tracked separately from the architecture work.
+The diagram merged in PR #22 was replaced in WW-54 (see the [audit](audit.md); it remains in Git history). All seven ADRs in this documentation are copied from the architecture merged to `main`, preserving their accepted statuses and decisions. The documentation restructure is tracked separately from the architecture work.

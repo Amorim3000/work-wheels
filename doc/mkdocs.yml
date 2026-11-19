@@ -20,6 +20,8 @@ nav:
       - Components and modules: architecture/components.md
       - ADR register: architecture/decisions/index.md
       - Implementation gaps: architecture/implementation-gaps.md
+      - Architecture audit (WW-54): architecture/audit.md
+      - Technology rationale: architecture/technology-rationale.md
       - ADR 0001 — Modular monolith: architecture/decisions/0001-modular-monolith.md
       - ADR 0002 — Multi-tenancy: architecture/decisions/0002-multi-tenancy.md
       - ADR 0003 — Booking consistency: architecture/decisions/0003-booking-consistency.md
@@ -27,6 +29,8 @@ nav:
       - ADR 0005 — Telemetry history: architecture/decisions/0005-telemetry-history-store.md
       - ADR 0006 — Simulator and MQTT: architecture/decisions/0006-simulator-integration.md
       - ADR 0007 — Department billing: architecture/decisions/0007-charges-billed-to-departments.md
+      - ADR 0008 — Observability scope (proposed): architecture/decisions/0008-observability-scope.md
+      - ADR 0009 — Charge ledger scope (proposed): architecture/decisions/0009-charge-ledger-scope.md
   - Requirements:
       - Four epics: requirements/epics.md
       - Personas: requirements/personas.md

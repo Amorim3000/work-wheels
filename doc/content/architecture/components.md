@@ -4,9 +4,10 @@ This page expands the [system architecture](index.md) approved in [WW-21](https:
 
 ## Reading the diagram
 
-- Arrows indicate the direction of the request. `(Pull)` denotes polling or scraping.
-- The green boxes in the [architecture diagram](architecture.svg) represent code owned by the project.
-- Components outside Spring Boot run in separate containers; the intended deployment target is the department VM.
+- Every arrow starts at the component that initiates the call; none is double-headed. A subscription is drawn from subscriber to broker and labelled.
+- Border style shows status: solid green = present on `main`; dashed = designed, not implemented; dotted blue = optional or valued extension; solid orange = only in unmerged local commits.
+- Components outside Spring Boot run in separate containers; the intended deployment target is the department VM, but no VM deployment is verified.
+- Hubs are owned by `organization`; trips (start and end of use) by `booking`.
 
 ## Components and test strategy
 
@@ -19,10 +20,11 @@ This page expands the [system architecture](index.md) approved in [WW-21](https:
 | Telemetry adapter | MQTT validation, state updates and history writes | Mosquitto container tests, scripted fake source |
 | Persistence adapters | JPA, `TelemetryHistory`, `PaymentGateway` | Testcontainers (production-compatible image) |
 | PostgreSQL | Tenants, bookings, tickets, charges and latest state | Repository/integration tests |
-| TimescaleDB | Historical telemetry and analytics | Integration tests |
+| TimescaleDB (extension of the PostgreSQL instance) | Historical telemetry and analytics | Integration tests on the same image |
 | Mosquitto + simulator | Replaceable telemetry producer and broker | Fake `TelemetrySource` for domain tests |
 | Payment gateway | Simulated charges, later Stripe test mode | Fake success, failure and timeout |
-| Prometheus + Grafana | Technical metrics and service objectives | Deployed smoke checks |
+| Prometheus (planned) | Technical metrics (API latency, error rate, telemetry lag) | Deployed smoke checks |
+| Grafana (optional) | Dashboards over Prometheus; no database access | Deployed smoke checks |
 
 ## Eight backend modules
 
@@ -44,5 +46,7 @@ This page expands the [system architecture](index.md) approved in [WW-21](https:
 3. Domain classes import no Spring, JPA or MQTT types.
 4. Tenant-owned database access filters by `organization_id`; only operator roles have cross-organization access.
 5. The architecture requires ArchUnit tests and two-tenant repository integration tests. **These checks are not yet implemented in the walking skeleton**, so they must not be marked green in the QA manual.
+
+Open dependency question (audit F11): `telemetry` depends on `fleet` via events while `fleet` owns the latest vehicle state; a shared-kernel event type is proposed but not applied.
 
 The original architecture's component and dependency model is preserved here. See [ADR 0001](decisions/0001-modular-monolith.md) and [ADR 0002](decisions/0002-multi-tenancy.md) for the authoritative rationale.
