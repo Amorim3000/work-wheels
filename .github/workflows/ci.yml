@@ -25,11 +25,11 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: app/backend/pom.xml
-      # Unit tests (Surefire, *Test) must not need Docker; an unreachable daemon makes any Testcontainers use fail here.
-      # Containers belong in *IT classes run by Failsafe in 'Backend integration'.
-      - name: Run unit tests (Docker deliberately unavailable)
-        env:
-          DOCKER_HOST: unix:///nonexistent/docker.sock
+      # Unit tests (Surefire, *Test) must not need Docker; containers belong in *IT classes (Failsafe, 'Backend integration').
+      # Enforced statically: Testcontainers falls back to /var/run/docker.sock, so hiding the daemon is not reliable.
+      - name: Guard - no Testcontainers in *Test classes
+        run: .github/scripts/check-unit-tests-docker-free.sh
+      - name: Run unit tests
         run: mvn -B -ntp -f app/backend/pom.xml test
       - name: Test summary
         if: always()
@@ -127,11 +127,10 @@ jobs:
         run: >
           mvn -B -ntp -f app/backend/pom.xml org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeBom
           -DoutputFormat=json -DincludeTestScope=false -DoutputName=bom.cdx
-      - name: Resolve npm lockfiles (not committed)
-        run: |
-          for d in app/frontend app/e2e; do
-            (cd "$d" && npm install --package-lock-only --ignore-scripts --no-audit --no-fund)
-          done
+      # Only app/frontend ships (nginx serves dist). app/e2e has devDependencies only (Playwright, manual workflow): not scanned.
+      - name: Resolve npm lockfile (not committed)
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        working-directory: app/frontend
       # trivy-action pinned to the commit of tag v0.36.0 (Trivy v0.70.0). Vulnerability DB download failure fails the job.
       - name: Trivy filesystem scan (npm lockfiles, pip, pom.xml)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -163,7 +162,7 @@ jobs:
       - name: Prove scan coverage and print findings
         if: always()
         run: |
-          .github/scripts/trivy-summary.py trivy-fs.json pom.xml package-lock.json requirements.txt
+          .github/scripts/trivy-summary.py trivy-fs.json app/backend/pom.xml app/frontend/package-lock.json app/simulator/requirements.txt doc/requirements.txt
           .github/scripts/trivy-summary.py trivy-sbom.json Java
 
   # Q1/Q2: real SonarQube analysis, blocking quality gate on new code. Always required, no opt-out variable:

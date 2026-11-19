@@ -49,7 +49,7 @@ New code definition: the server default `previous version` was replaced by `numb
 
 - **The first analysis of a project passes vacuously**: there is no baseline, so new-code conditions have no data. It only establishes the baseline. A project's first run proves nothing about quality.
 - With zero new lines the new-code conditions are not evaluated, so an unchanged tree is green even if old code has issues (the existing `java:S4502` CSRF finding in `SecurityConfiguration` is not on new code and does not fail the gate).
-- The coverage condition is **not evaluated for a small change**: 7 new uncovered lines produced `new_coverage=0.0` with condition status OK; 20+ new lines produced `ERROR`. Small PRs can therefore slip through on coverage.
+- The coverage condition is **not evaluated for a small change**: 7 new uncovered lines produced `new_coverage=0.0` with condition status OK; 20+ new lines produced `ERROR`. Small PRs can therefore slip through on coverage. This matches SonarSource community answers (conditions on coverage ignored below 20 new lines); one moderator reply says it can be switched off under General Settings, Quality Gate, which we did **not** verify on 26.11. An admin should check that setting.
 - Overall coverage of the clean tree was 87.9% (JaCoCo, imported from `target/site/jacoco/jacoco.xml`).
 - Sonar's "SCA dependency analysis" is skipped on Community; dependency scanning is the Trivy `Security scan` job (Q3).
 

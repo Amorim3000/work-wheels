@@ -6,7 +6,7 @@
 
 | Required check (job name) | What it runs | Needs Docker |
 | --- | --- | --- |
-| `Backend unit` | `mvn test`: Surefire, `*Test` classes only, with the Docker daemon deliberately unreachable (a Testcontainers use here fails the job) | no |
+| `Backend unit` | `mvn test`: Surefire, `*Test` classes only, preceded by a static guard that fails if any `*Test` class references Testcontainers (hiding the daemon was tried and does not work: Testcontainers falls back to `/var/run/docker.sock`) | no |
 | `Backend integration` | `mvn clean verify`: Surefire plus Failsafe `*IT` classes (Testcontainers, Cucumber `AcceptanceIT`) and JaCoCo; uploads JUnit, Cucumber and JaCoCo artifacts | yes (`ubuntu-latest`) |
 | `Frontend build` | `npm install` and `npm run build` (type-check and Vite) | no |
 | `MkDocs strict` | `mkdocs build -f doc/mkdocs.yml --strict` | no |
@@ -28,11 +28,12 @@ Third-party actions are pinned by commit (`aquasecurity/trivy-action` at the com
 | Ecosystem | How it is scanned | Honest limit |
 | --- | --- | --- |
 | Maven (`app/backend`) | CycloneDX SBOM of the resolved dependency tree (about 106 packages including Spring Boot managed and transitive ones), scanned with `trivy sbom` | Test-scope dependencies excluded |
-| npm (`app/frontend`, `app/e2e`) | **No lockfile is committed**, so Trivy would silently scan nothing. The job runs `npm install --package-lock-only` and scans the generated lockfile | Reflects what `npm install` resolves on that day, not a reviewed lock. Dev dependencies are excluded (Trivy default); at the time of writing `vite` 7.3.1 has three HIGH dev-server advisories fixed in 7.3.2+ |
+| npm (`app/frontend`) | **No lockfile is committed**, so Trivy would silently scan nothing. The job runs `npm install --package-lock-only` and scans the generated lockfile (runtime `react` and `react-dom`) | Reflects what `npm install` resolves on that day, not a reviewed lock. **Decision:** dev dependencies are excluded (Trivy default) because only the built `dist` ships. At the time of writing `vite` 7.3.1 has three HIGH dev-server advisories (fixed in 7.3.2+); they are dev-machine risks, tracked by the Dependabot rollup PR #42 (vite 8.3.8) |
+| npm (`app/e2e`) | **Not scanned.** It has devDependencies only (Playwright) and is run manually | Gap by decision |
 | pip (`app/simulator`, `doc`) | `requirements.txt` direct pins | Transitive Python dependencies are not resolved |
 | Dockerfile base images | not part of Q3 | see Q6 |
 
-`.github/scripts/trivy-summary.py` prints a per-target table (packages scanned, findings) and fails if an expected ecosystem produced no target, so a scan that found no manifests is not a green. A failed vulnerability DB download makes the Trivy step fail (fail closed). Local proof: `docs/reports/2026-11-19/ww-58/trivy-negative-control.log` shows the same command failing on a known-vulnerable SBOM.
+`.github/scripts/trivy-summary.py` prints a per-target table (packages scanned, findings) and fails if an expected manifest (`app/backend` SBOM, `app/frontend/package-lock.json`, both `requirements.txt` files) produced no target, so a scan that found no manifests is not a green. A failed vulnerability DB download makes the Trivy step fail (fail closed). Past CI runs (for example 44626359938) downloaded the DB from `mirror.gcr.io/aquasec/trivy-db:2` without errors, and show the old job saw only 3 language files (pom and two pip files, no npm). Local proof: `docs/reports/2026-11-19/ww-58/trivy-negative-control.log` shows the same command failing on a known-vulnerable SBOM.
 
 Recommended follow-up (not done here): commit `package-lock.json` files and switch the frontend to `npm ci`; this also makes builds reproducible.
 
