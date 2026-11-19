@@ -1,0 +1,22 @@
+package pt.ua.workwheels.fleet.domain;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Port implemented by the persistence adapter. */
+public interface VehicleRepository {
+    /** @throws VehicleIdentifierTakenException when the identifier already exists (enforced by the database). */
+    Vehicle insert(Vehicle vehicle);
+
+    /** @throws VehicleVersionConflictException when another transaction changed the vehicle first. */
+    Vehicle update(Vehicle vehicle);
+
+    Optional<Vehicle> findById(UUID id);
+
+    Optional<Vehicle> findByIdentifier(String identifier);
+
+    List<Vehicle> findAll();
+
+    List<Vehicle> findByOrganization(UUID organizationId);
+}
