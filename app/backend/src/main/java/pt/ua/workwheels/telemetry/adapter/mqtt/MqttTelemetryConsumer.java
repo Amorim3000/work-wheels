@@ -1,0 +1,191 @@
+package pt.ua.workwheels.telemetry.adapter.mqtt;
+
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.eclipse.paho.mqttv5.client.IMqttToken;
+import org.eclipse.paho.mqttv5.client.MqttActionListener;
+import org.eclipse.paho.mqttv5.client.MqttAsyncClient;
+import org.eclipse.paho.mqttv5.client.MqttCallback;
+import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
+import org.eclipse.paho.mqttv5.client.MqttDisconnectResponse;
+import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
+import org.eclipse.paho.mqttv5.common.MqttException;
+import org.eclipse.paho.mqttv5.common.MqttMessage;
+import org.eclipse.paho.mqttv5.common.packet.MqttProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.SmartLifecycle;
+import pt.ua.workwheels.telemetry.application.TelemetryMetrics;
+import pt.ua.workwheels.telemetry.domain.IngestOutcome;
+import pt.ua.workwheels.telemetry.domain.InvalidObservationException;
+import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
+
+/**
+ * MQTT adapter: the only class that knows MQTT. Connects in the background (the application starts without a
+ * broker), retries the first connect with backoff, relies on Paho auto-reconnect afterwards and subscribes again
+ * on every (re)connect. QoS 1 with a persistent session, so messages sent while this client was away are delivered.
+ * A malformed or failing message is counted and acknowledged; it never reaches the broker again nor stops the consumer.
+ */
+public class MqttTelemetryConsumer implements SmartLifecycle {
+    private static final Logger log = LoggerFactory.getLogger(MqttTelemetryConsumer.class);
+    private static final int MAX_RETRY_SECONDS = 30;
+
+    private final String brokerUri;
+    private final String clientId;
+    private final String topicFilter;
+    private final int keepAliveSeconds;
+    private final TelemetryMessageParser parser;
+    private final TelemetryIngestion ingestion;
+    private final TelemetryMetrics metrics;
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "mqtt-telemetry-connect");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private volatile MqttAsyncClient client;
+    private volatile boolean running;
+
+    public MqttTelemetryConsumer(String brokerUri, String clientId, String topicFilter, int keepAliveSeconds,
+                                 TelemetryMessageParser parser, TelemetryIngestion ingestion, TelemetryMetrics metrics) {
+        this.brokerUri = brokerUri;
+        this.clientId = clientId;
+        this.topicFilter = topicFilter;
+        this.keepAliveSeconds = keepAliveSeconds;
+        this.parser = parser;
+        this.ingestion = ingestion;
+        this.metrics = metrics;
+    }
+
+    public boolean isConnected() {
+        MqttAsyncClient current = client;
+        return current != null && current.isConnected();
+    }
+
+    @Override
+    public void start() {
+        running = true;
+        try {
+            client = new MqttAsyncClient(brokerUri, clientId, new MemoryPersistence());
+        } catch (MqttException e) {
+            running = false;
+            throw new IllegalStateException("Invalid MQTT configuration", e);
+        }
+        client.setCallback(new Callback());
+        scheduler.execute(() -> connect(1));
+    }
+
+    @Override
+    public void stop() {
+        running = false;
+        scheduler.shutdownNow();
+        MqttAsyncClient current = client;
+        if (current == null) return;
+        try {
+            if (current.isConnected()) current.disconnect(2000).waitForCompletion(3000);
+            current.close(true);
+        } catch (MqttException e) {
+            log.warn("MQTT shutdown was not clean: {}", e.getMessage());
+        }
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
+    }
+
+    private void connect(int attempt) {
+        if (!running) return;
+        MqttConnectionOptions options = new MqttConnectionOptions();
+        options.setCleanStart(false);
+        options.setSessionExpiryInterval(3600L);
+        options.setAutomaticReconnect(true);
+        options.setAutomaticReconnectDelay(1, MAX_RETRY_SECONDS);
+        options.setKeepAliveInterval(keepAliveSeconds);
+        options.setConnectionTimeout(10);
+        try {
+            client.connect(options, null, new MqttActionListener() {
+                @Override
+                public void onSuccess(IMqttToken token) {
+                    log.info("MQTT connected to {}", brokerUri);
+                }
+
+                @Override
+                public void onFailure(IMqttToken token, Throwable error) {
+                    retry(attempt, error);
+                }
+            });
+        } catch (MqttException e) {
+            retry(attempt, e);
+        }
+    }
+
+    private void retry(int attempt, Throwable error) {
+        if (!running) return;
+        int delay = Math.min(MAX_RETRY_SECONDS, 1 << Math.min(attempt, 5));
+        log.warn("MQTT broker {} not reachable ({}); retrying in {}s", brokerUri, error.getMessage(), delay);
+        try {
+            scheduler.schedule(() -> connect(attempt + 1), delay, TimeUnit.SECONDS);
+        } catch (RuntimeException rejected) {
+            // scheduler already shut down
+        }
+    }
+
+    private void subscribe() {
+        try {
+            client.subscribe(topicFilter, 1, null, new MqttActionListener() {
+                @Override
+                public void onSuccess(IMqttToken token) {
+                    log.info("MQTT subscribed to {} (QoS 1)", topicFilter);
+                }
+
+                @Override
+                public void onFailure(IMqttToken token, Throwable error) {
+                    log.error("MQTT subscription to {} failed: {}", topicFilter, error.getMessage());
+                }
+            });
+        } catch (MqttException e) {
+            log.error("MQTT subscription to {} failed: {}", topicFilter, e.getMessage());
+        }
+    }
+
+    void handle(String topic, byte[] payload) {
+        try {
+            ingestion.ingest(parser.parse(topic, payload));
+        } catch (InvalidObservationException invalid) {
+            metrics.count(IngestOutcome.INVALID);
+            log.warn("Telemetry rejected on topic {}: {}", topic, invalid.getMessage());
+        } catch (RuntimeException failure) {
+            metrics.count(IngestOutcome.ERROR);
+            log.error("Telemetry processing failed on topic {}", topic, failure);
+        }
+    }
+
+    private final class Callback implements MqttCallback {
+        @Override
+        public void messageArrived(String topic, MqttMessage message) {
+            handle(topic, message.getPayload());
+        }
+
+        @Override
+        public void connectComplete(boolean reconnect, String serverUri) {
+            subscribe();
+        }
+
+        @Override
+        public void disconnected(MqttDisconnectResponse response) {
+            log.warn("MQTT disconnected: {}", response.getReasonString() != null ? response.getReasonString() : response.getException());
+        }
+
+        @Override
+        public void mqttErrorOccurred(MqttException exception) {
+            log.warn("MQTT client error: {}", exception.getMessage());
+        }
+
+        @Override
+        public void deliveryComplete(IMqttToken token) {}
+
+        @Override
+        public void authPacketArrived(int reasonCode, MqttProperties properties) {}
+    }
+}
