@@ -17,11 +17,11 @@
 | PM3 | Jira linked to Git | E | Partial | 8 of 37 commits on `origin/main` carry a `WW-` key; branches `WW-19/20/21` follow the rule; Jira development panel shows 2 declined PRs on [WW-20](https://work-wheels-tqs.atlassian.net/browse/WW-20). PR [#23](https://github.com/Amorim3000/work-wheels/pull/23) was titled with WW-51/WW-52. | Francisco | Enforce key in branch, commit and PR title (PR template, optional commit hook). |
 | PM4 | Burndown and velocity | E | Not adopted | No report was opened or exported; sprint I1 carried WW-20 over (label `carryover-i1`). | Afonso | Export I1 burndown and velocity from Jira; add at the end of I2. |
 | PM5 | Requirements coverage in Xray | E | Partial | 16 Jira `Test` issues linked to the 15 stories ([matrix](../development/traceability.md)). No Test Plan, Test Execution or Test Set exists (JQL on 2026-11-19). No Xray credentials are configured as repository secrets (API list returned 0 secrets). | Nuno | Real import into a Test Execution ([gap G-01](gap-register.md)). |
-| T1 | BDD: Gherkin automated with Cucumber | E | Not adopted | Feature files and steps for WW-25 are in PR WW-56 (link in [AI log](ai-log.md)); they are *not passing*, because WW-25 is not implemented. Nothing counts until merged and executed. | Nuno | Pass against the real WW-25 implementation. |
+| T1 | BDD: Gherkin automated with Cucumber | E | Not adopted | Feature files and steps for WW-25 are in PR [#39](https://github.com/Amorim3000/work-wheels/pull/39) (unmerged); 7 scenarios fail with 404 and 1 is pending, because WW-25 is not implemented. Nothing counts until merged and executed. | Nuno | Pass against the real WW-25 implementation. |
 | T2 | Unit tests for business logic | E | Partial | One unit test on `main` ([`StatusResponseTest`](https://github.com/Amorim3000/work-wheels/blob/main/app/backend/src/test/java/pt/ua/workwheels/api/StatusResponseTest.java)); the application has no business logic yet. Run in CI job *Backend unit*. | Afonso | Unit tests per business rule (BR IDs) as modules land. |
 | T3 | Integration tests, run separately | E | Partial | `ApplicationContextIT` runs in Failsafe, separate from Surefire ([ci.yml](https://github.com/Amorim3000/work-wheels/blob/main/.github/workflows/ci.yml)). No persistence, Testcontainers or MQTT adapter test exists. | Afonso | PostgreSQL Testcontainers (ADR 0003), simulator adapter contract test. |
 | T4 | End-to-end tests of the web UI | E | Partial | `app/e2e/tests/skeleton.spec.ts` plus manual workflow `E2E`; the workflow has **zero runs** (`gh run list`). | Francisco | Deploy a test instance; run and keep the report. |
-| T5 | SLOs checked by a k6 load test | E | Partial | `app/load/k6-smoke.js` probes only `GET /api/v1/status`; it is an availability probe, not a performance proof. SLOs and a critical-flow script are *proposed* in PR WW-57, not executed. | Nuno | Agree SLOs with the PO; run against a deployed booking flow (I3/I4). |
+| T5 | SLOs checked by a k6 load test | E | Partial | `app/load/k6-smoke.js` probes only `GET /api/v1/status`; it is an availability probe, not a performance proof. SLOs and a critical-flow script are *proposed* in PR [#40](https://github.com/Amorim3000/work-wheels/pull/40) (unmerged), not executed. | Nuno | Agree SLOs with the PO; run against a deployed booking flow (I3/I4). |
 | T6 | Test-driven development | V | Not adopted | No red→green commit history. WW-56 is specification-first, not TDD. | Afonso | Optional. |
 | T7 | Pairwise testing | V | Not adopted | None. | Nuno | Optional: booking filters. |
 | T8 | Automated accessibility checks | V | Not adopted | None. | Nuno | Optional: axe in Playwright. |
@@ -64,7 +64,7 @@ Source: README. The Jira display names (Afonso Amorim, Nuno Carvalho Costa) and 
 
 ### 2.2 Backlog grooming and progress monitoring
 
-Jira project `WW` (Scrum board 1) is the backlog; GitHub issues #6–#20 mirror it. Epics: Organization (WW-12), Fleet and telemetry (WW-16), Booking (WW-17), Maintenance (WW-18). A story is *ready* when it has points, a sprint and Given/When/Then criteria that a tester can run without the author; it is *accepted* by the Product Owner when the Definition of Done (§4.2) holds. Branches are `WW-<key>-short-name`; commits and PR titles carry the key. Burndown and velocity are read from Jira reports at the end of each sprint (PM4 is open, see matrix).
+Jira project `WW` (Scrum board 1) is the backlog; GitHub issues #6–#20 mirror it. Epics: Organization (WW-12), Fleet and telemetry (WW-16), Booking (WW-17), Maintenance (WW-18). A story is *ready* when it has points, a sprint and Given/When/Then criteria that a tester can run without the author; it is *accepted* by the Product Owner when the Definition of Done (§4.1) holds. Branches are `WW-<key>-short-name`; commits and PR titles carry the key. Burndown and velocity are read from Jira reports at the end of each sprint (PM4 is open, see matrix).
 
 ### 2.3 Requirements coverage tracking
 
@@ -92,9 +92,11 @@ Planned: SonarQube with JaCoCo; gate on new code (coverage ≥ 80 %, no new bug 
 
 ### 4.1 Development workflow
 
-*Coding workflow.* GitHub flow: branch from `main` named after the Jira key, small commits, PR, review, merge by a human. Branch protection must be enabled by a repository admin (D1 open). AI is allowed to draft code, tests and documents under §6; the author remains responsible and the PR states the tool used.
+#### Coding workflow
 
-### 4.2 Definition of done
+GitHub flow: branch from `main` named after the Jira key, small commits, PR, review, merge by a human. Branch protection must be enabled by a repository admin (D1 open). AI is allowed to draft code, tests and documents under §6; the author remains responsible and the PR states the tool used.
+
+#### Definition of done
 
 A story is done when all of the following have real evidence linked in the PR:
 
@@ -107,15 +109,15 @@ A story is done when all of the following have real evidence linked in the PR:
 7. Documentation updated (MkDocs strict passes); no secret; tenant isolation tested where data is tenant-owned.
 8. Not-yet-met criteria stay visible as failing or pending, never deleted.
 
-### 4.3 CI/CD pipeline and tools
+### 4.2 CI/CD pipeline and tools
 
 `.github/workflows/ci.yml` (push to `main`, `WW-*`, `chore/**`; PR to `main`): *Backend unit* (Maven test), *Backend integration* (`clean verify`: Surefire, Failsafe, JaCoCo, JUnit artifacts), *Frontend build*, *MkDocs strict*, *Security scan* (Trivy), *SonarQube (pending configuration)*. Other workflows: `docs-deploy.yml` (Pages), `e2e.yml` (manual), `load-test.yml` (manual), `xray-import.yml` (manual). Failures reach the author through the default GitHub notification; no chat or e-mail integration is configured. Continuous delivery is **not implemented** (D3, D4).
 
-### 4.4 System observability
+### 4.3 System observability
 
 Not implemented. Actuator health only. SLOs are proposed (§5.4) and alerts are planned after deployment.
 
-### 4.5 Artifacts repository
+### 4.4 Artifacts repository
 
 Not used. JUnit and JaCoCo reports are retained 14 days as CI artifacts.
 
@@ -127,7 +129,7 @@ Not used. JUnit and JaCoCo reports are retained 14 days as CI artifacts.
 |---|---|---|---|
 | Unit (open box) | JUnit 5, Surefire | every push | CI job *Backend unit* |
 | Integration | Failsafe, Spring context, Testcontainers (planned) | every push | CI job *Backend integration* |
-| Acceptance (closed box) | Cucumber JUnit Platform, tags `@TEST_<key>` | every push, separate profile until WW-25 lands | not required until implemented |
+| Acceptance (closed box) | Cucumber JUnit Platform, tags `@TEST_<key>` | every push in the Failsafe run; scenarios of unimplemented stories carry `@wip` and are excluded (reported skipped, never passed) | the `@wip` scenarios do not gate until WW-25 lands |
 | End to end | Playwright | manual, before release | not required per build |
 | Performance | k6 | manual, against a deployed flow | I3/I4 |
 | Security | Trivy, Dependabot | every push | CI job *Security scan* |
@@ -146,7 +148,7 @@ Every P0 story has Gherkin scenarios written by the QA Engineer with the Product
 
 ### 5.4 Non-functional testing
 
-SLOs are *proposed*, not agreed, until the Product Owner approves them (WW-57, see PR). Status smoke test of `/api/v1/status` is an availability probe only and is not evidence of booking performance. No k6 run against a business flow exists.
+SLOs are *proposed*, not agreed, until the Product Owner approves them (WW-57, PR [#40](https://github.com/Amorim3000/work-wheels/pull/40)). Status smoke test of `/api/v1/status` is an availability probe only and is not evidence of booking performance. No k6 run against a business flow exists.
 
 ### 5.5 Other test techniques
 
@@ -187,7 +189,7 @@ One declaration for the whole project. Rows for tools used by other members are 
 
 | Story | Specification | Agent PR | Human review | Corrections |
 |---|---|---|---|---|
-| WW-25 (US05) | [us05.md](../requirements/user-stories/us05.md), Jira ACs 1–7, Gherkin in PR WW-56 | none yet (implementation absent) | pending | The type enum and required attributes are not defined by the PO; Jira and repository AC numbering differ ([story review](story-review.md)) |
+| WW-25 (US05) | [us05.md](../requirements/user-stories/us05.md), Jira ACs 1–7, Gherkin in PR [#39](https://github.com/Amorim3000/work-wheels/pull/39) | none yet (implementation absent) | pending | The type enum and required attributes are not defined by the PO; Jira and repository AC numbering differ ([story review](story-review.md)) |
 
 AI4 requires two stories; 0 are complete.
 

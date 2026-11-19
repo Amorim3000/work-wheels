@@ -17,8 +17,8 @@ Dates 2026-11-19. This log is evidence for AI3 (AI-assisted review), AI4 and AI5
 | Branch (own worktree) | Files |
 |---|---|
 | `WW-55-qa-manual-v1` | `doc/content/qa/quality-manual.md`, `gap-register.md`, `story-review.md`, `ai-log.md`, `index.md`, nav in `doc/mkdocs.yml`, `docs/TQS26-Quality-Manual-v1.pdf` |
-| `WW-56-bdd-xray-ww25` | `app/backend/pom.xml` (Cucumber test dependencies), `src/test/**/acceptance/*`, `src/test/resources/features/fleet/vehicle-registration.feature`, `junit-platform.properties`, `.github/workflows/ci.yml` (artifact), `xray-import.yml`, `doc/content/qa/ww-25-acceptance.md`; Jira Tests WW-60…WW-66 |
-| `WW-57-slo-k6` | `app/load/k6-booking-flow.js`, header of `k6-smoke.js`, `.github/workflows/load-test.yml`, `doc/content/qa/slo-and-load.md` |
+| `WW-56-bdd-xray-ww25` (PR [#39](https://github.com/Amorim3000/work-wheels/pull/39)) | `app/backend/pom.xml` (Cucumber test dependencies), `src/test/**/acceptance/*`, `src/test/resources/features/fleet/vehicle-registration.feature`, `junit-platform.properties`, `.github/workflows/ci.yml` (artifact), `xray-import.yml`, `doc/content/qa/ww-25-acceptance.md`; Jira Tests WW-60…WW-66 |
+| `WW-57-slo-k6` (PR [#40](https://github.com/Amorim3000/work-wheels/pull/40)) | `app/load/k6-booking-flow.js`, header of `k6-smoke.js`, `.github/workflows/load-test.yml`, `doc/content/qa/slo-and-load.md` |
 
 Files of the functional agent were not touched (verified with `git diff --stat origin/main` per branch). `pom.xml` and `mkdocs.yml` are shared surfaces: expect trivial merge conflicts.
 
@@ -36,10 +36,12 @@ Files of the functional agent were not touched (verified with `git diff --stat o
 | F-08 | Run | k6 prints `✓` for thresholds with no samples after an abort | `k6 run` output, exit code 108 | tool quirk, documented | n/a |
 | F-09 | Peer `4e` | No type enum exists; roles exist only in unpushed commits; main has no JPA or security dependency | `pom.xml`, git history | true | pending |
 | F-10 | Codex, WW-56 | No actionable defect found. Codex could not run Maven (not installed in its environment), so this is a read-only review, not build evidence; the author ran `mvn verify` in Docker | Author's own runs, recorded in the WW-25 acceptance page of PR WW-56 | no finding | pending |
-| F-11 | Codex, WW-57, [P2] `k6-booking-flow.js:53-54` | A run with no vehicles found skips every booking, so the booking latency threshold passes with zero samples | Reproduced the principle with a k6 script: a threshold on an empty metric passes; `count>0` fails with exit code 99 | true, fixed in commit `a6e2f61` | pending |
-| F-12 | Codex, WW-57, [P2] `k6-booking-flow.js:12` | One bearer token cannot exercise the mixed-organization load that SLO1 states | Script used one `TOKEN` | true, fixed in `a6e2f61` (`TOKENS`, at least 3, rotated per VU) | pending |
+| F-13 | Author, after the advisor's review | **Codex false negative:** the WW-56 branch still told readers to run `-Dcucumber.filter.tags="@WW-25"`, a tag removed in the retagging, so the command selects no scenario. Codex reported "no actionable defects" | Grep of the branch | real defect, fixed in the next WW-56 commit | pending |
+| F-14 | Advisor, on the manual | Definition of done was promoted to a section of its own, shifting the numbering away from the template; the strategy table said Cucumber ran in a "separate profile", but it runs in the normal Failsafe run with `@wip` excluded | Template read again; `junit-platform.properties` | true, fixed | pending |
+| F-11 | Codex, WW-57, [P2] `k6-booking-flow.js:53-54` | A run with no vehicles found skips every booking, so the booking latency threshold passes with zero samples | Reproduced the principle with a k6 script: a threshold on an empty metric passes; `count>0` fails with exit code 99 | true, fixed in commit `279e91b` | pending |
+| F-12 | Codex, WW-57, [P2] `k6-booking-flow.js:12` | One bearer token cannot exercise the mixed-organization load that SLO1 states | Script used one `TOKEN` | true, fixed in `279e91b` (`TOKENS`, at least 3, rotated per VU) | pending |
 
-False positives so far: none identified among reviewer findings (3 of 3 Codex comments or non-findings are consistent with the code); F-06 and F-07 are defects of the AI author's own output.
+Reviewer false positives so far: none. Codex false negatives: 1 (F-13), plus a clean report on the manual (WW-55) that did not catch F-14; F-06 and F-07 are defects of the AI author's own output.
 
 ## 4. Independent review by Codex
 
@@ -56,7 +58,11 @@ Command (from each worktree): `codex review --base origin/main` on the committed
 > - [P2] Fail the run when no booking requests are made: `app/load/k6-booking-flow.js:53-54`. If searches return no vehicles, the loop skips every `POST /api/v1/bookings`; the setup guard only checks that search returns 200. With no booking samples, the booking latency threshold can pass without measuring SLO1, so the run may report success despite having tested no booking flow. Require at least one booking attempt (or abort when the seeded data cannot produce one).
 > - [P2] Exercise the documented mixed-organization workload: `app/load/k6-booking-flow.js:12`. The SLO defines the load as spanning mixed organizations, but every request uses the same bearer token, so this script exercises only that token's organization and cannot validate the documented workload. Use credentials representing the seeded organizations or revise the SLO and test setup to match.
 
-**WW-55** (this manual): reviewed after commit; result in the PR description and appended here when available.
+**WW-55 (this manual):**
+
+> No actionable defects were identified in the changes. The documentation build could not be verified because MkDocs is not installed in the environment.
+
+Codex had no access to the template or to Jira, so it could not check the matrix against them.
 
 Limits of this evidence: one model, default review instructions, a read-only look at the diff. The review of WW-56 is not a substitute for the build and test runs recorded in the PR.
 
@@ -70,7 +76,7 @@ Decisions by the user in this session: report language (English), permission to 
 |---|---|
 | M1 AI share of merged PRs | not measured (no PR merged since the policy) |
 | M2 AI trailers on `origin/main` | 0 of 37 commits |
-| M2 AI trailers on the three QA branches | 3 of 3 commits (one per branch, `Co-Authored-By`) |
+| M2 AI trailers on the three QA branches | every commit carries the `Co-Authored-By` trailer |
 | M3 findings accepted / rejected / false positive | 0 / 0 / 0 recorded; all dispositions pending |
 | M4 rework | not measured |
 | M5 first-attempt gate failures on AI PRs | not measured (PR CI results not yet available) |
