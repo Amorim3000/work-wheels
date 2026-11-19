@@ -3,7 +3,6 @@ package pt.ua.workwheels.acceptance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
-import io.cucumber.java.PendingException;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -12,30 +11,41 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import pt.ua.workwheels.acceptance.ApiClient.Persona;
+import pt.ua.workwheels.support.FleetTestConfiguration;
+import pt.ua.workwheels.support.FleetTestConfiguration.VehicleFixtures;
 
 /** Steps for WW-25 (US05). Every assertion reads the real HTTP response; no vehicle service is stubbed. */
 public class VehicleSteps {
     private static final String VEHICLES = "/api/v1/vehicles";
     private final ApiClient api;
+    private final VehicleFixtures fixtures;
 
     @Autowired
-    VehicleSteps(ApiClient api) {
+    VehicleSteps(ApiClient api, VehicleFixtures fixtures) {
         this.api = api;
+        this.fixtures = fixtures;
     }
 
     @Given("I am signed in as a fleet manager")
     public void signedInAsFleetManager() {
-        api.signInAs("FLEET_MANAGER");
+        api.signInAs(Persona.FLEET_MANAGER);
     }
 
     @Given("I am signed in as a client manager of an unrelated organization")
     public void signedInAsOtherClientManager() {
-        throw new PendingException("Blocked: roles and organization model are not on main (G-05)");
+        api.signInAs(Persona.CLIENT_MANAGER_OF_UNRELATED_ORGANIZATION);
+    }
+
+    @Given("the vehicle {string} is allocated to another client organization")
+    public void allocatedToOtherOrganization(String identifier) {
+        fixtures.allocate(identifier, FleetTestConfiguration.OTHER_ORGANIZATION);
     }
 
     @Given("a vehicle {string} in state {string}")
     public void vehicleInState(String identifier, String state) {
-        throw new PendingException("Blocked: no way to put a vehicle into " + state + " (needs US10 booking or fault flow)");
+        registered(identifier, "ELECTRIC_BIKE", "model=Initial");
+        fixtures.setState(identifier, state);
     }
 
     @Given("a registered vehicle with identifier {string}, type {string} and attributes {string}")
@@ -93,7 +103,12 @@ public class VehicleSteps {
 
     @Then("the inventory contains {string} exactly {int} time with state {string}")
     public void containsExactly(String identifier, int times, String state) {
-        List<Map<String, Object>> matches = JsonPath.read(api.last().body(), "$[?(@.identifier == '" + identifier + "')]");
+        containsExactly(identifier, times, state, api.last());
+    }
+
+    private void containsExactly(String identifier, int times, String state, HttpResponse<String> response) {
+        assertThat(response.statusCode()).as("list body: %s", response.body()).isEqualTo(200);
+        List<Map<String, Object>> matches = JsonPath.read(response.body(), "$[?(@.identifier == '" + identifier + "')]");
         assertThat(matches).hasSize(times);
         assertThat(matches.get(0)).containsEntry("state", state);
     }
@@ -106,9 +121,24 @@ public class VehicleSteps {
         assertThat(matches).isEmpty();
     }
 
+    @Then("the fleet manager sees {string} in the inventory")
+    public void fleetManagerSees(String identifier) {
+        sees(Persona.FLEET_MANAGER, identifier);
+    }
+
+    @Then("the client manager of that organization sees {string} in the inventory")
+    public void ownerSees(String identifier) {
+        sees(Persona.CLIENT_MANAGER_OF_OTHER_ORGANIZATION, identifier);
+    }
+
     @Then("the response does not mention {string}")
     public void doesNotMention(String text) {
         assertThat(api.last().body()).doesNotContain(text);
+    }
+
+    private void sees(Persona persona, String identifier) {
+        api.signInAs(persona);
+        containsExactly(identifier, 1, "AVAILABLE", api.send("GET", VEHICLES, null));
     }
 
     private void assertTypeAndAttributes(String identifier, String type, String attributes) {
