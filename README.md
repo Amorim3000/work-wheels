@@ -5,7 +5,7 @@
 
 Work Wheels manages shared electric bikes and cargo bikes for institutional clients. Employees reserve vehicles for work trips, client managers configure quotas, and the operator handles fleet state, telemetry, maintenance and relocations.
 
-**Project phase:** walking skeleton. The UI is a placeholder; bookings, login, persistent fleet management, telemetry ingestion, billing and deployment monitoring are not implemented yet.
+**Project phase:** walking skeleton plus the first core slice (iteration I2, under review). Implemented on the integration branch: OIDC-protected API, vehicle registration/edit/list with PostgreSQL persistence (WW-25, contract values still pending Product Owner validation) and an MQTT telemetry consumer that keeps the latest vehicle state (WW-59). The UI is a placeholder; bookings, telemetry history (TimescaleDB), billing and deployment monitoring are not implemented yet.
 
 ## Team
 

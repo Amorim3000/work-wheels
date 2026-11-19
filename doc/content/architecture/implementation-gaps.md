@@ -4,10 +4,10 @@ The seven ADRs are **accepted**, but architecture decisions and implemented capa
 
 | Decision / subsystem | Implemented in skeleton | Next proof required |
 | --- | --- | --- |
-| ADR 0001 — modular monolith | Spring Boot application and status controller only | Eight modules with dependency boundaries; ArchUnit tests |
-| ADR 0002 — multi-tenancy | No tenant-owned persistence | Two-organization isolation integration tests |
+| ADR 0001 — modular monolith | `fleet` and `telemetry` modules with ArchUnit rules (domain free of Spring/JPA, other modules only via `api`) | The other six modules and their boundary tests |
+| ADR 0002 — multi-tenancy | `vehicle.organization_id` with client-manager isolation on the vehicle list and read (integration tests, two synthetic organizations) | Allocation of vehicles to organizations (US01) and isolation tests for the other tenant-owned entities |
 | ADR 0003 — booking consistency | No booking engine or persistence | PostgreSQL exclusion constraint and concurrent booking tests |
-| ADR 0004 — Authentik | No OIDC integration | Pinned Authentik stack, blueprint, API access-control tests |
+| ADR 0004 — Authentik | Pinned local Authentik stack and blueprint; JWT resource server with role checks; a real Authentik token was used against the running stack (see `docs/reports/2026-11-19/ww-59/compose-e2e.md`) | Role and membership model beyond the in-memory local membership; production-like deployment |
 | ADR 0005 — telemetry history | MQTT consumer and PostgreSQL latest state ([WW-59](telemetry-contract.md)) | TimescaleDB history adapter (not implemented) |
 | ADR 0006 — simulator/MQTT | Independent simulator, versioned schema v1, consumer behind a port, Mosquitto integration tests ([WW-59](telemetry-contract.md)) | Maintenance tickets from faults (US08); in-memory replay source if another team's simulator arrives |
 | ADR 0007 — department billing | No billing flow | Payment gateway port, idempotent sandbox charge tests |
