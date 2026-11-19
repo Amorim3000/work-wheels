@@ -142,6 +142,7 @@ class VehicleApiIT {
 
         assertThat(second.getStatus()).isEqualTo(409);
         assertThat(code(second)).isEqualTo("VEHICLE_IDENTIFIER_TAKEN");
+        assertThat(second.getContentAsString()).as("fields only for validation errors").doesNotContain("fields");
         var stored = db.stored(identifier);
         assertThat(stored.getType()).isEqualTo("ELECTRIC_BIKE");
         assertThat(stored.getAttributes()).containsOnly(Map.entry("model", "Original"));

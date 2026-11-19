@@ -113,7 +113,7 @@ Field names for attributes are `attributes.<name>` (for example `attributes.mode
 
 ## 6. Module contract for other modules
 
-Only `pt.ua.workwheels.fleet.api` is visible to other modules (enforced by `ArchitectureTest`): `FleetApi.findByIdentifier(String)` and the idempotent `markUnderMaintenance(UUID)`, which moves `AVAILABLE`, `RESERVED` and `IN_USE` to `MAINTENANCE` and does nothing for `MAINTENANCE` and `RETIRED`. Calling it with an unknown id throws `VehicleNotFoundException` (an unchecked exception of the fleet domain).
+Only `pt.ua.workwheels.fleet.api` is visible to other modules (enforced by `ArchitectureTest`): `FleetApi.findByIdentifier(String)` and the idempotent `markUnderMaintenance(UUID)`, which moves `AVAILABLE`, `RESERVED` and `IN_USE` to `MAINTENANCE` and does nothing for `MAINTENANCE` and `RETIRED`. Calling it with an unknown id throws `VehicleNotFoundException` (a `NoSuchElementException`, so callers can catch it without importing the fleet domain).
 
 ## 7. What this is not
 
