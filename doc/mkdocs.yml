@@ -35,6 +35,7 @@ nav:
       - QA strategy and evidence: qa/index.md
       - Jira and Xray: development/jira-xray.md
       - Story / test traceability: development/traceability.md
+      - WW-25 acceptance tests: qa/ww-25-acceptance.md
   - Development:
       - Getting started: development/index.md
       - CI and documentation deployment: development/ci.md
