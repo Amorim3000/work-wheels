@@ -175,10 +175,10 @@ Not adopted. Planned: one 45-minute charter per iteration against the deployed i
 One declaration for the whole project. Rows for tools used by other members are **pending** and must be completed by them; the author declares only what he or she did.
 
 | Tool or agent (and model) | Used for | How the output was verified |
-|---|--------------|------------------------------|
+|------------------|---------------------|----------------------------|
 | Claude Code, model Sonnet 5.5 (this QA work, 2026-11-19) | Collecting evidence from Jira and GitHub; drafting this manual, the story review, the gap register, Cucumber feature files and k6 script | Every fact was re-obtained with a command or Jira query recorded in the documents; builds run in Docker (`mvn verify`, `mkdocs --strict`); human review through PR |
 | Codex CLI (independent reviewer; model as reported by the CLI) | Second-opinion review of the three QA branches | Findings pasted unedited into the [AI log](ai-log.md); each decided by a person |
-| Claude Code in earlier work (commit "inicial Claude setup", walking skeleton, architecture, user stories) | *Pending: each member declares scope* | *Pending* |
+| Claude Code in earlier project work (the commit "inicial Claude setup" shows AI tooling was set up; its scope is not documented) | *Pending: each member declares scope* | *Pending* |
 | Other assistants (chat, IDE completion) | *Pending: each member declares* | *Pending* |
 
 ### 6.3 Agent instructions and coordination
