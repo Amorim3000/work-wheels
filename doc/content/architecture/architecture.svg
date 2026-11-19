@@ -167,7 +167,7 @@
 <path id="a-hist-pg" d="M1310 695 L1310 838 L1760 838" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
 <rect x="1495.2" y="826.0" width="89.60000000000001" height="24" rx="5" fill="#fff" fill-opacity="0.95"/>
 <text x="1540" y="844.0" font-size="14" text-anchor="middle" fill="#111">SQL INSERT</text>
-<rect id="prometheus" x="1760" y="150" width="360" height="250" rx="8" fill="#eaf2fd" stroke="#2f64b0" stroke-width="2.6" stroke-dasharray="2 5"/>
+<rect id="prometheus" x="1760" y="150" width="360" height="250" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
 <text x="1940.0" y="176" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">Prometheus (planned)</text>
 <text x="1940.0" y="198" font-size="14" text-anchor="middle" fill="#222">own time-series DB for software metrics</text>
 <text x="1940.0" y="217" font-size="14" text-anchor="middle" fill="#222">(not business data, not telemetry)</text>
@@ -175,7 +175,7 @@
 <text x="1940.0" y="255" font-size="14" text-anchor="middle" fill="#222">Queried by the reporting module to show</text>
 <text x="1940.0" y="274" font-size="14" text-anchor="middle" fill="#222">technical KPIs in the client backoffice.</text>
 <text x="1940.0" y="293" font-size="14" text-anchor="middle" fill="#222">Needed for §4.1; Grafana is not.</text>
-<rect x="1907.2" y="138" width="204.8" height="22" rx="11" fill="#2f64b0"/>
+<rect x="1907.2" y="138" width="204.8" height="22" rx="11" fill="#5f5f5f"/>
 <text x="2009.6" y="153.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">PLANNED · see ADR 0008</text>
 <path id="a-prom-actuator" d="M1760 245 L1640 245" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
 <rect x="1651.42" y="210.0" width="97.16000000000001" height="24" rx="5" fill="#fff" fill-opacity="0.95"/>
