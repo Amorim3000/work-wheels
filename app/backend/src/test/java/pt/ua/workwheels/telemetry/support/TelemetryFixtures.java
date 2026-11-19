@@ -20,7 +20,7 @@ public final class TelemetryFixtures {
      * NOT NULL columns than id and identifier, extend only this method.
      */
     public static void insertVehicle(JdbcClient jdbc, VehicleRef ref) {
-        jdbc.sql("INSERT INTO vehicle (id, identifier) VALUES (:id, :identifier)")
+        jdbc.sql("INSERT INTO vehicle (id, identifier, type, state, version) VALUES (:id, :identifier, 'ELECTRIC_BIKE', 'AVAILABLE', 0)")
                 .param("id", ref.id()).param("identifier", ref.identifier()).update();
     }
 
