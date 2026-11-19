@@ -72,4 +72,15 @@ class SecurityApiTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
+
+    @Test
+    void operationalMetricsAreRestrictedToTheFleetManager() throws Exception {
+        mvc.perform(get("/actuator/metrics").with(jwt().jwt(token -> token
+                        .subject("marta.oliveira")
+                        .claim("groups", java.util.List.of("work-wheels-employee")))
+                        .authorities(new AuthentikAuthoritiesConverter())))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/actuator/metrics"))
+                .andExpect(status().isUnauthorized());
+    }
 }

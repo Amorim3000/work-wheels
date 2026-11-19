@@ -33,6 +33,7 @@ public class SecurityConfiguration {
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/info", "/api/v1/status").permitAll()
+                        .requestMatchers("/actuator/**").hasRole("FLEET_MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/demo/fleet").hasRole("FLEET_MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/demo/client").hasRole("CLIENT_MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/demo/employee").hasRole("EMPLOYEE")
