@@ -9,6 +9,8 @@ import io.cucumber.spring.ScenarioScope;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import pt.ua.workwheels.support.FleetTestConfiguration;
+import pt.ua.workwheels.support.TestTokens;
 
 /** Thin HTTP driver for the running application. Holds the last response for the Then steps. */
 @Component
@@ -16,7 +18,7 @@ import org.springframework.stereotype.Component;
 public class ApiClient {
     private final HttpClient http = HttpClient.newHttpClient();
     private final Environment environment;
-    private String role;
+    private Persona persona;
     private HttpResponse<String> last;
 
     @Autowired
@@ -25,21 +27,32 @@ public class ApiClient {
     }
 
     /**
-     * shortcut: no token is sent because authentication is not on main (gap G-05).
-     * Upgrade: obtain a real token for the role here when the OIDC work merges.
+     * Test identities: real RS256-signed tokens minted by {@link TestTokens} and validated by the production
+     * issuer/audience rules. They prove the API's authorization, not Authentik itself.
      */
-    void signInAs(String role) {
-        this.role = role;
+    enum Persona {
+        FLEET_MANAGER, CLIENT_MANAGER_OF_UNRELATED_ORGANIZATION, CLIENT_MANAGER_OF_OTHER_ORGANIZATION;
+
+        String token() {
+            return switch (this) {
+                case FLEET_MANAGER -> TestTokens.fleetManager();
+                case CLIENT_MANAGER_OF_UNRELATED_ORGANIZATION -> TestTokens.clientManager();
+                case CLIENT_MANAGER_OF_OTHER_ORGANIZATION -> FleetTestConfiguration.otherClientManagerToken();
+            };
+        }
     }
 
-    String role() {
-        return role;
+    void signInAs(Persona persona) {
+        this.persona = persona;
     }
 
     HttpResponse<String> send(String method, String path, String jsonBody) {
         String port = environment.getProperty("local.server.port");
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Accept", "application/json");
+        if (persona != null) {
+            request.header("Authorization", "Bearer " + persona.token());
+        }
         if (jsonBody == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
         } else {
