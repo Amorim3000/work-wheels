@@ -7,7 +7,7 @@ Reviewed 2026-11-19 against live Jira (project `WW`) and `doc/content/requiremen
 "Repo AC" counts numbered *Given* criteria in `usNN.md`; "Jira AC" counts them in the Jira description; "Scenarios" counts Gherkin lines in the linked Test.
 
 | Story | Jira | Test | Repo AC | Jira AC | Scenarios | Points / sprint | Finding |
-|---|---|---|--|--|--|---|-----------------------------|
+|-----|------|---------|-----|-----|-------|--------|-----------------------------|
 | US01 | WW-13 | WW-36, WW-15 | 7 | 7 | 4 + 1 | none | Overview (AC4) and first-admin provisioning (AC3) only implicit |
 | US02 | WW-22 | WW-37 | 7 | 7 | 4 | none | Department transfer with active bookings (AC7) uncovered |
 | US03 | WW-23 | WW-38 | 7 | 7 | 5 | none | Adjoining-interval rule (AC5) uncovered |

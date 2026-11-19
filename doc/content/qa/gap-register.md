@@ -31,6 +31,8 @@ Real runs executed for this manual. Filtered output is committed under `docs/rep
 
 | Date | Command | Result |
 |---|---|---|
-| 2026-11-19 | (file `docs/reports/2026-11-19/ww-55/baseline-mvn-verify-main.txt`) `docker run maven:3.9.11-eclipse-temurin-21 mvn -B -ntp clean verify` in `app/backend` at `origin/main` 8d9e19f | `BUILD SUCCESS`; Surefire: 1 test (`StatusResponseTest`) passed; Failsafe: 1 test (`ApplicationContextIT`) passed; 0 failures, 0 skipped |
+| 2026-11-19 | `docker run maven:3.9.11-eclipse-temurin-21 mvn -B -ntp clean verify` in `app/backend` at `origin/main` 8d9e19f | `BUILD SUCCESS`; Surefire: 1 test (`StatusResponseTest`) passed; Failsafe: 1 test (`ApplicationContextIT`) passed; 0 failures, 0 skipped |
 | 2026-11-19 | `mvn verify -Dcucumber.filter.tags="@REQ_WW-25"` (PR #39) | 8 scenarios: 7 failed (404), 1 pending; default run: 8 skipped, build green |
 | 2026-11-19 | `k6 run k6-booking-flow.js` against the skeleton (PR #40) | Aborted by the guard, exit 108, no measurement |
+
+Baseline output: `docs/reports/2026-11-19/ww-55/baseline-mvn-verify-main.txt`.
