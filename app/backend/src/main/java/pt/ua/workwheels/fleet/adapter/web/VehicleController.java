@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.workwheels.fleet.application.VehicleService;
-import pt.ua.workwheels.organization.MembershipService;
+import pt.ua.workwheels.organization.api.MembershipService;
 
 /** Role gates (create/edit: fleet manager; read: fleet or client manager) live in SecurityConfiguration. */
 @RestController

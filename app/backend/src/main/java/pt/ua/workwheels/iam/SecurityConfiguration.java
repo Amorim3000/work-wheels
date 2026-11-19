@@ -41,7 +41,9 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/v1/vehicles").hasRole("FLEET_MANAGER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*").hasRole("FLEET_MANAGER")
                         // Client managers are further limited to their own organization inside the controller.
+                        // HEAD is served by the GET handlers; it needs its own rule or any authenticated role could probe ids.
                         .requestMatchers(HttpMethod.GET, "/api/v1/vehicles", "/api/v1/vehicles/*").hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
+                        .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicles", "/api/v1/vehicles/*").hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(authentication ->

@@ -2,6 +2,7 @@ package pt.ua.workwheels.fleet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -426,5 +427,16 @@ class VehicleApiIT {
     @Test
     void clientManagerWithoutLocalMembershipIsForbidden() throws Exception {
         assertThat(send(get("/api/v1/vehicles"), FleetTestConfiguration.clientManagerWithoutMembershipToken(), null).getStatus()).isEqualTo(403);
+    }
+
+    @Test
+    void headRequestsFollowTheSameRoleRuleAsGet() throws Exception {
+        String id = JsonPath.read(register(fleet, unique(), "ELECTRIC_BIKE", model("Head")).getContentAsString(), "$.id");
+        for (String token : List.of(TestTokens.employee(), TestTokens.technician())) {
+            assertThat(send(head("/api/v1/vehicles"), token, null).getStatus()).isEqualTo(403);
+            assertThat(send(head("/api/v1/vehicles/" + id), token, null).getStatus()).isEqualTo(403);
+            assertThat(send(head("/api/v1/vehicles/" + UUID.randomUUID()), token, null).getStatus()).isEqualTo(403);
+        }
+        assertThat(send(head("/api/v1/vehicles/" + id), fleet, null).getStatus()).isEqualTo(200);
     }
 }

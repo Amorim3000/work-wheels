@@ -28,4 +28,10 @@ class ArchitectureTest {
             .that().resideOutsideOfPackage("pt.ua.workwheels.fleet..")
             .should().dependOnClassesThat().resideInAnyPackage(
                     "pt.ua.workwheels.fleet.domain..", "pt.ua.workwheels.fleet.application..", "pt.ua.workwheels.fleet.adapter..");
+
+    @ArchTest
+    static final ArchRule otherModulesUseOnlyOrganizationApi = noClasses()
+            .that().resideOutsideOfPackage("pt.ua.workwheels.organization..")
+            .should().dependOnClassesThat().resideInAnyPackage("pt.ua.workwheels.organization")
+            .because("ADR 0001: modules expose only their api package; the membership port lives in organization.api");
 }

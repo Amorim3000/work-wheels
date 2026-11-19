@@ -16,8 +16,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.workwheels.iam.SecurityConfiguration;
 import pt.ua.workwheels.iam.AuthentikAuthoritiesConverter;
-import pt.ua.workwheels.organization.Membership;
-import pt.ua.workwheels.organization.MembershipService;
+import pt.ua.workwheels.organization.api.Membership;
+import pt.ua.workwheels.organization.api.MembershipService;
 
 @WebMvcTest(controllers = {StatusController.class, MeController.class, DemoDashboardController.class})
 @Import(SecurityConfiguration.class)

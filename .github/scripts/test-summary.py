@@ -74,6 +74,12 @@ def main():
     hidden = t["skipped"] + sum(v for k, v in (cuc or {}).items() if k not in ("passed", "failed"))
     if hidden:
         print(f"::warning title=Skipped or pending tests::{hidden} skipped/pending test or scenario item(s); they are NOT evidence of passing behaviour")
+    if "--require-tests" in sys.argv and hidden:
+        print("::error::Skipped or pending tests in a required job: a disabled test is not a passing test")
+        return 1
+    if "--require-cucumber" in sys.argv and not (cuc or {}).get("passed"):
+        print("::error::No passed Cucumber scenario in cucumber.json: acceptance evidence is missing")
+        return 1
     if "--require-tests" in sys.argv and t["tests"] == 0:
         print("::error::No test results found: refusing to treat an empty run as green")
         return 1

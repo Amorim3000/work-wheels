@@ -52,7 +52,7 @@ jobs:
         run: mvn -B -ntp -f app/backend/pom.xml clean verify
       - name: Test, Cucumber and coverage summary
         if: always()
-        run: .github/scripts/test-summary.py app/backend --require-tests
+        run: .github/scripts/test-summary.py app/backend --require-tests --require-cucumber
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -204,7 +204,7 @@ jobs:
           .github/scripts/sonar-scan.sh "${args[@]}"
       - name: Test, Cucumber and coverage summary
         if: always()
-        run: .github/scripts/test-summary.py app/backend
+        run: .github/scripts/test-summary.py app/backend --require-tests --require-cucumber
       - name: Quality gate pointer
         if: always()
         run: echo "SonarQube project ${SONAR_PROJECT_KEY:-<unset>} on ${SONAR_HOST_URL:+configured host}; gate result is the job result" >> "$GITHUB_STEP_SUMMARY"

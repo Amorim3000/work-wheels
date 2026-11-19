@@ -1,4 +1,4 @@
-package pt.ua.workwheels.organization;
+package pt.ua.workwheels.organization.api;
 
 import java.util.Optional;
 import java.util.UUID;

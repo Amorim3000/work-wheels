@@ -22,6 +22,10 @@ if vulns:
 print(text)
 if os.environ.get("GITHUB_STEP_SUMMARY"):
     open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(text)
+empty = [r["Target"] for r in report.get("Results", []) if any(m in r["Target"] for m in required) and not r.get("Packages")]
+if empty:
+    print(f"::error title=Dependency scan extracted nothing::Required target(s) with zero packages: {', '.join(empty)}")
+    sys.exit(1)
 missing = [m for m in required if not any(m in t for t in targets)]
 if missing:
     print(f"::error title=Dependency scan coverage gap::No scanned target matched: {', '.join(missing)}")

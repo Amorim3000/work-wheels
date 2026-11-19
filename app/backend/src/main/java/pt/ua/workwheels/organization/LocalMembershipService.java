@@ -5,6 +5,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import pt.ua.workwheels.organization.api.Membership;
+import pt.ua.workwheels.organization.api.MembershipService;
 
 @Service
 public class LocalMembershipService implements MembershipService {
