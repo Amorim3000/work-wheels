@@ -1,0 +1,8 @@
+stateDiagram-v2
+  [*] --> Confirmed : booking accepted
+  Confirmed --> Confirmed : modified within rules
+  Confirmed --> Cancelled : cancelled before start
+  Confirmed --> InProgress : trip started
+  InProgress --> Completed : trip ended at a hub
+  Cancelled --> [*]
+  Completed --> [*]

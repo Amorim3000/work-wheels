@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant S as Simulator
+  participant M as Mosquitto
+  participant T as MQTT adapter (telemetry)
+  participant F as fleet
+  participant H as History adapter
+  participant D as PostgreSQL
+  participant X as maintenance
+  S->>M: PUBLISH fleet/{vehicle}/telemetry (QoS 1, JSON v1)
+  T->>M: SUBSCRIBE fleet/+/telemetry
+  M-->>T: message (at least once)
+  T->>T: validate schema, ignore if observed_at is older than last seen
+  T->>F: domain event: vehicle observation
+  F->>D: update latest vehicle state
+  T->>H: append reading
+  H->>D: insert history row
+  F->>X: fault code present? open ticket once per vehicle and fault
