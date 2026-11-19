@@ -1,0 +1,60 @@
+package pt.ua.workwheels.fleet.application;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.fleet.domain.Vehicle;
+import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
+import pt.ua.workwheels.fleet.domain.VehicleRepository;
+
+@Service
+@Transactional
+public class VehicleService implements FleetApi {
+    private final VehicleRepository vehicles;
+
+    public VehicleService(VehicleRepository vehicles) {
+        this.vehicles = vehicles;
+    }
+
+    public Vehicle register(String identifier, String type, Map<String, String> attributes) {
+        return vehicles.insert(Vehicle.register(identifier, type, attributes));
+    }
+
+    public Vehicle edit(UUID id, String identifier, String type, Map<String, String> attributes, Long expectedVersion) {
+        Vehicle current = vehicles.findById(id).orElseThrow(VehicleNotFoundException::new);
+        return vehicles.update(current.edit(identifier, type, attributes, expectedVersion));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Vehicle> list(UUID organizationScope) {
+        return organizationScope == null ? vehicles.findAll() : vehicles.findByOrganization(organizationScope);
+    }
+
+    /** A vehicle outside the scope is reported as not found so its existence does not leak. */
+    @Transactional(readOnly = true)
+    public Vehicle get(UUID id, UUID organizationScope) {
+        return vehicles.findById(id)
+                .filter(v -> organizationScope == null || organizationScope.equals(v.organizationId()))
+                .orElseThrow(VehicleNotFoundException::new);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<VehicleRef> findByIdentifier(String identifier) {
+        return vehicles.findByIdentifier(identifier).map(v -> new VehicleRef(v.id(), v.identifier()));
+    }
+
+    @Override
+    public void markUnderMaintenance(UUID vehicleId) {
+        Vehicle current = vehicles.findById(vehicleId).orElseThrow(VehicleNotFoundException::new);
+        Vehicle moved = current.markUnderMaintenance();
+        if (moved != current) {
+            vehicles.update(moved);
+        }
+    }
+}

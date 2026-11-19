@@ -1,0 +1,64 @@
+package pt.ua.workwheels.fleet.adapter.web;
+
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import pt.ua.workwheels.fleet.application.VehicleService;
+import pt.ua.workwheels.organization.MembershipService;
+
+/** Role gates (create/edit: fleet manager; read: fleet or client manager) live in SecurityConfiguration. */
+@RestController
+@RequestMapping("/api/v1/vehicles")
+class VehicleController {
+    private static final String FLEET_MANAGER = "ROLE_FLEET_MANAGER";
+    private final VehicleService vehicles;
+    private final MembershipService memberships;
+
+    VehicleController(VehicleService vehicles, MembershipService memberships) {
+        this.vehicles = vehicles;
+        this.memberships = memberships;
+    }
+
+    @PostMapping
+    ResponseEntity<VehicleResponse> register(@RequestBody VehicleRequest request) {
+        VehicleResponse created = VehicleResponse.of(vehicles.register(request.identifier(), request.type(), request.attributes()));
+        return ResponseEntity.created(URI.create("/api/v1/vehicles/" + created.id())).body(created);
+    }
+
+    @PutMapping("/{id}")
+    VehicleResponse edit(@PathVariable UUID id, @RequestBody VehicleRequest request) {
+        return VehicleResponse.of(vehicles.edit(id, request.identifier(), request.type(), request.attributes(), request.version()));
+    }
+
+    @GetMapping
+    List<VehicleResponse> list(Authentication authentication) {
+        return vehicles.list(organizationScope(authentication)).stream().map(VehicleResponse::of).toList();
+    }
+
+    @GetMapping("/{id}")
+    VehicleResponse get(@PathVariable UUID id, Authentication authentication) {
+        return VehicleResponse.of(vehicles.get(id, organizationScope(authentication)));
+    }
+
+    /** Fleet managers see every vehicle (null scope); a client manager only their own organization's. */
+    private UUID organizationScope(Authentication authentication) {
+        if (authentication.getAuthorities().stream().anyMatch(a -> FLEET_MANAGER.equals(a.getAuthority()))) {
+            return null;
+        }
+        String subject = ((Jwt) authentication.getPrincipal()).getSubject();
+        return memberships.findBySubject(subject)
+                .orElseThrow(() -> new AccessDeniedException("No local membership exists for the authenticated subject"))
+                .organizationId();
+    }
+}
