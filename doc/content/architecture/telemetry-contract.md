@@ -1,0 +1,103 @@
+# Telemetry contract and ingestion (WW-59)
+
+How a simulator message becomes a vehicle's latest state. Decisions: [ADR 0005](decisions/0005-telemetry-history-store.md) (latest state in PostgreSQL) and [ADR 0006](decisions/0006-simulator-integration.md) (MQTT behind a port).
+
+## Message contract v1
+
+| | |
+| --- | --- |
+| Topic | `fleet/{vehicle_id}/telemetry` |
+| QoS | 1 (at least once, so processing is idempotent) |
+| Encoding | JSON object, UTF-8, at most 4096 bytes |
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `schema_version` | integer | must be `1`; any other value is rejected and counted, never a crash |
+| `vehicle_id` | string, 1..64 | the vehicle **business identifier** (`Vehicle.identifier`, for example `bike-001`), not the database id; must equal the topic segment |
+| `observed_at` | string | ISO-8601 **with offset** (for example `2026-11-19T10:00:00+00:00`), the **device clock**; stored in UTC with microsecond precision |
+| `battery_percent` | integer | 0..100 (no strings or decimals) |
+| `hub_id` | string, 1..64 | |
+| `locked` | boolean | |
+| `fault_codes` | array of string | at most 16 entries, each 1..64 characters; empty means healthy |
+
+Unknown extra fields are ignored, so a later `schema_version` 1 producer may add fields without breaking the consumer.
+
+## Time and ordering
+
+- Ordering is **per vehicle by `observed_at` only**. `received_at` is the server clock, stored for staleness and lag measurements later; it never decides ordering.
+- Newer than the stored value: applied. Equal: **duplicate**, ignored. Older: **stale** (also covers out-of-order arrival), ignored.
+- `observed_at` later than server time plus `work-wheels.telemetry.max-future-skew` (default `PT5M`) is **rejected** (`future`). Otherwise one bad device clock would make every later, correct message look stale and freeze the vehicle forever.
+- The decision is one conditional SQL statement, safe under redelivery and concurrent consumers:
+
+```sql
+INSERT INTO vehicle_telemetry_state AS s (...) VALUES (...)
+ON CONFLICT (vehicle_id) DO UPDATE SET ...
+WHERE s.observed_at < EXCLUDED.observed_at
+```
+
+Zero rows affected means duplicate or stale; one extra read tells the two apart for the counters.
+
+## Storage
+
+Table `vehicle_telemetry_state` (migration `V2__telemetry_state.sql`): `vehicle_id` uuid primary key and foreign key to `vehicle(id)`, `battery_percent`, `hub_id`, `locked`, `fault_codes text[]`, `observed_at`, `received_at`. It is its own row, not columns of `vehicle`, so a telemetry upsert never overwrites a concurrent vehicle edit. An unknown vehicle is **dropped and counted, never created**.
+
+## What a message causes
+
+| Outcome (`telemetry.messages{result=...}`) | Cause | Effect |
+| --- | --- | --- |
+| `applied` | valid, known vehicle, newer | latest state updated; if `fault_codes` is not empty, `FleetApi.markUnderMaintenance(vehicleId)` is called in the same transaction |
+| `duplicate`, `stale` | not newer | ignored |
+| `invalid` | malformed JSON, missing or mistyped field, range, `schema_version`, topic/payload id mismatch, oversize | one WARN line (topic and reason, never the payload), acknowledged, no retry loop |
+| `unknown_vehicle` | no vehicle with that identifier | dropped (DEBUG log) |
+| `future` | beyond the allowed skew | rejected, WARN |
+| `error` | unexpected failure (for example database down) | logged, counted, message acknowledged |
+
+A recovered battery or an empty `fault_codes` **never clears maintenance**: leaving `MAINTENANCE` is a human decision of the fleet module. Telemetry has no API to do it.
+
+**Low battery** is derived, not stored: `LatestTelemetryQuery.findByVehicleId(...)` (package `telemetry.api`) returns `lowBattery = battery_percent < work-wheels.telemetry.low-battery-percent` (default 20). Booking can use it to block a reservation later; no booking code exists yet.
+
+## One integration boundary
+
+```
+simulator (container)  --MQTT-->  adapter.mqtt  --VehicleObservation-->  TelemetryIngestion (port)  -->  TelemetryService  -->  FleetApi, LatestTelemetryStore
+```
+
+Only `telemetry.adapter.mqtt` knows MQTT and JSON. `telemetry.domain`, `application` and `api` import no Spring, Paho, JSON or JDBC (enforced by an ArchUnit test). Another team's simulator needs a new adapter that calls `TelemetryIngestion.ingest(...)`, nothing else. ADR 0006 names this port `TelemetrySource`; in code it is the inbound port `TelemetryIngestion`.
+
+## Connection behaviour
+
+The backend starts without a broker. The first connect is retried in the background with backoff (1 s doubling to 30 s); after the first success the Paho client reconnects automatically. It subscribes again on every (re)connect, with a persistent session (`cleanStart=false`, session expiry 1 h), which should make the broker queue QoS 1 messages while only this client is away; that is configured but **not covered by a test** (the outage test publishes after reconnecting, and its broker keeps no persistence). The aggregate `/actuator/health` goes `DOWN` (HTTP 503) while the broker is unreachable, through an MQTT health indicator; this is why the compose healthcheck of the backend uses `/api/v1/status` instead. The client id is fixed (`work-wheels-backend`), so exactly one backend instance may consume.
+
+## Run it
+
+```bash
+cd app && cp .env.example .env     # fill the secrets as described inside
+docker compose up -d --build db broker authentik-db authentik-server authentik-worker simulator backend
+scripts/demo-telemetry.sh          # needs the fleet module (WW-25) and V1 migration in the same tree
+```
+
+Simulator knobs (compose `SIM_*` variables): `SEED`, `FLEET_COUNT`, `INTERVAL_SECONDS`, `START_BATTERY`, `LOW_BATTERY_START` (first vehicle), `FAULT_AT` (tick number from which `bike-001` reports `FAULT_CODE`). Inspect the wire with `docker compose exec broker mosquitto_sub -t 'fleet/+/telemetry' -v`.
+
+## Not implemented (gaps, on purpose)
+
+- **History**: there is no `TelemetryHistory` writer and no TimescaleDB. ADR 0005 stays a decision; only the latest state exists.
+- **Maintenance tickets** (US08): a fault only moves the vehicle to maintenance. No ticket is opened or deduplicated.
+- **Booking**: no booking code consumes `LatestTelemetryQuery` yet.
+- **Redelivery on processing failure**: a message that fails after being received (for example database outage) is counted as `error` and acknowledged, not retried. A later observation corrects the state.
+- No telemetry REST endpoint and no authentication on the broker (local development only).
+
+## Evidence
+
+Measured on 2026-11-19, branch `WW-59-mqtt-telemetry`, `mvn -B clean verify` plus `python3 -m unittest` in `app/simulator`.
+
+| Suite | Result |
+| --- | --- |
+| Unit (Surefire): `VehicleObservationTest` 9, `TelemetryMessageParserTest` 24, `TelemetryServiceTest` 7, `TelemetryArchitectureTest` 3 and the earlier WW-24 tests | 53 run, 0 failures |
+| PostgreSQL IT: `JdbcLatestTelemetryStoreIT` | 6 run, 0 failures |
+| Mosquitto IT: `TelemetryMqttIT` (valid, invalid x5 then still alive, duplicate/stale/out-of-order, future, unknown vehicle, low battery, fault and recovery) | 7 run, 0 failures |
+| Broker outage IT: `TelemetryMqttOutageIT` (start without broker, connect, stop, restart, deliver) | 1 run, 0 failures |
+| Simulator: `test_simulator.py` | 6 run, 0 failures |
+
+Failsafe also lists the 8 `@wip` WW-25 Cucumber scenarios as skipped; they are not telemetry tests.
+
+Real Docker Compose run (project `wwb`, backend + PostgreSQL 18 + Mosquitto + simulator + Authentik): the backend connected and subscribed, `mosquitto_sub` showed the contract messages, and `vehicle_telemetry_state` rows appeared for the registered vehicles with `Telemetry applied` log lines; a simulator run with `SIM_FAULT_AT=2` wrote `{E42}` and called `markUnderMaintenance`; stopping and starting the broker made `/actuator/health` go 503 then 200 with the backend subscribing again. That run used a **stand-in** `FleetApi` and a two-column `vehicle` table, because the fleet module (WW-25) was not in this branch; the vehicle state change itself was therefore **not observed**. It completes with `app/scripts/demo-telemetry.sh` on the integrated tree.

@@ -8,8 +8,8 @@ The seven ADRs are **accepted**, but architecture decisions and implemented capa
 | ADR 0002 — multi-tenancy | No tenant-owned persistence | Two-organization isolation integration tests |
 | ADR 0003 — booking consistency | No booking engine or persistence | PostgreSQL exclusion constraint and concurrent booking tests |
 | ADR 0004 — Authentik | No OIDC integration | Pinned Authentik stack, blueprint, API access-control tests |
-| ADR 0005 — telemetry history | Only simulator publishing exists | MQTT consumer, PostgreSQL latest state, TimescaleDB adapter |
-| ADR 0006 — simulator/MQTT | Independent MQTT simulator and local broker configuration | Versioned schema, consumer, fake source, integration tests |
+| ADR 0005 — telemetry history | MQTT consumer and PostgreSQL latest state ([WW-59](telemetry-contract.md)) | TimescaleDB history adapter (not implemented) |
+| ADR 0006 — simulator/MQTT | Independent simulator, versioned schema v1, consumer behind a port, Mosquitto integration tests ([WW-59](telemetry-contract.md)) | Maintenance tickets from faults (US08); in-memory replay source if another team's simulator arrives |
 | ADR 0007 — department billing | No billing flow | Payment gateway port, idempotent sandbox charge tests |
 | Observability | No running monitoring stack | Prometheus/Grafana, alerts and test evidence |
 | Deployment | Compose and CI scaffolding | Verified VM deployment pipeline and rollback strategy |

@@ -23,10 +23,12 @@ work-wheels:
       broker-uri: ${MQTT_BROKER_URI:tcp://localhost:1883}
       topic-filter: fleet/+/telemetry
       client-id: work-wheels-backend
+      max-payload-bytes: 4096
+      keep-alive-seconds: 30
     max-future-skew: PT5M
     low-battery-percent: 20
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics

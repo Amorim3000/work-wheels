@@ -1,0 +1,99 @@
+package pt.ua.workwheels.telemetry;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
+import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
+import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore.Write;
+import pt.ua.workwheels.telemetry.domain.VehicleObservation;
+import pt.ua.workwheels.telemetry.support.TelemetryFixtures;
+import pt.ua.workwheels.support.PostgresTestConfiguration;
+import pt.ua.workwheels.support.TestJwtConfiguration;
+
+/** Real PostgreSQL: the conditional upsert, the foreign key and the read model. MQTT is off in this context. */
+@SpringBootTest
+@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
+class JdbcLatestTelemetryStoreIT {
+    private static final Instant T = Instant.parse("2026-11-19T10:00:00.123456Z");
+    @Autowired LatestTelemetryStore store;
+    @Autowired LatestTelemetryQuery query;
+    @Autowired JdbcClient jdbc;
+
+    private VehicleRef vehicle() {
+        VehicleRef ref = new VehicleRef(UUID.randomUUID(), "bike-" + UUID.randomUUID());
+        TelemetryFixtures.insertVehicle(jdbc, ref);
+        return ref;
+    }
+
+    private static VehicleObservation obs(VehicleRef v, Instant at, int battery, String... faults) {
+        return new VehicleObservation(v.identifier(), at, battery, "hub-001", true, List.of(faults));
+    }
+
+    @Test
+    void insertsThenAppliesNewerDuplicateAndStaleAreIgnored() {
+        VehicleRef v = vehicle();
+        assertThat(store.upsertIfNewer(v.id(), obs(v, T, 80), T.plusSeconds(1))).isEqualTo(Write.APPLIED);
+        assertThat(store.upsertIfNewer(v.id(), obs(v, T, 10), T.plusSeconds(2))).isEqualTo(Write.DUPLICATE);
+        assertThat(store.upsertIfNewer(v.id(), obs(v, T.minusSeconds(5), 99), T.plusSeconds(3))).isEqualTo(Write.STALE);
+        assertThat(store.upsertIfNewer(v.id(), obs(v, T.plusSeconds(5), 70, "E1", "E2"), T.plusSeconds(4))).isEqualTo(Write.APPLIED);
+        var stored = store.find(v.id()).orElseThrow();
+        assertThat(stored.observation().batteryPercent()).isEqualTo(70);
+        assertThat(stored.observation().faultCodes()).containsExactly("E1", "E2");
+        assertThat(stored.observation().observedAt()).isEqualTo(T.plusSeconds(5));
+        assertThat(stored.receivedAt()).isEqualTo(T.plusSeconds(4).truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+    }
+
+    @Test
+    void ignoredWritesLeaveTheRowUntouched() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), obs(v, T, 80), T.plusSeconds(1));
+        store.upsertIfNewer(v.id(), obs(v, T, 10), T.plusSeconds(2));
+        store.upsertIfNewer(v.id(), obs(v, T.minusSeconds(1), 5), T.plusSeconds(3));
+        var stored = store.find(v.id()).orElseThrow();
+        assertThat(stored.observation().batteryPercent()).isEqualTo(80);
+        assertThat(stored.receivedAt()).isEqualTo(T.plusSeconds(1));
+    }
+
+    @Test
+    void microsecondPrecisionRoundTripsSoRedeliveryIsADuplicate() {
+        VehicleRef v = vehicle();
+        VehicleObservation o = obs(v, Instant.parse("2026-11-19T10:00:00.987654321Z"), 50);
+        assertThat(store.upsertIfNewer(v.id(), o, T)).isEqualTo(Write.APPLIED);
+        assertThat(store.upsertIfNewer(v.id(), o, T)).isEqualTo(Write.DUPLICATE);
+    }
+
+    @Test
+    void rejectsStateForAVehicleThatDoesNotExist() {
+        VehicleRef ghost = new VehicleRef(UUID.randomUUID(), "ghost");
+        assertThatThrownBy(() -> store.upsertIfNewer(ghost.id(), obs(ghost, T, 50), T)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void queryExposesDerivedLowBattery() {
+        VehicleRef v = vehicle();
+        assertThat(query.findByVehicleId(v.id())).isEmpty();
+        store.upsertIfNewer(v.id(), obs(v, T, 19), T);
+        assertThat(query.findByVehicleId(v.id()).orElseThrow().lowBattery()).isTrue();
+        store.upsertIfNewer(v.id(), obs(v, T.plusSeconds(1), 20), T);
+        assertThat(query.findByVehicleId(v.id()).orElseThrow().lowBattery()).isFalse();
+    }
+
+    @Test
+    void deletingTheVehicleRemovesItsState() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), obs(v, T, 50), T);
+        jdbc.sql("DELETE FROM vehicle WHERE id = :id").param("id", v.id()).update();
+        assertThat(store.find(v.id())).isEmpty();
+    }
+}
