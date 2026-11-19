@@ -19,6 +19,7 @@ nav:
       - Overview and diagram: architecture/index.md
       - Components and modules: architecture/components.md
       - ADR register: architecture/decisions/index.md
+      - Telemetry contract and ingestion: architecture/telemetry-contract.md
       - Implementation gaps: architecture/implementation-gaps.md
       - ADR 0001 — Modular monolith: architecture/decisions/0001-modular-monolith.md
       - ADR 0002 — Multi-tenancy: architecture/decisions/0002-multi-tenancy.md

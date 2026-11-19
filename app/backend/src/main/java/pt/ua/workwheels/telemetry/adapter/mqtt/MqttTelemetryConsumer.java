@@ -174,7 +174,7 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
 
         @Override
         public void disconnected(MqttDisconnectResponse response) {
-            log.warn("MQTT disconnected: {}", response.getReasonString() != null ? response.getReasonString() : response.getException());
+            log.warn("MQTT disconnected (reason code {}); reconnecting", response.getReturnCode());
         }
 
         @Override
