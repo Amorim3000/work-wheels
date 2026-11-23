@@ -22,7 +22,7 @@ The architectural source of truth is the [ADR register](decisions/index.md). All
 | PostgreSQL (TimescaleDB extension planned) | Operational state, latest vehicle state and telemetry history; one instance, no extra service |
 | Mosquitto + simulator | External telemetry messages through an MQTT adapter |
 | Payment gateway | Replaceable billing adapter with a simulated implementation first |
-| Prometheus (planned) | Application metrics for the technical KPIs; see [ADR 0008](decisions/0008-observability-scope.md) (proposed) |
+| Prometheus (planned) | Application metrics for the technical KPIs; see [ADR 0008](decisions/0008-observability-scope.md) |
 | Grafana (optional) | Dashboards over Prometheus only; a valued practice, not a core requirement |
 
 For the full contract, test approach and boundaries, see [components and module dependencies](components.md).

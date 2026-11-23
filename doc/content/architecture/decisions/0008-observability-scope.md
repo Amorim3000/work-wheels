@@ -1,6 +1,6 @@
 # 0008. Observability scope for the MVP
 
-**Status:** Proposed · 2026-11-19 · needs human acceptance. It adds a decision the accepted ADRs do not cover; it does not supersede ADR 0001–0007.
+**Status:** Accepted · 2026-11-23 (proposed 2026-11-19). It adds a decision the accepted ADRs do not cover; it does not supersede ADR 0001–0007.
 
 **Context.** The merged diagram showed Prometheus and Grafana without any ADR, and with Grafana querying the telemetry store directly. The guidelines require the client backoffice to show *technology-facing metrics* (API latency, error rate, telemetry lag) (§4.1, expected), and list observability dashboards and alerts on SLOs as a *valued* practice (D6). Business KPIs are a separate requirement.
 
