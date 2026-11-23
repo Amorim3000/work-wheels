@@ -180,6 +180,8 @@ jobs:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
       SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+      # SonarQube Cloud only: organization key (repository variable); leave unset for self-hosted SonarQube.
+      SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
       # 'true' only with Developer Edition or above (or SonarQube Cloud); Community rejects PR parameters.
       SONAR_PR_ANALYSIS: ${{ vars.SONAR_PR_ANALYSIS }}
       PR_KEY: ${{ github.event.pull_request.number }}

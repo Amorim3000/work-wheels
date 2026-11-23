@@ -71,5 +71,5 @@ The hard-coded password constant and the null dereference in the failing class w
 
 1. Provide a SonarQube server reachable from GitHub-hosted runners (or SonarQube Cloud). A localhost container is not reachable from Actions.
 2. Create the project and a token with *Execute Analysis*; recreate gate `ww-new-code` and make it the project gate.
-3. Add repository secrets `SONAR_TOKEN`, `SONAR_HOST_URL` and variable `SONAR_PROJECT_KEY` (Settings, Secrets and variables, Actions). Optionally `SONAR_PR_ANALYSIS=true` on Developer Edition or Cloud.
+3. Add repository secrets `SONAR_TOKEN`, `SONAR_HOST_URL` and variable `SONAR_PROJECT_KEY` (Settings, Secrets and variables, Actions). Optionally `SONAR_PR_ANALYSIS=true` on Developer Edition or Cloud. On SonarQube Cloud (`SONAR_HOST_URL=https://sonarcloud.io`) also add the variable `SONAR_ORGANIZATION` (organization key); without it the script fails closed. Turn off Automatic Analysis in the SonarQube Cloud project, or CI analysis is rejected.
 4. Open one clean PR (expect green) and one PR with deliberately failing code (expect red), record both run URLs and the dashboard URL in the WW-58 Jira ticket, then add `SonarQube quality gate` to the ruleset.
