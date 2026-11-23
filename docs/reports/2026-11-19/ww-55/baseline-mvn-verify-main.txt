@@ -1,0 +1,6 @@
+# mvn -B clean verify at origin/main 8d9e19f (maven:3.9.11-eclipse-temurin-21), 2026-11-19, filtered lines
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.050 s -- in pt.ua.workwheels.api.StatusResponseTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.677 s -- in pt.ua.workwheels.ApplicationContextIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

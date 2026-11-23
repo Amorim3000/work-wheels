@@ -37,6 +37,10 @@ nav:
       - 15 User Stories: requirements/user-stories/index.md
   - Quality:
       - QA strategy and evidence: qa/index.md
+      - Quality manual v1: qa/quality-manual.md
+      - Story and Test review: qa/story-review.md
+      - Gap register: qa/gap-register.md
+      - AI review log: qa/ai-log.md
       - Jira and Xray: development/jira-xray.md
       - Story / test traceability: development/traceability.md
   - Development:
