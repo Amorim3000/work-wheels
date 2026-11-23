@@ -24,6 +24,7 @@ All team members contribute code and review.
 - [Jira/Xray acceptance tests](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20labels%20%3D%20qa-test) — 16 Test issues (unexecuted)
 - [Jira tests dashboard](https://work-wheels-tqs.atlassian.net/jira/dashboards/10001)
 - [Architecture task WW-21](https://work-wheels-tqs.atlassian.net/browse/WW-21) and [merged architecture PR #22](https://github.com/Amorim3000/work-wheels/pull/22)
+- [QA Manual v1 (PDF)](docs/TQS26-Quality-Manual-v1.pdf) and [source](doc/content/qa/quality-manual.md) — practice matrix, AI policy, gaps
 - [GitHub Actions](https://github.com/Amorim3000/work-wheels/actions) and [Pull Requests](https://github.com/Amorim3000/work-wheels/pulls)
 - [MkDocs site](https://amorim3000.github.io/work-wheels/) — available only after the Pages workflow succeeds and GitHub Pages is enabled
 

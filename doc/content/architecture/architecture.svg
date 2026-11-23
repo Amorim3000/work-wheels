@@ -1,268 +1,235 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2640" height="1150" viewBox="0 0 2640 1150" font-family="Liberation Sans, Arial, Helvetica, sans-serif">
-<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#000"/></marker></defs>
-<rect x="0" y="0" width="2640" height="1150" rx="0" fill="#ffffff" stroke="none" stroke-width="0"/>
-<text x="40" y="62.5" font-size="30" font-weight="bold" text-anchor="start" fill="#000">Work Wheels — System Architecture</text>
-<text x="40" y="93.6" font-size="16" font-weight="normal" text-anchor="start" fill="#555">Fleet-as-a-Service for institutional clients · service pools · TQS project</text>
-<rect x="32" y="352" width="260" height="260" rx="0" fill="#e2e2e2" stroke="#b3b3b3" stroke-width="1.5"/>
-<line x1="40" y1="360" x2="32" y2="352" stroke="#b3b3b3" stroke-width="1.5"/>
-<line x1="40" y1="620" x2="32" y2="612" stroke="#b3b3b3" stroke-width="1.5"/>
-<line x1="300" y1="360" x2="292" y2="352" stroke="#b3b3b3" stroke-width="1.5"/>
-<rect x="40" y="360" width="260" height="260" rx="0" fill="#f5f5f5" stroke="#b3b3b3" stroke-width="1.5"/>
-<text x="170" y="402.3" font-size="18" font-weight="normal" text-anchor="middle" fill="#000">Fleet Simulator</text>
-<rect x="65" y="425" width="210" height="84" rx="0" fill="#fff" stroke="#000" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="170" y="462.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Generate Vehicle</text>
-<text x="170" y="482.0" font-size="15" font-weight="normal" text-anchor="middle" fill="#333">Telemetry</text>
-<rect x="60" y="543" width="210" height="50" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="65" y="548" width="210" height="50" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="170" y="578.6" font-size="16" font-weight="normal" text-anchor="middle" fill="#000">MQTT Client</text>
-<path d="M170 548 L170 510" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<rect x="392" y="322" width="260" height="300" rx="0" fill="#e2d6ee" stroke="#555" stroke-width="1.5"/>
-<line x1="400" y1="330" x2="392" y2="322" stroke="#555" stroke-width="1.5"/>
-<line x1="400" y1="630" x2="392" y2="622" stroke="#555" stroke-width="1.5"/>
-<line x1="660" y1="330" x2="652" y2="322" stroke="#555" stroke-width="1.5"/>
-<rect x="400" y="330" width="260" height="300" rx="0" fill="#f3eef8" stroke="#555" stroke-width="1.5"/>
-<text x="530" y="372.3" font-size="18" font-weight="normal" text-anchor="middle" fill="#000">Mosquitto</text>
-<rect x="430" y="395" width="200" height="200" rx="0" fill="#d9cce6" stroke="#222" stroke-width="3"/>
-<text x="530" y="435.9" font-size="17" font-weight="normal" text-anchor="middle" fill="#000">Mosquitto Broker</text>
-<rect x="443" y="475" width="164" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="448" y="480" width="164" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="530" y="510.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">MQTT Topics</text>
-<text x="530" y="529.0" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">fleet/{id}/telemetry</text>
-<path d="M300 570 L400 570" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<text x="350" y="560.9" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Publish</text>
-<rect x="752" y="22" width="1040" height="800" rx="0" fill="#ecd9a0" stroke="#444" stroke-width="1.5"/>
-<line x1="760" y1="30" x2="752" y2="22" stroke="#444" stroke-width="1.5"/>
-<line x1="760" y1="830" x2="752" y2="822" stroke="#444" stroke-width="1.5"/>
-<line x1="1800" y1="30" x2="1792" y2="22" stroke="#444" stroke-width="1.5"/>
-<rect x="760" y="30" width="1040" height="800" rx="0" fill="#fff2cc" stroke="#444" stroke-width="1.5"/>
-<text x="1280" y="52.6" font-size="19" font-weight="normal" text-anchor="middle" fill="#000">Spring Boot · Java 21 · Modular Monolith</text>
-<rect x="783" y="123" width="240" height="420" rx="0" fill="#b9d3b7" stroke="#444" stroke-width="1.5"/>
-<line x1="790" y1="130" x2="783" y2="123" stroke="#444" stroke-width="1.5"/>
-<line x1="790" y1="550" x2="783" y2="543" stroke="#444" stroke-width="1.5"/>
-<line x1="1030" y1="130" x2="1023" y2="123" stroke="#444" stroke-width="1.5"/>
-<rect x="790" y="130" width="240" height="420" rx="0" fill="#d5e8d4" stroke="#444" stroke-width="1.5"/>
-<rect x="800" y="155" width="210" height="62" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="805" y="160" width="210" height="62" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="910" y="186.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">MQTT Adapter</text>
-<text x="910" y="204.9" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">(TelemetrySource port)</text>
-<rect x="800" y="253" width="210" height="62" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="805" y="258" width="210" height="62" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="910" y="294.2" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Validation &amp; Dedupe</text>
-<rect x="800" y="351" width="210" height="62" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="805" y="356" width="210" height="62" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="910" y="392.2" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Vehicle State Updater</text>
-<rect x="800" y="449" width="210" height="62" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="805" y="454" width="210" height="62" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="910" y="480.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">History Writer</text>
-<text x="910" y="498.9" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">(TelemetryHistory port)</text>
-<text x="910" y="543.6" font-size="16" font-weight="normal" text-anchor="middle" fill="#000">Telemetry Layer</text>
-<rect x="1083" y="63" width="690" height="240" rx="0" fill="#b9d3b7" stroke="#444" stroke-width="1.5"/>
-<line x1="1090" y1="70" x2="1083" y2="63" stroke="#444" stroke-width="1.5"/>
-<line x1="1090" y1="310" x2="1083" y2="303" stroke="#444" stroke-width="1.5"/>
-<line x1="1780" y1="70" x2="1773" y2="63" stroke="#444" stroke-width="1.5"/>
-<rect x="1090" y="70" width="690" height="240" rx="0" fill="#d5e8d4" stroke="#444" stroke-width="1.5"/>
-<text x="1435" y="103.6" font-size="16" font-weight="normal" text-anchor="middle" fill="#000">Input Layer</text>
-<rect x="1125" y="113" width="610" height="72" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1130" y="118" width="610" height="72" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1435" y="149.2" font-size="16" font-weight="normal" text-anchor="middle" fill="#000">REST API Endpoints</text>
-<text x="1435" y="168.6" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">(OpenAPI · JSON)</text>
-<rect x="1125" y="209" width="610" height="72" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1130" y="214" width="610" height="72" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1435" y="245.2" font-size="16" font-weight="normal" text-anchor="middle" fill="#000">Auth Service</text>
-<text x="1435" y="264.6" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">(Spring Security · OAuth2 Resource Server · JWT)</text>
-<rect x="1083" y="343" width="690" height="240" rx="0" fill="#b9d3b7" stroke="#444" stroke-width="1.5"/>
-<line x1="1090" y1="350" x2="1083" y2="343" stroke="#444" stroke-width="1.5"/>
-<line x1="1090" y1="590" x2="1083" y2="583" stroke="#444" stroke-width="1.5"/>
-<line x1="1780" y1="350" x2="1773" y2="343" stroke="#444" stroke-width="1.5"/>
-<rect x="1090" y="350" width="690" height="240" rx="0" fill="#d5e8d4" stroke="#444" stroke-width="1.5"/>
-<text x="1435" y="381.6" font-size="16" font-weight="normal" text-anchor="middle" fill="#000">Business Logic Layer</text>
-<rect x="1110" y="393" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1115" y="398" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1187" y="428.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">IAM</text>
-<text x="1187" y="447.3" font-size="13" font-weight="normal" text-anchor="middle" fill="#333">Service</text>
-<rect x="1275" y="393" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1280" y="398" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1352" y="428.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Organization</text>
-<text x="1352" y="447.3" font-size="13" font-weight="normal" text-anchor="middle" fill="#333">Service</text>
-<rect x="1440" y="393" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1445" y="398" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1517" y="428.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Fleet</text>
-<text x="1517" y="447.3" font-size="13" font-weight="normal" text-anchor="middle" fill="#333">Service</text>
-<rect x="1605" y="393" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1610" y="398" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1682" y="428.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Booking</text>
-<text x="1682" y="447.3" font-size="13" font-weight="normal" text-anchor="middle" fill="#333">Service</text>
-<rect x="1110" y="489" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1115" y="494" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1187" y="524.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Maintenance</text>
-<text x="1187" y="543.3" font-size="13" font-weight="normal" text-anchor="middle" fill="#333">Service</text>
-<rect x="1275" y="489" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1280" y="494" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1352" y="524.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Billing</text>
-<text x="1352" y="543.3" font-size="13" font-weight="normal" text-anchor="middle" fill="#333">Service</text>
-<rect x="1440" y="489" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1445" y="494" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1517" y="524.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Reporting</text>
-<text x="1517" y="543.3" font-size="13" font-weight="normal" text-anchor="middle" fill="#333">Service</text>
-<rect x="1610" y="494" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="1682" y="524.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Domain</text>
-<text x="1682" y="543.3" font-size="13" font-weight="normal" text-anchor="middle" fill="#333">Events</text>
-<rect x="1083" y="623" width="690" height="160" rx="0" fill="#b9d3b7" stroke="#444" stroke-width="1.5"/>
-<line x1="1090" y1="630" x2="1083" y2="623" stroke="#444" stroke-width="1.5"/>
-<line x1="1090" y1="790" x2="1083" y2="783" stroke="#444" stroke-width="1.5"/>
-<line x1="1780" y1="630" x2="1773" y2="623" stroke="#444" stroke-width="1.5"/>
-<rect x="1090" y="630" width="690" height="160" rx="0" fill="#d5e8d4" stroke="#444" stroke-width="1.5"/>
-<text x="1435" y="661.6" font-size="16" font-weight="normal" text-anchor="middle" fill="#000">Ports &amp; Adapters Layer</text>
-<rect x="1110" y="681" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1115" y="686" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1187" y="716.8" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">JPA</text>
-<text x="1187" y="734.3" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">Repositories</text>
-<rect x="1275" y="681" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1280" y="686" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1352" y="716.8" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Timeseries Client</text>
-<text x="1352" y="734.3" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">(TelemetryHistory)</text>
-<rect x="1440" y="681" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1445" y="686" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1517" y="716.8" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Payment Client</text>
-<text x="1517" y="734.3" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">(PaymentGateway)</text>
-<rect x="1605" y="681" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1610" y="686" width="145" height="70" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1682" y="716.8" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Actuator &amp;</text>
-<text x="1682" y="734.3" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">Micrometer</text>
-<rect x="1892" y="207" width="250" height="230" rx="0" fill="#f3d2ad" stroke="#444" stroke-width="1.5"/>
-<line x1="1900" y1="215" x2="1892" y2="207" stroke="#444" stroke-width="1.5"/>
-<line x1="1900" y1="445" x2="1892" y2="437" stroke="#444" stroke-width="1.5"/>
-<line x1="2150" y1="215" x2="2142" y2="207" stroke="#444" stroke-width="1.5"/>
-<rect x="1900" y="215" width="250" height="230" rx="0" fill="#ffe6cc" stroke="#444" stroke-width="1.5"/>
-<text x="2025" y="258.3" font-size="18" font-weight="normal" text-anchor="middle" fill="#000">Authentik</text>
-<rect x="1920" y="280" width="200" height="56" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1925" y="285" width="200" height="56" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="2025" y="318.2" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">OIDC Provider</text>
-<rect x="1920" y="360" width="200" height="56" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1925" y="365" width="200" height="56" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="2025" y="398.2" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Users &amp; Groups</text>
-<rect x="2282" y="52" width="310" height="520" rx="0" fill="#e2e2e2" stroke="#b3b3b3" stroke-width="1.5"/>
-<line x1="2290" y1="60" x2="2282" y2="52" stroke="#b3b3b3" stroke-width="1.5"/>
-<line x1="2290" y1="580" x2="2282" y2="572" stroke="#b3b3b3" stroke-width="1.5"/>
-<line x1="2600" y1="60" x2="2592" y2="52" stroke="#b3b3b3" stroke-width="1.5"/>
-<rect x="2290" y="60" width="310" height="520" rx="0" fill="#f5f5f5" stroke="#b3b3b3" stroke-width="1.5"/>
-<text x="2445" y="98.3" font-size="18" font-weight="normal" text-anchor="middle" fill="#000">Users Layer</text>
-<rect x="2325" y="113" width="210" height="190" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="2330" y="118" width="210" height="190" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="2435" y="196.8" font-size="17" font-weight="normal" text-anchor="middle" fill="#000">Web Application</text>
-<text x="2435" y="217.9" font-size="14" font-weight="normal" text-anchor="middle" fill="#333">React SPA</text>
-<text x="2435" y="240.0" font-size="14" font-weight="normal" text-anchor="middle" fill="#333">role-based views</text>
-<rect x="2310" y="375" width="260" height="170" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="2315" y="380" width="260" height="170" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="2445" y="407.2" font-size="15" font-weight="bold" text-anchor="middle" fill="#000">Personas</text>
-<text x="2445" y="442.9" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Employee (Marta)</text>
-<text x="2445" y="470.9" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Client Manager (Rui)</text>
-<text x="2445" y="498.9" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Technician (Carlos)</text>
-<text x="2445" y="526.9" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Fleet Manager (Inês)</text>
-<path d="M2435 308 L2435 380" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)" marker-start="url(#arr)"/>
-<rect x="1104" y="872" width="150" height="180" rx="0" fill="#c98507" stroke="#222" stroke-width="1.5"/>
-<line x1="1112" y1="880" x2="1104" y2="872" stroke="#222" stroke-width="1.5"/>
-<line x1="1112" y1="1060" x2="1104" y2="1052" stroke="#222" stroke-width="1.5"/>
-<line x1="1262" y1="880" x2="1254" y2="872" stroke="#222" stroke-width="1.5"/>
-<rect x="1112" y="880" width="150" height="180" rx="0" fill="#f0a30a" stroke="#222" stroke-width="1.5"/>
-<path d="M1151 923 V981 A36 11 0 0 0 1223 981 V923" fill="#fff" stroke="#000" stroke-width="2"/>
-<ellipse cx="1187" cy="923" rx="36" ry="11" fill="#fff" stroke="#000" stroke-width="2"/>
-<text x="1187" y="1031.6" font-size="16" font-weight="normal" text-anchor="middle" fill="#000">PostgreSQL</text>
-<text x="1187" y="1050.2" font-size="12" font-weight="normal" text-anchor="middle" fill="#222">state · bookings</text>
-<rect x="1269" y="872" width="150" height="180" rx="0" fill="#bdd0ee" stroke="#222" stroke-width="1.5"/>
-<line x1="1277" y1="880" x2="1269" y2="872" stroke="#222" stroke-width="1.5"/>
-<line x1="1277" y1="1060" x2="1269" y2="1052" stroke="#222" stroke-width="1.5"/>
-<line x1="1427" y1="880" x2="1419" y2="872" stroke="#222" stroke-width="1.5"/>
-<rect x="1277" y="880" width="150" height="180" rx="0" fill="#dae8fc" stroke="#222" stroke-width="1.5"/>
-<path d="M1316 923 V981 A36 11 0 0 0 1388 981 V923" fill="#fff" stroke="#000" stroke-width="2"/>
-<ellipse cx="1352" cy="923" rx="36" ry="11" fill="#fff" stroke="#000" stroke-width="2"/>
-<text x="1352" y="1031.6" font-size="16" font-weight="normal" text-anchor="middle" fill="#000">TimescaleDB</text>
-<text x="1352" y="1050.2" font-size="12" font-weight="normal" text-anchor="middle" fill="#222">telemetry history</text>
-<rect x="1434" y="872" width="150" height="180" rx="0" fill="#f3d2ad" stroke="#222" stroke-width="1.5"/>
-<line x1="1442" y1="880" x2="1434" y2="872" stroke="#222" stroke-width="1.5"/>
-<line x1="1442" y1="1060" x2="1434" y2="1052" stroke="#222" stroke-width="1.5"/>
-<line x1="1592" y1="880" x2="1584" y2="872" stroke="#222" stroke-width="1.5"/>
-<rect x="1442" y="880" width="150" height="180" rx="0" fill="#ffe6cc" stroke="#222" stroke-width="1.5"/>
-<text x="1517" y="911.2" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Payment Gateway</text>
-<rect x="1452" y="930" width="120" height="90" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1457" y="935" width="120" height="90" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1517" y="965.8" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Simulated</text>
-<text x="1517" y="984.2" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">Stripe test mode</text>
-<text x="1517" y="1003.7" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">(later)</text>
-<rect x="1599" y="872" width="150" height="180" rx="0" fill="#e5a9a6" stroke="#222" stroke-width="1.5"/>
-<line x1="1607" y1="880" x2="1599" y2="872" stroke="#222" stroke-width="1.5"/>
-<line x1="1607" y1="1060" x2="1599" y2="1052" stroke="#222" stroke-width="1.5"/>
-<line x1="1757" y1="880" x2="1749" y2="872" stroke="#222" stroke-width="1.5"/>
-<rect x="1607" y="880" width="150" height="180" rx="0" fill="#f8cecc" stroke="#222" stroke-width="1.5"/>
-<path d="M1646 923 V981 A36 11 0 0 0 1718 981 V923" fill="#fff" stroke="#000" stroke-width="2"/>
-<ellipse cx="1682" cy="923" rx="36" ry="11" fill="#fff" stroke="#000" stroke-width="2"/>
-<text x="1682" y="1031.6" font-size="16" font-weight="normal" text-anchor="middle" fill="#000">Prometheus</text>
-<text x="1682" y="1050.2" font-size="12" font-weight="normal" text-anchor="middle" fill="#222">metrics</text>
-<rect x="1842" y="872" width="200" height="180" rx="0" fill="#e2e2e2" stroke="#b3b3b3" stroke-width="1.5"/>
-<line x1="1850" y1="880" x2="1842" y2="872" stroke="#b3b3b3" stroke-width="1.5"/>
-<line x1="1850" y1="1060" x2="1842" y2="1052" stroke="#b3b3b3" stroke-width="1.5"/>
-<line x1="2050" y1="880" x2="2042" y2="872" stroke="#b3b3b3" stroke-width="1.5"/>
-<rect x="1850" y="880" width="200" height="180" rx="0" fill="#f5f5f5" stroke="#b3b3b3" stroke-width="1.5"/>
-<text x="1950" y="912.0" font-size="17" font-weight="normal" text-anchor="middle" fill="#000">Grafana</text>
-<rect x="1875" y="930" width="140" height="90" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="1880" y="935" width="140" height="90" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="1950" y="975.5" font-size="15" font-weight="normal" text-anchor="middle" fill="#000">Dashboards</text>
-<text x="1950" y="994.0" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">SLOs · KPIs</text>
-<rect x="32" y="712" width="660" height="320" rx="0" fill="#b9d3b7" stroke="#444" stroke-width="1.5"/>
-<line x1="40" y1="720" x2="32" y2="712" stroke="#444" stroke-width="1.5"/>
-<line x1="40" y1="1040" x2="32" y2="1032" stroke="#444" stroke-width="1.5"/>
-<line x1="700" y1="720" x2="692" y2="712" stroke="#444" stroke-width="1.5"/>
-<rect x="40" y="720" width="660" height="320" rx="0" fill="#d5e8d4" stroke="#444" stroke-width="1.5"/>
-<text x="370" y="758.3" font-size="18" font-weight="normal" text-anchor="middle" fill="#000">CI/CD · GitHub Actions</text>
-<rect x="55" y="780" width="135" height="100" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="60" y="785" width="135" height="100" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="127" y="830.8" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Build &amp;</text>
-<text x="127" y="848.3" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">Unit Tests</text>
-<rect x="210" y="780" width="135" height="100" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="215" y="785" width="135" height="100" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="282" y="830.8" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Integration Tests</text>
-<text x="282" y="848.3" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">(Testcontainers)</text>
-<rect x="365" y="780" width="135" height="100" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="370" y="785" width="135" height="100" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="437" y="830.8" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Quality Gate</text>
-<text x="437" y="848.3" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">SonarQube · JaCoCo</text>
-<rect x="520" y="780" width="135" height="100" rx="0" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="525" y="785" width="135" height="100" rx="0" fill="#fff" stroke="#000" stroke-width="1.5"/>
-<text x="592" y="821.7" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Deploy</text>
-<text x="592" y="839.2" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">Docker Compose</text>
-<text x="592" y="857.4" font-size="12" font-weight="normal" text-anchor="middle" fill="#333">(merge to main)</text>
-<path d="M197 835 L213 835" fill="none" stroke="#000" stroke-width="1.4" marker-end="url(#arr)"/>
-<path d="M352 835 L368 835" fill="none" stroke="#000" stroke-width="1.4" marker-end="url(#arr)"/>
-<path d="M507 835 L523 835" fill="none" stroke="#000" stroke-width="1.4" marker-end="url(#arr)"/>
-<rect x="60" y="925" width="600" height="62" rx="0" fill="#fff" stroke="#000" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="360" y="951.8" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">Separate workflows (not on every push)</text>
-<text x="360" y="969.6" font-size="13" font-weight="normal" text-anchor="middle" fill="#333">E2E with Playwright · load test with k6</text>
-<path d="M660 380 L730 380 L730 191 L803 191" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<text x="664" y="373.9" font-size="14" font-weight="normal" text-anchor="start" fill="#000">Subscribe</text>
-<path d="M1030 470 L1088 470" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<text x="1059" y="460.2" font-size="12" font-weight="normal" text-anchor="middle" fill="#000">events</text>
-<path d="M1435 310 L1435 347" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<path d="M1435 590 L1435 627" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<path d="M1740 250 L1898 250" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<text x="1819" y="240.6" font-size="13" font-weight="normal" text-anchor="middle" fill="#000">JWKS (Pull)</text>
-<path d="M2328 140 L1742 140" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)" marker-start="url(#arr)"/>
-<text x="2035" y="130.9" font-size="14" font-weight="normal" text-anchor="middle" fill="#000">REST (HTTPS) · JWT</text>
-<path d="M2328 270 L2152 270" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<text x="2240" y="260.6" font-size="13" font-weight="normal" text-anchor="middle" fill="#000">Login (OIDC + PKCE)</text>
-<path d="M1187 756 L1187 872" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)" marker-start="url(#arr)"/>
-<text x="1195" y="862.2" font-size="12" font-weight="normal" text-anchor="start" fill="#000">JDBC</text>
-<path d="M1352 756 L1352 872" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)" marker-start="url(#arr)"/>
-<text x="1360" y="862.2" font-size="12" font-weight="normal" text-anchor="start" fill="#000">SQL</text>
-<path d="M1517 756 L1517 872" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)" marker-start="url(#arr)"/>
-<text x="1525" y="862.2" font-size="12" font-weight="normal" text-anchor="start" fill="#000">HTTPS (sandbox)</text>
-<path d="M1682 872 L1682 758" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<text x="1690" y="862.2" font-size="12" font-weight="normal" text-anchor="start" fill="#000">Scrape (Pull)</text>
-<path d="M1850 970 L1760 970" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<text x="1805" y="954.2" font-size="12" font-weight="normal" text-anchor="middle" fill="#000">PromQL</text>
-<text x="1805" y="994.2" font-size="12" font-weight="normal" text-anchor="middle" fill="#000">(Pull)</text>
-<path d="M1950 1060 L1950 1104 L1352 1104 L1352 1063" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<text x="1650" y="1094.5" font-size="13" font-weight="normal" text-anchor="middle" fill="#000">SQL Query (Pull)</text>
-<path d="M700 812 L758 812" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
-<text x="729" y="802.5" font-size="13" font-weight="normal" text-anchor="middle" fill="#000">Deploy</text>
-<text x="40" y="1116.9" font-size="14" font-weight="normal" text-anchor="start" fill="#555">Arrows follow the direction of the request. (Pull) = polled or scraped by the target. All services run as containers in Docker Compose on the department VM.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1330" viewBox="0 0 2200 1330" font-family="Liberation Sans, Arial, Helvetica, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Work Wheels logical architecture and implementation status</title>
+<desc id="d">Containers, modules, protocols and data directions. Each arrow starts at the component that initiates the call. Solid green means present on main; dashed means designed but not implemented.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" fill="#222"/></marker></defs>
+<rect width="2200" height="1330" fill="#ffffff"/>
+<text x="40" y="52" font-size="32" font-weight="bold" text-anchor="start" fill="#111">Work Wheels — logical architecture and implementation status</text>
+<text x="40" y="82" font-size="16" font-weight="normal" text-anchor="start" fill="#444">Revision 2026-11-19 (WW-54) · evidence base: origin/main @ 8d9e19f · replaces the diagram merged in PR #22 · source: this file is hand-editable SVG</text>
+<rect id="boundary" x="320" y="108" width="1840" height="950" rx="14" fill="none" stroke="#777" stroke-width="2" stroke-dasharray="14 8"/>
+<text x="336" y="132" font-size="15" font-weight="bold" text-anchor="start" fill="#555">Docker Compose stack on the department VM — TARGET topology. Only local Compose exists; no VM deployment is verified.</text>
+<text x="40" y="140" font-size="16" font-weight="bold" text-anchor="start" fill="#333">People (browser)</text>
+<rect x="40" y="160" width="250" height="64" rx="8" fill="#f3f3f3" stroke="#444444" stroke-width="1.6"/>
+<text x="165.0" y="186" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">End user</text>
+<text x="165.0" y="208" font-size="13" text-anchor="middle" fill="#222">Marta — employee</text>
+<rect x="40" y="240" width="250" height="64" rx="8" fill="#f3f3f3" stroke="#444444" stroke-width="1.6"/>
+<text x="165.0" y="266" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">Client manager</text>
+<text x="165.0" y="288" font-size="13" text-anchor="middle" fill="#222">Rui — mobility manager</text>
+<rect x="40" y="320" width="250" height="64" rx="8" fill="#f3f3f3" stroke="#444444" stroke-width="1.6"/>
+<text x="165.0" y="346" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">Operator</text>
+<text x="165.0" y="368" font-size="13" text-anchor="middle" fill="#222">Inês — fleet manager + platform admin</text>
+<rect x="40" y="400" width="250" height="64" rx="8" fill="#f3f3f3" stroke="#444444" stroke-width="1.6"/>
+<text x="165.0" y="426" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">Field technician</text>
+<text x="165.0" y="448" font-size="13" text-anchor="middle" fill="#222">Carlos — part of operator role</text>
+<path d="M290 192 L310 192 M290 272 L310 272 M290 352 L310 352 M290 432 L310 432 M310 192 L310 495" fill="none" stroke="#222" stroke-width="2.2"/>
+<path id="a-users-spa" d="M310 495 L368 495" fill="none" stroke="#222" stroke-width="2.2" marker-end="url(#arr)"/>
+<rect x="306.1" y="458.0" width="51.800000000000004" height="24" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="332" y="476.0" font-size="14" text-anchor="middle" fill="#111">HTTPS</text>
+<text x="40" y="492" font-size="13" font-weight="normal" text-anchor="start" fill="#555">Roles come from Authentik groups.</text>
+<text x="40" y="510" font-size="13" font-weight="normal" text-anchor="start" fill="#555">An ADMIN role is not defined yet.</text>
+<rect id="authentik" x="350" y="160" width="300" height="140" rx="8" fill="#fff0d9" stroke="#b85e00" stroke-width="2.4"/>
+<text x="500.0" y="186" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">Authentik (OIDC provider)</text>
+<text x="500.0" y="208" font-size="14" text-anchor="middle" fill="#222">server + worker + own PostgreSQL</text>
+<text x="500.0" y="227" font-size="14" text-anchor="middle" fill="#222">OIDC: authorization code + PKCE</text>
+<text x="500.0" y="246" font-size="14" text-anchor="middle" fill="#222">groups → roles. Optional provider:</text>
+<text x="500.0" y="265" font-size="14" text-anchor="middle" fill="#222">authentication is required, not Authentik</text>
+<rect x="504.4" y="148" width="137.60000000000002" height="22" rx="11" fill="#b85e00"/>
+<text x="573.2" y="163.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">UNMERGED LOCAL</text>
+<rect id="spa" x="370" y="400" width="240" height="190" rx="8" fill="#e4f2e4" stroke="#2e7d32" stroke-width="2.4"/>
+<text x="490.0" y="426" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">React web client</text>
+<text x="490.0" y="448" font-size="14" text-anchor="middle" fill="#222">nginx container (frontend)</text>
+<text x="490.0" y="467" font-size="14" text-anchor="middle" fill="#222">main today: placeholder page only</text>
+<text x="490.0" y="486" font-size="14" text-anchor="middle" fill="#222">planned: role-based views for</text>
+<text x="490.0" y="505" font-size="14" text-anchor="middle" fill="#222">the four personas, hub search,</text>
+<text x="490.0" y="524" font-size="14" text-anchor="middle" fill="#222">booking, dashboards</text>
+<rect x="523.2" y="388" width="78.80000000000001" height="22" rx="11" fill="#2e7d32"/>
+<text x="562.6" y="403.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">ON MAIN</text>
+<path id="a-spa-authentik" d="M490 400 L490 300" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<rect x="433.86" y="329.0" width="112.28" height="42" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="490" y="347.0" font-size="14" text-anchor="middle" fill="#111">OIDC login</text>
+<text x="490" y="365.0" font-size="14" text-anchor="middle" fill="#111">(code + PKCE)</text>
+<rect id="spring" x="760" y="150" width="900" height="600" rx="8" fill="#e4f2e4" stroke="#2e7d32" stroke-width="2.4"/>
+<text x="1210.0" y="176" font-size="19" font-weight="bold" text-anchor="middle" fill="#111">Spring Boot 4 · Java 21 · one container · modular monolith</text>
+<rect x="1388.4" y="138" width="263.6" height="22" rx="11" fill="#2e7d32"/>
+<text x="1520.2" y="153.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">ON MAIN: status + health only</text>
+<rect id="security" x="780" y="200" width="270" height="90" rx="8" fill="#fff0d9" stroke="#b85e00" stroke-width="2.4"/>
+<text x="915.0" y="226" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">Spring Security</text>
+<text x="915.0" y="248" font-size="14" text-anchor="middle" fill="#222">OAuth2 resource server</text>
+<text x="915.0" y="267" font-size="14" text-anchor="middle" fill="#222">JWT check + role mapping</text>
+<rect x="954.8" y="188" width="87.2" height="22" rx="11" fill="#b85e00"/>
+<text x="998.4" y="203.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">UNMERGED</text>
+<rect id="rest" x="1065" y="200" width="270" height="90" rx="8" fill="#e4f2e4" stroke="#2e7d32" stroke-width="2.4"/>
+<text x="1200.0" y="226" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">REST API /api/v1</text>
+<text x="1200.0" y="248" font-size="14" text-anchor="middle" fill="#222">/api/v1/status today;</text>
+<text x="1200.0" y="267" font-size="14" text-anchor="middle" fill="#222">domain endpoints planned (OpenAPI)</text>
+<rect id="actuator" x="1350" y="200" width="290" height="90" rx="8" fill="#e4f2e4" stroke="#2e7d32" stroke-width="2.4"/>
+<text x="1495.0" y="226" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">Actuator + Micrometer</text>
+<text x="1495.0" y="248" font-size="14" text-anchor="middle" fill="#222">/actuator/health on main;</text>
+<text x="1495.0" y="267" font-size="14" text-anchor="middle" fill="#222">planned: /actuator/prometheus</text>
+<path id="a-sec-authentik" d="M780 225 L650 225" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<rect x="677.76" y="204.0" width="74.48" height="42" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="715" y="222.0" font-size="14" text-anchor="middle" fill="#111">GET JWKS</text>
+<text x="715" y="240.0" font-size="14" text-anchor="middle" fill="#111">(cached)</text>
+<rect id="mod-iam" x="780" y="315" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="880.0" y="341" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">iam</text>
+<text x="880.0" y="363" font-size="13" text-anchor="middle" fill="#222">users · roles ·</text>
+<text x="880.0" y="381" font-size="13" text-anchor="middle" fill="#222">tenant context</text>
+<rect id="mod-organization" x="995" y="315" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1095.0" y="341" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">organization</text>
+<text x="1095.0" y="363" font-size="13" text-anchor="middle" fill="#222">organizations · departments</text>
+<text x="1095.0" y="381" font-size="13" text-anchor="middle" fill="#222">HUBS · quotas · rules of use</text>
+<rect id="mod-fleet" x="1210" y="315" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1310.0" y="341" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">fleet</text>
+<text x="1310.0" y="363" font-size="13" text-anchor="middle" fill="#222">vehicles · lifecycle</text>
+<text x="1310.0" y="381" font-size="13" text-anchor="middle" fill="#222">latest vehicle state</text>
+<rect id="mod-reporting" x="1425" y="315" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1525.0" y="341" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">reporting</text>
+<text x="1525.0" y="363" font-size="13" text-anchor="middle" fill="#222">read models · business KPIs</text>
+<text x="1525.0" y="381" font-size="13" text-anchor="middle" fill="#222">reads other modules' api only</text>
+<rect id="mod-telemetry" x="780" y="430" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="880.0" y="456" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">telemetry</text>
+<text x="880.0" y="478" font-size="13" text-anchor="middle" fill="#222">ingest · validate · dedupe</text>
+<text x="880.0" y="496" font-size="13" text-anchor="middle" fill="#222">history · analytics</text>
+<rect id="mod-booking" x="995" y="430" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1095.0" y="456" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">booking</text>
+<text x="1095.0" y="478" font-size="13" text-anchor="middle" fill="#222">bookings · TRIPS (start/end</text>
+<text x="1095.0" y="496" font-size="13" text-anchor="middle" fill="#222">use at a hub) · quota check</text>
+<rect id="mod-maintenance" x="1210" y="430" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1310.0" y="456" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">maintenance</text>
+<text x="1310.0" y="478" font-size="13" text-anchor="middle" fill="#222">tickets · SLA deadline</text>
+<text x="1310.0" y="496" font-size="13" text-anchor="middle" fill="#222">assignment · relocation</text>
+<rect id="mod-billing" x="1425" y="430" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1525.0" y="456" font-size="17" font-weight="bold" text-anchor="middle" fill="#111">billing</text>
+<text x="1525.0" y="478" font-size="13" text-anchor="middle" fill="#222">deposit · overtime charge</text>
+<text x="1525.0" y="496" font-size="13" text-anchor="middle" fill="#222">ledger per department</text>
+<text x="1210" y="556" font-size="13" font-weight="normal" text-anchor="middle" fill="#444">Modules talk through each other's api package and in-process domain events (see components.md).</text>
+<path id="a-modules-adapters" d="M1210 566 L1210 588" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<text x="1222" y="584" font-size="13" font-weight="normal" text-anchor="start" fill="#222">ports</text>
+<rect id="ad-mqtt" x="780" y="595" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="880.0" y="621" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">MQTT adapter</text>
+<text x="880.0" y="643" font-size="13" text-anchor="middle" fill="#222">implements TelemetrySource</text>
+<text x="880.0" y="661" font-size="13" text-anchor="middle" fill="#222">validate · dedupe</text>
+<rect id="ad-pay" x="995" y="595" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1095.0" y="621" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">Payment adapter</text>
+<text x="1095.0" y="643" font-size="13" text-anchor="middle" fill="#222">PaymentGateway: simulated,</text>
+<text x="1095.0" y="661" font-size="13" text-anchor="middle" fill="#222">in-process; Stripe test later</text>
+<rect id="ad-hist" x="1210" y="595" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1310.0" y="621" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">History adapter</text>
+<text x="1310.0" y="643" font-size="13" text-anchor="middle" fill="#222">implements TelemetryHistory</text>
+<text x="1310.0" y="661" font-size="13" text-anchor="middle" fill="#222">writes one row per message</text>
+<rect id="ad-jpa" x="1425" y="595" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1525.0" y="621" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">JPA repositories</text>
+<text x="1525.0" y="643" font-size="13" text-anchor="middle" fill="#222">every tenant table has</text>
+<text x="1525.0" y="661" font-size="13" text-anchor="middle" fill="#222">organization_id filter</text>
+<rect id="simulator" x="360" y="900" width="230" height="120" rx="8" fill="#e4f2e4" stroke="#2e7d32" stroke-width="2.4"/>
+<text x="475.0" y="926" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">Fleet simulator</text>
+<text x="475.0" y="948" font-size="14" text-anchor="middle" fill="#222">synthetic publisher</text>
+<text x="475.0" y="967" font-size="14" text-anchor="middle" fill="#222">3 vehicles · every 10 s</text>
+<text x="475.0" y="986" font-size="14" text-anchor="middle" fill="#222">no commands from platform</text>
+<rect x="503.2" y="888" width="78.80000000000001" height="22" rx="11" fill="#2e7d32"/>
+<text x="542.6" y="903.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">ON MAIN</text>
+<rect id="broker" x="780" y="900" width="270" height="120" rx="8" fill="#e4f2e4" stroke="#2e7d32" stroke-width="2.4"/>
+<text x="915.0" y="926" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">MQTT broker</text>
+<text x="915.0" y="948" font-size="14" text-anchor="middle" fill="#222">Eclipse Mosquitto 2</text>
+<text x="915.0" y="967" font-size="14" text-anchor="middle" fill="#222">topic: fleet/{vehicle_id}/telemetry</text>
+<text x="915.0" y="986" font-size="14" text-anchor="middle" fill="#222">fault / lock event topics: planned</text>
+<text x="915.0" y="1005" font-size="14" text-anchor="middle" fill="#222">anonymous access: local dev only</text>
+<rect x="963.2" y="888" width="78.80000000000001" height="22" rx="11" fill="#2e7d32"/>
+<text x="1002.6" y="903.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">ON MAIN</text>
+<path id="a-sim-broker" d="M590 960 L780 960" fill="none" stroke="#222" stroke-width="2.2" marker-end="url(#arr)"/>
+<rect x="621.3" y="909.0" width="127.4" height="42" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="685" y="927.0" font-size="14" text-anchor="middle" fill="#111">MQTT PUBLISH</text>
+<text x="685" y="945.0" font-size="14" text-anchor="middle" fill="#111">QoS 1 · JSON v1</text>
+<path id="a-adapter-broker" d="M880 695 L880 900" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<rect x="718.02" y="779.0" width="323.96000000000004" height="42" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="880" y="797.0" font-size="14" text-anchor="middle" fill="#111">MQTT SUBSCRIBE fleet/+/telemetry</text>
+<text x="880" y="815.0" font-size="14" text-anchor="middle" fill="#111">(broker delivers messages to the adapter)</text>
+<rect id="postgres" x="1760" y="560" width="360" height="360" rx="8" fill="#e4f2e4" stroke="#2e7d32" stroke-width="2.4"/>
+<text x="1940.0" y="586" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">PostgreSQL 18 (one instance)</text>
+<rect x="1949.2" y="548" width="162.8" height="22" rx="11" fill="#2e7d32"/>
+<text x="2030.6" y="563.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">CONTAINER ON MAIN</text>
+<rect id="pg-ops" x="1778" y="615" width="324" height="110" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1940.0" y="641" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">Operational state</text>
+<text x="1940.0" y="663" font-size="13" text-anchor="middle" fill="#222">tenants · hubs · vehicles · bookings ·</text>
+<text x="1940.0" y="681" font-size="13" text-anchor="middle" fill="#222">trips · tickets · charges · latest</text>
+<text x="1940.0" y="699" font-size="13" text-anchor="middle" fill="#222">vehicle state (the only telemetry</text>
+<text x="1940.0" y="717" font-size="13" text-anchor="middle" fill="#222">data that booking reads)</text>
+<rect id="pg-hist" x="1778" y="740" width="324" height="160" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1940.0" y="766" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">Telemetry history</text>
+<text x="1940.0" y="788" font-size="13" text-anchor="middle" fill="#222">one row per message (ADR 0005)</text>
+<text x="1940.0" y="806" font-size="13" text-anchor="middle" fill="#222">TimescaleDB = extension of THIS</text>
+<text x="1940.0" y="824" font-size="13" text-anchor="middle" fill="#222">instance, not a separate service.</text>
+<text x="1940.0" y="842" font-size="13" text-anchor="middle" fill="#222">Image today is postgres:18-alpine:</text>
+<text x="1940.0" y="860" font-size="13" text-anchor="middle" fill="#222">extension absent. Backend does not</text>
+<text x="1940.0" y="878" font-size="13" text-anchor="middle" fill="#222">use the database yet.</text>
+<path id="a-jpa-pg" d="M1640 645 L1760 645" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<rect x="1677.88" y="613.0" width="44.24" height="24" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="1700" y="631.0" font-size="14" text-anchor="middle" fill="#111">JDBC</text>
+<path id="a-hist-pg" d="M1310 695 L1310 838 L1760 838" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<rect x="1495.2" y="826.0" width="89.60000000000001" height="24" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="1540" y="844.0" font-size="14" text-anchor="middle" fill="#111">SQL INSERT</text>
+<rect id="prometheus" x="1760" y="150" width="360" height="250" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1940.0" y="176" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">Prometheus (planned)</text>
+<text x="1940.0" y="198" font-size="14" text-anchor="middle" fill="#222">own time-series DB for software metrics</text>
+<text x="1940.0" y="217" font-size="14" text-anchor="middle" fill="#222">(not business data, not telemetry)</text>
+<text x="1940.0" y="236" font-size="14" text-anchor="middle" fill="#222">API latency · error rate · telemetry lag</text>
+<text x="1940.0" y="255" font-size="14" text-anchor="middle" fill="#222">Queried by the reporting module to show</text>
+<text x="1940.0" y="274" font-size="14" text-anchor="middle" fill="#222">technical KPIs in the client backoffice.</text>
+<text x="1940.0" y="293" font-size="14" text-anchor="middle" fill="#222">Needed for §4.1; Grafana is not.</text>
+<rect x="1907.2" y="138" width="204.8" height="22" rx="11" fill="#5f5f5f"/>
+<text x="2009.6" y="153.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">PLANNED · see ADR 0008</text>
+<path id="a-prom-actuator" d="M1760 245 L1640 245" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<rect x="1651.42" y="210.0" width="97.16000000000001" height="24" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="1700" y="228.0" font-size="14" text-anchor="middle" fill="#111">HTTP scrape</text>
+<path id="a-report-prom" d="M1625 365 L1760 365" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<rect x="1654.76" y="324.0" width="74.48" height="42" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="1692" y="342.0" font-size="14" text-anchor="middle" fill="#111">PromQL</text>
+<text x="1692" y="360.0" font-size="14" text-anchor="middle" fill="#111">HTTP API</text>
+<rect id="grafana" x="1760" y="440" width="360" height="90" rx="8" fill="#eaf2fd" stroke="#2f64b0" stroke-width="2.6" stroke-dasharray="2 5"/>
+<text x="1940.0" y="466" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">Grafana (optional)</text>
+<text x="1940.0" y="488" font-size="14" text-anchor="middle" fill="#222">valued practice D6 only. Reads Prometheus;</text>
+<text x="1940.0" y="507" font-size="14" text-anchor="middle" fill="#222">never queries PostgreSQL directly.</text>
+<rect x="2024.8" y="428" width="87.2" height="22" rx="11" fill="#2f64b0"/>
+<text x="2068.4" y="443.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">OPTIONAL</text>
+<path id="a-graf-prom" d="M1940 440 L1940 400" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<rect x="1955.32" y="408.0" width="59.36" height="24" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="1985" y="426.0" font-size="14" text-anchor="middle" fill="#111">PromQL</text>
+<rect id="ci" x="360" y="1110" width="640" height="130" rx="8" fill="#e4f2e4" stroke="#2e7d32" stroke-width="2.4"/>
+<text x="680.0" y="1136" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">GitHub Actions (outside the VM)</text>
+<text x="680.0" y="1158" font-size="14" text-anchor="middle" fill="#222">CI on push/PR: backend unit + integration, frontend build,</text>
+<text x="680.0" y="1177" font-size="14" text-anchor="middle" fill="#222">MkDocs strict, Trivy. Exists on main.</text>
+<text x="680.0" y="1196" font-size="14" text-anchor="middle" fill="#222">SonarQube quality gate: workflow present, NOT configured.</text>
+<text x="680.0" y="1215" font-size="14" text-anchor="middle" fill="#222">CD to the VM: not implemented.</text>
+<rect x="812.4" y="1098" width="179.6" height="22" rx="11" fill="#2e7d32"/>
+<text x="902.2" y="1113.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">CI ON MAIN · CD NOT</text>
+<path id="a-ci-vm" d="M680 1110 L680 1058" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<rect x="729.6" y="1072.0" width="240.8" height="24" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="850" y="1090.0" font-size="14" text-anchor="middle" fill="#111">deploy — planned, not verified</text>
+<rect id="stripe" x="1080" y="1110" width="330" height="130" rx="8" fill="#eaf2fd" stroke="#2f64b0" stroke-width="2.6" stroke-dasharray="2 5"/>
+<text x="1245.0" y="1136" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">Stripe test mode (optional)</text>
+<text x="1245.0" y="1158" font-size="14" text-anchor="middle" fill="#222">external HTTPS API, test mode.</text>
+<text x="1245.0" y="1177" font-size="14" text-anchor="middle" fill="#222">Reached by a second adapter,</text>
+<text x="1245.0" y="1196" font-size="14" text-anchor="middle" fill="#222">only after the simulated one.</text>
+<rect x="1314.8" y="1098" width="87.2" height="22" rx="11" fill="#2f64b0"/>
+<text x="1358.4" y="1113.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">OPTIONAL</text>
+<path id="a-pay-stripe" d="M1095 695 L1095 1110" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<rect x="1114.84" y="888.0" width="180.32000000000002" height="24" rx="5" fill="#fff" fill-opacity="0.95"/>
+<text x="1205" y="906.0" font-size="14" text-anchor="middle" fill="#111">HTTPS (second adapter)</text>
+<rect x="1470" y="1066" width="690" height="258" rx="10" fill="#fff" stroke="#999" stroke-width="1.5"/>
+<text x="1486" y="1094" font-size="16" font-weight="bold" text-anchor="start" fill="#111">Legend — status is evidence-based (origin/main @ 8d9e19f)</text>
+<rect x="1486" y="1112" width="56" height="22" rx="5" fill="#e4f2e4" stroke="#2e7d32" stroke-width="2.4"/>
+<text x="1556" y="1129" font-size="14" font-weight="normal" text-anchor="start" fill="#111">present in app/compose.yml or CI on main</text>
+<rect x="1486" y="1146" width="56" height="22" rx="5" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1556" y="1163" font-size="14" font-weight="normal" text-anchor="start" fill="#111">designed (ADR / components.md), not implemented</text>
+<rect x="1486" y="1180" width="56" height="22" rx="5" fill="#eaf2fd" stroke="#2f64b0" stroke-width="2.6" stroke-dasharray="2 5"/>
+<text x="1556" y="1197" font-size="14" font-weight="normal" text-anchor="start" fill="#111">optional or valued extension, not required by §4.1</text>
+<rect x="1486" y="1214" width="56" height="22" rx="5" fill="#fff0d9" stroke="#b85e00" stroke-width="2.4"/>
+<text x="1556" y="1231" font-size="14" font-weight="normal" text-anchor="start" fill="#111">exists only in unpushed local commits (5927120, 8a8ba54)</text>
+<path d="M1486 1258 L1542 1258" stroke="#222" stroke-width="2.2" marker-end="url(#arr)"/>
+<text x="1556" y="1263" font-size="14" font-weight="normal" text-anchor="start" fill="#111">runs today (only: simulator → broker)</text>
+<path d="M1486 1286 L1542 1286" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
+<text x="1556" y="1291" font-size="14" font-weight="normal" text-anchor="start" fill="#111">planned flow.</text>
+<text x="1486" y="1316" font-size="13" font-weight="normal" text-anchor="start" fill="#333">Every arrow starts at the component that initiates the call; none is double-headed.</text>
+<text x="40" y="1268" font-size="14" font-weight="normal" text-anchor="start" fill="#333">Hubs and trips are not separate services: hubs belong to the organization module, trips to the booking module.</text>
+<text x="40" y="1290" font-size="14" font-weight="normal" text-anchor="start" fill="#333">Domain code imports no Spring, JPA or MQTT classes (AGENTS.md); adapters sit at the edge and implement ports.</text>
+<text x="40" y="1312" font-size="14" font-weight="normal" text-anchor="start" fill="#333">Not drawn on purpose: B2B invoicing of the client (out of scope), hub telemetry, real payments, native apps (guidelines §4.3).</text>
 </svg>

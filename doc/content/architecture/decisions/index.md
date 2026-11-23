@@ -11,6 +11,8 @@ The following decisions were approved in the [WW-21 architecture](https://work-w
 | [0005](0005-telemetry-history-store.md) | TimescaleDB history, PostgreSQL latest state | Accepted |
 | [0006](0006-simulator-integration.md) | Separate simulator, MQTT and `TelemetrySource` port | Accepted |
 | [0007](0007-charges-billed-to-departments.md) | Department-billed sandbox payments | Accepted |
+| [0008](0008-observability-scope.md) | Observability scope: Prometheus for required metrics, Grafana optional | **Accepted** |
+| [0009](0009-charge-ledger-scope.md) | Charge ledger scope; refines 0007, not B2B invoicing | **Accepted** |
 
 ## How to interpret these decisions
 
@@ -18,5 +20,7 @@ The following decisions were approved in the [WW-21 architecture](https://work-w
 - Open questions and defaults stated inside an ADR remain open; do not silently turn them into shipped features.
 - Changes to an architectural decision require an explicit new ADR or a documented superseding decision; do not edit historical reasons to match the implementation after the fact.
 - Implementation evidence is tracked in the [gap register](../implementation-gaps.md) and the [QA manual](../../qa/index.md).
+
+ADRs 0008 and 0009 come from the [WW-54 audit](../audit.md) and were accepted on 2026-11-23; they reverse no earlier decision.
 
 The structure and diagrams are maintained in the MkDocs source under `doc/content/architecture/`. The `docs/` folder is reserved for TQS submission reports.
