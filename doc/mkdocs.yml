@@ -43,6 +43,7 @@ nav:
       - AI review log: qa/ai-log.md
       - Jira and Xray: development/jira-xray.md
       - Story / test traceability: development/traceability.md
+      - SLOs and k6 load test: qa/slo-and-load.md
   - Development:
       - Getting started: development/index.md
       - CI and documentation deployment: development/ci.md
