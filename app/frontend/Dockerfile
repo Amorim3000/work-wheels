@@ -6,5 +6,7 @@ COPY . .
 RUN npm run build
 
 FROM nginx:1.29-alpine
+# Pull in patched Alpine packages: the base image tag lags behind security fixes (Trivy image scan, Q6).
+RUN apk upgrade --no-cache
 COPY --from=builder /web/dist /usr/share/nginx/html
 EXPOSE 80

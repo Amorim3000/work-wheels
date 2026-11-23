@@ -12,8 +12,8 @@ import java.util.regex.Pattern;
  */
 public record Vehicle(UUID id, String identifier, VehicleType type, VehicleState state,
                       Map<String, String> attributes, UUID organizationId, Long version) {
-    static final Pattern IDENTIFIER = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*$");
-    static final Pattern ATTRIBUTE_KEY = Pattern.compile("^[a-z][a-z0-9_]{0,31}$");
+    static final Pattern IDENTIFIER_PATTERN = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*$");
+    static final Pattern ATTRIBUTE_KEY_PATTERN = Pattern.compile("^[a-z][a-z0-9_]{0,31}$");
     static final String REQUIRED_ATTRIBUTE = "model";
     static final int MAX_ATTRIBUTES = 20;
 
@@ -26,7 +26,7 @@ public record Vehicle(UUID id, String identifier, VehicleType type, VehicleState
         List<FieldError> errors = new ArrayList<>();
         if (identifier == null || identifier.isEmpty()) {
             errors.add(new FieldError("identifier", "is required"));
-        } else if (identifier.length() < 3 || identifier.length() > 64 || !IDENTIFIER.matcher(identifier).matches()) {
+        } else if (identifier.length() < 3 || identifier.length() > 64 || !IDENTIFIER_PATTERN.matcher(identifier).matches()) {
             errors.add(new FieldError("identifier", "must be 3 to 64 characters: letters, digits, '.', '_' or '-', starting with a letter or digit"));
         }
         VehicleType parsed = validateTypeAndAttributes(type, attributes, errors);
@@ -91,7 +91,7 @@ public record Vehicle(UUID id, String identifier, VehicleType type, VehicleState
             errors.add(new FieldError("attributes." + REQUIRED_ATTRIBUTE, "must be at most 80 characters"));
         }
         attrs.forEach((key, value) -> {
-            if (key == null || !ATTRIBUTE_KEY.matcher(key).matches()) {
+            if (key == null || !ATTRIBUTE_KEY_PATTERN.matcher(key).matches()) {
                 errors.add(new FieldError("attributes." + key, "name must match [a-z][a-z0-9_]{0,31}"));
             } else if (!REQUIRED_ATTRIBUTE.equals(key) && (value == null || value.length() > 120)) {
                 errors.add(new FieldError("attributes." + key, "must be a string of at most 120 characters"));
