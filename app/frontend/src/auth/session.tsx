@@ -6,6 +6,7 @@ import { api, setTokenProvider } from '../api';
 // (prompt=none) from the Authentik session cookie; the access token is renewed in a hidden same-origin iframe shortly before
 // it expires. If the Authentik session is gone, renewal fails and the user is returned to /login.
 const RENEW_MARGIN_MS = 30_000;
+const replaceUrl = (to: string) => { window.history.replaceState({}, '', to); window.dispatchEvent(new PopStateEvent('popstate')); };
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('ww-auth') : null;
 
 export interface Me { subject: string; name: string; email: string; roles: string[]; organization: { id: string | null; name: string | null; departmentId: string | null; departmentName: string | null } }
@@ -74,13 +75,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (result.tokens) {
           accept(result.tokens);
           sessionStorage.removeItem('ww.silentTried');
-          window.history.replaceState({}, '', result.returnTo);
+          replaceUrl(result.returnTo);
         } else if (result.mode === 'silent') {
           sessionStorage.setItem('ww.silentTried', '1');
-          window.history.replaceState({}, '', result.returnTo);
+          replaceUrl(result.returnTo);
           return clear(null);
         } else {
-          window.history.replaceState({}, '', '/login');
+          replaceUrl('/login');
           return clear('Sign-in could not be completed. Please try again.');
         }
       } else if (window.location.pathname.startsWith('/if/flow/') || window.location.pathname === '/login') {

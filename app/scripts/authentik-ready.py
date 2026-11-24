@@ -16,6 +16,7 @@ CHECKS = [
     "/application/o/work-wheels/.well-known/openid-configuration",
     "/api/v3/flows/executor/ww-invitation-enrollment/",
     "/api/v3/flows/executor/ww-recovery/",
+    "/api/v3/flows/executor/ww-invalidation/",
 ]
 DEADLINE = time.time() + int(os.environ.get("READY_TIMEOUT_SECONDS", "300"))
 

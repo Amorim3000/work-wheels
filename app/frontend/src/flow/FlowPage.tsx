@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 interface Field { field_key: string; label: string; type: string; required: boolean; placeholder?: string; initial_value?: string }
 interface Challenge {
   component: string; to?: string; fields?: Field[]; password_fields?: boolean; recovery_url?: string;
+  header_text?: string; token?: string;
   response_errors?: Record<string, { string: string }[]>; error?: string; title?: string; message?: string; has_token?: boolean;
 }
 
@@ -30,13 +31,15 @@ export default function FlowPage({ slug }: { slug: string }) {
       .then(follow).catch(() => setFailed(true));
   }, [url, follow]);
 
-  async function submit(event: FormEvent) {
+  const submit = (event: FormEvent) => submitWith(event, values);
+
+  async function submitWith(event: FormEvent, payload: Record<string, unknown>) {
     event.preventDefault();
     if (!challenge) return;
     setBusy(true);
     try {
       const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-authentik-CSRF': csrf() },
-        body: JSON.stringify({ component: challenge.component, ...values }) });
+        body: JSON.stringify({ component: challenge.component, ...payload }) });
       if (!response.ok) throw new Error(String(response.status));
       follow(await response.json());
     } catch { setFailed(true); } finally { setBusy(false); }
@@ -44,7 +47,7 @@ export default function FlowPage({ slug }: { slug: string }) {
 
   const errors = challenge?.response_errors ?? {};
   const generic = [...(errors.non_field_errors ?? []), ...(errors.__all__ ?? [])].map((e) => e.string);
-  const set = (key: string) => (e: React.ChangeEvent<HTMLInputElement>) => setValues({ ...values, [key]: e.target.value });
+  const set = (key: string) => (e: React.ChangeEvent<HTMLInputElement>) => { const value = e.target.value; setValues((v) => ({ ...v, [key]: value })); };
 
   let body;
   if (failed) body = <p role="alert" className="error">This link is invalid, has expired, or has already been used. <a href="/login">Back to sign in</a></p>;
@@ -82,12 +85,21 @@ export default function FlowPage({ slug }: { slug: string }) {
           <button disabled={busy}>Continue</button>
         </form>);
       break;
+    case 'ak-stage-consent':
+      // Authentik asks for an explicit click after an emailed link (guards against mail scanners opening the link).
+      body = (
+        <form onSubmit={(e) => void submitWith(e, { token: challenge.token })}>
+          <p>{challenge.header_text ?? 'Continue to confirm this email address.'}</p>
+          <button disabled={busy}>Continue</button>
+        </form>);
+      break;
     case 'ak-stage-email':
       body = <p role="status">If an account exists for that address, a message with a link is on its way. Open it to continue. The link works once and expires in 30 minutes.</p>;
       break;
     case 'ak-stage-access-denied':
     case 'ak-stage-flow-error':
-      body = <p role="alert" className="error">{challenge.error ?? 'Access denied.'} <a href="/login">Back to sign in</a></p>;
+      // Invalid, expired or reused invitation/recovery tokens all end here; one message, no detail to probe.
+      body = <p role="alert" className="error">This link is invalid, has expired, or has already been used. <a href="/login">Back to sign in</a></p>;
       break;
     default:
       body = <p role="alert" className="error">This step is not supported ({challenge.component}). <a href="/login">Back to sign in</a></p>;

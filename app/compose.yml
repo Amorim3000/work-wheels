@@ -164,6 +164,11 @@ services:
         condition: service_healthy
       authentik-ready:
         condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     ports:
       - "127.0.0.1:${FRONTEND_HOST_PORT:-3000}:80"
   simulator:

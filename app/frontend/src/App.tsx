@@ -89,7 +89,7 @@ function Router() {
   if (flow) return <FlowPage slug={flow[1]} />;
   if (path === '/auth/callback' || status === 'loading') return <main className="center"><p className="muted" role="status">Signing you in…</p></main>;
   if (status === 'anonymous') {
-    if (path !== '/login') window.history.replaceState({}, '', '/login');
+    if (path !== '/login') window.setTimeout(() => go('/login', true));
     return <LoginPage />;
   }
   return <Authenticated path={path} go={go} />;
