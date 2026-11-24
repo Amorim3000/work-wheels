@@ -2,10 +2,73 @@
 
 [![CI](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml/badge.svg)](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml)
 [![Docs](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml/badge.svg)](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml)
+![Java 21](https://img.shields.io/badge/Java-21-orange)
+![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4-6DB33F)
+![React](https://img.shields.io/badge/React-Vite-61DAFB)
+![Playwright](https://img.shields.io/badge/E2E-Playwright-2EAD33)
+![Authentik](https://img.shields.io/badge/IdP-Authentik-FD4B2D)
 
 Work Wheels manages shared electric bikes and cargo bikes for institutional clients. Employees reserve vehicles for work trips, client managers configure quotas, and the operator handles fleet state, telemetry, maintenance and relocations.
 
 **Project phase:** walking skeleton plus the first core slice (iteration I2, under review). Implemented on the integration branch: OIDC-protected API, vehicle registration/edit/list with PostgreSQL persistence (WW-25, contract values still pending Product Owner validation) and an MQTT telemetry consumer that keeps the latest vehicle state (WW-59). The UI is a placeholder; bookings, telemetry history (TimescaleDB), billing and deployment monitoring are not implemented yet.
+
+## Quick Start
+
+Requirements: Docker with Compose v2, `make`, `curl`, `openssl`. Node 22+ for the frontend dev server and E2E; Maven is optional (`make test` falls back to a Docker Maven image).
+
+```bash
+make setup && make up    # generates app/.env with random secrets, then builds and starts the stack
+make smoke               # checks backend status, frontend and Authentik readiness
+make creds               # demo usernames and the local demo password
+```
+
+`app/.env` is git-ignored (mode 600). `make setup` is idempotent: existing values are never overwritten, only missing keys are added. Everything runs in the Compose project `work-wheels`, so other Docker projects are never touched.
+
+## Tech stack
+
+Java 21 / Spring Boot 4 modular monolith, PostgreSQL, MQTT (Mosquitto) with a replaceable telemetry simulator, React + Vite frontend, Authentik (OIDC) for identity, Playwright for E2E, MkDocs for documentation.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `make setup` | Create `app/.env` with random secrets (idempotent) |
+| `make up` / `down` / `restart` | Build and start, stop (keeps data), or both |
+| `make dev` | Infra, backend and simulator in Docker; frontend with hot reload |
+| `make build` / `ps` / `logs` | Build images, container status, follow logs (`S=backend` for one service) |
+| `make seed` | Load demo data via `app/scripts/seed.sh` (when present) |
+| `make reset` | Delete this project's containers **and volumes** (asks; `FORCE=1` skips) |
+| `make test` / `integration` | Backend unit tests / `mvn verify` |
+| `make e2e` | Playwright against the running stack |
+| `make check` | Integration tests + frontend build + strict docs |
+| `make smoke` | curl health checks on the running stack |
+| `make docs` | Strict MkDocs build |
+| `make creds` | Print demo usernames and password (from local `app/.env`) |
+
+## Services and ports
+
+Host ports bind to `127.0.0.1` and can be overridden in `app/.env`.
+
+| Service | Default URL / port | Override |
+| --- | --- | --- |
+| Frontend | <http://localhost:3000> | `FRONTEND_HOST_PORT` |
+| Backend API | <http://localhost:8080/api/v1/status> | `BACKEND_HOST_PORT` |
+| Authentik | <http://localhost:9000> | `AUTHENTIK_HTTP_PORT` |
+| Mailpit UI (planned) | <http://localhost:8025> | `MAILPIT_UI_PORT` |
+| PostgreSQL | 5432 | `DB_HOST_PORT` |
+| MQTT broker | 1883 | `MQTT_HOST_PORT` |
+
+## Demo accounts
+
+Local Authentik only; the password is `WW_DEMO_PASSWORD` from your `app/.env` (`make creds`). The authentication UI is in progress.
+
+| User | Role |
+| --- | --- |
+| `ines.duarte` | FLEET_MANAGER |
+| `rui.tavares` | CLIENT_MANAGER |
+| `marta.oliveira` | EMPLOYEE |
+| `carlos.mendes` | TECHNICIAN |
+| `admin.platform` | ADMIN (TODO: placeholder name, to be finalised) |
 
 ## Team
 
@@ -57,29 +120,6 @@ docs/             TQS deliverable PDFs and presentation artifacts
 
 **Architecture:** a [modular monolith with eight domain modules](doc/content/architecture/index.md), approved in [WW-21](https://work-wheels-tqs.atlassian.net/browse/WW-21). The [seven ADRs](doc/content/architecture/decisions/index.md) are **Accepted** in the merged architecture, but not all capabilities are implemented. The [gap register](doc/content/architecture/implementation-gaps.md) tracks what is still missing.
 
-## Developer quick start
-
-Requirements: Java 21, Maven 3.9+, Node 22+, Python 3.12+, Docker + Docker Compose.
-
-```bash
-# From repository root: backend tests
-mvn -B -ntp -f app/backend/pom.xml clean verify
-
-# Frontend type-check and build
-cd app/frontend && npm install --no-audit --no-fund && npm run build
-cd ../..
-
-# Docs (the same strict command used in CI)
-python -m pip install -r doc/requirements.txt
-mkdocs build -f doc/mkdocs.yml --strict
-mkdocs serve -f doc/mkdocs.yml
-
-# Local containers (optional)
-docker compose -f app/compose.yml up --build
-```
-
-Backend status: `GET http://localhost:8080/api/v1/status`; actuator health: `GET http://localhost:8080/actuator/health`. The Compose frontend is at `http://localhost:3000/`.
-
 ## Delivery and verification
 
 Feature changes use Jira-linked branches and PRs targeting `main` **after** architecture integration. The initial skeleton CI checks backend tests, frontend build, strict MkDocs and Trivy. Separate workflows cover E2E, load testing and an Xray import template; they are not evidence of production readiness.
@@ -87,3 +127,7 @@ Feature changes use Jira-linked branches and PRs targeting `main` **after** arch
 Repository administrators must enable and enforce branch protections and Pages, and supply SonarQube / Xray / VM deployment credentials. See the [CI and deployment guide](doc/content/development/ci.md) and the [QA register](doc/content/qa/index.md). **No auto-merge or production deployment** is part of the skeleton.
 
 TQS 2026/27, Universidade de Aveiro. All example organizations and test data are synthetic.
+
+## More
+
+[Documentation site](https://amorim3000.github.io/work-wheels/) · [Jira board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) · [ADRs](doc/content/architecture/decisions/index.md) · [CONTRIBUTING](CONTRIBUTING.md)
