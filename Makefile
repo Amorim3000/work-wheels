@@ -72,7 +72,7 @@ integration: ## backend unit + integration tests (mvn verify)
 	$(MVN) verify
 
 frontend-build:
-	cd app/frontend && npm install --no-audit --no-fund && npm run build
+	cd app/frontend && npm ci --no-audit --no-fund && npm run build
 
 # The public origin must be `localhost`: it is the registered OIDC redirect and the token issuer host.
 # On an OS Playwright does not support (e.g. Ubuntu 26.04) export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64.

@@ -1,10 +1,12 @@
 name: E2E
+# Full-stack browser tests (frontend, backend, Authentik, PostgreSQL, Mailpit). Manual: not a required check on every build.
 on:
   workflow_dispatch:
     inputs:
-      base_url:
-        description: 'Accessible frontend URL (staging or deployed instance)'
-        required: true
+      repeat:
+        description: 'Run the suite this many times in a row (stability check)'
+        required: false
+        default: '2'
         type: string
 
 permissions:
@@ -12,27 +14,58 @@ permissions:
 
 jobs:
   playwright:
-    name: Playwright smoke
+    name: Playwright (Chromium, real stack)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install test dependencies
-        run: npm install --no-audit --no-fund
+      - name: Generate local secrets (random per run, never stored)
+        run: |
+          bash app/scripts/setup-env.sh
+          echo "::add-mask::$(sed -n "s/^WW_DEMO_PASSWORD=//p" app/.env | tr -d "'")"
+          echo "::add-mask::$(sed -n "s/^WW_BACKEND_AK_TOKEN=//p" app/.env | tr -d "'")"
+      - name: Start the stack and wait until healthy
+        run: docker compose -f app/compose.yml --env-file app/.env up -d --build --wait
+      - name: Install test dependencies and Chromium
         working-directory: app/e2e
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-        working-directory: app/e2e
-      - name: Run deployed UI smoke tests
-        run: npm test
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run the suite (repeated for stability)
         working-directory: app/e2e
         env:
-          E2E_BASE_URL: ${{ inputs.base_url }}
-      - uses: actions/upload-artifact@v4
+          CI: 'true'
+        run: |
+          for i in $(seq 1 "${{ inputs.repeat }}"); do
+            echo "::group::run $i"
+            npx playwright test
+            echo "::endgroup::"
+          done
+      - name: Container logs (backend, frontend, Authentik worker) on failure
+        if: failure()
+        run: |
+          mkdir -p app/e2e/test-results/logs
+          for s in backend frontend authentik-worker; do docker compose -f app/compose.yml --env-file app/.env logs --no-color "$s" > "app/e2e/test-results/logs/$s.log" 2>&1 || true; done
+      - name: Upload report, traces and screenshots (failures only; traces hold synthetic, per-run credentials)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-evidence
+          path: |
+            app/e2e/playwright-report/
+            app/e2e/test-results/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: JUnit results
         if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: playwright-junit
-          path: app/e2e/test-results/
-          if-no-files-found: warn
+          path: app/e2e/test-results/junit.xml
+          if-no-files-found: ignore
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f app/compose.yml --env-file app/.env down -v

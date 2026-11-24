@@ -19,6 +19,7 @@ nav:
       - Overview and diagram: architecture/index.md
       - Components and modules: architecture/components.md
       - ADR register: architecture/decisions/index.md
+      - Authentication and authorization: architecture/authentication.md
       - Telemetry contract and ingestion: architecture/telemetry-contract.md
       - Implementation gaps: architecture/implementation-gaps.md
       - Architecture audit (WW-54): architecture/audit.md
@@ -32,6 +33,7 @@ nav:
       - ADR 0007 — Department billing: architecture/decisions/0007-charges-billed-to-departments.md
       - ADR 0008 — Observability scope: architecture/decisions/0008-observability-scope.md
       - ADR 0009 — Charge ledger scope: architecture/decisions/0009-charge-ledger-scope.md
+      - ADR 0010 — Authentication topology: architecture/decisions/0010-authentication-topology-and-session.md
   - Requirements:
       - Four epics: requirements/epics.md
       - Personas: requirements/personas.md
