@@ -32,6 +32,7 @@ nav:
       - ADR 0008 — Observability scope: architecture/decisions/0008-observability-scope.md
       - ADR 0009 — Charge ledger scope: architecture/decisions/0009-charge-ledger-scope.md
   - Requirements:
+      - Product specification v1: requirements/product-specification.md
       - Four epics: requirements/epics.md
       - Personas: requirements/personas.md
       - 15 User Stories: requirements/user-stories/index.md

@@ -1,0 +1,84 @@
+classDiagram
+  direction TB
+  class Organization {
+    id
+    name
+    kind : client or operator
+  }
+  class UseRules {
+    maxDurationMinutes
+    minBatteryPercent
+    eligibleVehicleTypes
+    overtimeGraceMinutes
+  }
+  class Department {
+    id
+    name
+    quota
+  }
+  class Membership {
+    userSubject
+    role
+  }
+  class Hub {
+    id
+    name
+    capacity
+    location
+  }
+  class Vehicle {
+    id
+    type
+    lifecycleState
+    batteryPercent
+    lastSeenAt
+  }
+  class Booking {
+    id
+    start
+    end
+    status
+    immediate
+  }
+  class Trip {
+    id
+    startedAt
+    endedAt
+    startHub
+    endHub
+  }
+  class ChargeEntry {
+    id
+    kind : deposit hold, deposit release, overtime
+    amount
+    status
+    idempotencyKey
+  }
+  class TelemetryReading {
+    observedAt
+    batteryPercent
+    hubId
+    locked
+    faultCodes
+  }
+  class MaintenanceTicket {
+    id
+    kind : repair or relocation
+    priority
+    status
+    slaDeadline
+  }
+  Organization "1" --> "*" Department
+  Organization "1" --> "*" Hub
+  Organization "1" --> "*" Vehicle : allocated
+  Organization "1" --> "1" UseRules
+  Department "1" --> "*" Membership
+  Hub "1" --> "*" Vehicle : holds
+  Vehicle "1" --> "*" Booking
+  Membership "1" --> "*" Booking : books
+  Department "1" --> "*" Booking : quota
+  Booking "1" --> "0..1" Trip
+  Trip "1" --> "*" ChargeEntry
+  Department "1" --> "*" ChargeEntry : billed to
+  Vehicle "1" --> "*" TelemetryReading
+  Vehicle "1" --> "*" MaintenanceTicket

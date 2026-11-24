@@ -1,0 +1,17 @@
+{
+  "name": "work-wheels-doc-tools",
+  "private": true,
+  "type": "module",
+  "description": "Builds the Product Specification PDF from Markdown and Mermaid sources",
+  "scripts": {
+    "spec": "node build-spec-pdf.mjs"
+  },
+  "dependencies": {
+    "markdown-it": "14.3.3",
+    "mermaid": "11.4.1",
+    "playwright-core": "1.56.1"
+  },
+  "overrides": {
+    "lodash-es": "4.18.0"
+  }
+}
