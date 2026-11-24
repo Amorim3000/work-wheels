@@ -1,4 +1,4 @@
-# Submissions
+# TQS deliverables
 
 This directory is reserved for the **PDF submissions and presentation** required by the TQS 2026/27 assignment (Product Specification and QA Manual per iteration tag).
 

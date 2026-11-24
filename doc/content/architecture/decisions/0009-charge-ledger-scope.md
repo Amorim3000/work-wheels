@@ -9,7 +9,7 @@
 - The end user sees *their own* entries on the dashboard, labelled "billed to department". The client manager sees totals per department as a report.
 - No invoice, statement, payment request or collection from the client is produced. Amounts are sandbox values with no monetary effect.
 - Deposit amount, overtime rate and grace period are per-organization rules. Their default values are **hypotheses** to confirm with the product owner.
-- The deposit is held at booking confirmation and released when the trip ends within the booked period; this is the open default stated in ADR 0007 and stays open until accepted.
+- The deposit is held when the trip starts and released when the trip ends at a hub; it is captured if the vehicle is not returned. Decided by the product owner on 2026-11-24 (product specification, BR12), replacing the earlier default of holding it at booking confirmation, because a booking can be made up to 30 days ahead.
 
 **Consequences.**
 - Everything stays inside the accepted payment-gateway port and sandbox boundary.

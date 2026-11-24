@@ -5,19 +5,16 @@ sequenceDiagram
   participant D as PostgreSQL
   participant B as billing
   participant P as Payment gateway (simulated)
-  U->>W: choose hub, type, period
-  W->>A: GET /vehicles?hub&type&from&to (Bearer JWT)
-  A->>D: available vehicles (latest state, no overlap)
-  A-->>W: vehicles
-  W->>A: POST /bookings
-  A->>D: one transaction: lock department row, check quota and overlap, insert booking
+  U->>W: choose hub, type, start, duration
+  W->>A: POST /bookings (Bearer JWT)
+  A->>D: one transaction: lock department row, check quota and overlap, assign a vehicle, insert booking
+  A-->>W: 201 booking with assigned vehicle (or refusal reason code)
+  U->>W: start use at hub
+  W->>A: POST /bookings/{id}/trip
+  A->>D: re-check vehicle (swap if needed), booking InProgress, vehicle InUse
   A->>B: hold deposit (idempotency key trip+deposit)
   B->>P: authorize
   P-->>B: result
-  A-->>W: 201 booking (or refusal reason code)
-  U->>W: start use at hub
-  W->>A: POST /bookings/{id}/trip
-  A->>D: booking InProgress, vehicle InUse
   U->>W: end use at a hub
   W->>A: POST /trips/{id}/end
   A->>D: trip ended, vehicle Available
