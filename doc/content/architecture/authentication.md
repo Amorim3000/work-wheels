@@ -63,3 +63,26 @@ make smoke
 make e2e                     # Playwright, Chromium; see README for unsupported-OS note
 make reset FORCE=1           # destroys this project's volumes (clean-environment runs)
 ```
+
+## Execution evidence (2026-11-24, real runs)
+
+| Check | Result |
+| --- | --- |
+| Clean clone, `make setup up` (no volumes, images built) | all services healthy in 3 min 16 s; `make smoke` 6/6 ok |
+| Playwright, Chromium, full suite, against the real stack (Authentik 2026.8.5, PostgreSQL 18, Mailpit, backend, frontend) | **45/45 passed, 6 consecutive runs** (first two on a freshly created environment, 1.7–1.9 min each), 0 retries |
+| Persistence: `make restart` (volumes kept) | 22 memberships and 28 Authentik users before and after; login suite 10/10 afterwards |
+| Backend `mvn verify` | 107 unit tests, 65 integration + Cucumber tests, 0 failures |
+| Frontend | `npm test` 10 OIDC callback tests; `npm run build` ok |
+| `make check` on a clean clone | exit 0 (integration, frontend tests and build, strict MkDocs) |
+| CI and SonarCloud on PR #43 | all checks green; quality gate OK (new coverage 87.7 %, 0 duplication, 0 open hotspots) |
+
+One run of the suite (the first with the recovery specs) failed three recovery tests that passed in every later run, on the same code; its artifacts were not kept and the cause was not established. The flow page now distinguishes a transport failure ("something went wrong, try again") from an invalid link so a recurrence is diagnosable.
+
+## Known limitations
+
+- Inviting a Fleet Manager or Technician needs an operator organization; it exists through the development seed only. Without one the call fails (HTTP 500); production provisioning of the operator organization is not built.
+- The `ww-backend` service account is a superuser in the dev blueprint; production needs a scoped role.
+- Possession of the invitation email is the email verification (`email_verified` stays false). A user could change their email in Authentik before their first `/me`, which the binding checks against the invitation.
+- No dedicated Jira story exists for this work (WW-25 is US05); the PR references WW-25 as the integration branch key.
+- Playwright 1.56 does not support the host OS of the developer machine used here (Ubuntu 26.04): local runs used `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64`; CI pins `ubuntu-24.04`.
+- No host dev server (Vite) is supported: the OIDC origin is fixed to the proxy origin.
