@@ -30,7 +30,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base", default=os.getenv("AUTHENTIK_URL", "http://localhost:9000"))
+    parser.add_argument("--base", default=os.getenv("AUTHENTIK_URL") or os.getenv("WW_PUBLIC_URL", "http://localhost:3000"))
     parser.add_argument("--user", default="ines.duarte")
     parser.add_argument("--id-token", action="store_true", help="print the ID token instead of the access token")
     args = parser.parse_args()

@@ -149,7 +149,8 @@ services:
         condition: service_healthy
     healthcheck:
       # The JRE image has no curl; /api/v1/status is public and independent of the broker.
-      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /api/v1/status HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200'"]
+      # /dev/tcp is a bash feature (/bin/sh is dash in this image).
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /api/v1/status HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200'"]
       interval: 10s
       timeout: 5s
       retries: 12
