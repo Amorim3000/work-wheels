@@ -6,11 +6,13 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 ENV ?= dev
+# Compose project name; override (BASE_PROJECT=other) to run a second, fully separate copy of this stack.
+BASE_PROJECT ?= work-wheels
 ifeq ($(ENV),e2e)
-PROJECT  := work-wheels-e2e
+PROJECT  := $(BASE_PROJECT)-e2e
 ENV_FILE := app/.env.e2e
 else
-PROJECT  := work-wheels
+PROJECT  := $(BASE_PROJECT)
 ENV_FILE := app/.env
 endif
 COMPOSE_FILE := app/compose.yml
@@ -130,7 +132,7 @@ smoke: ## curl status, frontend, same-origin proxy, OIDC discovery, Authentik an
 	  http://localhost:$(AUTHENTIK_PORT)/-/health/ready/ http://localhost:$(MAILPIT_PORT)/readyz; do \
 	  if curl -fsS -o /dev/null --max-time 10 "$$u"; then echo "ok    $$u"; else echo "FAIL  $$u"; fail=1; fi; done; exit $$fail
 
-# Playwright runs against its own stack (project work-wheels-e2e, own secrets, ports 3100/9100/..., own volumes): the
+# Playwright runs against its own stack (project $(BASE_PROJECT)-e2e, own secrets, ports 3100/9100/..., own volumes): the
 # development environment is never touched. The stack is removed afterwards; KEEP=1 leaves it up for diagnosis
 # (clean with `make reset ENV=e2e`). REPEAT=2 runs the suite twice. On an OS Playwright does not know (Ubuntu 26.04) the
 # Ubuntu 24.04 build is selected automatically.
@@ -143,7 +145,7 @@ e2e: ## isolated Playwright run (own stack, started and removed automatically); 
 	  npx playwright install chromium && \
 	  for i in $$(seq 1 $${REPEAT:-1}); do \
 	    echo "e2e: run $$i"; \
-	    E2E_ENV_FILE=$(abspath app/.env.e2e) COMPOSE_PROJECT_NAME=work-wheels-e2e npx playwright test || exit 1; \
+	    E2E_ENV_FILE=$(abspath app/.env.e2e) COMPOSE_PROJECT_NAME=$(BASE_PROJECT)-e2e npx playwright test || exit 1; \
 	  done
 
 # ---- documentation --------------------------------------------------------------------------------------------------
