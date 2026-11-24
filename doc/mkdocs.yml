@@ -35,6 +35,7 @@ nav:
       - ADR 0009 — Charge ledger scope: architecture/decisions/0009-charge-ledger-scope.md
       - ADR 0010 — Authentication topology: architecture/decisions/0010-authentication-topology-and-session.md
   - Requirements:
+      - Product specification v1: requirements/product-specification.md
       - Four epics: requirements/epics.md
       - Personas: requirements/personas.md
       - 15 User Stories: requirements/user-stories/index.md

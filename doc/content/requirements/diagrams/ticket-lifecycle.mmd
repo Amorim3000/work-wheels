@@ -1,0 +1,6 @@
+stateDiagram-v2
+  [*] --> Open : created by user report, telemetry fault or operator
+  Open --> Assigned : technician selected
+  Assigned --> InProgress : technician starts work
+  InProgress --> Resolved : repair or relocation done
+  Resolved --> [*]

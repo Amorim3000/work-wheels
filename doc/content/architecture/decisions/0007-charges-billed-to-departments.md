@@ -11,4 +11,4 @@
 - The user dashboard shows charges attributed to the department.
 - Tests use a gateway that can be told to succeed, fail or time out.
 
-**Open.** When the deposit is charged. Default: at booking confirmation, released when the trip ends on time.
+**Resolved 2026-11-24.** The deposit is held when the trip starts and released when it ends at a hub (product specification, BR12).

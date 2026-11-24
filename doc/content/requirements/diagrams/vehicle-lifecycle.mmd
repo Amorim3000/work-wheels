@@ -1,0 +1,13 @@
+stateDiagram-v2
+  [*] --> Available : register and activate
+  Available --> Reserved : booking window opens
+  Reserved --> Available : booking cancelled or no-show timeout
+  Reserved --> InUse : trip started at a hub
+  InUse --> Available : trip ended at a hub, no blocking condition
+  InUse --> Maintenance : fault reported or detected during use
+  Available --> Maintenance : fault or low battery
+  Reserved --> Maintenance : fault (affected bookings flagged)
+  Maintenance --> Available : ticket resolved, no other blocking condition
+  Maintenance --> Retired : retire
+  Available --> Retired : retire
+  Retired --> [*]

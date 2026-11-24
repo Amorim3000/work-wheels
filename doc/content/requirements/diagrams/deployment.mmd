@@ -1,0 +1,25 @@
+flowchart TB
+  subgraph GH[GitHub]
+    CI[GitHub Actions CI: exists]
+    CD[CD workflow: not implemented]
+  end
+  subgraph VM[Department VM - target. Only local Docker Compose exists]
+    FE[frontend: nginx, host 127.0.0.1:3000 to 80]
+    BE[backend: Spring Boot, 127.0.0.1:8080]
+    DB[(db: postgres:18-alpine, 127.0.0.1:5432)]
+    BR[broker: Mosquitto 2, 127.0.0.1:1883]
+    SIM[simulator: Python publisher]
+    AK[authentik server + worker + authentik-db: unmerged local]
+    PR[prometheus: planned, ADR 0008 proposed]
+    GR[grafana: optional]
+  end
+  U((Browser)) --> FE
+  U --> BE
+  BE --> DB
+  SIM --> BR
+  BE --> BR
+  U --> AK
+  BE --> AK
+  PR --> BE
+  GR --> PR
+  CI -.deploy planned.-> VM
