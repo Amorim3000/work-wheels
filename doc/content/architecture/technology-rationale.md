@@ -1,6 +1,6 @@
 # Technology rationale and MVP justification
 
-This page explains what each technology does in Work Wheels and whether the MVP needs it. It supports the [architecture audit](audit.md). Requirement references (§4.1, §4.3, §5.4) point to the TQS 2026/27 assignment guidelines v2026-11-17. A **verdict** is a recommendation for human review, not an accepted decision; changes to accepted ADRs need a new ADR.
+This page explains what each technology does in Work Wheels and whether the MVP needs it. It supports the [architecture audit](audit.md). Requirement references (§4.1, §4.3, §5.4) point to the TQS 2026/27 assignment guidelines v2026-11-17. The verdicts were reviewed with the audit on 2026-11-23; the binding decisions are in the ADRs, and changes to accepted ADRs need a new ADR.
 
 ## Three kinds of data, three stores
 
@@ -76,7 +76,7 @@ They answer different questions and must not be merged.
 | C. B plus Grafana embedded or linked | 2 | Native | Yes | Low plus dashboard work | Valued extension (D6) |
 | D. Grafana reading PostgreSQL/TimescaleDB | 1 | Not for software metrics | n/a | Low | Reject: bypasses tenancy (audit F3) |
 
-Option B is proposed in [ADR 0008](decisions/0008-observability-scope.md). Business KPIs (utilization, availability against the SLA, uses per day, time to repair) are computed by the `reporting` module from PostgreSQL read models, not from Prometheus.
+Option B is the decision recorded in [ADR 0008](decisions/0008-observability-scope.md). Business KPIs (utilization, availability against the SLA, uses per day, time to repair) are computed by the `reporting` module from PostgreSQL read models, not from Prometheus.
 
 ## Payments: simulated charges versus B2B invoicing
 

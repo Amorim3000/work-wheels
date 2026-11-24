@@ -1,6 +1,6 @@
 # 0009. Charge ledger scope
 
-**Status:** Proposed · 2026-11-19 · needs human acceptance. It **refines** [ADR 0007](0007-charges-billed-to-departments.md) and reverses none of its decisions.
+**Status:** Accepted · 2026-11-23 (proposed 2026-11-19). It **refines** [ADR 0007](0007-charges-billed-to-departments.md) and reverses none of its decisions.
 
 **Context.** ADR 0007 records charges against the user's department. The guidelines require a deposit and an overtime charge in a payment sandbox or simulated gateway, and a user dashboard that shows the user's uses and charges (§4.1). They put invoicing the institutional client, and real payments, out of scope (§4.3). ADR 0007 does not say that department attribution is not an invoice, and leaves the deposit timing open.
 

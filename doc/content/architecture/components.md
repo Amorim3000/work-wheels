@@ -33,7 +33,7 @@ This page expands the [system architecture](index.md) approved in [WW-21](https:
 | `iam` | Users, role mappings, tenant context | Shared kernel |
 | `organization` | Organizations, departments, hubs, booking rules and quotas | `iam` |
 | `fleet` | Vehicles, lifecycle, usage mode and latest telemetry state | `organization` |
-| `telemetry` | Simulator adapter, history and analytics | `fleet` via events |
+| `telemetry` | Simulator adapter, history and analytics | `fleet` (`api` package) |
 | `booking` | Availability, bookings, trips and quota enforcement | `fleet`, `organization`, `billing` |
 | `maintenance` | Tickets, SLAs, relocation | `fleet`, `booking`, `organization` |
 | `billing` | Deposits and overtime charges | Shared kernel |
@@ -47,6 +47,6 @@ This page expands the [system architecture](index.md) approved in [WW-21](https:
 4. Tenant-owned database access filters by `organization_id`; only operator roles have cross-organization access.
 5. The architecture requires ArchUnit tests and two-tenant repository integration tests. **These checks are not yet implemented in the walking skeleton**, so they must not be marked green in the QA manual.
 
-Open dependency question (audit F11): `telemetry` depends on `fleet` via events while `fleet` owns the latest vehicle state; a shared-kernel event type is proposed but not applied.
+Audit F11 (decided 2026-11-23): `telemetry` calls `fleet.api` directly; `fleet` never imports telemetry types, so the dependency stays one-way.
 
 The original architecture's component and dependency model is preserved here. See [ADR 0001](decisions/0001-modular-monolith.md) and [ADR 0002](decisions/0002-multi-tenancy.md) for the authoritative rationale.
