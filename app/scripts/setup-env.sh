@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Idempotent app/.env generator. Existing values are never overwritten; only missing keys are added.
 # Add a secret: append one line "KEY:generator" to GENERATED below.
-#   base64-60 | hex-24 | password | bcrypt-hash[:SOURCE_KEY]  (SOURCE_KEY default WW_DEMO_PASSWORD;
+#   base64-60 | hex-24 | hex-32 | password | bcrypt-hash[:SOURCE_KEY]  (SOURCE_KEY default WW_DEMO_PASSWORD;
 #   despite the name it emits the Django hash authentik accepts, via the pinned authentik image)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,6 +12,7 @@ GENERATED=(
   WW_DEMO_PASSWORD:password
   DB_PASSWORD:hex-24
   AUTHENTIK_BOOTSTRAP_PASSWORD_HASH:bcrypt-hash:WW_DEMO_PASSWORD
+  WW_BACKEND_AK_TOKEN:hex-32
 )
 
 ENV_FILE=.env
@@ -39,6 +40,7 @@ generate() { # type [source-key]
   case "$1" in
     base64-60) openssl rand -base64 60 | tr -d '\n' ;;
     hex-24) openssl rand -hex 24 ;;
+    hex-32) openssl rand -hex 32 ;;
     password) openssl rand -base64 18 | tr -d '/+=\n' ;;
     bcrypt-hash) hash_password "$(current "${2:-WW_DEMO_PASSWORD}")" ;;
     *) echo "setup-env: unknown generator '$1'" >&2; return 1 ;;

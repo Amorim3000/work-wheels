@@ -12,6 +12,7 @@ envv = $(or $($(1)),$(shell sed -n "s/^$(1)=//p" $(ENV_FILE) 2>/dev/null | tail 
 BACKEND_PORT   = $(call envv,BACKEND_HOST_PORT,8080)
 FRONTEND_PORT  = $(call envv,FRONTEND_HOST_PORT,3000)
 AUTHENTIK_PORT = $(call envv,AUTHENTIK_HTTP_PORT,9000)
+MAILPIT_PORT   = $(call envv,MAILPIT_UI_PORT,8025)
 
 # Maven: local if installed, else the same JDK image used for the backend build.
 MVN_IMAGE := maven:3.9-eclipse-temurin-21
@@ -24,11 +25,7 @@ MVN = docker run --rm -u $$(id -u):$$(id -g) --group-add $$(stat -c %g /var/run/
   -v $$HOME/.m2:/m2 -e HOME=/tmp $(MVN_IMAGE) mvn -B -Dmaven.repo.local=/m2/repository
 endif
 
-# Dev stack in Docker (frontend runs on the host); optional services are added once compose.yml has them.
-DEV_SERVICES = db broker authentik-db authentik-server authentik-worker backend simulator \
-  $(filter mailpit authentik-ready,$(shell $(DC) config --services 2>/dev/null))
-
-DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes admin.platform
+DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin sofia.lima tiago.reis
 
 .PHONY: help setup up down restart dev build logs ps seed reset test integration e2e check smoke docs creds frontend-build
 
@@ -46,9 +43,8 @@ down: setup ## stop the stack (keeps volumes)
 
 restart: down up ## down, then up
 
-dev: setup ## infra + backend + simulator in Docker, frontend with hot reload on the host
-	$(DC) up -d --build --wait $(DEV_SERVICES)
-	cd app/frontend && npm install --no-audit --no-fund && npm run dev
+dev: up ## start the stack and follow backend/frontend logs (the OIDC origin is fixed, so there is no host dev server; rebuild one service with `make up`)
+	$(DC) logs -f --tail=20 backend frontend
 
 build: setup ## build the container images
 	$(DC) build
@@ -59,9 +55,9 @@ logs: setup ## follow logs; one service with S=backend
 ps: setup ## container status
 	$(DC) ps
 
-seed: ## load demo data via app/scripts/seed.sh (when present)
-	@if [ -x app/scripts/seed.sh ]; then app/scripts/seed.sh; \
-	else echo "seed: app/scripts/seed.sh not present yet, nothing to do"; fi
+seed: setup ## re-apply the demo organizations and memberships (idempotent; the backend also seeds on every start)
+	$(DC) restart backend
+	$(DC) up -d --wait backend
 
 reset: setup ## DESTROY this project's containers and volumes (down -v); FORCE=1 skips the prompt
 	@if [ "$(FORCE)" != 1 ]; then \
@@ -78,16 +74,20 @@ integration: ## backend unit + integration tests (mvn verify)
 frontend-build:
 	cd app/frontend && npm install --no-audit --no-fund && npm run build
 
+# The public origin must be `localhost`: it is the registered OIDC redirect and the token issuer host.
+# On an OS Playwright does not support (e.g. Ubuntu 26.04) export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64.
 e2e: ## Playwright against the running stack (make up first)
 	cd app/e2e && { [ -f package-lock.json ] && npm ci || npm install; } && npx playwright install chromium \
-	  && E2E_BASE_URL=http://127.0.0.1:$(FRONTEND_PORT) npx playwright test
+	  && E2E_BASE_URL=http://localhost:$(FRONTEND_PORT) npx playwright test
 
 # verify already runs the unit tests, so `integration` covers both.
 check: integration frontend-build docs ## unit + integration + frontend build + strict docs
 
-smoke: ## curl the public status, frontend and Authentik readiness endpoints
+smoke: ## curl status, frontend, same-origin proxy, OIDC discovery, Authentik and Mailpit
 	@fail=0; for u in http://localhost:$(BACKEND_PORT)/api/v1/status http://localhost:$(FRONTEND_PORT)/ \
-	  http://localhost:$(AUTHENTIK_PORT)/-/health/ready/; do \
+	  http://localhost:$(FRONTEND_PORT)/api/v1/status \
+	  http://localhost:$(FRONTEND_PORT)/application/o/work-wheels/.well-known/openid-configuration \
+	  http://localhost:$(AUTHENTIK_PORT)/-/health/ready/ http://localhost:$(MAILPIT_PORT)/readyz; do \
 	  if curl -fsS -o /dev/null --max-time 10 "$$u"; then echo "ok    $$u"; else echo "FAIL  $$u"; fail=1; fi; done; exit $$fail
 
 docs: ## strict MkDocs build (local mkdocs-material, else Docker)

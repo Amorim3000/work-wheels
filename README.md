@@ -10,15 +10,15 @@
 
 Work Wheels manages shared electric bikes and cargo bikes for institutional clients. Employees reserve vehicles for work trips, client managers configure quotas, and the operator handles fleet state, telemetry, maintenance and relocations.
 
-**Project phase:** walking skeleton plus the first core slice (iteration I2, under review). Implemented on the integration branch: OIDC-protected API, vehicle registration/edit/list with PostgreSQL persistence (WW-25, contract values still pending Product Owner validation) and an MQTT telemetry consumer that keeps the latest vehicle state (WW-59). The UI is a placeholder; bookings, telemetry history (TimescaleDB), billing and deployment monitoring are not implemented yet.
+**Project phase:** walking skeleton plus the first core slice (iteration I2, under review). Implemented on the integration branch: OIDC-protected API, vehicle registration/edit/list with PostgreSQL persistence (WW-25, contract values still pending Product Owner validation) and an MQTT telemetry consumer that keeps the latest vehicle state (WW-59). A Work Wheels sign-in UI (login, invitation activation, password recovery, role-guarded areas) runs on Authentik in the background; the role areas still show synthetic demonstration data. Bookings, telemetry history (TimescaleDB), billing and deployment monitoring are not implemented yet.
 
 ## Quick Start
 
-Requirements: Docker with Compose v2, `make`, `curl`, `openssl`. Node 22+ for the frontend dev server and E2E; Maven is optional (`make test` falls back to a Docker Maven image).
+Requirements: Docker with Compose v2, `make`, `curl`, `openssl`. Node 22+ for E2E; Maven is optional (`make test` falls back to a Docker Maven image).
 
 ```bash
 make setup && make up    # generates app/.env with random secrets, then builds and starts the stack
-make smoke               # checks backend status, frontend and Authentik readiness
+make smoke               # checks backend, frontend, same-origin proxy, OIDC discovery, Authentik and Mailpit
 make creds               # demo usernames and the local demo password
 ```
 
@@ -34,9 +34,9 @@ Java 21 / Spring Boot 4 modular monolith, PostgreSQL, MQTT (Mosquitto) with a re
 | --- | --- |
 | `make setup` | Create `app/.env` with random secrets (idempotent) |
 | `make up` / `down` / `restart` | Build and start, stop (keeps data), or both |
-| `make dev` | Infra, backend and simulator in Docker; frontend with hot reload |
+| `make dev` | Start the stack and follow backend/frontend logs |
 | `make build` / `ps` / `logs` | Build images, container status, follow logs (`S=backend` for one service) |
-| `make seed` | Load demo data via `app/scripts/seed.sh` (when present) |
+| `make seed` | Re-apply the demo organizations and memberships (idempotent; also done on every backend start) |
 | `make reset` | Delete this project's containers **and volumes** (asks; `FORCE=1` skips) |
 | `make test` / `integration` | Backend unit tests / `mvn verify` |
 | `make e2e` | Playwright against the running stack |
@@ -54,21 +54,26 @@ Host ports bind to `127.0.0.1` and can be overridden in `app/.env`.
 | Frontend | <http://localhost:3000> | `FRONTEND_HOST_PORT` |
 | Backend API | <http://localhost:8080/api/v1/status> | `BACKEND_HOST_PORT` |
 | Authentik | <http://localhost:9000> | `AUTHENTIK_HTTP_PORT` |
-| Mailpit UI (planned) | <http://localhost:8025> | `MAILPIT_UI_PORT` |
+| Mailpit UI (all outgoing email: invitations, recovery) | <http://localhost:8025> | `MAILPIT_UI_PORT` |
 | PostgreSQL | 5432 | `DB_HOST_PORT` |
 | MQTT broker | 1883 | `MQTT_HOST_PORT` |
 
 ## Demo accounts
 
-Local Authentik only; the password is `WW_DEMO_PASSWORD` from your `app/.env` (`make creds`). The authentication UI is in progress.
+Local Authentik only; the password is `WW_DEMO_PASSWORD` from your `app/.env` (`make creds`). Sign in at <http://localhost:3000>. Two client organizations exist so tenant isolation can be tried out.
 
-| User | Role |
-| --- | --- |
-| `ines.duarte` | FLEET_MANAGER |
-| `rui.tavares` | CLIENT_MANAGER |
-| `marta.oliveira` | EMPLOYEE |
-| `carlos.mendes` | TECHNICIAN |
-| `admin.platform` | ADMIN (TODO: placeholder name, to be finalised) |
+| User | Persona | Role | Organization |
+| --- | --- | --- | --- |
+| `ines.duarte` | Inês Duarte | FLEET_MANAGER | Work Wheels (operator) |
+| `carlos.mendes` | Carlos Mendes | TECHNICIAN | Work Wheels (operator) |
+| `rui.tavares` | Rui Tavares | CLIENT_MANAGER | Hospital da Ria |
+| `marta.oliveira` | Marta Oliveira | EMPLOYEE | Hospital da Ria |
+| `sofia.lima` | Sofia Lima | CLIENT_MANAGER | Universidade de Aveiro |
+| `tiago.reis` | Tiago Reis | EMPLOYEE | Universidade de Aveiro |
+| `platform.admin` | Platform Administrator | ADMIN (technical, no business data) | none |
+| `ex.employee` | Former Employee | deactivated account, sign-in must fail | Hospital da Ria |
+
+New users are created by invitation only; emails (activation, password recovery) land in Mailpit. See [Authentication](doc/content/architecture/authentication.md).
 
 ## Team
 
