@@ -43,7 +43,7 @@ DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admi
 .PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build
 
 help: ## list targets
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s $$'\t'
+	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s $$'\t'
 
 # ---- setup ----------------------------------------------------------------------------------------------------------
 setup: ## check dependencies, create the env file with random secrets, install frontend packages (idempotent)
@@ -141,7 +141,7 @@ smoke: ## curl status, frontend, same-origin proxy, OIDC discovery, Authentik an
 # Ubuntu 24.04 build is selected automatically.
 e2e: ## isolated Playwright run (own stack, started and removed automatically); KEEP=1 keeps it, REPEAT=n repeats
 	@$(MAKE) --no-print-directory setup ENV=e2e
-	@trap 'if [ "$(KEEP)" = 1 ]; then echo "e2e: stack kept (make ps ENV=e2e, make reset ENV=e2e)"; else $(MAKE) --no-print-directory reset ENV=e2e FORCE=1; fi' EXIT; \
+	@trap 'if [ "$(KEEP)" = 1 ]; then echo "e2e: stack kept (make ps ENV=e2e, make reset ENV=e2e)"; else $(MAKE) -C $(CURDIR) --no-print-directory reset ENV=e2e FORCE=1; fi' EXIT; \
 	  $(MAKE) --no-print-directory up ENV=e2e && \
 	  cd app/e2e && { [ -f package-lock.json ] && npm ci --no-audit --no-fund || npm install; } && \
 	  { [ -n "$$PLAYWRIGHT_HOST_PLATFORM_OVERRIDE" ] || ! grep -q '^VERSION_ID="26.04"' /etc/os-release || export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64; } && \
