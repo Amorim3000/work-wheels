@@ -29,10 +29,9 @@ public class SecurityConfiguration {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
-                // Stateless bearer-token API: no session or cookie credential exists, so a cross-site request cannot ride one.
-                // CSRF stays enabled globally; only the token-authenticated API paths are exempt (keeps 401 for anonymous calls).
+                // Stateless bearer-token API: CSRF protection stays at its default. The resource server exempts requests that carry a
+                // Bearer token (not forgeable cross-site); a CSRF rejection therefore means "no token" and is reported as 401 below.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**"))
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/info", "/api/v1/status").permitAll()
@@ -53,7 +52,13 @@ public class SecurityConfiguration {
                                 new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
                                         authentication, new AuthentikAuthoritiesConverter().convert(authentication))))
                         .authenticationEntryPoint((request, response, exception) -> writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHENTICATED"))
-                        .accessDeniedHandler((request, response, exception) -> writeError(response, HttpServletResponse.SC_FORBIDDEN, "ACCESS_DENIED")))
+                        .accessDeniedHandler((request, response, exception) -> {
+                            if (exception instanceof org.springframework.security.web.csrf.CsrfException) {
+                                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHENTICATED");
+                            } else {
+                                writeError(response, HttpServletResponse.SC_FORBIDDEN, "ACCESS_DENIED");
+                            }
+                        }))
                 .build();
     }
 
