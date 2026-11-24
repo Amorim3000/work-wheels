@@ -109,7 +109,8 @@ describe('malformed or unavailable provider responses never leave a half signed-
 });
 
 describe('silent renewal iframe', () => {
-  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  // The frame appears after an async digest: wait for it instead of guessing a delay.
+  const flush = () => vi.waitFor(() => expect(document.querySelector('iframe')).not.toBeNull());
   const message = (data: object, source: MessageEventSource | null, origin = ORIGIN) => window.dispatchEvent(new MessageEvent('message', { data, origin, source }));
   afterEach(() => document.querySelectorAll('iframe').forEach((frame) => frame.remove()));
 
