@@ -26,9 +26,11 @@ export default function FlowPage({ slug }: { slug: string }) {
   }, []);
 
   useEffect(() => {
+    let live = true; // StrictMode runs this twice: only the last response may (re)set the form
     fetch(url, { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then(follow).catch(() => setFailed('unavailable'));
+      .then((next) => { if (live) follow(next); }).catch(() => { if (live) setFailed('unavailable'); });
+    return () => { live = false; };
   }, [url, follow]);
 
   const submit = (event: FormEvent) => submitWith(event, values);

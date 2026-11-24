@@ -11,6 +11,9 @@ const RETRY_MS = 10_000;
 const TRANSIENT = new Set(['timeout', 'server_unavailable', 'token_exchange_failed', 'renewal_failed']);
 const EXPIRED = 'Your session has expired. Please sign in again.';
 const replaceUrl = (to: string) => { window.history.replaceState({}, '', to); window.dispatchEvent(new PopStateEvent('popstate')); };
+// React StrictMode (dev) runs effects twice: the callback must be consumed once and its result shared.
+let callback: { search: string; result: ReturnType<typeof completeCallback> } | null = null;
+const completeOnce = (search: string) => (callback?.search === search ? callback : (callback = { search, result: completeCallback(search) })).result;
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('ww-auth') : null;
 
 export interface Me { subject: string; name: string; email: string; roles: string[]; organization: { id: string | null; name: string | null; departmentId: string | null; departmentName: string | null } }
@@ -76,7 +79,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       if (window.location.pathname === '/auth/callback') {
-        const result = await completeCallback(window.location.search);
+        const result = await completeOnce(window.location.search);
         if (window.parent !== window && result.mode === 'silent') { // loaded inside the renewal iframe
           window.parent.postMessage({ type: 'ww-silent-result', tokens: result.tokens ?? null, error: result.error }, window.location.origin);
           return;
