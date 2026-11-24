@@ -9,6 +9,7 @@ interface Challenge {
   response_errors?: Record<string, { string: string }[]>; error?: string; title?: string; message?: string; has_token?: boolean;
 }
 
+const pending = new Map<string, Promise<Challenge>>();
 const csrf = () => document.cookie.split('; ').find((c) => c.startsWith('authentik_csrf='))?.split('=')[1] ?? '';
 const TITLES: Record<string, string> = { 'ww-authentication': 'Sign in', 'ww-recovery': 'Reset your password', 'ww-invitation-enrollment': 'Activate your account' };
 
@@ -26,10 +27,15 @@ export default function FlowPage({ slug }: { slug: string }) {
   }, []);
 
   useEffect(() => {
-    let live = true; // StrictMode runs this twice: only the last response may (re)set the form
-    fetch(url, { headers: { Accept: 'application/json' } })
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((next) => { if (live) follow(next); }).catch(() => { if (live) setFailed('unavailable'); });
+    // StrictMode (dev) mounts twice: a second GET would spend a single-use invitation/recovery token, so share one request.
+    let live = true;
+    let request = pending.get(url);
+    if (!request) {
+      request = fetch(url, { headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+      pending.set(url, request);
+      request.finally(() => pending.delete(url)).catch(() => {});
+    }
+    request.then((next) => { if (live) follow(next); }).catch(() => { if (live) setFailed('unavailable'); });
     return () => { live = false; };
   }, [url, follow]);
 
