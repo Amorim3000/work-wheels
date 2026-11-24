@@ -10,7 +10,8 @@ set -a; . ./.env; set +a
 PROJECT_ARGS=(); [[ -n "${WW_COMPOSE_PROJECT:-}" ]] && PROJECT_ARGS=(-p "$WW_COMPOSE_PROJECT")
 compose() { docker compose "${PROJECT_ARGS[@]}" -f compose.yml "$@"; }
 API="http://localhost:${BACKEND_HOST_PORT:-8080}"
-IDP="http://localhost:${AUTHENTIK_HTTP_PORT:-9000}"
+# Tokens are minted through the public same-origin URL: its host is the canonical OIDC issuer (ADR 0010).
+PUBLIC="http://localhost:${FRONTEND_HOST_PORT:-3000}"
 VEHICLE="${DEMO_VEHICLE:-bike-001}"
 
 echo "== waiting for backend"
@@ -18,7 +19,7 @@ for _ in $(seq 1 60); do curl -fsS "$API/api/v1/status" >/dev/null 2>&1 && break
 curl -fsS "$API/actuator/health" | python3 -m json.tool || true   # aggregate status; goes DOWN while the MQTT broker is unreachable
 
 echo "== real Authentik token for ines.duarte (fleet manager)"
-TOKEN=$(AUTHENTIK_URL="$IDP" python3 scripts/authentik_token.py --user ines.duarte)
+TOKEN=$(WW_PUBLIC_URL="$PUBLIC" python3 scripts/authentik_token.py --user ines.duarte)
 auth=(-H "Authorization: Bearer $TOKEN")
 
 echo "== registering $VEHICLE (201 created, 409 already registered)"

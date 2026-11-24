@@ -85,8 +85,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install pinned direct dependencies
-        run: npm install --no-audit --no-fund
+      - name: Install dependencies from the committed lockfile
+        run: npm ci --no-audit --no-fund
+        working-directory: app/frontend
+      - name: Unit tests (OIDC callback validation)
+        run: npm test
         working-directory: app/frontend
       - name: Type-check and build
         run: npm run build

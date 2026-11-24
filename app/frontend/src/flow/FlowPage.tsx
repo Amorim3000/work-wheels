@@ -18,7 +18,7 @@ export default function FlowPage({ slug }: { slug: string }) {
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'unavailable' | null>(null);
 
   const follow = useCallback((next: Challenge) => {
     if (next.component === 'xak-flow-redirect' && next.to) { window.location.assign(next.to); return; }
@@ -28,7 +28,7 @@ export default function FlowPage({ slug }: { slug: string }) {
   useEffect(() => {
     fetch(url, { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then(follow).catch(() => setFailed(true));
+      .then(follow).catch(() => setFailed('unavailable'));
   }, [url, follow]);
 
   const submit = (event: FormEvent) => submitWith(event, values);
@@ -42,7 +42,7 @@ export default function FlowPage({ slug }: { slug: string }) {
         body: JSON.stringify({ component: challenge.component, ...payload }) });
       if (!response.ok) throw new Error(String(response.status));
       follow(await response.json());
-    } catch { setFailed(true); } finally { setBusy(false); }
+    } catch { setFailed('unavailable'); } finally { setBusy(false); }
   }
 
   const errors = challenge?.response_errors ?? {};
@@ -50,7 +50,8 @@ export default function FlowPage({ slug }: { slug: string }) {
   const set = (key: string) => (e: React.ChangeEvent<HTMLInputElement>) => { const value = e.target.value; setValues((v) => ({ ...v, [key]: value })); };
 
   let body;
-  if (failed) body = <p role="alert" className="error">This link is invalid, has expired, or has already been used. <a href="/login">Back to sign in</a></p>;
+  // Only transport/server failures land here; an invalid or spent link is reported by Authentik as an access-denied stage below.
+  if (failed) body = <p role="alert" className="error">Something went wrong reaching the sign-in service. <a href={window.location.href}>Try again</a></p>;
   else if (!challenge) body = <p className="muted">Loading…</p>;
   else switch (challenge.component) {
     case 'ak-stage-identification':

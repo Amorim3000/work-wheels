@@ -19,7 +19,7 @@ const need = (key: string) => { const v = get(key); if (!v) throw new Error(`${k
 export const env = {
   baseUrl: get('E2E_BASE_URL', `http://localhost:${get('FRONTEND_HOST_PORT', '3000')}`)!,
   mailpit: get('MAILPIT_URL', `http://localhost:${get('MAILPIT_UI_PORT', '8025')}`)!,
-  authentik: get('AUTHENTIK_URL', `http://localhost:${get('AUTHENTIK_HTTP_PORT', '9000')}`)!,
+  authentik: get('AUTHENTIK_ADMIN_URL', `http://localhost:${get('AUTHENTIK_HTTP_PORT', '9000')}`)!,
   get password() { return need('WW_DEMO_PASSWORD'); },
   get akToken() { return need('WW_BACKEND_AK_TOKEN'); },
   composeFile: get('COMPOSE_FILE_PATH', resolve(__dirname, '../../../compose.yml'))!,

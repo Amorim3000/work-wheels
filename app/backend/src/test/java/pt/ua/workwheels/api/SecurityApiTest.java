@@ -118,4 +118,23 @@ class SecurityApiTest {
                     .with(as(group)).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
         }
     }
+
+    @Test
+    void meBindsAFirstLoginFromTheInvitationClaimsOnly() throws Exception {
+        UUID organization = UUID.randomUUID();
+        org.mockito.BDDMockito.given(membershipService.findBySubject("new-sub")).willReturn(java.util.Optional.empty());
+        org.mockito.BDDMockito.given(membershipService.bindInvitation("new-sub", "inv-1", "EMPLOYEE", "new@example.test"))
+                .willReturn(java.util.Optional.of(new Membership("new-sub", organization, DEPARTMENT, "Clinic", "General")));
+        mvc.perform(get("/api/v1/me").with(jwt().jwt(t -> t.subject("new-sub").claim("scope", "openid").claim("email", "new@example.test")
+                        .claim("ww_role", "EMPLOYEE").claim("ww_invite", "inv-1")).authorities(new AuthentikAuthoritiesConverter())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.roles[0]").value("ROLE_EMPLOYEE")).andExpect(jsonPath("$.organization.name").value("Clinic"));
+    }
+
+    @Test
+    void meDeniesAnUnboundIdentityWithoutInvitationClaims() throws Exception {
+        org.mockito.BDDMockito.given(membershipService.findBySubject("stranger")).willReturn(java.util.Optional.empty());
+        mvc.perform(get("/api/v1/me").with(jwt().jwt(t -> t.subject("stranger").claim("scope", "openid").claim("email", "x@example.test")
+                        .claim("groups", java.util.List.of("work-wheels-employee"))).authorities(new AuthentikAuthoritiesConverter())))
+                .andExpect(status().isForbidden());
+    }
 }

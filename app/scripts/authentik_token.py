@@ -5,7 +5,7 @@ The Authentik provider only allows the authorization_code grant, so this script 
 the flow executor API (login, then the implicit-consent authorization flow) with a cookie jar, captures the code
 from the final redirect (nothing listens there) and exchanges it with PKCE. Local demo use only.
 
-  WW_DEMO_PASSWORD=... authentik_token.py [--base http://localhost:9000] [--user ines.duarte]
+  WW_DEMO_PASSWORD=... authentik_token.py [--base http://localhost:3000] [--user ines.duarte]
 """
 import argparse
 import base64
@@ -30,7 +30,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base", default=os.getenv("AUTHENTIK_URL") or os.getenv("WW_PUBLIC_URL", "http://localhost:3000"))
+    parser.add_argument("--base", default=os.getenv("WW_PUBLIC_URL", "http://localhost:3000"))
     parser.add_argument("--user", default="ines.duarte")
     parser.add_argument("--id-token", action="store_true", help="print the ID token instead of the access token")
     args = parser.parse_args()
