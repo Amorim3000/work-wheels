@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { activate, akApi, akShell, asBearer, GOOD_PASSWORD, personaSession, provisionAccount, signIn, signInAs, uniqueEmail } from './support/app';
-import { linkFromMail } from './support/mailpit';
+import { activate, akShell, asBearer, createAuthentikUser, dbSql, GOOD_PASSWORD, personaSession, provisionAccount, signIn, signInAs, uniqueEmail } from './support/app';
+import { linkFromMail, mailCount } from './support/mailpit';
 
 async function invite(request: any, token: string, data: object) {
   return request.post('/api/v1/invitations', { ...asBearer(token), data });
@@ -34,14 +34,37 @@ test('a client manager invites an employee into their own organization through t
   await context.close();
 });
 
-test('an administrator provisions a fleet manager and a client manager for an organization', async ({ browser, request }) => {
-  const admin = await personaSession(browser, 'ADMIN');
-  const fleet = await personaSession(browser, 'FLEET_MANAGER');
-  const orgs = await (await request.get('/api/v1/organizations', asBearer(fleet.token))).json();
-  const universityId = orgs.find((o: { name: string }) => o.name === 'Universidade de Aveiro').id;
-  expect((await invite(request, admin.token, { email: uniqueEmail('fm'), name: 'New FM', role: 'FLEET_MANAGER' })).status()).toBe(201);
-  expect((await invite(request, admin.token, { email: uniqueEmail('cm'), name: 'New CM', role: 'CLIENT_MANAGER', organizationId: universityId })).status()).toBe(201);
-  await admin.context.close(); await fleet.context.close();
+test('an administrator, using only the ADMIN identity in the UI, invites a client manager into a client organization', async ({ browser, page }) => {
+  await signInAs(page, 'ADMIN');
+  const form = page.getByRole('form', { name: 'Invite a user' });
+  // The organization list comes from the provisioning endpoint: client organizations only, never the operator.
+  await form.getByLabel('Role').selectOption('CLIENT_MANAGER');
+  const options = await form.getByLabel('Organization').locator('option').allTextContents();
+  expect(options).toEqual(expect.arrayContaining(['Hospital da Ria', 'Universidade de Aveiro']));
+  expect(options).not.toContain('Work Wheels');
+  const email = uniqueEmail('adm-cm');
+  await form.getByLabel('Full name').fill('Admin Invited');
+  await form.getByLabel('Email').fill(email);
+  await form.getByLabel('Organization').selectOption({ label: 'Universidade de Aveiro' });
+  await page.getByRole('button', { name: 'Send invitation' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `Invitation sent to ${email}` })).toBeVisible();
+
+  const password = GOOD_PASSWORD();
+  await activate(browser, email, password);
+  const context = await browser.newContext();
+  const manager = await context.newPage();
+  await signIn(manager, email, password);
+  await expect(manager.getByTestId('roles')).toHaveText('CLIENT_MANAGER');
+  await expect(manager.getByText('Universidade de Aveiro', { exact: true }).first()).toBeVisible();
+  await context.close();
+
+  // A fleet manager is invited without choosing an organization (always the operator).
+  await form.getByLabel('Role').selectOption('FLEET_MANAGER');
+  const fleetEmail = uniqueEmail('adm-fm');
+  await form.getByLabel('Full name').fill('Admin Fleet');
+  await form.getByLabel('Email').fill(fleetEmail);
+  await page.getByRole('button', { name: 'Send invitation' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `Invitation sent to ${fleetEmail}` })).toBeVisible();
 });
 
 test('a fleet manager creates an organization and invites its client manager', async ({ browser, request }) => {
@@ -150,8 +173,7 @@ test('an expired invitation is rejected', async ({ browser, request }) => {
   await client.context.close();
   const link = await linkFromMail(email, /activate your work wheels account/i);
   const token = new URL(link).searchParams.get('itoken')!;
-  const patched = await akApi(request, 'patch', `/api/v3/stages/invitation/invitations/${token}/`, { expires: '2020-01-01T00:00:00Z' });
-  expect(patched.ok(), await patched.text()).toBe(true);
+  akShell(`from authentik.stages.invitation.models import Invitation\nInvitation.objects.filter(pk=${JSON.stringify(token)}).update(expires='2020-01-01T00:00:00Z')`);
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(link);
@@ -163,16 +185,61 @@ test('an unprovisioned identity cannot use the API even with a valid sign-in', a
   // Authentik knows the user but Work Wheels holds no membership: the app explains and signs out of the app.
   const context = await browser.newContext();
   const page = await context.newPage();
-  const { env } = await import('./support/env');
   const email = uniqueEmail('orphan');
-  const request = context.request;
-  const created = await request.post(`${env.authentik}/api/v3/core/users/`, { headers: { Authorization: `Bearer ${env.akToken}` },
-    data: { username: email, name: 'Orphan', email, is_active: true } });
-  expect(created.ok(), await created.text()).toBe(true);
-  const pk = (await created.json()).pk;
   const password = GOOD_PASSWORD();
-  await request.post(`${env.authentik}/api/v3/core/users/${pk}/set_password/`, { headers: { Authorization: `Bearer ${env.akToken}` }, data: { password } });
+  createAuthentikUser(email, password);
   await signIn(page, email, password);
   await expect(page.getByRole('alert')).toContainText(/not provisioned/i);
+  await context.close();
+});
+
+test('a token with a business group but no membership is refused by every privileged endpoint called directly', async ({ browser, request }) => {
+  const username = uniqueEmail('ghost');
+  const password = GOOD_PASSWORD();
+  createAuthentikUser(username, password, ['work-wheels-fleet-manager']);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const seen = page.waitForRequest((r) => r.url().includes('/api/v1/me') && !!r.headers().authorization);
+  await signIn(page, username, password);
+  const token = (await seen).headers().authorization!.replace('Bearer ', '');
+  for (const path of ['/api/v1/vehicles', '/api/v1/organizations', '/api/v1/demo/fleet']) {
+    expect((await request.get(path, asBearer(token))).status(), `GET ${path}`).toBe(403);
+  }
+  expect((await invite(request, token, { email: uniqueEmail('x'), name: 'X', role: 'CLIENT_MANAGER' })).status()).toBe(403);
+  expect((await request.post('/api/v1/vehicles', { ...asBearer(token), data: { identifier: 'GHOST-1', type: 'ELECTRIC_BIKE', attributes: {} } })).status()).toBe(403);
+  expect((await request.get('/api/v1/me', asBearer(token))).status()).toBe(403);
+  await context.close();
+});
+
+test('an expired pending invitation is replaced by a fresh one; the old link stays dead', async ({ browser, request }) => {
+  const fleet = await personaSession(browser, 'FLEET_MANAGER');
+  const email = uniqueEmail('renew');
+  expect((await invite(request, fleet.token, { email, name: 'Renew', role: 'TECHNICIAN' })).status()).toBe(201);
+  // Still valid: a second invitation for the same address stays refused.
+  expect((await invite(request, fleet.token, { email, name: 'Renew', role: 'TECHNICIAN' })).status()).toBe(409);
+  const oldLink = await linkFromMail(email, /activate your work wheels account/i);
+  dbSql(`UPDATE invitation SET expires_at = now() - interval '1 minute' WHERE lower(email) = '${email}'`);
+  const renewed = await invite(request, fleet.token, { email, name: 'Renew', role: 'TECHNICIAN' });
+  expect(renewed.status(), await renewed.text()).toBe(201);
+  await fleet.context.close();
+
+  const stale = await browser.newContext();
+  const stalePage = await stale.newPage();
+  await stalePage.goto(oldLink);
+  await expect(stalePage.getByText(/invalid, has expired, or has already been used/i)).toBeVisible();
+  await stale.close();
+
+  const password = GOOD_PASSWORD();
+  await expect.poll(() => mailCount(email)).toBe(2);
+  const newLink = await linkFromMail(email, /activate your work wheels account/i); // newest first
+  expect(newLink).not.toBe(oldLink);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(newLink);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Password (repeat)').fill(password);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByTestId('who')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('roles')).toHaveText('TECHNICIAN');
   await context.close();
 });

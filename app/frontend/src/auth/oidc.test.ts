@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { authorizeUrl, completeCallback, ORIGIN } from './oidc';
+import { authorizeUrl, completeCallback, ORIGIN, renewSilently } from './oidc';
 
 const b64 = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const jwt = (claims: object) => `${b64({ alg: 'RS256' })}.${b64(claims)}.sig`;
@@ -75,5 +75,74 @@ describe('callback validation', () => {
     const second = await begin();
     tokenEndpoint({}, 400);
     expect((await completeCallback(`?code=abc&state=${second.state}`)).error).toBe('token_exchange_failed');
+  });
+});
+
+describe('malformed or unavailable provider responses never leave a half signed-in state', () => {
+  async function callbackWith(respond: () => Promise<Response> | Response) {
+    const { state } = await begin();
+    vi.stubGlobal('fetch', vi.fn(async () => respond()));
+    return completeCallback(`?code=abc&state=${state}`);
+  }
+  it('rejects a token response that is not JSON', async () => {
+    expect((await callbackWith(() => new Response('<html>oops</html>', { status: 200 }))).error).toBe('token_exchange_failed');
+  });
+  it('rejects a response without both tokens', async () => {
+    expect((await callbackWith(() => new Response(JSON.stringify({ id_token: 'x' }), { status: 200 }))).error).toBe('token_exchange_failed');
+  });
+  it('rejects tokens that are not JWTs', async () => {
+    expect((await callbackWith(() => new Response(JSON.stringify({ id_token: 'garbage', access_token: 'garbage' }), { status: 200 }))).error).toBe('invalid_id_token');
+  });
+  it('rejects an access token without a usable expiry', async () => {
+    const { state, nonce } = await begin();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id_token: jwt(good(nonce)), access_token: jwt({}) }), { status: 200 })));
+    expect((await completeCallback(`?code=abc&state=${state}`)).error).toBe('invalid_id_token');
+  });
+  it('reports an unavailable Authentik (5xx or network error) so the caller can retry', async () => {
+    expect((await callbackWith(() => new Response('', { status: 503 }))).error).toBe('server_unavailable');
+    expect((await callbackWith(() => { throw new TypeError('network'); })).error).toBe('server_unavailable');
+  });
+  it('treats a corrupted pending state as an invalid state', async () => {
+    sessionStorage.setItem('ww.oidc.pending.broken', '{not json');
+    expect((await completeCallback('?code=abc&state=broken')).error).toBe('invalid_state');
+  });
+});
+
+describe('silent renewal iframe', () => {
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const message = (data: object, source: MessageEventSource | null, origin = ORIGIN) => window.dispatchEvent(new MessageEvent('message', { data, origin, source }));
+  afterEach(() => document.querySelectorAll('iframe').forEach((frame) => frame.remove()));
+
+  it('accepts only the message posted by its own frame, from this origin, and settles once', async () => {
+    const { result } = renewSilently('/app');
+    await flush();
+    const frame = document.querySelector('iframe')!;
+    message({ type: 'ww-silent-result', tokens: { subject: 'other-frame' } }, window);
+    message({ type: 'ww-silent-result', tokens: { subject: 'other-origin' } }, frame.contentWindow, 'https://evil.example');
+    message({ type: 'something-else', tokens: { subject: 'wrong-type' } }, frame.contentWindow);
+    message({ type: 'ww-silent-result', tokens: { subject: 'mine' } }, frame.contentWindow);
+    message({ type: 'ww-silent-result', tokens: { subject: 'late' } }, frame.contentWindow);
+    await expect(result).resolves.toEqual({ tokens: { subject: 'mine' } });
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+  it('carries the failure reason so login_required can be told apart from an outage', async () => {
+    const { result } = renewSilently('/app');
+    await flush();
+    message({ type: 'ww-silent-result', tokens: null, error: 'login_required' }, document.querySelector('iframe')!.contentWindow);
+    await expect(result).resolves.toEqual({ error: 'login_required' });
+  });
+  it('cancel removes the frame and ignores whatever arrives afterwards', async () => {
+    const { result, cancel } = renewSilently('/app');
+    await flush();
+    const frame = document.querySelector('iframe')!;
+    cancel();
+    message({ type: 'ww-silent-result', tokens: { subject: 'too-late' } }, frame.contentWindow);
+    await expect(result).resolves.toEqual({ error: 'cancelled' });
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+  it('times out when Authentik does not answer', async () => {
+    const { result } = renewSilently('/app', 20);
+    await expect(result).resolves.toEqual({ error: 'timeout' });
+    expect(document.querySelector('iframe')).toBeNull();
   });
 });

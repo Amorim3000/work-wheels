@@ -36,6 +36,7 @@ nav:
       - ADR 0010 — Authentication topology: architecture/decisions/0010-authentication-topology-and-session.md
   - Requirements:
       - Product specification v1: requirements/product-specification.md
+      - Divergences from product-owner decisions: requirements/po-divergences.md
       - Four epics: requirements/epics.md
       - Personas: requirements/personas.md
       - 15 User Stories: requirements/user-stories/index.md

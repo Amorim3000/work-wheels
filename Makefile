@@ -1,23 +1,34 @@
-# Work Wheels developer interface. `make` lists targets; quick start: make setup && make up
+# Work Wheels developer interface. `make` lists targets.
+#   Local development (days-long infrastructure, backend/frontend on the host):  make setup && make infra-up && make dev
+#   Everything in Docker:                                                         make setup && make up
+# ENV=e2e selects the isolated E2E stack (own Compose project, env file, ports, volumes): make up ENV=e2e, make reset ENV=e2e.
 SHELL := bash
 .DEFAULT_GOAL := help
 
+ENV ?= dev
+ifeq ($(ENV),e2e)
+PROJECT  := work-wheels-e2e
+ENV_FILE := app/.env.e2e
+else
+PROJECT  := work-wheels
+ENV_FILE := app/.env
+endif
 COMPOSE_FILE := app/compose.yml
-ENV_FILE     := app/.env
-# Fixed project name (set in compose.yml): every command touches only this stack's containers and volumes.
-DC := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
+# Infrastructure = every service without a profile; `app` adds the containerized backend and frontend.
+DC  := docker compose -p $(PROJECT) -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
+DCA := $(DC) --profile app
 
-# Precedence: environment > app/.env > default.
+# Precedence: environment > env file > default.
 envv = $(or $($(1)),$(shell sed -n "s/^$(1)=//p" $(ENV_FILE) 2>/dev/null | tail -n 1 | tr -d "'"),$(2))
 BACKEND_PORT   = $(call envv,BACKEND_HOST_PORT,8080)
 FRONTEND_PORT  = $(call envv,FRONTEND_HOST_PORT,3000)
 AUTHENTIK_PORT = $(call envv,AUTHENTIK_HTTP_PORT,9000)
 MAILPIT_PORT   = $(call envv,MAILPIT_UI_PORT,8025)
 
-# Maven: local if installed, else the same JDK image used for the backend build.
+# Maven: the wrapper when a JDK is installed, else the same JDK image used for the backend build.
 MVN_IMAGE := maven:3.9-eclipse-temurin-21
-ifneq ($(shell command -v mvn 2>/dev/null),)
-MVN = cd app/backend && mvn -B
+ifneq ($(shell command -v java 2>/dev/null),)
+MVN = cd app/backend && ./mvnw -B -ntp
 else
 # Docker socket mounted for Testcontainers-based integration tests.
 MVN = docker run --rm -u $$(id -u):$$(id -g) --group-add $$(stat -c %g /var/run/docker.sock) \
@@ -27,77 +38,127 @@ endif
 
 DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin sofia.lima tiago.reis
 
-.PHONY: help setup up down restart dev build logs ps seed reset test integration e2e check smoke docs creds frontend-build
+.PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build
 
 help: ## list targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s $$'\t'
 
-setup: ## create app/.env with random secrets (idempotent, never overwrites)
-	@app/scripts/setup-env.sh
+# ---- setup ----------------------------------------------------------------------------------------------------------
+setup: ## check dependencies, create the env file with random secrets, install frontend packages (idempotent)
+	@missing=0; for tool in docker openssl curl node npm; do \
+	  command -v $$tool >/dev/null || { echo "setup: missing required tool '$$tool'"; missing=1; }; done; \
+	  docker compose version >/dev/null 2>&1 || { echo "setup: missing 'docker compose' (v2)"; missing=1; }; \
+	  [ $$missing = 0 ] || exit 1
+	@node_major=$$(node -v | sed 's/v\([0-9]*\).*/\1/'); [ "$$node_major" -ge 22 ] || { echo "setup: Node 22+ required (found $$node_major)"; exit 1; }
+	@java_major=$$(java -version 2>&1 | sed -n '1s/[^"]*"\([0-9]*\).*/\1/p'); \
+	  [ -n "$$java_major" ] && [ "$$java_major" -ge 21 ] || echo "setup: warning, Java 21+ not found: 'make backend' needs it ('make up' and 'make test' work without)"
+	@ENV_FILE=$(notdir $(ENV_FILE)) app/scripts/setup-env.sh
+	@if [ "$(ENV)" = dev ] && [ ! -d app/frontend/node_modules ]; then (cd app/frontend && npm ci --no-audit --no-fund); fi
 
-up: setup ## build and start the whole stack, wait until healthy
-	$(DC) up -d --build --wait
+# ---- local development: infrastructure in Docker, backend and frontend on the host -----------------------------------
+infra-up: setup ## start only the infrastructure (databases, Authentik, Mailpit, Mosquitto, simulator) and wait until ready
+	$(DC) up -d --wait
+	@$(MAKE) --no-print-directory urls
 
-down: setup ## stop the stack (keeps volumes)
-	$(DC) down
+infra-down: ## stop the infrastructure, keeping containers and data (infra-up resumes the very same containers)
+	$(DCA) stop
 
-restart: down up ## down, then up
+backend: ## Spring Boot on the host (Maven wrapper + DevTools; saving a Java file recompiles and restarts)
+	@COMPOSE_PROJECT_NAME=$(PROJECT) ENV_FILE=$(abspath $(ENV_FILE)) app/scripts/dev-backend.sh
 
-dev: up ## start the stack and follow backend/frontend logs (the OIDC origin is fixed, so there is no host dev server; rebuild one service with `make up`)
-	$(DC) logs -f --tail=20 backend frontend
+frontend: ## Vite on the host: hot reload, single public origin proxying the backend and Authentik
+	@COMPOSE_PROJECT_NAME=$(PROJECT) ENV_FILE=$(abspath $(ENV_FILE)) app/scripts/dev-frontend.sh
+
+dev: infra-up ## infra-up, then backend and frontend together (Ctrl-C stops both, the infrastructure keeps running)
+	$(MAKE) -j2 --no-print-directory backend frontend
+
+urls:
+	@echo "App http://localhost:$(FRONTEND_PORT) | API http://localhost:$(BACKEND_PORT) | Authentik http://localhost:$(AUTHENTIK_PORT) | Mailpit http://localhost:$(MAILPIT_PORT)"
+
+# ---- everything in Docker ------------------------------------------------------------------------------------------
+up: setup ## build and start the whole stack (infrastructure + containerized backend and frontend), wait until healthy
+	$(DCA) up -d --build --wait
+	@$(MAKE) --no-print-directory urls
+
+down: ## stop and remove the containers of every service, keeping the data volumes
+	$(DCA) down
+
+restart: ## restart one service: make restart S=backend
+	@[ -n "$(S)" ] || { echo "usage: make restart S=<service>"; exit 1; }
+	$(DCA) restart $(S)
+
+ps: ## container status
+	$(DCA) ps -a
+
+logs: ## follow logs; one service with S=backend
+	$(DCA) logs -f --tail=100 $(S)
 
 build: setup ## build the container images
-	$(DC) build
+	$(DCA) build
 
-logs: setup ## follow logs; one service with S=backend
-	$(DC) logs -f --tail=100 $(S)
+seed: ## re-apply the demo memberships: the backend seeds on every start (restarts the container, or tells you to restart make backend)
+	@if $(DCA) ps --status running --services 2>/dev/null | grep -qx backend; then $(DCA) restart backend && $(DCA) up -d --wait backend; \
+	else echo "The containerized backend is not running. The seed runs at every backend start (WW_SEED_ENABLED=true): restart 'make backend'."; fi
 
-ps: setup ## container status
-	$(DC) ps
+creds: ## print the demo usernames and the local demo password
+	@echo "Demo accounts (password from $(ENV_FILE), local only):"; printf '  %s\n' $(DEMO_USERS)
+	@printf 'Password: %s\n' "$$(sed -n "s/^WW_DEMO_PASSWORD=//p" $(ENV_FILE) | tr -d "'")"
 
-seed: setup ## re-apply the demo organizations and memberships (idempotent; the backend also seeds on every start)
-	$(DC) restart backend
-	$(DC) up -d --wait backend
-
-reset: setup ## DESTROY this project's containers and volumes (down -v); FORCE=1 skips the prompt
+reset: ## DESTROY the selected environment's containers and volumes (ENV=dev|e2e); FORCE=1 skips the prompt
 	@if [ "$(FORCE)" != 1 ]; then \
-	  read -r -p "Delete ALL work-wheels volumes (databases, Authentik state)? [y/N] " a; \
+	  read -r -p "Delete ALL volumes (databases, Authentik state) of project $(PROJECT)? [y/N] " a; \
 	  [ "$$a" = y ] || [ "$$a" = Y ] || { echo "aborted"; exit 1; }; fi
-	$(DC) down -v --remove-orphans
+	$(DCA) down -v --remove-orphans
 
+# ---- verification --------------------------------------------------------------------------------------------------
 test: ## backend unit tests
 	$(MVN) test
 
-integration: ## backend unit + integration tests (mvn verify)
+integration: ## backend unit + integration tests (mvn verify, includes Cucumber)
 	$(MVN) verify
 
 frontend-build:
 	cd app/frontend && npm ci --no-audit --no-fund && npm test && npm run build
 
-# The public origin must be `localhost`: it is the registered OIDC redirect and the token issuer host.
-# On an OS Playwright does not support (e.g. Ubuntu 26.04) export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64.
-e2e: ## Playwright against the running stack (make up first)
-	cd app/e2e && { [ -f package-lock.json ] && npm ci || npm install; } && npx playwright install chromium \
-	  && E2E_BASE_URL=http://localhost:$(FRONTEND_PORT) npx playwright test
-
 # verify already runs the unit tests, so `integration` covers both.
-check: integration frontend-build docs ## unit + integration + frontend build + strict docs
+check: integration frontend-build docs-build ## unit + integration + frontend tests and build + strict docs
 
-smoke: ## curl status, frontend, same-origin proxy, OIDC discovery, Authentik and Mailpit
+smoke: ## curl status, frontend, same-origin proxy, OIDC discovery, Authentik and Mailpit (needs make up, or make dev with backend and frontend running)
 	@fail=0; for u in http://localhost:$(BACKEND_PORT)/api/v1/status http://localhost:$(FRONTEND_PORT)/ \
 	  http://localhost:$(FRONTEND_PORT)/api/v1/status \
 	  http://localhost:$(FRONTEND_PORT)/application/o/work-wheels/.well-known/openid-configuration \
 	  http://localhost:$(AUTHENTIK_PORT)/-/health/ready/ http://localhost:$(MAILPIT_PORT)/readyz; do \
 	  if curl -fsS -o /dev/null --max-time 10 "$$u"; then echo "ok    $$u"; else echo "FAIL  $$u"; fail=1; fi; done; exit $$fail
 
-docs: ## strict MkDocs build (local mkdocs-material, else Docker)
+# Playwright runs against its own stack (project work-wheels-e2e, own secrets, ports 3100/9100/..., own volumes): the
+# development environment is never touched. The stack is removed afterwards; KEEP=1 leaves it up for diagnosis
+# (clean with `make reset ENV=e2e`). REPEAT=2 runs the suite twice. On an OS Playwright does not know (Ubuntu 26.04) the
+# Ubuntu 24.04 build is selected automatically.
+e2e: ## isolated Playwright run (own stack, started and removed automatically); KEEP=1 keeps it, REPEAT=n repeats
+	@$(MAKE) --no-print-directory setup ENV=e2e
+	@trap 'if [ "$(KEEP)" = 1 ]; then echo "e2e: stack kept (make ps ENV=e2e, make reset ENV=e2e)"; else $(MAKE) --no-print-directory reset ENV=e2e FORCE=1; fi' EXIT; \
+	  $(MAKE) --no-print-directory up ENV=e2e && \
+	  cd app/e2e && { [ -f package-lock.json ] && npm ci --no-audit --no-fund || npm install; } && \
+	  { [ -n "$$PLAYWRIGHT_HOST_PLATFORM_OVERRIDE" ] || ! grep -q '^VERSION_ID="26.04"' /etc/os-release || export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64; } && \
+	  npx playwright install chromium && \
+	  for i in $$(seq 1 $${REPEAT:-1}); do \
+	    echo "e2e: run $$i"; \
+	    E2E_ENV_FILE=$(abspath app/.env.e2e) COMPOSE_PROJECT_NAME=work-wheels-e2e npx playwright test || exit 1; \
+	  done
+
+# ---- documentation --------------------------------------------------------------------------------------------------
+docs: ## serve MkDocs with live reload on http://localhost:8000
+ifneq ($(shell command -v mkdocs >/dev/null 2>&1 && python3 -c 'import material' 2>/dev/null && echo y),)
+	mkdocs serve -f doc/mkdocs.yml
+else
+	docker run --rm -p 8000:8000 -u $$(id -u):$$(id -g) -e HOME=/tmp -e PIP_USER=1 -e PATH=/tmp/.local/bin:/usr/local/bin:/usr/bin:/bin \
+	  -v $(CURDIR):/w -w /w python:3.12-slim sh -c 'pip install -q -r doc/requirements.txt && mkdocs serve -f doc/mkdocs.yml -a 0.0.0.0:8000'
+endif
+
+docs-build: ## strict MkDocs build (local mkdocs-material, else Docker)
 ifneq ($(shell command -v mkdocs >/dev/null 2>&1 && python3 -c 'import material' 2>/dev/null && echo y),)
 	mkdocs build -f doc/mkdocs.yml --strict
 else
 	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e PIP_USER=1 -e PATH=/tmp/.local/bin:/usr/local/bin:/usr/bin:/bin \
 	  -v $(CURDIR):/w -w /w python:3.12-slim sh -c 'pip install -q -r doc/requirements.txt && mkdocs build -f doc/mkdocs.yml --strict'
 endif
-
-creds: setup ## print the demo usernames and the local demo password
-	@echo "Demo accounts (password from app/.env, local only):"; printf '  %s\n' $(DEMO_USERS)
-	@printf 'Password: %s\n' "$$(sed -n "s/^WW_DEMO_PASSWORD=//p" $(ENV_FILE) | tr -d "'")"

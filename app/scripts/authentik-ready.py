@@ -18,6 +18,8 @@ CHECKS = [
     "/api/v3/flows/executor/ww-recovery/",
     "/api/v3/flows/executor/ww-invalidation/",
 ]
+TOKEN = os.environ.get("WW_BACKEND_AK_TOKEN", "")
+DEMO = os.environ.get("WW_DEMO_DATA", "demo") != "none"
 DEADLINE = time.time() + int(os.environ.get("READY_TIMEOUT_SECONDS", "300"))
 
 
@@ -30,8 +32,18 @@ def ok(path):
         return False
 
 
+def service_account_sees_demo_user():
+    """Proves the least-privilege service account can look users up and that the demo blueprint is applied."""
+    request = urllib.request.Request(BASE + "/api/v3/core/users/?username=platform.admin", headers={"Authorization": "Bearer " + TOKEN})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            return bool(json.load(response)["results"])
+    except (urllib.error.URLError, ValueError, KeyError, OSError):
+        return False
+
+
 while time.time() < DEADLINE:
-    if all(ok(path) for path in CHECKS):
+    if all(ok(path) for path in CHECKS) and (not DEMO or service_account_sees_demo_user()):
         print("authentik blueprint applied")
         sys.exit(0)
     time.sleep(3)

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Idempotent app/.env generator. Existing values are never overwritten; only missing keys are added.
+# Idempotent env-file generator (default app/.env; ENV_FILE=.env.e2e for the isolated E2E stack).
+# Existing values are never overwritten; only missing keys are added.
 # Add a secret: append one line "KEY:generator" to GENERATED below.
 #   base64-60 | hex-24 | hex-32 | password | bcrypt-hash[:SOURCE_KEY]  (SOURCE_KEY default WW_DEMO_PASSWORD;
 #   despite the name it emits the Django hash authentik accepts, via the pinned authentik image)
@@ -15,8 +16,22 @@ GENERATED=(
   WW_BACKEND_AK_TOKEN:hex-32
 )
 
-ENV_FILE=.env
+ENV_FILE=${ENV_FILE:-.env}
 EXAMPLE=.env.example
+
+# The E2E stack never shares ports, project, volumes or secrets with the development stack: alternative ports, and a
+# public URL that matches the frontend port because the OIDC redirect URIs and the token issuer are derived from it.
+E2E_FIXED=(
+  WW_PUBLIC_URL=http://localhost:3100
+  FRONTEND_HOST_PORT=3100
+  BACKEND_HOST_PORT=8180
+  AUTHENTIK_HTTP_PORT=9100
+  MAILPIT_UI_PORT=8125
+  MAILPIT_SMTP_PORT=1125
+  DB_HOST_PORT=55433
+  MQTT_HOST_PORT=11883
+  WW_ACCESS_TOKEN_VALIDITY=minutes=15
+)
 
 # Value of KEY in .env, empty when absent, empty or still an example placeholder.
 current() {
@@ -68,5 +83,13 @@ for spec in "${GENERATED[@]}"; do
   added+=("$key")
 done
 
-if ((created)); then echo "setup: created app/.env"; fi
-if ((${#added[@]})); then echo "setup: generated ${added[*]}"; else echo "setup: app/.env already complete, nothing changed"; fi
+if [[ $ENV_FILE == .env.e2e ]]; then
+  for pair in "${E2E_FIXED[@]}"; do
+    key=${pair%%=*}
+    grep -qxF "$pair" "$ENV_FILE" && continue
+    sed -i "/^$key=/d" "$ENV_FILE"; printf "%s\n" "$pair" >> "$ENV_FILE"; added+=("$key")
+  done
+fi
+
+if ((created)); then echo "setup: created app/$ENV_FILE"; fi
+if ((${#added[@]})); then echo "setup: generated ${added[*]}"; else echo "setup: app/$ENV_FILE already complete, nothing changed"; fi

@@ -76,11 +76,23 @@ export async function activate(browser: Browser, email: string, password: string
   await context.close();
 }
 
-/** Test-only manipulation of Authentik state that has no public API (flow token expiry). */
+const compose = (...args: string[]) => {
+  const target = [...(env.composeProject ? ['-p', env.composeProject] : []), ...(env.envFile ? ['--env-file', env.envFile] : [])];
+  return execFileSync('docker', ['compose', ...target, '-f', env.composeFile, ...args], { encoding: 'utf8' });
+};
+
+/** Test-only manipulation of Authentik state that has no public API (flow token expiry, users without a membership). The
+ * backend's service account is deliberately least-privilege, so tests never borrow it for administration. */
 export function akShell(code: string) {
-  return execFileSync('docker', ['compose', '-f', env.composeFile, 'exec', '-T', 'authentik-server', 'ak', 'shell', '-c', code], { encoding: 'utf8' });
+  return compose('exec', '-T', 'authentik-server', 'ak', 'shell', '-c', code);
 }
 
-export async function akApi(request: APIRequestContext, method: 'get' | 'patch', path: string, data?: unknown) {
-  return request[method](`${env.authentik}${path}`, { headers: { Authorization: `Bearer ${env.akToken}` }, data });
+/** Test-only SQL against the Work Wheels database (e.g. to age an invitation). */
+export function dbSql(sql: string) {
+  return compose('exec', '-T', 'db', 'psql', '-U', 'workwheels', '-d', 'workwheels', '-v', 'ON_ERROR_STOP=1', '-c', sql);
+}
+
+export function createAuthentikUser(username: string, password: string, groups: string[] = []) {
+  const j = JSON.stringify;
+  akShell(`from authentik.core.models import User, Group\nu = User.objects.create(username=${j(username)}, name=${j(username)}, email=${j(username)})\nu.set_password(${j(password)})\nu.save()\nfor g in ${j(groups)}: u.ak_groups.add(Group.objects.get(name=g))`);
 }

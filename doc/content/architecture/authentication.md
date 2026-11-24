@@ -54,15 +54,27 @@ Each criterion is covered by an automated test (Playwright `app/e2e/tests/`, bac
 | A15 | Given an invalid OIDC callback (unknown state), then sign-in is rejected | `authorization.spec.ts` |
 | A16 | Given Authentik flows, then their session cookie is HttpOnly and SameSite | `authorization.spec.ts` |
 | A17 | Given the ADMIN role, then no business endpoint is accessible and no role is inherited | `authorization.spec.ts`, `SecurityApiTest`, `AuthentikAuthoritiesConverterTest` |
+| A18 | Given a token with a business group but no local membership, when any privileged endpoint is called directly, then it is refused (403) and `/api/v1/me` is refused | `invitations.spec.ts`, `ProvisionedJwtConverterTest` |
+| A19 | Given an administrator signed in alone, when they open the invitation form, then the client organizations (never the operator) are offered and a Client Manager can be invited and activated | `invitations.spec.ts`, `ProvisioningControllerTest` |
+| A20 | Given an expired PENDING invitation, when the same address is invited again, then a fresh invitation is issued, the old one is revoked and its link stays dead; a still-valid one remains a conflict | `invitations.spec.ts`, `ProvisioningIT` |
+| A21 | Given a malformed token response, an unavailable Authentik or a logout during a renewal, then the SPA never half signs in, retries until the access token expires, and a cancelled renewal cannot resurrect the session | `oidc.test.ts` |
 
 ## Running it
 
 ```bash
-make setup && make up        # stack: Authentik, Mailpit, PostgreSQL, backend, frontend
-make smoke
-make e2e                     # Playwright, Chromium; see README for unsupported-OS note
-make reset FORCE=1           # destroys this project's volumes (clean-environment runs)
+# Local development: persistent infrastructure in Docker, backend and frontend on the host
+make setup && make infra-up  # Authentik, PostgreSQL, Mailpit, Mosquitto, simulator (leave running for days)
+make backend                 # Spring Boot + DevTools      (terminal 1)
+make frontend                # Vite with hot reload        (terminal 2)
+
+# Everything in Docker (Nginx front door)
+make setup && make up && make smoke
+
+make e2e                     # Playwright in its own stack (project work-wheels-e2e, ports 3100/9100/...), removed afterwards
+make reset FORCE=1           # destroys the development project's volumes; ENV=e2e for the test stack
 ```
+
+In both modes the browser talks to one origin, `http://localhost:3000`: Nginx in Docker, the Vite dev server (proxying `/api/v1`, `/api/v3/flows/executor` and `/application/o`) on the host. The `Host` header is never rewritten, so the issuer, redirect URIs, cookies, CSRF and PKCE behave identically. A backend on the host validates tokens against that public issuer and fetches the keys straight from Authentik.
 
 ## Execution evidence (2026-11-24, real runs)
 
@@ -80,9 +92,9 @@ One run of the suite (the first with the recovery specs) failed three recovery t
 
 ## Known limitations
 
-- Inviting a Fleet Manager or Technician needs an operator organization; it exists through the development seed only. Without one the call fails (HTTP 500); production provisioning of the operator organization is not built.
-- The `ww-backend` service account is a superuser in the dev blueprint; production needs a scoped role.
+- The first ADMIN is created in Authentik by the operator (user in the `work-wheels-admin` group); the membership is provisioned on that identity's first token. The operator organization is created by migration V4, independent of the demo seed.
+- The `ww-backend` service account is least-privilege (RBAC role: view flows and users, create, read and delete invitations); verified against Authentik 2026.8.5.
 - Possession of the invitation email is the email verification (`email_verified` stays false). A user could change their email in Authentik before their first `/me`, which the binding checks against the invitation.
 - No dedicated Jira story exists for this work (WW-25 is US05); the PR references WW-25 as the integration branch key.
 - Playwright 1.56 does not support the host OS of the developer machine used here (Ubuntu 26.04): local runs used `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64`; CI pins `ubuntu-24.04`.
-- No host dev server (Vite) is supported: the OIDC origin is fixed to the proxy origin.
+- The development origin `http://localhost:3000` is shared by Vite and the containerized frontend, so they cannot run at the same time (the Make targets refuse to start the second). Browser cookies are per host, not per port: use separate browser profiles to use the E2E stack (port 3100) next to the development stack by hand.

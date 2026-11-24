@@ -14,15 +14,34 @@ Work Wheels manages shared electric bikes and cargo bikes for institutional clie
 
 ## Quick Start
 
-Requirements: Docker with Compose v2, `make`, `curl`, `openssl`. Node 22+ for E2E; Maven is optional (`make test` falls back to a Docker Maven image).
+Requirements: Docker with Compose v2, `make`, `curl`, `openssl`, Node 22+. Java 21 only for local development (Maven comes with the repository: `app/backend/mvnw`).
 
 ```bash
-make setup && make up    # generates app/.env with random secrets, then builds and starts the stack
-make smoke               # checks backend, frontend, same-origin proxy, OIDC discovery, Authentik and Mailpit
-make creds               # demo usernames and the local demo password
+make setup        # check tools, create app/.env with random secrets, install frontend packages (idempotent)
 ```
 
-`app/.env` is git-ignored (mode 600). `make setup` is idempotent: existing values are never overwritten, only missing keys are added. Everything runs in the Compose project `work-wheels`, so other Docker projects are never touched.
+There are two ways to work. Pick one; both use the same URLs and accounts, so they cannot run at the same time.
+
+**1. Local development: persistent infrastructure in Docker, backend and frontend on your machine**
+
+```bash
+make infra-up     # once: PostgreSQL, Authentik (server, worker, DB), Mailpit, Mosquitto, simulator; waits until ready
+make backend      # terminal 1: Spring Boot + DevTools (saving a .java file recompiles and restarts)
+make frontend     # terminal 2: Vite with hot reload; proxies the API and Authentik so there is one public origin
+# or both at once:  make dev
+```
+
+Stop the backend and frontend with Ctrl-C and start them again whenever you like: Authentik, the databases and your sessions' data keep running untouched. `make infra-down` stops the infrastructure without removing it (`make infra-up` resumes the same containers). Authentik takes minutes to start the first time, so leave it running for days.
+
+**2. Everything in Docker**
+
+```bash
+make up           # infrastructure + containerized backend and frontend (Nginx), waits until healthy
+make smoke        # backend, frontend, same-origin proxy, OIDC discovery, Authentik, Mailpit
+make down         # stop and remove the containers, keeping all data
+```
+
+Sign in at <http://localhost:3000> (`make creds` prints the demo accounts and password). `app/.env` is git-ignored (mode 600). `make setup` never overwrites existing values.
 
 ## Tech stack
 
@@ -30,33 +49,42 @@ Java 21 / Spring Boot 4 modular monolith, PostgreSQL, MQTT (Mosquitto) with a re
 
 ## Commands
 
+`ENV=e2e` selects the isolated E2E stack instead of the development one (for example `make ps ENV=e2e`).
+
 | Command | What it does |
 | --- | --- |
-| `make setup` | Create `app/.env` with random secrets (idempotent) |
-| `make up` / `down` / `restart` | Build and start, stop (keeps data), or both |
-| `make dev` | Start the stack and follow backend/frontend logs |
-| `make build` / `ps` / `logs` | Build images, container status, follow logs (`S=backend` for one service) |
-| `make seed` | Re-apply the demo organizations and memberships (idempotent; also done on every backend start) |
-| `make reset` | Delete this project's containers **and volumes** (asks; `FORCE=1` skips) |
-| `make test` / `integration` | Backend unit tests / `mvn verify` |
-| `make e2e` | Playwright against the running stack |
-| `make check` | Integration tests + frontend build + strict docs |
+| `make setup` | Check tools, create `app/.env` with random secrets, install frontend packages (idempotent) |
+| `make infra-up` / `infra-down` | Start only the infrastructure and wait until ready / stop it, keeping containers and data |
+| `make backend` / `frontend` / `dev` | Spring Boot (Maven + DevTools) / Vite with hot reload / both, on your machine |
+| `make up` / `down` | Whole stack in Docker / stop and remove containers, keeping data volumes |
+| `make restart S=backend` | Restart one service |
+| `make ps` / `logs` / `build` | Container status, follow logs (`S=<service>`), build images |
+| `make seed` | Re-apply the demo memberships (the backend also does it on every start) |
+| `make creds` | Print demo usernames and the local password |
+| `make test` / `integration` | Backend unit tests / `mvn verify` (integration and Cucumber) |
+| `make check` | Integration + frontend tests and build + strict docs |
 | `make smoke` | curl health checks on the running stack |
-| `make docs` | Strict MkDocs build |
-| `make creds` | Print demo usernames and password (from local `app/.env`) |
+| `make e2e` | Playwright in its **own** stack (project `work-wheels-e2e`, ports 3100/9100/…, own secrets and volumes); removed afterwards. `KEEP=1` keeps it for diagnosis, `REPEAT=2` runs the suite twice |
+| `make docs` / `docs-build` | Serve MkDocs with live reload (<http://localhost:8000>) / strict build |
+| `make reset` | Delete the selected environment's containers **and volumes** (asks; `FORCE=1` skips; `ENV=e2e` for the test stack) |
+
+Bare operator install (no demo personas): set `WW_DEMO_DATA=none` and `WW_SEED_ENABLED=false` in `app/.env`. The Work Wheels operator organization exists regardless.
 
 ## Services and ports
 
-Host ports bind to `127.0.0.1` and can be overridden in `app/.env`.
+Host ports bind to `127.0.0.1` and can be overridden in `app/.env`. The browser only needs the frontend URL: it is the single public origin (Vite in local mode, Nginx in Docker) and forwards the API and the sign-in flow.
 
 | Service | Default URL / port | Override |
 | --- | --- | --- |
-| Frontend | <http://localhost:3000> | `FRONTEND_HOST_PORT` |
+| Frontend (public origin) | <http://localhost:3000> | `FRONTEND_HOST_PORT` (and `WW_PUBLIC_URL`) |
 | Backend API | <http://localhost:8080/api/v1/status> | `BACKEND_HOST_PORT` |
 | Authentik | <http://localhost:9000> | `AUTHENTIK_HTTP_PORT` |
 | Mailpit UI (all outgoing email: invitations, recovery) | <http://localhost:8025> | `MAILPIT_UI_PORT` |
+| Mailpit SMTP (used by a backend running on the host) | 1025 | `MAILPIT_SMTP_PORT` |
 | PostgreSQL | 5432 | `DB_HOST_PORT` |
 | MQTT broker | 1883 | `MQTT_HOST_PORT` |
+
+Changing the frontend port changes the OIDC origin: also set `WW_PUBLIC_URL` and recreate the Authentik worker (`make restart S=authentik-worker`).
 
 ## Demo accounts
 
@@ -106,7 +134,7 @@ app/
   backend/       Spring Boot 4 / Java 21 walking skeleton
   frontend/      React / Vite placeholder
   simulator/     independent synthetic MQTT publisher
-  e2e/           Playwright scaffold (manual workflow)
+  e2e/           Playwright suite (make e2e; GitHub workflow on PRs that touch app/)
   load/          k6 smoke-test script
   compose.yml    local services, broker and application containers
 doc/

@@ -1,4 +1,7 @@
 name: work-wheels
+# Two layers over the same file. Infrastructure (no profile) stays up for days: databases, Authentik, Mailpit, Mosquitto,
+# simulator. The `app` profile adds the containerized backend and frontend (`make up`); for local development those two run
+# on the host instead (`make backend`, `make frontend`) and the infrastructure containers are not touched.
 services:
   db:
     image: postgres:18-alpine
@@ -72,12 +75,14 @@ services:
       AUTHENTIK_EMAIL__PORT: "1025"
       AUTHENTIK_EMAIL__USE_TLS: "false"
       AUTHENTIK_EMAIL__FROM: Work Wheels <no-reply@workwheels.test>
-      WW_DEMO_PASSWORD: ${WW_DEMO_PASSWORD:?Copy .env.example to .env and set WW_DEMO_PASSWORD}
+      WW_DEMO_PASSWORD: ${WW_DEMO_PASSWORD:-}
       WW_PUBLIC_URL: ${WW_PUBLIC_URL:-http://localhost:3000}
       WW_BACKEND_AK_TOKEN: ${WW_BACKEND_AK_TOKEN:?Copy .env.example to .env and set WW_BACKEND_AK_TOKEN}
       WW_ACCESS_TOKEN_VALIDITY: ${WW_ACCESS_TOKEN_VALIDITY:-minutes=15}
     volumes:
       - ./authentik/blueprints:/blueprints/work-wheels:ro
+      # Synthetic personas: WW_DEMO_DATA=demo (default) or none for a bare operator install (also set WW_SEED_ENABLED=false).
+      - ./authentik/${WW_DEMO_DATA:-demo}:/blueprints/demo:ro
       - authentik_media:/media
       - authentik_templates:/templates
     depends_on:
@@ -91,6 +96,7 @@ services:
       MP_MAX_MESSAGES: "500"
     ports:
       - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 5s
@@ -102,6 +108,8 @@ services:
     entrypoint: ["python", "/ready.py"]
     environment:
       AUTHENTIK_URL: http://authentik-server:9000
+      WW_BACKEND_AK_TOKEN: ${WW_BACKEND_AK_TOKEN:?Copy .env.example to .env and set WW_BACKEND_AK_TOKEN}
+      WW_DEMO_DATA: ${WW_DEMO_DATA:-demo}
     volumes:
       - ./scripts/authentik-ready.py:/ready.py:ro
     depends_on:
@@ -121,6 +129,7 @@ services:
       timeout: 5s
       retries: 10
   backend:
+    profiles: ["app"]
     build: ./backend
     environment:
       DB_URL: jdbc:postgresql://db:5432/workwheels
@@ -158,6 +167,7 @@ services:
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:-8080}:8080"
   frontend:
+    profiles: ["app"]
     build: ./frontend
     depends_on:
       backend:

@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 function dotenv(): Record<string, string> {
   try {
     const out: Record<string, string> = {};
-    for (const line of readFileSync(resolve(__dirname, '../../../.env'), 'utf8').split('\n')) {
+    for (const line of readFileSync(process.env.E2E_ENV_FILE ?? resolve(__dirname, '../../../.env'), 'utf8').split('\n')) {
       const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
       if (m) out[m[1]] = m[2].replace(/^'(.*)'$/, '$1');
     }
@@ -23,6 +23,9 @@ export const env = {
   get password() { return need('WW_DEMO_PASSWORD'); },
   get akToken() { return need('WW_BACKEND_AK_TOKEN'); },
   composeFile: get('COMPOSE_FILE_PATH', resolve(__dirname, '../../../compose.yml'))!,
+  // The isolated E2E stack has its own Compose project and env file (make e2e); empty means the default development stack.
+  composeProject: process.env.COMPOSE_PROJECT_NAME,
+  envFile: process.env.E2E_ENV_FILE,
 };
 
 export const PERSONAS = {

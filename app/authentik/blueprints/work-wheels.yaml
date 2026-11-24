@@ -1,9 +1,9 @@
 # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
 version: 1
 metadata:
-  name: work-wheels-local-oidc
+  name: work-wheels-oidc
   labels:
-    blueprints.goauthentik.io/description: Work Wheels local public OIDC client and synthetic personas
+    blueprints.goauthentik.io/description: Work Wheels public OIDC client, flows, groups and the least-privilege backend service account (required configuration; no demo data)
 entries:
   - model: authentik_core.group
     id: fleet_manager
@@ -35,13 +35,27 @@ entries:
       name: work-wheels-admin
     attrs:
       name: work-wheels-admin
-  - model: authentik_core.group
-    id: ww_backend_admins
+  # Least privilege: exactly what the backend calls (read the invitation flow, create, read back and delete invitations, look users up).
+  - model: authentik_rbac.role
+    id: ww_backend_role
     identifiers:
       name: work-wheels-backend-service
     attrs:
       name: work-wheels-backend-service
-      is_superuser: true  # shortcut: broad service permissions for the invitation/user API, narrow with an RBAC role when upgrading to production
+      permissions:
+        - authentik_flows.view_flow
+        - authentik_stages_invitation.add_invitation
+        - authentik_stages_invitation.view_invitation
+        - authentik_stages_invitation.delete_invitation
+        - authentik_core.view_user
+  - model: authentik_core.group
+    id: ww_backend_group
+    identifiers:
+      name: work-wheels-backend-service
+    attrs:
+      name: work-wheels-backend-service
+      is_superuser: false  # explicit: databases created before the least-privilege role still hold the old superuser flag
+      roles: [!KeyOf ww_backend_role]
   - model: authentik_core.user
     id: ww_backend
     identifiers:
@@ -50,7 +64,7 @@ entries:
       name: Work Wheels backend service
       type: service_account
       path: goauthentik.io/service-accounts
-      groups: [!KeyOf ww_backend_admins]
+      groups: [!KeyOf ww_backend_group]
   - model: authentik_core.token
     identifiers:
       identifier: ww-backend-api
@@ -59,79 +73,6 @@ entries:
       intent: api
       key: !Env WW_BACKEND_AK_TOKEN
       expiring: false
-  - model: authentik_core.user
-    id: ines_duarte
-    identifiers:
-      username: ines.duarte
-    attrs:
-      name: Inês Duarte
-      email: ines.duarte@example.test
-      password: !Env WW_DEMO_PASSWORD
-      groups: [!KeyOf fleet_manager]
-  - model: authentik_core.user
-    id: rui_tavares
-    identifiers:
-      username: rui.tavares
-    attrs:
-      name: Rui Tavares
-      email: rui.tavares@example.test
-      password: !Env WW_DEMO_PASSWORD
-      groups: [!KeyOf client_manager]
-  - model: authentik_core.user
-    id: marta_oliveira
-    identifiers:
-      username: marta.oliveira
-    attrs:
-      name: Marta Oliveira
-      email: marta.oliveira@example.test
-      password: !Env WW_DEMO_PASSWORD
-      groups: [!KeyOf employee]
-  - model: authentik_core.user
-    id: carlos_mendes
-    identifiers:
-      username: carlos.mendes
-    attrs:
-      name: Carlos Mendes
-      email: carlos.mendes@example.test
-      password: !Env WW_DEMO_PASSWORD
-      groups: [!KeyOf technician]
-  - model: authentik_core.user
-    id: platform_admin
-    identifiers:
-      username: platform.admin
-    attrs:
-      name: Platform Administrator
-      email: platform.admin@example.test
-      password: !Env WW_DEMO_PASSWORD
-      groups: [!KeyOf admin]
-  - model: authentik_core.user
-    id: sofia_lima
-    identifiers:
-      username: sofia.lima
-    attrs:
-      name: Sofia Lima
-      email: sofia.lima@example.test
-      password: !Env WW_DEMO_PASSWORD
-      groups: [!KeyOf client_manager]
-  - model: authentik_core.user
-    id: tiago_reis
-    identifiers:
-      username: tiago.reis
-    attrs:
-      name: Tiago Reis
-      email: tiago.reis@example.test
-      password: !Env WW_DEMO_PASSWORD
-      groups: [!KeyOf employee]
-  - model: authentik_core.user
-    id: ex_employee
-    identifiers:
-      username: ex.employee
-    attrs:
-      name: Former Employee
-      email: ex.employee@example.test
-      password: !Env WW_DEMO_PASSWORD
-      is_active: false
-      groups: [!KeyOf employee]
   # ---- Password policy shared by invitation enrollment and recovery (Authentik owns it) ----
   - model: authentik_policies_password.passwordpolicy
     id: ww_password_policy

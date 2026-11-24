@@ -1,11 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { authorizeUrl, completeCallback, logoutUrl, type Tokens } from './oidc';
-import { api, setTokenProvider } from '../api';
+import { authorizeUrl, completeCallback, logoutUrl, renewSilently, type Tokens } from './oidc';
+import { api, ApiError, setTokenProvider } from '../api';
 
 // Session policy (docs ADR 0010): tokens live in memory only. A reload or a new tab re-authenticates silently
 // (prompt=none) from the Authentik session cookie; the access token is renewed in a hidden same-origin iframe shortly before
 // it expires. If the Authentik session is gone, renewal fails and the user is returned to /login.
 const RENEW_MARGIN_MS = 30_000;
+// Authentik briefly unavailable (restart, network): keep the session and retry until the access token itself expires.
+const RETRY_MS = 10_000;
+const TRANSIENT = new Set(['timeout', 'server_unavailable', 'token_exchange_failed', 'renewal_failed']);
+const EXPIRED = 'Your session has expired. Please sign in again.';
 const replaceUrl = (to: string) => { window.history.replaceState({}, '', to); window.dispatchEvent(new PopStateEvent('popstate')); };
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('ww-auth') : null;
 
@@ -22,31 +26,37 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<string | null>(null);
   const tokens = useRef<Tokens | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const renewal = useRef<{ cancel: () => void } | null>(null);
 
   const clear = useCallback((why: string | null) => {
+    renewal.current?.cancel(); renewal.current = null; // a renewal in flight must not resurrect a signed-out session
     tokens.current = null; window.clearTimeout(timer.current);
     setMe(null); setStatus('anonymous'); setNotice(why);
   }, []);
 
-  const renew = useCallback(() => {
-    // Hidden iframe: Authentik answers prompt=none from its session cookie, our /auth/callback posts the result back.
-    authorizeUrl(window.location.pathname, 'silent').then((url) => {
-      const frame = document.createElement('iframe');
-      frame.hidden = true; frame.title = 'session renewal'; frame.src = url;
-      const done = () => { window.removeEventListener('message', onMessage); frame.remove(); };
-      const onMessage = (event: MessageEvent) => {
-        if (event.origin !== window.location.origin || event.data?.type !== 'ww-silent-result') return;
-        done();
-        if (event.data.tokens && event.data.tokens.subject === tokens.current?.subject) { accept(event.data.tokens); }
-        else if (event.data.tokens) { window.location.reload(); } // a different account signed in elsewhere
-        else clear('Your session has expired. Please sign in again.');
-      };
-      window.addEventListener('message', onMessage);
-      document.body.appendChild(frame);
-      window.setTimeout(() => { if (frame.isConnected) { done(); clear('Your session has expired. Please sign in again.'); } }, 15_000);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Roles and organization can change while a session lives: every renewal reloads the profile.
+  const refreshProfile = useCallback(async () => {
+    try { setMe(await api<Me>('/api/v1/me')); }
+    catch (error) { if (error instanceof ApiError && error.status === 403) clear('Your account is not provisioned for Work Wheels. Contact your administrator.'); }
   }, [clear]);
+
+  const renew = useCallback(async () => {
+    renewal.current?.cancel();
+    const attempt = renewSilently(window.location.pathname);
+    renewal.current = attempt;
+    const outcome = await attempt.result;
+    if (renewal.current !== attempt) return; // cancelled by logout or superseded
+    renewal.current = null;
+    if ('tokens' in outcome) {
+      if (outcome.tokens.subject !== tokens.current?.subject) { window.location.reload(); return; } // a different account signed in elsewhere
+      accept(outcome.tokens);
+      void refreshProfile();
+    } else if (TRANSIENT.has(outcome.error) && tokens.current && tokens.current.expiresAt - Date.now() > RETRY_MS) {
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(renew, RETRY_MS);
+    } else clear(EXPIRED);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clear, refreshProfile]);
 
   const accept = useCallback((next: Tokens) => {
     tokens.current = next;
@@ -54,7 +64,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     timer.current = window.setTimeout(renew, Math.max(next.expiresAt - Date.now() - RENEW_MARGIN_MS, 1000));
   }, [renew]);
 
-  useEffect(() => { setTokenProvider(() => tokens.current?.accessToken ?? null, () => clear('Your session has expired. Please sign in again.')); }, [clear]);
+  useEffect(() => { setTokenProvider(() => tokens.current?.accessToken ?? null, () => clear(EXPIRED)); }, [clear]);
 
   useEffect(() => {
     const onChannel = (event: MessageEvent) => { if (event.data === 'logout') clear(null); };
@@ -68,7 +78,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (window.location.pathname === '/auth/callback') {
         const result = await completeCallback(window.location.search);
         if (window.parent !== window && result.mode === 'silent') { // loaded inside the renewal iframe
-          window.parent.postMessage({ type: 'ww-silent-result', tokens: result.tokens ?? null }, window.location.origin);
+          window.parent.postMessage({ type: 'ww-silent-result', tokens: result.tokens ?? null, error: result.error }, window.location.origin);
           return;
         }
         if (cancelled) return;
