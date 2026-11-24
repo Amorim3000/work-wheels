@@ -38,6 +38,7 @@ MVN = docker run --rm -u $$(id -u):$$(id -g) --group-add $$(stat -c %g /var/run/
   -v $$HOME/.m2:/m2 -e HOME=/tmp $(MVN_IMAGE) mvn -B -Dmaven.repo.local=/m2/repository
 endif
 
+# ex.employee is a deactivated account: signing in as it must fail.
 DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin sofia.lima tiago.reis
 
 .PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build

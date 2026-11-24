@@ -68,7 +68,7 @@ Java 21 / Spring Boot 4 modular monolith, PostgreSQL, MQTT (Mosquitto) with a re
 | `make docs` / `docs-build` | Serve MkDocs with live reload (<http://localhost:8000>) / strict build |
 | `make reset` | Delete the selected environment's containers **and volumes** (asks; `FORCE=1` skips; `ENV=e2e` for the test stack) |
 
-Bare operator install (no demo personas): set `WW_DEMO_DATA=none` and `WW_SEED_ENABLED=false` in `app/.env`. The Work Wheels operator organization exists regardless.
+Bare operator install (no demo personas): set `WW_DEMO_DATA=none` and `WW_SEED_ENABLED=false` in `app/.env`. The Work Wheels operator organization exists regardless. The first ADMIN is then made in Authentik (<http://localhost:9000>, user `akadmin`, whose password is `WW_DEMO_PASSWORD`: change it): add a user to the group `work-wheels-admin`; the membership is provisioned on that user's first sign-in. `make reset ENV=e2e` keeps `app/.env.e2e`, so remove it by hand to drop such edits.
 
 ## Services and ports
 
@@ -84,7 +84,7 @@ Host ports bind to `127.0.0.1` and can be overridden in `app/.env`. The browser 
 | PostgreSQL | 5432 | `DB_HOST_PORT` |
 | MQTT broker | 1883 | `MQTT_HOST_PORT` |
 
-Changing the frontend port changes the OIDC origin: also set `WW_PUBLIC_URL` and recreate the Authentik worker (`make restart S=authentik-worker`).
+Changing the frontend port changes the OIDC origin: also set `WW_PUBLIC_URL` and run `make infra-up` so Compose recreates the Authentik containers with the new value (`restart` does not re-read the environment).
 
 ## Demo accounts
 

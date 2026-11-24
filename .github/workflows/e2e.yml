@@ -39,6 +39,7 @@ jobs:
           make setup ENV=e2e
           echo "::add-mask::$(sed -n "s/^WW_DEMO_PASSWORD=//p" app/.env.e2e | tr -d "'")"
           echo "::add-mask::$(sed -n "s/^WW_BACKEND_AK_TOKEN=//p" app/.env.e2e | tr -d "'")"
+          for k in AUTHENTIK_SECRET_KEY AUTHENTIK_POSTGRES_PASSWORD DB_PASSWORD AUTHENTIK_BOOTSTRAP_PASSWORD_HASH; do echo "::add-mask::$(sed -n "s/^$k=//p" app/.env.e2e | tr -d "'")"; done
       - name: Install Chromium and its system libraries
         working-directory: app/e2e
         run: |
@@ -47,7 +48,8 @@ jobs:
       - name: Start the isolated stack and run the suite (repeated for stability on manual runs)
         env:
           CI: 'true'
-        run: make e2e KEEP=1 REPEAT=${{ inputs.repeat || '1' }}
+          REPEAT: ${{ inputs.repeat || '1' }}
+        run: make e2e KEEP=1
       - name: Container logs (backend, frontend, Authentik worker) on failure
         if: failure()
         run: |
