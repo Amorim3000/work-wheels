@@ -32,19 +32,23 @@ public class Organizations {
         return new OrganizationView(id, name.strip(), "CLIENT", department);
     }
 
+    private static final String SELECT = """
+            SELECT o.id, o.name, o.kind, (SELECT min(d.id::text)::uuid FROM department d WHERE d.organization_id = o.id) AS dept
+            FROM organization o
+            WHERE (CAST(:only AS uuid) IS NULL OR o.id = CAST(:only AS uuid)) AND (NOT :clientsOnly OR o.kind = 'CLIENT')
+            ORDER BY o.name""";
+
     public List<OrganizationView> list(UUID onlyOrganization) {
-        return onlyOrganization == null ? query("") : query(" WHERE o.id = ?", onlyOrganization);
+        return query(onlyOrganization, false);
     }
 
     /** What an ADMIN needs to invite client managers: the client organizations only, never the operator. */
     public List<OrganizationView> listClients() {
-        return query(" WHERE o.kind = 'CLIENT'");
+        return query(null, true);
     }
 
-    private List<OrganizationView> query(String where, Object... params) {
-        return jdbc.sql("""
-                SELECT o.id, o.name, o.kind, (SELECT min(d.id::text)::uuid FROM department d WHERE d.organization_id = o.id) AS dept
-                FROM organization o""" + where + " ORDER BY o.name").params(params)
+    private List<OrganizationView> query(UUID only, boolean clientsOnly) {
+        return jdbc.sql(SELECT).param("only", only, java.sql.Types.OTHER).param("clientsOnly", clientsOnly)
                 .query((rs, n) -> new OrganizationView(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("kind"),
                         rs.getObject("dept", UUID.class))).list();
     }
