@@ -21,7 +21,7 @@ Implements [ADR 0004](decisions/0004-authentik.md) as refined by [ADR 0010](deci
 | `POST /api/v1/organizations` | FLEET_MANAGER |
 | `GET /api/v1/organizations` | FLEET_MANAGER (all), CLIENT_MANAGER (own) |
 | `POST /api/v1/invitations` | ADMIN, FLEET_MANAGER, CLIENT_MANAGER, then the policy above |
-| `/actuator/**` (other) | ADMIN |
+| `/actuator/**` (other) | FLEET_MANAGER (PR #43 contract), ADMIN |
 | anything else | denied |
 
 ## Flows

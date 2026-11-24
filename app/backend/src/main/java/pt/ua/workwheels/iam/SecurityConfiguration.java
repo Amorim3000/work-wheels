@@ -36,8 +36,8 @@ public class SecurityConfiguration {
                 // Default deny: a new endpoint is unreachable until it is listed here with an explicit role.
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/info", "/api/v1/status").permitAll()
-                        // ADMIN is technical administration of the platform: operations, not business data.
-                        .requestMatchers("/actuator/**").hasRole("ADMIN")
+                        // Operations endpoints: the PR #43 contract (fleet manager) plus ADMIN, the technical administration role.
+                        .requestMatchers("/actuator/**").hasAnyRole("FLEET_MANAGER", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/demo/fleet").hasRole("FLEET_MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/demo/client").hasRole("CLIENT_MANAGER")

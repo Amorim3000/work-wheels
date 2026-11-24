@@ -99,6 +99,11 @@ class SecurityApiTest {
     }
 
     @Test
+    void operationsEndpointsStayOpenToTheFleetManagerAsInPr43() throws Exception {
+        mvc.perform(get("/actuator/metrics").with(as("work-wheels-fleet-manager"))).andExpect(status().isNotFound());
+    }
+
+    @Test
     void unlistedEndpointsAreDeniedByDefault() throws Exception {
         mvc.perform(get("/api/v1/not-listed").with(as("work-wheels-fleet-manager"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/not-listed")).andExpect(status().isUnauthorized());
