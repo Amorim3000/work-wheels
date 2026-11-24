@@ -18,6 +18,7 @@ import pt.ua.workwheels.iam.SecurityConfiguration;
 import pt.ua.workwheels.iam.AuthentikAuthoritiesConverter;
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
+import pt.ua.workwheels.organization.api.Role;
 
 @WebMvcTest(controllers = {StatusController.class, MeController.class, DemoDashboardController.class})
 @Import(SecurityConfiguration.class)
@@ -50,7 +51,7 @@ class SecurityApiTest {
     @Test
     void meReturnsRolesAndLocallyResolvedMembership() throws Exception {
         org.mockito.BDDMockito.given(membershipService.findBySubject("marta.oliveira"))
-                .willReturn(java.util.Optional.of(new Membership("marta.oliveira", ORGANIZATION, DEPARTMENT, "Hospital da Ria", "Rehabilitation")));
+                .willReturn(java.util.Optional.of(new Membership("marta.oliveira", Role.EMPLOYEE, ORGANIZATION, DEPARTMENT, "Hospital da Ria", "Rehabilitation")));
 
         mvc.perform(get("/api/v1/me").with(jwt().jwt(token -> token
                         .subject("marta.oliveira")
@@ -92,7 +93,7 @@ class SecurityApiTest {
     @Test
     void adminDoesNotInheritBusinessPermissions() throws Exception {
         for (String path : new String[] {"/api/v1/demo/fleet", "/api/v1/demo/client", "/api/v1/demo/employee", "/api/v1/demo/technician",
-                "/api/v1/vehicles", "/api/v1/organizations"}) {
+                "/api/v1/vehicles"}) {
             mvc.perform(get(path).with(as("work-wheels-admin"))).andExpect(status().isForbidden());
         }
         mvc.perform(get("/actuator/metrics").with(as("work-wheels-admin"))).andExpect(status().isNotFound());
@@ -117,17 +118,6 @@ class SecurityApiTest {
             mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/organizations")
                     .with(as(group)).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
         }
-    }
-
-    @Test
-    void meBindsAFirstLoginFromTheInvitationClaimsOnly() throws Exception {
-        UUID organization = UUID.randomUUID();
-        org.mockito.BDDMockito.given(membershipService.findBySubject("new-sub")).willReturn(java.util.Optional.empty());
-        org.mockito.BDDMockito.given(membershipService.bindInvitation("new-sub", "inv-1", "EMPLOYEE", "new@example.test"))
-                .willReturn(java.util.Optional.of(new Membership("new-sub", organization, DEPARTMENT, "Clinic", "General")));
-        mvc.perform(get("/api/v1/me").with(jwt().jwt(t -> t.subject("new-sub").claim("scope", "openid").claim("email", "new@example.test")
-                        .claim("ww_role", "EMPLOYEE").claim("ww_invite", "inv-1")).authorities(new AuthentikAuthoritiesConverter())))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.roles[0]").value("ROLE_EMPLOYEE")).andExpect(jsonPath("$.organization.name").value("Clinic"));
     }
 
     @Test

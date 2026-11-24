@@ -9,12 +9,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
+import pt.ua.workwheels.organization.api.Role;
 
 /** Memberships keyed by the Authentik `sub` (the user's immutable UUID), never by username or email. */
 @Service
 public class JdbcMembershipService implements MembershipService {
     private static final String SELECT = """
-            SELECT m.subject, m.organization_id, m.department_id, o.name AS organization_name, d.name AS department_name
+            SELECT m.subject, m.role, m.organization_id, m.department_id, o.name AS organization_name, d.name AS department_name
             FROM membership m
             LEFT JOIN organization o ON o.id = m.organization_id
             LEFT JOIN department d ON d.id = m.department_id
@@ -30,7 +31,7 @@ public class JdbcMembershipService implements MembershipService {
     @Override
     public Optional<Membership> findBySubject(String subject) {
         return jdbc.sql(SELECT).param(subject).query((rs, n) -> new Membership(
-                rs.getString("subject"), rs.getObject("organization_id", UUID.class), rs.getObject("department_id", UUID.class),
+                rs.getString("subject"), Role.valueOf(rs.getString("role")), rs.getObject("organization_id", UUID.class), rs.getObject("department_id", UUID.class),
                 rs.getString("organization_name"), rs.getString("department_name"))).optional();
     }
 
@@ -66,6 +67,13 @@ public class JdbcMembershipService implements MembershipService {
                 INSERT INTO membership (subject, role, organization_id, department_id)
                 SELECT :subject, role, organization_id, department_id FROM invitation WHERE id = :id""")
                 .param("subject", subject).param("id", id).update();
+        return findBySubject(subject);
+    }
+
+    @Override
+    @Transactional
+    public Optional<Membership> provisionAdmin(String subject) {
+        jdbc.sql("INSERT INTO membership (subject, role) VALUES (?, 'ADMIN') ON CONFLICT (subject) DO NOTHING").param(subject).update();
         return findBySubject(subject);
     }
 }

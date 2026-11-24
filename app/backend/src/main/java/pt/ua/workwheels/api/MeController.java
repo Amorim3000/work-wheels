@@ -21,9 +21,8 @@ public class MeController {
     @GetMapping("/me")
     public MeResponse me(Authentication authentication) {
         Jwt jwt = (Jwt) authentication.getPrincipal();
-        // First login after an invitation: the token's invitation claims bind this identity to its prescribed membership.
+        // Authorities exist only for a provisioned subject (ProvisionedJwtConverter); the lookup is for the profile.
         Membership membership = memberships.findBySubject(jwt.getSubject())
-                .or(() -> bindInvitation(jwt))
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("No local membership exists for the authenticated subject"));
         var roles = authentication.getAuthorities().stream()
                 .map(authority -> authority.getAuthority())
@@ -31,15 +30,5 @@ public class MeController {
                 .toList();
         return new MeResponse(jwt.getSubject(), jwt.getClaimAsString("name"), jwt.getClaimAsString("email"), roles,
                 new MeResponse.Organization(membership.organizationId(), membership.organizationName(), membership.departmentId(), membership.departmentName()));
-    }
-
-    private java.util.Optional<Membership> bindInvitation(Jwt jwt) {
-        String invitation = jwt.getClaimAsString("ww_invite");
-        String role = jwt.getClaimAsString("ww_role");
-        String email = jwt.getClaimAsString("email");
-        if (invitation == null || role == null || email == null) {
-            return java.util.Optional.empty();
-        }
-        return memberships.bindInvitation(jwt.getSubject(), invitation, role, email);
     }
 }

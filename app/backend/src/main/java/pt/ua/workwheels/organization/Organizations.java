@@ -33,15 +33,20 @@ public class Organizations {
     }
 
     public List<OrganizationView> list(UUID onlyOrganization) {
-        String sql = """
+        return onlyOrganization == null ? query("") : query(" WHERE o.id = ?", onlyOrganization);
+    }
+
+    /** What an ADMIN needs to invite client managers: the client organizations only, never the operator. */
+    public List<OrganizationView> listClients() {
+        return query(" WHERE o.kind = 'CLIENT'");
+    }
+
+    private List<OrganizationView> query(String where, Object... params) {
+        return jdbc.sql("""
                 SELECT o.id, o.name, o.kind, (SELECT min(d.id::text)::uuid FROM department d WHERE d.organization_id = o.id) AS dept
-                FROM organization o""" + (onlyOrganization == null ? "" : " WHERE o.id = ?") + " ORDER BY o.name";
-        var statement = jdbc.sql(sql);
-        if (onlyOrganization != null) {
-            statement = statement.param(onlyOrganization);
-        }
-        return statement.query((rs, n) -> new OrganizationView(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("kind"),
-                rs.getObject("dept", UUID.class))).list();
+                FROM organization o""" + where + " ORDER BY o.name").params(params)
+                .query((rs, n) -> new OrganizationView(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("kind"),
+                        rs.getObject("dept", UUID.class))).list();
     }
 
     public java.util.Optional<OrganizationView> find(UUID id) {

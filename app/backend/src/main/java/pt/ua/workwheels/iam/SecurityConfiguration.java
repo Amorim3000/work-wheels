@@ -22,12 +22,13 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import pt.ua.workwheels.organization.api.MembershipService;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfiguration {
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, MembershipService memberships) throws Exception {
         return http
                 // Stateless bearer-token API: CSRF protection stays at its default. The resource server exempts requests that carry a
                 // Bearer token (not forgeable cross-site); a CSRF rejection therefore means "no token" and is reported as 401 below.
@@ -52,12 +53,10 @@ public class SecurityConfiguration {
                         // Who may invite whom is decided by InvitationService; the route gate only keeps other roles out.
                         .requestMatchers(HttpMethod.POST, "/api/v1/invitations").hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/organizations").hasRole("FLEET_MANAGER")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/organizations").hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/organizations").hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(authentication ->
-                                new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
-                                        authentication, new AuthentikAuthoritiesConverter().convert(authentication))))
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(new ProvisionedJwtConverter(memberships)))
                         .authenticationEntryPoint((request, response, exception) -> writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHENTICATED"))
                         .accessDeniedHandler((request, response, exception) -> {
                             if (exception instanceof org.springframework.security.web.csrf.CsrfException) {

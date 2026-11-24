@@ -48,11 +48,6 @@ class ProvisioningIT {
         suffix = UUID.randomUUID().toString().substring(0, 8);
         given(authentik.userExists(anyString())).willReturn(false);
         given(authentik.createInvitation(anyString(), any(), any())).willAnswer(i -> UUID.randomUUID());
-        if (jdbc.sql("SELECT count(*) FROM organization WHERE kind = 'OPERATOR'").query(Long.class).single() == 0) {
-            UUID op = UUID.randomUUID();
-            jdbc.sql("INSERT INTO organization (id, name, kind) VALUES (?, 'Operator-IT', 'OPERATOR')").param(op).update();
-            jdbc.sql("INSERT INTO department (id, organization_id, name) VALUES (?, ?, 'General')").params(UUID.randomUUID(), op).update();
-        }
         var a = organizations.createClient("Client A " + suffix);
         var b = organizations.createClient("Client B " + suffix);
         clientA = a.id();
@@ -141,6 +136,35 @@ class ProvisioningIT {
         UUID id = invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command).id();
         jdbc.sql("UPDATE invitation SET expires_at = ? WHERE id = ?").params(java.sql.Timestamp.from(Instant.now().minusSeconds(5)), id).update();
         assertThat(invitations.bind("late-" + suffix, id.toString(), "EMPLOYEE", command.email())).isEmpty();
+    }
+
+    @Test
+    void anExpiredPendingInvitationIsReplacedAndTheOldOneCanNeverBeUsed() {
+        Command command = cmd(Role.EMPLOYEE, null, null);
+        UUID old = invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command).id();
+        jdbc.sql("UPDATE invitation SET expires_at = ? WHERE id = ?").params(java.sql.Timestamp.from(Instant.now().minusSeconds(5)), old).update();
+
+        UUID renewed = invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command).id();
+
+        assertThat(renewed).isNotEqualTo(old);
+        assertThat(jdbc.sql("SELECT status FROM invitation WHERE id = ?").param(old).query(String.class).single()).isEqualTo("REVOKED");
+        assertThat(invitations.bind("sub-old-" + suffix, old.toString(), "EMPLOYEE", command.email())).isEmpty();
+        assertThat(invitations.bind("sub-new-" + suffix, renewed.toString(), "EMPLOYEE", command.email())).isPresent();
+    }
+
+    @Test
+    void theOperatorOrganizationExistsWithoutAnySeed() {
+        assertThat(organizations.operatorOrganization()).isNotNull();
+        assertThat(organizations.listClients()).allMatch(o -> "CLIENT".equals(o.kind()));
+    }
+
+    @Test
+    void adminIsProvisionedOnceFromTheGroupWithoutAnOrganization() {
+        String sub = "admin-" + suffix;
+        var first = memberships.provisionAdmin(sub).orElseThrow();
+        assertThat(first.role()).isEqualTo(Role.ADMIN);
+        assertThat(first.organizationId()).isNull();
+        assertThat(memberships.provisionAdmin(sub)).isPresent();
     }
 
     @Test

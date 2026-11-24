@@ -59,6 +59,9 @@ class ProvisioningController {
         if (roles(authentication).contains(Role.FLEET_MANAGER)) {
             return organizations.list(null);
         }
+        if (roles(authentication).contains(Role.ADMIN)) {
+            return organizations.listClients();
+        }
         // A client manager only ever sees their own organization; a membership without one sees nothing.
         UUID own = memberships.findBySubject(((Jwt) authentication.getPrincipal()).getSubject())
                 .map(m -> m.organizationId()).orElse(null);

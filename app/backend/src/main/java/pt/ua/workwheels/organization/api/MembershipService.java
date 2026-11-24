@@ -14,4 +14,9 @@ public interface MembershipService {
     default Optional<Membership> bindInvitation(String subject, String invitationId, String role, String email) {
         return Optional.empty();
     }
+
+    /** ADMIN is technical and has no organization: Authentik's admin group is its only provisioning source. */
+    default Optional<Membership> provisionAdmin(String subject) {
+        return Optional.empty();
+    }
 }

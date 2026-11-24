@@ -52,6 +52,7 @@ public class InvitationService {
         if (authentik.userExists(email)) {
             throw new Conflict("IDENTITY_EXISTS");
         }
+        retireExpired(email);
         UUID id = UUID.randomUUID();
         Instant expires = clock.instant().plus(VALIDITY);
         try {
@@ -70,6 +71,18 @@ public class InvitationService {
         jdbc.sql("UPDATE invitation SET authentik_invitation = ? WHERE id = ?").params(token, id).update();
         mailer.send(email, command.name().strip(), token);
         return new Created(id, email, command.role(), expires);
+    }
+
+    /** An expired PENDING invitation must not block the address forever: it is revoked, here and in Authentik, before a new one is issued. */
+    private void retireExpired(String email) {
+        var now = java.sql.Timestamp.from(clock.instant());
+        var expired = jdbc.sql("SELECT authentik_invitation FROM invitation WHERE lower(email) = ? AND status = 'PENDING' AND expires_at <= ?")
+                .params(email, now).query(UUID.class).list();
+        if (expired.isEmpty()) {
+            return;
+        }
+        jdbc.sql("UPDATE invitation SET status = 'REVOKED' WHERE lower(email) = ? AND status = 'PENDING' AND expires_at <= ?").params(email, now).update();
+        expired.forEach(authentik::deleteInvitation);
     }
 
     private record Target(UUID organizationId, UUID departmentId) {}

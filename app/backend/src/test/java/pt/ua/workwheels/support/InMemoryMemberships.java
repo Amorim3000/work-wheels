@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
+import pt.ua.workwheels.organization.api.Role;
 
 
 public class InMemoryMemberships implements MembershipService {
@@ -16,10 +17,10 @@ public class InMemoryMemberships implements MembershipService {
     private static final UUID OPERATIONS = UUID.fromString("b9d0a4dd-3527-4fdd-88e9-9291c503a0f1");
 
     private final Map<String, Membership> memberships = Map.of(
-            "marta.oliveira", new Membership("marta.oliveira", HOSPITAL_DA_RIA, REHABILITATION, "Hospital da Ria", "Rehabilitation"),
-            "rui.tavares", new Membership("rui.tavares", HOSPITAL_DA_RIA, FACILITIES, "Hospital da Ria", "Mobility & Facilities"),
-            "ines.duarte", new Membership("ines.duarte", WORK_WHEELS, OPERATIONS, "Work Wheels", "Fleet Operations"),
-            "carlos.mendes", new Membership("carlos.mendes", WORK_WHEELS, OPERATIONS, "Work Wheels", "Field Service"));
+            "marta.oliveira", new Membership("marta.oliveira", Role.EMPLOYEE, HOSPITAL_DA_RIA, REHABILITATION, "Hospital da Ria", "Rehabilitation"),
+            "rui.tavares", new Membership("rui.tavares", Role.CLIENT_MANAGER, HOSPITAL_DA_RIA, FACILITIES, "Hospital da Ria", "Mobility & Facilities"),
+            "ines.duarte", new Membership("ines.duarte", Role.FLEET_MANAGER, WORK_WHEELS, OPERATIONS, "Work Wheels", "Fleet Operations"),
+            "carlos.mendes", new Membership("carlos.mendes", Role.TECHNICIAN, WORK_WHEELS, OPERATIONS, "Work Wheels", "Field Service"));
 
     @Override
     public Optional<Membership> findBySubject(String subject) {

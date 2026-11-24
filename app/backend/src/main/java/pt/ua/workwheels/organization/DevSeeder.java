@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
+ * The operator organization is required configuration (migration V4); this seed adds only synthetic data.
  * Development/E2E only (work-wheels.seed.enabled): relates the synthetic Authentik personas to two client
  * organizations plus the operator, keyed by each user's immutable Authentik UUID. Idempotent; never enabled in production.
  */
@@ -49,11 +50,8 @@ class DevSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        org(WORK_WHEELS, "Work Wheels", "OPERATOR");
         org(HOSPITAL, "Hospital da Ria", "CLIENT");
         org(UNIVERSITY, "Universidade de Aveiro", "CLIENT");
-        dept(OPERATIONS, WORK_WHEELS, "Fleet Operations");
-        dept(FIELD_SERVICE, WORK_WHEELS, "Field Service");
         dept(REHABILITATION, HOSPITAL, "Rehabilitation");
         dept(FACILITIES, HOSPITAL, "Mobility & Facilities");
         dept(CAMPUS, UNIVERSITY, "Campus Mobility");

@@ -34,6 +34,15 @@ public class AuthentikClient {
         return UUID.fromString((String) created.get("pk"));
     }
 
+    /** Best effort: an expired invitation cannot be used anyway, and the local row is already revoked. */
+    public void deleteInvitation(UUID invitation) {
+        try {
+            http.delete().uri("/api/v3/stages/invitation/invitations/{id}/", invitation).retrieve().toBodilessEntity();
+        } catch (RuntimeException e) {
+            // Already gone or Authentik unavailable: nothing to undo.
+        }
+    }
+
     @SuppressWarnings("unchecked")
     public boolean userExists(String emailOrUsername) {
         for (String field : List.of("email", "username")) {

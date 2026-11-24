@@ -34,7 +34,7 @@ import pt.ua.workwheels.telemetry.support.MosquittoBroker;
  * Mosquitto container, and the vehicle's lifecycle state read back over HTTP.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
+@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, pt.ua.workwheels.support.FleetTestConfiguration.class})
 class TelemetryFleetEndToEndIT {
     private static final MosquittoBroker BROKER = new MosquittoBroker().start();
 

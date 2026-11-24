@@ -9,6 +9,7 @@ import pt.ua.workwheels.fleet.adapter.persistence.VehicleEntity;
 import pt.ua.workwheels.fleet.adapter.persistence.VehicleJpaRepository;
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
+import pt.ua.workwheels.organization.api.Role;
 
 /**
  * Test fixtures for WW-25. Vehicle allocation (US01) and booking (US10) do not exist yet, so tests put a vehicle
@@ -45,11 +46,11 @@ public class FleetTestConfiguration {
             @Override
             public Optional<Membership> findBySubject(String subject) {
                 if (OTHER_CLIENT_MANAGER.equals(subject)) {
-                    return Optional.of(new Membership(subject, OTHER_ORGANIZATION, UUID.fromString("5c3b2a10-1111-4222-8333-444455556666"),
+                    return Optional.of(new Membership(subject, Role.CLIENT_MANAGER, OTHER_ORGANIZATION, UUID.fromString("5c3b2a10-1111-4222-8333-444455556666"),
                             "Clinica de Aveiro", "Facilities"));
                 }
                 if (ORGLESS_CLIENT_MANAGER.equals(subject)) {
-                    return Optional.of(new Membership(subject, null, null, null, null));
+                    return Optional.of(new Membership(subject, Role.CLIENT_MANAGER, null, null, null, null));
                 }
                 return local.findBySubject(subject);
             }

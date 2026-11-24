@@ -91,13 +91,22 @@ class ProvisioningControllerTest {
     }
 
     @Test
+    void adminListsOnlyClientOrganizationsForProvisioningAndCannotCreateOne() throws Exception {
+        given(organizations.listClients()).willReturn(List.of(new Organizations.OrganizationView(UUID.randomUUID(), "Clinic", "CLIENT", UUID.randomUUID())));
+        mvc.perform(get("/api/v1/organizations").with(as("adm-1", "work-wheels-admin")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("Clinic"));
+        mvc.perform(post("/api/v1/organizations").with(as("adm-1", "work-wheels-admin")).with(csrf()).contentType("application/json").content("{\"name\":\"X\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void aClientManagerOnlyListsTheirOwnOrganizationAndAnOrglessOneSeesNothing() throws Exception {
         UUID own = UUID.randomUUID();
-        given(memberships.findBySubject("cm-1")).willReturn(Optional.of(new Membership("cm-1", own, UUID.randomUUID(), "Own", "Dept")));
+        given(memberships.findBySubject("cm-1")).willReturn(Optional.of(new Membership("cm-1", Role.CLIENT_MANAGER, own, UUID.randomUUID(), "Own", "Dept")));
         given(organizations.list(own)).willReturn(List.of(new Organizations.OrganizationView(own, "Own", "CLIENT", UUID.randomUUID())));
         mvc.perform(get("/api/v1/organizations").with(as("cm-1", "work-wheels-client-manager")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("Own")).andExpect(jsonPath("$.length()").value(1));
-        given(memberships.findBySubject("cm-2")).willReturn(Optional.of(new Membership("cm-2", null, null, null, null)));
+        given(memberships.findBySubject("cm-2")).willReturn(Optional.of(new Membership("cm-2", Role.CLIENT_MANAGER, null, null, null, null)));
         mvc.perform(get("/api/v1/organizations").with(as("cm-2", "work-wheels-client-manager")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
     }
