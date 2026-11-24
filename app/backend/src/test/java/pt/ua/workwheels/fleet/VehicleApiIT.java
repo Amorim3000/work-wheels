@@ -430,6 +430,13 @@ class VehicleApiIT {
     }
 
     @Test
+    void clientManagerWithoutOrganizationIsForbiddenNotUnscoped() throws Exception {
+        register(fleet, unique(), "ELECTRIC_BIKE", model("Scope"));
+        String token = FleetTestConfiguration.orglessClientManagerToken();
+        assertThat(send(get("/api/v1/vehicles"), token, null).getStatus()).isEqualTo(403);
+    }
+
+    @Test
     void headRequestsFollowTheSameRoleRuleAsGet() throws Exception {
         String id = JsonPath.read(register(fleet, unique(), "ELECTRIC_BIKE", model("Head")).getContentAsString(), "$.id");
         for (String token : List.of(TestTokens.employee(), TestTokens.technician())) {

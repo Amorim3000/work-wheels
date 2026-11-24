@@ -57,8 +57,9 @@ class VehicleController {
             return null;
         }
         String subject = ((Jwt) authentication.getPrincipal()).getSubject();
+        // A null scope means "every organization", so a membership without one must never reach the service.
         return memberships.findBySubject(subject)
-                .orElseThrow(() -> new AccessDeniedException("No local membership exists for the authenticated subject"))
-                .organizationId();
+                .map(m -> m.organizationId())
+                .orElseThrow(() -> new AccessDeniedException("No organization membership exists for the authenticated subject"));
     }
 }

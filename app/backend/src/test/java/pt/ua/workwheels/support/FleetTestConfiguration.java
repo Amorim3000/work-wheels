@@ -31,6 +31,13 @@ public class FleetTestConfiguration {
         return TestTokens.token("nobody.example", "work-wheels-client-manager");
     }
 
+    /** A client manager whose membership carries no organization: must be denied, never treated as "all organizations". */
+    public static final String ORGLESS_CLIENT_MANAGER = "orgless.example";
+
+    public static String orglessClientManagerToken() {
+        return TestTokens.token(ORGLESS_CLIENT_MANAGER, "work-wheels-client-manager");
+    }
+
     @Bean
     @Primary
     MembershipService membershipsWithOtherClient(LocalMembershipService local) {
@@ -40,6 +47,9 @@ public class FleetTestConfiguration {
                 if (OTHER_CLIENT_MANAGER.equals(subject)) {
                     return Optional.of(new Membership(subject, OTHER_ORGANIZATION, UUID.fromString("5c3b2a10-1111-4222-8333-444455556666"),
                             "Clinica de Aveiro", "Facilities"));
+                }
+                if (ORGLESS_CLIENT_MANAGER.equals(subject)) {
+                    return Optional.of(new Membership(subject, null, null, null, null));
                 }
                 return local.findBySubject(subject);
             }
