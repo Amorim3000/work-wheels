@@ -11,7 +11,18 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  mail:
+    host: ${SPRING_MAIL_HOST:localhost}
+    port: ${SPRING_MAIL_PORT:1025}
 work-wheels:
+  public-url: ${WW_PUBLIC_URL:http://localhost:3000}
+  mail:
+    from: ${WW_MAIL_FROM:Work Wheels <no-reply@workwheels.test>}
+  authentik:
+    url: ${WW_AK_URL:http://localhost:9000}
+    token: ${WW_AK_TOKEN:unset}
+  seed:
+    enabled: ${WW_SEED_ENABLED:false}
   security:
     issuer-uri: ${OIDC_ISSUER_URI:http://localhost:9000/application/o/work-wheels/}
     jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:9000/application/o/work-wheels/jwks/}

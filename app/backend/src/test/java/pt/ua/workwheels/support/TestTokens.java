@@ -44,6 +44,14 @@ public final class TestTokens {
     public static String clientManager() { return token("rui.tavares", "work-wheels-client-manager"); }
     public static String employee() { return token("marta.oliveira", "work-wheels-employee"); }
     public static String technician() { return token("carlos.mendes", "work-wheels-technician"); }
+    public static String admin() { return token("platform.admin", "work-wheels-admin"); }
+
+    /** An ID token for the same identity: same key, issuer and audience, but no `scope` claim. */
+    public static String idToken(String username, String... groups) {
+        return sign(new JWTClaimsSet.Builder().issuer(ISSUER).subject(username).audience(AUDIENCE)
+                .issueTime(Date.from(Instant.now())).expirationTime(Date.from(Instant.now().plusSeconds(300)))
+                .claim("groups", List.of(groups)).build());
+    }
 
     public static String token(String username, String... groups) {
         try {
@@ -55,7 +63,16 @@ public final class TestTokens {
                     .issueTime(Date.from(now))
                     .expirationTime(Date.from(now.plusSeconds(300)))
                     .claim("groups", List.of(groups))
+                    .claim("scope", "openid profile email")
                     .build();
+            return sign(claims);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Cannot sign test token", e);
+        }
+    }
+
+    private static String sign(JWTClaimsSet claims) {
+        try {
             SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
             jwt.sign(new RSASSASigner(PRIVATE_KEY));
             return jwt.serialize();

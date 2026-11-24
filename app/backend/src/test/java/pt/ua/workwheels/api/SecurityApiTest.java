@@ -83,4 +83,34 @@ class SecurityApiTest {
         mvc.perform(get("/actuator/metrics"))
                 .andExpect(status().isUnauthorized());
     }
+
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor as(String... groups) {
+        return jwt().jwt(token -> token.subject("sub-1").claim("scope", "openid").claim("groups", java.util.List.of(groups)))
+                .authorities(new AuthentikAuthoritiesConverter());
+    }
+
+    @Test
+    void adminDoesNotInheritBusinessPermissions() throws Exception {
+        for (String path : new String[] {"/api/v1/demo/fleet", "/api/v1/demo/client", "/api/v1/demo/employee", "/api/v1/demo/technician",
+                "/api/v1/vehicles", "/api/v1/organizations"}) {
+            mvc.perform(get(path).with(as("work-wheels-admin"))).andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/actuator/metrics").with(as("work-wheels-admin"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unlistedEndpointsAreDeniedByDefault() throws Exception {
+        mvc.perform(get("/api/v1/not-listed").with(as("work-wheels-fleet-manager"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/not-listed")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void employeeAndTechnicianCannotInviteOrCreateOrganizations() throws Exception {
+        for (String group : new String[] {"work-wheels-employee", "work-wheels-technician"}) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/invitations")
+                    .with(as(group)).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/organizations")
+                    .with(as(group)).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
+        }
+    }
 }

@@ -33,9 +33,12 @@ public class SecurityConfiguration {
                 // Bearer token (not forgeable cross-site); a CSRF rejection therefore means "no token" and is reported as 401 below.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .cors(Customizer.withDefaults())
+                // Default deny: a new endpoint is unreachable until it is listed here with an explicit role.
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/info", "/api/v1/status").permitAll()
-                        .requestMatchers("/actuator/**").hasRole("FLEET_MANAGER")
+                        // ADMIN is technical administration of the platform: operations, not business data.
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/demo/fleet").hasRole("FLEET_MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/demo/client").hasRole("CLIENT_MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/demo/employee").hasRole("EMPLOYEE")
@@ -46,7 +49,11 @@ public class SecurityConfiguration {
                         // HEAD is served by the GET handlers; it needs its own rule or any authenticated role could probe ids.
                         .requestMatchers(HttpMethod.GET, "/api/v1/vehicles", "/api/v1/vehicles/*").hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
                         .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicles", "/api/v1/vehicles/*").hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
-                        .anyRequest().authenticated())
+                        // Who may invite whom is decided by InvitationService; the route gate only keeps other roles out.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/invitations").hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/organizations").hasRole("FLEET_MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/organizations").hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
+                        .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(authentication ->
                                 new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
@@ -68,7 +75,7 @@ public class SecurityConfiguration {
             @Value("${work-wheels.security.jwk-set-uri}") String jwkSetUri,
             @Value("${work-wheels.security.audience}") String audience) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), new AudienceValidator(audience)));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), new AudienceValidator(audience), new AccessTokenValidator()));
         return decoder;
     }
 

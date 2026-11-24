@@ -7,7 +7,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import pt.ua.workwheels.fleet.adapter.persistence.VehicleEntity;
 import pt.ua.workwheels.fleet.adapter.persistence.VehicleJpaRepository;
-import pt.ua.workwheels.organization.LocalMembershipService;
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
 
@@ -40,7 +39,8 @@ public class FleetTestConfiguration {
 
     @Bean
     @Primary
-    MembershipService membershipsWithOtherClient(LocalMembershipService local) {
+    MembershipService membershipsWithOtherClient() {
+        InMemoryMemberships local = new InMemoryMemberships();
         return new MembershipService() {
             @Override
             public Optional<Membership> findBySubject(String subject) {

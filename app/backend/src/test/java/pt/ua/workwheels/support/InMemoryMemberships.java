@@ -1,15 +1,14 @@
-package pt.ua.workwheels.organization;
+package pt.ua.workwheels.support;
 
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.stereotype.Service;
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
 
-@Service
-public class LocalMembershipService implements MembershipService {
+
+public class InMemoryMemberships implements MembershipService {
     private static final UUID HOSPITAL_DA_RIA = UUID.fromString("c5a995de-49f9-4541-9e48-57186f68e851");
     private static final UUID REHABILITATION = UUID.fromString("ae36cc61-2211-4e75-8d55-e313d68bec3e");
     private static final UUID FACILITIES = UUID.fromString("57dca3b8-ffd4-4304-bf1c-a8b09789dfb1");

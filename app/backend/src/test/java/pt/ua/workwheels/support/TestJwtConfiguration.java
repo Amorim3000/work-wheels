@@ -17,7 +17,7 @@ public class TestJwtConfiguration {
     JwtDecoder testJwtDecoder() {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(TestTokens.PUBLIC_KEY).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(TestTokens.ISSUER), new AudienceValidator(TestTokens.AUDIENCE)));
+                JwtValidators.createDefaultWithIssuer(TestTokens.ISSUER), new AudienceValidator(TestTokens.AUDIENCE), new pt.ua.workwheels.iam.AccessTokenValidator()));
         return decoder;
     }
 }
