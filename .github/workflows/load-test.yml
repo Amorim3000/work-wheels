@@ -6,18 +6,37 @@ on:
         description: 'Accessible backend base URL, e.g. https://staging.example'
         required: true
         type: string
+      scenario:
+        description: 'status-probe (availability only) or booking-flow (SLO1 and SLO2, needs the booking API and a K6_BEARER_TOKENS secret)'
+        required: true
+        default: status-probe
+        type: choice
+        options: [status-probe, booking-flow]
 
 permissions:
   contents: read
 
 jobs:
   load:
-    name: k6 smoke threshold
+    name: k6 ${{ inputs.scenario }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: grafana/setup-k6-action@v1
-      - name: Run k6 on deployed status endpoint
+      - name: Availability probe of GET /api/v1/status (not a performance proof)
+        if: inputs.scenario == 'status-probe'
         run: k6 run app/load/k6-smoke.js
         env:
           BASE_URL: ${{ inputs.base_url }}/api/v1/status
+      - name: Booking flow against SLO1 and SLO2 (aborts if the flow is absent)
+        if: inputs.scenario == 'booking-flow'
+        run: k6 run --summary-export=k6-summary.json app/load/k6-booking-flow.js
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          TOKENS: ${{ secrets.K6_BEARER_TOKENS }}
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.scenario == 'booking-flow'
+        with:
+          name: k6-summary
+          path: k6-summary.json
+          if-no-files-found: warn

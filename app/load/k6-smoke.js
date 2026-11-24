@@ -1,3 +1,6 @@
+// AVAILABILITY PROBE ONLY. It requests GET /api/v1/status with 2 virtual users for 10 seconds.
+// It is NOT evidence of performance for any business flow; see app/load/k6-booking-flow.js and
+// doc/content/qa/slo-and-load.md for the SLO checks.
 import http from 'k6/http';
 import { check } from 'k6';
 
