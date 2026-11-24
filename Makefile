@@ -58,8 +58,11 @@ setup: ## check dependencies, create the env file with random secrets, install f
 	@if [ "$(ENV)" = dev ] && [ ! -d app/frontend/node_modules ]; then (cd app/frontend && npm ci --no-audit --no-fund); fi
 
 # ---- local development: infrastructure in Docker, backend and frontend on the host -----------------------------------
+# authentik-ready is a one-shot (exits 0 once the blueprint is applied): `up --wait` would report it as a failure unless
+# something depends on it, so the long-running services are waited on first and the one-shot is then run on its own.
 infra-up: setup ## start only the infrastructure (databases, Authentik, Mailpit, Mosquitto, simulator) and wait until ready
-	$(DC) up -d --wait
+	$(DC) up -d --wait $$($(DC) config --services | grep -vx authentik-ready)
+	$(DC) up --no-deps --exit-code-from authentik-ready --abort-on-container-exit authentik-ready
 	@$(MAKE) --no-print-directory urls
 
 infra-down: ## stop the infrastructure, keeping containers and data (infra-up resumes the very same containers)
