@@ -10,12 +10,12 @@ This project follows the TQS 2026/27 QA Manual and the architecture decisions un
 - Do not commit secrets or production/personal data. Use synthetic fixtures.
 
 ## Commands
-- Backend: `cd app/backend && mvn -B clean verify`
-- Unit: `cd app/backend && mvn -B test`
-- Integration phase: `cd app/backend && mvn -B verify`
-- Frontend: `cd app/frontend && npm install && npm run build`
-- Documentation: `mkdocs build -f doc/mkdocs.yml --strict`
-- E2E: separate `workflow_dispatch` / `e2e/` script; not a required step on every build.
+- Backend unit tests: `make test`
+- Backend integration tests (includes Cucumber): `make integration`
+- Frontend build & tests: `make frontend-build`
+- Verification suite (integration + frontend + docs): `make check`
+- Documentation build: `make docs-build`
+- E2E tests (Playwright): `make e2e`
 
 ## Process and acceptance
 - One Jira story per feature; branch and PR contain the actual Jira key. Never guess issue keys.
