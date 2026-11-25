@@ -39,9 +39,7 @@ public class JdbcMembershipService implements MembershipService {
     public Membership requireMembership(String subject, UUID organizationId) {
         Membership membership = findBySubject(subject)
                 .orElseThrow(() -> new AccessDeniedException("No local membership exists for the authenticated subject"));
-        if (membership.organizationId() == null || !membership.organizationId().equals(organizationId)) {
-            throw new AccessDeniedException("The authenticated subject does not belong to the requested organization");
-        }
+        TenantScope.requireSameOrganization(membership.organizationId(), organizationId);
         return membership;
     }
 

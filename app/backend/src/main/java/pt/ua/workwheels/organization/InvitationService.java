@@ -104,8 +104,8 @@ public class InvitationService {
         if (inviterRoles.contains(Role.CLIENT_MANAGER) && role == Role.EMPLOYEE) {
             Membership own = memberships.findBySubject(inviterSubject).filter(m -> m.organizationId() != null)
                     .orElseThrow(() -> new AccessDeniedException("The inviter has no organization"));
-            if (command.organizationId() != null && !command.organizationId().equals(own.organizationId())) {
-                throw new AccessDeniedException("Employees can only join the inviter's own organization");
+            if (command.organizationId() != null) {
+                TenantScope.requireSameOrganization(own.organizationId(), command.organizationId());
             }
             UUID department = command.departmentId() != null ? command.departmentId() : own.departmentId();
             if (department == null || !organizations.departmentBelongsTo(department, own.organizationId())) {
