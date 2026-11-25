@@ -8,7 +8,7 @@ stateDiagram-v2
   InProgress --> Completed : trip ended at a hub
   InProgress --> Overdue : delay reaches (F - 1) x duration
   Overdue --> Completed : trip ended at a hub
-  Overdue --> Recovered : operator closes the trip after recovery, deposit captured (proposal)
+  Overdue --> Recovered : operator closes the trip after recovery, deposit captured
   Cancelled --> [*]
   Released --> [*]
   Completed --> [*]
