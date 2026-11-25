@@ -205,7 +205,7 @@ Notes: a **Booking** reserves a vehicle for a period and counts against its depa
 | BR15 | Charges are attributed to the user's department and are not an invoice to the client | No invoice or statement is generated | E §4.3; D ADR 0009 | Unit; review |
 | BR16 | A ticket has an SLA deadline set at creation | Deadline equals creation time plus the SLA for its priority. Hours are a client contract term, default **P1 (safety) 4 h, P2 24 h, P3 72 h** | E §4.1; D ADR 0013 | Unit; @BR16 |
 | BR17 | Tenant-owned data is read and written only within the caller's organization | Only operator roles may cross organizations. An automatic safety net (row-level security or a Hibernate filter) returns nothing when a filter is forgotten | D ADR 0002, 0016 | Two-tenant repository integration tests, ArchUnit |
-| BR18 | A vehicle returns to available only when no blocking condition remains | Open ticket, active fault or low battery keeps it unavailable | D US15 AC2 | Unit; @BR18 |
+| BR18 | A vehicle returns to available only when no blocking condition remains | An open ticket or an active fault keeps it in `Maintenance`; low battery alone keeps it `Available` but not offered (BR4) | D US15 AC2 | Unit; @BR18 |
 | BR19 | Moving an employee between departments never deletes bookings | Existing bookings keep counting against the old department until they end; new bookings count against the new one (US02 AC7) | D | Unit; @BR19 |
 | BR20 | The system, not the user, chooses the vehicle | At booking a vehicle of the requested type and hub is assigned, preferring the most slack after the previous booking and the highest battery. Until the trip starts it may be swapped for an equivalent vehicle, for example when the previous user is late or the battery is below the minimum | D ADR 0010 | Unit; @BR20 |
 | BR21 | A booking whose trip has not started 15 minutes after its start is released | No-show timeout per organization rule, default **15 minutes**; the vehicle and the quota slot are freed; no fee is charged | D ADR 0010 | Unit; @BR21 |
@@ -390,6 +390,7 @@ Decided on 2026-11-23 (architecture audit, PR #37), 2026-11-24 (review of this d
 Still open:
 
 - Create draft stories N1 to N9 (and the rules BR20 to BR26) in Jira and place them in I3 or I4.
+- Confirm the deposit capture trigger proposed by the team (operator closes the trip after recovering an unreturned vehicle, BR12, BR25).
 - Update US05, US09, US10 and US12 in Jira to the decisions above.
 - Link this PDF from Jira.
 - Certificate source for the VM, once the VM and its domain are known (ADR 0015).
