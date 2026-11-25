@@ -41,7 +41,7 @@ endif
 # ex.employee is a deactivated account: signing in as it must fail.
 DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin sofia.lima tiago.reis
 
-.PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build
+.PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build format lint verify
 
 help: ## list targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s $$'\t'
@@ -128,6 +128,14 @@ frontend-build:
 
 # verify already runs the unit tests, so `integration` covers both.
 check: integration frontend-build docs-build ## unit + integration + frontend tests and build + strict docs
+
+format: ## code formatting (not configured yet: Spotless/Prettier/Ruff arrive with WW-74)
+	@echo "format: not configured (WW-74)"
+
+lint: ## static lint (not configured yet: ESLint/Ruff arrive with WW-74)
+	@echo "lint: not configured (WW-74)"
+
+verify: integration frontend-build ## integration tests (includes unit) + frontend build
 
 smoke: ## curl status, frontend, same-origin proxy, OIDC discovery, Authentik and Mailpit (needs make up, or make dev with backend and frontend running)
 	@fail=0; for u in http://localhost:$(BACKEND_PORT)/api/v1/status http://localhost:$(FRONTEND_PORT)/ \
