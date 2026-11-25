@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-The following decisions were approved in the [WW-21 architecture](https://work-wheels-tqs.atlassian.net/browse/WW-21), merged into [`main` via PR #22](https://github.com/Amorim3000/work-wheels/pull/22). This index preserves the decision **status from the merged source**.
+ADRs 0001 to 0007 were approved in the [WW-21 architecture](https://work-wheels-tqs.atlassian.net/browse/WW-21), merged into [`main` via PR #22](https://github.com/Amorim3000/work-wheels/pull/22); later ADRs are dated in their own status line. This index preserves the decision **status from the merged source**.
 
 | ADR | Decision | Status |
 | --- | --- | --- |

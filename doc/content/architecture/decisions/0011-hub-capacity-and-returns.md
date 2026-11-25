@@ -7,7 +7,7 @@
 **Decision.**
 - A hub's capacity is a **hard limit** that is never exceeded (BR11).
 - The **operator** sets the physical capacity of a hub; the **client** sets its rule of use within that capacity (§4.1).
-- The sum of hub capacities must be at least the number of vehicles; a capacity change that breaks this is refused. As a **warning only**, A × sum of capacities ≥ number of vehicles, with **A = 0.75** by default, which keeps about 25 percent of places free (BR23). The margin absorbs uneven returns (many trips end at the same hub); it does not depend on how much the service is used, because outside working hours every vehicle is parked.
+- Per organization, a hub's **effective capacity** is the client's rule, which never exceeds the operator's physical capacity. The sum of the effective capacities of the organization's hubs must be at least the number of vehicles allocated to it; a capacity change that breaks this is refused. As a **warning only**, A × sum of effective capacities ≥ number of vehicles, with **A = 0.75** by default, which keeps about 25 percent of places free (BR23). The margin absorbs uneven returns (many trips end at the same hub); it does not depend on how much the service is used, because outside working hours every vehicle is parked.
 - A user who cannot return at a full hub gets **15 extra minutes without overtime** and is shown the nearest hub with free capacity (BR10, BR24).
 - Which module enforces capacity is chosen in I3 (audit F12).
 

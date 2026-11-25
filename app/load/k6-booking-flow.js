@@ -1,9 +1,11 @@
 // PREPARED, NOT EXECUTED (2026-11-19). The search and booking endpoints do not exist on main yet.
-// Critical flow for SLO1 (booking) and SLO2 (search) of the product specification (proposed, not yet
-// approved by the Product Owner). See doc/content/qa/slo-and-load.md.
-// Endpoints follow the product specification draft: GET /api/v1/vehicles, POST /api/v1/bookings.
+// Critical flow for SLO1 (booking) and SLO2 (search) of the product specification (agreed by the
+// Product Owner on 2026-11-25, ADR 0017). See doc/content/qa/slo-and-load.md.
+// Endpoints follow the product specification (section 5) and ADR 0010: the user asks for a hub, a vehicle
+// type, a start and a duration; the system assigns the vehicle. GET /api/v1/vehicles, POST /api/v1/bookings.
+// Hubs come from HUB_IDS (comma-separated) or, when unset, from GET /api/v1/hubs; VEHICLE_TYPE defaults to e-bike.
 // Run (needs a deployed instance with synthetic seed data and one bearer token per seeded organization):
-//   BASE_URL=https://staging.example TOKENS=tokenOrgA,tokenOrgB,tokenOrgC k6 run --summary-export=k6-summary.json app/load/k6-booking-flow.js
+//   BASE_URL=https://staging.example TOKENS=tokenOrgA,tokenOrgB,tokenOrgC HUB_IDS=hub1,hub2 k6 run --summary-export=k6-summary.json app/load/k6-booking-flow.js
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { check, sleep } from 'k6';
@@ -13,6 +15,10 @@ const TOKENS = (__ENV.TOKENS || '').split(',').filter((t) => t);
 const MIN_ORGS = Number(__ENV.MIN_ORGS || 3); // SLO1 load is mixed across the 3 seeded organizations
 const headersFor = (token) => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
 const HOUR = 3600 * 1000;
+const HUB_IDS = (__ENV.HUB_IDS || '').split(',').filter((h) => h);
+const TYPE = __ENV.VEHICLE_TYPE || 'e-bike';
+const DURATION_MIN = 60; // within the 2-hour maximum (BR3)
+const availabilityQuery = (hub, start) => `hub=${encodeURIComponent(hub)}&type=${encodeURIComponent(TYPE)}&start=${start}&duration=${DURATION_MIN}`;
 
 export const options = {
   scenarios: {
@@ -43,24 +49,34 @@ export function setup() {
   if (TOKENS.length < MIN_ORGS) {
     exec.test.abort(`TOKENS must hold at least ${MIN_ORGS} comma-separated bearer tokens (one per seeded organization); got ${TOKENS.length}. No measurement taken.`);
   }
-  const probe = http.get(`${BASE}/api/v1/vehicles?from=${new Date(Date.now() + 24 * HOUR).toISOString()}&to=${new Date(Date.now() + 25 * HOUR).toISOString()}`, { headers: headersFor(TOKENS[0]), tags: { name: 'probe' } });
+  let hubs = HUB_IDS;
+  if (hubs.length === 0) {
+    const list = http.get(`${BASE}/api/v1/hubs`, { headers: headersFor(TOKENS[0]), tags: { name: 'probe' } });
+    hubs = list.status === 200 && Array.isArray(list.json()) ? list.json().map((h) => String(h.id)) : [];
+  }
+  if (hubs.length === 0) {
+    exec.test.abort('No hubs: set HUB_IDS or seed hubs readable at GET /api/v1/hubs. No measurement taken.');
+  }
+  const probe = http.get(`${BASE}/api/v1/vehicles?${availabilityQuery(hubs[0], new Date(Date.now() + 24 * HOUR).toISOString())}`, { headers: headersFor(TOKENS[0]), tags: { name: 'probe' } });
   if (probe.status !== 200) {
     exec.test.abort(`Critical flow not available: GET /api/v1/vehicles returned ${probe.status}. No measurement taken.`);
   }
+  return { hubs };
 }
 
-export default function () {
+export default function (data) {
   const headers = headersFor(TOKENS[(exec.vu.idInTest - 1) % TOKENS.length]);
-  // Distinct one-hour slots per VU and iteration, 2..60 days ahead, to keep refusals realistic rather than guaranteed.
-  const start = Date.now() + (48 + exec.vu.idInTest * 7 + exec.scenario.iterationInTest % 1400) * HOUR;
-  const from = new Date(start).toISOString();
-  const to = new Date(start + HOUR).toISOString();
+  // Spread one-hour starts per VU and iteration over 1..29 days ahead (horizon 30 days, BR26),
+  // so refusals stay realistic rather than guaranteed.
+  const start = new Date(Date.now() + (24 + ((exec.vu.idInTest * 7 + exec.scenario.iterationInTest) % 672)) * HOUR).toISOString();
+  const hubId = data.hubs[(exec.vu.idInTest + exec.scenario.iterationInTest) % data.hubs.length];
 
-  const search = http.get(`${BASE}/api/v1/vehicles?from=${from}&to=${to}`, { headers, tags: { name: 'search' } });
+  const search = http.get(`${BASE}/api/v1/vehicles?${availabilityQuery(hubId, start)}`, { headers, tags: { name: 'search' } });
   const found = check(search, { 'search 200': (r) => r.status === 200 });
   const vehicles = found ? search.json() : [];
   if (Array.isArray(vehicles) && vehicles.length > 0) {
-    const booking = http.post(`${BASE}/api/v1/bookings`, JSON.stringify({ vehicleId: vehicles[0].id, from, to }), { headers, tags: { name: 'book' } });
+    // The system assigns the vehicle (ADR 0010): the request names hub, type, start and duration, never a vehicle.
+    const booking = http.post(`${BASE}/api/v1/bookings`, JSON.stringify({ hubId, type: TYPE, start, durationMinutes: DURATION_MIN }), { headers, tags: { name: 'book' } });
     check(booking, { 'booking accepted or refused with a reason': (r) => [201, 409, 422].includes(r.status) });
   }
   sleep(1);

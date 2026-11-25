@@ -21,7 +21,7 @@
 | T2 | Unit tests for business logic | E | Partial | One unit test on `main` ([`StatusResponseTest`](https://github.com/Amorim3000/work-wheels/blob/main/app/backend/src/test/java/pt/ua/workwheels/api/StatusResponseTest.java)); the application has no business logic yet. Run in CI job *Backend unit*. | Afonso | Unit tests per business rule (BR IDs) as modules land. |
 | T3 | Integration tests, run separately | E | Partial | `ApplicationContextIT` runs in Failsafe, separate from Surefire ([ci.yml](https://github.com/Amorim3000/work-wheels/blob/main/.github/workflows/ci.yml)). No persistence, Testcontainers or MQTT adapter test exists. | Afonso | PostgreSQL Testcontainers (ADR 0003), simulator adapter contract test. |
 | T4 | End-to-end tests of the web UI | E | Partial | `app/e2e/tests/skeleton.spec.ts` plus manual workflow `E2E`; the workflow has **zero runs** (`gh run list`). | Francisco | Deploy a test instance; run and keep the report. |
-| T5 | SLOs checked by a k6 load test | E | Partial | `app/load/k6-smoke.js` probes only `GET /api/v1/status`; it is an availability probe, not a performance proof. SLOs and a critical-flow script are *proposed* in PR [#40](https://github.com/Amorim3000/work-wheels/pull/40) (unmerged), not executed. | Nuno | SLOs agreed by the PO on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)); run against a deployed booking flow (I3/I4). |
+| T5 | SLOs checked by a k6 load test | E | Partial | `app/load/k6-smoke.js` probes only `GET /api/v1/status`; it is an availability probe, not a performance proof. SLOs (agreed 2026-11-25) and a critical-flow script are on `main` since PR [#40](https://github.com/Amorim3000/work-wheels/pull/40); the script has not been executed. | Nuno | SLOs agreed by the PO on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)); run against a deployed booking flow (I3/I4). |
 | T6 | Test-driven development | V | Not adopted | No red→green commit history. WW-56 is specification-first, not TDD. | Afonso | Optional. |
 | T7 | Pairwise testing | V | Not adopted | None. | Nuno | Optional: booking filters. |
 | T8 | Automated accessibility checks | V | Not adopted | None yet. Adoption decided by the PO on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)). | Nuno | Add axe checks to the Playwright tests when the E2E suite exists. |
@@ -115,7 +115,7 @@ A story is done when all of the following have real evidence linked in the PR:
 
 ### 4.3 System observability
 
-Not implemented. Actuator health only. SLOs are proposed (§5.4) and alerts are planned after deployment.
+Not implemented. Actuator health only. SLOs are agreed but unmeasured (§5.4) and alerts are planned after deployment.
 
 ### 4.4 Artifacts repository
 

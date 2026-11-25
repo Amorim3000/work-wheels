@@ -7,14 +7,15 @@
 **Decision.**
 - **Reserved** is entered when a booking window opens, not when a future booking is created.
 - **"Active" is a flag**, separate from the state. A new vehicle is created **inactive** until the operator activates it; an inactive vehicle is never offered; deactivating does not move it to `Maintenance`. Future bookings of a deactivated vehicle are **reassigned** to an equivalent vehicle (ADR 0010); the user is notified only when none exists.
-- **Fault severity.** A user report or a fault code of a **blocking** category (brakes, battery, motor, anything safety-related) makes the vehicle unavailable at once. A **non-blocking** category (cosmetic, basket, bell) opens a ticket without blocking. One ticket per vehicle and unresolved fault; repeated reports add to it (BR6).
-- **Telemetry checks** (an extra beyond fault codes, kept simple because there is no real vehicle): a vehicle silent for longer than the staleness limit is shown as offline; a battery that drops abnormally fast and movement without an active trip each open a ticket for the operator.
+- **Fault severity.** A user report or a fault code of a **blocking** category (brakes, battery, motor, anything safety-related) makes the vehicle unavailable at once. A **non-blocking** category (cosmetic) opens a ticket without blocking. Future bookings of a blocked vehicle are reassigned to equivalent vehicles (ADR 0010). One ticket per vehicle and unresolved fault; repeated reports add to it (BR6).
+- **Telemetry checks** (an extra beyond fault codes, kept simple because there is no real vehicle): a vehicle silent for longer than the staleness limit is shown as offline; a battery that drops abnormally fast and movement without an active trip each alert the operator, who decides whether to open a ticket.
+- A parked vehicle below the minimum battery is **not offered** but stays `Available` while the hub charges it; low battery alone is not a `Maintenance` state.
 - **SLA hours** by priority, default **P1 (safety) 4 h, P2 24 h, P3 72 h**, a client contract term (BR16).
 - **Latest state** stays in its own PostgreSQL table, separate from the history, as ADR 0005 decided. It holds the last reading, the last-seen time used to ignore old messages (BR7), active faults and the derived blocking state.
 - **Business KPIs**, computed over vehicles while active and per period:
   - utilization = time in use (trips) ÷ time active;
   - availability = time available ÷ time active;
-  - uses per vehicle per day = trips started ÷ (active vehicles × days);
+  - uses per vehicle per day = trips started ÷ active vehicle-days;
   - mean time to repair = average time from ticket opened to resolved, for fault tickets.
   Inactive time is excluded, so deactivation does not distort them. A source that cannot be read is shown as unavailable, never as 0.
 

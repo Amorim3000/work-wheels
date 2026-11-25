@@ -1,6 +1,6 @@
 # SLOs and k6 load test for the critical flow
 
-Jira [WW-57](https://work-wheels-tqs.atlassian.net/browse/WW-57). Status on 2026-11-19:
+Jira [WW-57](https://work-wheels-tqs.atlassian.net/browse/WW-57). Status on 2026-11-25:
 
 | Item | State |
 |---|---|
@@ -12,7 +12,7 @@ Jira [WW-57](https://work-wheels-tqs.atlassian.net/browse/WW-57). Status on 2026
 !!! warning "What the smoke test proves"
     A passing status probe shows the process answers a trivial request. It says nothing about booking, search or telemetry performance. No SLO below may be reported as met because the probe passed.
 
-## 1. Proposed SLOs for the critical flow (search, then book)
+## 1. Agreed SLOs for the critical flow (search, then book)
 
 The IDs follow the [Product Specification](../requirements/product-specification.md) (section 4.2) so that one set of SLOs exists. If the specification changes a number, this table changes with it. Environment: a deployed instance (staging) with synthetic seed data of 3 organizations, 6 departments, 4 hubs, 60 vehicles and 10 000 historical bookings; the test client runs on a separate host.
 
@@ -45,13 +45,13 @@ KPIs describe the service to clients and are not pass/fail tests; technical metr
 Preconditions: deployed instance with the search and booking API, synthetic seed data, one bearer token per seeded organization for an employee of each (3 tokens, comma-separated, stored as secret `K6_BEARER_TOKENS`, never in the repository). Virtual users use the tokens in rotation, which gives the mixed-organization load of SLO1.
 
 ```bash
-BASE_URL=https://staging.example TOKENS=tokenOrgA,tokenOrgB,tokenOrgC \
+BASE_URL=https://staging.example TOKENS=tokenOrgA,tokenOrgB,tokenOrgC [HUB_IDS=hub1,hub2] \
   k6 run --summary-export=k6-summary.json app/load/k6-booking-flow.js
 ```
 
 or the manual workflow `Load test` with scenario `booking-flow` (it uploads `k6-summary.json` as artifact `k6-summary`).
 
-**Anti-false-positive guards.** `setup()` aborts when fewer than 3 tokens are given. The thresholds `http_reqs{name:book}` and `http_reqs{name:search}` require `count>0`, so a run in which no vehicle was found (and no booking was attempted) fails instead of passing vacuously (checked: a k6 run without such samples exits with code 99). Both were added after the independent Codex review (see the AI log). `setup()` also calls `GET /api/v1/vehicles` and aborts the test with exit code 108 if the answer is not `200`. Without the endpoint no measurement is taken, so the run cannot pass. Verified on 2026-11-19 against the real skeleton application started with `mvn spring-boot:run`:
+**Anti-false-positive guards.** `setup()` aborts when fewer than 3 tokens are given. The thresholds `http_reqs{name:book}` and `http_reqs{name:search}` require `count>0`, so a run in which no vehicle was found (and no booking was attempted) fails instead of passing vacuously (checked: a k6 run without such samples exits with code 99). Both were added after the independent Codex review (see the AI log). Requests follow ADR 0010: availability by hub, type, start and duration, and a booking request without a vehicle id (the system assigns it); starts stay within the 30-day horizon. Hubs come from `HUB_IDS` or `GET /api/v1/hubs`; with none, `setup()` aborts. `setup()` also calls `GET /api/v1/vehicles` and aborts the test with exit code 108 if the answer is not `200`. Without the endpoint no measurement is taken, so the run cannot pass. Verified on 2026-11-19 against the real skeleton application started with `mvn spring-boot:run`:
 
 ```text
 test aborted: Critical flow not available: GET /api/v1/vehicles returned 404. No measurement taken.

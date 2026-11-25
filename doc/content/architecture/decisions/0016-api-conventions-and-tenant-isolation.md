@@ -8,7 +8,7 @@
 - **Errors** use RFC 9457 *Problem Details* (`application/problem+json`, supported natively by Spring) with an extra `code` property carrying the stable refusal code (`QUOTA_EXCEEDED`, `OVERLAP`, `MAX_DURATION`, `VEHICLE_UNAVAILABLE`, `UNAUTHENTICATED`, `ACCESS_DENIED`, …).
 - An **OpenAPI** document and Swagger UI are generated from the code (springdoc) from I3 on and linked from the README and the product specification.
 - `/bookings` (the plan) and `/trips` (the actual use) stay separate resources.
-- **Tenant-isolation safety net:** in addition to the explicit filter and the two-organization repository tests, tenant-owned tables are protected automatically, by PostgreSQL row-level security or a Hibernate filter bound to the tenant context, so that a forgotten `WHERE` returns nothing instead of another client's rows. The mechanism is chosen when the first tenant-owned repository is built (I3); operator roles keep their explicit cross-organization access.
+- **Tenant-isolation safety net:** in addition to the explicit filter and the two-organization repository tests, tenant-owned tables are protected automatically, by PostgreSQL row-level security or a Hibernate filter bound to the tenant context, so that a forgotten `WHERE` returns nothing instead of another client's rows. The mechanism is chosen when the first tenant-owned repository is built (I3), knowing their limits: a Hibernate filter does not apply to `find()`/`getReference()` by id or to native SQL; row-level security is bypassed by the table owner unless `FORCE ROW LEVEL SECURITY` is set or the application connects with a non-owner role. Operator roles keep their explicit cross-organization access.
 
 **Consequences.**
 - The frontend and tests can rely on one error shape.

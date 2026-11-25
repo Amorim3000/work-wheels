@@ -1,8 +1,15 @@
 stateDiagram-v2
-  [*] --> Confirmed : booking accepted
-  Confirmed --> Confirmed : modified within rules
-  Confirmed --> Cancelled : cancelled before start
-  Confirmed --> InProgress : trip started
+  [*] --> Confirmed : booking accepted, vehicle assigned
+  Confirmed --> Confirmed : modified within rules or vehicle swapped
+  Confirmed --> Cancelled : cancelled before start (free)
+  Confirmed --> Released : not started 15 min after start (no-show)
+  Confirmed --> InProgress : trip started, deposit held
+  InProgress --> InProgress : extended if no conflict
   InProgress --> Completed : trip ended at a hub
+  InProgress --> Overdue : delay reaches (F - 1) x duration
+  Overdue --> Completed : trip ended at a hub
+  Overdue --> Recovered : operator closes the trip after recovery, deposit captured
   Cancelled --> [*]
+  Released --> [*]
   Completed --> [*]
+  Recovered --> [*]
