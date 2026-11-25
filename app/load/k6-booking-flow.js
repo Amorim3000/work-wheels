@@ -7,7 +7,7 @@
 // or from HUB_IDS given per organization in TOKENS order (hubA1|hubA2,hubB1,hubC1).
 // VEHICLE_TYPE must match a type in the seeded data (type values are still open; default e-bike).
 // Run (needs a deployed instance with synthetic seed data and one bearer token per seeded organization):
-//   BASE_URL=https://staging.example TOKENS=tokenOrgA,tokenOrgB,tokenOrgC HUB_IDS=hub1,hub2 k6 run --summary-export=k6-summary.json app/load/k6-booking-flow.js
+//   BASE_URL=https://staging.example TOKENS=tokenOrgA,tokenOrgB,tokenOrgC HUB_IDS='hubA1|hubA2,hubB1,hubC1' k6 run --summary-export=k6-summary.json app/load/k6-booking-flow.js
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { check, sleep } from 'k6';
