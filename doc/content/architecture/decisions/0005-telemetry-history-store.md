@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-16
 
+**Confirmed by** [ADR 0013](0013-vehicle-availability-faults-and-maintenance.md) (latest state stays in its own table), 2026-11-25.
+
 **Context.** The client dashboards need telemetry history (battery over time, depletion per department). Booking only needs the latest state per vehicle. Fleet size and message rate are not decided, but won't be very frequent.
 
 **Decision.** Latest state per vehicle lives in PostgreSQL and is the only telemetry data booking reads. History is written through a `TelemetryHistory` port to a time-series store. The selected engine is TimescaleDB.

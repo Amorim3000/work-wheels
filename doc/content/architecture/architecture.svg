@@ -29,7 +29,7 @@
 <rect id="authentik" x="350" y="160" width="300" height="140" rx="8" fill="#fff0d9" stroke="#b85e00" stroke-width="2.4"/>
 <text x="500.0" y="186" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">Authentik (OIDC provider)</text>
 <text x="500.0" y="208" font-size="14" text-anchor="middle" fill="#222">server + worker + own PostgreSQL</text>
-<text x="500.0" y="227" font-size="14" text-anchor="middle" fill="#222">OIDC: authorization code + PKCE</text>
+<text x="500.0" y="227" font-size="14" text-anchor="middle" fill="#222">OIDC code flow, run by the backend</text>
 <text x="500.0" y="246" font-size="14" text-anchor="middle" fill="#222">groups → roles. Optional provider:</text>
 <text x="500.0" y="265" font-size="14" text-anchor="middle" fill="#222">authentication is required, not Authentik</text>
 <rect x="504.4" y="148" width="137.60000000000002" height="22" rx="11" fill="#b85e00"/>
@@ -45,8 +45,8 @@
 <text x="562.6" y="403.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">ON MAIN</text>
 <path id="a-spa-authentik" d="M490 400 L490 300" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
 <rect x="433.86" y="329.0" width="112.28" height="42" rx="5" fill="#fff" fill-opacity="0.95"/>
-<text x="490" y="347.0" font-size="14" text-anchor="middle" fill="#111">OIDC login</text>
-<text x="490" y="365.0" font-size="14" text-anchor="middle" fill="#111">(code + PKCE)</text>
+<text x="490" y="347.0" font-size="14" text-anchor="middle" fill="#111">login redirect</text>
+<text x="490" y="365.0" font-size="14" text-anchor="middle" fill="#111">(BFF, ADR 0014)</text>
 <rect id="spring" x="760" y="150" width="900" height="600" rx="8" fill="#e4f2e4" stroke="#2e7d32" stroke-width="2.4"/>
 <text x="1210.0" y="176" font-size="19" font-weight="bold" text-anchor="middle" fill="#111">Spring Boot 4 · Java 21 · one container · modular monolith</text>
 <rect x="1388.4" y="138" width="263.6" height="22" rx="11" fill="#2e7d32"/>

@@ -11,7 +11,7 @@
 - Grafana is **optional** and addressed only after the above works. It may read Prometheus. No dashboard tool receives PostgreSQL or TimescaleDB credentials.
 
 **Consequences.**
-- One extra container (Prometheus). Grafana adds a second only if the team chooses D6.
+- One extra container (Prometheus). Grafana adds a second only if the team chooses D6. *Since [ADR 0017](0017-mvp-scope-extensions-and-quality-targets.md) (2026-11-25), D6 and the other extensions are planned after the MVP core.*
 - Metrics carry no tenant or personal data.
 - Technical KPIs depend on Prometheus availability; the backoffice must show "unavailable" instead of zero.
 - Work not done by this proposal: `micrometer-registry-prometheus` dependency, Prometheus service and scrape config in `app/compose.yml`, alert rules.

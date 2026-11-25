@@ -6,7 +6,7 @@ sequenceDiagram
   participant B as billing
   participant P as Payment gateway (simulated)
   U->>W: choose hub, type, start, duration
-  W->>A: POST /bookings (Bearer JWT)
+  W->>A: POST /bookings (session cookie, BFF)
   A->>D: one transaction: lock department row, check quota and overlap, assign a vehicle, insert booking
   A-->>W: 201 booking with assigned vehicle (or refusal reason code)
   U->>W: start use at hub
