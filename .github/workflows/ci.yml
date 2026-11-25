@@ -172,7 +172,7 @@ jobs:
   # missing SONAR_TOKEN / SONAR_HOST_URL / SONAR_PROJECT_KEY fails the job (fork and Dependabot PRs do not get secrets
   # and therefore fail too; re-push the branch inside the repository). See doc/content/development/quality-gate.md.
   sonar:
-    name: SonarQube quality gate
+    name: SonarQube analysis
     # Pushes to WW-* branches are covered by their pull_request run; one Sonar project cannot hold per-branch state on Community.
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -213,3 +213,42 @@ jobs:
       - name: Quality gate pointer
         if: always()
         run: echo "SonarQube project ${SONAR_PROJECT_KEY:-<unset>} on ${SONAR_HOST_URL:+configured host}; gate result is the job result" >> "$GITHUB_STEP_SUMMARY"
+
+  quality-gate:
+    name: SonarQube quality gate
+    if: always()
+    needs:
+      - backend-unit
+      - backend-integration
+      - frontend
+      - docs
+      - security
+      - sonar
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all CI jobs to succeed
+        env:
+          BACKEND_UNIT_RESULT: ${{ needs.backend-unit.result }}
+          BACKEND_INTEGRATION_RESULT: ${{ needs.backend-integration.result }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          DOCS_RESULT: ${{ needs.docs.result }}
+          SECURITY_RESULT: ${{ needs.security.result }}
+          SONAR_RESULT: ${{ needs.sonar.result }}
+        run: |
+          # Sonar is intentionally skipped only on non-main pushes; PRs and main pushes must run it.
+          if [[ "$SONAR_RESULT" == "skipped" && "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            SONAR_RESULT=success
+          fi
+
+          for result in \
+            "$BACKEND_UNIT_RESULT" \
+            "$BACKEND_INTEGRATION_RESULT" \
+            "$FRONTEND_RESULT" \
+            "$DOCS_RESULT" \
+            "$SECURITY_RESULT" \
+            "$SONAR_RESULT"; do
+            if [[ "$result" != "success" ]]; then
+              echo "CI quality gate failed: a required job result was $result"
+              exit 1
+            fi
+          done
