@@ -25,7 +25,7 @@ import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
  * MQTT adapter: the only class that knows MQTT. Connects in the background (the application starts without a
  * broker), retries the first connect with backoff, relies on Paho auto-reconnect afterwards and subscribes again
  * on every (re)connect. QoS 1 with a persistent session, so messages sent while this client was away are delivered.
- * A malformed or failing message is counted and acknowledged; it never reaches the broker again nor stops the consumer.
+ * Malformed messages are counted and acknowledged, while processing failures remain unacknowledged for redelivery.
  */
 public class MqttTelemetryConsumer implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(MqttTelemetryConsumer.class);
@@ -71,6 +71,7 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
             running = false;
             throw new IllegalStateException("Invalid MQTT configuration", e);
         }
+        client.setManualAcks(true);
         client.setCallback(new Callback());
         scheduler.execute(() -> connect(1));
     }
@@ -149,22 +150,30 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
         }
     }
 
-    void handle(String topic, byte[] payload) {
+    boolean handle(String topic, byte[] payload) {
         try {
             ingestion.ingest(parser.parse(topic, payload));
+            return true;
         } catch (InvalidObservationException invalid) {
             metrics.count(IngestOutcome.INVALID);
             log.warn("Telemetry rejected on topic {}: {}", topic, invalid.getMessage());
+            return true;
         } catch (RuntimeException failure) {
             metrics.count(IngestOutcome.ERROR);
             log.error("Telemetry processing failed on topic {}", topic, failure);
+            return false;
         }
     }
 
     private final class Callback implements MqttCallback {
         @Override
         public void messageArrived(String topic, MqttMessage message) {
-            handle(topic, message.getPayload());
+            if (!handle(topic, message.getPayload()) || message.getQos() == 0) return;
+            try {
+                client.messageArrivedComplete(message.getId(), message.getQos());
+            } catch (MqttException e) {
+                log.warn("Could not acknowledge telemetry on topic {}: {}", topic, e.getMessage());
+            }
         }
 
         @Override
