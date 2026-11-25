@@ -217,6 +217,7 @@ jobs:
   quality-gate:
     name: SonarQube quality gate
     if: always()
+    timeout-minutes: 5
     needs:
       - backend-unit
       - backend-integration
