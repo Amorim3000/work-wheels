@@ -21,10 +21,10 @@
 | T2 | Unit tests for business logic | E | Partial | One unit test on `main` ([`StatusResponseTest`](https://github.com/Amorim3000/work-wheels/blob/main/app/backend/src/test/java/pt/ua/workwheels/api/StatusResponseTest.java)); the application has no business logic yet. Run in CI job *Backend unit*. | Afonso | Unit tests per business rule (BR IDs) as modules land. |
 | T3 | Integration tests, run separately | E | Partial | `ApplicationContextIT` runs in Failsafe, separate from Surefire ([ci.yml](https://github.com/Amorim3000/work-wheels/blob/main/.github/workflows/ci.yml)). No persistence, Testcontainers or MQTT adapter test exists. | Afonso | PostgreSQL Testcontainers (ADR 0003), simulator adapter contract test. |
 | T4 | End-to-end tests of the web UI | E | Partial | `app/e2e/tests/skeleton.spec.ts` plus manual workflow `E2E`; the workflow has **zero runs** (`gh run list`). | Francisco | Deploy a test instance; run and keep the report. |
-| T5 | SLOs checked by a k6 load test | E | Partial | `app/load/k6-smoke.js` probes only `GET /api/v1/status`; it is an availability probe, not a performance proof. SLOs and a critical-flow script are *proposed* in PR [#40](https://github.com/Amorim3000/work-wheels/pull/40) (unmerged), not executed. | Nuno | Agree SLOs with the PO; run against a deployed booking flow (I3/I4). |
+| T5 | SLOs checked by a k6 load test | E | Partial | `app/load/k6-smoke.js` probes only `GET /api/v1/status`; it is an availability probe, not a performance proof. SLOs and a critical-flow script are *proposed* in PR [#40](https://github.com/Amorim3000/work-wheels/pull/40) (unmerged), not executed. | Nuno | SLOs agreed by the PO on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)); run against a deployed booking flow (I3/I4). |
 | T6 | Test-driven development | V | Not adopted | No red→green commit history. WW-56 is specification-first, not TDD. | Afonso | Optional. |
 | T7 | Pairwise testing | V | Not adopted | None. | Nuno | Optional: booking filters. |
-| T8 | Automated accessibility checks | V | Not adopted | None. | Nuno | Optional: axe in Playwright. |
+| T8 | Automated accessibility checks | V | Not adopted | None yet. Adoption decided by the PO on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)). | Nuno | Add axe checks to the Playwright tests when the E2E suite exists. |
 | T9 | GBFS feed contract test | V | Not adopted | No GBFS feed exists. | Afonso | Only if the feed is built. |
 | T10 | Further non-functional tests | V | Not adopted | None. | Nuno | Optional: tenant-isolation and security tests. |
 | Q1 | Static analysis and coverage dashboard | E | Partial | JaCoCo report uploaded as CI artifact `jacoco-report`. SonarQube job is a placeholder that only prints a warning ([CI run 43899450915](https://github.com/Amorim3000/work-wheels/actions/runs/43899450915)). | Francisco | Sonar project, token, dashboard link. |
@@ -86,7 +86,7 @@ Planned: SonarQube with JaCoCo; gate on new code (coverage ≥ 80 %, no new bug 
 
 ### 3.4 Other rules in code inspection
 
-**Security.** Trivy filesystem scan (HIGH, CRITICAL, unfixed ignored) runs on every push; Dependabot proposes updates weekly. Triage owner: DevOps Master; HIGH or CRITICAL findings are fixed or formally accepted before the next merge. Image scanning is not adopted (Q6). **Accessibility:** not adopted (T8). **Regulatory compliance:** not applicable to the course scope; personal data is synthetic.
+**Security.** Trivy filesystem scan (HIGH, CRITICAL, unfixed ignored) runs on every push; Dependabot proposes updates weekly. Triage owner: DevOps Master; HIGH or CRITICAL findings are fixed or formally accepted before the next merge. Image scanning is not adopted (Q6). **Accessibility:** axe checks in Playwright decided (ADR 0017), not yet implemented (T8). **Regulatory compliance:** not applicable to the course scope; personal data is synthetic.
 
 ## 4. Continuous delivery pipeline (CI/CD) and observability
 
@@ -148,7 +148,7 @@ Every P0 story has Gherkin scenarios written by the QA Engineer with the Product
 
 ### 5.4 Non-functional testing
 
-SLOs are *proposed*, not agreed, until the Product Owner approves them (WW-57, PR [#40](https://github.com/Amorim3000/work-wheels/pull/40)). Status smoke test of `/api/v1/status` is an availability probe only and is not evidence of booking performance. No k6 run against a business flow exists.
+SLOs were agreed by the Product Owner on 2026-11-25 with SLO2 at 300 ms and SLO8 measured in screens ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)); none is measured yet. Status smoke test of `/api/v1/status` is an availability probe only and is not evidence of booking performance. No k6 run against a business flow exists.
 
 ### 5.5 Other test techniques
 

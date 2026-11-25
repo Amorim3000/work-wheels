@@ -13,6 +13,14 @@ The following decisions were approved in the [WW-21 architecture](https://work-w
 | [0007](0007-charges-billed-to-departments.md) | Department-billed sandbox payments | Accepted |
 | [0008](0008-observability-scope.md) | Observability scope: Prometheus for required metrics, Grafana optional | **Accepted** |
 | [0009](0009-charge-ledger-scope.md) | Charge ledger scope; refines 0007, not B2B invoicing | **Accepted** |
+| [0010](0010-booking-request-and-vehicle-assignment.md) | Booking by hub, type, start and duration; the system assigns the vehicle; timing rules | **Accepted** |
+| [0011](0011-hub-capacity-and-returns.md) | Hub capacity as a hard limit, margin and full-hub returns | **Accepted** |
+| [0012](0012-deposit-overtime-and-overdue-trips.md) | Deposit at trip start, overtime blocks and overdue trips; refines 0007 and 0009 | **Accepted** |
+| [0013](0013-vehicle-availability-faults-and-maintenance.md) | Active flag, fault severity, telemetry checks, SLA hours and KPI formulas | **Accepted** |
+| [0014](0014-browser-sign-in-and-account-provisioning.md) | Backend-for-frontend sign-in, controlled registration and separate roles; refines 0004 | **Accepted** |
+| [0015](0015-vm-deployment-hardening.md) | nginx with HTTPS, authenticated broker, one PostgreSQL server | **Accepted** |
+| [0016](0016-api-conventions-and-tenant-isolation.md) | Problem Details errors, OpenAPI and a tenant-isolation safety net; refines 0002 | **Accepted** |
+| [0017](0017-mvp-scope-extensions-and-quality-targets.md) | Extensions after the MVP core, roadmap as forecast, agreed SLOs, accessibility checks | **Accepted** |
 
 ## How to interpret these decisions
 
@@ -22,5 +30,7 @@ The following decisions were approved in the [WW-21 architecture](https://work-w
 - Implementation evidence is tracked in the [gap register](../implementation-gaps.md) and the [QA manual](../../qa/index.md).
 
 ADRs 0008 and 0009 come from the [WW-54 audit](../audit.md) and were accepted on 2026-11-23; they reverse no earlier decision.
+
+ADRs 0010 to 0017 record the product owner's decisions from the review of the [product specification](../../requirements/product-specification.md) (WW-53) on 2026-11-24 and 2026-11-25. They refine 0002, 0003, 0004, 0007 and 0009 and confirm 0005; each refined ADR links to its refinement.
 
 The structure and diagrams are maintained in the MkDocs source under `doc/content/architecture/`. The `docs/` folder is reserved for TQS submission reports.

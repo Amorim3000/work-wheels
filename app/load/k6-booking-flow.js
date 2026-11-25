@@ -25,8 +25,8 @@ export const options = {
   thresholds: {
     // SLO1: p95 of POST /api/v1/bookings below 500 ms, error rate below 1 percent
     'http_req_duration{name:book}': [{ threshold: 'p(95)<500', abortOnFail: false }],
-    // SLO2: p95 of GET /api/v1/vehicles below 400 ms
-    'http_req_duration{name:search}': [{ threshold: 'p(95)<400', abortOnFail: false }],
+    // SLO2: p95 of GET /api/v1/vehicles below 300 ms (agreed 2026-11-25, ADR 0017)
+    'http_req_duration{name:search}': [{ threshold: 'p(95)<300', abortOnFail: false }],
     // Without samples a latency threshold passes vacuously: require that bookings and searches really happened.
     'http_reqs{name:book}': ['count>0'],
     'http_reqs{name:search}': ['count>0'],

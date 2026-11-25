@@ -23,7 +23,7 @@ Rules that follow: booking reads only the *latest* state, never history; no dash
 | **Authentik** | OIDC identity provider: registration, login, groups mapped to roles | §4.1 requires registration, authentication and roles, **not** a specific provider (the provider is listed as optional in §3.2) | Not on `main`; local unmerged commits |
 | **PostgreSQL** | Operational state, latest vehicle state, exclusion constraint for overlapping bookings (ADR 0003) | Implied by §4.1 stories and ADR 0003 | Container runs; backend does not use it yet |
 | **TimescaleDB** | PostgreSQL extension for time-series history; same instance | ADR 0005; user stories US07/US04 | Absent: image is `postgres:18-alpine` |
-| **Mosquitto** | MQTT broker between simulator and platform | §4.4 asks for one integration interface (MQTT is the example) | Runs, anonymous, dev only |
+| **Mosquitto** | MQTT broker between simulator and platform | §4.4 asks for one integration interface (MQTT is the example) | Runs, anonymous, dev only; authenticated users on the VM ([ADR 0015](decisions/0015-vm-deployment-hardening.md)) |
 | **Simulator** | Separate container publishing battery, hub, lock state and faults | §4.4 (mandatory, separate service) | Publish-only; 3 vehicles, one hub |
 | **Prometheus** | Scrapes and stores application metrics | Source for the §4.1 *technology-facing metrics* | Absent |
 | **Grafana** | Dashboards and alerts over Prometheus | D6, a **valued** practice | Absent |

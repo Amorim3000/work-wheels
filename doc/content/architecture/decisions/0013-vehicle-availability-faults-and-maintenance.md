@@ -1,0 +1,30 @@
+# 0013. Vehicle availability, faults and maintenance
+
+**Status:** Accepted · 2026-11-24, fault severity, telemetry checks and KPI formulas 2026-11-25 (product-owner review of the [product specification](../../requirements/product-specification.md)). It **confirms** [ADR 0005](0005-telemetry-history-store.md) for the latest-state table.
+
+**Context.** The guidelines (§4.1) list the lifecycle available, reserved, in use, maintenance, retired, with activation and deactivation, tickets with an SLA deadline assigned to technicians, and business KPIs. How "reserved" and "deactivated" map to states, how much a user's fault report blocks, and the KPI formulas were open.
+
+**Decision.**
+- **Reserved** is entered when a booking window opens, not when a future booking is created.
+- **"Active" is a flag**, separate from the state. A new vehicle is created **inactive** until the operator activates it; an inactive vehicle is never offered; deactivating does not move it to `Maintenance`. Future bookings of a deactivated vehicle are **reassigned** to an equivalent vehicle (ADR 0010); the user is notified only when none exists.
+- **Fault severity.** A user report or a fault code of a **blocking** category (brakes, battery, motor, anything safety-related) makes the vehicle unavailable at once. A **non-blocking** category (cosmetic, basket, bell) opens a ticket without blocking. One ticket per vehicle and unresolved fault; repeated reports add to it (BR6).
+- **Telemetry checks** (an extra beyond fault codes, kept simple because there is no real vehicle): a vehicle silent for longer than the staleness limit is shown as offline; a battery that drops abnormally fast and movement without an active trip each open a ticket for the operator.
+- **SLA hours** by priority, default **P1 (safety) 4 h, P2 24 h, P3 72 h**, a client contract term (BR16).
+- **Latest state** stays in its own PostgreSQL table, separate from the history, as ADR 0005 decided. It holds the last reading, the last-seen time used to ignore old messages (BR7), active faults and the derived blocking state.
+- **Business KPIs**, computed over vehicles while active and per period:
+  - utilization = time in use (trips) ÷ time active;
+  - availability = time available ÷ time active;
+  - uses per vehicle per day = trips started ÷ (active vehicles × days);
+  - mean time to repair = average time from ticket opened to resolved, for fault tickets.
+  Inactive time is excluded, so deactivation does not distort them. A source that cannot be read is shown as unavailable, never as 0.
+
+**Consequences.**
+- US05 AC1 changes (new vehicle inactive); US12 needs fault categories with a blocking flag.
+- Time-to-repair and SLA figures only count real faults.
+- Reading the latest state is one row per vehicle on the booking path; updating it at about 10 messages per second is negligible for PostgreSQL.
+
+**Rejected.**
+- Deactivation as `Maintenance` with a reason: mixes planned downtime with faults and distorts time to repair.
+- Every user report blocks the vehicle: easy to abuse and lowers availability for cosmetic issues.
+- Reading the latest state from the time-series history instead of a table: slower on the booking path, more complex with compressed history, and the history does not hold the derived state or last-seen time.
+- Flagging, instead of reassigning, bookings of a deactivated vehicle: the system can solve it without the user.
