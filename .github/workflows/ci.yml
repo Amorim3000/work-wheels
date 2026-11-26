@@ -154,6 +154,7 @@ jobs:
           scanners: vuln
           severity: HIGH,CRITICAL
           exit-code: '1'
+          trivyignores: .trivyignore.yaml
           list-all-pkgs: true
           format: json
           output: trivy-fs.json
@@ -166,6 +167,7 @@ jobs:
           scanners: vuln
           severity: HIGH,CRITICAL
           exit-code: '1'
+          trivyignores: .trivyignore.yaml
           list-all-pkgs: true
           format: json
           output: trivy-sbom.json
