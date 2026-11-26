@@ -45,8 +45,6 @@ work-wheels:
     # Browser sign-in (BFF): the code exchange goes to Authentik inside the network; the secret comes from the environment only.
     token-uri: ${OIDC_TOKEN_URI:http://localhost:9000/application/o/token/}
     client-secret: ${OIDC_CLIENT_SECRET:unset}
-    # Secure cookies need https, except on http://localhost (browsers accept it there). Set false only for plain-http development.
-    cookie-secure: ${WW_COOKIE_SECURE:true}
     audience: ${OIDC_AUDIENCE:work-wheels-api}
     allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
   telemetry:
