@@ -2,9 +2,9 @@
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs for pull requests to `main` and `WW-*` (stacked PRs),  pushes to `main`, and pushes to `WW-*` / `chore/**` branches. These are the job names exactly as GitHub shows them; they are the **required status check names** of the [main ruleset](branch-ruleset.md), so do not rename them without updating the ruleset.
+`.github/workflows/ci.yml` runs for pull requests to `main` and `WW-*` (stacked PRs), pushes to `main`, and pushes to `WW-*` / `chore/**` branches. These are the job names exactly as GitHub shows them. Only `SonarQube quality gate` is a **required status check** of the [main ruleset](branch-ruleset.md); it aggregates the others (see below), so do not rename it without updating the ruleset.
 
-| Required check (job name) | What it runs | Needs Docker |
+| Job (name as shown) | What it runs | Needs Docker |
 | --- | --- | --- |
 | `Backend unit` | `mvn test`: Surefire, `*Test` classes only, preceded by a static guard that fails if any `*Test` class references Testcontainers (hiding the daemon was tried and does not work: Testcontainers falls back to `/var/run/docker.sock`) | no |
 | `Backend integration` | `mvn clean verify`: Surefire plus Failsafe `*IT` classes (Testcontainers, Cucumber `AcceptanceIT`) and JaCoCo; uploads JUnit, Cucumber and JaCoCo artifacts | yes (`ubuntu-latest`) |
