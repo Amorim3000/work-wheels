@@ -4,7 +4,7 @@ Workflow: the `delivery-*` jobs of `.github/workflows/ci.yml` (WW-77, D3/D4). St
 
 ## Dependency on the validation of `main`
 
-Delivery is part of the **CI** workflow, not a separate one: `delivery-build` has `needs: quality-gate` and runs only on a push to `main`, so it starts only when every CI job (Sonar included) succeeded in the same run. It builds, scans and deploys `github.sha`, the commit that run validated, never a newer `main`. There is no `workflow_run` trigger (zizmor `dangerous-triggers`, HIGH: it runs with write permissions and secrets in the context of a workflow another event started) and no manual dispatch; to retry, re-run the failed delivery job from that run. Runs on `main` are never cancelled by a newer push (`cancel-in-progress` is off for `main`), so a deploy is not interrupted halfway.
+Delivery is part of the **CI** workflow, not a separate one: `delivery-build` has `needs: quality-gate` and runs only on a push to `main`, so it starts only when every CI job (Sonar included) succeeded in the same run. It builds, scans and deploys `github.sha`, the commit that run validated, never a newer `main`. There is no `workflow_run` trigger (zizmor `dangerous-triggers`, HIGH: it runs with write permissions and secrets in the context of a workflow another event started) and no manual dispatch; to retry, re-run the failed delivery job from that run. A running `main` run is not cancelled by a newer push (`cancel-in-progress` is off for `main`), so a deploy is not interrupted halfway. GitHub keeps only one *pending* run per concurrency group, so with several quick pushes an older pending run can be replaced by the newest one: a skipped intermediate commit is never delivered, the newest validated one is.
 
 ## Vulnerability policy
 
