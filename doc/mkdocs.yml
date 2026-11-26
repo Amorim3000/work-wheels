@@ -54,4 +54,5 @@ nav:
   - Development:
       - Getting started: development/index.md
       - CI and documentation deployment: development/ci.md
+      - Delivery, vulnerabilities and rollback: development/delivery-rollback.md
       - Implementation plan: development/implementation-plan.md

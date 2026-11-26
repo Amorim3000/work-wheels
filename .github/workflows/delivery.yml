@@ -1,10 +1,13 @@
 name: Delivery
-# WW-77 (D3/D4). On every push to main: build each image once, push it to GHCR tagged sha-<commit>, record the digests,
+# WW-77 (D3/D4). Runs only after the CI workflow succeeded on that exact main commit (workflow_run + gate job): build each
+# image once, push it to GHCR tagged sha-<commit>, record the digests,
 # scan the pushed image (same Trivy settings as image-scan.yml), then deploy to staging BY DIGEST.
 # The deploy job is skipped (not failed) until a human sets the repository variable STAGING_ENABLED=true; it needs the
 # staging VM, a self-hosted runner labelled `staging` on it, the VM env file and the variable STAGING_URL (all pending).
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -16,8 +19,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Fail closed: nothing is built or deployed unless CI (including the quality gate) succeeded on the commit being delivered.
+  gate:
+    name: CI succeeded on this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - name: Resolve commit and require a green CI run on it
+        id: sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ "$EVENT" = workflow_run ]; then
+            sha="$RUN_SHA"; conclusion="$RUN_CONCLUSION"
+          else
+            [ "$GITHUB_REF" = refs/heads/main ] || { echo "Manual delivery runs only from main"; exit 1; }
+            sha="$GITHUB_SHA"
+            conclusion=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --branch main --event push \
+              --status completed --limit 1 --json conclusion --jq '.[0].conclusion')
+          fi
+          [ "$conclusion" = success ] || { echo "CI on $sha is '${conclusion:-missing}', not success: refusing to deliver"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build and push images
+    needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -31,6 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
       - name: Image names (GHCR requires lowercase)
         id: names
@@ -47,36 +82,37 @@ jobs:
         with:
           context: app/backend
           push: true
-          tags: ${{ steps.names.outputs.registry }}-backend:sha-${{ github.sha }}
+          tags: ${{ steps.names.outputs.registry }}-backend:sha-${{ needs.gate.outputs.sha }}
       - name: Build and push frontend
         id: frontend
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: app/frontend
           push: true
-          tags: ${{ steps.names.outputs.registry }}-frontend:sha-${{ github.sha }}
+          tags: ${{ steps.names.outputs.registry }}-frontend:sha-${{ needs.gate.outputs.sha }}
       - name: Build and push simulator
         id: simulator
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: app/simulator
           push: true
-          tags: ${{ steps.names.outputs.registry }}-simulator:sha-${{ github.sha }}
+          tags: ${{ steps.names.outputs.registry }}-simulator:sha-${{ needs.gate.outputs.sha }}
       - name: Record digests
         env:
+          SHA: ${{ needs.gate.outputs.sha }}
           REGISTRY: ${{ steps.names.outputs.registry }}
           BACKEND: ${{ steps.backend.outputs.digest }}
           FRONTEND: ${{ steps.frontend.outputs.digest }}
           SIMULATOR: ${{ steps.simulator.outputs.digest }}
         run: |
           {
-            echo "### Images for ${GITHUB_SHA}"
+            echo "### Images for ${SHA}"
             echo
             echo "| Service | Tag | Digest |"
             echo "|---|---|---|"
             for s in backend frontend simulator; do
               d="${s^^}"
-              echo "| ${s} | \`${REGISTRY}-${s}:sha-${GITHUB_SHA}\` | \`${!d}\` |"
+              echo "| ${s} | \`${REGISTRY}-${s}:sha-${SHA}\` | \`${!d}\` |"
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -115,7 +151,7 @@ jobs:
 
   deploy-staging:
     name: Deploy to staging (by digest)
-    needs: [build, scan]
+    needs: [gate, build, scan]
     # Skipped, not failed, until the staging VM exists and a human enables it.
     # Main only: a manual dispatch of another ref must never run branch code on the staging host.
     if: ${{ vars.STAGING_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
@@ -134,6 +170,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
       - name: Log in to GHCR
         env:
@@ -153,3 +190,19 @@ jobs:
         run: |
           [ -n "$STAGING_URL" ] || { echo "STAGING_URL is not set: refusing to smoke-test localhost"; exit 1; }
           make smoke SMOKE_URL="$STAGING_URL"
+      - name: Record this release as last known good
+        run: |
+          umask 077
+          printf 'WW_BACKEND_IMAGE=%s\nWW_FRONTEND_IMAGE=%s\nWW_SIMULATOR_IMAGE=%s\n' \
+            "$WW_BACKEND_IMAGE" "$WW_FRONTEND_IMAGE" "$WW_SIMULATOR_IMAGE" > /etc/work-wheels/last-good.env
+      # Rollback: redeploy the previous digests. Flyway migrations are forward-only, so this is safe only for migrations that
+      # stay compatible with the previous backend (expand/contract); see doc/content/development/delivery-rollback.md.
+      - name: Roll back to the last known good release
+        if: ${{ failure() }}
+        run: |
+          [ -f /etc/work-wheels/last-good.env ] || { echo "No previous release recorded: manual recovery needed"; exit 1; }
+          set -a; . /etc/work-wheels/last-good.env; set +a
+          docker compose -p work-wheels-staging -f app/compose.yml -f app/compose.deploy.yml \
+            --env-file /etc/work-wheels/staging.env up -d --wait --no-build
+          echo "::error title=Staging rolled back::Release failed; restored $WW_BACKEND_IMAGE. Job stays failed on purpose."
+          exit 1
