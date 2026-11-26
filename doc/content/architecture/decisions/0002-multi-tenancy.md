@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-16
 
+**Refined by** [ADR 0016](0016-api-conventions-and-tenant-isolation.md) (tenant-isolation safety net), 2026-11-25.
+
 **Context.** One deployment serves several client organizations and one operator. Technicians work across clients; the fleet manager moves vehicles between them.
 
 **Decision.** One database, one schema, an `organization_id` column on every tenant-owned table, applied in the repository layer. Only operator roles may query across organizations.

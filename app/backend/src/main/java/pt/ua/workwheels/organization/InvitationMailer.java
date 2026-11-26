@@ -16,8 +16,17 @@ class InvitationMailer {
     InvitationMailer(JavaMailSender sender, @Value("${work-wheels.public-url}") String publicUrl,
             @Value("${work-wheels.mail.from}") String from) {
         this.sender = sender;
-        this.publicUrl = publicUrl.replaceAll("/+$", "");
+        this.publicUrl = stripTrailingSlashes(publicUrl);
         this.from = from;
+    }
+
+    /** A loop, not a regex: the pattern "/+$" backtracks quadratically on long runs of slashes (Sonar java:S8786). */
+    private static String stripTrailingSlashes(String url) {
+        int end = url.length();
+        while (end > 0 && url.charAt(end - 1) == '/') {
+            end--;
+        }
+        return url.substring(0, end);
     }
 
     void send(String to, String name, UUID invitationToken) {

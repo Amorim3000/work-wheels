@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-16
 
+**Refined by** [ADR 0014](0014-browser-sign-in-and-account-provisioning.md) (backend-for-frontend sign-in for the web client), 2026-11-25.
+
 **Context.** The platform needs registration, authentication and role-based access for four kinds of users. Password handling is not something we want to own.
 
 **Decision.** Authentik provides OIDC sign-in (authorization code with PKCE). Spring Security validates its JWTs as a resource server and reads roles from the groups claim. Organizations, departments and memberships live in our database, keyed by the token's `sub`.

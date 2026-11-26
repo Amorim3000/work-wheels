@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.telemetry.adapter.mqtt.MqttHealthIndicator;
 import pt.ua.workwheels.telemetry.adapter.mqtt.MqttTelemetryConsumer;
 import pt.ua.workwheels.telemetry.adapter.mqtt.TelemetryMessageParser;
@@ -29,8 +30,11 @@ class TelemetryConfiguration {
     }
 
     @Bean
-    LatestTelemetryQuery latestTelemetryQuery(LatestTelemetryStore store, TelemetryProperties properties) {
-        return new LatestTelemetryService(store, properties.lowBatteryPercent());
+    LatestTelemetryQuery latestTelemetryQuery(LatestTelemetryStore store, TelemetryProperties properties, TransactionTemplate transaction) {
+        LatestTelemetryService service = new LatestTelemetryService(store, properties.lowBatteryPercent());
+        // The read joins the vehicle table, which row-level security guards (ADR 0016): until a caller-scoped read exists it
+        // runs in an explicit operator-scoped transaction.
+        return vehicleId -> TenantContext.system(() -> transaction.execute(status -> service.findByVehicleId(vehicleId)));
     }
 
     @Bean
@@ -47,7 +51,8 @@ class TelemetryConfiguration {
                                               TelemetryProperties properties, TransactionTemplate transaction) {
             TelemetryService service = new TelemetryService(fleet, store, metrics, Clock.systemUTC(), properties.maxFutureSkew());
             // The upsert and the maintenance call commit or roll back together.
-            return observation -> transaction.execute(status -> service.ingest(observation));
+            // The MQTT thread has no caller, so it states its scope explicitly (ADR 0016); it must be bound before the transaction begins.
+            return observation -> TenantContext.system(() -> transaction.execute(status -> service.ingest(observation)));
         }
 
         @Bean

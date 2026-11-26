@@ -7,7 +7,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.fleet.domain.Vehicle;
 import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
@@ -15,7 +14,7 @@ import pt.ua.workwheels.fleet.domain.VehicleRepository;
 
 @Service
 @Transactional
-public class VehicleService implements FleetApi {
+public class VehicleService {
     private final VehicleRepository vehicles;
 
     public VehicleService(VehicleRepository vehicles) {
@@ -44,15 +43,15 @@ public class VehicleService implements FleetApi {
                 .orElseThrow(VehicleNotFoundException::new);
     }
 
-    @Override
+    /** System-facing: reached through SystemFleetApi, which supplies the tenant scope. */
     @Transactional(readOnly = true)
     public Optional<VehicleRef> findByIdentifier(String identifier) {
-        return vehicles.findByIdentifier(identifier).map(v -> new VehicleRef(v.id(), v.identifier()));
+        return vehicles.findByIdentifier(identifier == null ? "" : identifier.trim()).map(v -> new VehicleRef(v.id(), v.identifier()));
     }
 
-    @Override
+    /** Synthetic data loading, reached through SystemFleetApi (system tenant scope). */
     public VehicleRef registerIfAbsent(String identifier, String type, Map<String, String> attributes, UUID organizationId) {
-        Vehicle v = vehicles.findByIdentifier(identifier)
+        Vehicle v = vehicles.findByIdentifier(identifier == null ? "" : identifier.trim())
                 .orElseGet(() -> vehicles.insert(Vehicle.register(identifier, type, attributes).allocatedTo(organizationId)));
         // Identifiers are globally unique: an existing vehicle of another organization must never be silently adopted.
         if (!Objects.equals(v.organizationId(), organizationId)) {
@@ -61,7 +60,6 @@ public class VehicleService implements FleetApi {
         return new VehicleRef(v.id(), v.identifier());
     }
 
-    @Override
     public void markUnderMaintenance(UUID vehicleId) {
         Vehicle current = vehicles.findById(vehicleId).orElseThrow(VehicleNotFoundException::new);
         Vehicle moved = current.markUnderMaintenance();

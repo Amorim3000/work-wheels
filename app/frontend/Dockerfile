@@ -10,5 +10,6 @@ FROM nginx:1.29-alpine
 RUN apk upgrade --no-cache
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY ak_proxy.conf /etc/nginx/ak_proxy.conf
+COPY bff_proxy.conf /etc/nginx/bff_proxy.conf
 COPY --from=builder /web/dist /usr/share/nginx/html
 EXPOSE 80

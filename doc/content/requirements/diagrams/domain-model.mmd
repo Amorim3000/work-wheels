@@ -10,6 +10,13 @@ classDiagram
     minBatteryPercent
     eligibleVehicleTypes
     overtimeGraceMinutes
+    turnaroundBufferMinutes
+    noShowMinutes
+    bookingHorizonDays
+    overdueFactor
+    depositAmount
+    overtimeRatePerBlock
+    hubMarginA
   }
   class Department {
     id
@@ -23,22 +30,25 @@ classDiagram
   class Hub {
     id
     name
-    capacity
+    physicalCapacity : set by operator
+    ruleCapacity : set by client
     location
   }
   class Vehicle {
     id
     type
     lifecycleState
+    active
     batteryPercent
     lastSeenAt
   }
   class Booking {
     id
     start
-    end
+    duration
     status
     immediate
+    destinationHub : optional
   }
   class Trip {
     id
@@ -46,10 +56,11 @@ classDiagram
     endedAt
     startHub
     endHub
+    overdue
   }
   class ChargeEntry {
     id
-    kind : deposit hold, deposit release, overtime
+    kind : deposit hold, release or capture, overtime block
     amount
     status
     idempotencyKey
@@ -63,8 +74,9 @@ classDiagram
   }
   class MaintenanceTicket {
     id
-    kind : repair or relocation
+    kind : repair, relocation or recovery
     priority
+    blocking
     status
     slaDeadline
   }

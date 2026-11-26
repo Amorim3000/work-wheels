@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { activate, akShell, asBearer, createAuthentikUser, dbSql, GOOD_PASSWORD, personaSession, provisionAccount, signIn, signInAs, uniqueEmail } from './support/app';
+import { activate, akShell, asBearer, bearerFor, createAuthentikUser, dbSql, GOOD_PASSWORD, personaSession, provisionAccount, signIn, signInAs, uniqueEmail } from './support/app';
 import { linkFromMail, mailCount } from './support/mailpit';
 
 async function invite(request: any, token: string, data: object) {
@@ -197,18 +197,13 @@ test('a token with a business group but no membership is refused by every privil
   const username = uniqueEmail('ghost');
   const password = GOOD_PASSWORD();
   createAuthentikUser(username, password, ['work-wheels-fleet-manager']);
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  const seen = page.waitForRequest((r) => r.url().includes('/api/v1/me') && !!r.headers().authorization);
-  await signIn(page, username, password);
-  const token = (await seen).headers().authorization!.replace('Bearer ', '');
+  const token = bearerFor(username, password);
   for (const path of ['/api/v1/vehicles', '/api/v1/organizations', '/api/v1/demo/fleet']) {
     expect((await request.get(path, asBearer(token))).status(), `GET ${path}`).toBe(403);
   }
   expect((await invite(request, token, { email: uniqueEmail('x'), name: 'X', role: 'CLIENT_MANAGER' })).status()).toBe(403);
   expect((await request.post('/api/v1/vehicles', { ...asBearer(token), data: { identifier: 'GHOST-1', type: 'ELECTRIC_BIKE', attributes: {} } })).status()).toBe(403);
   expect((await request.get('/api/v1/me', asBearer(token))).status()).toBe(403);
-  await context.close();
 });
 
 test('an expired pending invitation is replaced by a fresh one; the old link stays dead', async ({ browser, request }) => {

@@ -4,17 +4,19 @@ flowchart TB
     CD[CD workflow: not implemented]
   end
   subgraph VM[Department VM - target. Only local Docker Compose exists]
+    PX[proxy: nginx, HTTPS 443, only public entry - planned, ADR 0015]
     FE[frontend: nginx, host 127.0.0.1:3000 to 80]
     BE[backend: Spring Boot, 127.0.0.1:8080]
     DB[(db: postgres:18-alpine, 127.0.0.1:5432)]
-    BR[broker: Mosquitto 2, 127.0.0.1:1883]
+    BR[broker: Mosquitto 2, 127.0.0.1:1883, authenticated users on the VM]
     SIM[simulator: Python publisher]
-    AK[authentik server + worker + authentik-db: unmerged local]
-    PR[prometheus: planned, ADR 0008 proposed]
-    GR[grafana: optional]
+    AK[authentik server + worker + authentik-db: in PR 43, not merged]
+    PR[prometheus: planned, ADR 0008]
+    GR[grafana: planned extension D6]
   end
-  U((Browser)) --> FE
-  U --> BE
+  U((Browser)) --> PX
+  PX --> FE
+  PX --> BE
   BE --> DB
   SIM --> BR
   BE --> BR

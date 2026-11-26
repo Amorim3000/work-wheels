@@ -96,6 +96,26 @@ class TelemetryServiceTest {
     }
 
     @Test
+    void cosmeticFaultIsStoredButDoesNotBlockTheVehicle() {
+        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(20), 50, "C01"))).isEqualTo(IngestOutcome.APPLIED);
+        assertThat(maintenanceCalls).isEmpty();
+        assertThat(store.find(bikeId).orElseThrow().observation().faultCodes()).containsExactly("C01");
+    }
+
+    @Test
+    void unknownFaultCodeBlocksTheVehicle() {
+        service.ingest(obs("bike-001", NOW.minusSeconds(20), 50, "X99"));
+        assertThat(maintenanceCalls).containsExactly(bikeId);
+    }
+
+    @Test
+    void mixedCosmeticAndBlockingCodesBlockOnce() {
+        service.ingest(obs("bike-001", NOW.minusSeconds(20), 50, "C01", "E10"));
+        service.ingest(obs("bike-001", NOW.minusSeconds(20), 50, "C01", "E10")); // duplicate
+        assertThat(maintenanceCalls).containsExactly(bikeId);
+    }
+
+    @Test
     void healthyObservationNeverTouchesMaintenance() {
         service.ingest(obs("bike-001", NOW.minusSeconds(20), 50, "E42"));
         service.ingest(obs("bike-001", NOW.minusSeconds(10), 99));

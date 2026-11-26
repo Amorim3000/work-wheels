@@ -124,7 +124,7 @@ class ProvisioningIT {
 
         var membership = invitations.bind(sub, id.toString(), "EMPLOYEE", command.email()).orElseThrow();
         assertThat(membership.organizationId()).isEqualTo(clientA);
-        assertThat(memberships.findBySubject(sub)).isPresent();
+        assertThat(memberships.findBySubject(sub)).hasSize(1);
         // Reuse by the same or another identity fails.
         assertThat(invitations.bind("other-" + suffix, id.toString(), "EMPLOYEE", command.email())).isEmpty();
         assertThat(memberships.findBySubject("other-" + suffix)).isEmpty();
@@ -172,5 +172,21 @@ class ProvisioningIT {
         assertThatThrownBy(() -> memberships.requireMembership(managerA, clientB)).isInstanceOf(AccessDeniedException.class);
         assertThat(memberships.requireMembership(managerA, clientA).organizationName()).startsWith("Client A");
         assertThatThrownBy(() -> memberships.requireMembership(admin, clientA)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void anIdentityHoldsSeveralExplicitlyAssignedRolesAndAdminDoesNotReplaceTheOthers() {
+        String sub = "dual-" + suffix;
+        UUID operator = organizations.operatorOrganization();
+        jdbc.sql("INSERT INTO membership (subject, role, organization_id) VALUES (?, 'FLEET_MANAGER', ?)").params(sub, operator).update();
+        assertThat(memberships.findBySubject(sub)).extracting(m -> m.role()).containsExactly(Role.FLEET_MANAGER);
+
+        memberships.provisionAdmin(sub);
+
+        assertThat(memberships.findBySubject(sub)).extracting(m -> m.role()).containsExactlyInAnyOrder(Role.FLEET_MANAGER, Role.ADMIN);
+        assertThat(memberships.findBySubjectAndRole(sub, Role.FLEET_MANAGER).orElseThrow().organizationId()).isEqualTo(operator);
+        assertThat(memberships.requireMembership(sub, operator).role()).isEqualTo(Role.FLEET_MANAGER);
+        assertThatThrownBy(() -> jdbc.sql("INSERT INTO membership (subject, role) VALUES (?, 'ADMIN')").param(sub).update())
+                .as("the same role cannot be held twice").isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
     }
 }

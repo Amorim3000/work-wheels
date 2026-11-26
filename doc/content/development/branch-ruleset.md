@@ -9,12 +9,12 @@ Definition: `.github/rulesets/main.json` (targets the default branch, no bypass 
 
 - Pull request required; no direct pushes.
 - At least 1 approving review, stale approvals dismissed on new pushes, the person who pushed last cannot be the approver (independent human review), conversations resolved.
-- Required status checks, strict (branch up to date), exact names: `Backend unit`, `Backend integration`, `Frontend build`, `MkDocs strict`, `Security scan`, `SonarQube quality gate`. Bound to the GitHub Actions app (id 15368) so another app cannot satisfy them.
+- Required status checks, strict (branch up to date), exact name: `SonarQube quality gate`, the single aggregate job that fails closed unless every other required job (unit, integration, frontend, docs, security, workflow lint) succeeded. Bound to the GitHub Actions app (id 15368) so another app cannot satisfy them.
 - No force push (`non_fast_forward`) and no branch deletion.
 - No auto-merge: this is a repository setting, switched off by the apply script (`allow_auto_merge=false`; it is already `false` today).
 - Agent or Codex review findings are **advisory**: they are not required checks and do not count as the approving review. Only a human approval does.
 
-A skipped required check counts as passing on GitHub, so `Backend unit` and the others must not gain job-level `if:` conditions. The Sonar job skips only on pushes to `WW-*` branches, never on pull requests.
+A skipped required check counts as passing on GitHub, so the aggregate job `if: always()` is what turns a skipped upstream job into a failure; keep it that way. The Sonar job skips only on pushes to `WW-*` branches, never on pull requests.
 
 ## Admin commands
 

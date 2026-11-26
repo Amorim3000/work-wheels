@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +14,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.telemetry.domain.StoredTelemetry;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore.Write;
@@ -29,11 +32,17 @@ class JdbcLatestTelemetryStoreIT {
     @Autowired LatestTelemetryStore store;
     @Autowired LatestTelemetryQuery query;
     @Autowired JdbcClient jdbc;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
 
     private VehicleRef vehicle() {
         VehicleRef ref = new VehicleRef(UUID.randomUUID(), "bike-" + UUID.randomUUID());
-        TelemetryFixtures.insertVehicle(jdbc, ref);
+        TelemetryFixtures.insertVehicle(tx, jdbc, ref);
         return ref;
+    }
+
+    /** The store joins the vehicle table; reads need an operator-scoped transaction (ADR 0016). */
+    private Optional<StoredTelemetry> find(VehicleRef v) {
+        return TenantContext.system(() -> tx.execute(status -> store.find(v.id())));
     }
 
     private static VehicleObservation obs(VehicleRef v, Instant at, int battery, String... faults) {
@@ -47,7 +56,7 @@ class JdbcLatestTelemetryStoreIT {
         assertThat(store.upsertIfNewer(v.id(), obs(v, T, 10), T.plusSeconds(2))).isEqualTo(Write.DUPLICATE);
         assertThat(store.upsertIfNewer(v.id(), obs(v, T.minusSeconds(5), 99), T.plusSeconds(3))).isEqualTo(Write.STALE);
         assertThat(store.upsertIfNewer(v.id(), obs(v, T.plusSeconds(5), 70, "E1", "E2"), T.plusSeconds(4))).isEqualTo(Write.APPLIED);
-        var stored = store.find(v.id()).orElseThrow();
+        var stored = find(v).orElseThrow();
         assertThat(stored.observation().batteryPercent()).isEqualTo(70);
         assertThat(stored.observation().faultCodes()).containsExactly("E1", "E2");
         assertThat(stored.observation().observedAt()).isEqualTo(T.plusSeconds(5));
@@ -60,7 +69,7 @@ class JdbcLatestTelemetryStoreIT {
         store.upsertIfNewer(v.id(), obs(v, T, 80), T.plusSeconds(1));
         store.upsertIfNewer(v.id(), obs(v, T, 10), T.plusSeconds(2));
         store.upsertIfNewer(v.id(), obs(v, T.minusSeconds(1), 5), T.plusSeconds(3));
-        var stored = store.find(v.id()).orElseThrow();
+        var stored = find(v).orElseThrow();
         assertThat(stored.observation().batteryPercent()).isEqualTo(80);
         assertThat(stored.receivedAt()).isEqualTo(T.plusSeconds(1));
     }
@@ -93,7 +102,8 @@ class JdbcLatestTelemetryStoreIT {
     void deletingTheVehicleRemovesItsState() {
         VehicleRef v = vehicle();
         store.upsertIfNewer(v.id(), obs(v, T, 50), T);
-        jdbc.sql("DELETE FROM vehicle WHERE id = :id").param("id", v.id()).update();
-        assertThat(store.find(v.id())).isEmpty();
+        // Unscoped, row-level security would delete nothing (fail-closed): delete as the operator.
+        TenantContext.system(() -> tx.execute(status -> jdbc.sql("DELETE FROM vehicle WHERE id = :id").param("id", v.id()).update()));
+        assertThat(find(v)).isEmpty();
     }
 }

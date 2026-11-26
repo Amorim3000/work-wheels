@@ -22,6 +22,7 @@ export const env = {
   authentik: get('AUTHENTIK_ADMIN_URL', `http://localhost:${get('AUTHENTIK_HTTP_PORT', '9000')}`)!,
   get password() { return need('WW_DEMO_PASSWORD'); },
   get akToken() { return need('WW_BACKEND_AK_TOKEN'); },
+  get oidcSecret() { return need('WW_OIDC_CLIENT_SECRET'); },
   composeFile: get('COMPOSE_FILE_PATH', resolve(__dirname, '../../../compose.yml'))!,
   // The isolated E2E stack has its own Compose project and env file (make e2e); empty means the default development stack.
   composeProject: process.env.COMPOSE_PROJECT_NAME,

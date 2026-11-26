@@ -1,6 +1,7 @@
 package pt.ua.workwheels.organization;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -11,7 +12,7 @@ import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
 
-/** Memberships keyed by the Authentik `sub` (the user's immutable UUID), never by username or email. */
+/** Memberships keyed by the Authentik `sub` (the user's immutable UUID) and role, never by username or email: one row per role held. */
 @Service
 public class JdbcMembershipService implements MembershipService {
     private static final String SELECT = """
@@ -19,7 +20,8 @@ public class JdbcMembershipService implements MembershipService {
             FROM membership m
             LEFT JOIN organization o ON o.id = m.organization_id
             LEFT JOIN department d ON d.id = m.department_id
-            WHERE m.subject = ?""";
+            WHERE m.subject = ?
+            ORDER BY m.role""";
     private final JdbcClient jdbc;
     private final Clock clock;
 
@@ -29,18 +31,20 @@ public class JdbcMembershipService implements MembershipService {
     }
 
     @Override
-    public Optional<Membership> findBySubject(String subject) {
+    public List<Membership> findBySubject(String subject) {
         return jdbc.sql(SELECT).param(subject).query((rs, n) -> new Membership(
                 rs.getString("subject"), Role.valueOf(rs.getString("role")), rs.getObject("organization_id", UUID.class), rs.getObject("department_id", UUID.class),
-                rs.getString("organization_name"), rs.getString("department_name"))).optional();
+                rs.getString("organization_name"), rs.getString("department_name"))).list();
     }
 
     @Override
     public Membership requireMembership(String subject, UUID organizationId) {
-        Membership membership = findBySubject(subject)
-                .orElseThrow(() -> new AccessDeniedException("No local membership exists for the authenticated subject"));
-        TenantScope.requireSameOrganization(membership.organizationId(), organizationId);
-        return membership;
+        List<Membership> held = findBySubject(subject);
+        if (held.isEmpty()) {
+            throw new AccessDeniedException("No local membership exists for the authenticated subject");
+        }
+        return held.stream().filter(m -> m.organizationId() != null && m.organizationId().equals(organizationId)).findFirst()
+                .orElseThrow(() -> new AccessDeniedException("The requested organization is outside the caller's tenant"));
     }
 
     @Override
@@ -65,13 +69,13 @@ public class JdbcMembershipService implements MembershipService {
                 INSERT INTO membership (subject, role, organization_id, department_id)
                 SELECT :subject, role, organization_id, department_id FROM invitation WHERE id = :id""")
                 .param("subject", subject).param("id", id).update();
-        return findBySubject(subject);
+        return findBySubjectAndRole(subject, Role.valueOf(role));
     }
 
     @Override
     @Transactional
     public Optional<Membership> provisionAdmin(String subject) {
-        jdbc.sql("INSERT INTO membership (subject, role) VALUES (?, 'ADMIN') ON CONFLICT (subject) DO NOTHING").param(subject).update();
-        return findBySubject(subject);
+        jdbc.sql("INSERT INTO membership (subject, role) VALUES (?, 'ADMIN') ON CONFLICT (subject, role) DO NOTHING").param(subject).update();
+        return findBySubjectAndRole(subject, Role.ADMIN);
     }
 }

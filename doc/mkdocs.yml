@@ -33,7 +33,15 @@ nav:
       - ADR 0007 — Department billing: architecture/decisions/0007-charges-billed-to-departments.md
       - ADR 0008 — Observability scope: architecture/decisions/0008-observability-scope.md
       - ADR 0009 — Charge ledger scope: architecture/decisions/0009-charge-ledger-scope.md
-      - ADR 0010 — Authentication topology: architecture/decisions/0010-authentication-topology-and-session.md
+      - ADR 0010 — Booking and vehicle assignment: architecture/decisions/0010-booking-request-and-vehicle-assignment.md
+      - ADR 0011 — Hub capacity and returns: architecture/decisions/0011-hub-capacity-and-returns.md
+      - ADR 0012 — Deposit, overtime and overdue trips: architecture/decisions/0012-deposit-overtime-and-overdue-trips.md
+      - ADR 0013 — Availability, faults and maintenance: architecture/decisions/0013-vehicle-availability-faults-and-maintenance.md
+      - ADR 0014 — Browser sign-in (BFF): architecture/decisions/0014-browser-sign-in-and-account-provisioning.md
+      - ADR 0015 — VM deployment hardening: architecture/decisions/0015-vm-deployment-hardening.md
+      - ADR 0016 — API conventions and tenant isolation: architecture/decisions/0016-api-conventions-and-tenant-isolation.md
+      - ADR 0017 — MVP scope and quality targets: architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md
+      - ADR 0018 — Authentication topology: architecture/decisions/0018-authentication-topology-and-session.md
   - Requirements:
       - Product specification v1: requirements/product-specification.md
       - Divergences from product-owner decisions: requirements/po-divergences.md
@@ -50,6 +58,7 @@ nav:
       - Jira and Xray: development/jira-xray.md
       - Story / test traceability: development/traceability.md
       - WW-25 acceptance tests: qa/ww-25-acceptance.md
+      - Exploratory session I2 environment: qa/exploratory-session-i2.md
       - SLOs and k6 load test: qa/slo-and-load.md
   - Development:
       - Getting started: development/index.md

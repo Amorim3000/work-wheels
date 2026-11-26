@@ -19,7 +19,12 @@ Every backend job writes a **test summary** to the GitHub job summary: JUnit tot
 
 Naming convention that keeps the split intact: `*Test` is a unit test (no containers, no Spring context needing a database); `*IT` is run by Failsafe in `verify`.
 
-Third-party actions are pinned by commit (`aquasecurity/trivy-action` at the commit of tag `v0.36.0`, Trivy `v0.70.0`). GitHub-owned `actions/*` stay on major tags; Dependabot proposes updates. Workflow `permissions` default to `contents: read`.
+Every action in `.github/workflows/*.yml` is pinned to a commit SHA with a `# vX.Y.Z` comment, checkouts set `persist-credentials: false`, and workflow `permissions` default to `contents: read` (jobs widen only where needed, e.g. Pages deploy). Dependabot (`github-actions` ecosystem) keeps SHA pins updated and rewrites the version comment.
+
+### Fail-closed gate and workflow lint (WW-74)
+
+- `SonarQube quality gate` (the single job to require in the ruleset) runs `.github/scripts/quality-gate.sh`: every needed job must be exactly `success`; `failure`, `cancelled`, `skipped`, an empty result or no results fail it. The only tolerated skip is `sonar` on non-main pushes (it runs on the PR instead). `.github/scripts/test-quality-gate.sh` proves this and runs as the `Quality gate self-test` job.
+- `Workflow lint (actionlint + zizmor)` fails on any finding (zizmor also rejects unpinned actions). Locally: `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12` and `GH_TOKEN=$(gh auth token) uvx --from zizmor==1.33.1 zizmor .github/workflows`. The actionlint image is pinned by digest in the job; Dependabot does not track it, bump by hand.
 
 ## Q3 dependency scanning and Q6 image scanning
 

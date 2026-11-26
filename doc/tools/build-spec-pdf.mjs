@@ -85,7 +85,7 @@ await page.goto('file://' + tmp, { waitUntil: 'load' });
 await page.pdf({
   path: out, preferCSSPageSize: true, printBackground: true, displayHeaderFooter: true,
   headerTemplate: '<div></div>',
-  footerTemplate: '<div style="font:7pt Arial;width:100%;text-align:center;color:#555">Work Wheels product specification v1 (2026-11-24) · page <span class="pageNumber"></span> of <span class="totalPages"></span></div>',
+  footerTemplate: '<div style="font:7pt Arial;width:100%;text-align:center;color:#555">Work Wheels product specification v1 (2026-11-25) · page <span class="pageNumber"></span> of <span class="totalPages"></span></div>',
 });
 await browser.close();
 unlinkSync(tmp);

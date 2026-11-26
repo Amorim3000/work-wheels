@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
 import { env, PERSONAS, type RoleName } from './env';
 import { linkFromMail } from './mailpit';
 
@@ -26,26 +27,24 @@ export async function signOut(page: Page) {
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 }
 
-/** The Bearer token the SPA is currently using, observed on its own API traffic (never stored by the SPA). */
-export async function bearerOf(page: Page): Promise<string> {
-  const request = await page.waitForRequest((r) => r.url().includes('/api/v1/') && !!r.headers().authorization, { timeout: 15_000 }).catch(() => null);
-  if (request) return request.headers().authorization!.replace('Bearer ', '');
-  const [req] = await Promise.all([
-    page.waitForRequest((r) => r.url().includes('/api/v1/me')),
-    page.reload(),
-  ]);
-  return req.headers().authorization!.replace('Bearer ', '');
+/**
+ * A Bearer access token for machine access (the API accepts it next to the browser session cookie). The browser never holds one
+ * (BFF, ADR 0014), so tests mint it exactly as the Xray and k6 tooling does: scripts/authentik_token.py against the real Authentik.
+ */
+export function bearerFor(username: string, password: string): string {
+  return execFileSync('python3', ['-I', resolve(__dirname, '../../../scripts/authentik_token.py'), '--base', env.baseUrl, '--user', username], {
+    encoding: 'utf8', env: { ...process.env, WW_PASSWORD: password, WW_OIDC_CLIENT_SECRET: env.oidcSecret },
+  }).trim();
 }
 
 export const asBearer = (token: string) => ({ headers: { Authorization: `Bearer ${token}` } });
 
-/** Opens a fresh browser context signed in as a persona and returns its page and bearer token. */
+/** Opens a fresh browser context signed in (cookie session) as a persona, plus a separately minted bearer token for direct API calls. */
 export async function personaSession(browser: Browser, role: RoleName) {
   const context = await browser.newContext();
   const page = await context.newPage();
-  const seen = page.waitForRequest((r) => r.url().includes('/api/v1/me') && !!r.headers().authorization);
   await signInAs(page, role);
-  const token = (await seen).headers().authorization!.replace('Bearer ', '');
+  const token = bearerFor(PERSONAS[role].username, env.password);
   return { context, page, token };
 }
 

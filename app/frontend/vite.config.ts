@@ -16,6 +16,10 @@ export default defineConfig({
     strictPort: true, // a silently different port would change the origin and break OIDC
     proxy: {
       '/api/v1': forward(backend),
+      // Backend-for-frontend sign-in start, callback and logout (the SPA route /login is not proxied).
+      '/oauth2': forward(backend),
+      '/login/oauth2': forward(backend),
+      '/logout': forward(backend),
       '/api/v3/flows/executor': forward(authentik),
       '/application/o': forward(authentik),
     },

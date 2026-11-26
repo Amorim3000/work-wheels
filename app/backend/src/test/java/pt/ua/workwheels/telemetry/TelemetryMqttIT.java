@@ -55,6 +55,7 @@ class TelemetryMqttIT {
 
     @Autowired FakeFleet fleet;
     @Autowired JdbcClient jdbc;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
     @Autowired LatestTelemetryQuery query;
     @Autowired MeterRegistry meters;
     @Autowired MqttHealthIndicator health;
@@ -65,7 +66,7 @@ class TelemetryMqttIT {
     @BeforeEach
     void registerVehicle() {
         bike = fleet.register("bike-" + UUID.randomUUID().toString().substring(0, 8));
-        TelemetryFixtures.insertVehicle(jdbc, bike);
+        TelemetryFixtures.insertVehicle(tx, jdbc, bike);
         await().atMost(Duration.ofSeconds(20)).until(() -> health.health().getStatus().equals(Status.UP));
     }
 
@@ -85,7 +86,7 @@ class TelemetryMqttIT {
     /** Publishes a valid message for a fresh vehicle and waits until it is applied: everything before it was processed. */
     private void barrier() throws Exception {
         VehicleRef marker = fleet.register("marker-" + UUID.randomUUID().toString().substring(0, 8));
-        TelemetryFixtures.insertVehicle(jdbc, marker);
+        TelemetryFixtures.insertVehicle(tx, jdbc, marker);
         send(marker.identifier(), json(marker.identifier(), now.minusSeconds(1), 50));
         awaitState(marker, () -> query.findByVehicleId(marker.id()).isPresent());
     }

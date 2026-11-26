@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,6 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.client.RestClientException;
 import pt.ua.workwheels.iam.AuthentikAuthoritiesConverter;
+import pt.ua.workwheels.iam.BrowserSecurityConfiguration;
 import pt.ua.workwheels.iam.SecurityConfiguration;
 import pt.ua.workwheels.organization.InvitationService;
 import pt.ua.workwheels.organization.Organizations;
@@ -33,7 +35,7 @@ import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
 
 @WebMvcTest(controllers = ProvisioningController.class)
-@Import(SecurityConfiguration.class)
+@Import({SecurityConfiguration.class, BrowserSecurityConfiguration.class})
 class ProvisioningControllerTest {
     private static final String BODY = "{\"email\":\"new@example.test\",\"name\":\"New Person\",\"role\":\"EMPLOYEE\"}";
     @Autowired private MockMvc mvc;
@@ -59,7 +61,8 @@ class ProvisioningControllerTest {
     void rejectsMalformedRequestsWithAMachineCode() throws Exception {
         mvc.perform(post("/api/v1/invitations").with(as("cm-1", "work-wheels-client-manager")).with(csrf())
                         .contentType("application/json").content("{\"email\":\"nope\",\"name\":\"\",\"role\":\"EMPLOYEE\"}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(status().isBadRequest()).andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         mvc.perform(post("/api/v1/invitations").with(as("cm-1", "work-wheels-client-manager")).with(csrf())
                         .contentType("application/json").content("{\"email\":\"a@example.test\",\"name\":\"A\",\"role\":\"SUPERUSER\"}"))
                 .andExpect(status().isBadRequest());
@@ -69,7 +72,8 @@ class ProvisioningControllerTest {
     void reportsConflictsPolicyDenialsAndIdentityProviderOutages() throws Exception {
         willThrow(new Conflict("IDENTITY_EXISTS")).given(invitations).invite(any(), any(), any());
         mvc.perform(post("/api/v1/invitations").with(as("cm-1", "work-wheels-client-manager")).with(csrf()).contentType("application/json").content(BODY))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDENTITY_EXISTS"));
+                .andExpect(status().isConflict()).andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.status").value(409)).andExpect(jsonPath("$.code").value("IDENTITY_EXISTS"));
         willThrow(new AccessDeniedException("no")).given(invitations).invite(any(), any(), any());
         mvc.perform(post("/api/v1/invitations").with(as("cm-1", "work-wheels-client-manager")).with(csrf()).contentType("application/json").content(BODY))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
@@ -102,11 +106,13 @@ class ProvisioningControllerTest {
     @Test
     void aClientManagerOnlyListsTheirOwnOrganizationAndAnOrglessOneSeesNothing() throws Exception {
         UUID own = UUID.randomUUID();
-        given(memberships.findBySubject("cm-1")).willReturn(Optional.of(new Membership("cm-1", Role.CLIENT_MANAGER, own, UUID.randomUUID(), "Own", "Dept")));
+        given(memberships.findBySubject("cm-1")).willReturn(List.of(new Membership("cm-1", Role.CLIENT_MANAGER, own, UUID.randomUUID(), "Own", "Dept")));
+        given(memberships.findBySubjectAndRole("cm-1", Role.CLIENT_MANAGER)).willReturn(Optional.of(new Membership("cm-1", Role.CLIENT_MANAGER, own, UUID.randomUUID(), "Own", "Dept")));
         given(organizations.list(own)).willReturn(List.of(new Organizations.OrganizationView(own, "Own", "CLIENT", UUID.randomUUID())));
         mvc.perform(get("/api/v1/organizations").with(as("cm-1", "work-wheels-client-manager")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("Own")).andExpect(jsonPath("$.length()").value(1));
-        given(memberships.findBySubject("cm-2")).willReturn(Optional.of(new Membership("cm-2", Role.CLIENT_MANAGER, null, null, null, null)));
+        given(memberships.findBySubject("cm-2")).willReturn(List.of(new Membership("cm-2", Role.CLIENT_MANAGER, null, null, null, null)));
+        given(memberships.findBySubjectAndRole("cm-2", Role.CLIENT_MANAGER)).willReturn(Optional.of(new Membership("cm-2", Role.CLIENT_MANAGER, null, null, null, null)));
         mvc.perform(get("/api/v1/organizations").with(as("cm-2", "work-wheels-client-manager")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
     }
