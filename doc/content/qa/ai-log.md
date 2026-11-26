@@ -101,3 +101,19 @@ CI history checked: earlier failures on the stacked branches (OIDC callback unit
 Checks on the merged head `a981207`: `./mvnw verify` 163 unit and 89 integration/Cucumber tests, 0 failures (Maven used a writable copy of the local repository because `~/.m2/com/nimbusds` is root-owned on the author's machine); `make docs-build` OK; frontend typecheck, build (to a scratch directory, because `app/frontend/dist` is root-owned there) and 6 tests OK; `make e2e` 52 passed. Not run: SonarCloud and Trivy on this head (they run in CI after the push), Xray import (no Xray key, G-01), a production-like HTTPS deployment, the Vite dev server sign-in path.
 
 Needs a person: PO and QA confirmation of the proposed contract changes (`vehicle-contract.md` H3, H6, H13, the fault-code table); whether new rows migrate as inactive (F-22); keep or drop ADR 0018 as an interim; provisioning and rotation of `WW_OIDC_CLIENT_SECRET` outside development; the database role split on the VM (G-22); whether the OpenAPI routes stay public; approval and merge of PRs #43, #49, #50; moving any story to Done.
+
+## 8. WW-74 human review resolutions (2026-11-26, PR #49)
+
+Claude Code (Sonnet 5.5) implemented the author's review decisions on `WW-74-ci-hardening`. Independent review: `codex exec` read-only (`gpt-6-luna`, high) on `1889b2c..6a05da0`. Dispositions stay **pending** until a person decides. No merge, no approval; branch protection stays in WW-73.
+
+| ID | Source | Finding | Resolution and evidence | Class | Human decision |
+|---|---|---|---|---|---|
+| F-23 | Human review | `quality-gate.sh` ignored malformed or duplicated `name=result` arguments | Exit 2 for both; 7 new cases in `test-quality-gate.sh`; ShellCheck clean | true, fixed | pending |
+| F-24 | Human review | Gate job listed each `needs` result by hand (16 lines); a job added to `needs` could be left out | `toJSON(needs)` plus `jq`; CI log of run 45904591929 shows all 8 jobs checked. Complexity down (-14 lines), omission impossible | true, fixed | pending |
+| F-25 | Human review, QA Manual §3.4 | `ignore-unfixed: true` silently ignored unfixed HIGH/CRITICAL | Removed from both Trivy steps; acceptance only through `.trivyignore.yaml` (reason, owner, expiry), wired with `trivyignores`; summary column renamed. Run 45904591929: 0 findings in 6 targets, so nothing was hiding. The accept path itself is not exercised (no finding to accept) | true, fixed | pending |
+| F-26 | Codex, P1 | Docs said `.trivyignore.yaml` is honoured, but the action needs `trivyignores` | Wired in the next commit; confirmed against `trivy-action` v0.36.0 `action.yaml` | true, fixed | pending |
+| F-27 | Codex, P2 | `ci.md` called every job a required check, the ruleset requires only the aggregate | Wording fixed | true, fixed | pending |
+| F-28 | Human review | Sonar concurrency group is repository-wide | Measured: Sonar job of run 45901932049 waited 2 min 55 s behind another branch. Group now per PR branch when `SONAR_PR_ANALYSIS=true` (set), shared otherwise; next run started with no queue | true, fixed | pending |
+| F-29 | Human review | Backend tests run up to three times per PR | Not changed: jobs run in parallel, wall-clock cost is about 2 min, a fix changes how coverage reaches Sonar. Follow-up WW-99 | deferred | pending |
+
+Also aligned: spec (criteria 1, 6, tasks), `ci.md`, and one phrase of `quality-manual.md` §3.4 ("unfixed ignored") that no longer described the scan. The manual's rule (fixed or formally accepted) is unchanged.
