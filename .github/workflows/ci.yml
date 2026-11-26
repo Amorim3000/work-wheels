@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}  # never cancel a main run: it may be delivering
 
 jobs:
   backend-unit:
@@ -287,3 +287,170 @@ jobs:
           fi
           mapfile -t results < <(jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<<"$NEEDS")
           .github/scripts/quality-gate.sh "${results[@]}"
+
+  # WW-77 delivery: same workflow run, so the delivered SHA is exactly the one the gate validated (no workflow_run trigger, zizmor dangerous-triggers).
+  # Skipped (not failed) until a human sets STAGING_ENABLED=true; needs the staging VM and a self-hosted runner labelled `staging`.
+  delivery-build:
+    name: Build and push images
+    # Same run, same commit: runs only when the aggregate gate (every CI job, Sonar included) succeeded on a push to main.
+    needs: quality-gate
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend: ${{ steps.backend.outputs.digest }}
+      frontend: ${{ steps.frontend.outputs.digest }}
+      simulator: ${{ steps.simulator.outputs.digest }}
+      registry: ${{ steps.names.outputs.registry }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Image names (GHCR requires lowercase)
+        id: names
+        run: echo "registry=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/work-wheels" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push backend
+        id: backend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app/backend
+          push: true
+          tags: ${{ steps.names.outputs.registry }}-backend:sha-${{ github.sha }}
+      - name: Build and push frontend
+        id: frontend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app/frontend
+          push: true
+          tags: ${{ steps.names.outputs.registry }}-frontend:sha-${{ github.sha }}
+      - name: Build and push simulator
+        id: simulator
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app/simulator
+          push: true
+          tags: ${{ steps.names.outputs.registry }}-simulator:sha-${{ github.sha }}
+      - name: Record digests
+        env:
+          SHA: ${{ github.sha }}
+          REGISTRY: ${{ steps.names.outputs.registry }}
+          BACKEND: ${{ steps.backend.outputs.digest }}
+          FRONTEND: ${{ steps.frontend.outputs.digest }}
+          SIMULATOR: ${{ steps.simulator.outputs.digest }}
+        run: |
+          {
+            echo "### Images for ${SHA}"
+            echo
+            echo "| Service | Tag | Digest |"
+            echo "|---|---|---|"
+            for s in backend frontend simulator; do
+              d="${s^^}"
+              echo "| ${s} | \`${REGISTRY}-${s}:sha-${SHA}\` | \`${!d}\` |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  delivery-scan:
+    name: Trivy ${{ matrix.service }}
+    needs: delivery-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend, simulator]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image reference by digest
+        id: ref
+        env:
+          DIGEST: ${{ needs.delivery-build.outputs[matrix.service] }}
+          REGISTRY: ${{ needs.delivery-build.outputs.registry }}
+        run: echo "image=${REGISTRY}-${{ matrix.service }}@${DIGEST}" >> "$GITHUB_OUTPUT"
+      - name: Trivy image scan (HIGH and CRITICAL, QA Manual 3.4)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          scan-type: image
+          image-ref: ${{ steps.ref.outputs.image }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          trivyignores: .trivyignore.yaml
+          version: v0.70.0
+
+  delivery-staging:
+    name: Deploy to staging (by digest)
+    needs: [delivery-build, delivery-scan]
+    # Skipped, not failed, until the staging VM exists and a human enables it.
+    if: ${{ vars.STAGING_ENABLED == 'true' }}
+    runs-on: [self-hosted, staging]
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    permissions:
+      contents: read
+      packages: read
+    env:
+      WW_BACKEND_IMAGE: ${{ needs.delivery-build.outputs.registry }}-backend@${{ needs.delivery-build.outputs.backend }}
+      WW_FRONTEND_IMAGE: ${{ needs.delivery-build.outputs.registry }}-frontend@${{ needs.delivery-build.outputs.frontend }}
+      WW_SIMULATOR_IMAGE: ${{ needs.delivery-build.outputs.registry }}-simulator@${{ needs.delivery-build.outputs.simulator }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Deploy (Flyway migrates when the backend starts)
+        # /etc/work-wheels/staging.env is provisioned on the VM, outside Git; see app/deploy.env.example.
+        run: |
+          docker compose -p work-wheels-staging -f app/compose.yml -f app/compose.deploy.yml \
+            --env-file /etc/work-wheels/staging.env pull
+          docker compose -p work-wheels-staging -f app/compose.yml -f app/compose.deploy.yml \
+            --env-file /etc/work-wheels/staging.env up -d --wait --no-build
+      - name: Smoke test
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: |
+          [ -n "$STAGING_URL" ] || { echo "STAGING_URL is not set: refusing to smoke-test localhost"; exit 1; }
+          make smoke SMOKE_URL="$STAGING_URL"
+      - name: Record this release as last known good
+        run: |
+          umask 077
+          printf 'WW_BACKEND_IMAGE=%s\nWW_FRONTEND_IMAGE=%s\nWW_SIMULATOR_IMAGE=%s\n' \
+            "$WW_BACKEND_IMAGE" "$WW_FRONTEND_IMAGE" "$WW_SIMULATOR_IMAGE" > /etc/work-wheels/last-good.env
+      # Rollback: redeploy the previous digests. Flyway migrations are forward-only, so this is safe only for migrations that
+      # stay compatible with the previous backend (expand/contract); see doc/content/development/delivery-rollback.md.
+      - name: Roll back to the last known good release
+        if: ${{ failure() }}
+        run: |
+          [ -f /etc/work-wheels/last-good.env ] || { echo "No previous release recorded: manual recovery needed"; exit 1; }
+          set -a; . /etc/work-wheels/last-good.env; set +a
+          docker compose -p work-wheels-staging -f app/compose.yml -f app/compose.deploy.yml \
+            --env-file /etc/work-wheels/staging.env up -d --wait --no-build
+          echo "::error title=Staging rolled back::Release failed; restored $WW_BACKEND_IMAGE. Job stays failed on purpose."
+          exit 1
+      - name: Remove the GHCR credential from the runner
+        if: ${{ always() }}
+        run: docker logout ghcr.io

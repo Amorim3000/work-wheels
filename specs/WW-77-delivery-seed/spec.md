@@ -9,7 +9,7 @@ Out of scope (blocked by a human): VM, credentials, self-hosted runner, network/
 ## User stories and acceptance criteria
 
 ### 1. Images are built once, pushed by commit and scanned (verifiable now, on first run on `main`)
-- **Given** a push to `main`, **When** the Delivery workflow runs, **Then** backend, frontend and simulator are built once with Buildx and pushed to GHCR tagged `sha-<commit>`, and their digests appear in the job summary.
+- **Given** a push to `main`, **When** the CI run on that commit passes its quality gate and the delivery jobs run, **Then** backend, frontend and simulator are built once with Buildx and pushed to GHCR tagged `sha-<commit>`, and their digests appear in the job summary.
 - **Given** the pushed images, **When** the scan job runs, **Then** Trivy scans each by digest with the same settings as `image-scan.yml` (HIGH/CRITICAL, fixable) and the deploy job needs it to pass.
 - Verifiable now: workflow passes actionlint, actions pinned to commit SHAs, least-privilege permissions. Full run: only after merge to `main` (the workflow triggers on push to `main`).
 
