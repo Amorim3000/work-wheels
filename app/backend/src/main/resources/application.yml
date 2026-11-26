@@ -23,6 +23,8 @@ work-wheels:
     token: ${WW_AK_TOKEN:unset}
   seed:
     enabled: ${WW_SEED_ENABLED:false}
+    synthetic:
+      enabled: ${WW_SYNTHETIC_DATA_ENABLED:false}
   security:
     issuer-uri: ${OIDC_ISSUER_URI:http://localhost:9000/application/o/work-wheels/}
     jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:9000/application/o/work-wheels/jwks/}

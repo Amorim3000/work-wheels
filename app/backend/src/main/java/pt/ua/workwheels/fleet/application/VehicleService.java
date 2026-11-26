@@ -50,6 +50,13 @@ public class VehicleService implements FleetApi {
     }
 
     @Override
+    public VehicleRef registerIfAbsent(String identifier, String type, Map<String, String> attributes, UUID organizationId) {
+        Vehicle v = vehicles.findByIdentifier(identifier)
+                .orElseGet(() -> vehicles.insert(Vehicle.register(identifier, type, attributes).allocatedTo(organizationId)));
+        return new VehicleRef(v.id(), v.identifier());
+    }
+
+    @Override
     public void markUnderMaintenance(UUID vehicleId) {
         Vehicle current = vehicles.findById(vehicleId).orElseThrow(VehicleNotFoundException::new);
         Vehicle moved = current.markUnderMaintenance();

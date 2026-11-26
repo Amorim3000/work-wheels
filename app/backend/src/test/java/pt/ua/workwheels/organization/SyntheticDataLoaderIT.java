@@ -1,0 +1,45 @@
+package pt.ua.workwheels.organization;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import pt.ua.workwheels.support.PostgresTestConfiguration;
+import pt.ua.workwheels.support.TestJwtConfiguration;
+
+/** Loading twice against real PostgreSQL leaves the same rows (idempotency), and the loader runs on startup when enabled. */
+@SpringBootTest(properties = "work-wheels.seed.synthetic.enabled=true")
+@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
+class SyntheticDataLoaderIT {
+    @Autowired private SyntheticDataLoader loader;
+    @Autowired private JdbcClient jdbc;
+    @MockitoBean private AuthentikClient authentik;
+    @MockitoBean private InvitationMailer mailer;
+
+    private long count(String sql) {
+        return jdbc.sql(sql).query(Long.class).single();
+    }
+
+    @Test
+    void runningTwiceKeepsTheSameRowCounts() {
+        loader.load();
+        long orgs = count("SELECT count(*) FROM organization");
+        long depts = count("SELECT count(*) FROM department");
+        long vehicles = count("SELECT count(*) FROM vehicle");
+        long attributes = count("SELECT count(*) FROM vehicle_attribute");
+
+        loader.load();
+
+        assertThat(count("SELECT count(*) FROM organization")).isEqualTo(orgs);
+        assertThat(count("SELECT count(*) FROM department")).isEqualTo(depts);
+        assertThat(count("SELECT count(*) FROM vehicle")).isEqualTo(vehicles);
+        assertThat(count("SELECT count(*) FROM vehicle_attribute")).isEqualTo(attributes);
+        assertThat(count("SELECT count(*) FROM vehicle WHERE identifier LIKE 'bike-%'")).isGreaterThanOrEqualTo(SyntheticDataset.VEHICLE_COUNT);
+        assertThat(count("SELECT count(*) FROM organization WHERE id IN ('bf1e5b18-4b4e-42df-874e-899838608531','c5a995de-49f9-4541-9e48-57186f68e851','7d2f4c9e-5b1a-4f6e-9c3d-1e8a0b7c4d22')")).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM department WHERE organization_id IN (SELECT id FROM organization WHERE name IN ('Work Wheels','Hospital da Ria','Universidade de Aveiro'))")).isEqualTo(6);
+    }
+}

@@ -1,5 +1,6 @@
 package pt.ua.workwheels.fleet.api;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,4 +13,7 @@ public interface FleetApi {
 
     /** Idempotent. Moves AVAILABLE, RESERVED or IN_USE to MAINTENANCE; no-op for MAINTENANCE and RETIRED. */
     void markUnderMaintenance(UUID vehicleId);
+
+    /** Idempotent by identifier (synthetic data loading): returns the existing vehicle untouched, else registers it allocated to {@code organizationId} (may be null). */
+    VehicleRef registerIfAbsent(String identifier, String type, Map<String, String> attributes, UUID organizationId);
 }

@@ -37,6 +37,10 @@ class TelemetryServiceTest {
         public void markUnderMaintenance(UUID vehicleId) {
             maintenanceCalls.add(vehicleId);
         }
+
+        public VehicleRef registerIfAbsent(String identifier, String type, java.util.Map<String, String> attributes, UUID organizationId) {
+            throw new UnsupportedOperationException();
+        }
     };
     private final InMemoryStore store = new InMemoryStore();
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();

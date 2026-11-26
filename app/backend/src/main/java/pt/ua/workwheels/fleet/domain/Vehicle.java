@@ -61,6 +61,11 @@ public record Vehicle(UUID id, String identifier, VehicleType type, VehicleState
         return new Vehicle(id, identifier, parsed, state, requestedAttributes, organizationId, version);
     }
 
+    /** Allocation to an organization (US01); nothing else changes. */
+    public Vehicle allocatedTo(UUID organization) {
+        return new Vehicle(id, identifier, type, state, attributes, organization, version);
+    }
+
     /** Idempotent: AVAILABLE, RESERVED and IN_USE become MAINTENANCE; MAINTENANCE and RETIRED stay as they are. */
     public Vehicle markUnderMaintenance() {
         if (state == VehicleState.MAINTENANCE || state == VehicleState.RETIRED) {
