@@ -85,9 +85,11 @@ public class FleetTestConfiguration {
         }
 
         public void setActive(String identifier, boolean active) {
-            VehicleEntity entity = repository.findByIdentifier(identifier).orElseThrow();
-            entity.setActive(active);
-            repository.saveAndFlush(entity);
+            TenantContext.system(() -> {
+                VehicleEntity entity = repository.findByIdentifier(identifier).orElseThrow();
+                entity.setActive(active);
+                return repository.saveAndFlush(entity);
+            });
         }
 
         public void setState(String identifier, String state) {

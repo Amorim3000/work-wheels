@@ -54,7 +54,7 @@ class FleetApiIT {
     @Test
     void lookupUsesTheSameCanonicalFormAsUniqueness() {
         String identifier = unique();
-        var registered = service.register(identifier, "ELECTRIC_BIKE", Map.of("model", "m"));
+        var registered = register(identifier, "ELECTRIC_BIKE");
 
         assertThat(fleetApi.findByIdentifier(identifier.toLowerCase()).orElseThrow().id()).isEqualTo(registered.id());
         assertThat(fleetApi.findByIdentifier(" " + identifier.toUpperCase() + " ").orElseThrow().id()).isEqualTo(registered.id());
