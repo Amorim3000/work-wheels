@@ -1,0 +1,30 @@
+# Deployment overlay (WW-77, D3): the VM runs the images CI built and scanned, selected by digest, never built on the host.
+#   docker compose -p work-wheels -f app/compose.yml -f app/compose.deploy.yml --env-file /etc/work-wheels/staging.env up -d --wait
+# The env file lives outside Git on the VM (template: app/deploy.env.example). Flyway migrates the schema when the backend starts.
+# `profiles` is reset so backend and frontend start without `--profile app`; `build` is reset so nothing is compiled on the VM.
+services:
+  backend:
+    image: ${WW_BACKEND_IMAGE:?Set WW_BACKEND_IMAGE to ghcr.io/<owner>/work-wheels-backend@sha256:<digest>}
+    build: !reset null
+    profiles: !reset []
+    restart: unless-stopped
+    environment:
+      # Opt-in idempotent synthetic dataset (organizations, departments, vehicles); empty/false for a bare install.
+      WW_SYNTHETIC_DATA_ENABLED: ${WW_SYNTHETIC_DATA_ENABLED:-false}
+  frontend:
+    image: ${WW_FRONTEND_IMAGE:?Set WW_FRONTEND_IMAGE to ghcr.io/<owner>/work-wheels-frontend@sha256:<digest>}
+    build: !reset null
+    profiles: !reset []
+    restart: unless-stopped
+  simulator:
+    image: ${WW_SIMULATOR_IMAGE:?Set WW_SIMULATOR_IMAGE to ghcr.io/<owner>/work-wheels-simulator@sha256:<digest>}
+    build: !reset null
+    restart: unless-stopped
+    environment:
+      # Matches the synthetic vehicle count so every seeded vehicle reports telemetry.
+      FLEET_COUNT: ${SIM_FLEET_COUNT:-100}
+      SEED: ${SIM_SEED:-77}
+  db:
+    restart: unless-stopped
+  broker:
+    restart: unless-stopped

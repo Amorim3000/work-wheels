@@ -137,11 +137,17 @@ lint: ## static lint (not configured yet: ESLint/Ruff arrive with WW-74)
 
 verify: integration frontend-build ## integration tests (includes unit) + frontend build
 
-smoke: ## curl status, frontend, same-origin proxy, OIDC discovery, Authentik and Mailpit (needs make up, or make dev with backend and frontend running)
-	@fail=0; for u in http://localhost:$(BACKEND_PORT)/api/v1/status http://localhost:$(FRONTEND_PORT)/ \
-	  http://localhost:$(FRONTEND_PORT)/api/v1/status \
-	  http://localhost:$(FRONTEND_PORT)/application/o/work-wheels/.well-known/openid-configuration \
-	  http://localhost:$(AUTHENTIK_PORT)/-/health/ready/ http://localhost:$(MAILPIT_PORT)/readyz; do \
+# SMOKE_URL=https://host checks a deployed environment through its single public origin (status, frontend, same-origin
+# proxy, OIDC discovery); without it the local stack is checked on its published ports.
+SMOKE_URLS = $(if $(SMOKE_URL),$(SMOKE_URL)/api/v1/status $(SMOKE_URL)/ \
+  $(SMOKE_URL)/application/o/work-wheels/.well-known/openid-configuration, \
+  http://localhost:$(BACKEND_PORT)/api/v1/status http://localhost:$(FRONTEND_PORT)/ \
+  http://localhost:$(FRONTEND_PORT)/api/v1/status \
+  http://localhost:$(FRONTEND_PORT)/application/o/work-wheels/.well-known/openid-configuration \
+  http://localhost:$(AUTHENTIK_PORT)/-/health/ready/ http://localhost:$(MAILPIT_PORT)/readyz)
+
+smoke: ## curl status, frontend, same-origin proxy, OIDC discovery (+ Authentik, Mailpit locally); SMOKE_URL=https://host for a deployed stack
+	@fail=0; for u in $(SMOKE_URLS); do \
 	  if curl -fsS -o /dev/null --max-time 10 "$$u"; then echo "ok    $$u"; else echo "FAIL  $$u"; fail=1; fi; done; exit $$fail
 
 # Playwright runs against its own stack (project $(BASE_PROJECT)-e2e, own secrets, ports 3100/9100/..., own volumes): the
