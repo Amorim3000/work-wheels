@@ -5,17 +5,20 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.core.ClaimAccessor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.organization.api.TenantContext;
@@ -50,7 +53,8 @@ class TenantContextFilter extends OncePerRequestFilter {
     }
 
     private Optional<Scope> scopeOf(Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated() || !(authentication.getPrincipal() instanceof Jwt jwt)) {
+        // Bearer callers carry a Jwt, browser sessions an OidcUser: Identity reads the subject from either.
+        if (authentication == null || !authentication.isAuthenticated() || !(authentication.getPrincipal() instanceof ClaimAccessor)) {
             return Optional.empty();
         }
         Set<String> authorities = authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).collect(Collectors.toSet());
@@ -58,8 +62,12 @@ class TenantContextFilter extends OncePerRequestFilter {
             return Optional.of(Scope.ALL);
         }
         if (authorities.stream().anyMatch(ORGANIZATION::contains)) {
-            // A membership without an organization yields no scope: never "all organizations".
-            return memberships.findBySubject(jwt.getSubject()).map(m -> m.organizationId()).map(Scope::of);
+            // Fail-closed: exactly one organization across the granted organization roles, else no scope. A membership
+            // without an organization never yields "all organizations".
+            Set<UUID> organizations = memberships.findBySubject(Identity.subject(authentication)).stream()
+                    .filter(m -> authorities.contains(m.role().authority()) && ORGANIZATION.contains(m.role().authority()))
+                    .map(Membership::organizationId).filter(Objects::nonNull).collect(Collectors.toSet());
+            return organizations.size() == 1 ? Optional.of(Scope.of(organizations.iterator().next())) : Optional.empty();
         }
         return Optional.empty();
     }
