@@ -117,7 +117,8 @@ jobs:
     name: Deploy to staging (by digest)
     needs: [build, scan]
     # Skipped, not failed, until the staging VM exists and a human enables it.
-    if: ${{ vars.STAGING_ENABLED == 'true' }}
+    # Main only: a manual dispatch of another ref must never run branch code on the staging host.
+    if: ${{ vars.STAGING_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: [self-hosted, staging]
     timeout-minutes: 20
     environment:
@@ -149,4 +150,6 @@ jobs:
       - name: Smoke test
         env:
           STAGING_URL: ${{ vars.STAGING_URL }}
-        run: make smoke SMOKE_URL="$STAGING_URL"
+        run: |
+          [ -n "$STAGING_URL" ] || { echo "STAGING_URL is not set: refusing to smoke-test localhost"; exit 1; }
+          make smoke SMOKE_URL="$STAGING_URL"
