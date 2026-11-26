@@ -10,7 +10,9 @@ import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
 import org.eclipse.paho.mqttv5.common.MqttException;
 import org.eclipse.paho.mqttv5.common.MqttMessage;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.organization.api.TenantContext;
 
 public final class TelemetryFixtures {
     private TelemetryFixtures() {}
@@ -19,9 +21,10 @@ public final class TelemetryFixtures {
      * The one place that knows the vehicle table layout. Integration with WW-25: if V1__vehicle.sql has more
      * NOT NULL columns than id and identifier, extend only this method.
      */
-    public static void insertVehicle(JdbcClient jdbc, VehicleRef ref) {
-        jdbc.sql("INSERT INTO vehicle (id, identifier, type, state, version) VALUES (:id, :identifier, 'ELECTRIC_BIKE', 'AVAILABLE', 0)")
-                .param("id", ref.id()).param("identifier", ref.identifier()).update();
+    public static void insertVehicle(TransactionTemplate tx, JdbcClient jdbc, VehicleRef ref) {
+        // Row-level security (ADR 0016) makes the vehicle table fail-closed: the fixture inserts in an operator-scoped transaction.
+        TenantContext.system(() -> tx.execute(status -> jdbc.sql("INSERT INTO vehicle (id, identifier, type, state, version) VALUES (:id, :identifier, 'ELECTRIC_BIKE', 'AVAILABLE', 0)")
+                .param("id", ref.id()).param("identifier", ref.identifier()).update()));
     }
 
     public static String json(String vehicle, Instant observedAt, int battery, String... faults) {

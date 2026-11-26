@@ -106,6 +106,10 @@ class VehicleApiIT {
         return JsonPath.read(response.getContentAsString(), "$.code");
     }
 
+    private static String withoutInstance(MockHttpServletResponse response) throws Exception {
+        return response.getContentAsString().replaceAll("\"instance\":\"[^\"]*\",?", "");
+    }
+
     private List<String> listedIdentifiers(String token) throws Exception {
         MockHttpServletResponse response = send(get("/api/v1/vehicles"), token, null);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -223,6 +227,10 @@ class VehicleApiIT {
 
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(code(response)).isEqualTo("VALIDATION_FAILED");
+        // RFC 9457 Problem Details: the stable refusal code is an extension member beside status/title/detail.
+        assertThat(response.getContentType()).startsWith("application/problem+json");
+        assertThat((Integer) JsonPath.read(response.getContentAsString(), "$.status")).isEqualTo(422);
+        assertThat((String) JsonPath.read(response.getContentAsString(), "$.title")).isEqualTo("Unprocessable Content");
         List<String> fields = JsonPath.read(response.getContentAsString(), "$.fields[*].field");
         assertThat(fields).contains(field);
         assertThat(db.count(identifier)).isZero();
@@ -337,6 +345,8 @@ class VehicleApiIT {
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(code(response)).isEqualTo("VEHICLE_NOT_FOUND");
+        assertThat(response.getContentType()).startsWith("application/problem+json");
+        assertThat((Integer) JsonPath.read(response.getContentAsString(), "$.status")).isEqualTo(404);
         assertThat(send(get("/api/v1/vehicles/not-a-uuid"), fleet, null).getStatus()).isEqualTo(404);
     }
 
@@ -508,8 +518,9 @@ class VehicleApiIT {
         MockHttpServletResponse foreign = send(get("/api/v1/vehicles/" + otherVehicleId), hospitalManager, null);
         MockHttpServletResponse missing = send(get("/api/v1/vehicles/" + UUID.randomUUID()), hospitalManager, null);
         assertThat(foreign.getStatus()).isEqualTo(404);
-        assertThat(foreign.getContentAsString()).as("no existence leak: same body as a missing vehicle")
-                .isEqualTo(missing.getContentAsString()).doesNotContain(ownedByOther);
+        // Contract change (RFC 9457): the body now carries `instance`, the requested path, which differs by construction; the rest must match.
+        assertThat(withoutInstance(foreign)).as("no existence leak: same body as a missing vehicle")
+                .isEqualTo(withoutInstance(missing)).doesNotContain(ownedByOther);
     }
 
     @Test
