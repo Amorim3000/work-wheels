@@ -6,7 +6,6 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.workwheels.fleet.application.VehicleService;
+import pt.ua.workwheels.iam.Identity;
 import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
 
@@ -60,7 +60,7 @@ class VehicleController {
         if (authentication.getAuthorities().stream().anyMatch(a -> FLEET_MANAGER.equals(a.getAuthority()))) {
             return null;
         }
-        String subject = ((Jwt) authentication.getPrincipal()).getSubject();
+        String subject = Identity.subject(authentication);
         // A null scope means "every organization", so a membership without one must never reach the service.
         return memberships.findBySubjectAndRole(subject, Role.CLIENT_MANAGER)
                 .map(m -> m.organizationId())

@@ -18,12 +18,13 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.workwheels.fleet.application.VehicleService;
+import pt.ua.workwheels.iam.BrowserSecurityConfiguration;
 import pt.ua.workwheels.iam.SecurityConfiguration;
 import pt.ua.workwheels.support.InMemoryMemberships;
 
 /** Organization scope for identities holding several roles: FLEET_MANAGER wins, otherwise the CLIENT_MANAGER organization. */
 @WebMvcTest(controllers = VehicleController.class)
-@Import({SecurityConfiguration.class, InMemoryMemberships.class})
+@Import({SecurityConfiguration.class, BrowserSecurityConfiguration.class, InMemoryMemberships.class})
 class VehicleScopeMultiRoleTest {
     private static final UUID HOSPITAL_DA_RIA = UUID.fromString("c5a995de-49f9-4541-9e48-57186f68e851");
 

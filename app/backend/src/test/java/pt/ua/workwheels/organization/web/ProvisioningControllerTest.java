@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.client.RestClientException;
 import pt.ua.workwheels.iam.AuthentikAuthoritiesConverter;
+import pt.ua.workwheels.iam.BrowserSecurityConfiguration;
 import pt.ua.workwheels.iam.SecurityConfiguration;
 import pt.ua.workwheels.organization.InvitationService;
 import pt.ua.workwheels.organization.Organizations;
@@ -33,7 +34,7 @@ import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
 
 @WebMvcTest(controllers = ProvisioningController.class)
-@Import(SecurityConfiguration.class)
+@Import({SecurityConfiguration.class, BrowserSecurityConfiguration.class})
 class ProvisioningControllerTest {
     private static final String BODY = "{\"email\":\"new@example.test\",\"name\":\"New Person\",\"role\":\"EMPLOYEE\"}";
     @Autowired private MockMvc mvc;

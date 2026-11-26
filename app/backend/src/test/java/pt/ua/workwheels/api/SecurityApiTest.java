@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import pt.ua.workwheels.iam.BrowserSecurityConfiguration;
 import pt.ua.workwheels.iam.SecurityConfiguration;
 import pt.ua.workwheels.iam.AuthentikAuthoritiesConverter;
 import pt.ua.workwheels.organization.api.Membership;
@@ -21,7 +22,7 @@ import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
 
 @WebMvcTest(controllers = {StatusController.class, MeController.class, DemoDashboardController.class})
-@Import(SecurityConfiguration.class)
+@Import({SecurityConfiguration.class, BrowserSecurityConfiguration.class})
 class SecurityApiTest {
     private static final UUID ORGANIZATION = UUID.fromString("1b7dc391-42ea-4c20-b19a-88d922a32c11");
     private static final UUID DEPARTMENT = UUID.fromString("71f61a1b-68bb-4b81-a6a0-9e17a8790b32");
