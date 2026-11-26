@@ -24,11 +24,6 @@
         "strict_required_status_checks_policy": true,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
-          { "context": "Backend unit", "integration_id": 15368 },
-          { "context": "Backend integration", "integration_id": 15368 },
-          { "context": "Frontend build", "integration_id": 15368 },
-          { "context": "MkDocs strict", "integration_id": 15368 },
-          { "context": "Security scan", "integration_id": 15368 },
           { "context": "SonarQube quality gate", "integration_id": 15368 }
         ]
       }

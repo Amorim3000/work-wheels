@@ -1,0 +1,8 @@
+# Formal acceptance of a HIGH/CRITICAL vulnerability that has no fix yet (QA Manual 3.4). Empty on purpose.
+# Add an entry only in a reviewed PR, with the reason, the owner and an expiry so it is reviewed again:
+#   vulnerabilities:
+#     - id: CVE-YYYY-NNNNN
+#       paths: ["app/backend/pom.xml"]
+#       statement: "No fix upstream; not reachable because ...; owner: <name>; Jira: WW-NN"
+#       expired_at: 2026-12-31
+vulnerabilities: []

@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, 'WW-*', 'chore/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'WW-*']  # WW-*: stacked PRs (base = another WW branch) must also run Sonar and the gate
   workflow_dispatch:
 
 permissions:
@@ -18,8 +18,10 @@ jobs:
     name: Backend unit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: '21'
@@ -39,8 +41,10 @@ jobs:
     name: Backend integration
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: '21'
@@ -53,7 +57,7 @@ jobs:
       - name: Test, Cucumber and coverage summary
         if: always()
         run: .github/scripts/test-summary.py app/backend --require-tests --require-cucumber
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: backend-junit-reports
@@ -62,14 +66,14 @@ jobs:
             app/backend/target/failsafe-reports/TEST-*.xml
           if-no-files-found: warn
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: cucumber-reports
           path: app/backend/target/cucumber-reports/
           if-no-files-found: warn
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: jacoco-report
@@ -81,8 +85,10 @@ jobs:
     name: Frontend build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
       - name: Install dependencies from the committed lockfile
@@ -99,8 +105,10 @@ jobs:
     name: MkDocs strict
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
           cache: pip
@@ -113,14 +121,16 @@ jobs:
     name: Security scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
           cache-dependency-path: app/backend/pom.xml
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
       # Trivy cannot resolve Spring Boot managed or transitive Maven dependencies from pom.xml alone (11 of 107
@@ -134,6 +144,7 @@ jobs:
       - name: Resolve npm lockfile (not committed)
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
         working-directory: app/frontend
+      # No ignore-unfixed (QA Manual 3.4): a HIGH/CRITICAL without a fix fails too, unless accepted in .trivyignore.yaml.
       # trivy-action pinned to the commit of tag v0.36.0 (Trivy v0.70.0). Vulnerability DB download failure fails the job.
       - name: Trivy filesystem scan (npm lockfiles, pip, pom.xml)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -143,7 +154,7 @@ jobs:
           scanners: vuln
           severity: HIGH,CRITICAL
           exit-code: '1'
-          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
           list-all-pkgs: true
           format: json
           output: trivy-fs.json
@@ -156,7 +167,7 @@ jobs:
           scanners: vuln
           severity: HIGH,CRITICAL
           exit-code: '1'
-          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
           list-all-pkgs: true
           format: json
           output: trivy-sbom.json
@@ -177,7 +188,8 @@ jobs:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
-      group: sonar-${{ github.repository }}
+      # Per-PR analyses are independent on SonarQube Cloud (SONAR_PR_ANALYSIS=true); without PR analysis all runs share one project state, so they stay serialized.
+      group: sonar-${{ github.repository }}-${{ vars.SONAR_PR_ANALYSIS == 'true' && (github.head_ref || github.ref) || 'shared' }}
       cancel-in-progress: false
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -191,10 +203,11 @@ jobs:
       PR_BRANCH: ${{ github.head_ref }}
       PR_BASE: ${{ github.base_ref }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: '21'
@@ -214,6 +227,37 @@ jobs:
         if: always()
         run: echo "SonarQube project ${SONAR_PROJECT_KEY:-<unset>} on ${SONAR_HOST_URL:+configured host}; gate result is the job result" >> "$GITHUB_STEP_SUMMARY"
 
+  # WW-74: workflow lint, fail-closed (any actionlint or zizmor finding fails the job). zizmor also enforces
+  # SHA-pinned actions and least-privilege permissions. Same checks locally: see doc/content/development/ci.md.
+  workflow-lint:
+    name: Workflow lint (actionlint + zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m pip install zizmor==1.33.1 && zizmor --no-progress .github/workflows
+
+  # Unit check of the aggregate logic below (no secrets, no Docker).
+  quality-gate-selftest:
+    name: Quality gate self-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: .github/scripts/test-quality-gate.sh
+
   quality-gate:
     name: SonarQube quality gate
     if: always()
@@ -225,31 +269,21 @@ jobs:
       - docs
       - security
       - sonar
+      - workflow-lint
+      - quality-gate-selftest
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Require all CI jobs to succeed
         env:
-          BACKEND_UNIT_RESULT: ${{ needs.backend-unit.result }}
-          BACKEND_INTEGRATION_RESULT: ${{ needs.backend-integration.result }}
-          FRONTEND_RESULT: ${{ needs.frontend.result }}
-          DOCS_RESULT: ${{ needs.docs.result }}
-          SECURITY_RESULT: ${{ needs.security.result }}
-          SONAR_RESULT: ${{ needs.sonar.result }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
+          # Every job in `needs` is checked: adding one there covers it here, none can be left out.
           # Sonar is intentionally skipped only on non-main pushes; PRs and main pushes must run it.
-          if [[ "$SONAR_RESULT" == "skipped" && "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" ]]; then
-            SONAR_RESULT=success
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            export ALLOW_SKIPPED=sonar
           fi
-
-          for result in \
-            "$BACKEND_UNIT_RESULT" \
-            "$BACKEND_INTEGRATION_RESULT" \
-            "$FRONTEND_RESULT" \
-            "$DOCS_RESULT" \
-            "$SECURITY_RESULT" \
-            "$SONAR_RESULT"; do
-            if [[ "$result" != "success" ]]; then
-              echo "CI quality gate failed: a required job result was $result"
-              exit 1
-            fi
-          done
+          mapfile -t results < <(jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<<"$NEEDS")
+          .github/scripts/quality-gate.sh "${results[@]}"

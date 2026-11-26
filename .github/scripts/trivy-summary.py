@@ -16,7 +16,7 @@ for r in report.get("Results", []):
     rows.append(f"| {r['Target']} | {r.get('Type', '')} | {len(r.get('Packages', []))} | {len(v)} |")
     targets.append(r["Target"])
     vulns += [f"- {x['VulnerabilityID']} {x['PkgName']} {x['InstalledVersion']} ({x['Severity']}, fixed in {x.get('FixedVersion', 'n/a')})" for x in v]
-text = "### Trivy dependency scan coverage\n\n| Target | Type | Packages | HIGH/CRITICAL (fixed available) |\n| --- | --- | --- | --- |\n" + "\n".join(rows) + "\n"
+text = "### Trivy dependency scan coverage\n\n| Target | Type | Packages | HIGH/CRITICAL (fixed or not) |\n| --- | --- | --- | --- |\n" + "\n".join(rows) + "\n"
 if vulns:
     text += "\nFindings:\n" + "\n".join(vulns) + "\n"
 print(text)
