@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.client.RestClientException;
 import pt.ua.workwheels.iam.AuthentikAuthoritiesConverter;
+import pt.ua.workwheels.iam.BrowserSecurityConfiguration;
 import pt.ua.workwheels.iam.SecurityConfiguration;
 import pt.ua.workwheels.organization.InvitationService;
 import pt.ua.workwheels.organization.Organizations;
@@ -34,7 +35,7 @@ import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
 
 @WebMvcTest(controllers = ProvisioningController.class)
-@Import(SecurityConfiguration.class)
+@Import({SecurityConfiguration.class, BrowserSecurityConfiguration.class})
 class ProvisioningControllerTest {
     private static final String BODY = "{\"email\":\"new@example.test\",\"name\":\"New Person\",\"role\":\"EMPLOYEE\"}";
     @Autowired private MockMvc mvc;
@@ -105,11 +106,13 @@ class ProvisioningControllerTest {
     @Test
     void aClientManagerOnlyListsTheirOwnOrganizationAndAnOrglessOneSeesNothing() throws Exception {
         UUID own = UUID.randomUUID();
-        given(memberships.findBySubject("cm-1")).willReturn(Optional.of(new Membership("cm-1", Role.CLIENT_MANAGER, own, UUID.randomUUID(), "Own", "Dept")));
+        given(memberships.findBySubject("cm-1")).willReturn(List.of(new Membership("cm-1", Role.CLIENT_MANAGER, own, UUID.randomUUID(), "Own", "Dept")));
+        given(memberships.findBySubjectAndRole("cm-1", Role.CLIENT_MANAGER)).willReturn(Optional.of(new Membership("cm-1", Role.CLIENT_MANAGER, own, UUID.randomUUID(), "Own", "Dept")));
         given(organizations.list(own)).willReturn(List.of(new Organizations.OrganizationView(own, "Own", "CLIENT", UUID.randomUUID())));
         mvc.perform(get("/api/v1/organizations").with(as("cm-1", "work-wheels-client-manager")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("Own")).andExpect(jsonPath("$.length()").value(1));
-        given(memberships.findBySubject("cm-2")).willReturn(Optional.of(new Membership("cm-2", Role.CLIENT_MANAGER, null, null, null, null)));
+        given(memberships.findBySubject("cm-2")).willReturn(List.of(new Membership("cm-2", Role.CLIENT_MANAGER, null, null, null, null)));
+        given(memberships.findBySubjectAndRole("cm-2", Role.CLIENT_MANAGER)).willReturn(Optional.of(new Membership("cm-2", Role.CLIENT_MANAGER, null, null, null, null)));
         mvc.perform(get("/api/v1/organizations").with(as("cm-2", "work-wheels-client-manager")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
     }

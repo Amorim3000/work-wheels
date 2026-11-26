@@ -102,7 +102,7 @@ public class InvitationService {
             return operatorTarget();
         }
         if (inviterRoles.contains(Role.CLIENT_MANAGER) && role == Role.EMPLOYEE) {
-            Membership own = memberships.findBySubject(inviterSubject).filter(m -> m.organizationId() != null)
+            Membership own = memberships.findBySubjectAndRole(inviterSubject, Role.CLIENT_MANAGER).filter(m -> m.organizationId() != null)
                     .orElseThrow(() -> new AccessDeniedException("The inviter has no organization"));
             if (command.organizationId() != null) {
                 TenantScope.requireSameOrganization(own.organizationId(), command.organizationId());

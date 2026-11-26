@@ -13,6 +13,8 @@ export MQTT_BROKER_URI=tcp://localhost:${MQTT_HOST_PORT:-1883}
 export OIDC_ISSUER_URI=$WW_PUBLIC_URL/application/o/work-wheels/
 export OIDC_JWK_SET_URI=http://localhost:$AUTHENTIK_HTTP_PORT/application/o/work-wheels/jwks/
 export OIDC_AUDIENCE=work-wheels-api CORS_ALLOWED_ORIGIN=$WW_PUBLIC_URL
+# Browser sign-in (BFF): confidential client; the secret is generated into app/.env by `make setup`.
+export OIDC_TOKEN_URI=http://localhost:$AUTHENTIK_HTTP_PORT/application/o/token/ OIDC_CLIENT_SECRET=$WW_OIDC_CLIENT_SECRET
 export WW_AK_URL=http://localhost:$AUTHENTIK_HTTP_PORT WW_AK_TOKEN=$WW_BACKEND_AK_TOKEN
 export WW_SEED_ENABLED=${WW_SEED_ENABLED:-true}
 export SPRING_MAIL_HOST=localhost SPRING_MAIL_PORT=${MAILPIT_SMTP_PORT:-1025}

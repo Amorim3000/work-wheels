@@ -1,3 +1,14 @@
+server:
+  tomcat:
+    use-relative-redirects: true  # redirects never depend on the Host header the proxy forwards
+  servlet:
+    session:
+      timeout: ${WW_SESSION_TIMEOUT:30m}  # idle time; the Authentik SSO session (8 h) outlives it, so sign-in is then silent
+      cookie:
+        name: ww_session
+        http-only: true
+        secure: ${WW_COOKIE_SECURE:true}
+        same-site: lax
 spring:
   application:
     name: work-wheels
@@ -29,6 +40,11 @@ work-wheels:
   security:
     issuer-uri: ${OIDC_ISSUER_URI:http://localhost:9000/application/o/work-wheels/}
     jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:9000/application/o/work-wheels/jwks/}
+    # Browser sign-in (BFF): the code exchange goes to Authentik inside the network; the secret comes from the environment only.
+    token-uri: ${OIDC_TOKEN_URI:http://localhost:9000/application/o/token/}
+    client-secret: ${OIDC_CLIENT_SECRET:unset}
+    # Secure cookies need https, except on http://localhost (browsers accept it there). Set false only for plain-http development.
+    cookie-secure: ${WW_COOKIE_SECURE:true}
     audience: ${OIDC_AUDIENCE:work-wheels-api}
     allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
   telemetry:
