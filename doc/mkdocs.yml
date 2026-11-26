@@ -58,6 +58,7 @@ nav:
       - Jira and Xray: development/jira-xray.md
       - Story / test traceability: development/traceability.md
       - WW-25 acceptance tests: qa/ww-25-acceptance.md
+      - Exploratory session I2 environment: qa/exploratory-session-i2.md
       - SLOs and k6 load test: qa/slo-and-load.md
   - Development:
       - Getting started: development/index.md
