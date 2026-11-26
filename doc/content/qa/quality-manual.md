@@ -86,7 +86,7 @@ Planned: SonarQube with JaCoCo; gate on new code (coverage ≥ 80 %, no new bug 
 
 ### 3.4 Other rules in code inspection
 
-**Security.** Trivy filesystem scan (HIGH, CRITICAL, unfixed ignored) runs on every push; Dependabot proposes updates weekly. Triage owner: DevOps Master; HIGH or CRITICAL findings are fixed or formally accepted before the next merge. Image scanning is not adopted (Q6). **Accessibility:** axe checks in Playwright decided (ADR 0017), not yet implemented (T8). **Regulatory compliance:** not applicable to the course scope; personal data is synthetic.
+**Security.** Trivy filesystem and SBOM scans (HIGH, CRITICAL, including findings without a fix) run on every push; Dependabot proposes updates weekly. Triage owner: DevOps Master; HIGH or CRITICAL findings are fixed or formally accepted before the next merge. Image scanning is not adopted (Q6). **Accessibility:** axe checks in Playwright decided (ADR 0017), not yet implemented (T8). **Regulatory compliance:** not applicable to the course scope; personal data is synthetic.
 
 ## 4. Continuous delivery pipeline (CI/CD) and observability
 
