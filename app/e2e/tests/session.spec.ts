@@ -52,9 +52,13 @@ test('a new tab of a signed-in browser resumes the session without asking again'
 });
 
 test('when the backend session ends the next call returns the user to sign in', async ({ context, page }) => {
-  await signInAs(page, 'EMPLOYEE');
+  await signInAs(page, 'CLIENT_MANAGER');
   await context.clearCookies({ name: 'ww_session' });
-  await page.getByRole('link', { name: 'My mobility' }).click();
+  // A real mutation from the page: it carries the CSRF token but no session, so the API answers 401 and the app ends the session.
+  const form = page.getByRole('form', { name: 'Invite a user' });
+  await form.getByLabel('Full name').fill('Nobody');
+  await form.getByLabel('Email').fill('nobody@example.test');
+  await page.getByRole('button', { name: 'Send invitation' }).click();
   await expect(page.getByText(/session has expired/i)).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveURL(/\/login$/);
 });

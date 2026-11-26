@@ -2,12 +2,18 @@ package pt.ua.workwheels.iam;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.FormHttpMessageConverter;
+import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
+import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
+import org.springframework.web.client.RestClient;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -40,6 +46,7 @@ import pt.ua.workwheels.organization.api.MembershipService;
  */
 @Configuration
 public class BrowserSecurityConfiguration {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BrowserSecurityConfiguration.class);
     static final String REGISTRATION_ID = "authentik";
 
     @Bean
@@ -69,7 +76,11 @@ public class BrowserSecurityConfiguration {
                         .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(authorizationRequests))
                         .tokenEndpoint(endpoint -> endpoint.accessTokenResponseClient(tokenClient))
                         .defaultSuccessUrl("/app", true)
-                        .failureUrl("/login?error"))
+                        .failureHandler((request, response, exception) -> {
+                            // The reason (invalid state, token exchange, ID-token validation) is for operators; the browser only learns that sign-in failed.
+                            LOG.warn("Browser sign-in failed: {}", exception.toString());
+                            response.sendRedirect("/login?error");
+                        }))
                 .logout(logout -> logout.logoutUrl("/logout").logoutSuccessHandler(logoutHandler)
                         .invalidateHttpSession(true).clearAuthentication(true).deleteCookies("ww_session", "XSRF-TOKEN"))
                 .exceptionHandling(exceptions -> exceptions
@@ -99,6 +110,13 @@ public class BrowserSecurityConfiguration {
         URI uri = URI.create(publicUrl);
         String host = uri.getPort() == -1 ? uri.getHost() : uri.getHost() + ":" + uri.getPort();
         var client = new RestClientAuthorizationCodeTokenResponseClient();
+        // The JDK client offers an h2c upgrade over plain http that Authentik's server answers with 400; Authentik in the network speaks HTTP/1.1.
+        client.setRestClient(RestClient.builder()
+                .requestFactory(new JdkClientHttpRequestFactory(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()))
+                .configureMessageConverters(converters -> converters.addCustomConverter(new FormHttpMessageConverter())
+                        .addCustomConverter(new OAuth2AccessTokenResponseHttpMessageConverter()))
+                .defaultStatusHandler(new OAuth2ErrorResponseErrorHandler())
+                .build());
         client.addHeadersConverter(request -> {
             HttpHeaders headers = new HttpHeaders();
             headers.set("X-Forwarded-Host", host);

@@ -1,3 +1,4 @@
+import { LOGIN_URL } from '../auth/bff';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 // Renders Authentik flows (login, recovery, invitation enrollment, logout) with Work Wheels components through the
@@ -22,7 +23,12 @@ export default function FlowPage({ slug }: { slug: string }) {
   const [failed, setFailed] = useState<'unavailable' | null>(null);
 
   const follow = useCallback((next: Challenge) => {
-    if (next.component === 'xak-flow-redirect' && next.to) { window.location.assign(next.to); return; }
+    if (next.component === 'xak-flow-redirect' && next.to) {
+      // A flow that ends at the site root (invitation activation, password recovery) has just signed the user in at Authentik: finish
+      // the sign-in through the backend, which is silent now. Any other target (the pending authorization request, logout) is followed as is.
+      window.location.assign(new URL(next.to, window.location.origin).pathname === '/' ? LOGIN_URL : next.to);
+      return;
+    }
     setChallenge(next); setValues({});
   }, []);
 
