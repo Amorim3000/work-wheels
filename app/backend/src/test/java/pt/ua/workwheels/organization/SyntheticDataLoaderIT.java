@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 
@@ -19,11 +22,17 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 class SyntheticDataLoaderIT {
     @Autowired private SyntheticDataLoader loader;
     @Autowired private JdbcClient jdbc;
+    @Autowired private TransactionTemplate tx;
     @MockitoBean private AuthentikClient authentik;
     @MockitoBean private InvitationMailer mailer;
 
+    /** The vehicle table is under row-level security (ADR 0016): direct SQL needs the explicit system scope inside a transaction. */
+    private <T> T system(Supplier<T> work) {
+        return TenantContext.system(() -> tx.execute(status -> work.get()));
+    }
+
     private long count(String sql) {
-        return jdbc.sql(sql).query(Long.class).single();
+        return system(() -> jdbc.sql(sql).query(Long.class).single());
     }
 
     @Test
@@ -48,13 +57,13 @@ class SyntheticDataLoaderIT {
     @Test
     void refusesToAdoptAVehicleOwnedByAnotherOrganization() {
         loader.load();
-        UUID owner = jdbc.sql("SELECT organization_id FROM vehicle WHERE identifier = 'bike-001'").query(UUID.class).single();
-        UUID other = jdbc.sql("SELECT id FROM organization WHERE id <> ? LIMIT 1").param(owner).query(UUID.class).single();
-        jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE identifier = 'bike-001'").param(other).update();
+        UUID owner = system(() -> jdbc.sql("SELECT organization_id FROM vehicle WHERE identifier = 'bike-001'").query(UUID.class).single());
+        UUID other = system(() -> jdbc.sql("SELECT id FROM organization WHERE id <> ? LIMIT 1").param(owner).query(UUID.class).single());
+        system(() -> jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE identifier = 'bike-001'").param(other).update());
         try {
             assertThatThrownBy(loader::load).isInstanceOf(IllegalStateException.class).hasMessageContaining("bike-001");
         } finally {
-            jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE identifier = 'bike-001'").param(owner).update();
+            system(() -> jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE identifier = 'bike-001'").param(owner).update());
         }
     }
 }
