@@ -1,5 +1,6 @@
 package pt.ua.workwheels.support;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -44,13 +45,13 @@ public class FleetTestConfiguration {
         InMemoryMemberships local = new InMemoryMemberships();
         return new MembershipService() {
             @Override
-            public Optional<Membership> findBySubject(String subject) {
+            public List<Membership> findBySubject(String subject) {
                 if (OTHER_CLIENT_MANAGER.equals(subject)) {
-                    return Optional.of(new Membership(subject, Role.CLIENT_MANAGER, OTHER_ORGANIZATION, UUID.fromString("5c3b2a10-1111-4222-8333-444455556666"),
+                    return List.of(new Membership(subject, Role.CLIENT_MANAGER, OTHER_ORGANIZATION, UUID.fromString("5c3b2a10-1111-4222-8333-444455556666"),
                             "Clinica de Aveiro", "Facilities"));
                 }
                 if (ORGLESS_CLIENT_MANAGER.equals(subject)) {
-                    return Optional.of(new Membership(subject, Role.CLIENT_MANAGER, null, null, null, null));
+                    return List.of(new Membership(subject, Role.CLIENT_MANAGER, null, null, null, null));
                 }
                 return local.findBySubject(subject);
             }

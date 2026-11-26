@@ -51,7 +51,7 @@ class SecurityApiTest {
     @Test
     void meReturnsRolesAndLocallyResolvedMembership() throws Exception {
         org.mockito.BDDMockito.given(membershipService.findBySubject("marta.oliveira"))
-                .willReturn(java.util.Optional.of(new Membership("marta.oliveira", Role.EMPLOYEE, ORGANIZATION, DEPARTMENT, "Hospital da Ria", "Rehabilitation")));
+                .willReturn(java.util.List.of(new Membership("marta.oliveira", Role.EMPLOYEE, ORGANIZATION, DEPARTMENT, "Hospital da Ria", "Rehabilitation")));
 
         mvc.perform(get("/api/v1/me").with(jwt().jwt(token -> token
                         .subject("marta.oliveira")
@@ -63,6 +63,22 @@ class SecurityApiTest {
                 .andExpect(jsonPath("$.subject").value("marta.oliveira"))
                 .andExpect(jsonPath("$.roles[0]").value("ROLE_EMPLOYEE"))
                 .andExpect(jsonPath("$.organization.name").value("Hospital da Ria"));
+    }
+
+    @Test
+    void meReturnsEveryHeldRoleAndTheOrganizationOfTheHighestPrecedenceMembership() throws Exception {
+        org.mockito.BDDMockito.given(membershipService.findBySubject("ines"))
+                .willReturn(java.util.List.of(new Membership("ines", Role.ADMIN, null, null, null, null),
+                        new Membership("ines", Role.FLEET_MANAGER, ORGANIZATION, DEPARTMENT, "Work Wheels", "Fleet Operations")));
+
+        mvc.perform(get("/api/v1/me").with(jwt().jwt(token -> token.subject("ines"))
+                        .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"),
+                                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_FLEET_MANAGER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles.length()").value(2))
+                .andExpect(jsonPath("$.roles[0]").value("ROLE_ADMIN"))
+                .andExpect(jsonPath("$.roles[1]").value("ROLE_FLEET_MANAGER"))
+                .andExpect(jsonPath("$.organization.name").value("Work Wheels"));
     }
 
     @Test
@@ -122,7 +138,7 @@ class SecurityApiTest {
 
     @Test
     void meDeniesAnUnboundIdentityWithoutInvitationClaims() throws Exception {
-        org.mockito.BDDMockito.given(membershipService.findBySubject("stranger")).willReturn(java.util.Optional.empty());
+        org.mockito.BDDMockito.given(membershipService.findBySubject("stranger")).willReturn(java.util.List.of());
         mvc.perform(get("/api/v1/me").with(jwt().jwt(t -> t.subject("stranger").claim("scope", "openid").claim("email", "x@example.test")
                         .claim("groups", java.util.List.of("work-wheels-employee"))).authorities(new AuthentikAuthoritiesConverter())))
                 .andExpect(status().isForbidden());

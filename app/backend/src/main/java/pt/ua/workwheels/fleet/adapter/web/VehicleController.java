@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.workwheels.fleet.application.VehicleService;
 import pt.ua.workwheels.organization.api.MembershipService;
+import pt.ua.workwheels.organization.api.Role;
 
 /** Role gates (create/edit: fleet manager; read: fleet or client manager) live in SecurityConfiguration. */
 @RestController
@@ -51,14 +52,17 @@ class VehicleController {
         return VehicleResponse.of(vehicles.get(id, organizationScope(authentication)));
     }
 
-    /** Fleet managers see every vehicle (null scope); a client manager only their own organization's. */
+    /**
+     * Scope rule for an identity holding several roles: FLEET_MANAGER wins (every vehicle, null scope); otherwise the
+     * organization of the CLIENT_MANAGER membership. Other memberships (employee, technician) never widen or choose the scope.
+     */
     private UUID organizationScope(Authentication authentication) {
         if (authentication.getAuthorities().stream().anyMatch(a -> FLEET_MANAGER.equals(a.getAuthority()))) {
             return null;
         }
         String subject = ((Jwt) authentication.getPrincipal()).getSubject();
         // A null scope means "every organization", so a membership without one must never reach the service.
-        return memberships.findBySubject(subject)
+        return memberships.findBySubjectAndRole(subject, Role.CLIENT_MANAGER)
                 .map(m -> m.organizationId())
                 .orElseThrow(() -> new AccessDeniedException("No organization membership exists for the authenticated subject"));
     }

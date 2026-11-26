@@ -63,7 +63,7 @@ class ProvisioningController {
             return organizations.listClients();
         }
         // A client manager only ever sees their own organization; a membership without one sees nothing.
-        UUID own = memberships.findBySubject(((Jwt) authentication.getPrincipal()).getSubject())
+        UUID own = memberships.findBySubjectAndRole(((Jwt) authentication.getPrincipal()).getSubject(), Role.CLIENT_MANAGER)
                 .map(m -> m.organizationId()).orElse(null);
         return own == null ? List.of() : organizations.list(own);
     }
