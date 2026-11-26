@@ -4,7 +4,7 @@ import { env, PERSONAS } from './support/env';
 
 // ADR 0014: the browser signs in through the backend (confidential client); it never holds a token.
 
-test('the browser holds only an HttpOnly session cookie and a readable CSRF cookie, never a token', async ({ page }) => {
+test('the browser holds only an HttpOnly session cookie, no script-readable cookie and never a token', async ({ page }) => {
   const authorized: string[] = [];
   page.on('request', (r) => { if (r.url().includes('/api/v1/') && r.headers().authorization) authorized.push(r.url()); });
   await signInAs(page, 'FLEET_MANAGER');
@@ -15,10 +15,11 @@ test('the browser holds only an HttpOnly session cookie and a readable CSRF cook
   expect(session!.httpOnly).toBe(true);
   expect(session!.sameSite).toBe('Lax');
   expect(session!.secure).toBe(process.env.WW_COOKIE_SECURE !== 'false');
-  const xsrf = cookies.find((c) => c.name === 'XSRF-TOKEN');
-  expect(xsrf, 'XSRF-TOKEN cookie').toBeDefined();
-  expect(xsrf!.httpOnly).toBe(false);
-  expect(xsrf!.sameSite).toBe('Lax');
+  // The CSRF token lives in the server session: Work Wheels sets no script-readable cookie. Cookies readable by scripts are
+  // Authentik's own (`authentik_*`, e.g. the flow executor's CSRF cookie), not Work Wheels credentials.
+  const readable = cookies.filter((c) => !c.httpOnly).map((c) => c.name);
+  expect(readable.filter((name) => !name.startsWith('authentik_')), 'Work Wheels cookies readable by scripts').toEqual([]);
+  expect(cookies.map((c) => c.name)).not.toContain('XSRF-TOKEN');
 
   expect(await page.evaluate(() => document.cookie)).not.toContain('ww_session');
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
@@ -37,8 +38,9 @@ test('a cookie-authenticated mutation needs the CSRF token; the same call with i
   const forged = await api.post('/api/v1/organizations', { data: { name }, headers: { 'X-XSRF-TOKEN': 'forged' } });
   expect(forged.status()).toBe(403);
 
-  const token = (await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')!.value;
-  const created = await api.post('/api/v1/organizations', { data: { name }, headers: { 'X-XSRF-TOKEN': decodeURIComponent(token) } });
+  const csrf = await (await api.get('/api/v1/csrf')).json();
+  expect(csrf.headerName).toBe('X-XSRF-TOKEN');
+  const created = await api.post('/api/v1/organizations', { data: { name }, headers: { [csrf.headerName]: csrf.token } });
   expect(created.status(), await created.text()).toBe(201);
 });
 

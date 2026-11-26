@@ -34,7 +34,7 @@ import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
 
 /** The browser-session chain of the BFF (ADR 0014): cookie session, CSRF, membership gate, redirects and logout. */
-@WebMvcTest(controllers = MeController.class)
+@WebMvcTest(controllers = {MeController.class, CsrfTokenController.class})
 @Import({SecurityConfiguration.class, BrowserSecurityConfiguration.class, BrowserSessionTest.MutatingEndpoint.class})
 class BrowserSessionTest {
     /** Stands in for any mutating, role-gated endpoint (the real one is route-gated to FLEET_MANAGER). */
@@ -69,16 +69,12 @@ class BrowserSessionTest {
                         java.util.Map.of("sub", subject, "name", "Ines Duarte", "email", "ines@example.test", "groups", List.of(groups)))));
     }
 
-    /**
-     * The real double-submit pair a browser sends. Not the csrf() test processor: it swaps the token repository of the shared
-     * filter chain for the rest of the test class, which would hide the cookie behaviour tested below.
-     */
-    private static RequestPostProcessor csrfToken() {
-        return request -> {
-            request.setCookies(new Cookie("XSRF-TOKEN", "test-csrf-token"));
-            request.addHeader("X-XSRF-TOKEN", "test-csrf-token");
-            return request;
-        };
+    /** The token a browser obtains from GET /api/v1/csrf for its session. (Not the csrf() test processor: it replaces the repository of the shared chain.) */
+    private String tokenFor(MockHttpSession session) throws Exception {
+        String body = mvc.perform(get("/api/v1/csrf").session(session)).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+                .andExpect(jsonPath("$.headerName").value("X-XSRF-TOKEN")).andReturn().getResponse().getContentAsString();
+        return com.jayway.jsonpath.JsonPath.read(body, "$.token");
     }
 
     @Test
@@ -103,20 +99,34 @@ class BrowserSessionTest {
     void aSessionWhoseMembershipWasRevokedLosesItsRolesOnTheNextRequest() throws Exception {
         given(memberships.findBySubject("ines")).willReturn(List.of());
 
-        mvc.perform(post("/api/v1/vehicles").with(signedIn("ines", "work-wheels-fleet-manager")).with(csrfToken()))
+        MockHttpSession session = new MockHttpSession();
+        mvc.perform(post("/api/v1/vehicles").with(signedIn("ines", "work-wheels-fleet-manager")).session(session).header("X-XSRF-TOKEN", tokenFor(session)))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
 
     @Test
-    void aCookieAuthenticatedMutationWithoutTheCsrfTokenIsRefused() throws Exception {
+    void aSessionAuthenticatedMutationWithoutAValidCsrfTokenIsRefused() throws Exception {
         given(memberships.findBySubject("ines")).willReturn(List.of(fleetManager("ines")));
+        MockHttpSession session = new MockHttpSession();
+        String token = tokenFor(session);
 
-        mvc.perform(post("/api/v1/vehicles").with(signedIn("ines", "work-wheels-fleet-manager")))
+        mvc.perform(post("/api/v1/vehicles").with(signedIn("ines", "work-wheels-fleet-manager")).session(session))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_TOKEN_REQUIRED"));
-        mvc.perform(post("/api/v1/vehicles").with(signedIn("ines", "work-wheels-fleet-manager")).cookie(new Cookie("XSRF-TOKEN", "real")).header("X-XSRF-TOKEN", "forged"))
+        mvc.perform(post("/api/v1/vehicles").with(signedIn("ines", "work-wheels-fleet-manager")).session(session).header("X-XSRF-TOKEN", "forged"))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_TOKEN_REQUIRED"));
-        mvc.perform(post("/api/v1/vehicles").with(signedIn("ines", "work-wheels-fleet-manager")).with(csrfToken()))
+        mvc.perform(post("/api/v1/vehicles").with(signedIn("ines", "work-wheels-fleet-manager")).session(session).header("X-XSRF-TOKEN", token))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void aTokenOfAnotherSessionIsRefused() throws Exception {
+        given(memberships.findBySubject("ines")).willReturn(List.of(fleetManager("ines")));
+        String foreign = tokenFor(new MockHttpSession());
+        MockHttpSession mine = new MockHttpSession();
+        tokenFor(mine);
+
+        mvc.perform(post("/api/v1/vehicles").with(signedIn("ines", "work-wheels-fleet-manager")).session(mine).header("X-XSRF-TOKEN", foreign))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -125,27 +135,21 @@ class BrowserSessionTest {
     }
 
     @Test
-    void theCsrfTokenIsHandedOutInAReadableCookieWithoutTheHttpOnlyFlag() throws Exception {
-        Cookie cookie = mvc.perform(get("/api/v1/status")).andReturn().getResponse().getCookie("XSRF-TOKEN");
+    void noCookieReadableByScriptsIsEverIssued() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        tokenFor(session);
+        var responses = List.of(mvc.perform(get("/api/v1/csrf").session(session)).andReturn().getResponse(),
+                mvc.perform(get("/api/v1/status")).andReturn().getResponse(),
+                mvc.perform(get("/oauth2/authorization/authentik")).andReturn().getResponse());
 
-        assertThat(cookie).isNotNull();
-        assertThat(cookie.isHttpOnly()).as("the SPA must be able to read it").isFalse();
-        assertThat(cookie.getSecure()).isTrue();
-        assertThat(cookie.getAttribute("SameSite")).isEqualTo("Lax");
-        assertThat(cookie.getPath()).isEqualTo("/");
+        responses.forEach(response -> assertThat(response.getCookies()).as("every cookie is HttpOnly").allMatch(Cookie::isHttpOnly));
+        assertThat(responses.get(0).getCookie("XSRF-TOKEN")).isNull();
     }
 
     @Test
-    void aMatchingCsrfCookieAndHeaderAreAccepted() throws Exception {
-        given(memberships.findBySubject("ines")).willReturn(List.of(fleetManager("ines")));
-        String token = "abc123-token-value";
-
-        mvc.perform(post("/api/v1/vehicles").with(signedIn("ines", "work-wheels-fleet-manager"))
-                        .cookie(new Cookie("XSRF-TOKEN", token)).header("X-XSRF-TOKEN", token))
-                .andExpect(status().isOk());
-        mvc.perform(post("/api/v1/vehicles").with(signedIn("ines", "work-wheels-fleet-manager"))
-                        .cookie(new Cookie("XSRF-TOKEN", token)).header("X-XSRF-TOKEN", "forged"))
-                .andExpect(status().isForbidden());
+    void theCsrfEndpointIsNotServedToBearerClients() throws Exception {
+        given(jwtDecoder.decode("x")).willThrow(new org.springframework.security.oauth2.jwt.BadJwtException("malformed"));
+        mvc.perform(get("/api/v1/csrf").header(HttpHeaders.AUTHORIZATION, "Bearer x")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -174,10 +178,11 @@ class BrowserSessionTest {
     @Test
     void logoutNeedsTheCsrfTokenThenEndsTheSessionAndTheAuthentikSession() throws Exception {
         MockHttpSession session = new MockHttpSession();
+        String token = tokenFor(session);
         mvc.perform(post("/logout").with(signedIn("ines", "work-wheels-fleet-manager")).session(session)).andExpect(status().isForbidden());
         assertThat(session.isInvalid()).as("a forged logout must not end the session").isFalse();
 
-        mvc.perform(post("/logout").with(signedIn("ines", "work-wheels-fleet-manager")).with(csrfToken()).session(session))
+        mvc.perform(post("/logout").with(signedIn("ines", "work-wheels-fleet-manager")).session(session).param("_csrf", token))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(header().string(HttpHeaders.LOCATION, startsWith("http://localhost:9000/application/o/work-wheels/end-session/?")))
                 .andExpect(header().string(HttpHeaders.LOCATION, containsString("id_token_hint=id-token")))

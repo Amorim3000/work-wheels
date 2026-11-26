@@ -1,47 +1,76 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError, setUnauthorizedHandler } from './api';
-import { csrfToken, startLogin, startLogout } from './auth/bff';
+import { forgetCsrfToken, startLogin, startLogout } from './auth/bff';
 
-function respond(status: number, body: unknown = {}) {
-  const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), { status }));
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
+type Reply = { status: number; body?: unknown };
+/** Answers fetch calls in order; GET /api/v1/csrf is answered with a numbered token so refreshes are visible. */
+function server(...replies: Reply[]) {
+  let tokens = 0;
+  const calls: { url: string; init: RequestInit }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+    calls.push({ url, init });
+    if (url === '/api/v1/csrf') return new Response(JSON.stringify({ headerName: 'X-XSRF-TOKEN', token: `token-${++tokens}` }), { status: 200 });
+    const reply = replies.shift() ?? { status: 200 };
+    return new Response(JSON.stringify(reply.body ?? {}), { status: reply.status });
+  }));
+  return { calls, api: () => calls.filter((c) => c.url !== '/api/v1/csrf'), csrf: () => calls.filter((c) => c.url === '/api/v1/csrf') };
 }
-const sentInit = (fetchMock: ReturnType<typeof respond>) => (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+const header = (init: RequestInit, name: string) => (init.headers as Record<string, string>)[name];
 
-afterEach(() => { vi.unstubAllGlobals(); document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'; document.body.innerHTML = ''; setUnauthorizedHandler(() => {}); });
+afterEach(() => { vi.unstubAllGlobals(); forgetCsrfToken(); document.body.innerHTML = ''; setUnauthorizedHandler(() => {}); vi.restoreAllMocks(); });
 
 describe('api (session cookie client)', () => {
-  it('authenticates with the same-origin cookie and never sends a bearer token', async () => {
-    const fetchMock = respond(200, { ok: true });
+  it('authenticates with the same-origin cookie, never sends a bearer token and needs no CSRF token to read', async () => {
+    const s = server({ status: 200, body: { ok: true } });
     await api('/api/v1/me');
-    const init = sentInit(fetchMock);
+    expect(s.csrf()).toHaveLength(0);
+    const init = s.api()[0].init;
     expect(init.credentials).toBe('same-origin');
     expect(Object.keys(init.headers as Record<string, string>).map((h) => h.toLowerCase())).not.toContain('authorization');
   });
 
-  it('echoes the CSRF cookie in X-XSRF-TOKEN on mutations only', async () => {
-    document.cookie = 'XSRF-TOKEN=abc%2B123; path=/';
-    const get = respond(200);
-    await api('/api/v1/vehicles');
-    expect((sentInit(get).headers as Record<string, string>)['X-XSRF-TOKEN']).toBeUndefined();
-    const post = respond(201, { id: 1 });
-    await api('/api/v1/vehicles', { method: 'POST', body: { identifier: 'X' } });
-    const headers = sentInit(post).headers as Record<string, string>;
-    expect(headers['X-XSRF-TOKEN']).toBe('abc+123');
-    expect(headers['Content-Type']).toBe('application/json');
+  it('fetches the CSRF token lazily, caches it, and sends it on mutations only', async () => {
+    const s = server({ status: 201 }, { status: 201 });
+    await api('/api/v1/organizations', { method: 'POST', body: { name: 'A' } });
+    await api('/api/v1/organizations', { method: 'POST', body: { name: 'B' } });
+    expect(s.csrf()).toHaveLength(1);
+    expect(s.api().map((c) => header(c.init, 'X-XSRF-TOKEN'))).toEqual(['token-1', 'token-1']);
+    expect(header(s.api()[0].init, 'Content-Type')).toBe('application/json');
   });
 
-  it('reports 401 to the session and 403 to the caller', async () => {
+  it('refreshes a stale token once and retries the call', async () => {
+    const s = server({ status: 403, body: { code: 'CSRF_TOKEN_REQUIRED' } }, { status: 201, body: { id: 1 } });
+    await expect(api('/api/v1/organizations', { method: 'POST', body: {} })).resolves.toEqual({ id: 1 });
+    expect(s.api().map((c) => header(c.init, 'X-XSRF-TOKEN'))).toEqual(['token-1', 'token-2']);
+  });
+
+  it('does not retry more than once', async () => {
+    const s = server({ status: 403, body: { code: 'CSRF_TOKEN_REQUIRED' } }, { status: 403, body: { code: 'CSRF_TOKEN_REQUIRED' } });
+    await expect(api('/api/v1/organizations', { method: 'POST', body: {} })).rejects.toMatchObject({ status: 403, code: 'CSRF_TOKEN_REQUIRED' });
+    expect(s.api()).toHaveLength(2);
+  });
+
+  it('reports 401 to the session and other 403s to the caller without retrying', async () => {
     const unauthorized = vi.fn();
     setUnauthorizedHandler(unauthorized);
-    respond(401);
+    server({ status: 401 });
     await expect(api('/api/v1/me')).rejects.toMatchObject({ status: 401 });
     expect(unauthorized).toHaveBeenCalledOnce();
-    respond(403, { code: 'ACCESS_DENIED' });
-    await expect(api('/api/v1/vehicles')).rejects.toEqual(expect.objectContaining({ status: 403, code: 'ACCESS_DENIED' }));
+    const s = server({ status: 403, body: { code: 'ACCESS_DENIED' } });
+    await expect(api('/api/v1/vehicles', { method: 'POST', body: {} })).rejects.toEqual(expect.objectContaining({ status: 403, code: 'ACCESS_DENIED' }));
+    expect(s.api()).toHaveLength(1);
     expect(unauthorized).toHaveBeenCalledOnce();
     expect(new ApiError(500, 'X').code).toBe('X');
+  });
+
+  it('does not remember a failed token request', async () => {
+    let first = true;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/v1/csrf') { if (first) { first = false; return new Response('{}', { status: 500 }); } return new Response(JSON.stringify({ headerName: 'X-XSRF-TOKEN', token: 'ok' }), { status: 200 }); }
+      return new Response('{}', { status: 201 });
+    }));
+    await expect(api('/api/v1/organizations', { method: 'POST', body: {} })).rejects.toThrow();
+    await expect(api('/api/v1/organizations', { method: 'POST', body: {} })).resolves.toEqual({});
   });
 });
 
@@ -52,18 +81,15 @@ describe('backend-for-frontend navigation', () => {
     expect(navigate).toHaveBeenCalledWith('/oauth2/authorization/authentik');
   });
 
-  it('signs out with a form POST that carries the CSRF token', () => {
-    document.cookie = 'XSRF-TOKEN=tok-1; path=/';
+  it('signs out with a form POST that carries a freshly fetched CSRF token', async () => {
+    const s = server();
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
-    startLogout();
+    await startLogout();
     const form = document.querySelector('form')!;
     expect(form.method).toBe('post');
     expect(form.getAttribute('action')).toBe('/logout');
-    expect((form.querySelector('input[name=_csrf]') as HTMLInputElement).value).toBe('tok-1');
+    expect((form.querySelector('input[name=_csrf]') as HTMLInputElement).value).toBe('token-1');
     expect(submit).toHaveBeenCalledOnce();
-  });
-
-  it('reads an absent CSRF cookie as empty', () => {
-    expect(csrfToken('a=1; b=2')).toBe('');
+    expect(document.cookie).toBe('');
   });
 });

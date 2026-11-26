@@ -21,3 +21,5 @@
 - Tokens in the browser (SPA with PKCE): acceptable only for low-risk applications under RFC 10017.
 - Token-mediating backend (backend obtains the tokens and hands the access token to the browser): the token is still exposed to page scripts.
 - Open self-registration: anyone could create an account in a client's tool.
+
+**Implementation note (2026-11-26, WW-25).** The CSRF token is kept in the server-side session (Spring's session token repository), not in a script-readable cookie: a cookie created without `HttpOnly` is a static-analysis finding (Sonar S3330) and the only cookie the browser then holds is the `HttpOnly`, `SameSite=Lax` session cookie. The SPA reads its token from `GET /api/v1/csrf` (same origin, not cached) and sends it in `X-XSRF-TOKEN`; after sign-in or sign-out it asks again. The decision and the other consequences above are unchanged.
