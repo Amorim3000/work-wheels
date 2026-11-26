@@ -86,7 +86,19 @@ class VehicleApiIT {
         return JsonPath.read(response.getContentAsString(), "$.id");
     }
 
+    /** PUT with the stored version added when the body has none (it is mandatory, H13); tests of that rule use {@link #editRaw}. */
     private MockHttpServletResponse edit(String token, String id, String body) throws Exception {
+        if (!body.contains("\"version\"")) {
+            MockHttpServletResponse current = send(get("/api/v1/vehicles/" + id), fleet, null);
+            if (current.getStatus() == 200) {
+                long version = ((Number) JsonPath.read(current.getContentAsString(), "$.version")).longValue();
+                body = body.substring(0, body.length() - 1) + ",\"version\":" + version + "}";
+            }
+        }
+        return editRaw(token, id, body);
+    }
+
+    private MockHttpServletResponse editRaw(String token, String id, String body) throws Exception {
         return send(put("/api/v1/vehicles/" + id), token, body);
     }
 
@@ -113,10 +125,12 @@ class VehicleApiIT {
         String id = JsonPath.read(body, "$.id");
         assertThat(response.getHeader("Location")).isEqualTo("/api/v1/vehicles/" + id);
         assertThat((String) JsonPath.read(body, "$.state")).isEqualTo("AVAILABLE");
+        assertThat((Boolean) JsonPath.read(body, "$.active")).as("ADR 0013: created inactive").isFalse();
         assertThat((Object) JsonPath.read(body, "$.organizationId")).isNull();
         assertThat(((Number) JsonPath.read(body, "$.version")).longValue()).isZero();
         var stored = db.stored(identifier);
         assertThat(stored.getState()).isEqualTo("AVAILABLE");
+        assertThat(stored.isActive()).isFalse();
         assertThat(stored.getType()).isEqualTo("CARGO_BIKE");
         assertThat(stored.getAttributes()).containsOnly(Map.entry("model", "Cargo-9"), Map.entry("colour", "red"));
         assertThat(stored.getOrganizationId()).isNull();
@@ -326,13 +340,87 @@ class VehicleApiIT {
         assertThat(send(get("/api/v1/vehicles/not-a-uuid"), fleet, null).getStatus()).isEqualTo(404);
     }
 
+    @Test
+    void editNeverChangesTheActiveFlagAndStateIsIndependentOfIt() throws Exception {
+        String identifier = unique();
+        String id = registerOk(identifier);
+        db.setActive(identifier, true);
+
+        MockHttpServletResponse response = edit(fleet, id, json(identifier, "ELECTRIC_BIKE", model("Edited"), ",\"active\":false"));
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat((Boolean) JsonPath.read(response.getContentAsString(), "$.active")).isTrue();
+        assertThat(db.stored(identifier).isActive()).isTrue();
+        assertThat(db.stored(identifier).getState()).isEqualTo("AVAILABLE");
+    }
+
+    // ---- identifier normalization (PROPOSED H6) ----
+
+    @Test
+    void identifierIsUniqueIgnoringCaseAndSurroundingSpaces() throws Exception {
+        String identifier = unique();
+        registerOk(identifier);
+
+        MockHttpServletResponse lower = register(fleet, identifier.toLowerCase(), "CARGO_BIKE", model("Intruder"));
+        MockHttpServletResponse padded = register(fleet, " " + identifier + " ", "CARGO_BIKE", model("Intruder"));
+
+        assertThat(lower.getStatus()).isEqualTo(409);
+        assertThat(code(lower)).isEqualTo("VEHICLE_IDENTIFIER_TAKEN");
+        assertThat(padded.getStatus()).isEqualTo(409);
+        assertThat(db.count(identifier)).isEqualTo(1);
+        assertThat(db.stored(identifier).getAttributes()).containsOnly(Map.entry("model", "Original"));
+    }
+
+    @Test
+    void concurrentRegistrationsDifferingOnlyByCaseCreateExactlyOneVehicle() throws Exception {
+        String base = "RACE-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<MockHttpServletResponse>> futures = new ArrayList<>();
+            for (String identifier : List.of(base, base.toLowerCase())) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return register(fleet, identifier, "ELECTRIC_BIKE", model("Racer"));
+                }));
+            }
+            start.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<MockHttpServletResponse> future : futures) {
+                MockHttpServletResponse response = future.get();
+                statuses.add(response.getStatus());
+                if (response.getStatus() == 409) {
+                    assertThat(code(response)).isEqualTo("VEHICLE_IDENTIFIER_TAKEN");
+                }
+            }
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+            assertThat(db.count(base)).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     // ---- optimistic locking ----
+
+    @Test
+    void editWithoutVersionIsRejectedOnFieldVersionAndChangesNothing() throws Exception {
+        String identifier = unique();
+        String id = registerOk(identifier);
+
+        MockHttpServletResponse response = editRaw(fleet, id, json(identifier, "ELECTRIC_BIKE", model("NoVersion"), ""));
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(code(response)).isEqualTo("VALIDATION_FAILED");
+        assertThat((List<String>) JsonPath.read(response.getContentAsString(), "$.fields[*].field")).contains("version");
+        assertThat(db.stored(identifier).getAttributes()).containsOnly(Map.entry("model", "Original"));
+        assertThat(db.stored(identifier).getVersion()).isZero();
+    }
 
     @Test
     void editWithAStaleVersionIsRejected() throws Exception {
         String identifier = unique();
         String id = registerOk(identifier);
-        assertThat(edit(fleet, id, json(identifier, "ELECTRIC_BIKE", model("First"), ",\"version\":0")).getStatus()).isEqualTo(200);
+        assertThat(editRaw(fleet, id, json(identifier, "ELECTRIC_BIKE", model("First"), ",\"version\":0")).getStatus()).isEqualTo(200);
 
         MockHttpServletResponse stale = edit(fleet, id, json(identifier, "ELECTRIC_BIKE", model("Second"), ",\"version\":0"));
 

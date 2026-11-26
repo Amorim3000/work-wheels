@@ -18,7 +18,7 @@ import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
 
 @Repository
 class PostgresVehicleRepository implements VehicleRepository {
-    private static final String IDENTIFIER_CONSTRAINT = "uq_vehicle_identifier";
+    private static final String IDENTIFIER_CONSTRAINT = "uq_vehicle_identifier_ci";
     private final VehicleJpaRepository jpa;
 
     PostgresVehicleRepository(VehicleJpaRepository jpa) {
@@ -77,6 +77,7 @@ class PostgresVehicleRepository implements VehicleRepository {
     private static void copyMutable(Vehicle vehicle, VehicleEntity entity) {
         entity.setType(vehicle.type().name());
         entity.setState(vehicle.state().name());
+        entity.setActive(vehicle.active());
         entity.setOrganizationId(vehicle.organizationId());
         // Replace only when different, so an unchanged edit does not bump the version.
         if (!entity.getAttributes().equals(vehicle.attributes())) {
@@ -87,7 +88,7 @@ class PostgresVehicleRepository implements VehicleRepository {
 
     private static Vehicle toDomain(VehicleEntity entity) {
         return new Vehicle(entity.getId(), entity.getIdentifier(), VehicleType.valueOf(entity.getType()),
-                VehicleState.valueOf(entity.getState()), new HashMap<>(entity.getAttributes()),
+                VehicleState.valueOf(entity.getState()), entity.isActive(), new HashMap<>(entity.getAttributes()),
                 entity.getOrganizationId(), entity.getVersion());
     }
 }

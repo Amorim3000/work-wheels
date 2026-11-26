@@ -10,6 +10,7 @@ The seven ADRs are **accepted**, but architecture decisions and implemented capa
 | ADR 0004 — Authentik | Pinned local Authentik stack and blueprint; JWT resource server with role checks; a real Authentik token was used against the running stack (see `docs/reports/2026-11-19/ww-59/compose-e2e.md`) | Role and membership model beyond the in-memory local membership; production-like deployment |
 | ADR 0005 — telemetry history | MQTT consumer and PostgreSQL latest state ([WW-59](telemetry-contract.md)) | TimescaleDB history adapter (not implemented) |
 | ADR 0006 — simulator/MQTT | Independent simulator, versioned schema v1, consumer behind a port, Mosquitto integration tests ([WW-59](telemetry-contract.md)) | Maintenance tickets from faults (US08); in-memory replay source if another team's simulator arrives |
+| ADR 0013 — availability, faults, maintenance | `active` flag (new vehicles inactive, independent of state); blocking vs cosmetic fault codes, with unknown codes blocking (code table PROPOSED, see [telemetry contract](telemetry-contract.md)) | Activation and deactivation operation and "inactive is never offered" (own story); tickets, SLA, reassignment, staleness, KPIs |
 | ADR 0007 — department billing | No billing flow | Payment gateway port, idempotent sandbox charge tests |
 | Observability | No running monitoring stack | Prometheus/Grafana, alerts and test evidence |
 | Deployment | Compose and CI scaffolding | Verified VM deployment pipeline and rollback strategy |
