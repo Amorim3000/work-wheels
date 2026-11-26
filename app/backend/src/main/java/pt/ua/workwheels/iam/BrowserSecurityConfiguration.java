@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
@@ -29,9 +30,8 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
-import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -53,8 +53,7 @@ public class BrowserSecurityConfiguration {
     @Order(2)
     SecurityFilterChain browserFilterChain(HttpSecurity http, ClientRegistrationRepository registrations,
             OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> tokenClient, MembershipService memberships,
-            @Value("${work-wheels.public-url}") String publicUrl,
-            @Value("${work-wheels.security.cookie-secure}") boolean cookieSecure) throws Exception {
+            @Value("${work-wheels.public-url}") String publicUrl) throws Exception {
         var authorizationRequests = new DefaultOAuth2AuthorizationRequestResolver(registrations, "/oauth2/authorization");
         authorizationRequests.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce());
 
@@ -62,16 +61,22 @@ public class BrowserSecurityConfiguration {
         logoutHandler.setPostLogoutRedirectUri(publicUrl + "/login");
         logoutHandler.setDefaultTargetUrl("/login");
 
-        var csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
-        csrfTokens.setCookieCustomizer(cookie -> cookie.secure(cookieSecure).sameSite("Lax").path("/"));
+        // The CSRF token lives in the server-side session, so the browser holds no cookie readable by scripts (Sonar S3330).
+        // The SPA reads it from GET /api/v1/csrf and sends it in X-XSRF-TOKEN (or `_csrf` in the logout form).
+        var csrfTokens = new HttpSessionCsrfTokenRepository();
+        csrfTokens.setHeaderName("X-XSRF-TOKEN");
 
         return http
                 .cors(Customizer.withDefaults())
                 // The session holds the tokens and the authentication; a new session id is issued at sign-in (fixation protection).
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED).sessionFixation(fixation -> fixation.changeSessionId()))
-                // XSRF-TOKEN cookie (readable by the SPA) + X-XSRF-TOKEN header; plain (non-masked) handler because the SPA echoes the cookie value.
+                // Session-held token, sent back in the X-XSRF-TOKEN header; plain (non-masked) handler because the SPA echoes the endpoint's value.
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
-                .authorizeHttpRequests(SecurityConfiguration::routes)
+                .authorizeHttpRequests(authorize -> {
+                    // Browser chain only: the bearer chain neither needs nor serves a CSRF token.
+                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/csrf").permitAll();
+                    SecurityConfiguration.routes(authorize);
+                })
                 .oauth2Login(login -> login
                         .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(authorizationRequests))
                         .tokenEndpoint(endpoint -> endpoint.accessTokenResponseClient(tokenClient))
@@ -82,7 +87,7 @@ public class BrowserSecurityConfiguration {
                             response.sendRedirect("/login?error");
                         }))
                 .logout(logout -> logout.logoutUrl("/logout").logoutSuccessHandler(logoutHandler)
-                        .invalidateHttpSession(true).clearAuthentication(true).deleteCookies("ww_session", "XSRF-TOKEN"))
+                        .invalidateHttpSession(true).clearAuthentication(true).deleteCookies("ww_session"))
                 .exceptionHandling(exceptions -> exceptions
                         // The SPA decides where to go on 401 (it navigates to /oauth2/authorization/authentik); never redirect an XHR.
                         .authenticationEntryPoint((request, response, exception) -> SecurityConfiguration.writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHENTICATED"))
@@ -97,8 +102,6 @@ public class BrowserSecurityConfiguration {
                                 SecurityConfiguration.writeError(response, HttpServletResponse.SC_FORBIDDEN, "ACCESS_DENIED");
                             }
                         }))
-                // The CSRF token is deferred: touching it makes Spring write the XSRF-TOKEN cookie on the first response.
-                .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 // Business roles for the session are resolved per request through the same membership gate as bearer tokens.
                 .addFilterBefore(new ProvisionedSessionFilter(new ProvisionedJwtConverter(memberships)), AuthorizationFilter.class)
                 .build();

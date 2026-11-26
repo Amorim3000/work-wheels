@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { startLogin, startLogout } from './bff';
+import { forgetCsrfToken, startLogin, startLogout } from './bff';
 import { api, ApiError, setUnauthorizedHandler } from '../api';
 
 // Session policy (ADR 0014, backend-for-frontend): the backend owns the tokens and the session; this page only knows whether the
@@ -24,7 +24,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const current = useRef<Status>('loading');
 
   const clear = useCallback((why: string | null, withoutMembership = false) => {
-    current.current = 'anonymous';
+    current.current = 'anonymous'; forgetCsrfToken();
     setMe(null); setStatus('anonymous'); setNotice(why); setOrphan(withoutMembership);
   }, []);
 
@@ -56,10 +56,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const login = useCallback(() => startLogin(), []);
 
   const logout = useCallback(() => {
-    channel?.postMessage('logout');
-    clear(null);
     // The backend ends its session and RP-initiates logout at Authentik; the invalidation flow is rendered by our own /if/flow page.
-    startLogout();
+    // The form is submitted (navigation under way) before the local state is cleared, so nothing can interrupt the sign-out.
+    startLogout().catch(() => {}).finally(() => { channel?.postMessage('logout'); clear(null); });
   }, [clear]);
 
   const value = useMemo<Session>(() => ({ status, me, notice, signedInWithoutMembership: orphan, login, logout, hasRole: (...roles) => !!me?.roles.some((r) => roles.includes(r)) }), [status, me, notice, orphan, login, logout]);

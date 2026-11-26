@@ -7,8 +7,8 @@ Implements [ADR 0004](decisions/0004-authentik.md) as refined by [ADR 0014](deci
 | | Browser (people) | Machine clients (Playwright, k6, Xray tooling) |
 | --- | --- | --- |
 | Credential | `ww_session` cookie: `HttpOnly`, `SameSite=Lax`, `Secure` (off only with `WW_COOKIE_SECURE=false` on plain http away from localhost). The backend holds the tokens in the session; the page never sees one | `Authorization: Bearer <access token>` |
-| CSRF | Required on mutations: `XSRF-TOKEN` cookie (readable) echoed in the `X-XSRF-TOKEN` header, or `_csrf` for the logout form | Exempt (a cross-site request cannot set the header); stateless, no cookie |
-| Chain | `BrowserSecurityConfiguration` (default chain: every request without a Bearer header) | `SecurityConfiguration` (request matcher on the `Authorization: Bearer` header) |
+| CSRF | Required on mutations: the token is held in the server session and read by the SPA from `GET /api/v1/csrf` (`{headerName, token}`, `no-store`, browser chain only), then sent in `X-XSRF-TOKEN` (or `_csrf` in the logout form). No cookie readable by scripts exists | Exempt (a cross-site request cannot set the header); stateless, no cookie |
+| Chain | `BrowserSecurityConfiguration` (default chain: every request without a Bearer header; also serves `GET /api/v1/csrf`) | `SecurityConfiguration` (request matcher on the `Authorization: Bearer` header) |
 | Roles | `ProvisionedSessionFilter` runs the session's ID-token claims through `ProvisionedJwtConverter` on every request | `ProvisionedJwtConverter` on the access token |
 
 Both paths end in the same rule: a role is granted only when the identity has a local membership with that role **and** Authentik claims it. Because the session is re-resolved on each request, a revoked membership applies immediately, not at the next sign-in. `/api/v1/me` returns the same roles for the same person on either path.
@@ -37,6 +37,7 @@ A membership is one row per `(subject, role)` (migration V6): a person may hold 
 | --- | --- |
 | `GET /api/v1/status`, `/actuator/health`, `/actuator/info` | public |
 | `GET /api/v1/me` | any authenticated identity with a membership |
+| `GET /api/v1/csrf` | browser chain only; returns the caller's own session CSRF token, safe without authentication |
 | `GET /api/v1/demo/{fleet,client,employee,technician}` | the matching role only |
 | `POST/PUT /api/v1/vehicles`, `GET/HEAD /api/v1/vehicles` | FLEET_MANAGER; read also CLIENT_MANAGER (own organization) |
 | `POST /api/v1/organizations` | FLEET_MANAGER |
@@ -79,8 +80,8 @@ Each criterion is covered by an automated test (Playwright `app/e2e/tests/`, bac
 | A18 | Given a token with a business group but no local membership, when any privileged endpoint is called directly, then it is refused (403) and `/api/v1/me` is refused | `invitations.spec.ts`, `ProvisionedJwtConverterTest` |
 | A19 | Given an administrator signed in alone, when they open the invitation form, then the client organizations (never the operator) are offered and a Client Manager can be invited and activated | `invitations.spec.ts`, `ProvisioningControllerTest` |
 | A20 | Given an expired PENDING invitation, when the same address is invited again, then a fresh invitation is issued, the old one is revoked and its link stays dead; a still-valid one remains a conflict | `invitations.spec.ts`, `ProvisioningIT` |
-| A21 | Given the session-cookie client, then it never sends a bearer token, echoes the CSRF cookie on mutations only, reports 401 to the session and signs out with a CSRF-protected form POST. (Replaces the PKCE/renewal tests of the removed in-browser token code.) | `api.test.ts` |
-| A22 | Given a signed-in browser, then it holds an `HttpOnly` `SameSite=Lax` session cookie and a readable CSRF cookie and no token anywhere in scripts, storage or request headers | `bff.spec.ts`, `BrowserSessionTest` |
+| A21 | Given the session-cookie client, then it never sends a bearer token, fetches the session's CSRF token lazily, sends it on mutations only and refreshes it once on `CSRF_TOKEN_REQUIRED`, reports 401 to the session and signs out with a CSRF-protected form POST carrying a freshly fetched token. (Replaces the PKCE/renewal tests of the removed in-browser token code.) | `api.test.ts` |
+| A22 | Given a signed-in browser, then its only cookie is the `HttpOnly` `SameSite=Lax` session cookie (nothing readable by scripts), and no token is anywhere in scripts, storage or request headers | `bff.spec.ts`, `BrowserSessionTest` |
 | A23 | Given a cookie-authenticated mutation, when the CSRF token is missing or wrong, then 403; with it, success; without any credential, 401 (not a CSRF error) | `bff.spec.ts`, `BrowserSessionTest` |
 | A24 | Given a bearer token, then mutations work without the cookie or a CSRF token and no session is created; the cookie session and the bearer token of the same person resolve the same roles | `bff.spec.ts`, `BrowserSessionTest`, `VehicleApiIT` |
 | A25 | Given a session whose membership was revoked, then the next request has no roles | `BrowserSessionTest` |
@@ -124,7 +125,7 @@ One run of the suite (the first with the recovery specs) failed three recovery t
 
 | Check | Result |
 | --- | --- |
-| Playwright, Chromium, full suite (52 tests, including the new `bff.spec.ts`), against a freshly built stack (Authentik 2026.8.5, PostgreSQL 18, Mailpit, containerized backend and Nginx frontend) | **52/52 passed, two consecutive runs**, 0 retries |
+| Playwright, Chromium, full suite (52 tests, including the new `bff.spec.ts`; re-run after the CSRF token moved into the session: see below), against a freshly built stack (Authentik 2026.8.5, PostgreSQL 18, Mailpit, containerized backend and Nginx frontend) | **52/52 passed, two consecutive runs**, 0 retries |
 | Backend `mvn verify` | 136 unit tests, 69 integration and Cucumber tests, 0 failures |
 | Frontend | `npm test` 6 tests; `npm run build` ok |
 
