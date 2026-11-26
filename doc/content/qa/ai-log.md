@@ -82,3 +82,22 @@ Decisions by the user in this session: report language (English), permission to 
 | M3 findings accepted / rejected / false positive | 0 / 0 / 0 recorded; all dispositions pending |
 | M4 rework | not measured |
 | M5 first-attempt gate failures on AI PRs | not measured (PR CI results not yet available) |
+
+## 7. Architectural alignment (2026-11-26, PR #43)
+
+Three implementation agents (Claude Code, Sonnet 5.5, one worktree each: fleet and telemetry, API conventions and tenant isolation, identity and BFF) worked from the PR #43 head `2ddb8e7`; the author merged their branches and ran the checks. Independent review: `codex review --base 2ddb8e7` (`gpt-6-luna`, high), read-only. Dispositions stay **pending** until a person decides.
+
+| ID | Source | Finding | Verification | Class | Human decision |
+|---|---|---|---|---|---|
+| F-17 | Codex, alignment review, P1, `TenantContextFilter.java:33` | The tenant filter runs after Spring Security clears the context, so no scope is bound and RLS returns no rows | Spring's `FilterChainProxy` runs later servlet filters inside its own call, the context is cleared after the whole chain. `VehicleApiIT` (non-superuser role, RLS forced, real HTTP) lists the client manager's own vehicles and the fleet manager's all; Playwright 52/52 on the merged stack shows the same | **false positive** | pending |
+| F-18 | Author, at merge | `TenantContextFilter` accepted only a `Jwt` principal. The browser session (BFF) principal is an `OidcUser`, so browser users would have had no scope and seen no vehicles. The two branches were each green alone | Compile error after the merge led to the code; fixed with `Identity.subject` and a fail-closed rule (one organization across the granted organization roles); `TenantContextFilterTest` (3 cases) | true, fixed | pending |
+| F-19 | Author, at merge | `concurrentRegistrationsDifferingOnlyByCaseCreateExactlyOneVehicle` counted rows with a case-sensitive match, so it failed whenever the lower-case request won the race (observed once in two runs) | Failure output `expected 1 but was 0`; helper now counts case-insensitively; second full run green | true (test defect, not a product defect), fixed | pending |
+| F-20 | SonarCloud PR #43, `java:S8786`, `InvitationMailer.java:19` | `replaceAll("/+$", "")` backtracks on long slash runs | Sonar issue still OPEN; replaced by a loop | true, low risk (input is configuration), fixed | pending |
+| F-21 | Identity agent, real-stack run | The JDK HTTP client's h2c upgrade made Authentik answer the code exchange with 400; invitation and recovery flows end at `/` and left the user signed out | Found only by the real Authentik stack; token client pinned to HTTP/1.1, flow page routes `/` into the silent sign-in; Playwright 52/52 twice | true, fixed | pending |
+| F-22 | Fleet agent | Existing `vehicle` rows would migrate to `active=false`; case-variants of one identifier in existing data would fail V5 on purpose | Read of `V5__vehicle_active_and_identifier_key.sql` | open decision, not a defect | pending (PO) |
+
+CI history checked: earlier failures on the stacked branches (OIDC callback unit test, Sonar gate, Playwright dependency install) were each fixed by later commits; the `WW-74-gate-failure-proof` failure is deliberate and proves the aggregate gate blocks. No pending review comments on #43, #49 or #50.
+
+Checks on the merged head `a981207`: `./mvnw verify` 163 unit and 89 integration/Cucumber tests, 0 failures (Maven used a writable copy of the local repository because `~/.m2/com/nimbusds` is root-owned on the author's machine); `make docs-build` OK; frontend typecheck, build (to a scratch directory, because `app/frontend/dist` is root-owned there) and 6 tests OK; `make e2e` 52 passed. Not run: SonarCloud and Trivy on this head (they run in CI after the push), Xray import (no Xray key, G-01), a production-like HTTPS deployment, the Vite dev server sign-in path.
+
+Needs a person: PO and QA confirmation of the proposed contract changes (`vehicle-contract.md` H3, H6, H13, the fault-code table); whether new rows migrate as inactive (F-22); keep or drop ADR 0018 as an interim; provisioning and rotation of `WW_OIDC_CLIENT_SECRET` outside development; the database role split on the VM (G-22); whether the OpenAPI routes stay public; approval and merge of PRs #43, #49, #50; moving any story to Done.
