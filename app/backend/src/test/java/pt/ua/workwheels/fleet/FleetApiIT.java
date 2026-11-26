@@ -45,6 +45,15 @@ class FleetApiIT {
     }
 
     @Test
+    void lookupUsesTheSameCanonicalFormAsUniqueness() {
+        String identifier = unique();
+        var registered = service.register(identifier, "ELECTRIC_BIKE", Map.of("model", "m"));
+
+        assertThat(fleetApi.findByIdentifier(identifier.toLowerCase()).orElseThrow().id()).isEqualTo(registered.id());
+        assertThat(fleetApi.findByIdentifier(" " + identifier.toUpperCase() + " ").orElseThrow().id()).isEqualTo(registered.id());
+    }
+
+    @Test
     void markUnderMaintenanceMovesActiveStatesAndIsIdempotent() {
         for (String from : new String[] {"AVAILABLE", "RESERVED", "IN_USE"}) {
             String identifier = unique();

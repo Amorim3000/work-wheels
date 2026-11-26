@@ -46,7 +46,7 @@ public class VehicleService implements FleetApi {
     @Override
     @Transactional(readOnly = true)
     public Optional<VehicleRef> findByIdentifier(String identifier) {
-        return vehicles.findByIdentifier(identifier).map(v -> new VehicleRef(v.id(), v.identifier()));
+        return vehicles.findByIdentifier(identifier == null ? "" : identifier.trim()).map(v -> new VehicleRef(v.id(), v.identifier()));
     }
 
     @Override

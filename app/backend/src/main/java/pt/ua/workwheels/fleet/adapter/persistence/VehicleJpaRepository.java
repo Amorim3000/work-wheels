@@ -4,9 +4,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface VehicleJpaRepository extends JpaRepository<VehicleEntity, UUID> {
-    Optional<VehicleEntity> findByIdentifier(String identifier);
+    /** Matches the unique index on lower(identifier): the same canonical form for lookup and uniqueness. */
+    @Query("select v from VehicleEntity v where lower(v.identifier) = lower(:identifier)")
+    Optional<VehicleEntity> findByIdentifier(@Param("identifier") String identifier);
 
     List<VehicleEntity> findAllByOrderByIdentifierAsc();
 

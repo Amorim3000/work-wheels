@@ -61,8 +61,20 @@ public class VehicleSteps {
 
     @When("I change vehicle {string} to type {string} and attributes {string}")
     public void change(String identifier, String type, String attributes) {
-        String id = idOf(identifier);
-        api.send("PUT", VEHICLES + "/" + id, body(identifier, type, attributes));
+        String vehicle = find(identifier);
+        String id = JsonPath.read(vehicle, "$.id").toString();
+        long version = ((Number) JsonPath.read(vehicle, "$.version")).longValue();
+        api.send("PUT", VEHICLES + "/" + id, body(identifier, type, attributes, "\"version\":" + version));
+    }
+
+    @When("I change vehicle {string} to type {string} and attributes {string} without a version")
+    public void changeWithoutVersion(String identifier, String type, String attributes) {
+        api.send("PUT", VEHICLES + "/" + JsonPath.read(find(identifier), "$.id"), body(identifier, type, attributes));
+    }
+
+    @When("I change vehicle {string} to type {string} and attributes {string} with version {int}")
+    public void changeWithVersion(String identifier, String type, String attributes, int version) {
+        api.send("PUT", VEHICLES + "/" + JsonPath.read(find(identifier), "$.id"), body(identifier, type, attributes, "\"version\":" + version));
     }
 
     @When("I list the vehicles")
@@ -89,6 +101,11 @@ public class VehicleSteps {
     @Then("the vehicle {string} has state {string}")
     public void hasState(String identifier, String state) {
         assertThat((String) JsonPath.read(find(identifier), "$.state")).isEqualTo(state);
+    }
+
+    @Then("the vehicle {string} is inactive")
+    public void isInactive(String identifier) {
+        assertThat((Boolean) JsonPath.read(find(identifier), "$.active")).isFalse();
     }
 
     @Then("the vehicle {string} has type {string} and attributes {string}")
@@ -157,15 +174,15 @@ public class VehicleSteps {
         return JsonPath.parse(matches.get(0)).jsonString();
     }
 
-    private String idOf(String identifier) {
-        return JsonPath.read(find(identifier), "$.id").toString();
+    private static String body(String identifier, String type, String attributes) {
+        return body(identifier, type, attributes, null);
     }
 
-    private static String body(String identifier, String type, String attributes) {
+    private static String body(String identifier, String type, String attributes, String extra) {
         String attrs = parse(attributes).entrySet().stream()
                 .map(e -> "\"" + e.getKey() + "\":\"" + e.getValue() + "\"")
                 .collect(Collectors.joining(","));
-        return "{\"identifier\":\"" + identifier + "\",\"type\":\"" + type + "\",\"attributes\":{" + attrs + "}}";
+        return "{\"identifier\":\"" + identifier + "\",\"type\":\"" + type + "\",\"attributes\":{" + attrs + "}" + (extra == null ? "" : "," + extra) + "}";
     }
 
     private static Map<String, Object> parse(String attributes) {

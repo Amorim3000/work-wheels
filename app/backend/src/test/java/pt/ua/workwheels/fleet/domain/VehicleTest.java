@@ -20,7 +20,7 @@ class VehicleTest {
     private static final Map<String, String> MODEL = Map.of("model", "Test-E1");
 
     private static Vehicle vehicle(VehicleState state, VehicleType type) {
-        return new Vehicle(UUID.randomUUID(), "WW-U-1", type, state, MODEL, UUID.randomUUID(), 3L);
+        return new Vehicle(UUID.randomUUID(), "WW-U-1", type, state, true, MODEL, UUID.randomUUID(), 3L);
     }
 
     private static java.util.List<String> fieldsOf(Throwable t) {
@@ -32,6 +32,7 @@ class VehicleTest {
         Vehicle v = Vehicle.register("WW-U-1", "CARGO_BIKE", Map.of("model", "M", "colour", "red"));
 
         assertThat(v.state()).isEqualTo(VehicleState.AVAILABLE);
+        assertThat(v.active()).as("ADR 0013: new vehicles are inactive, independent of state").isFalse();
         assertThat(v.type()).isEqualTo(VehicleType.CARGO_BIKE);
         assertThat(v.organizationId()).isNull();
         assertThat(v.attributes()).containsOnly(Map.entry("model", "M"), Map.entry("colour", "red"));
@@ -117,43 +118,71 @@ class VehicleTest {
     @Test
     void typeCanChangeOnlyWhileAvailable() {
         Vehicle available = vehicle(VehicleState.AVAILABLE, VehicleType.ELECTRIC_BIKE);
-        assertThat(available.edit(null, "CARGO_BIKE", MODEL, null).type()).isEqualTo(VehicleType.CARGO_BIKE);
+        assertThat(available.edit(null, "CARGO_BIKE", MODEL, 3L).type()).isEqualTo(VehicleType.CARGO_BIKE);
 
         for (VehicleState state : new VehicleState[] {VehicleState.RESERVED, VehicleState.IN_USE, VehicleState.MAINTENANCE}) {
             Vehicle locked = vehicle(state, VehicleType.ELECTRIC_BIKE);
-            assertThatThrownBy(() -> locked.edit(null, "CARGO_BIKE", MODEL, null)).isInstanceOf(VehicleTypeLockedException.class);
+            assertThatThrownBy(() -> locked.edit(null, "CARGO_BIKE", MODEL, 3L)).isInstanceOf(VehicleTypeLockedException.class);
         }
     }
 
     @Test
     void retiredVehicleCannotBeEdited() {
-        assertThatThrownBy(() -> vehicle(VehicleState.RETIRED, VehicleType.ELECTRIC_BIKE).edit(null, "ELECTRIC_BIKE", MODEL, null))
+        assertThatThrownBy(() -> vehicle(VehicleState.RETIRED, VehicleType.ELECTRIC_BIKE).edit(null, "ELECTRIC_BIKE", MODEL, 3L))
                 .isInstanceOf(VehicleNotEditableException.class);
     }
 
     @Test
     void identifierIsImmutableButMayBeOmittedOrRepeated() {
         Vehicle v = vehicle(VehicleState.AVAILABLE, VehicleType.ELECTRIC_BIKE);
-        assertThatThrownBy(() -> v.edit("OTHER-ID", "ELECTRIC_BIKE", MODEL, null))
+        assertThatThrownBy(() -> v.edit("OTHER-ID", "ELECTRIC_BIKE", MODEL, 3L))
                 .satisfies(e -> assertThat(fieldsOf(e)).containsExactly("identifier"));
-        assertThat(v.edit(null, "ELECTRIC_BIKE", MODEL, null).identifier()).isEqualTo("WW-U-1");
-        assertThat(v.edit("WW-U-1", "ELECTRIC_BIKE", MODEL, null).identifier()).isEqualTo("WW-U-1");
+        assertThat(v.edit(null, "ELECTRIC_BIKE", MODEL, 3L).identifier()).isEqualTo("WW-U-1");
+        assertThat(v.edit("WW-U-1", "ELECTRIC_BIKE", MODEL, 3L).identifier()).isEqualTo("WW-U-1");
     }
 
     @Test
     void invalidEditIsRejectedBeforeStateRules() {
-        assertThatThrownBy(() -> vehicle(VehicleState.RETIRED, VehicleType.ELECTRIC_BIKE).edit(null, "HOVERBOARD", MODEL, null))
+        assertThatThrownBy(() -> vehicle(VehicleState.RETIRED, VehicleType.ELECTRIC_BIKE).edit(null, "HOVERBOARD", MODEL, 3L))
                 .isInstanceOf(VehicleValidationException.class);
-        assertThatThrownBy(() -> vehicle(VehicleState.AVAILABLE, VehicleType.ELECTRIC_BIKE).edit(null, "CARGO_BIKE", Map.of(), null))
+        assertThatThrownBy(() -> vehicle(VehicleState.AVAILABLE, VehicleType.ELECTRIC_BIKE).edit(null, "CARGO_BIKE", Map.of(), 3L))
                 .satisfies(e -> assertThat(fieldsOf(e)).containsExactly("attributes.model"));
     }
 
     @Test
-    void staleVersionIsRejectedAndMatchingOrAbsentVersionAccepted() {
+    void staleVersionIsRejectedAndMatchingVersionAccepted() {
         Vehicle v = vehicle(VehicleState.AVAILABLE, VehicleType.ELECTRIC_BIKE);
         assertThatThrownBy(() -> v.edit(null, "ELECTRIC_BIKE", MODEL, 2L)).isInstanceOf(VehicleVersionConflictException.class);
         assertThat(v.edit(null, "ELECTRIC_BIKE", MODEL, 3L)).isNotNull();
-        assertThat(v.edit(null, "ELECTRIC_BIKE", MODEL, null)).isNotNull();
+    }
+
+    /** Contract change (H13 PROPOSED): the version used to be optional; an absent one is now a field error. */
+    @Test
+    void absentVersionIsAValidationErrorOnFieldVersion() {
+        Vehicle v = vehicle(VehicleState.AVAILABLE, VehicleType.ELECTRIC_BIKE);
+        assertThatThrownBy(() -> v.edit(null, "ELECTRIC_BIKE", MODEL, null))
+                .isInstanceOf(VehicleValidationException.class)
+                .satisfies(e -> assertThat(fieldsOf(e)).containsExactly("version"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(VehicleState.class)
+    void editAndMaintenanceNeverChangeTheActiveFlag(VehicleState state) {
+        for (boolean active : new boolean[] {true, false}) {
+            Vehicle v = new Vehicle(UUID.randomUUID(), "WW-U-1", VehicleType.ELECTRIC_BIKE, state, active, MODEL, null, 3L);
+            if (state != VehicleState.RETIRED) {
+                assertThat(v.edit(null, "ELECTRIC_BIKE", Map.of("model", "New"), 3L).active()).isEqualTo(active);
+            }
+            assertThat(v.markUnderMaintenance().active()).isEqualTo(active);
+        }
+    }
+
+    @Test
+    void identifierIsTrimmedAndComparedCaseInsensitivelyOnEdit() {
+        assertThat(Vehicle.register("  WW-U-1 ", "ELECTRIC_BIKE", MODEL).identifier()).isEqualTo("WW-U-1");
+        Vehicle v = vehicle(VehicleState.AVAILABLE, VehicleType.ELECTRIC_BIKE);
+        assertThat(v.edit(" ww-u-1 ", "ELECTRIC_BIKE", MODEL, 3L).identifier()).isEqualTo("WW-U-1");
+        assertThatThrownBy(() -> v.edit("WW-U-2", "ELECTRIC_BIKE", MODEL, 3L)).isInstanceOf(VehicleValidationException.class);
     }
 
     @ParameterizedTest

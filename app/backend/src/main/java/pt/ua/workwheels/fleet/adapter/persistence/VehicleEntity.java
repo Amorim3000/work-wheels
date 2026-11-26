@@ -23,6 +23,7 @@ public class VehicleEntity {
     private String identifier;
     private String type;
     private String state;
+    private boolean active;
     @Column(name = "organization_id")
     private UUID organizationId;
     @Version
@@ -41,6 +42,8 @@ public class VehicleEntity {
     public void setType(String type) { this.type = type; }
     public String getState() { return state; }
     public void setState(String state) { this.state = state; }
+    public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
     public UUID getOrganizationId() { return organizationId; }
     public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
     public Long getVersion() { return version; }
