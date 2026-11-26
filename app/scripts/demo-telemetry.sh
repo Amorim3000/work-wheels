@@ -10,7 +10,7 @@ set -a; . ./.env; set +a
 PROJECT_ARGS=(); [[ -n "${WW_COMPOSE_PROJECT:-}" ]] && PROJECT_ARGS=(-p "$WW_COMPOSE_PROJECT")
 compose() { docker compose "${PROJECT_ARGS[@]}" -f compose.yml "$@"; }
 API="http://localhost:${BACKEND_HOST_PORT:-8080}"
-# Tokens are minted through the public same-origin URL: its host is the canonical OIDC issuer (ADR 0010).
+# Tokens are minted through the public same-origin URL: its host is the canonical OIDC issuer (ADR 0018).
 PUBLIC="http://localhost:${FRONTEND_HOST_PORT:-3000}"
 VEHICLE="${DEMO_VEHICLE:-bike-001}"
 

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { authorizeUrl, completeCallback, logoutUrl, renewSilently, type Tokens } from './oidc';
 import { api, ApiError, setTokenProvider } from '../api';
 
-// Session policy (docs ADR 0010): tokens live in memory only. A reload or a new tab re-authenticates silently
+// Session policy (docs ADR 0018): tokens live in memory only. A reload or a new tab re-authenticates silently
 // (prompt=none) from the Authentik session cookie; the access token is renewed in a hidden same-origin iframe shortly before
 // it expires. If the Authentik session is gone, renewal fails and the user is returned to /login.
 const RENEW_MARGIN_MS = 30_000;

@@ -56,7 +56,7 @@ Coverage of the repository's 7 criteria plus Jira-only items by Xray Test WW-40:
 | Tenant isolation (repo AC7) | none | WW-66 `@AC7` (blocked) |
 | Global uniqueness vs organization assignment (Jira AC5) | none | not written: organization model undefined |
 
-Open product decisions (Product Owner): vehicle `type` values, required attributes, whether new vehicles start as available or inactive (the Product Specification draft discusses an activation story), and what "organization assignment independent from lifecycle" means for the API.
+Open product decisions (Product Owner): vehicle `type` values, required attributes, and what "organization assignment independent from lifecycle" means for the API. Decided on 2026-11-25: new vehicles start **inactive** until activated ([ADR 0013](../architecture/decisions/0013-vehicle-availability-faults-and-maintenance.md)), which changes US05 AC1.
 
 ## 3. WW-20 review (Create User Stories)
 

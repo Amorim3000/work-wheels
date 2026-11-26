@@ -124,7 +124,7 @@ entries:
     identifiers:
       name: ww-user-login
     attrs:
-      session_duration: hours=8  # explicit session expiry, see ADR 0010
+      session_duration: hours=8  # explicit session expiry, see ADR 0018
   # ---- Password recovery by email ----
   - model: authentik_flows.flow
     id: ww_recovery_flow

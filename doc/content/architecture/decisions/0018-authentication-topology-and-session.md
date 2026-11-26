@@ -1,4 +1,4 @@
-# 0010. Authentication topology, identity keys and session policy
+# 0018. Authentication topology, identity keys and session policy
 
 **Status:** Proposed · 2026-11-24. It **supplements** [ADR 0004](0004-authentik.md) (Authentik, OIDC with PKCE, groups claim) and reverses none of it. Needs human approval with the PR.
 

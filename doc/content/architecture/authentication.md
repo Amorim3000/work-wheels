@@ -1,6 +1,6 @@
 # Authentication and authorization (WW-25 I2)
 
-Implements [ADR 0004](decisions/0004-authentik.md) as refined by [ADR 0010](decisions/0010-authentication-topology-and-session.md). Authentik owns credentials, password policy and token issuance; Work Wheels owns the sign-in experience, memberships and authorization.
+Implements [ADR 0004](decisions/0004-authentik.md) as refined by [ADR 0018](decisions/0018-authentication-topology-and-session.md). Authentik owns credentials, password policy and token issuance; Work Wheels owns the sign-in experience, memberships and authorization.
 
 ## Roles and permissions
 
