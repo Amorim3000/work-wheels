@@ -45,12 +45,28 @@ Table `vehicle_telemetry_state` (migration `V2__telemetry_state.sql`): `vehicle_
 
 | Outcome (`telemetry.messages{result=...}`) | Cause | Effect |
 | --- | --- | --- |
-| `applied` | valid, known vehicle, newer | latest state updated; if `fault_codes` is not empty, `FleetApi.markUnderMaintenance(vehicleId)` is called in the same transaction |
+| `applied` | valid, known vehicle, newer | latest state updated; if `fault_codes` holds a **blocking** (or unknown) code, `FleetApi.markUnderMaintenance(vehicleId)` is called in the same transaction; cosmetic-only codes are stored and do not block |
 | `duplicate`, `stale` | not newer | ignored |
 | `invalid` | malformed JSON, missing or mistyped field, range, `schema_version`, topic/payload id mismatch, oversize | one WARN line (topic and reason, never the payload), acknowledged, no retry loop |
 | `unknown_vehicle` | no vehicle with that identifier | dropped (DEBUG log) |
 | `future` | beyond the allowed skew | rejected, WARN |
 | `error` | unexpected failure (for example database down) | logged, counted, message acknowledged |
+
+### Fault severity (ADR 0013)
+
+A blocking category makes the vehicle unavailable at once; a non-blocking (cosmetic) one must not. `telemetry.domain.FaultCatalog` holds the table. **The table is PROPOSED, not confirmed by the product owner**; the codes are placeholders (only `E42` comes from the simulator default).
+
+| Code | Category | Blocks |
+| --- | --- | --- |
+| `E10` | brakes | yes |
+| `E20` | battery | yes |
+| `E30` | motor | yes |
+| `E42` | generic safety fault (simulator default) | yes |
+| `C01` | cosmetic: paint or body | no |
+| `C02` | cosmetic: saddle, grip or accessory wear | no |
+| any other code | unknown | **yes** (fail-safe) |
+
+Matching ignores case and surrounding spaces. With several codes, one blocking or unknown code blocks. Idempotency is unchanged (only an `applied` message acts; duplicates and stale ones do not). Opening a ticket for a cosmetic fault belongs to US08 and is not implemented.
 
 A recovered battery or an empty `fault_codes` **never clears maintenance**: leaving `MAINTENANCE` is a human decision of the fleet module. Telemetry has no API to do it.
 
@@ -81,7 +97,7 @@ Simulator knobs (compose `SIM_*` variables): `SEED`, `FLEET_COUNT`, `INTERVAL_SE
 ## Not implemented (gaps, on purpose)
 
 - **History**: there is no `TelemetryHistory` writer and no TimescaleDB. ADR 0005 stays a decision; only the latest state exists.
-- **Maintenance tickets** (US08): a fault only moves the vehicle to maintenance. No ticket is opened or deduplicated.
+- **Maintenance tickets** (US08): a blocking fault only moves the vehicle to maintenance. No ticket is opened or deduplicated, and a cosmetic fault leaves no trace except the stored fault codes.
 - **Booking**: no booking code consumes `LatestTelemetryQuery` yet.
 - **Redelivery on processing failure**: a message that fails after being received (for example database outage) is counted as `error` and acknowledged, not retried. A later observation corrects the state.
 - No telemetry REST endpoint and no authentication on the broker (local development only).
