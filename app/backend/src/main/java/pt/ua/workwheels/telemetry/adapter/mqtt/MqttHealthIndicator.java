@@ -12,6 +12,6 @@ public class MqttHealthIndicator implements HealthIndicator {
 
     @Override
     public Health health() {
-        return (consumer.isConnected() ? Health.up() : Health.down()).withDetail("mqtt", consumer.isConnected() ? "connected" : "disconnected").build();
+        return (consumer.isSubscribed() ? Health.up() : Health.down()).withDetail("mqtt", consumer.isSubscribed() ? "subscribed" : consumer.isConnected() ? "connected, not subscribed" : "disconnected").build();
     }
 }
