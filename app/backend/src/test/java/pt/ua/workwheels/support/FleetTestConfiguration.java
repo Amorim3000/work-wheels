@@ -107,7 +107,7 @@ public class FleetTestConfiguration {
         }
 
         public long count(String identifier) {
-            return TenantContext.system(repository::findAll).stream().filter(v -> v.getIdentifier().equals(identifier)).count();
+            return TenantContext.system(repository::findAll).stream().filter(v -> v.getIdentifier().equalsIgnoreCase(identifier)).count();
         }
     }
 }
