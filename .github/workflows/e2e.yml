@@ -30,8 +30,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
       - name: Generate the isolated stack's secrets (random per run, never stored) and mask them
@@ -57,7 +59,7 @@ jobs:
           for s in backend frontend authentik-server authentik-worker; do docker compose -p work-wheels-e2e -f app/compose.yml --env-file app/.env.e2e --profile app logs --no-color "$s" > "app/e2e/test-results/logs/$s.log" 2>&1 || true; done
       - name: Upload report, traces and screenshots (failures only; traces hold synthetic, per-run credentials)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-evidence
           path: |
@@ -67,7 +69,7 @@ jobs:
           if-no-files-found: warn
       - name: JUnit results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-junit
           path: app/e2e/test-results/junit.xml
