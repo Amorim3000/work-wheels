@@ -13,6 +13,8 @@ services:
       - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+      # Creates the ordinary role the backend connects as (ADR 0016); runs only on a fresh volume (`make reset` for an old one).
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U workwheels"]
       interval: 5s
@@ -133,8 +135,12 @@ services:
     build: ./backend
     environment:
       DB_URL: jdbc:postgresql://db:5432/workwheels
-      DB_USER: workwheels
+      # The application connects as an ordinary role so row-level security applies (a superuser bypasses it);
+      # Flyway migrates as the schema owner.
+      DB_USER: workwheels_app
       DB_PASSWORD: ${DB_PASSWORD:-local-dev-only}
+      DB_MIGRATION_USER: workwheels
+      DB_MIGRATION_PASSWORD: ${DB_PASSWORD:-local-dev-only}
       MQTT_BROKER_URI: tcp://broker:1883
       # Canonical issuer = the public same-origin URL: Authentik derives `iss` from the request host.
       OIDC_ISSUER_URI: ${WW_PUBLIC_URL:-http://localhost:3000}/application/o/work-wheels/
