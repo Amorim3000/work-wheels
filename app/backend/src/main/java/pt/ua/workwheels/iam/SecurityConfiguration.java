@@ -1,13 +1,11 @@
 package pt.ua.workwheels.iam;
 
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -22,6 +20,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import pt.ua.workwheels.api.Problems;
 import pt.ua.workwheels.organization.api.MembershipService;
 
 @Configuration
@@ -57,12 +56,12 @@ public class SecurityConfiguration {
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(new ProvisionedJwtConverter(memberships)))
-                        .authenticationEntryPoint((request, response, exception) -> writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHENTICATED"))
+                        .authenticationEntryPoint((request, response, exception) -> Problems.write(response, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"))
                         .accessDeniedHandler((request, response, exception) -> {
                             if (exception instanceof org.springframework.security.web.csrf.CsrfException) {
-                                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHENTICATED");
+                                Problems.write(response, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED");
                             } else {
-                                writeError(response, HttpServletResponse.SC_FORBIDDEN, "ACCESS_DENIED");
+                                Problems.write(response, HttpStatus.FORBIDDEN, "ACCESS_DENIED");
                             }
                         }))
                 .build();
@@ -88,11 +87,5 @@ public class SecurityConfiguration {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);
         return source;
-    }
-
-    private static void writeError(HttpServletResponse response, int status, String code) throws IOException {
-        response.setStatus(status);
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.getWriter().write("{\"code\":\"" + code + "\"}");
     }
 }

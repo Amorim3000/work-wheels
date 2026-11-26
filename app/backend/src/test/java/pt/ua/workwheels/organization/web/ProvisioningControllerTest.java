@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -59,7 +60,8 @@ class ProvisioningControllerTest {
     void rejectsMalformedRequestsWithAMachineCode() throws Exception {
         mvc.perform(post("/api/v1/invitations").with(as("cm-1", "work-wheels-client-manager")).with(csrf())
                         .contentType("application/json").content("{\"email\":\"nope\",\"name\":\"\",\"role\":\"EMPLOYEE\"}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(status().isBadRequest()).andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         mvc.perform(post("/api/v1/invitations").with(as("cm-1", "work-wheels-client-manager")).with(csrf())
                         .contentType("application/json").content("{\"email\":\"a@example.test\",\"name\":\"A\",\"role\":\"SUPERUSER\"}"))
                 .andExpect(status().isBadRequest());
@@ -69,7 +71,8 @@ class ProvisioningControllerTest {
     void reportsConflictsPolicyDenialsAndIdentityProviderOutages() throws Exception {
         willThrow(new Conflict("IDENTITY_EXISTS")).given(invitations).invite(any(), any(), any());
         mvc.perform(post("/api/v1/invitations").with(as("cm-1", "work-wheels-client-manager")).with(csrf()).contentType("application/json").content(BODY))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDENTITY_EXISTS"));
+                .andExpect(status().isConflict()).andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.status").value(409)).andExpect(jsonPath("$.code").value("IDENTITY_EXISTS"));
         willThrow(new AccessDeniedException("no")).given(invitations).invite(any(), any(), any());
         mvc.perform(post("/api/v1/invitations").with(as("cm-1", "work-wheels-client-manager")).with(csrf()).contentType("application/json").content(BODY))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
