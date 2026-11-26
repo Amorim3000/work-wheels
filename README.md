@@ -1,6 +1,6 @@
 # Work Wheels — Fleet-as-a-Service for corporate service pools
 
-[![CI](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml/badge.svg)](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml)
+[![CI](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml?query=branch%3Amain)
 [![Docs](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml/badge.svg)](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml)
 ![Java 21](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4-6DB33F)
