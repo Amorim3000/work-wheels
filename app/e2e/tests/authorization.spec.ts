@@ -73,11 +73,12 @@ test('requests without a token or with an invalid token are unauthenticated', as
   }
 });
 
-test('an invalid OIDC callback (unknown state) is rejected', async ({ page }) => {
-  await page.goto('/auth/callback?code=forged-code&state=forged-state');
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('alert')).toContainText(/could not be completed/i);
+test('an invalid OIDC callback (unknown state) is rejected and creates no session', async ({ page }) => {
+  await page.goto('/login/oauth2/code/authentik?code=forged-code&state=forged-state');
+  await expect(page).toHaveURL(/\/login\?error$/);
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByTestId('who')).toHaveCount(0);
+  expect((await page.request.get('/api/v1/me')).status()).toBe(401);
 });
 
 test('Authentik flows are CSRF-safe: the session cookie is HttpOnly and SameSite, never readable by scripts', async ({ page }) => {

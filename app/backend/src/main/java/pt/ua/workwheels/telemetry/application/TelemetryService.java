@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.telemetry.domain.FaultCatalog;
 import pt.ua.workwheels.telemetry.domain.IngestOutcome;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
@@ -56,10 +57,10 @@ public class TelemetryService implements TelemetryIngestion {
             case APPLIED -> {
                 log.info("Telemetry applied vehicle={} battery={}% hub={} locked={} faults={} observedAt={}", ref.identifier(),
                         observation.batteryPercent(), observation.hubId(), observation.locked(), observation.faultCodes(), observation.observedAt());
-                // Only the fault edge matters here; ticket creation (US08) is out of scope and recovery never clears maintenance.
-                if (observation.hasFaults()) {
+                // Only a blocking fault (ADR 0013) matters here; ticket creation (US08) is out of scope and recovery never clears maintenance.
+                if (FaultCatalog.blocks(observation.faultCodes())) {
                     fleet.markUnderMaintenance(ref.id());
-                    log.info("Vehicle {} marked under maintenance by fault codes {}", ref.identifier(), observation.faultCodes());
+                    log.info("Vehicle {} marked under maintenance by blocking fault codes {}", ref.identifier(), observation.faultCodes());
                 }
                 yield IngestOutcome.APPLIED;
             }

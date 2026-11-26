@@ -20,7 +20,7 @@ function usePath() {
 }
 
 function LoginPage() {
-  const { login, notice, status } = useSession();
+  const { login, logout, notice, status, signedInWithoutMembership } = useSession();
   useEffect(() => { if (status === 'authenticated') window.location.replace('/app'); }, [status]);
   return (
     <main className="center"><section className="card">
@@ -28,6 +28,7 @@ function LoginPage() {
       <p className="muted">Fleet-as-a-Service for institutional service pools.</p>
       {notice && <p role="alert" className="error">{notice}</p>}
       <button onClick={() => login('/app')}>Sign in</button>
+      {signedInWithoutMembership && <button className="secondary" onClick={logout}>Use another account</button>}
     </section></main>
   );
 }
@@ -87,7 +88,7 @@ function Router() {
   const { path, go } = usePath();
   const flow = path.match(/^\/if\/flow\/([^/]+)\/?$/);
   if (flow) return <FlowPage slug={flow[1]} />;
-  if (path === '/auth/callback' || status === 'loading') return <main className="center"><p className="muted" role="status">Signing you in…</p></main>;
+  if (status === 'loading') return <main className="center"><p className="muted" role="status">Signing you in…</p></main>;
   if (status === 'anonymous') {
     if (path !== '/login') window.setTimeout(() => go('/login', true));
     return <LoginPage />;

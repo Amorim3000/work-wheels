@@ -74,3 +74,40 @@ Feature: Register and edit fleet vehicles (US05)
     # Positive controls: the vehicle exists and is visible to its owner and to the fleet manager.
     And the client manager of that organization sees "WW-TEST-0007" in the inventory
     And the fleet manager sees "WW-TEST-0007" in the inventory
+
+  # ---- Scenarios below align the implementation with ADR 0013 and the PROPOSED hypotheses H6 and H13 of
+  # ---- doc/content/requirements/vehicle-contract.md. They have NO @TEST_ tag on purpose: no Xray test exists for
+  # ---- them and keys are not invented. They need Product Owner / QA confirmation before they become acceptance criteria.
+
+  @AC1 @ADR-0013
+  Scenario: A new vehicle is inactive while its state is available
+    When I register a vehicle with identifier "WW-TEST-0008", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
+    Then the response status is 201
+    And the vehicle "WW-TEST-0008" has state "AVAILABLE"
+    And the vehicle "WW-TEST-0008" is inactive
+
+  @AC2 @H6-proposed
+  Scenario: An identifier that differs only by case is a duplicate
+    Given a registered vehicle with identifier "WW-TEST-0009", type "ELECTRIC_BIKE" and attributes "model=Original"
+    When I register a vehicle with identifier "ww-test-0009", type "CARGO_BIKE" and attributes "model=Intruder"
+    Then the response status is 409
+    And the error code is "VEHICLE_IDENTIFIER_TAKEN"
+    And the vehicle "WW-TEST-0009" still has type "ELECTRIC_BIKE" and attributes "model=Original"
+
+  @AC3 @H13-proposed
+  Scenario: An edit without a version is rejected and changes nothing
+    Given a registered vehicle with identifier "WW-TEST-0010", type "ELECTRIC_BIKE" and attributes "model=Before"
+    When I change vehicle "WW-TEST-0010" to type "ELECTRIC_BIKE" and attributes "model=After" without a version
+    Then the response status is 422
+    And the error code is "VALIDATION_FAILED"
+    And the error lists field "version"
+    And the vehicle "WW-TEST-0010" still has type "ELECTRIC_BIKE" and attributes "model=Before"
+
+  @AC3 @H13-proposed
+  Scenario: An edit with a stale version is rejected and the other edit is kept
+    Given a registered vehicle with identifier "WW-TEST-0011", type "ELECTRIC_BIKE" and attributes "model=Before"
+    And I change vehicle "WW-TEST-0011" to type "ELECTRIC_BIKE" and attributes "model=Theirs"
+    When I change vehicle "WW-TEST-0011" to type "ELECTRIC_BIKE" and attributes "model=Mine" with version 0
+    Then the response status is 409
+    And the error code is "VEHICLE_VERSION_CONFLICT"
+    And the vehicle "WW-TEST-0011" still has type "ELECTRIC_BIKE" and attributes "model=Theirs"

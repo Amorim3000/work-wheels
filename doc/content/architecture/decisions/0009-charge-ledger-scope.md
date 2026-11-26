@@ -2,14 +2,16 @@
 
 **Status:** Accepted · 2026-11-23 (proposed 2026-11-19). It **refines** [ADR 0007](0007-charges-billed-to-departments.md) and reverses none of its decisions.
 
+**Refined by** [ADR 0012](0012-deposit-overtime-and-overdue-trips.md) (deposit timing, overtime blocks, overdue trips and sandbox values), 2026-11-24.
+
 **Context.** ADR 0007 records charges against the user's department. The guidelines require a deposit and an overtime charge in a payment sandbox or simulated gateway, and a user dashboard that shows the user's uses and charges (§4.1). They put invoicing the institutional client, and real payments, out of scope (§4.3). ADR 0007 does not say that department attribution is not an invoice, and leaves the deposit timing open.
 
 **Decision.**
 - The `billing` module keeps a **ledger** of entries: deposit hold, deposit release, overtime charge. Each entry references the trip, the user and the department, and carries the idempotency key defined in ADR 0007.
 - The end user sees *their own* entries on the dashboard, labelled "billed to department". The client manager sees totals per department as a report.
 - No invoice, statement, payment request or collection from the client is produced. Amounts are sandbox values with no monetary effect.
-- Deposit amount, overtime rate and grace period are per-organization rules. Their default values are **hypotheses** to confirm with the product owner.
-- The deposit is held when the trip starts and released when the trip ends at a hub; it is captured if the vehicle is not returned. Decided by the product owner on 2026-11-24 (product specification, BR12), replacing the earlier default of holding it at booking confirmation, because a booking can be made up to 30 days ahead.
+- Deposit amount, overtime rate and grace period are per-organization rules. Their default values are **hypotheses** to confirm with the product owner. *Set by [ADR 0012](0012-deposit-overtime-and-overdue-trips.md): 10 EUR deposit, 2 EUR per 15-minute block, 10-minute grace.*
+- The deposit is held at booking confirmation and released when the trip ends within the booked period; this is the open default stated in ADR 0007 and stays open until accepted. *Superseded by [ADR 0012](0012-deposit-overtime-and-overdue-trips.md) on 2026-11-24: held when the trip starts, captured if the vehicle is not returned.*
 
 **Consequences.**
 - Everything stays inside the accepted payment-gateway port and sandbox boundary.

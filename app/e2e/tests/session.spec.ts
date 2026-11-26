@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { env, PERSONAS } from './support/env';
+import { PERSONAS } from './support/env';
 import { signInAs, signOut } from './support/app';
 
 test('a page refresh keeps the authenticated session', async ({ page }) => {
@@ -51,23 +51,14 @@ test('a new tab of a signed-in browser resumes the session without asking again'
   await expect(second.getByTestId('who')).toHaveText(PERSONAS.TECHNICIAN.name);
 });
 
-test('the access token is renewed silently before it expires and the user stays signed in', async ({ page }) => {
-  await page.clock.install();
-  await signInAs(page, 'EMPLOYEE');
-  const renewed = page.waitForRequest((r) => r.url().includes('/application/o/authorize/') && r.url().includes('prompt=none'));
-  await page.clock.fastForward('14:00');
-  await renewed;
-  await expect(page.getByTestId('who')).toHaveText(PERSONAS.EMPLOYEE.name);
-  // The next API call still works with the renewed token.
-  await page.getByRole('link', { name: 'My mobility' }).click();
-  await expect(page.getByRole('region', { name: 'Available vehicles' })).toBeVisible();
-});
-
-test('when the Authentik session is gone the app ends the session instead of renewing', async ({ context, page }) => {
-  await page.clock.install();
-  await signInAs(page, 'EMPLOYEE');
-  await context.clearCookies({ domain: new URL(env.baseUrl).hostname });
-  await page.clock.fastForward('14:00');
+test('when the backend session ends the next call returns the user to sign in', async ({ context, page }) => {
+  await signInAs(page, 'CLIENT_MANAGER');
+  await context.clearCookies({ name: 'ww_session' });
+  // A real mutation from the page: it carries the CSRF token but no session, so the API answers 401 and the app ends the session.
+  const form = page.getByRole('form', { name: 'Invite a user' });
+  await form.getByLabel('Full name').fill('Nobody');
+  await form.getByLabel('Email').fill('nobody@example.test');
+  await page.getByRole('button', { name: 'Send invitation' }).click();
   await expect(page.getByText(/session has expired/i)).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveURL(/\/login$/);
 });

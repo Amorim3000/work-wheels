@@ -11,13 +11,13 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import pt.ua.workwheels.iam.Identity;
 import pt.ua.workwheels.organization.InvitationService;
 import pt.ua.workwheels.organization.Organizations;
 import pt.ua.workwheels.organization.api.MembershipService;
@@ -44,7 +44,7 @@ class ProvisioningController {
     @PostMapping("/invitations")
     @ResponseStatus(HttpStatus.CREATED)
     InvitationService.Created invite(@Valid @RequestBody InvitationRequest request, Authentication authentication) {
-        return invitations.invite(((Jwt) authentication.getPrincipal()).getSubject(), roles(authentication),
+        return invitations.invite(Identity.subject(authentication), roles(authentication),
                 new InvitationService.Command(request.email(), request.name(), request.role(), request.organizationId(), request.departmentId()));
     }
 
@@ -63,7 +63,7 @@ class ProvisioningController {
             return organizations.listClients();
         }
         // A client manager only ever sees their own organization; a membership without one sees nothing.
-        UUID own = memberships.findBySubject(((Jwt) authentication.getPrincipal()).getSubject())
+        UUID own = memberships.findBySubjectAndRole(Identity.subject(authentication), Role.CLIENT_MANAGER)
                 .map(m -> m.organizationId()).orElse(null);
         return own == null ? List.of() : organizations.list(own);
     }

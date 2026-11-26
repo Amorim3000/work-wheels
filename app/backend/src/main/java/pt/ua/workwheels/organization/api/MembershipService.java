@@ -1,11 +1,22 @@
 package pt.ua.workwheels.organization.api;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface MembershipService {
-    Optional<Membership> findBySubject(String subject);
+    /**
+     * Every role the identity holds, one membership each: a person may hold several (e.g. FLEET_MANAGER and ADMIN).
+     * Empty when the subject is not provisioned.
+     */
+    List<Membership> findBySubject(String subject);
+
+    /** The subject's membership in that organization; AccessDenied when it holds none there. */
     Membership requireMembership(String subject, UUID organizationId);
+
+    default Optional<Membership> findBySubjectAndRole(String subject, Role role) {
+        return findBySubject(subject).stream().filter(m -> m.role() == role).findFirst();
+    }
 
     /**
      * Binds a first-time identity to the membership its invitation prescribed. The role and organization come from the
@@ -15,7 +26,7 @@ public interface MembershipService {
         return Optional.empty();
     }
 
-    /** ADMIN is technical and has no organization: Authentik's admin group is its only provisioning source. */
+    /** ADMIN is technical and has no organization: Authentik's admin group is its only provisioning source. Returns the ADMIN membership. */
     default Optional<Membership> provisionAdmin(String subject) {
         return Optional.empty();
     }

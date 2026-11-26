@@ -45,6 +45,7 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
     });
     private volatile MqttAsyncClient client;
     private volatile boolean running;
+    private volatile boolean subscribed;
 
     public MqttTelemetryConsumer(String brokerUri, String clientId, String topicFilter, int keepAliveSeconds,
                                  TelemetryMessageParser parser, TelemetryIngestion ingestion, TelemetryMetrics metrics) {
@@ -55,6 +56,11 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
         this.parser = parser;
         this.ingestion = ingestion;
         this.metrics = metrics;
+    }
+
+    /** True only while the broker accepted the subscription; a connection without it consumes nothing. */
+    public boolean isSubscribed() {
+        return subscribed && isConnected();
     }
 
     public boolean isConnected() {
@@ -133,20 +139,33 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
     }
 
     private void subscribe() {
+        subscribed = false;
         try {
             client.subscribe(topicFilter, 1, null, new MqttActionListener() {
                 @Override
                 public void onSuccess(IMqttToken token) {
+                    subscribed = true;
                     log.info("MQTT subscribed to {} (QoS 1)", topicFilter);
                 }
 
                 @Override
                 public void onFailure(IMqttToken token, Throwable error) {
                     log.error("MQTT subscription to {} failed: {}", topicFilter, error.getMessage());
+                    retrySubscribe();
                 }
             });
         } catch (MqttException e) {
             log.error("MQTT subscription to {} failed: {}", topicFilter, e.getMessage());
+            retrySubscribe();
+        }
+    }
+
+    private void retrySubscribe() {
+        if (!running) return;
+        try {
+            scheduler.schedule(this::subscribe, MAX_RETRY_SECONDS, TimeUnit.SECONDS);
+        } catch (RuntimeException rejected) {
+            // scheduler already shut down
         }
     }
 
@@ -183,6 +202,7 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
 
         @Override
         public void disconnected(MqttDisconnectResponse response) {
+            subscribed = false;
             log.warn("MQTT disconnected (reason code {}); reconnecting", response.getReturnCode());
         }
 

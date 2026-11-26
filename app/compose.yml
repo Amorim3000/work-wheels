@@ -13,6 +13,8 @@ services:
       - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+      # Creates the ordinary role the backend connects as (ADR 0016); runs only on a fresh volume (`make reset` for an old one).
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U workwheels"]
       interval: 5s
@@ -78,6 +80,7 @@ services:
       WW_DEMO_PASSWORD: ${WW_DEMO_PASSWORD:-}
       WW_PUBLIC_URL: ${WW_PUBLIC_URL:-http://localhost:3000}
       WW_BACKEND_AK_TOKEN: ${WW_BACKEND_AK_TOKEN:?Copy .env.example to .env and set WW_BACKEND_AK_TOKEN}
+      WW_OIDC_CLIENT_SECRET: ${WW_OIDC_CLIENT_SECRET:?Run make setup to generate WW_OIDC_CLIENT_SECRET}
       WW_ACCESS_TOKEN_VALIDITY: ${WW_ACCESS_TOKEN_VALIDITY:-minutes=15}
     volumes:
       - ./authentik/blueprints:/blueprints/work-wheels:ro
@@ -133,13 +136,21 @@ services:
     build: ./backend
     environment:
       DB_URL: jdbc:postgresql://db:5432/workwheels
-      DB_USER: workwheels
+      # The application connects as an ordinary role so row-level security applies (a superuser bypasses it);
+      # Flyway migrates as the schema owner.
+      DB_USER: workwheels_app
       DB_PASSWORD: ${DB_PASSWORD:-local-dev-only}
+      DB_MIGRATION_USER: workwheels
+      DB_MIGRATION_PASSWORD: ${DB_PASSWORD:-local-dev-only}
       MQTT_BROKER_URI: tcp://broker:1883
       # Canonical issuer = the public same-origin URL: Authentik derives `iss` from the request host.
       OIDC_ISSUER_URI: ${WW_PUBLIC_URL:-http://localhost:3000}/application/o/work-wheels/
       OIDC_JWK_SET_URI: http://authentik-server:9000/application/o/work-wheels/jwks/
       OIDC_AUDIENCE: work-wheels-api
+      # Browser sign-in (BFF): the backend is the confidential client. The code exchange stays inside the network.
+      OIDC_TOKEN_URI: http://authentik-server:9000/application/o/token/
+      OIDC_CLIENT_SECRET: ${WW_OIDC_CLIENT_SECRET:?Run make setup to generate WW_OIDC_CLIENT_SECRET}
+      WW_COOKIE_SECURE: ${WW_COOKIE_SECURE:-true}
       CORS_ALLOWED_ORIGIN: ${WW_PUBLIC_URL:-http://localhost:3000}
       WW_PUBLIC_URL: ${WW_PUBLIC_URL:-http://localhost:3000}
       WW_AK_URL: http://authentik-server:9000

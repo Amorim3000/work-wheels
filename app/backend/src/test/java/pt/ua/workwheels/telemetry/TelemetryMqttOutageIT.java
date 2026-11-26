@@ -39,6 +39,7 @@ class TelemetryMqttOutageIT {
 
     @Autowired FakeFleet fleet;
     @Autowired JdbcClient jdbc;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
     @Autowired LatestTelemetryQuery query;
     @Autowired MqttHealthIndicator health;
 
@@ -51,7 +52,7 @@ class TelemetryMqttOutageIT {
         // Reaching this line means the context started although nothing listens on the broker port.
         assertThat(connected()).isFalse();
         VehicleRef bike = fleet.register("bike-outage");
-        TelemetryFixtures.insertVehicle(jdbc, bike);
+        TelemetryFixtures.insertVehicle(tx, jdbc, bike);
         Instant now = Instant.now();
         try {
             BROKER.start();

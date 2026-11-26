@@ -38,27 +38,27 @@ class ProvisionedJwtConverterTest {
 
     @Test
     void aTokenWithAKnownGroupButNoMembershipGetsNoAuthorities() {
-        given(memberships.findBySubject("ghost")).willReturn(Optional.empty());
+        given(memberships.findBySubject("ghost")).willReturn(List.of());
         assertThat(roles(jwt("ghost", b -> b.claim("groups", List.of("work-wheels-fleet-manager", "work-wheels-client-manager"))))).isEmpty();
         verify(memberships, never()).provisionAdmin("ghost");
     }
 
     @Test
     void onlyTheRoleOfTheLocalMembershipIsGranted() {
-        given(memberships.findBySubject("ines")).willReturn(Optional.of(membership("ines", Role.EMPLOYEE)));
+        given(memberships.findBySubject("ines")).willReturn(List.of(membership("ines", Role.EMPLOYEE)));
         assertThat(roles(jwt("ines", b -> b.claim("groups", List.of("work-wheels-employee", "work-wheels-fleet-manager")))))
                 .containsExactly("ROLE_EMPLOYEE");
     }
 
     @Test
     void aMembershipDoesNotGrantARoleTheTokenDoesNotClaim() {
-        given(memberships.findBySubject("rui")).willReturn(Optional.of(membership("rui", Role.CLIENT_MANAGER)));
+        given(memberships.findBySubject("rui")).willReturn(List.of(membership("rui", Role.CLIENT_MANAGER)));
         assertThat(roles(jwt("rui", b -> b.claim("groups", List.of("work-wheels-employee"))))).isEmpty();
     }
 
     @Test
     void aFirstLoginBindsTheInvitationHereAndGrantsItsStoredRole() {
-        given(memberships.findBySubject("new")).willReturn(Optional.empty());
+        given(memberships.findBySubject("new")).willReturn(List.of());
         given(memberships.bindInvitation("new", "inv-1", "EMPLOYEE", "n@example.test")).willReturn(Optional.of(membership("new", Role.EMPLOYEE)));
         assertThat(roles(jwt("new", b -> b.claim("ww_invite", "inv-1").claim("ww_role", "EMPLOYEE").claim("email", "n@example.test"))))
                 .containsExactly("ROLE_EMPLOYEE");
@@ -66,19 +66,54 @@ class ProvisionedJwtConverterTest {
 
     @Test
     void anInvalidOrReusedInvitationGrantsNothing() {
-        given(memberships.findBySubject("late")).willReturn(Optional.empty());
+        given(memberships.findBySubject("late")).willReturn(List.of());
         given(memberships.bindInvitation("late", "inv-1", "EMPLOYEE", "l@example.test")).willReturn(Optional.empty());
         assertThat(roles(jwt("late", b -> b.claim("ww_invite", "inv-1").claim("ww_role", "EMPLOYEE").claim("email", "l@example.test")))).isEmpty();
     }
 
     @Test
     void adminComesOnlyFromTheAuthentikGroupAndIsProvisionedOnFirstUse() {
-        given(memberships.findBySubject("root")).willReturn(Optional.empty());
+        given(memberships.findBySubject("root")).willReturn(List.of());
         given(memberships.provisionAdmin("root")).willReturn(Optional.of(new Membership("root", Role.ADMIN, null, null, null, null)));
         assertThat(roles(jwt("root", b -> b.claim("groups", List.of("work-wheels-admin"))))).containsExactly("ROLE_ADMIN");
         // The invitation claim can never mint an ADMIN.
-        given(memberships.findBySubject("sneaky")).willReturn(Optional.empty());
+        given(memberships.findBySubject("sneaky")).willReturn(List.of());
         assertThat(roles(jwt("sneaky", b -> b.claim("ww_role", "ADMIN").claim("ww_invite", "x").claim("email", "s@example.test")))).isEmpty();
         verify(memberships, never()).provisionAdmin("sneaky");
+    }
+
+    @Test
+    void anIdentityWithTwoMembershipsGetsBothRolesItIsClaimedFor() {
+        given(memberships.findBySubject("ines")).willReturn(List.of(membership("ines", Role.FLEET_MANAGER), new Membership("ines", Role.ADMIN, null, null, null, null)));
+        assertThat(roles(jwt("ines", b -> b.claim("groups", List.of("work-wheels-fleet-manager", "work-wheels-admin")))))
+                .containsExactlyInAnyOrder("ROLE_FLEET_MANAGER", "ROLE_ADMIN");
+    }
+
+    @Test
+    void aSecondMembershipThatTheTokenDoesNotClaimIsNotGranted() {
+        given(memberships.findBySubject("ines")).willReturn(List.of(membership("ines", Role.FLEET_MANAGER), membership("ines", Role.CLIENT_MANAGER)));
+        assertThat(roles(jwt("ines", b -> b.claim("groups", List.of("work-wheels-fleet-manager"))))).containsExactly("ROLE_FLEET_MANAGER");
+    }
+
+    @Test
+    void adminIsNeverImpliedByAnotherRole() {
+        given(memberships.findBySubject("ines")).willReturn(List.of(membership("ines", Role.FLEET_MANAGER)));
+        assertThat(roles(jwt("ines", b -> b.claim("groups", List.of("work-wheels-fleet-manager"))))).containsExactly("ROLE_FLEET_MANAGER");
+        verify(memberships, never()).provisionAdmin("ines");
+    }
+
+    @Test
+    void theAuthentikAdminGroupAddsAdminToAnIdentityThatAlreadyHoldsAnotherRole() {
+        given(memberships.findBySubject("ines")).willReturn(List.of(membership("ines", Role.FLEET_MANAGER)));
+        given(memberships.provisionAdmin("ines")).willReturn(Optional.of(new Membership("ines", Role.ADMIN, null, null, null, null)));
+        assertThat(roles(jwt("ines", b -> b.claim("groups", List.of("work-wheels-fleet-manager", "work-wheels-admin")))))
+                .containsExactlyInAnyOrder("ROLE_FLEET_MANAGER", "ROLE_ADMIN");
+    }
+
+    @Test
+    void aTokenClaimingARoleWithoutThatMembershipGetsOnlyTheRolesItHolds() {
+        given(memberships.findBySubject("rui")).willReturn(List.of(membership("rui", Role.EMPLOYEE)));
+        assertThat(roles(jwt("rui", b -> b.claim("groups", List.of("work-wheels-employee", "work-wheels-client-manager", "work-wheels-technician")))))
+                .containsExactly("ROLE_EMPLOYEE");
     }
 }

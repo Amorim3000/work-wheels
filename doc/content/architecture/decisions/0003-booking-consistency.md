@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-16
 
+**Refined by** [ADR 0010](0010-booking-request-and-vehicle-assignment.md) (booking request, vehicle assignment and turnaround buffer), 2026-11-24.
+
 **Context.** The core guarantees are no overlapping bookings and no department quota overrun, including under concurrent requests. Relocation must not interleave with a booking on the same vehicle.
 
 **Decision.**

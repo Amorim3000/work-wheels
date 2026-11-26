@@ -3,7 +3,7 @@ version: 1
 metadata:
   name: work-wheels-oidc
   labels:
-    blueprints.goauthentik.io/description: Work Wheels public OIDC client, flows, groups and the least-privilege backend service account (required configuration; no demo data)
+    blueprints.goauthentik.io/description: Work Wheels OIDC confidential client (backend-for-frontend), flows, groups and the least-privilege backend service account (required configuration; no demo data)
 entries:
   - model: authentik_core.group
     id: fleet_manager
@@ -124,7 +124,7 @@ entries:
     identifiers:
       name: ww-user-login
     attrs:
-      session_duration: hours=8  # explicit session expiry, see ADR 0010
+      session_duration: hours=8  # explicit session expiry, see ADR 0018 (the backend session is shorter and renews silently against it)
   # ---- Password recovery by email ----
   - model: authentik_flows.flow
     id: ww_recovery_flow
@@ -274,11 +274,14 @@ entries:
       name: work-wheels-spa
     attrs:
       name: work-wheels-spa
-      client_type: public
+      # Confidential (ADR 0014): the backend holds the secret and exchanges the code; the browser never sees a token. The same client
+      # serves machine tooling (authentik_token.py, E2E) that signs in the same way and presents the secret too.
+      client_type: confidential
       client_id: work-wheels-api
+      client_secret: !Env WW_OIDC_CLIENT_SECRET
       redirect_uris:
         - matching_mode: strict
-          url: !Format ["%s/auth/callback", !Env [WW_PUBLIC_URL, "http://localhost:3000"]]
+          url: !Format ["%s/login/oauth2/code/authentik", !Env [WW_PUBLIC_URL, "http://localhost:3000"]]
           redirect_uri_type: authorization
         - matching_mode: strict
           url: !Format ["%s/login", !Env [WW_PUBLIC_URL, "http://localhost:3000"]]

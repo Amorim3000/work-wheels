@@ -24,6 +24,8 @@ Status on 2026-11-19. Each gap names the exact blocker and the action that close
 | G-18 | Dependabot PRs #24–#36 open; #35 CI failure unexamined | Not triaged | Triage, merge or close | Francisco | Q3 |
 | G-19 | Student numbers and legal names missing | Not in repository; Jira and README names differ | Team supplies | Afonso | cover |
 | G-20 | Official assignment text of 17/11/2026 not available to the author | Not in repository | Check the matrix against it | Nuno | all |
+| G-21 | Tenant isolation is database-enforced only for `vehicle` and `vehicle_attribute` | Row-level security (ADR 0016 addendum, migration V7) exists for the vehicle tables; `vehicle_telemetry_state` has no organization column and future tenant tables (booking, trip, charge) do not exist yet | Add `ENABLE` + `FORCE ROW LEVEL SECURITY`, a policy and a two-organization test in the migration of every new tenant-owned table | Whoever builds the table | T1 |
+| G-22 | The application database role is created only by the Compose init script | `app/db/init/01-app-role.sh` runs on a fresh volume only; the VM deployment (ADR 0015) has no equivalent yet, and a superuser connection silently bypasses row-level security | Provision `workwheels_app` (NOSUPERUSER NOBYPASSRLS) in the VM deployment; existing local volumes need `make reset` | Francisco | D3 |
 
 ## Recorded runs
 

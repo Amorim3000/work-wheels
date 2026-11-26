@@ -60,7 +60,7 @@ class DevSeeder implements ApplicationRunner {
                 authentik.userUuid(persona.username()).ifPresentOrElse(
                         sub -> jdbc.sql("""
                                 INSERT INTO membership (subject, role, organization_id, department_id) VALUES (?, ?, ?, ?)
-                                ON CONFLICT (subject) DO NOTHING""")
+                                ON CONFLICT (subject, role) DO NOTHING""")
                                 .params(sub, persona.role(), persona.organization(), persona.department()).update(),
                         () -> LOG.warn("Seed persona {} does not exist in Authentik", persona.username()));
             } catch (RuntimeException e) {
