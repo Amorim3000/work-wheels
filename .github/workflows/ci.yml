@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, 'WW-*', 'chore/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'WW-*']  # WW-*: stacked PRs (base = another WW branch) must also run Sonar and the gate
   workflow_dispatch:
 
 permissions:
