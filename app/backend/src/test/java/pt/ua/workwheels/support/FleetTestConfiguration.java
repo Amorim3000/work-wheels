@@ -10,9 +10,11 @@ import pt.ua.workwheels.fleet.adapter.persistence.VehicleJpaRepository;
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
+import pt.ua.workwheels.organization.api.TenantContext;
 
 /**
- * Test fixtures for WW-25. Vehicle allocation (US01) and booking (US10) do not exist yet, so tests put a vehicle
+ * Test fixtures for WW-25. Fixtures act in the explicit operator scope (row-level security is fail-closed without a scope).
+ * Vehicle allocation (US01) and booking (US10) do not exist yet, so tests put a vehicle
  * into a state or an organization by writing the row through the real repository, never by mocking the service.
  */
 @TestConfiguration(proxyBeanMethods = false)
@@ -75,24 +77,28 @@ public class FleetTestConfiguration {
         }
 
         public void allocate(String identifier, UUID organizationId) {
-            VehicleEntity entity = repository.findByIdentifier(identifier).orElseThrow();
-            entity.setOrganizationId(organizationId);
-            repository.saveAndFlush(entity);
+            TenantContext.system(() -> {
+                VehicleEntity entity = repository.findByIdentifier(identifier).orElseThrow();
+                entity.setOrganizationId(organizationId);
+                return repository.saveAndFlush(entity);
+            });
         }
 
         public void setState(String identifier, String state) {
-            VehicleEntity entity = repository.findByIdentifier(identifier).orElseThrow();
-            entity.setState(state);
-            repository.saveAndFlush(entity);
+            TenantContext.system(() -> {
+                VehicleEntity entity = repository.findByIdentifier(identifier).orElseThrow();
+                entity.setState(state);
+                return repository.saveAndFlush(entity);
+            });
         }
 
         /** A fresh query: what is really stored, independent of any HTTP response. */
         public VehicleEntity stored(String identifier) {
-            return repository.findByIdentifier(identifier).orElseThrow();
+            return TenantContext.system(() -> repository.findByIdentifier(identifier).orElseThrow());
         }
 
         public long count(String identifier) {
-            return repository.findAll().stream().filter(v -> v.getIdentifier().equals(identifier)).count();
+            return TenantContext.system(repository::findAll).stream().filter(v -> v.getIdentifier().equals(identifier)).count();
         }
     }
 }

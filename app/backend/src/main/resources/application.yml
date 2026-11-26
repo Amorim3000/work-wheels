@@ -11,6 +11,9 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+    # Migrations run as the schema owner; the application role has DML only (ADR 0016). Unset: same account as the application.
+    user: ${DB_MIGRATION_USER:${DB_USER:workwheels}}
+    password: ${DB_MIGRATION_PASSWORD:${DB_PASSWORD:local-dev-only}}
   mail:
     host: ${SPRING_MAIL_HOST:localhost}
     port: ${SPRING_MAIL_PORT:1025}

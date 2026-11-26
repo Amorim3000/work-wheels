@@ -11,10 +11,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.application.VehicleService;
+import pt.ua.workwheels.fleet.domain.Vehicle;
 import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.FleetTestConfiguration.VehicleFixtures;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
+import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 
 /** The contract other modules (telemetry, booking) code against, exercised through the public interface only. */
@@ -32,10 +34,15 @@ class FleetApiIT {
         return "API-" + UUID.randomUUID().toString().substring(0, 8);
     }
 
+    /** Test setup has no caller either: it runs in the explicit operator scope (ADR 0016), like the production caller of FleetApi. */
+    private Vehicle register(String identifier, String type) {
+        return TenantContext.system(() -> service.register(identifier, type, Map.of("model", "m")));
+    }
+
     @Test
     void findsAVehicleByBusinessIdentifierAndNotByUnknownOnes() {
         String identifier = unique();
-        var registered = service.register(identifier, "ELECTRIC_BIKE", Map.of("model", "m"));
+        var registered = register(identifier, "ELECTRIC_BIKE");
 
         var ref = fleetApi.findByIdentifier(identifier).orElseThrow();
 
@@ -48,7 +55,7 @@ class FleetApiIT {
     void markUnderMaintenanceMovesActiveStatesAndIsIdempotent() {
         for (String from : new String[] {"AVAILABLE", "RESERVED", "IN_USE"}) {
             String identifier = unique();
-            UUID id = service.register(identifier, "CARGO_BIKE", Map.of("model", "m")).id();
+            UUID id = register(identifier, "CARGO_BIKE").id();
             db.setState(identifier, from);
 
             fleetApi.markUnderMaintenance(id);
@@ -63,7 +70,7 @@ class FleetApiIT {
     @Test
     void markUnderMaintenanceLeavesRetiredAloneAndRejectsUnknownIds() {
         String identifier = unique();
-        UUID id = service.register(identifier, "CARGO_BIKE", Map.of("model", "m")).id();
+        UUID id = register(identifier, "CARGO_BIKE").id();
         db.setState(identifier, "RETIRED");
 
         fleetApi.markUnderMaintenance(id);
