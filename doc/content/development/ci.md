@@ -2,7 +2,7 @@
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs for pull requests to `main`, pushes to `main`, and pushes to `WW-*` / `chore/**` branches. These are the job names exactly as GitHub shows them; they are the **required status check names** of the [main ruleset](branch-ruleset.md), so do not rename them without updating the ruleset.
+`.github/workflows/ci.yml` runs for pull requests to `main` and `WW-*` (stacked PRs),  pushes to `main`, and pushes to `WW-*` / `chore/**` branches. These are the job names exactly as GitHub shows them; they are the **required status check names** of the [main ruleset](branch-ruleset.md), so do not rename them without updating the ruleset.
 
 | Required check (job name) | What it runs | Needs Docker |
 | --- | --- | --- |
@@ -23,12 +23,12 @@ Every action in `.github/workflows/*.yml` is pinned to a commit SHA with a `# vX
 
 ### Fail-closed gate and workflow lint (WW-74)
 
-- `SonarQube quality gate` (the single job to require in the ruleset) runs `.github/scripts/quality-gate.sh`: every needed job must be exactly `success`; `failure`, `cancelled`, `skipped`, an empty result or no results fail it. The only tolerated skip is `sonar` on non-main pushes (it runs on the PR instead). `.github/scripts/test-quality-gate.sh` proves this and runs as the `Quality gate self-test` job.
+- `SonarQube quality gate` (the single job to require in the ruleset) runs `.github/scripts/quality-gate.sh`: every job listed in `needs` (read from `toJSON(needs)`, so a job added to `needs` is checked automatically) must be exactly `success`; `failure`, `cancelled`, `skipped`, an empty result or no results fail it, and so do malformed (`name=result` expected) or duplicated arguments (exit 2). The only tolerated skip is `sonar` on non-main pushes (it runs on the PR instead). The `sonar` job serializes per PR branch when `SONAR_PR_ANALYSIS=true` (measured queue behind another branch's analysis: 2 min 55 s in run 45901932049) and globally otherwise. `.github/scripts/test-quality-gate.sh` proves this and runs as the `Quality gate self-test` job.
 - `Workflow lint (actionlint + zizmor)` fails on any finding (zizmor also rejects unpinned actions). Locally: `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12` and `GH_TOKEN=$(gh auth token) uvx --from zizmor==1.33.1 zizmor .github/workflows`. The actionlint image is pinned by digest in the job; Dependabot does not track it, bump by hand.
 
 ## Q3 dependency scanning and Q6 image scanning
 
-**Q3 (mandatory)** is the `Security scan` job. Trivy fails the build on HIGH or CRITICAL vulnerabilities that have a fixed version (`ignore-unfixed`, a deliberate trade-off: unfixable findings are not actionable and would block every PR). What it really covers:
+**Q3 (mandatory)** is the `Security scan` job. Trivy fails the build on every HIGH or CRITICAL vulnerability, **including those without a fixed version** (no `ignore-unfixed`): the QA Manual (§3.4) requires a finding to be fixed or formally accepted, never silently ignored. A finding with no fix is accepted only by an entry in `.trivyignore.yaml` (`id`, `statement` with the reason and owner, `expired_at` so the acceptance is reviewed), added in a reviewed PR; the entry stays visible in the repository and expires. What it really covers:
 
 | Ecosystem | How it is scanned | Honest limit |
 | --- | --- | --- |
@@ -39,6 +39,8 @@ Every action in `.github/workflows/*.yml` is pinned to a commit SHA with a `# vX
 | Dockerfile base images | not part of Q3 | see Q6 |
 
 `.github/scripts/trivy-summary.py` prints a per-target table (packages scanned, findings) and fails if an expected manifest (`app/backend` SBOM, `app/frontend/package-lock.json`, both `requirements.txt` files) produced no target, so a scan that found no manifests is not a green. A failed vulnerability DB download makes the Trivy step fail (fail closed). Past CI runs (for example 44626359938) downloaded the DB from `mirror.gcr.io/aquasec/trivy-db:2` without errors, and show the old job saw only 3 language files (pom and two pip files, no npm). Local proof: `docs/reports/2026-11-19/ww-58/trivy-negative-control.log` shows the same command failing on a known-vulnerable SBOM.
+
+Known cost, not changed here (tracked in Jira): the backend unit tests run three times per PR (`Backend unit`, `Backend integration`, `SonarQube analysis`) and the integration tests twice; in run 45901932049 the jobs ran in parallel, so the wall-clock cost is the Sonar tail (about 2 min), not the sum.
 
 Recommended follow-up (not done here): commit `package-lock.json` files and switch the frontend to `npm ci`; this also makes builds reproducible.
 

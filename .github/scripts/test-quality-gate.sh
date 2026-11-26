@@ -7,6 +7,14 @@ expect 0 a=success b=success
 for r in failure cancelled skipped ""; do expect 1 a=success "b=$r"; done
 expect 1
 expect 1 a=success b=Success
+# malformed or duplicated arguments: usage error (2), never silently ignored
+expect 2 a=success b
+expect 2 a=success =success
+expect 2 a=success "b c=success"
+expect 2 a=success a=success
+expect 2 a=failure a=success
+expect 2 a=success ""
+ALLOW_SKIPPED="b" expect 2 b=skipped b=skipped
 ALLOW_SKIPPED="b" expect 0 a=success b=skipped
 ALLOW_SKIPPED="b" expect 1 a=skipped b=success
 (( bad == 0 )) && echo "quality-gate fail-closed checks passed"

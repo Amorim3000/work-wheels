@@ -144,6 +144,7 @@ jobs:
       - name: Resolve npm lockfile (not committed)
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
         working-directory: app/frontend
+      # No ignore-unfixed (QA Manual 3.4): a HIGH/CRITICAL without a fix fails too, unless accepted in .trivyignore.yaml.
       # trivy-action pinned to the commit of tag v0.36.0 (Trivy v0.70.0). Vulnerability DB download failure fails the job.
       - name: Trivy filesystem scan (npm lockfiles, pip, pom.xml)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -153,7 +154,6 @@ jobs:
           scanners: vuln
           severity: HIGH,CRITICAL
           exit-code: '1'
-          ignore-unfixed: true
           list-all-pkgs: true
           format: json
           output: trivy-fs.json
@@ -166,7 +166,6 @@ jobs:
           scanners: vuln
           severity: HIGH,CRITICAL
           exit-code: '1'
-          ignore-unfixed: true
           list-all-pkgs: true
           format: json
           output: trivy-sbom.json
@@ -187,7 +186,8 @@ jobs:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
-      group: sonar-${{ github.repository }}
+      # Per-PR analyses are independent on SonarQube Cloud (SONAR_PR_ANALYSIS=true); without PR analysis all runs share one project state, so they stay serialized.
+      group: sonar-${{ github.repository }}-${{ vars.SONAR_PR_ANALYSIS == 'true' && (github.head_ref || github.ref) || 'shared' }}
       cancel-in-progress: false
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -276,25 +276,12 @@ jobs:
           persist-credentials: false
       - name: Require all CI jobs to succeed
         env:
-          BACKEND_UNIT_RESULT: ${{ needs.backend-unit.result }}
-          BACKEND_INTEGRATION_RESULT: ${{ needs.backend-integration.result }}
-          FRONTEND_RESULT: ${{ needs.frontend.result }}
-          DOCS_RESULT: ${{ needs.docs.result }}
-          SECURITY_RESULT: ${{ needs.security.result }}
-          SONAR_RESULT: ${{ needs.sonar.result }}
-          LINT_RESULT: ${{ needs.workflow-lint.result }}
-          SELFTEST_RESULT: ${{ needs.quality-gate-selftest.result }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
+          # Every job in `needs` is checked: adding one there covers it here, none can be left out.
           # Sonar is intentionally skipped only on non-main pushes; PRs and main pushes must run it.
           if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" ]]; then
             export ALLOW_SKIPPED=sonar
           fi
-          .github/scripts/quality-gate.sh \
-            "backend-unit=$BACKEND_UNIT_RESULT" \
-            "backend-integration=$BACKEND_INTEGRATION_RESULT" \
-            "frontend=$FRONTEND_RESULT" \
-            "docs=$DOCS_RESULT" \
-            "security=$SECURITY_RESULT" \
-            "sonar=$SONAR_RESULT" \
-            "workflow-lint=$LINT_RESULT" \
-            "quality-gate-selftest=$SELFTEST_RESULT"
+          mapfile -t results < <(jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<<"$NEEDS")
+          .github/scripts/quality-gate.sh "${results[@]}"
