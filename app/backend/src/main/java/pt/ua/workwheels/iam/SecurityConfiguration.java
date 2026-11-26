@@ -36,6 +36,9 @@ public class SecurityConfiguration {
                 // Default deny: a new endpoint is unreachable until it is listed here with an explicit role.
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/info", "/api/v1/status").permitAll()
+                        // OpenAPI contract and Swagger UI (ADR 0016): read-only and public by decision; they describe routes, never data.
+                        // Switch off with OPENAPI_ENABLED=false where even the route map should stay private.
+                        .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         // Operations endpoints: the PR #43 contract (fleet manager) plus ADMIN, the technical administration role.
                         .requestMatchers("/actuator/**").hasAnyRole("FLEET_MANAGER", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()
