@@ -1,7 +1,9 @@
 package pt.ua.workwheels.organization;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,5 +43,18 @@ class SyntheticDataLoaderIT {
         assertThat(count("SELECT count(*) FROM vehicle WHERE identifier LIKE 'bike-%'")).isGreaterThanOrEqualTo(SyntheticDataset.VEHICLE_COUNT);
         assertThat(count("SELECT count(*) FROM organization WHERE id IN ('bf1e5b18-4b4e-42df-874e-899838608531','c5a995de-49f9-4541-9e48-57186f68e851','7d2f4c9e-5b1a-4f6e-9c3d-1e8a0b7c4d22')")).isEqualTo(3);
         assertThat(count("SELECT count(*) FROM department WHERE organization_id IN (SELECT id FROM organization WHERE name IN ('Work Wheels','Hospital da Ria','Universidade de Aveiro'))")).isEqualTo(6);
+    }
+
+    @Test
+    void refusesToAdoptAVehicleOwnedByAnotherOrganization() {
+        loader.load();
+        UUID owner = jdbc.sql("SELECT organization_id FROM vehicle WHERE identifier = 'bike-001'").query(UUID.class).single();
+        UUID other = jdbc.sql("SELECT id FROM organization WHERE id <> ? LIMIT 1").param(owner).query(UUID.class).single();
+        jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE identifier = 'bike-001'").param(other).update();
+        try {
+            assertThatThrownBy(loader::load).isInstanceOf(IllegalStateException.class).hasMessageContaining("bike-001");
+        } finally {
+            jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE identifier = 'bike-001'").param(owner).update();
+        }
     }
 }

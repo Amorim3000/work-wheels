@@ -2,6 +2,7 @@ package pt.ua.workwheels.fleet.application;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -53,6 +54,10 @@ public class VehicleService implements FleetApi {
     public VehicleRef registerIfAbsent(String identifier, String type, Map<String, String> attributes, UUID organizationId) {
         Vehicle v = vehicles.findByIdentifier(identifier)
                 .orElseGet(() -> vehicles.insert(Vehicle.register(identifier, type, attributes).allocatedTo(organizationId)));
+        // Identifiers are globally unique: an existing vehicle of another organization must never be silently adopted.
+        if (!Objects.equals(v.organizationId(), organizationId)) {
+            throw new IllegalStateException("Vehicle " + identifier + " already exists in another organization");
+        }
         return new VehicleRef(v.id(), v.identifier());
     }
 
