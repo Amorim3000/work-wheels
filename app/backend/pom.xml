@@ -5,7 +5,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.1.2</version>
+    <version>4.2.0</version>
     <relativePath/>
   </parent>
   <groupId>pt.ua.workwheels</groupId>
@@ -14,7 +14,7 @@
   <name>Work Wheels Backend</name>
   <properties>
     <java.version>21</java.version>
-    <cucumber.version>7.34.9</cucumber.version>
+    <cucumber.version>8.1.0</cucumber.version>
     <!-- 3.x targets Spring Boot 4; 3.2.0 is the newest release older than two weeks at the time of writing -->
     <springdoc.version>3.2.0</springdoc.version>
   </properties>
@@ -138,7 +138,7 @@
     <dependency>
       <groupId>com.tngtech.archunit</groupId>
       <artifactId>archunit-junit5</artifactId>
-      <version>1.4.1</version>
+      <version>1.5.1</version>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -157,7 +157,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
-        <version>3.5.4</version>
+        <version>3.6.1</version>
         <executions>
           <execution>
             <goals><goal>integration-test</goal><goal>verify</goal></goals>
@@ -167,7 +167,7 @@
       <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
-        <version>0.8.14</version>
+        <version>0.8.16</version>
         <executions>
           <execution>
             <goals><goal>prepare-agent</goal></goals>
