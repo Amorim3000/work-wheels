@@ -1,13 +1,13 @@
 name: E2E
 # Full-stack browser tests (frontend, backend, Authentik, PostgreSQL, Mailpit) in the isolated `make e2e` stack: own Compose
-# project, secrets, ports and volumes. Runs on pull requests that touch the application, and manually. Not a required
-# check on every build (AGENTS.md): docs-only changes never start it.
+# project, secrets, ports and volumes. Risk-selected by ci.yml on pull requests (docs-only: explicit N/A in the Quality Passport),
+# weekly on main, and manually. Not run on every build (AGENTS.md). Builds the stack from the checked-out source: it is NOT
+# deployed-candidate evidence (WW-77 release qualification must target the deployed origin).
 on:
-  pull_request:
-    paths:
-      - 'app/**'
-      - 'Makefile'
-      - '.github/workflows/e2e.yml'
+  # Called by ci.yml on pull requests whose risk selection says so (WW-104); never started by a path filter of its own.
+  workflow_call:
+  schedule:
+    - cron: '17 3 * * 1'  # weekly full-stack qualification of main
   workflow_dispatch:
     inputs:
       repeat:
@@ -17,7 +17,7 @@ on:
         type: string
 
 concurrency:
-  group: e2e-${{ github.ref }}
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -65,7 +65,7 @@ jobs:
           path: |
             app/e2e/playwright-report/
             app/e2e/test-results/
-          retention-days: 7
+          retention-days: 14
           if-no-files-found: warn
       - name: JUnit results
         if: always()
@@ -73,7 +73,7 @@ jobs:
         with:
           name: playwright-junit
           path: app/e2e/test-results/junit.xml
-          if-no-files-found: ignore
+          if-no-files-found: error  # a run that produced no JUnit is not evidence, even when the suite failed
       - name: Remove the isolated stack and its volumes
         if: always()
         run: make reset ENV=e2e FORCE=1

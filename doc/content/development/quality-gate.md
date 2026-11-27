@@ -5,10 +5,10 @@
 
 ## What the workflow does
 
-Job `SonarQube quality gate` in `.github/workflows/ci.yml` calls `.github/scripts/sonar-scan.sh`, which runs
+Since WW-104 the scanner runs as the last step of the single `Backend (unit, integration, Sonar)` job (`.github/scripts/sonar-scan.sh` runs only the scanner goal on the workspace of that job's one `mvn clean verify`, and fails closed if `target/classes` or `jacoco.xml` are missing); the `SonarQube quality gate` job aggregates the result. The script runs
 
 ```bash
-mvn -B -ntp -f app/backend/pom.xml clean verify \
+mvn -B -ntp -f app/backend/pom.xml \
   org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
   -Dsonar.projectKey=$SONAR_PROJECT_KEY -Dsonar.host.url=$SONAR_HOST_URL \
   -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml \

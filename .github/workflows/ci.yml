@@ -11,54 +11,63 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Only obsolete PR validations are cancelled; a cancelled run is never PASS in the gate. Main and branch pushes finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  backend-unit:
-    name: Backend unit
+  # WW-104 (C2): ONE backend Maven lifecycle per run. `clean verify` runs Surefire (*Test) and Failsafe (*IT + Cucumber) once
+  # each, writes JaCoCo, then the Sonar scanner goal consumes the same workspace (no second build). Reports are staged into
+  # `evidence/` and uploaded for the Quality Passport. Baseline before WW-104: unit x3, integration x2, scanner x1 per run.
+  backend:
+    name: Backend (unit, integration, Sonar)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Community Build keeps one analysis state per project, so runs queue (whole job: the scanner shares the workspace).
+    # SonarQube Cloud / Developer Edition (SONAR_PR_ANALYSIS=true) analyses PRs independently: unique group, no queue.
+    concurrency:
+      group: ${{ vars.SONAR_PR_ANALYSIS == 'true' && format('backend-{0}', github.run_id) || format('sonar-shared-{0}', github.repository) }}
+      cancel-in-progress: false
+    outputs:
+      sonar: ${{ steps.sonar.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0  # Sonar new-code detection and blame
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
           cache-dependency-path: app/backend/pom.xml
-      # Unit tests (Surefire, *Test) must not need Docker; containers belong in *IT classes (Failsafe, 'Backend integration').
+      # Unit tests (Surefire, *Test) must not need Docker; containers belong in *IT classes (Failsafe).
       # Enforced statically: Testcontainers falls back to /var/run/docker.sock, so hiding the daemon is not reliable.
       - name: Guard - no Testcontainers in *Test classes
         run: .github/scripts/check-unit-tests-docker-free.sh
-      - name: Setup script regression tests
-        run: app/scripts/setup-env.test.sh
-      - name: Run unit tests
-        run: mvn -B -ntp -f app/backend/pom.xml test
-      - name: Test summary
-        if: always()
-        run: .github/scripts/test-summary.py app/backend --require-tests
-
-  backend-integration:
-    name: Backend integration
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-          cache-dependency-path: app/backend/pom.xml
       - name: Docker available for Testcontainers
         run: docker version --format '{{.Server.Version}}'
-      - name: Build, unit and integration-test phase (Surefire *Test + Failsafe *IT incl. Cucumber AcceptanceIT)
+      - name: Build, unit and integration tests, coverage (the only backend lifecycle of this run)
         run: mvn -B -ntp -f app/backend/pom.xml clean verify
+      - name: Stage report evidence bound to this checkout
+        if: always()
+        run: |
+          mkdir -p evidence/unit evidence/it
+          t=app/backend/target
+          cp "$t"/surefire-reports/TEST-*.xml evidence/unit/ 2>/dev/null || true
+          cp "$t"/failsafe-reports/TEST-*.xml evidence/it/ 2>/dev/null || true
+          cp "$t/cucumber-reports/cucumber.json" evidence/ 2>/dev/null || true
+          cp "$t/site/jacoco/jacoco.xml" evidence/ 2>/dev/null || true
+          printf '{"source_sha":"%s"}\n' "$(git rev-parse HEAD)" > evidence/meta.json
       - name: Test, Cucumber and coverage summary
         if: always()
-        run: .github/scripts/test-summary.py app/backend --require-tests --require-cucumber
+        run: .github/scripts/test-summary.py app/backend --require-tests --require-cucumber --require-both
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: backend-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -68,6 +77,7 @@ jobs:
             app/backend/target/failsafe-reports/TEST-*.xml
           if-no-files-found: warn
           retention-days: 14
+      # Name and layout are consumed by xray-import.yml (cucumber.json at the artifact root).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -82,6 +92,29 @@ jobs:
           path: app/backend/target/site/jacoco/
           if-no-files-found: warn
           retention-days: 14
+      # Q1/Q2: real analysis with blocking gate on new code. No opt-out: missing SONAR_TOKEN / SONAR_HOST_URL / SONAR_PROJECT_KEY
+      # fails the step (fork and Dependabot PRs get no secrets and fail too; re-push inside the repository). Branch pushes
+      # without a PR are analysed on the PR run, so the step is skipped there and the Passport records NOT_RUN (not merge evidence).
+      # Secrets are exposed to this step only, never to the test run above. See doc/content/development/quality-gate.md.
+      - name: SonarQube analysis and quality gate (fails closed)
+        id: sonar
+        if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          # 'true' only with SonarQube Cloud / Developer Edition or above; Community rejects PR parameters.
+          SONAR_PR_ANALYSIS: ${{ vars.SONAR_PR_ANALYSIS }}
+          PR_KEY: ${{ github.event.pull_request.number }}
+          PR_BRANCH: ${{ github.head_ref }}
+          PR_BASE: ${{ github.base_ref }}
+        run: |
+          args=()
+          if [ "${SONAR_PR_ANALYSIS:-}" = "true" ] && [ -n "${PR_KEY:-}" ]; then
+            args+=("-Dsonar.pullrequest.key=${PR_KEY}" "-Dsonar.pullrequest.branch=${PR_BRANCH}" "-Dsonar.pullrequest.base=${PR_BASE}")
+          fi
+          .github/scripts/sonar-scan.sh "${args[@]}"
 
   frontend:
     name: Frontend build
@@ -102,6 +135,60 @@ jobs:
       - name: Type-check and build
         run: npm run build
         working-directory: app/frontend
+
+  simulator:
+    name: Simulator tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: app/simulator/requirements.txt
+      - run: python -m pip install -r app/simulator/requirements.txt
+      # Python 3.12+ exits 5 when no test is discovered, so an empty suite is not green.
+      - run: python -m unittest -v
+        working-directory: app/simulator
+
+  # C2 risk selection: docs-only PRs record N/A with a reason; anything else, or no information, runs the browser suite.
+  # Non-PR events: E2E belongs to the scheduled/manual and release-qualification runs (e2e.yml), not every build.
+  risk:
+    name: E2E risk selection
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      e2e: ${{ steps.select.outputs.e2e }}
+      reason: ${{ steps.select.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            { echo "e2e=false"; echo "reason=$EVENT run: E2E is covered by the scheduled/manual and release-qualification runs (e2e.yml), not every build"; } >> "$GITHUB_OUTPUT"
+          else
+            # If the diff cannot be computed the list is empty and the script selects E2E (uncertainty means run).
+            git diff --name-only "$BASE_SHA...$HEAD_SHA" 2>/dev/null | .github/scripts/e2e-risk.sh >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
+  e2e:
+    name: E2E
+    needs: risk
+    if: needs.risk.outputs.e2e == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml  # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the $/ form
 
   docs:
     name: MkDocs strict
@@ -142,10 +229,8 @@ jobs:
         run: >
           mvn -B -ntp -f app/backend/pom.xml org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeBom
           -DoutputFormat=json -DincludeTestScope=false -DoutputName=bom.cdx
-      # Only app/frontend ships (nginx serves dist). app/e2e has devDependencies only (Playwright, manual workflow): not scanned.
-      - name: Resolve npm lockfile (not committed)
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-        working-directory: app/frontend
+      # npm: the committed app/frontend/package-lock.json is scanned as is (reviewed, reproducible). Only app/frontend ships
+      # (nginx serves dist); app/e2e has devDependencies only and is not scanned.
       # No ignore-unfixed (QA Manual 3.4): a HIGH/CRITICAL without a fix fails too, unless accepted in .trivyignore.yaml.
       # trivy-action pinned to the commit of tag v0.36.0 (Trivy v0.70.0). Vulnerability DB download failure fails the job.
       - name: Trivy filesystem scan (npm lockfiles, pip, pom.xml)
@@ -181,54 +266,6 @@ jobs:
           .github/scripts/trivy-summary.py trivy-fs.json app/backend/pom.xml app/frontend/package-lock.json app/simulator/requirements.txt doc/requirements.txt
           .github/scripts/trivy-summary.py trivy-sbom.json Java
 
-  # Q1/Q2: real SonarQube analysis, blocking quality gate on new code. Always required, no opt-out variable:
-  # missing SONAR_TOKEN / SONAR_HOST_URL / SONAR_PROJECT_KEY fails the job (fork and Dependabot PRs do not get secrets
-  # and therefore fail too; re-push the branch inside the repository). See doc/content/development/quality-gate.md.
-  sonar:
-    name: SonarQube analysis
-    # Pushes to WW-* branches are covered by their pull_request run; one Sonar project cannot hold per-branch state on Community.
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    concurrency:
-      # Per-PR analyses are independent on SonarQube Cloud (SONAR_PR_ANALYSIS=true); without PR analysis all runs share one project state, so they stay serialized.
-      group: sonar-${{ github.repository }}-${{ vars.SONAR_PR_ANALYSIS == 'true' && (github.head_ref || github.ref) || 'shared' }}
-      cancel-in-progress: false
-    env:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
-      SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
-      # SonarQube Cloud only: organization key (repository variable); leave unset for self-hosted SonarQube.
-      SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
-      # 'true' only with Developer Edition or above (or SonarQube Cloud); Community rejects PR parameters.
-      SONAR_PR_ANALYSIS: ${{ vars.SONAR_PR_ANALYSIS }}
-      PR_KEY: ${{ github.event.pull_request.number }}
-      PR_BRANCH: ${{ github.head_ref }}
-      PR_BASE: ${{ github.base_ref }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-          cache-dependency-path: app/backend/pom.xml
-      - name: Analyse and wait for the quality gate (fails closed)
-        run: |
-          args=()
-          if [ "${SONAR_PR_ANALYSIS:-}" = "true" ] && [ -n "${PR_KEY:-}" ]; then
-            args+=("-Dsonar.pullrequest.key=${PR_KEY}" "-Dsonar.pullrequest.branch=${PR_BRANCH}" "-Dsonar.pullrequest.base=${PR_BASE}")
-          fi
-          .github/scripts/sonar-scan.sh "${args[@]}"
-      - name: Test, Cucumber and coverage summary
-        if: always()
-        run: .github/scripts/test-summary.py app/backend --require-tests --require-cucumber
-      - name: Quality gate pointer
-        if: always()
-        run: echo "SonarQube project ${SONAR_PROJECT_KEY:-<unset>} on ${SONAR_HOST_URL:+configured host}; gate result is the job result" >> "$GITHUB_STEP_SUMMARY"
-
   # WW-74: workflow lint, fail-closed (any actionlint or zizmor finding fails the job). zizmor also enforces
   # SHA-pinned actions and least-privilege permissions. Same checks locally: see doc/content/development/ci.md.
   workflow-lint:
@@ -259,33 +296,61 @@ jobs:
         with:
           persist-credentials: false
       - run: .github/scripts/test-quality-gate.sh
+      - run: python3 -W error::SyntaxWarning .github/scripts/test_quality_passport.py
+      - run: .github/scripts/test-e2e-risk.sh
+      - run: python3 -W error::SyntaxWarning .github/scripts/test_xray_preflight.py
 
   quality-gate:
     name: SonarQube quality gate
     if: always()
     timeout-minutes: 5
     needs:
-      - backend-unit
-      - backend-integration
+      - backend
       - frontend
+      - simulator
       - docs
       - security
-      - sonar
       - workflow-lint
       - quality-gate-selftest
+      - risk
+      - e2e
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Require all CI jobs to succeed
+      # A missing artifact is not an error here: the Passport reports the check as MISSING and the gate fails.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: backend-evidence
+          path: evidence
+      # Passport first and always: it is the evidence of a failed run too. Exact checked-out SHA; the PR head is recorded separately.
+      - name: Quality Passport (C3)
         env:
           NEEDS: ${{ toJSON(needs) }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p evidence
+          printf '%s' "$NEEDS" > needs.json
+          .github/scripts/quality-passport.py --needs needs.json --evidence evidence --out quality-passport.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: quality-passport
+          path: quality-passport.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Require all CI jobs to succeed
+        if: always()
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          RISK_E2E: ${{ needs.risk.outputs.e2e }}
         run: |
           # Every job in `needs` is checked: adding one there covers it here, none can be left out.
-          # Sonar is intentionally skipped only on non-main pushes; PRs and main pushes must run it.
-          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" ]]; then
-            export ALLOW_SKIPPED=sonar
+          # Tolerated skips, each explicit: e2e only when the risk selection decided it is not applicable (reason in the Passport).
+          if [[ "$RISK_E2E" == "false" ]]; then
+            export ALLOW_SKIPPED=e2e
           fi
           mapfile -t results < <(jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<<"$NEEDS")
           .github/scripts/quality-gate.sh "${results[@]}"

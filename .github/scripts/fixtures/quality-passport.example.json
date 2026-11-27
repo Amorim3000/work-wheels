@@ -1,0 +1,170 @@
+{
+  "checks": {
+    "backend-integration": {
+      "applicable": true,
+      "evidence": {
+        "errors": 0,
+        "failures": 0,
+        "files": 14,
+        "skipped": 0,
+        "tests": 110
+      },
+      "reason": "110 tests, none failed or skipped",
+      "required_for": [
+        "merge",
+        "story"
+      ],
+      "status": "PASS"
+    },
+    "backend-unit": {
+      "applicable": true,
+      "evidence": {
+        "errors": 0,
+        "failures": 0,
+        "files": 21,
+        "skipped": 0,
+        "tests": 171
+      },
+      "reason": "171 tests, none failed or skipped",
+      "required_for": [
+        "merge",
+        "story"
+      ],
+      "status": "PASS"
+    },
+    "cucumber": {
+      "applicable": true,
+      "evidence": {
+        "passed": 13
+      },
+      "reason": "13 scenarios passed",
+      "required_for": [
+        "merge",
+        "story"
+      ],
+      "status": "PASS"
+    },
+    "dependencies": {
+      "applicable": true,
+      "evidence": {
+        "job": "security"
+      },
+      "reason": "job result: success",
+      "required_for": [
+        "merge",
+        "story"
+      ],
+      "status": "PASS"
+    },
+    "docs": {
+      "applicable": true,
+      "evidence": {
+        "job": "docs"
+      },
+      "reason": "job result: success",
+      "required_for": [
+        "merge",
+        "story"
+      ],
+      "status": "PASS"
+    },
+    "e2e": {
+      "applicable": true,
+      "evidence": {
+        "job": "e2e"
+      },
+      "reason": "job result: success",
+      "required_for": [
+        "merge",
+        "story"
+      ],
+      "status": "PASS"
+    },
+    "frontend": {
+      "applicable": true,
+      "evidence": {
+        "job": "frontend"
+      },
+      "reason": "job result: success",
+      "required_for": [
+        "merge",
+        "story"
+      ],
+      "status": "PASS"
+    },
+    "jacoco": {
+      "applicable": true,
+      "evidence": {
+        "line_covered": 1010,
+        "line_total": 1075
+      },
+      "reason": "line coverage 94.0% (informational, new-code gate is Sonar)",
+      "required_for": [
+        "merge",
+        "story"
+      ],
+      "status": "PASS"
+    },
+    "lint": {
+      "applicable": true,
+      "evidence": {
+        "jobs": [
+          "workflow-lint",
+          "quality-gate-selftest"
+        ]
+      },
+      "reason": "workflow-lint and quality-gate-selftest",
+      "required_for": [
+        "merge",
+        "story"
+      ],
+      "status": "PASS"
+    },
+    "simulator": {
+      "applicable": true,
+      "evidence": {
+        "job": "simulator"
+      },
+      "reason": "job result: success",
+      "required_for": [
+        "merge",
+        "story"
+      ],
+      "status": "PASS"
+    },
+    "sonar": {
+      "applicable": true,
+      "evidence": {
+        "step_outcome": "success"
+      },
+      "reason": "scanner and quality gate step succeeded",
+      "required_for": [
+        "merge",
+        "story"
+      ],
+      "status": "PASS"
+    },
+    "xray": {
+      "applicable": true,
+      "evidence": {},
+      "reason": "manual authorised import after main CI; recorded as a separate exact-SHA record",
+      "required_for": [
+        "story"
+      ],
+      "status": "NOT_RUN"
+    }
+  },
+  "eligibility": {
+    "merge": true,
+    "release": false,
+    "release_reason": "pending WW-77 release qualification; deterministic checks only, not human approval"
+  },
+  "event": "pull_request",
+  "pr_head_sha": "1111111111111111111111111111111111111111",
+  "ref": "refs/pull/0/merge",
+  "repository": "o/r",
+  "run_attempt": "1",
+  "run_id": "0",
+  "schema_version": 1,
+  "source_sha": "0000000000000000000000000000000000000000"
+}
