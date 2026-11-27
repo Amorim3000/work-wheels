@@ -84,10 +84,10 @@ volume_state() {
   [[ ${out,,} == *"no such volume"* ]] && return 1
   return 2
 }
-volume_exists() { volume_state "$1"; [[ $? == 0 ]]; }
 
 # Missing bound keys, decided before anything is written so that a refusal leaves the env file as it was.
 unset_bound=()
+db_volume=0 # the preflight answer is reused below: a second inspection could fail differently
 for pair in "${VOLUME_BOUND[@]}"; do
   [[ ! -f $ENV_FILE || -z $(current "${pair%%:*}") ]] && unset_bound+=("${pair%%:*}")
 done
@@ -99,6 +99,7 @@ if ((${#unset_bound[@]})); then
         "start Docker and run 'make setup' again (nothing was changed)" >&2
       exit 1
     fi
+    [[ $key == DB_PASSWORD ]] && ((state == 0)) && db_volume=1
     # DB_PASSWORD has a documented compose default; the Authentik secrets have none and cannot be recovered from the volume.
     if ((state == 0)) && [[ $key != DB_PASSWORD ]]; then
       echo "setup: $key is not set in app/$ENV_FILE but the volume ${COMPOSE_PROJECT}_$(volume_of "$key") already exists;" \
@@ -125,7 +126,7 @@ for spec in "${GENERATED[@]}"; do
   [[ -n $(current "$key") ]] && continue
   # The database password was applied when the volume was first initialised and is not known here: keep whatever the env file
   # has (compose falls back to its documented default) instead of generating or writing one.
-  if [[ $key == DB_PASSWORD ]] && volume_exists postgres_data; then kept_db=1; continue; fi
+  if [[ $key == DB_PASSWORD ]] && ((db_volume)); then kept_db=1; continue; fi
   value=$(generate "$type" "$src")
   # Drop an empty or placeholder line, then append (single quotes: hashes contain $).
   sed -i "/^$key=/d" "$ENV_FILE"
