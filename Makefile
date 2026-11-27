@@ -41,7 +41,7 @@ endif
 # ex.employee is a deactivated account: signing in as it must fail.
 DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin sofia.lima tiago.reis
 
-.PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build format lint verify
+.PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build simulator-test format lint verify
 
 help: ## list targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s $$'\t'
@@ -116,33 +116,52 @@ reset: ## DESTROY the selected environment's containers and volumes (ENV=dev|e2e
 	  [ "$$a" = y ] || [ "$$a" = Y ] || { echo "aborted"; exit 1; }; fi
 	$(DCA) down -v --remove-orphans
 
-# ---- verification --------------------------------------------------------------------------------------------------
-test: ## backend unit tests and the shell-script regression tests
-	app/scripts/setup-env.test.sh
+# ---- verification (contract C1, see ENGINEERING-INTEGRATION.md) ---------------------------------------------------
+# format mutates; lint and every other target only check. verify runs each suite exactly once.
+RUFF := ruff@0.17.6
+ifneq ($(shell command -v uvx 2>/dev/null),)
+RUFF_CMD = uvx $(RUFF)
+else
+RUFF_CMD = docker run --rm -u $$(id -u):$$(id -g) -v $(CURDIR):/w -w /w ghcr.io/astral-sh/ruff:0.17.6
+endif
+NPM_FRONTEND = cd app/frontend && { [ -d node_modules ] || npm ci --no-audit --no-fund; }
+
+test: ## backend unit tests (Docker-free)
 	$(MVN) test
 
-integration: ## backend unit + integration tests (mvn verify, includes Cucumber)
+integration: ## backend integration + Cucumber tests: one `mvn verify`, which also runs the unit tests once (needs Docker)
 	$(MVN) verify
 
-frontend-build:
+frontend-build: ## locked install, tests, typecheck and production build of the frontend
 	cd app/frontend && npm ci --no-audit --no-fund && npm test && npm run build
 
-# verify already runs the unit tests, so `integration` covers both.
-check: integration frontend-build docs-build ## unit + integration + frontend tests and build + strict docs
+simulator-test: ## telemetry simulator unit tests
+	cd app/simulator && python3 -m unittest
 
-format: ## code formatting (not configured yet: Spotless/Prettier/Ruff arrive with WW-74)
-	@echo "format: not configured (WW-74)"
+format: ## apply mechanical formatting: Java (Spotless), TypeScript (Prettier), Python (Ruff); never changes behaviour
+	$(MVN) spotless:apply
+	$(NPM_FRONTEND) && npm run format
+	$(RUFF_CMD) check --fix-only --quiet && $(RUFF_CMD) format --quiet
 
-lint: ## static lint (not configured yet: ESLint/Ruff arrive with WW-74)
-	@echo "lint: not configured (WW-74)"
+lint: ## check formatting and static rules without modifying anything (Spotless, Prettier + tsc, Ruff)
+	$(MVN) spotless:check
+	$(NPM_FRONTEND) && npm run lint
+	$(RUFF_CMD) check && $(RUFF_CMD) format --check
 
-verify: integration frontend-build ## integration tests (includes unit) + frontend build
+verify: lint integration frontend-build simulator-test docs-build ## lint + one backend verify (unit + integration) + frontend + simulator + strict docs
 
-smoke: ## curl status, frontend, same-origin proxy, OIDC discovery, Authentik and Mailpit (needs make up, or make dev with backend and frontend running)
-	@fail=0; for u in http://localhost:$(BACKEND_PORT)/api/v1/status http://localhost:$(FRONTEND_PORT)/ \
-	  http://localhost:$(FRONTEND_PORT)/api/v1/status \
-	  http://localhost:$(FRONTEND_PORT)/application/o/work-wheels/.well-known/openid-configuration \
-	  http://localhost:$(AUTHENTIK_PORT)/-/health/ready/ http://localhost:$(MAILPIT_PORT)/readyz; do \
+check: verify ## alias of verify
+
+# SMOKE_URL: absolute base URL of the frontend to probe. Local mode (default) probes the local stack of ENV and may default it;
+# SMOKE_MODE=release refuses to run without an explicit SMOKE_URL. app/deploy/smoke.sh (deployment-specific) takes over when present.
+smoke: ## non-destructive smoke: make smoke [SMOKE_URL=https://host] [SMOKE_MODE=release]
+	@if [ "$(SMOKE_MODE)" = release ] && [ -z "$(SMOKE_URL)" ]; then echo "smoke: release mode requires SMOKE_URL=<absolute URL>"; exit 1; fi
+	@if [ -n "$(SMOKE_URL)" ] && ! printf '%s' "$(SMOKE_URL)" | grep -Eq '^https?://[^/ ]+'; then echo "smoke: SMOKE_URL must be an absolute http(s) URL"; exit 1; fi
+	@if [ -n "$(SMOKE_URL)" ] && [ -x app/deploy/smoke.sh ]; then exec app/deploy/smoke.sh "$(SMOKE_URL)"; fi
+	@base="$(or $(SMOKE_URL),http://localhost:$(FRONTEND_PORT))"; base="$${base%/}"; fail=0; \
+	  urls="$$base/ $$base/api/v1/status $$base/application/o/work-wheels/.well-known/openid-configuration"; \
+	  if [ -z "$(SMOKE_URL)" ]; then urls="$$urls http://localhost:$(BACKEND_PORT)/api/v1/status http://localhost:$(AUTHENTIK_PORT)/-/health/ready/ http://localhost:$(MAILPIT_PORT)/readyz"; fi; \
+	  for u in $$urls; do \
 	  if curl -fsS -o /dev/null --max-time 10 "$$u"; then echo "ok    $$u"; else echo "FAIL  $$u"; fail=1; fi; done; exit $$fail
 
 # Playwright runs against its own stack (project $(BASE_PROJECT)-e2e, own secrets, ports 3100/9100/..., own volumes): the

@@ -1,0 +1,4 @@
+# Python style: simulator and app scripts. .github/scripts belongs to the CI owner (WW-104).
+line-length = 120
+target-version = "py312"
+include = ["app/simulator/*.py", "app/scripts/*.py"]
