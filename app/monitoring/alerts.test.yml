@@ -1,0 +1,31 @@
+# promtool test rules app/monitoring/alerts.test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'telemetry_mqtt_subscribed{application="work-wheels-backend",environment="stage"}'
+        values: '1x4 0x8 1x8'   # subscribed, 1 min outage, recovered
+    alert_rule_test:
+      - {eval_time: 30s, alertname: TelemetryBrokerDisconnected, exp_alerts: []}
+      - eval_time: 2m30s
+        alertname: TelemetryBrokerDisconnected
+        exp_alerts:
+          - exp_labels: {severity: warning, application: work-wheels-backend, environment: stage}
+            exp_annotations:
+              summary: "Backend is not subscribed to the MQTT broker"
+              description: "No telemetry is being consumed. Check the broker container and credentials; the backend reconnects by itself and this alert clears on recovery."
+      - {eval_time: 4m30s, alertname: TelemetryBrokerDisconnected, exp_alerts: []}
+  - interval: 15s
+    input_series:
+      - series: 'up{job="backend",instance="backend:8081"}'
+        values: '1x4 0x12'
+    alert_rule_test:
+      - {eval_time: 1m, alertname: BackendDown, exp_alerts: []}
+      - eval_time: 4m
+        alertname: BackendDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: backend, instance: "backend:8081"}
+            exp_annotations:
+              summary: "Backend metrics endpoint is down"
+              description: "Prometheus cannot scrape the backend. Check `docker compose ps` and the backend logs (Loki: service=backend)."

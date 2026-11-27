@@ -1,0 +1,8 @@
+# One publisher (simulator) and one subscriber (backend); neither can do the other's job. No wildcard user, so anything else is denied.
+user ww-telemetry-pub
+topic write fleet/+/telemetry
+
+user ww-telemetry-sub
+topic read fleet/+/telemetry
+# Broker health probe only.
+topic read $SYS/broker/uptime
