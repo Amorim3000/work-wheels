@@ -30,7 +30,6 @@ import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
 public class MqttTelemetryConsumer implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(MqttTelemetryConsumer.class);
     private static final int MAX_RETRY_SECONDS = 30;
-    private static final int RECYCLE_DELAY_SECONDS = 1;
 
     private final String brokerUri;
     private final String clientId;
@@ -47,6 +46,7 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
     private volatile MqttAsyncClient client;
     private volatile boolean running;
     private volatile boolean subscribed;
+    private final java.util.concurrent.atomic.AtomicInteger consecutiveFailures = new java.util.concurrent.atomic.AtomicInteger();
     private final java.util.concurrent.atomic.AtomicBoolean recycling = new java.util.concurrent.atomic.AtomicBoolean();
 
     public MqttTelemetryConsumer(String brokerUri, String clientId, String topicFilter, int keepAliveSeconds,
@@ -188,7 +188,7 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
                     recycling.set(false);
                 }
                 connect(1);
-            }, RECYCLE_DELAY_SECONDS, TimeUnit.SECONDS);
+            }, Math.min(MAX_RETRY_SECONDS, 1 << Math.min(consecutiveFailures.get(), 5)), TimeUnit.SECONDS); // 2 s, 4 s ... 30 s while failures continue
         } catch (RuntimeException rejected) {
             recycling.set(false); // scheduler already shut down
         }
@@ -206,6 +206,7 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
     boolean handle(String topic, byte[] payload) {
         try {
             ingestion.ingest(parser.parse(topic, payload));
+            consecutiveFailures.set(0);
             return true;
         } catch (InvalidObservationException invalid) {
             metrics.count(IngestOutcome.INVALID);
@@ -222,6 +223,7 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
         @Override
         public void messageArrived(String topic, MqttMessage message) {
             if (!handle(topic, message.getPayload())) {
+                consecutiveFailures.incrementAndGet();
                 recycleConnection();
                 return;
             }

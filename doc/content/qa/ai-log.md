@@ -141,4 +141,12 @@ Claude Code (Sonnet 5.5) implemented the closeout specification `specs/WW-PR43-c
 
 IDs F-17 to F-23 and F-25 keep their section 7 dispositions; none was reimplemented. F-25 (delivery trigger) belongs to PR #50.
 
-Independent review (Codex High): see the result recorded below once run.
+Independent review: `codex exec -s read-only` (`gpt-6-luna`, high) on `255f485..5aea3be`. Four findings, none a P1:
+
+| Finding | Disposition |
+|---|---|
+| P2 persistent ingestion failure reconnects every second with no backoff | **fixed**: delay 2 s doubling to 30 s while failures continue, reset on success (`MqttTelemetryConsumer`); still no dead-letter handling, documented in the telemetry contract |
+| P2 `xray-import.yml` accepts any well-formed `@TEST_<key>`, not only keys that exist in Xray | **deferred**: the workflow is secret-bearing and not part of this PR's diff; changing it is a separate reviewed change (WW-76). Mitigation now: all 8 keys (WW-60 to WW-66, WW-101) were checked as existing Test issues in Jira |
+| P2 the workflow imports any `run_id` without checking branch, SHA or success | **deferred** to WW-76 for the same reason; mitigation: the run, branch, SHA and artifact are verified by hand before dispatch (below) |
+| P3 `TelemetryMqttDeliveryIT` stops the broker while the cached context still holds a consumer | **accepted residual**: same pattern as the existing `TelemetryMqttIT`; the consumer only retries in a daemon thread and the JVM ends after the suite |
+
