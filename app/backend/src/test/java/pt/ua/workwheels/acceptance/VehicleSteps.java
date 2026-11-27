@@ -108,6 +108,11 @@ public class VehicleSteps {
         assertThat((Boolean) JsonPath.read(find(identifier), "$.active")).isFalse();
     }
 
+    @Then("the vehicle {string} is unallocated")
+    public void isUnallocated(String identifier) {
+        assertThat((Object) JsonPath.read(find(identifier), "$.organizationId")).isNull();
+    }
+
     @Then("the vehicle {string} has type {string} and attributes {string}")
     public void hasTypeAndAttributes(String identifier, String type, String attributes) {
         assertTypeAndAttributes(identifier, type, attributes);

@@ -1,6 +1,8 @@
 # WW-25 vehicle contract: hypotheses for Product Owner validation
 
-Jira [WW-25](https://work-wheels-tqs.atlassian.net/browse/WW-25) (US05, register, edit and list vehicles). Implemented on branch `WW-25-vehicle-registration`; **not accepted, not Done**. Every value in the tables below that is marked **PROPOSED** was chosen by the implementer to make the approved acceptance criteria testable. None of them has been confirmed by the Product Owner. Changing one means changing the domain rule, its unit test and, where visible, the Cucumber scenario.
+Jira [WW-25](https://work-wheels-tqs.atlassian.net/browse/WW-25) (US05, register, edit and list vehicles). Implemented on branch `WW-25-i2-core-integration` ([PR #43](https://github.com/Amorim3000/work-wheels/pull/43), open, not merged); **not accepted, not Done** until human approval and Product Owner decisions.
+
+**Provenance (updated 2026-11-27).** The product baseline is the [Product Specification](product-specification.md) and Afonso's accepted decisions in PR #48 (ADRs 0010 to 0017). The human reviewer of PR #43 exercised the application and reported it working, and accepted the flexible attribute approach, the provisional fault-code table and the unknown-fault policy; the exact tested commit and scenarios of that session are not confirmed ([exploratory notes](../qa/exploratory-session-i2.md)). The Product Owner has **not** individually approved H1 to H15 or the numerical validation limits: they are technical hypotheses retained from the implementation. Types `ELECTRIC_BIKE` and `CARGO_BIKE` and new vehicles created `AVAILABLE`, inactive and unallocated follow the product specification, ADR 0013 and the reviewer. Changing a hypothesis means changing the domain rule, its unit test and, where visible, the Cucumber scenario.
 
 ## 1. What the approved criteria fix, and what they leave open
 
@@ -21,7 +23,7 @@ The approved US05 AC1 (original text, kept unchanged in [US05](user-stories/us05
 
 ## 3. Resource and data
 
-Base path `/api/v1/vehicles`. Changed in the 2026-11-26 alignment: the vehicle body gains `active`; `version` is mandatory on `PUT`; identifier uniqueness is case-insensitive. All calls need a bearer token (401 `UNAUTHENTICATED` without one).
+Base path `/api/v1/vehicles`. Changed in the 2026-11-26 alignment: the vehicle body gains `active`; `version` is mandatory on `PUT`; identifier uniqueness is case-insensitive. Authentication: the browser uses the backend-for-frontend session cookie (mutations also need the CSRF token from `GET /api/v1/csrf` in `X-XSRF-TOKEN`); machine clients send an OIDC bearer token (no CSRF). Without either: `401 UNAUTHENTICATED`. Authorization is by role and, for client managers, by organization (row-level security, ADR 0016).
 
 | Operation | Role | Success | Notes |
 |---|---|---|---|
@@ -97,11 +99,11 @@ All of H1 to H15 remain **PROPOSED**; none is confirmed by the Product Owner or 
 3. **H6:** identifiers unique ignoring case (previously case-sensitive). Proposed change; needs PO and QA agreement.
 4. **H13:** `version` mandatory on `PUT`. Proposed change; clients that omitted it now get `422`.
 5. **T1:** the fault-code table (blocking: `E10` brakes, `E20` battery, `E30` motor, `E42` generic safety; cosmetic: `C01`, `C02`; unknown is blocking). Codes and categories are placeholders until the PO names the real list.
-6. All other hypotheses (H1, H2, H4, H5, H7 to H12, H14, H15) stay unconfirmed as before.
+6. All other hypotheses (H1, H2, H4, H5, H7 to H12, H14, H15) stay unconfirmed as before. The flexible string attributes with a mandatory `model` are kept for this iteration (reviewer, 2026-11-27); typed fields only when a real business rule needs them.
 
 ## 5. Errors
 
-Shape: `{"code": "...", "message": "...", "fields": [{"field": "...", "message": "..."}]}`; `fields` appears only for validation. `401` and `403` come from the security layer and carry `code` only.
+Every error is RFC 9457 `application/problem+json` (ADR 0016): `type`, `title`, `status`, `detail`, `instance` plus the stable refusal code as the extension member `code`; validation adds `fields: [{field, message}]`. `401` and `403` come from the security filters with the same shape (`type`, `title`, `status`, `code`).
 
 | Status | Code | When |
 |---|---|---|
@@ -114,20 +116,31 @@ Shape: `{"code": "...", "message": "...", "fields": [{"field": "...", "message":
 | 400 | `MALFORMED_REQUEST` | Body is not valid JSON of the expected shape (an invalid `type` is still `422`, because `type` is read as text) |
 | 401 / 403 | `UNAUTHENTICATED` / `ACCESS_DENIED` | No token / wrong role or client manager without a local membership |
 
-Validation error example (`POST` with `"type": "HOVERBOARD"`):
+Validation error example (`POST` with `"type": "HOVERBOARD"`, status `422`, `Content-Type: application/problem+json`):
 
 ```json
 {
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "detail": "Vehicle data is invalid",
+  "instance": "/api/v1/vehicles",
   "code": "VALIDATION_FAILED",
-  "message": "Vehicle data is invalid",
   "fields": [{"field": "type", "message": "must be one of [ELECTRIC_BIKE, CARGO_BIKE]"}]
 }
 ```
 
-Duplicate example:
+Duplicate example (`409`):
 
 ```json
-{"code": "VEHICLE_IDENTIFIER_TAKEN", "message": "Another vehicle already has this identifier"}
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "Another vehicle already has this identifier",
+  "instance": "/api/v1/vehicles",
+  "code": "VEHICLE_IDENTIFIER_TAKEN"
+}
 ```
 
 Field names for attributes are `attributes.<name>` (for example `attributes.model`), or `attributes` for the entry-count limit.
@@ -139,5 +152,13 @@ Only `pt.ua.workwheels.fleet.api` is visible to other modules (enforced by `Arch
 ## 7. What this is not
 
 - No booking, no allocation, no activation or deactivation endpoint, no fault tickets and no retirement operation exist: states other than `AVAILABLE` are reachable only through `markUnderMaintenance` or, in tests, by writing the row through the repository.
-- The authenticated identities in the tests are synthetic personas signed with a test key; they prove the API authorization rules, not Authentik.
+- Two kinds of evidence are kept apart: the API integration tests (`VehicleApiIT`, Cucumber) use synthetic personas signed with a test key and prove the API authorization rules, not Authentik; the Playwright suite (`make e2e`) signs in through the real Authentik stack and the backend-for-frontend, but covers the vehicle API only in part.
 - Client manager to organization resolution uses the existing local `MembershipService` (synthetic data).
+
+## 8. Migrations and the fault policy
+
+- **V5** (fleet): adds `active boolean NOT NULL DEFAULT false` (existing rows become inactive, their state untouched) and replaces the case-sensitive unique constraint by a unique index on `lower(identifier)`. If existing rows differ only by case the migration **fails explicitly** and rolls back; no record is merged or renamed silently. Resolve the collision by hand (rename or remove one row) and migrate again.
+- **V6** (identity): one membership per `(subject, role)`. **V7** (security): row-level security on `vehicle` and `vehicle_attribute`.
+- Evidence: `FlywayUpgradeIT` (clean boot; upgrade from the V4 schema with rows kept; V5 collision failure with nothing changed).
+- **Local development databases** that already applied V6 before V5 existed fail Flyway validation (out-of-order). Recreate them with `make reset`; this destroys the local stack and its volumes, so never run it against a shared database (none existed). A database created before the application role split also needs a reset, because the role script runs only on a fresh volume.
+- **Fault policy (provisional, ADR 0013).** Blocking faults move a registered vehicle to maintenance; cosmetic faults do not. Codes: blocking `E10` brakes, `E20` battery, `E30` motor, `E42` general safety; cosmetic `C01`, `C02`. An unknown code is treated as blocking (conservative simulator policy). The table and the unknown-code policy were accepted by the reviewer; the Product Owner has not confirmed the real code list. See the [telemetry contract](../architecture/telemetry-contract.md).

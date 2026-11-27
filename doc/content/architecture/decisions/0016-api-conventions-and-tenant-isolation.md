@@ -41,3 +41,11 @@ The mechanisms left open above were chosen and built for the vehicle API. The de
 - Foreign-key and unique checks are not filtered by policies (identifier uniqueness is global by design), so a client-scope write can learn that an identifier exists; client roles cannot create vehicles.
 - Every transaction pays one extra statement when a scope is set.
 - Referential-integrity checks and `ON DELETE CASCADE` run with the table owner's rights and bypass policies; this is expected.
+
+## Amendment 2026-11-27 (PR #43 closeout) — public API documentation exception
+
+This is a dated security-policy amendment, not a rewrite of the accepted decision. On 27 Nov 2026 the reviewer of PR #43 explicitly decided that the OpenAPI document and Swagger UI are public, in addition to health, info and status. **Afonso (Product Owner) is to be notified; this amendment has not been approved by him.** The text of the original decision is unchanged.
+
+- Rule: all API endpoints require a valid session or bearer token, except health, info, status, OpenAPI documentation (`/v3/api-docs`) and Swagger UI (`/swagger-ui.html`). Only GET is public. The public documentation does not grant access to protected resources and does not bypass role authorization, CSRF for browser mutations or tenant isolation; "Try it out" still needs a pasted token.
+- Content rules: schemas and examples must not contain secrets, real records or personal data, and internal helper routes are not documented (`/api/v1/demo/*` and `/api/v1/csrf` are `@Hidden`). `OPENAPI_ENABLED=false` removes the routes (404) where even the route map must stay private.
+- Evidence: `OpenApiIT` (anonymous documentation access; anonymous and wrong-role calls to protected routes denied; no secret-like or e-mail strings in the document; helper routes absent).

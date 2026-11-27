@@ -44,3 +44,18 @@ make reset ENV=e2e BASE_PROJECT=ww-explore    # DESTROYS the stack and its volum
 Also check: sign-in uses an HttpOnly session cookie (no token and no script-readable cookie; DevTools, Application tab), a mutating call without the `X-XSRF-TOKEN` header (token from `GET /api/v1/csrf`) is refused, errors come as `application/problem+json`, and the API contract is at <http://localhost:8180/v3/api-docs>.
 
 Known gaps to ignore or confirm: new vehicles are `AVAILABLE` and `active=false` but no activation operation exists yet, the identifier rule (case-insensitive), mandatory version and fault-code table are proposals awaiting PO confirmation ([vehicle contract](../requirements/vehicle-contract.md)), no booking exists, no hub model, telemetry staleness is not shown ([divergences](../requirements/po-divergences.md)).
+
+## Session record (draft for human signature, 2026-11-27)
+
+This section records what is known; it is **not** a completed charter and not evidence until a person signs it.
+
+| Item | Status |
+|---|---|
+| Tester | The human reviewer of PR #43 (name and signature to be added by them) |
+| Reported outcome | The reviewer exercised the application and reported it working |
+| Exact commit tested | **Not confirmed.** The environment above was rebuilt from `81da0bb` on 2026-11-26; the reviewed head was `255f485` |
+| Scenarios executed | **Not confirmed.** The 45-minute charter above is *not* recorded as executed; no per-step result exists |
+| Findings | None reported to the author. Anything found must become a Jira bug or a Gherkin scenario |
+| Environment | Isolated stack `ww-explore-e2e`, synthetic data |
+
+To complete the evidence a person should: confirm the commit (`git rev-parse HEAD` of the running build), tick which charter steps they ran with the result, list findings, and sign with the date.
