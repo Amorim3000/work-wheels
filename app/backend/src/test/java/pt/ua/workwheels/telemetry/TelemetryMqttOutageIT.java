@@ -25,11 +25,19 @@ import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 import pt.ua.workwheels.telemetry.support.TelemetryFixtures;
 import pt.ua.workwheels.telemetry.support.TelemetryTestConfiguration;
 
-/** The application starts with no broker, connects when one appears, and recovers from a broker restart. */
+/**
+ * The application starts with no broker, connects when one appears, and recovers from a broker
+ * restart.
+ */
 @SpringBootTest
-@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, TelemetryTestConfiguration.class})
+@Import({
+    PostgresTestConfiguration.class,
+    TestJwtConfiguration.class,
+    TelemetryTestConfiguration.class
+})
 class TelemetryMqttOutageIT {
-    private static final MosquittoBroker BROKER = new MosquittoBroker(); // deliberately not started yet
+    private static final MosquittoBroker BROKER =
+            new MosquittoBroker(); // deliberately not started yet
 
     @DynamicPropertySource
     static void mqtt(DynamicPropertyRegistry registry) {
@@ -57,16 +65,25 @@ class TelemetryMqttOutageIT {
         try {
             BROKER.start();
             await().atMost(Duration.ofSeconds(60)).until(this::connected);
-            publish(BROKER.uri(), "fleet/bike-outage/telemetry", json("bike-outage", now.minusSeconds(30), 80));
-            await().atMost(Duration.ofSeconds(10)).until(() -> query.findByVehicleId(bike.id()).isPresent());
+            publish(
+                    BROKER.uri(),
+                    "fleet/bike-outage/telemetry",
+                    json("bike-outage", now.minusSeconds(30), 80));
+            await().atMost(Duration.ofSeconds(10))
+                    .until(() -> query.findByVehicleId(bike.id()).isPresent());
 
             BROKER.stop();
             await().atMost(Duration.ofSeconds(30)).until(() -> !connected());
 
             BROKER.start();
             await().atMost(Duration.ofSeconds(60)).until(this::connected);
-            publish(BROKER.uri(), "fleet/bike-outage/telemetry", json("bike-outage", now.minusSeconds(10), 42));
-            await().atMost(Duration.ofSeconds(10)).until(() -> query.findByVehicleId(bike.id()).orElseThrow().batteryPercent() == 42);
+            publish(
+                    BROKER.uri(),
+                    "fleet/bike-outage/telemetry",
+                    json("bike-outage", now.minusSeconds(10), 42));
+            await().atMost(Duration.ofSeconds(10))
+                    .until(() ->
+                            query.findByVehicleId(bike.id()).orElseThrow().batteryPercent() == 42);
         } finally {
             BROKER.stop();
         }

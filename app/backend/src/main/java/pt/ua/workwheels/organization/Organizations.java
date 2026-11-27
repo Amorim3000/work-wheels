@@ -24,33 +24,50 @@ public class Organizations {
         UUID id = UUID.randomUUID();
         UUID department = UUID.randomUUID();
         try {
-            jdbc.sql("INSERT INTO organization (id, name, kind) VALUES (?, ?, 'CLIENT')").params(id, name.strip()).update();
+            jdbc.sql("INSERT INTO organization (id, name, kind) VALUES (?, ?, 'CLIENT')")
+                    .params(id, name.strip())
+                    .update();
         } catch (DuplicateKeyException e) {
             throw new Conflict("ORGANIZATION_EXISTS");
         }
-        jdbc.sql("INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, 'General', true)").params(department, id).update();
+        jdbc.sql(
+                        "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, 'General', true)")
+                .params(department, id)
+                .update();
         return new OrganizationView(id, name.strip(), "CLIENT", department);
     }
 
-    private static final String SELECT = """
+    private static final String SELECT =
+            """
             SELECT o.id, o.name, o.kind, (SELECT d.id FROM department d WHERE d.organization_id = o.id AND d.is_default) AS dept
             FROM organization o
             WHERE (CAST(:only AS uuid) IS NULL OR o.id = CAST(:only AS uuid)) AND (NOT :clientsOnly OR o.kind = 'CLIENT')
-            ORDER BY o.name""";
+            ORDER BY o.name\
+            """;
 
     public List<OrganizationView> list(UUID onlyOrganization) {
         return query(onlyOrganization, false);
     }
 
-    /** What an ADMIN needs to invite client managers: the client organizations only, never the operator. */
+    /**
+     * What an ADMIN needs to invite client managers: the client organizations only, never the
+     * operator.
+     */
     public List<OrganizationView> listClients() {
         return query(null, true);
     }
 
     private List<OrganizationView> query(UUID only, boolean clientsOnly) {
-        return jdbc.sql(SELECT).param("only", only, java.sql.Types.OTHER).param("clientsOnly", clientsOnly)
-                .query((rs, n) -> new OrganizationView(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("kind"),
-                        rs.getObject("dept", UUID.class))).list();
+        return jdbc.sql(SELECT)
+                .param("only", only, java.sql.Types.OTHER)
+                .param("clientsOnly", clientsOnly)
+                .query((rs, n) ->
+                        new OrganizationView(
+                                rs.getObject("id", UUID.class),
+                                rs.getString("name"),
+                                rs.getString("kind"),
+                                rs.getObject("dept", UUID.class)))
+                .list();
     }
 
     public java.util.Optional<OrganizationView> find(UUID id) {
@@ -58,11 +75,16 @@ public class Organizations {
     }
 
     public boolean departmentBelongsTo(UUID departmentId, UUID organizationId) {
-        return jdbc.sql("SELECT count(*) FROM department WHERE id = ? AND organization_id = ?").params(departmentId, organizationId)
-                .query(Long.class).single() > 0;
+        return jdbc.sql("SELECT count(*) FROM department WHERE id = ? AND organization_id = ?")
+                        .params(departmentId, organizationId)
+                        .query(Long.class)
+                        .single()
+                > 0;
     }
 
     public UUID operatorOrganization() {
-        return jdbc.sql("SELECT id FROM organization WHERE kind = 'OPERATOR' ORDER BY name LIMIT 1").query(UUID.class).single();
+        return jdbc.sql("SELECT id FROM organization WHERE kind = 'OPERATOR' ORDER BY name LIMIT 1")
+                .query(UUID.class)
+                .single();
     }
 }

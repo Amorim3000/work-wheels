@@ -11,9 +11,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * The operator organization is required configuration (migration V4); this seed adds only synthetic data.
- * Development/E2E only (work-wheels.seed.enabled): relates the synthetic Authentik personas to two client
- * organizations plus the operator, keyed by each user's immutable Authentik UUID. Idempotent; never enabled in production.
+ * The operator organization is required configuration (migration V4); this seed adds only synthetic
+ * data. Development/E2E only (work-wheels.seed.enabled): relates the synthetic Authentik personas
+ * to two client organizations plus the operator, keyed by each user's immutable Authentik UUID.
+ * Idempotent; never enabled in production.
  */
 @Component
 @ConditionalOnProperty(name = "work-wheels.seed.enabled", havingValue = "true")
@@ -30,15 +31,16 @@ class DevSeeder implements ApplicationRunner {
 
     private record Persona(String username, String role, UUID organization, UUID department) {}
 
-    private static final List<Persona> PERSONAS = List.of(
-            new Persona("ines.duarte", "FLEET_MANAGER", WORK_WHEELS, OPERATIONS),
-            new Persona("carlos.mendes", "TECHNICIAN", WORK_WHEELS, FIELD_SERVICE),
-            new Persona("platform.admin", "ADMIN", null, null),
-            new Persona("rui.tavares", "CLIENT_MANAGER", HOSPITAL, FACILITIES),
-            new Persona("marta.oliveira", "EMPLOYEE", HOSPITAL, REHABILITATION),
-            new Persona("ex.employee", "EMPLOYEE", HOSPITAL, REHABILITATION),
-            new Persona("sofia.lima", "CLIENT_MANAGER", UNIVERSITY, CAMPUS),
-            new Persona("tiago.reis", "EMPLOYEE", UNIVERSITY, CAMPUS));
+    private static final List<Persona> PERSONAS =
+            List.of(
+                    new Persona("ines.duarte", "FLEET_MANAGER", WORK_WHEELS, OPERATIONS),
+                    new Persona("carlos.mendes", "TECHNICIAN", WORK_WHEELS, FIELD_SERVICE),
+                    new Persona("platform.admin", "ADMIN", null, null),
+                    new Persona("rui.tavares", "CLIENT_MANAGER", HOSPITAL, FACILITIES),
+                    new Persona("marta.oliveira", "EMPLOYEE", HOSPITAL, REHABILITATION),
+                    new Persona("ex.employee", "EMPLOYEE", HOSPITAL, REHABILITATION),
+                    new Persona("sofia.lima", "CLIENT_MANAGER", UNIVERSITY, CAMPUS),
+                    new Persona("tiago.reis", "EMPLOYEE", UNIVERSITY, CAMPUS));
 
     private final JdbcClient jdbc;
     private final AuthentikClient authentik;
@@ -57,12 +59,25 @@ class DevSeeder implements ApplicationRunner {
         dept(CAMPUS, UNIVERSITY, "Campus Mobility", true);
         for (Persona persona : PERSONAS) {
             try {
-                authentik.userUuid(persona.username()).ifPresentOrElse(
-                        sub -> jdbc.sql("""
-                                INSERT INTO membership (subject, role, organization_id, department_id) VALUES (?, ?, ?, ?)
-                                ON CONFLICT (subject, role) DO NOTHING""")
-                                .params(sub, persona.role(), persona.organization(), persona.department()).update(),
-                        () -> LOG.warn("Seed persona {} does not exist in Authentik", persona.username()));
+                authentik
+                        .userUuid(persona.username())
+                        .ifPresentOrElse(
+                                sub ->
+                                        jdbc.sql(
+                                                        """
+                                                        INSERT INTO membership (subject, role, organization_id, department_id) VALUES (?, ?, ?, ?)
+                                                        ON CONFLICT (subject, role) DO NOTHING\
+                                                        """)
+                                                .params(
+                                                        sub,
+                                                        persona.role(),
+                                                        persona.organization(),
+                                                        persona.department())
+                                                .update(),
+                                () ->
+                                        LOG.warn(
+                                                "Seed persona {} does not exist in Authentik",
+                                                persona.username()));
             } catch (RuntimeException e) {
                 LOG.warn("Could not seed persona {}: {}", persona.username(), e.getMessage());
             }
@@ -71,12 +86,19 @@ class DevSeeder implements ApplicationRunner {
     }
 
     private void org(UUID id, String name, String kind) {
-        jdbc.sql("INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").params(id, name, kind).update();
+        jdbc.sql(
+                        "INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+                .params(id, name, kind)
+                .update();
     }
 
-    /** The default department is where an invited client manager lands; one per organization (V8). */
+    /**
+     * The default department is where an invited client manager lands; one per organization (V8).
+     */
     private void dept(UUID id, UUID org, String name, boolean isDefault) {
-        jdbc.sql("INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
-                .params(id, org, name, isDefault).update();
+        jdbc.sql(
+                        "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                .params(id, org, name, isDefault)
+                .update();
     }
 }

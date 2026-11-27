@@ -16,9 +16,10 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Browser-session counterpart of the bearer path's {@link ProvisionedJwtConverter}: on every request the session's ID-token
- * claims go through the same membership gate, so a revoked or changed membership applies immediately instead of at the next
- * sign-in. The refreshed authentication lives for this request only; the session keeps the original sign-in result.
+ * Browser-session counterpart of the bearer path's {@link ProvisionedJwtConverter}: on every
+ * request the session's ID-token claims go through the same membership gate, so a revoked or
+ * changed membership applies immediately instead of at the next sign-in. The refreshed
+ * authentication lives for this request only; the session keeps the original sign-in result.
  */
 final class ProvisionedSessionFilter extends OncePerRequestFilter {
     private final ProvisionedJwtConverter converter;
@@ -28,11 +29,18 @@ final class ProvisionedSessionFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
+    protected void doFilterInternal(
+            HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
         Authentication current = SecurityContextHolder.getContext().getAuthentication();
-        if (current instanceof OAuth2AuthenticationToken session && session.getPrincipal() instanceof OidcUser user) {
+        if (current instanceof OAuth2AuthenticationToken session
+                && session.getPrincipal() instanceof OidcUser user) {
             SecurityContext refreshed = SecurityContextHolder.createEmptyContext();
-            refreshed.setAuthentication(new OAuth2AuthenticationToken(user, converter.authorities(asJwt(user.getIdToken())), session.getAuthorizedClientRegistrationId()));
+            refreshed.setAuthentication(
+                    new OAuth2AuthenticationToken(
+                            user,
+                            converter.authorities(asJwt(user.getIdToken())),
+                            session.getAuthorizedClientRegistrationId()));
             SecurityContextHolder.setContext(refreshed);
         }
         chain.doFilter(request, response);
@@ -40,7 +48,11 @@ final class ProvisionedSessionFilter extends OncePerRequestFilter {
 
     private static Jwt asJwt(OidcIdToken idToken) {
         Instant issuedAt = idToken.getIssuedAt() != null ? idToken.getIssuedAt() : Instant.now();
-        return Jwt.withTokenValue(idToken.getTokenValue()).header("alg", "none").claims(claims -> claims.putAll(idToken.getClaims()))
-                .issuedAt(issuedAt).expiresAt(idToken.getExpiresAt() != null ? idToken.getExpiresAt() : issuedAt).build();
+        return Jwt.withTokenValue(idToken.getTokenValue())
+                .header("alg", "none")
+                .claims(claims -> claims.putAll(idToken.getClaims()))
+                .issuedAt(issuedAt)
+                .expiresAt(idToken.getExpiresAt() != null ? idToken.getExpiresAt() : issuedAt)
+                .build();
     }
 }

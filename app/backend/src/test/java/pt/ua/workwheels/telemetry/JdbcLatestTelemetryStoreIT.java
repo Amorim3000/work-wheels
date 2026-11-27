@@ -15,16 +15,19 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.organization.api.TenantContext;
-import pt.ua.workwheels.telemetry.domain.StoredTelemetry;
+import pt.ua.workwheels.support.PostgresTestConfiguration;
+import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore.Write;
+import pt.ua.workwheels.telemetry.domain.StoredTelemetry;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 import pt.ua.workwheels.telemetry.support.TelemetryFixtures;
-import pt.ua.workwheels.support.PostgresTestConfiguration;
-import pt.ua.workwheels.support.TestJwtConfiguration;
 
-/** Real PostgreSQL: the conditional upsert, the foreign key and the read model. MQTT is off in this context. */
+/**
+ * Real PostgreSQL: the conditional upsert, the foreign key and the read model. MQTT is off in this
+ * context.
+ */
 @SpringBootTest
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class JdbcLatestTelemetryStoreIT {
@@ -46,21 +49,29 @@ class JdbcLatestTelemetryStoreIT {
     }
 
     private static VehicleObservation obs(VehicleRef v, Instant at, int battery, String... faults) {
-        return new VehicleObservation(v.identifier(), at, battery, "hub-001", true, List.of(faults));
+        return new VehicleObservation(
+                v.identifier(), at, battery, "hub-001", true, List.of(faults));
     }
 
     @Test
     void insertsThenAppliesNewerDuplicateAndStaleAreIgnored() {
         VehicleRef v = vehicle();
-        assertThat(store.upsertIfNewer(v.id(), obs(v, T, 80), T.plusSeconds(1))).isEqualTo(Write.APPLIED);
-        assertThat(store.upsertIfNewer(v.id(), obs(v, T, 10), T.plusSeconds(2))).isEqualTo(Write.DUPLICATE);
-        assertThat(store.upsertIfNewer(v.id(), obs(v, T.minusSeconds(5), 99), T.plusSeconds(3))).isEqualTo(Write.STALE);
-        assertThat(store.upsertIfNewer(v.id(), obs(v, T.plusSeconds(5), 70, "E1", "E2"), T.plusSeconds(4))).isEqualTo(Write.APPLIED);
+        assertThat(store.upsertIfNewer(v.id(), obs(v, T, 80), T.plusSeconds(1)))
+                .isEqualTo(Write.APPLIED);
+        assertThat(store.upsertIfNewer(v.id(), obs(v, T, 10), T.plusSeconds(2)))
+                .isEqualTo(Write.DUPLICATE);
+        assertThat(store.upsertIfNewer(v.id(), obs(v, T.minusSeconds(5), 99), T.plusSeconds(3)))
+                .isEqualTo(Write.STALE);
+        assertThat(
+                        store.upsertIfNewer(
+                                v.id(), obs(v, T.plusSeconds(5), 70, "E1", "E2"), T.plusSeconds(4)))
+                .isEqualTo(Write.APPLIED);
         var stored = find(v).orElseThrow();
         assertThat(stored.observation().batteryPercent()).isEqualTo(70);
         assertThat(stored.observation().faultCodes()).containsExactly("E1", "E2");
         assertThat(stored.observation().observedAt()).isEqualTo(T.plusSeconds(5));
-        assertThat(stored.receivedAt()).isEqualTo(T.plusSeconds(4).truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        assertThat(stored.receivedAt())
+                .isEqualTo(T.plusSeconds(4).truncatedTo(java.time.temporal.ChronoUnit.MICROS));
     }
 
     @Test
@@ -85,7 +96,8 @@ class JdbcLatestTelemetryStoreIT {
     @Test
     void rejectsStateForAVehicleThatDoesNotExist() {
         VehicleRef ghost = new VehicleRef(UUID.randomUUID(), "ghost");
-        assertThatThrownBy(() -> store.upsertIfNewer(ghost.id(), obs(ghost, T, 50), T)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> store.upsertIfNewer(ghost.id(), obs(ghost, T, 50), T))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -103,7 +115,11 @@ class JdbcLatestTelemetryStoreIT {
         VehicleRef v = vehicle();
         store.upsertIfNewer(v.id(), obs(v, T, 50), T);
         // Unscoped, row-level security would delete nothing (fail-closed): delete as the operator.
-        TenantContext.system(() -> tx.execute(status -> jdbc.sql("DELETE FROM vehicle WHERE id = :id").param("id", v.id()).update()));
+        TenantContext.system(() ->
+                tx.execute(status ->
+                        jdbc.sql("DELETE FROM vehicle WHERE id = :id")
+                                .param("id", v.id())
+                                .update()));
         assertThat(find(v)).isEmpty();
     }
 }

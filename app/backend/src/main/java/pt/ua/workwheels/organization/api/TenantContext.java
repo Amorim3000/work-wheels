@@ -4,9 +4,10 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * The tenant scope of the current thread, read when a database transaction begins and enforced by PostgreSQL row-level
- * security on tenant-owned tables (ADR 0016). No scope set means no rows: fail-closed. Web requests get their scope from the
- * authenticated membership; threads without a caller (MQTT, jobs) must say so explicitly with {@link #system}.
+ * The tenant scope of the current thread, read when a database transaction begins and enforced by
+ * PostgreSQL row-level security on tenant-owned tables (ADR 0016). No scope set means no rows:
+ * fail-closed. Web requests get their scope from the authenticated membership; threads without a
+ * caller (MQTT, jobs) must say so explicitly with {@link #system}.
  */
 public final class TenantContext {
     /** Either one organization or every organization (operator roles and system work). */
@@ -15,7 +16,8 @@ public final class TenantContext {
 
         public static Scope of(UUID organizationId) {
             if (organizationId == null) {
-                throw new IllegalArgumentException("A tenant scope needs an organization; use Scope.ALL for operator access");
+                throw new IllegalArgumentException(
+                        "A tenant scope needs an organization; use Scope.ALL for operator access");
             }
             return new Scope(organizationId, false);
         }
@@ -35,7 +37,10 @@ public final class TenantContext {
         void close();
     }
 
-    /** Binds the scope for the try-with-resources block. The transaction must begin inside it, so use it outside any @Transactional method. */
+    /**
+     * Binds the scope for the try-with-resources block. The transaction must begin inside it, so
+     * use it outside any @Transactional method.
+     */
     public static Binding open(Scope scope) {
         Scope previous = CURRENT.get();
         CURRENT.set(scope);
@@ -54,7 +59,9 @@ public final class TenantContext {
         }
     }
 
-    /** Explicit cross-organization context for work that has no caller, such as telemetry ingestion. */
+    /**
+     * Explicit cross-organization context for work that has no caller, such as telemetry ingestion.
+     */
     public static <T> T system(Supplier<T> work) {
         return call(Scope.ALL, work);
     }

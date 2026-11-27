@@ -8,9 +8,10 @@ import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.organization.api.TenantContext;
 
 /**
- * {@link FleetApi} callers (telemetry on the MQTT thread, later booking jobs) have no authenticated tenant, so each call runs in
- * the explicit system scope (ADR 0016). Deliberately not @Transactional: the scope must be bound before VehicleService opens
- * its transaction, because the tenant scope is applied when a transaction begins.
+ * {@link FleetApi} callers (telemetry on the MQTT thread, later booking jobs) have no authenticated
+ * tenant, so each call runs in the explicit system scope (ADR 0016). Deliberately
+ * not @Transactional: the scope must be bound before VehicleService opens its transaction, because
+ * the tenant scope is applied when a transaction begins.
  */
 @Service
 class SystemFleetApi implements FleetApi {

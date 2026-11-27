@@ -18,24 +18,35 @@ public final class TelemetryFixtures {
     private TelemetryFixtures() {}
 
     /**
-     * The one place that knows the vehicle table layout. Integration with WW-25: if V1__vehicle.sql has more
-     * NOT NULL columns than id and identifier, extend only this method.
+     * The one place that knows the vehicle table layout. Integration with WW-25: if V1__vehicle.sql
+     * has more NOT NULL columns than id and identifier, extend only this method.
      */
     public static void insertVehicle(TransactionTemplate tx, JdbcClient jdbc, VehicleRef ref) {
-        // Row-level security (ADR 0016) makes the vehicle table fail-closed: the fixture inserts in an operator-scoped transaction.
-        TenantContext.system(() -> tx.execute(status -> jdbc.sql("INSERT INTO vehicle (id, identifier, type, state, version) VALUES (:id, :identifier, 'ELECTRIC_BIKE', 'AVAILABLE', 0)")
-                .param("id", ref.id()).param("identifier", ref.identifier()).update()));
+        // Row-level security (ADR 0016) makes the vehicle table fail-closed: the fixture inserts in
+        // an operator-scoped transaction.
+        TenantContext.system(() ->
+                tx.execute(status ->
+                        jdbc.sql(
+                                        "INSERT INTO vehicle (id, identifier, type, state, version) VALUES (:id, :identifier, 'ELECTRIC_BIKE', 'AVAILABLE', 0)")
+                                .param("id", ref.id())
+                                .param("identifier", ref.identifier())
+                                .update()));
     }
 
     public static String json(String vehicle, Instant observedAt, int battery, String... faults) {
-        String codes = Stream.of(faults).map(code -> "\"" + code + "\"").collect(Collectors.joining(","));
+        String codes =
+                Stream.of(faults).map(code -> "\"" + code + "\"").collect(Collectors.joining(","));
         return """
-                {"schema_version":1,"vehicle_id":"%s","observed_at":"%s","battery_percent":%d,"hub_id":"hub-001","locked":true,"fault_codes":[%s]}"""
+        {"schema_version":1,"vehicle_id":"%s","observed_at":"%s","battery_percent":%d,"hub_id":"hub-001","locked":true,"fault_codes":[%s]}\
+        """
                 .formatted(vehicle, observedAt, battery, codes);
     }
 
-    public static void publish(String brokerUri, String topic, String payload) throws MqttException {
-        MqttClient publisher = new MqttClient(brokerUri, "test-publisher-" + System.nanoTime(), new MemoryPersistence());
+    public static void publish(String brokerUri, String topic, String payload)
+            throws MqttException {
+        MqttClient publisher =
+                new MqttClient(
+                        brokerUri, "test-publisher-" + System.nanoTime(), new MemoryPersistence());
         try {
             publisher.connect(new MqttConnectionOptions());
             MqttMessage message = new MqttMessage(payload.getBytes(StandardCharsets.UTF_8));

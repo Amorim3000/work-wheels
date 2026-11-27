@@ -13,14 +13,19 @@ class InvitationMailer {
     private final String publicUrl;
     private final String from;
 
-    InvitationMailer(JavaMailSender sender, @Value("${work-wheels.public-url}") String publicUrl,
+    InvitationMailer(
+            JavaMailSender sender,
+            @Value("${work-wheels.public-url}") String publicUrl,
             @Value("${work-wheels.mail.from}") String from) {
         this.sender = sender;
         this.publicUrl = stripTrailingSlashes(publicUrl);
         this.from = from;
     }
 
-    /** A loop, not a regex: the pattern "/+$" backtracks quadratically on long runs of slashes (Sonar java:S8786). */
+    /**
+     * A loop, not a regex: the pattern "/+$" backtracks quadratically on long runs of slashes
+     * (Sonar java:S8786).
+     */
     private static String stripTrailingSlashes(String url) {
         int end = url.length();
         while (end > 0 && url.charAt(end - 1) == '/') {
@@ -34,9 +39,14 @@ class InvitationMailer {
         message.setFrom(from);
         message.setTo(to);
         message.setSubject("Activate your Work Wheels account");
-        message.setText("Hello " + name + ",\n\nYou have been invited to Work Wheels. Activate your account and choose a password:\n\n"
-                + publicUrl + "/if/flow/ww-invitation-enrollment/?itoken=" + invitationToken
-                + "\n\nThe link is valid for 72 hours and can be used once.\n");
+        message.setText(
+                "Hello "
+                        + name
+                        + ",\n\nYou have been invited to Work Wheels. Activate your account and choose a password:\n\n"
+                        + publicUrl
+                        + "/if/flow/ww-invitation-enrollment/?itoken="
+                        + invitationToken
+                        + "\n\nThe link is valid for 72 hours and can be used once.\n");
         sender.send(message);
     }
 }

@@ -24,28 +24,37 @@ public class VehicleService {
         return vehicles.insert(Vehicle.register(identifier, type, attributes));
     }
 
-    public Vehicle edit(UUID id, String identifier, String type, Map<String, String> attributes, Long expectedVersion) {
+    public Vehicle edit(
+            UUID id,
+            String identifier,
+            String type,
+            Map<String, String> attributes,
+            Long expectedVersion) {
         Vehicle current = vehicles.findById(id).orElseThrow(VehicleNotFoundException::new);
         return vehicles.update(current.edit(identifier, type, attributes, expectedVersion));
     }
 
     @Transactional(readOnly = true)
     public List<Vehicle> list(UUID organizationScope) {
-        return organizationScope == null ? vehicles.findAll() : vehicles.findByOrganization(organizationScope);
+        return organizationScope == null
+                ? vehicles.findAll()
+                : vehicles.findByOrganization(organizationScope);
     }
 
     /** A vehicle outside the scope is reported as not found so its existence does not leak. */
     @Transactional(readOnly = true)
     public Vehicle get(UUID id, UUID organizationScope) {
         return vehicles.findById(id)
-                .filter(v -> organizationScope == null || organizationScope.equals(v.organizationId()))
+                .filter(v ->
+                        organizationScope == null || organizationScope.equals(v.organizationId()))
                 .orElseThrow(VehicleNotFoundException::new);
     }
 
     /** System-facing: reached through SystemFleetApi, which supplies the tenant scope. */
     @Transactional(readOnly = true)
     public Optional<VehicleRef> findByIdentifier(String identifier) {
-        return vehicles.findByIdentifier(identifier == null ? "" : identifier.trim()).map(v -> new VehicleRef(v.id(), v.identifier()));
+        return vehicles.findByIdentifier(identifier == null ? "" : identifier.trim())
+                .map(v -> new VehicleRef(v.id(), v.identifier()));
     }
 
     public void markUnderMaintenance(UUID vehicleId) {

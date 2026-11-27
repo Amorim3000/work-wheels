@@ -15,7 +15,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 
-/** The development seed against real PostgreSQL: one default department per organization, idempotent, and one bad persona cannot stop the rest. */
+/**
+ * The development seed against real PostgreSQL: one default department per organization,
+ * idempotent, and one bad persona cannot stop the rest.
+ */
 @SpringBootTest
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class DevSeederIT {
@@ -29,22 +32,46 @@ class DevSeederIT {
 
     @Test
     void seedsOneDefaultDepartmentPerClientOrganizationAndTheRightMemberships() {
-        given(authentik.userUuid(anyString())).willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
+        given(authentik.userUuid(anyString()))
+                .willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
 
         new DevSeeder(jdbc, authentik).run(null);
 
-        assertThat(count("SELECT count(*) FROM department WHERE organization_id = ? AND is_default", DevSeeder.HOSPITAL)).isEqualTo(1);
-        assertThat(jdbc.sql("SELECT id FROM department WHERE organization_id = ? AND is_default").param(DevSeeder.HOSPITAL).query(UUID.class).single())
-                .as("the hospital's default is Mobility & Facilities, not Rehabilitation").isEqualTo(DevSeeder.FACILITIES);
-        assertThat(jdbc.sql("SELECT id FROM department WHERE organization_id = ? AND is_default").param(DevSeeder.UNIVERSITY).query(UUID.class).single())
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM department WHERE organization_id = ? AND is_default",
+                                DevSeeder.HOSPITAL))
+                .isEqualTo(1);
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT id FROM department WHERE organization_id = ? AND is_default")
+                                .param(DevSeeder.HOSPITAL)
+                                .query(UUID.class)
+                                .single())
+                .as("the hospital's default is Mobility & Facilities, not Rehabilitation")
+                .isEqualTo(DevSeeder.FACILITIES);
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT id FROM department WHERE organization_id = ? AND is_default")
+                                .param(DevSeeder.UNIVERSITY)
+                                .query(UUID.class)
+                                .single())
                 .isEqualTo(DevSeeder.CAMPUS);
-        assertThat(count("SELECT count(*) FROM membership WHERE subject = 'uuid-of-rui.tavares' AND role = 'CLIENT_MANAGER' AND organization_id = ?", DevSeeder.HOSPITAL)).isEqualTo(1);
-        assertThat(count("SELECT count(*) FROM membership WHERE subject = 'uuid-of-platform.admin' AND role = 'ADMIN' AND organization_id IS NULL")).isEqualTo(1);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM membership WHERE subject = 'uuid-of-rui.tavares' AND role = 'CLIENT_MANAGER' AND organization_id = ?",
+                                DevSeeder.HOSPITAL))
+                .isEqualTo(1);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM membership WHERE subject = 'uuid-of-platform.admin' AND role = 'ADMIN' AND organization_id IS NULL"))
+                .isEqualTo(1);
     }
 
     @Test
     void runningTheSeedAgainChangesNothing() {
-        given(authentik.userUuid(anyString())).willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
+        given(authentik.userUuid(anyString()))
+                .willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
         new DevSeeder(jdbc, authentik).run(null);
         long memberships = count("SELECT count(*) FROM membership");
         long departments = count("SELECT count(*) FROM department");
@@ -57,13 +84,19 @@ class DevSeederIT {
 
     @Test
     void aMissingOrFailingPersonaIsSkippedAndTheOthersAreStillSeeded() {
-        given(authentik.userUuid(anyString())).willAnswer(i -> Optional.of("uuid2-of-" + i.getArgument(0)));
-        given(authentik.userUuid("ines.duarte")).willThrow(new IllegalStateException("Authentik unavailable"));
+        given(authentik.userUuid(anyString()))
+                .willAnswer(i -> Optional.of("uuid2-of-" + i.getArgument(0)));
+        given(authentik.userUuid("ines.duarte"))
+                .willThrow(new IllegalStateException("Authentik unavailable"));
         given(authentik.userUuid("carlos.mendes")).willReturn(Optional.empty());
 
         new DevSeeder(jdbc, authentik).run(null);
 
-        assertThat(count("SELECT count(*) FROM membership WHERE subject IN ('uuid2-of-ines.duarte', 'uuid2-of-carlos.mendes')")).isZero();
-        assertThat(count("SELECT count(*) FROM membership WHERE subject = 'uuid2-of-sofia.lima'")).isEqualTo(1);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM membership WHERE subject IN ('uuid2-of-ines.duarte', 'uuid2-of-carlos.mendes')"))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM membership WHERE subject = 'uuid2-of-sofia.lima'"))
+                .isEqualTo(1);
     }
 }

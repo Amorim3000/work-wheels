@@ -11,8 +11,10 @@ class InMemoryMembershipsTest {
     void rejectsSubjectFromAnotherOrganization() {
         var memberships = new InMemoryMemberships();
 
-        assertThatThrownBy(() -> memberships.requireMembership(
-                        "marta.oliveira", UUID.fromString("bf1e5b18-4b4e-42df-874e-899838608531")))
+        assertThatThrownBy(() ->
+                        memberships.requireMembership(
+                                "marta.oliveira",
+                                UUID.fromString("bf1e5b18-4b4e-42df-874e-899838608531")))
                 .isInstanceOf(AccessDeniedException.class);
     }
 }

@@ -17,16 +17,22 @@ import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.support.TestTokens;
 
-/** The generated OpenAPI contract (ADR 0016): public, read-only, and describing the RFC 9457 error body. */
+/**
+ * The generated OpenAPI contract (ADR 0016): public, read-only, and describing the RFC 9457 error
+ * body.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class OpenApiIT {
-    @Autowired
-    private MockMvc mvc;
+    @Autowired private MockMvc mvc;
 
     private String apiDocs() throws Exception {
-        return mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
     }
 
     @Test
@@ -35,17 +41,34 @@ class OpenApiIT {
 
         assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/vehicles'].get")).isNotNull();
         assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/vehicles'].post")).isNotNull();
-        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/vehicles/{id}'].put")).isNotNull();
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/vehicles/{id}'].put"))
+                .isNotNull();
     }
 
     @Test
     void describesProblemJsonErrorsWithTheStableCode() throws Exception {
         String docs = apiDocs();
 
-        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/vehicles'].post.responses['422'].content['application/problem+json'].schema")).isNotNull();
-        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/vehicles'].post.responses['401'].content['application/problem+json']")).isNotNull();
-        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/vehicles'].post.responses['403'].content['application/problem+json']")).isNotNull();
-        assertThat((Object) JsonPath.read(docs, "$.components.schemas.Problem.properties.code")).isNotNull();
+        assertThat(
+                        (Object)
+                                JsonPath.read(
+                                        docs,
+                                        "$.paths['/api/v1/vehicles'].post.responses['422'].content['application/problem+json'].schema"))
+                .isNotNull();
+        assertThat(
+                        (Object)
+                                JsonPath.read(
+                                        docs,
+                                        "$.paths['/api/v1/vehicles'].post.responses['401'].content['application/problem+json']"))
+                .isNotNull();
+        assertThat(
+                        (Object)
+                                JsonPath.read(
+                                        docs,
+                                        "$.paths['/api/v1/vehicles'].post.responses['403'].content['application/problem+json']"))
+                .isNotNull();
+        assertThat((Object) JsonPath.read(docs, "$.components.schemas.Problem.properties.code"))
+                .isNotNull();
     }
 
     @Test
@@ -63,10 +86,18 @@ class OpenApiIT {
     void publicDocumentationNeverGrantsProtectedAccess() throws Exception {
         // Anonymous: denied. Wrong role: denied. The public documentation changes neither rule.
         mvc.perform(get("/api/v1/vehicles")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/v1/vehicles").contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
-        mvc.perform(put("/api/v1/vehicles/00000000-0000-0000-0000-000000000001").contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
-        for (String token : java.util.List.of(TestTokens.employee(), TestTokens.technician(), TestTokens.admin())) {
-            mvc.perform(get("/api/v1/vehicles").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/vehicles").contentType("application/json").content("{}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(
+                        put("/api/v1/vehicles/00000000-0000-0000-0000-000000000001")
+                                .contentType("application/json")
+                                .content("{}"))
+                .andExpect(status().isUnauthorized());
+        for (String token :
+                java.util.List.of(
+                        TestTokens.employee(), TestTokens.technician(), TestTokens.admin())) {
+            mvc.perform(get("/api/v1/vehicles").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
         }
         mvc.perform(get("/actuator/metrics")).andExpect(status().isUnauthorized());
     }
@@ -75,8 +106,12 @@ class OpenApiIT {
     void documentHoldsNoSecretsNoRealRecordsAndNoInternalHelpers() throws Exception {
         String docs = apiDocs();
 
-        assertThat(docs).doesNotContainIgnoringCase("secret").doesNotContainIgnoringCase("password").doesNotContain("eyJ");
+        assertThat(docs)
+                .doesNotContainIgnoringCase("secret")
+                .doesNotContainIgnoringCase("password")
+                .doesNotContain("eyJ");
         assertThat(docs).doesNotContainPattern("[A-Za-z0-9._-]+@[A-Za-z0-9-]+\\.[a-z]{2,}");
-        assertThat((java.util.Map<String, Object>) JsonPath.read(docs, "$.paths")).doesNotContainKeys("/api/v1/csrf", "/api/v1/demo/fleet", "/api/v1/demo/client");
+        assertThat((java.util.Map<String, Object>) JsonPath.read(docs, "$.paths"))
+                .doesNotContainKeys("/api/v1/csrf", "/api/v1/demo/fleet", "/api/v1/demo/client");
     }
 }
