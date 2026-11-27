@@ -39,6 +39,10 @@ class AuthentikClientTest {
             } else if (exchange.getRequestMethod().equals("POST") && path.startsWith("/api/v3/stages/invitation/invitations/")) {
                 json = "{\"pk\":\"" + invitation + "\"}";
                 status = 201;
+            } else if (path.startsWith("/api/v3/stages/invitation/invitations/?name=ww-lost")) {
+                json = "{\"results\":[{\"pk\":\"" + invitation + "\"}]}";
+            } else if (path.startsWith("/api/v3/stages/invitation/invitations/?name=")) {
+                json = "{\"results\":[]}";
             } else if (exchange.getRequestMethod().equals("DELETE")) {
                 status = deleteStatus.get();
                 json = "";
@@ -92,6 +96,19 @@ class AuthentikClientTest {
         client.deleteInvitation(invitation); // Authentik unreachable
 
         assertThat(requests).hasSize(2);
+    }
+
+    @Test
+    void deleteInvitationNamedFindsTheInvitationByNameAndDeletesIt() {
+        client.deleteInvitationNamed("ww-lost");
+        client.deleteInvitationNamed("ww-none");
+        server.stop(0);
+        client.deleteInvitationNamed("ww-lost"); // Authentik unreachable: never escapes
+
+        assertThat(requests).containsExactly(
+                "GET /api/v3/stages/invitation/invitations/?name=ww-lost auth=Bearer service-token",
+                "DELETE /api/v3/stages/invitation/invitations/" + invitation + "/ auth=Bearer service-token",
+                "GET /api/v3/stages/invitation/invitations/?name=ww-none auth=Bearer service-token");
     }
 
     @Test

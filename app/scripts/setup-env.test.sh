@@ -15,8 +15,11 @@ cp "$here/setup-env.sh" "$sandbox/app/scripts/"; cp "$here/../.env.example" "$he
 cat > "$sandbox/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 case "$1" in
-  info) [[ ${FAKE_DAEMON:-up} == up ]] ;;
-  volume) [[ " ${FAKE_VOLUMES:-} " == *" $3 "* ]] ;;
+  volume)
+    [[ ${FAKE_DAEMON:-up} == up ]] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
+    [[ -z ${FAKE_INSPECT_ERROR:-} ]] || { echo "$FAKE_INSPECT_ERROR" >&2; exit 1; }
+    [[ " ${FAKE_VOLUMES:-} " == *" $3 "* ]] && exit 0
+    echo "Error response from daemon: get $3: no such volume" >&2; exit 1 ;;
   run) cat >/dev/null; echo 'pbkdf2_sha256$fake-hash' ;;
   *) exit 1 ;;
 esac
@@ -68,6 +71,15 @@ FAKE_VOLUMES="work-wheels_authentik_postgres_data" run_setup >/dev/null && fail 
 fresh
 FAKE_DAEMON=down run_setup >/dev/null && fail "setup continued with the daemon down" || ok "a stopped daemon aborts setup"
 [[ ! -e "$sandbox/app/.env" ]] && ok "no env file written while the daemon is down" || fail "env file written while the daemon is down"
+
+# 8b. An inspect error that is not "no such volume", or no docker CLI at all, is not proof that the volume is absent.
+fresh
+FAKE_INSPECT_ERROR="permission denied" run_setup >/dev/null && fail "setup treated an inspect error as 'no volume'" || ok "an inspect error aborts setup"
+[[ ! -e "$sandbox/app/.env" ]] && ok "no env file written after an inspect error" || fail "env file written after an inspect error"
+mkdir -p "$sandbox/nodocker"
+for tool in bash sed grep openssl paste tr cat dirname mktemp chmod rm head tail printf; do ln -sf "$(command -v "$tool")" "$sandbox/nodocker/$tool" 2>/dev/null; done
+(cd "$sandbox/app" && PATH="$sandbox/nodocker" /bin/bash ./scripts/setup-env.sh >/dev/null 2>&1) && fail "setup continued without a docker CLI" || ok "a missing docker CLI aborts setup"
+[[ ! -e "$sandbox/app/.env" ]] && ok "no env file written without docker" || fail "env file written without docker"
 
 # 9. The isolated E2E stack looks at its own project's volumes, not the development ones.
 fresh

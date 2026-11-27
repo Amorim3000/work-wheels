@@ -254,6 +254,20 @@ class ProvisioningIT {
     }
 
     @Test
+    void aLostResponseToTheAuthentikCreateCallStillWithdrawsTheInvitationByName() {
+        given(authentik.createInvitation(anyString(), any(), any())).willThrow(new IllegalStateException("response lost"));
+        Command command = cmd(Role.EMPLOYEE, null, null);
+
+        assertThatThrownBy(() -> invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command)).isInstanceOf(IllegalStateException.class);
+
+        var name = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(authentik).createInvitation(name.capture(), any(), any());
+        verify(authentik).deleteInvitationNamed(name.getValue());
+        verify(authentik, never()).deleteInvitation(any());
+        assertThat(jdbc.sql("SELECT count(*) FROM invitation WHERE email = ?").param(command.email()).query(Long.class).single()).isZero();
+    }
+
+    @Test
     void aCommittedInvitationIsNeverWithdrawn() {
         UUID token = UUID.randomUUID();
         given(authentik.createInvitation(anyString(), any(), any())).willReturn(token);

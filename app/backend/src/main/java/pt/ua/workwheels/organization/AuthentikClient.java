@@ -46,6 +46,20 @@ public class AuthentikClient {
         }
     }
 
+    /** Best effort, for a create call whose response was lost: the invitation name is unique per local invitation id. */
+    @SuppressWarnings("unchecked")
+    public void deleteInvitationNamed(String name) {
+        try {
+            Map<String, Object> page = http.get().uri(b -> b.path("/api/v3/stages/invitation/invitations/").queryParam("name", name).build())
+                    .retrieve().body(Map.class);
+            for (Map<String, Object> found : (List<Map<String, Object>>) page.get("results")) {
+                deleteInvitation(UUID.fromString((String) found.get("pk")));
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("Could not look up Authentik invitation {} to withdraw it: {}", name, e.toString());
+        }
+    }
+
     @SuppressWarnings("unchecked")
     public boolean userExists(String emailOrUsername) {
         for (String field : List.of("email", "username")) {

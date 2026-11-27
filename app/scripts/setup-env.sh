@@ -75,25 +75,32 @@ VOLUME_BOUND=(
 
 volume_of() { local pair; for pair in "${VOLUME_BOUND[@]}"; do [[ ${pair%%:*} == "$1" ]] && printf '%s' "${pair#*:}"; done; return 0; }
 
-# Without a docker CLI: assume no volume. A stopped daemon is checked up front (below), so a failed inspect means "no volume".
-volume_exists() {
-  command -v docker >/dev/null 2>&1 && docker volume inspect "${COMPOSE_PROJECT}_$1" >/dev/null 2>&1
+# 0 = exists, 1 = confirmed absent, 2 = cannot tell (no docker CLI, daemon down, any other inspect error). Only a confirmed
+# "no such volume" counts as absent: anything else must not lead to generating a password the volume would reject.
+volume_state() {
+  local out
+  command -v docker >/dev/null 2>&1 || return 2
+  if out=$(docker volume inspect "${COMPOSE_PROJECT}_$1" 2>&1 >/dev/null); then return 0; fi
+  [[ ${out,,} == *"no such volume"* ]] && return 1
+  return 2
 }
+volume_exists() { volume_state "$1"; [[ $? == 0 ]]; }
 
 # Missing bound keys, decided before anything is written so that a refusal leaves the env file as it was.
 unset_bound=()
 for pair in "${VOLUME_BOUND[@]}"; do
   [[ ! -f $ENV_FILE || -z $(current "${pair%%:*}") ]] && unset_bound+=("${pair%%:*}")
 done
-if ((${#unset_bound[@]})) && command -v docker >/dev/null 2>&1 && ! docker info >/dev/null 2>&1; then
-  echo "setup: the Docker daemon is not reachable; start Docker and run 'make setup' again (nothing was changed)" >&2
-  exit 1
-fi
 if ((${#unset_bound[@]})); then
   for key in "${unset_bound[@]}"; do
+    state=0; volume_state "$(volume_of "$key")" || state=$?
+    if ((state == 2)); then
+      echo "setup: cannot tell whether the volume ${COMPOSE_PROJECT}_$(volume_of "$key") exists (is Docker installed and running?);" \
+        "start Docker and run 'make setup' again (nothing was changed)" >&2
+      exit 1
+    fi
     # DB_PASSWORD has a documented compose default; the Authentik secrets have none and cannot be recovered from the volume.
-    [[ $key == DB_PASSWORD ]] && continue
-    if volume_exists "$(volume_of "$key")"; then
+    if ((state == 0)) && [[ $key != DB_PASSWORD ]]; then
       echo "setup: $key is not set in app/$ENV_FILE but the volume ${COMPOSE_PROJECT}_$(volume_of "$key") already exists;" \
         "restore the value from your previous env file, or run 'make reset' to discard that volume (nothing was changed)" >&2
       exit 1
