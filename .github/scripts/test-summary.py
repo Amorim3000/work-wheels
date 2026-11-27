@@ -31,7 +31,8 @@ def cucumber(path):
             if el.get("type") != "scenario":
                 continue
             steps = [s.get("result", {}).get("status", "undefined") for s in el.get("steps", [])]
-            status = next((s for s in ("failed", "undefined", "pending", "skipped") if s in steps), "passed")
+            # A scenario without executed steps proves nothing: count it as undefined, never passed.
+            status = next((s for s in ("failed", "undefined", "pending", "skipped") if s in steps), "passed" if steps else "undefined")
             counts[status] = counts.get(status, 0) + 1
     return counts
 

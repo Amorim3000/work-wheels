@@ -95,6 +95,10 @@ class PassportTest(unittest.TestCase):
         bad = [{"elements": [{"type": "scenario", "steps": [{"result": {"status": "undefined"}}]}]}]
         self.assertBlocked("cucumber", mutate_ev=lambda d: write(d, "cucumber.json", bad))
 
+    def test_zero_step_scenario_is_not_a_pass(self):
+        empty = CUC + [{"elements": [{"type": "scenario", "steps": []}]}]
+        self.assertBlocked("cucumber", mutate_ev=lambda d: write(d, "cucumber.json", empty))
+
     def test_failed_cucumber_not_masked_by_passed(self):
         mixed = CUC + [{"elements": [{"type": "scenario", "steps": [{"result": {"status": "failed"}}]}]}]
         self.assertBlocked("cucumber", mutate_ev=lambda d: write(d, "cucumber.json", mixed))
