@@ -15,6 +15,7 @@ import org.springframework.web.client.RestClient;
 @Component
 public class AuthentikClient {
     private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AuthentikClient.class);
     private final RestClient http;
 
     AuthentikClient(@Value("${work-wheels.authentik.url}") String baseUrl, @Value("${work-wheels.authentik.token}") String token) {
@@ -34,12 +35,14 @@ public class AuthentikClient {
         return UUID.fromString((String) created.get("pk"));
     }
 
-    /** Best effort: an expired invitation cannot be used anyway, and the local row is already revoked. */
+    /** Best effort: used for expired invitations (unusable anyway) and to withdraw one whose local row rolled back. */
     public void deleteInvitation(UUID invitation) {
         try {
             http.delete().uri("/api/v3/stages/invitation/invitations/{id}/", invitation).retrieve().toBodilessEntity();
         } catch (RuntimeException e) {
-            // Already gone or Authentik unavailable: nothing to undo.
+            // Already gone or Authentik unavailable. Best effort, but recorded: it is also the rollback compensation, so a
+            // failure here can leave a live invitation behind.
+            LOG.warn("Could not delete Authentik invitation {}: {}", invitation, e.toString());
         }
     }
 

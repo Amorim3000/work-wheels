@@ -18,6 +18,8 @@ GENERATED=(
 )
 
 ENV_FILE=${ENV_FILE:-.env}
+# Compose project whose volumes this env file belongs to (`make setup` passes it; same defaults as the Makefile).
+if [[ $ENV_FILE == .env.e2e ]]; then COMPOSE_PROJECT=${COMPOSE_PROJECT:-work-wheels-e2e}; else COMPOSE_PROJECT=${COMPOSE_PROJECT:-work-wheels}; fi
 EXAMPLE=.env.example
 
 # The E2E stack never shares ports, project, volumes or secrets with the development stack: alternative ports, and a
@@ -63,6 +65,19 @@ generate() { # type [source-key]
   esac
 }
 
+# The compose project's postgres volume already exists (initialized with the previous password). Without a docker CLI:
+# assume not. The daemon was checked up front, so a failed inspect means "no volume".
+database_volume_exists() {
+  command -v docker >/dev/null 2>&1 && docker volume inspect "${COMPOSE_PROJECT}_postgres_data" >/dev/null 2>&1
+}
+
+# A stopped daemon is not "no volume": guessing would write a DB password the volume may reject. Checked before anything is
+# written, so a failed run leaves the env file as it was.
+if command -v docker >/dev/null 2>&1 && { [[ ! -f $ENV_FILE ]] || [[ -z $(current DB_PASSWORD) ]]; } && ! docker info >/dev/null 2>&1; then
+  echo "setup: the Docker daemon is not reachable; start Docker and run 'make setup' again (nothing was changed)" >&2
+  exit 1
+fi
+
 created=0
 if [[ ! -f $ENV_FILE ]]; then
   # Seed from the example minus the generated keys (comments and optional knobs stay).
@@ -73,10 +88,19 @@ fi
 chmod 600 "$ENV_FILE"
 
 added=()
+kept_db=0
 for spec in "${GENERATED[@]}"; do
   key=${spec%%:*}; rest=${spec#*:}; type=${rest%%:*}; src=
   [[ $rest == *:* ]] && src=${rest#*:}
   [[ -n $(current "$key") ]] && continue
+  # The database password is applied once, when the postgres volume is first initialized: replacing the old default
+  # (explicit, or compose's fallback for an empty/missing key) would lock the backend and Flyway out of an existing volume.
+  # With such a volume it is kept (rotating it needs `make reset`); without one a random password is generated as usual.
+  if [[ $key == DB_PASSWORD ]] && database_volume_exists; then
+    grep -qE "^DB_PASSWORD='?local-dev-only'?$" "$ENV_FILE" && continue
+    sed -i "/^DB_PASSWORD=/d" "$ENV_FILE"; printf "DB_PASSWORD=local-dev-only\n" >> "$ENV_FILE"; kept_db=1
+    continue
+  fi
   value=$(generate "$type" "$src")
   # Drop an empty or placeholder line, then append (single quotes: hashes contain $).
   sed -i "/^$key=/d" "$ENV_FILE"
@@ -93,4 +117,8 @@ if [[ $ENV_FILE == .env.e2e ]]; then
 fi
 
 if ((created)); then echo "setup: created app/$ENV_FILE"; fi
-if ((${#added[@]})); then echo "setup: generated ${added[*]}"; else echo "setup: app/$ENV_FILE already complete, nothing changed"; fi
+if ((${#added[@]})); then echo "setup: generated ${added[*]}"; elif ((!kept_db)); then echo "setup: app/$ENV_FILE already complete, nothing changed"; fi
+if ((kept_db)); then
+  echo "setup: DB_PASSWORD set to the compose default local-dev-only, which the existing database volume was initialized with;" \
+    "if the backend cannot authenticate, or to rotate it, run 'make reset' and remove that line" >&2
+fi

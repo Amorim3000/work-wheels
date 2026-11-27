@@ -55,7 +55,7 @@ setup: ## check dependencies, create the env file with random secrets, install f
 	@node_major=$$(node -v | sed 's/v\([0-9]*\).*/\1/'); [ "$$node_major" -ge 22 ] || { echo "setup: Node 22+ required (found $$node_major)"; exit 1; }
 	@java_major=$$(java -version 2>&1 | sed -n '1s/[^"]*"\([0-9]*\).*/\1/p'); \
 	  [ -n "$$java_major" ] && [ "$$java_major" -ge 21 ] || echo "setup: warning, Java 21+ not found: 'make backend' needs it ('make up' and 'make test' work without)"
-	@ENV_FILE=$(notdir $(ENV_FILE)) app/scripts/setup-env.sh
+	@ENV_FILE=$(notdir $(ENV_FILE)) COMPOSE_PROJECT=$(PROJECT) app/scripts/setup-env.sh
 	@if [ "$(ENV)" = dev ] && [ ! -d app/frontend/node_modules ]; then (cd app/frontend && npm ci --no-audit --no-fund); fi
 
 # ---- local development: infrastructure in Docker, backend and frontend on the host -----------------------------------

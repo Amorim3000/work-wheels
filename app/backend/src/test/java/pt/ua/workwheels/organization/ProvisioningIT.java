@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
 import java.util.Set;
@@ -15,6 +18,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mail.MailSendException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import pt.ua.workwheels.organization.InvitationService.Command;
@@ -32,6 +38,7 @@ class ProvisioningIT {
     @Autowired private MembershipService memberships;
     @Autowired private Organizations organizations;
     @Autowired private JdbcClient jdbc;
+    @Autowired private PlatformTransactionManager transactionManager;
     @MockitoBean private AuthentikClient authentik;
     @MockitoBean private InvitationMailer mailer;
 
@@ -125,9 +132,119 @@ class ProvisioningIT {
         var membership = invitations.bind(sub, id.toString(), "EMPLOYEE", command.email()).orElseThrow();
         assertThat(membership.organizationId()).isEqualTo(clientA);
         assertThat(memberships.findBySubject(sub)).hasSize(1);
-        // Reuse by the same or another identity fails.
+        // Reuse by another identity fails.
         assertThat(invitations.bind("other-" + suffix, id.toString(), "EMPLOYEE", command.email())).isEmpty();
         assertThat(memberships.findBySubject("other-" + suffix)).isEmpty();
+        // The identity that consumed it (a concurrent first request) gets its membership back, and no second one is created.
+        assertThat(invitations.bind(sub, id.toString(), "EMPLOYEE", command.email())).contains(membership);
+        assertThat(memberships.findBySubject(sub)).hasSize(1);
+        // ...but still not with a token claiming another role or email.
+        assertThat(invitations.bind(sub, id.toString(), "CLIENT_MANAGER", command.email())).isEmpty();
+        assertThat(invitations.bind(sub, id.toString(), "EMPLOYEE", "other@example.test")).isEmpty();
+    }
+
+    @Test
+    void concurrentFirstRequestsOfTheSameIdentityBothGetTheMembership() throws Exception {
+        Command command = cmd(Role.EMPLOYEE, null, null);
+        UUID id = invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command).id();
+        String sub = "racer-" + suffix;
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var results = new java.util.ArrayList<java.util.concurrent.Future<java.util.Optional<pt.ua.workwheels.organization.api.Membership>>>();
+            for (int i = 0; i < 4; i++) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return invitations.bind(sub, id.toString(), "EMPLOYEE", command.email());
+                }));
+            }
+            start.countDown();
+            for (var result : results) {
+                assertThat(result.get()).as("every concurrent first request is provisioned").isPresent();
+            }
+        }
+        assertThat(memberships.findBySubject(sub)).hasSize(1);
+    }
+
+    @Test
+    void invitedUsersLandInTheOrganizationsDefaultDepartment() {
+        UUID fleetOperations = UUID.fromString("b9d0a4dd-3527-4fdd-88e9-9291c503a0f1");
+        UUID fleetInvite = invitations.invite(admin, Set.of(Role.ADMIN), cmd(Role.FLEET_MANAGER, null, null)).id();
+        UUID technicianInvite = invitations.invite(fleet, Set.of(Role.FLEET_MANAGER), cmd(Role.TECHNICIAN, null, null)).id();
+        UUID managerInvite = invitations.invite(admin, Set.of(Role.ADMIN), cmd(Role.CLIENT_MANAGER, clientA, null)).id();
+
+        assertThat(departmentOf(fleetInvite)).as("fleet manager").isEqualTo(fleetOperations);
+        assertThat(departmentOf(technicianInvite)).as("technician").isEqualTo(fleetOperations);
+        assertThat(departmentOf(managerInvite)).as("client manager").isEqualTo(departmentA);
+        assertThat(jdbc.sql("SELECT name FROM department WHERE id = ?").param(departmentA).query(String.class).single()).isEqualTo("General");
+    }
+
+    @Test
+    void theDefaultDepartmentDoesNotDependOnIdOrderWhenAnOrganizationHasSeveral() {
+        // A department whose id sorts before 'General' (and before any random UUID) must not become the default.
+        UUID first = UUID.fromString("00000000-0000-0000-0000-" + UUID.randomUUID().toString().substring(24));
+        jdbc.sql("INSERT INTO department (id, organization_id, name) VALUES (?, ?, 'Aaa ' || ?)").params(first, clientB, suffix).update();
+        UUID general = organizations.find(clientB).orElseThrow().defaultDepartmentId();
+        assertThat(general).isNotEqualTo(first);
+        assertThat(jdbc.sql("SELECT name FROM department WHERE id = ?").param(general).query(String.class).single()).isEqualTo("General");
+    }
+
+    private UUID departmentOf(UUID invitation) {
+        return jdbc.sql("SELECT department_id FROM invitation WHERE id = ?").param(invitation).query(UUID.class).single();
+    }
+
+    @Test
+    void aMailFailureWithdrawsTheAuthentikInvitationAndLeavesNoLocalRow() {
+        UUID token = UUID.randomUUID();
+        given(authentik.createInvitation(anyString(), any(), any())).willReturn(token);
+        willThrow(new MailSendException("smtp down")).given(mailer).send(anyString(), anyString(), any());
+        Command command = cmd(Role.EMPLOYEE, null, null);
+
+        assertThatThrownBy(() -> invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command)).isInstanceOf(MailSendException.class);
+
+        verify(authentik).deleteInvitation(token);
+        assertThat(jdbc.sql("SELECT count(*) FROM invitation WHERE email = ?").param(command.email()).query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void aLocalRollbackAfterTheMailWasSentStillWithdrawsTheAuthentikInvitation() {
+        UUID token = UUID.randomUUID();
+        given(authentik.createInvitation(anyString(), any(), any())).willReturn(token);
+        Command command = cmd(Role.EMPLOYEE, null, null);
+
+        // The invitation joins an outer transaction that does not commit (as when the commit itself fails).
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command);
+            status.setRollbackOnly();
+        });
+
+        verify(mailer).send(anyString(), anyString(), org.mockito.ArgumentMatchers.eq(token));
+        verify(authentik).deleteInvitation(token);
+        assertThat(jdbc.sql("SELECT count(*) FROM invitation WHERE email = ?").param(command.email()).query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void aCommittedInvitationIsNeverWithdrawn() {
+        UUID token = UUID.randomUUID();
+        given(authentik.createInvitation(anyString(), any(), any())).willReturn(token);
+
+        invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), cmd(Role.EMPLOYEE, null, null));
+
+        verify(authentik, never()).deleteInvitation(token);
+    }
+
+    @Test
+    void expiredInvitationsAreDeletedInAuthentikOnlyAfterTheRevocationCommits() {
+        Command command = cmd(Role.EMPLOYEE, null, null);
+        UUID old = invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command).id();
+        UUID oldToken = jdbc.sql("SELECT authentik_invitation FROM invitation WHERE id = ?").param(old).query(UUID.class).single();
+        jdbc.sql("UPDATE invitation SET expires_at = ? WHERE id = ?").params(java.sql.Timestamp.from(Instant.now().minusSeconds(5)), old).update();
+        willThrow(new MailSendException("smtp down")).given(mailer).send(anyString(), anyString(), any());
+
+        assertThatThrownBy(() -> invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command)).isInstanceOf(MailSendException.class);
+
+        // The renewal rolled back, so the old row is still PENDING locally and its Authentik invitation was not touched.
+        verify(authentik, never()).deleteInvitation(oldToken);
+        assertThat(jdbc.sql("SELECT status FROM invitation WHERE id = ?").param(old).query(String.class).single()).isEqualTo("PENDING");
     }
 
     @Test
@@ -142,11 +259,13 @@ class ProvisioningIT {
     void anExpiredPendingInvitationIsReplacedAndTheOldOneCanNeverBeUsed() {
         Command command = cmd(Role.EMPLOYEE, null, null);
         UUID old = invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command).id();
+        UUID oldToken = jdbc.sql("SELECT authentik_invitation FROM invitation WHERE id = ?").param(old).query(UUID.class).single();
         jdbc.sql("UPDATE invitation SET expires_at = ? WHERE id = ?").params(java.sql.Timestamp.from(Instant.now().minusSeconds(5)), old).update();
 
         UUID renewed = invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command).id();
 
         assertThat(renewed).isNotEqualTo(old);
+        verify(authentik).deleteInvitation(oldToken); // once the revocation committed
         assertThat(jdbc.sql("SELECT status FROM invitation WHERE id = ?").param(old).query(String.class).single()).isEqualTo("REVOKED");
         assertThat(invitations.bind("sub-old-" + suffix, old.toString(), "EMPLOYEE", command.email())).isEmpty();
         assertThat(invitations.bind("sub-new-" + suffix, renewed.toString(), "EMPLOYEE", command.email())).isPresent();

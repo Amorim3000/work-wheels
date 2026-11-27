@@ -23,6 +23,12 @@ class ProvisioningExceptionHandler {
         return Problems.response(HttpStatus.BAD_GATEWAY, "IDENTITY_PROVIDER_UNAVAILABLE", "The identity provider is unavailable");
     }
 
+    @ExceptionHandler(org.springframework.mail.MailException.class)
+    ResponseEntity<ProblemDetail> mail(Exception e) {
+        org.slf4j.LoggerFactory.getLogger(ProvisioningExceptionHandler.class).warn("Invitation mail could not be sent: {}", e.toString());
+        return Problems.response(HttpStatus.BAD_GATEWAY, "MAIL_UNAVAILABLE", "The invitation email could not be sent");
+    }
+
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class, IllegalArgumentException.class})
     ResponseEntity<ProblemDetail> invalid(Exception e) {
         return Problems.response(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "The request is invalid");

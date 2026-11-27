@@ -9,10 +9,15 @@ export class ApiError extends Error {
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+const UNPARSEABLE = Symbol('unparseable');
+
+/** The body as JSON, null when empty, UNPARSEABLE when not JSON (e.g. a proxy's HTML error page), so the status decides the outcome. */
 async function read(response: Response) {
   const text = await response.text();
-  return text ? JSON.parse(text) : null;
+  if (!text) return null;
+  try { return JSON.parse(text); } catch { return UNPARSEABLE; }
 }
+const codeOf = (data: unknown) => (data && typeof data === 'object' && 'code' in data ? String((data as { code: unknown }).code) : null);
 
 /**
  * Same-origin JSON client authenticated by the session cookie. Mutations carry the session's CSRF token; if the backend says it is
@@ -32,11 +37,13 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   };
   let response = await send(false);
   let data = await read(response);
-  if (mutating && response.status === 403 && data?.code === 'CSRF_TOKEN_REQUIRED') {
+  if (mutating && response.status === 403 && codeOf(data) === 'CSRF_TOKEN_REQUIRED') {
     response = await send(true);
     data = await read(response);
   }
   if (response.status === 401) { onUnauthorized(); throw new ApiError(401, 'UNAUTHENTICATED'); }
-  if (!response.ok) throw new ApiError(response.status, data?.code ?? 'ERROR');
+  if (!response.ok) throw new ApiError(response.status, codeOf(data) ?? 'ERROR');
+  // A success that is not JSON (a misrouted or misbehaving proxy) must not reach callers as if it were data.
+  if (data === UNPARSEABLE) throw new ApiError(response.status, 'INVALID_RESPONSE');
   return data as T;
 }

@@ -3,7 +3,7 @@
 Jira [WW-25](https://work-wheels-tqs.atlassian.net/browse/WW-25) (US05, register and edit fleet vehicles), QA task [WW-56](https://work-wheels-tqs.atlassian.net/browse/WW-56). Specification: [us05.md](../requirements/user-stories/us05.md).
 
 !!! info "Status on 2026-11-27: implemented on `WW-25-i2-core-integration` (PR #43, open), pending human approval"
-    All 13 Cucumber scenarios (8 Xray Tests: WW-60 to WW-66 and WW-101) run in `mvn verify` against the real application, real PostgreSQL 18 (Testcontainers), the real Flyway migrations and signed test tokens, and pass locally. Every scenario carries an `@TEST_<key>`. The technical contract values are hypotheses not individually confirmed by the Product Owner ([vehicle contract](../requirements/vehicle-contract.md)). **WW-25 is not Done**: it needs human review and approval, and the Xray execution of the final commit (section 4).
+    All 13 Cucumber scenarios (8 Xray Tests: WW-60 to WW-66 and WW-101) run in `mvn verify` against the real application, real PostgreSQL 18 (Testcontainers), the real Flyway migrations and signed test tokens, and pass locally. Every scenario carries an `@TEST_<key>`. The technical contract values (H1 to H15) were approved by the Product Owner on 2026-11-27 ([vehicle contract](../requirements/vehicle-contract.md)). **WW-25 is not Done**: it needs human review and approval, and the Xray execution of the final commit (section 4).
 
 ## 1. API contract
 
