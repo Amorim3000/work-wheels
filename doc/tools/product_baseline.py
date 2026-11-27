@@ -21,7 +21,37 @@ PARAM_ID_RE = re.compile(r"\((BR\d+)\)\s*$")
 EXPECTED = {"FR": 29, "BR": 26, "SLO": 8}
 # The 29 original requirement ids (Product Specification section 2.4). Changing the set needs an owner-approved edit here.
 FR_IDS = frozenset(
-    ["FR-C1", "FR-C2", "FR-C3", "FR-C4", "FR-C5", "FR-M1", "FR-M2", "FR-M3", "FR-O1", "FR-O2", "FR-O3", "FR-O4", "FR-O5", "FR-O6", "FR-O7", "FR-O8", "FR-P1", "FR-P2", "FR-T1", "FR-T2", "FR-T3", "FR-T4", "FR-U1", "FR-U2", "FR-U3", "FR-U4", "FR-U5", "FR-U6", "FR-U7"]
+    [
+        "FR-C1",
+        "FR-C2",
+        "FR-C3",
+        "FR-C4",
+        "FR-C5",
+        "FR-M1",
+        "FR-M2",
+        "FR-M3",
+        "FR-O1",
+        "FR-O2",
+        "FR-O3",
+        "FR-O4",
+        "FR-O5",
+        "FR-O6",
+        "FR-O7",
+        "FR-O8",
+        "FR-P1",
+        "FR-P2",
+        "FR-T1",
+        "FR-T2",
+        "FR-T3",
+        "FR-T4",
+        "FR-U1",
+        "FR-U2",
+        "FR-U3",
+        "FR-U4",
+        "FR-U5",
+        "FR-U6",
+        "FR-U7",
+    ]
 )
 
 
