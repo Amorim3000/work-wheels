@@ -6,8 +6,9 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 ENV ?= dev
-# Compose project name; override (BASE_PROJECT=other) to run a second, fully separate copy of this stack.
-BASE_PROJECT ?= work-wheels
+# Compose project name. A second copy of the stack (another worktree) needs its own: make setup BASE_PROJECT=ww-foo PORT_OFFSET=10;
+# setup remembers both in app/.env, so later commands in that worktree need no arguments.
+BASE_PROJECT ?= $(or $(shell sed -n "s/^WW_BASE_PROJECT=//p" app/.env 2>/dev/null | tail -n 1),work-wheels)
 ifeq ($(ENV),e2e)
 PROJECT  := $(BASE_PROJECT)-e2e
 ENV_FILE := app/.env.e2e
@@ -41,7 +42,7 @@ endif
 # ex.employee is a deactivated account: signing in as it must fail.
 DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin sofia.lima tiago.reis
 
-.PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build simulator-test format lint verify
+.PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build simulator-test scripts-test format lint verify
 
 help: ## list targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s $$'\t'
@@ -110,7 +111,9 @@ creds: ## print the demo usernames and the local demo password
 	@echo "Demo accounts (password from $(ENV_FILE), local only):"; printf '  %s\n' $(DEMO_USERS)
 	@printf 'Password: %s\n' "$$(sed -n "s/^WW_DEMO_PASSWORD=//p" $(ENV_FILE) | tr -d "'")"
 
+# reset only ever touches this worktree's own Compose project (-p), and refuses names that look like a deployment.
 reset: ## DESTROY the selected environment's containers and volumes (ENV=dev|e2e); FORCE=1 skips the prompt
+	@case "$(PROJECT)" in *deploy*|*stage*|*staging*|*demo*|*prod*) echo "reset: refusing project $(PROJECT): not a local development project"; exit 1;; esac
 	@if [ "$(FORCE)" != 1 ]; then \
 	  read -r -p "Delete ALL volumes (databases, Authentik state) of project $(PROJECT)? [y/N] " a; \
 	  [ "$$a" = y ] || [ "$$a" = Y ] || { echo "aborted"; exit 1; }; fi
@@ -138,6 +141,9 @@ frontend-build: ## locked install, tests, typecheck and production build of the 
 simulator-test: ## telemetry simulator unit tests
 	cd app/simulator && python3 -m unittest
 
+scripts-test: ## setup-env.sh regression tests (Docker stubbed)
+	app/scripts/setup-env.test.sh
+
 format: ## apply mechanical formatting: Java (Spotless), TypeScript (Prettier), Python (Ruff); never changes behaviour
 	$(MVN) spotless:apply
 	$(NPM_FRONTEND) && npm run format
@@ -148,7 +154,7 @@ lint: ## check formatting and static rules without modifying anything (Spotless,
 	$(NPM_FRONTEND) && npm run lint
 	$(RUFF_CMD) check && $(RUFF_CMD) format --check
 
-verify: lint integration frontend-build simulator-test docs-build ## lint + one backend verify (unit + integration) + frontend + simulator + strict docs
+verify: lint integration frontend-build simulator-test scripts-test docs-build ## lint + one backend verify (unit + integration) + frontend + simulator + scripts + strict docs
 
 check: verify ## alias of verify
 

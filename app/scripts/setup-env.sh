@@ -20,21 +20,11 @@ GENERATED=(
 ENV_FILE=${ENV_FILE:-.env}
 # Compose project whose volumes this env file belongs to (`make setup` passes it; same defaults as the Makefile).
 if [[ $ENV_FILE == .env.e2e ]]; then COMPOSE_PROJECT=${COMPOSE_PROJECT:-work-wheels-e2e}; else COMPOSE_PROJECT=${COMPOSE_PROJECT:-work-wheels}; fi
+# Second copy of the stack in another worktree: PORT_OFFSET shifts every host port, BASE_PROJECT names the Compose project
+# (`make setup BASE_PROJECT=ww-foo PORT_OFFSET=10`); both are remembered in the env file and read back by the Makefile.
+PORT_OFFSET=${PORT_OFFSET:-0}
+[[ $PORT_OFFSET =~ ^[0-9]{1,3}$ ]] || { echo "setup: PORT_OFFSET must be a number between 0 and 999" >&2; exit 1; }
 EXAMPLE=.env.example
-
-# The E2E stack never shares ports, project, volumes or secrets with the development stack: alternative ports, and a
-# public URL that matches the frontend port because the OIDC redirect URIs and the token issuer are derived from it.
-E2E_FIXED=(
-  WW_PUBLIC_URL=http://localhost:3100
-  FRONTEND_HOST_PORT=3100
-  BACKEND_HOST_PORT=8180
-  AUTHENTIK_HTTP_PORT=9100
-  MAILPIT_UI_PORT=8125
-  MAILPIT_SMTP_PORT=1125
-  DB_HOST_PORT=55433
-  MQTT_HOST_PORT=11883
-  WW_ACCESS_TOKEN_VALIDITY=minutes=15
-)
 
 # Value of KEY in .env, empty when absent, empty or still an example placeholder.
 current() {
@@ -134,13 +124,24 @@ for spec in "${GENERATED[@]}"; do
   added+=("$key")
 done
 
-if [[ $ENV_FILE == .env.e2e ]]; then
-  for pair in "${E2E_FIXED[@]}"; do
-    key=${pair%%=*}
-    grep -qxF "$pair" "$ENV_FILE" && continue
-    sed -i "/^$key=/d" "$ENV_FILE"; printf "%s\n" "$pair" >> "$ENV_FILE"; added+=("$key")
-  done
+# Host ports, one stack per offset: dev uses the compose defaults, e2e its own fixed set; PORT_OFFSET moves either set.
+if [[ $ENV_FILE == .env.e2e ]]; then ports=(FRONTEND_HOST_PORT:3100 BACKEND_HOST_PORT:8180 AUTHENTIK_HTTP_PORT:9100 MAILPIT_UI_PORT:8125
+  MAILPIT_SMTP_PORT:1125 DB_HOST_PORT:55433 MQTT_HOST_PORT:11883)
+else ports=(FRONTEND_HOST_PORT:3000 BACKEND_HOST_PORT:8080 AUTHENTIK_HTTP_PORT:9000 MAILPIT_UI_PORT:8025 MAILPIT_SMTP_PORT:1025
+  DB_HOST_PORT:5432 MQTT_HOST_PORT:1883); fi
+fixed=()
+if [[ $ENV_FILE == .env.e2e || $PORT_OFFSET != 0 ]]; then
+  for pair in "${ports[@]}"; do fixed+=("${pair%%:*}=$((${pair#*:} + PORT_OFFSET))"); done
+  # The OIDC redirect URIs and the token issuer are derived from the public URL: it must match the frontend port.
+  fixed+=("WW_PUBLIC_URL=http://localhost:$((${ports[0]#*:} + PORT_OFFSET))")
 fi
+[[ $ENV_FILE == .env.e2e ]] && fixed+=(WW_ACCESS_TOKEN_VALIDITY=minutes=15)
+[[ $ENV_FILE == .env && -n ${BASE_PROJECT:-} ]] && fixed+=("WW_BASE_PROJECT=$BASE_PROJECT")
+for pair in "${fixed[@]}"; do
+  key=${pair%%=*}
+  grep -qxF "$pair" "$ENV_FILE" && continue
+  sed -i "/^$key=/d" "$ENV_FILE"; printf "%s\n" "$pair" >> "$ENV_FILE"; added+=("$key")
+done
 
 if ((created)); then echo "setup: created app/$ENV_FILE"; fi
 if ((${#added[@]})); then echo "setup: generated ${added[*]}"; elif ((!kept_db)); then echo "setup: app/$ENV_FILE already complete, nothing changed"; fi
