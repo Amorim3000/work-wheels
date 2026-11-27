@@ -1,6 +1,6 @@
 # WW-25 vehicle contract: hypotheses approved by the Product Owner
 
-Jira [WW-25](https://work-wheels-tqs.atlassian.net/browse/WW-25) (US05, register, edit and list vehicles). Implemented on branch `WW-25-i2-core-integration` ([PR #43](https://github.com/Amorim3000/work-wheels/pull/43), merged into `main` on 2026-11-27 without a recorded approval; its review fixes follow in a separate PR); **not Done** until that follow-up is approved and the open items of section 4.2 are decided.
+Jira [WW-25](https://work-wheels-tqs.atlassian.net/browse/WW-25) (US05, register, edit and list vehicles). Implemented on branch `WW-25-i2-core-integration` ([PR #43](https://github.com/Amorim3000/work-wheels/pull/43), merged into `main` on 2026-11-27 without a recorded approval; its review fixes follow in a separate PR); **not Done** until that follow-up is approved (section 4.2 is decided).
 
 **Provenance (updated 2026-11-27).** The product baseline is the [Product Specification](product-specification.md) and Afonso's accepted decisions in PR #48 (ADRs 0010 to 0017). The human reviewer of PR #43 exercised the application and reported it working, and accepted the flexible attribute approach, the provisional fault-code table and the unknown-fault policy; the exact tested commit and scenarios of that session are not confirmed ([exploratory notes](../qa/exploratory-session-i2.md)). The Product Owner approved H1 to H15, including the numerical validation limits, as stated in the table below (2026-11-27, review of the PR #43 follow-up). Types `ELECTRIC_BIKE` and `CARGO_BIKE` and new vehicles created `AVAILABLE`, inactive and unallocated follow the product specification, ADR 0013 and the reviewer. Changing a hypothesis means changing the domain rule, its unit test and, where visible, the Cucumber scenario.
 
@@ -92,13 +92,13 @@ H1 to H15 are **APPROVED** by the Product Owner as written below (2026-11-27). *
 | H13 | `version` optional, last write wins without it | `version` mandatory |
 | T1 (telemetry, new) | Any fault code moved the vehicle to maintenance | Only blocking or unknown codes do; see the [telemetry contract](../architecture/telemetry-contract.md) |
 
-### 4.2 Needs PO/QA confirmation
+### 4.2 Product Owner decisions (2026-11-27)
 
-1. **AC1 reading:** a new vehicle is `AVAILABLE` and `active=false` at once (H3, N8, ADR 0013). Which story owns activation, and does the AC1 text change?
-2. **Existing vehicles migrate to inactive** (`V5`): confirm, or choose active for pre-existing rows.
+1. **AC1 reading:** a new vehicle is `AVAILABLE` and `active=false` at once (H3, N8, ADR 0013). Decided: activation belongs to WW-91, and the AC1 text changes to say so ([US05](user-stories/us05.md)).
+2. **Existing vehicles migrate to inactive** (`V5`): confirmed.
 3. **H6:** identifiers unique ignoring case (previously case-sensitive). Approved by the PO (2026-11-27).
 4. **H13:** `version` mandatory on `PUT`; clients that omitted it now get `422`. Approved by the PO (2026-11-27).
-5. **T1:** the fault-code table (blocking: `E10` brakes, `E20` battery, `E30` motor, `E42` generic safety; cosmetic: `C01`, `C02`; unknown is blocking). Codes and categories are placeholders until the PO names the real list.
+5. **T1:** the fault-code table (blocking: `E10` brakes, `E20` battery, `E30` motor, `E42` generic safety; cosmetic: `C01`, `C02`; unknown is blocking). Approved by the PO as it stands, including "unknown is blocking" (2026-11-27).
 6. All other hypotheses (H1, H2, H4, H5, H7 to H12, H14, H15) are approved by the PO (2026-11-27). The flexible string attributes with a mandatory `model` are kept for this iteration (reviewer, 2026-11-27); typed fields only when a real business rule needs them.
 
 ## 5. Errors
