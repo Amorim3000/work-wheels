@@ -7,7 +7,9 @@ import product_baseline as pb
 
 def export(fr=29, br=26, slo=8, extra=""):
     lines = ["| --- | --- | --- | --- |"]
-    lines += [f"| \\*\\*FR-U{i}\\*\\* | req {i} | E | Must | US01 | UC1 |" for i in range(1, fr + 1)]
+    lines += [
+        f"| \\*\\*{fid}\\*\\* | req {i} | E | Must | US01 | UC1 |" for i, fid in enumerate(sorted(pb.FR_IDS)[:fr], 1)
+    ]
     lines += [f"| BR{i} | rule {i} | detail | FR-U1 |" for i in range(1, br + 1)]
     lines += [f"| SLO{i} | objective | target | load | k6 |" for i in range(1, slo + 1)]
     lines += ["| Maximum duration (BR3) | 120 min | Organisation |", extra]
@@ -22,6 +24,10 @@ class ParseTest(unittest.TestCase):
         d = pb.parse(export())
         self.assertEqual((len(d["FR"]), len(d["BR"]), len(d["SLO"])), (29, 26, 8))
         self.assertEqual(d["PARAM"]["Maximum duration (BR3)"], ["120 min", "Organisation"])
+
+    def test_unknown_fr_id_is_rejected_even_with_the_right_count(self):
+        with self.assertRaisesRegex(pb.BaselineError, "FR ids differ"):
+            pb.parse(export().replace("FR-C1\\*", "FR-Z9\\*", 1))
 
     def test_missing_identifier_is_rejected(self):
         with self.assertRaisesRegex(pb.BaselineError, "expected 26 BR"):
@@ -61,6 +67,14 @@ class CliTest(unittest.TestCase):
         self.run_cli()
         self.src.write_text(export().replace("req 1 ", "req one "), encoding="utf-8")
         self.assertEqual(self.run_cli("--check"), 1)
+
+    def test_removed_parameter_needs_a_decision(self):
+        self.run_cli()
+        self.src.write_text(
+            export().replace("| Maximum duration (BR3) | 120 min | Organisation |", "| Other (BR4) | 1 | x |"),
+            encoding="utf-8",
+        )
+        self.assertEqual(self.run_cli(), 1)
 
     def test_changed_parameter_needs_a_decision(self):
         self.run_cli()

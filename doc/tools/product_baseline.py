@@ -19,6 +19,10 @@ BR_RE = re.compile(r"^BR(\d+)$")
 SLO_RE = re.compile(r"^SLO(\d+)$")
 PARAM_ID_RE = re.compile(r"\((BR\d+)\)\s*$")
 EXPECTED = {"FR": 29, "BR": 26, "SLO": 8}
+# The 29 original requirement ids (Product Specification section 2.4). Changing the set needs an owner-approved edit here.
+FR_IDS = frozenset(
+    ["FR-C1", "FR-C2", "FR-C3", "FR-C4", "FR-C5", "FR-M1", "FR-M2", "FR-M3", "FR-O1", "FR-O2", "FR-O3", "FR-O4", "FR-O5", "FR-O6", "FR-O7", "FR-O8", "FR-P1", "FR-P2", "FR-T1", "FR-T2", "FR-T3", "FR-T4", "FR-U1", "FR-U2", "FR-U3", "FR-U4", "FR-U5", "FR-U6", "FR-U7"]
+)
 
 
 class BaselineError(Exception):
@@ -59,6 +63,11 @@ def parse(text: str) -> dict:
     for kind, n in EXPECTED.items():
         if len(found[kind]) != n:
             raise BaselineError(f"expected {n} {kind} identifiers, found {len(found[kind])}")
+    if set(found["FR"]) != FR_IDS:
+        raise BaselineError(
+            f"FR ids differ from the approved set: missing {sorted(FR_IDS - set(found['FR']))}, "
+            f"unexpected {sorted(set(found['FR']) - FR_IDS)}"
+        )
     for kind, rx, upto in (("BR", BR_RE, 26), ("SLO", SLO_RE, 8)):
         want = {f"{kind}{i}" for i in range(1, upto + 1)}
         if set(found[kind]) != want:
@@ -158,9 +167,9 @@ def main(argv=None) -> int:
     try:
         raw = a.export.read_bytes()
         data = parse(raw.decode("utf-8"))
-        changed = {k for k, v in previous_params(a.output).items() if k in data["PARAM"] and data["PARAM"][k] != v}
+        changed = {k for k, v in previous_params(a.output).items() if data["PARAM"].get(k) != v}
         if changed and not a.decision:
-            raise BaselineError(f"approved parameters changed without --decision: {sorted(changed)}")
+            raise BaselineError(f"approved parameters changed or removed without --decision: {sorted(changed)}")
         text = render(
             data,
             title=a.title,
