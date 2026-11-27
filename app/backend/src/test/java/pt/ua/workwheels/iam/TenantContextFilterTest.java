@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.jwt.Jwt;
+import pt.ua.workwheels.organization.api.Membership;
+import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.organization.api.TenantContext.Scope;
 import pt.ua.workwheels.support.InMemoryMemberships;
@@ -69,5 +72,35 @@ class TenantContextFilterTest {
     void adminAloneAndUnknownSubjectsGetNoScope() throws Exception {
         assertThat(scopeFor(oidc("ines.duarte"), "ROLE_ADMIN")).isNull();
         assertThat(scopeFor(oidc("nobody"), "ROLE_CLIENT_MANAGER")).isNull();
+    }
+
+    /** Product rule: an account belongs to at most one client organization. If data ever says otherwise, no tenant rows are visible. */
+    @Test
+    void anAccountInTwoClientOrganizationsGetsNoScopeAndNeverAllOrganizations() throws Exception {
+        UUID hospital = UUID.randomUUID();
+        UUID university = UUID.randomUUID();
+        var filterForTwoOrganizations = new TenantContextFilter(new pt.ua.workwheels.organization.api.MembershipService() {
+            @Override
+            public List<Membership> findBySubject(String subject) {
+                return List.of(new Membership(subject, Role.CLIENT_MANAGER, hospital, null, "Hospital", null),
+                        new Membership(subject, Role.EMPLOYEE, university, null, "University", null));
+            }
+
+            @Override
+            public Membership requireMembership(String subject, UUID organizationId) {
+                throw new UnsupportedOperationException();
+            }
+        });
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(jwt("two.orgs"), "n/a",
+                List.of(new SimpleGrantedAuthority("ROLE_CLIENT_MANAGER"), new SimpleGrantedAuthority("ROLE_EMPLOYEE"))));
+        AtomicReference<Scope> seen = new AtomicReference<>(Scope.ALL);
+        filterForTwoOrganizations.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(), new MockFilterChain() {
+            @Override
+            public void doFilter(jakarta.servlet.ServletRequest request, jakarta.servlet.ServletResponse response) {
+                seen.set(TenantContext.current());
+            }
+        });
+
+        assertThat(seen.get()).isNull();
     }
 }

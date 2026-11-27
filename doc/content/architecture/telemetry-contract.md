@@ -54,7 +54,7 @@ Table `vehicle_telemetry_state` (migration `V2__telemetry_state.sql`): `vehicle_
 
 ### Fault severity (ADR 0013)
 
-A blocking category makes the vehicle unavailable at once; a non-blocking (cosmetic) one must not. `telemetry.domain.FaultCatalog` holds the table. **The table is PROPOSED, not confirmed by the product owner**; the codes are placeholders (only `E42` comes from the simulator default).
+A blocking category makes the vehicle unavailable at once; a non-blocking (cosmetic) one must not. `telemetry.domain.FaultCatalog` holds the table. **The table, including the rule that unknown codes block, was approved by the Product Owner on 2026-11-27** (only `E42` comes from the simulator default).
 
 | Code | Category | Blocks |
 | --- | --- | --- |

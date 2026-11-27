@@ -7,7 +7,10 @@ export default defineConfig({
   fullyParallel: true,
   workers: process.env.CI ? 2 : 3,
   retries: 0,          // determinism: a flaky test is a bug to fix, not to retry
-  timeout: 60_000,
+  // Whole-test budget only: every assertion and poll keeps its own short timeout, so a real hang still fails fast. Tests that
+  // provision an account through the UI (sign in, invite, activate, then the scenario) took 15-23 s locally but 60 s or more on
+  // a loaded CI runner, where Authentik is the bottleneck.
+  timeout: 120_000,
   expect: { timeout: 10_000 },
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }], ['junit', { outputFile: 'test-results/junit.xml' }]],
   use: {

@@ -28,12 +28,12 @@ public class Organizations {
         } catch (DuplicateKeyException e) {
             throw new Conflict("ORGANIZATION_EXISTS");
         }
-        jdbc.sql("INSERT INTO department (id, organization_id, name) VALUES (?, ?, 'General')").params(department, id).update();
+        jdbc.sql("INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, 'General', true)").params(department, id).update();
         return new OrganizationView(id, name.strip(), "CLIENT", department);
     }
 
     private static final String SELECT = """
-            SELECT o.id, o.name, o.kind, (SELECT min(d.id::text)::uuid FROM department d WHERE d.organization_id = o.id) AS dept
+            SELECT o.id, o.name, o.kind, (SELECT d.id FROM department d WHERE d.organization_id = o.id AND d.is_default) AS dept
             FROM organization o
             WHERE (CAST(:only AS uuid) IS NULL OR o.id = CAST(:only AS uuid)) AND (NOT :clientsOnly OR o.kind = 'CLIENT')
             ORDER BY o.name""";

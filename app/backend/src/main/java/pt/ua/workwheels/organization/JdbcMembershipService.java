@@ -63,7 +63,13 @@ public class JdbcMembershipService implements MembershipService {
                 .param("subject", subject).param("id", id).param("role", role).param("email", email)
                 .param("now", java.sql.Timestamp.from(clock.instant())).update();
         if (consumed != 1) {
-            return Optional.empty();
+            // Idempotent for the identity that already consumed it: concurrent first requests of a new user race here, and the
+            // loser (whose UPDATE re-checked the row after the winner committed) must see the membership, not "not provisioned".
+            boolean ownedBySubject = jdbc.sql("""
+                    SELECT count(*) FROM invitation
+                    WHERE id = :id AND status = 'ACCEPTED' AND accepted_subject = :subject AND role = :role AND lower(email) = lower(:email)""")
+                    .param("id", id).param("subject", subject).param("role", role).param("email", email).query(Long.class).single() > 0;
+            return ownedBySubject ? findBySubjectAndRole(subject, Role.valueOf(role)) : Optional.empty();
         }
         jdbc.sql("""
                 INSERT INTO membership (subject, role, organization_id, department_id)

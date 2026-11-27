@@ -105,7 +105,7 @@ Checks on the merged head `81da0bb`: `./mvnw verify` 164 unit and 89 integration
 
 Flyway note: V5 (fleet) and V6 (identity) were written on parallel branches. A development database that already applied V6 before this merge fails validation on the pending V5; recreate it (`make reset`). No shared database existed.
 
-Needs a person: PO and QA confirmation of the proposed contract changes (`vehicle-contract.md` H3, H6, H13, the fault-code table); whether new rows migrate as inactive (F-22); keep or drop ADR 0018 as an interim; provisioning and rotation of `WW_OIDC_CLIENT_SECRET` outside development; the database role split on the VM (G-22); whether the OpenAPI routes stay public; approval and merge of PRs #43, #49, #50; moving any story to Done.
+**Resolved 2026-11-27 (PR #67): the PO confirmed H1 to H15, table T1, inactive migration of existing vehicles (F-22) and public OpenAPI routes; the rest is still open.** Needs a person (original list): PO and QA confirmation of the proposed contract changes (`vehicle-contract.md` H3, H6, H13, the fault-code table); whether new rows migrate as inactive (F-22); keep or drop ADR 0018 as an interim; provisioning and rotation of `WW_OIDC_CLIENT_SECRET` outside development; the database role split on the VM (G-22); whether the OpenAPI routes stay public; approval and merge of PRs #43, #49, #50; moving any story to Done.
 
 ## 8. WW-74 human review resolutions (2026-11-26, PR #49)
 

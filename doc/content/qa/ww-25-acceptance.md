@@ -3,7 +3,7 @@
 Jira [WW-25](https://work-wheels-tqs.atlassian.net/browse/WW-25) (US05, register and edit fleet vehicles), QA task [WW-56](https://work-wheels-tqs.atlassian.net/browse/WW-56). Specification: [us05.md](../requirements/user-stories/us05.md).
 
 !!! info "Status on 2026-11-27: implemented on `WW-25-i2-core-integration` (PR #43, open), pending human approval"
-    All 13 Cucumber scenarios (8 Xray Tests: WW-60 to WW-66 and WW-101) run in `mvn verify` against the real application, real PostgreSQL 18 (Testcontainers), the real Flyway migrations and signed test tokens, and pass locally. Every scenario carries an `@TEST_<key>`. The technical contract values are hypotheses not individually confirmed by the Product Owner ([vehicle contract](../requirements/vehicle-contract.md)). **WW-25 is not Done**: it needs human review and approval, and the Xray execution of the final commit (section 4).
+    All 13 Cucumber scenarios (8 Xray Tests: WW-60 to WW-66 and WW-101) run in `mvn verify` against the real application, real PostgreSQL 18 (Testcontainers), the real Flyway migrations and signed test tokens, and pass locally. Every scenario carries an `@TEST_<key>`. The technical contract values (H1 to H15) were approved by the Product Owner on 2026-11-27 ([vehicle contract](../requirements/vehicle-contract.md)). **WW-25 is not Done**: it needs human review and approval, and the Xray execution of the final commit (section 4).
 
 ## 1. API contract
 
@@ -39,7 +39,7 @@ Beyond Cucumber, `VehicleApiIT` covers concurrent duplicate registration, concur
 
 ## 3. Remaining hand-off
 
-1. Product Owner decisions on the hypotheses (types, required attributes, N8, roles).
+1. ~~Product Owner decisions on the hypotheses~~ Done: H1 to H15, table T1, V5 (existing vehicles inactive) and activation (WW-91) were decided on 2026-11-27. Remaining outside the repository: update the AC1 text in Jira WW-25 and align the Xray test WW-60 (QA).
 2. Test identities are synthetic RS256 tokens validated with the production issuer and audience rules; they prove API authorization, not Authentik.
 3. Allocation of a vehicle to an organization (US01) and booking (US10) do not exist; their states are produced by fixtures.
 
@@ -51,4 +51,4 @@ Workflow `.github/workflows/xray-import.yml` (manual, on the default branch) dow
 
 **Import done (2026-11-27).** Workflow run [46000836882](https://github.com/Amorim3000/work-wheels/actions/runs/46000836882) imported the `cucumber-reports` artifact of CI run [45999025621](https://github.com/Amorim3000/work-wheels/actions/runs/45999025621) (branch `WW-25-i2-core-integration`, code commit `c8126709f46291adb42ed5e15282659e5d68aaa6`; 13 scenarios, all tagged, all steps passed in the artifact) and created Test Execution [WW-102](https://work-wheels-tqs.atlassian.net/browse/WW-102), linked to WW-25 with the run and SHA in its description. The per-test statuses inside Xray were **not read back** by the agent (no Xray API access): a person must open WW-102 and confirm them. The workflow was dispatched from the PR branch because the copy on `main` is the older JUnit importer; the branch file was not changed in this closeout. Known limits of the workflow guard: it checks tag syntax, not that the key exists, and does not validate the run's branch or SHA (tracked in WW-76); the 8 keys were checked by hand.
 
-Done is still pending: human review and approval of PR #43, PO decisions on the hypotheses, and a person's check of WW-102.
+Done is still pending: human approval of the follow-up PR #67 (PR #43 was merged without a recorded approval), the Jira AC1 text and Xray WW-60 alignment, and a person's check of WW-102. The Product Owner decisions on the hypotheses are taken.
