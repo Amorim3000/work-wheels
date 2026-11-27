@@ -1,4 +1,9 @@
-# Skill Stub: Exploratory Testing (`exploratory-testing`)
+---
+name: exploratory-testing
+description: Run charter-based exploratory testing as different personas, invalid state transitions and payload boundaries. Use for exploratory QA sessions.
+---
+
+# Exploratory Testing
 
 ## Purpose
 Conduct exploratory testing sessions to discover unhandled boundary conditions and usability issues.
