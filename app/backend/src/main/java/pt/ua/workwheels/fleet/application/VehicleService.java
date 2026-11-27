@@ -57,6 +57,11 @@ public class VehicleService {
         if (!Objects.equals(v.organizationId(), organizationId)) {
             throw new IllegalStateException("Vehicle " + identifier + " already exists in another organization");
         }
+        // Same owner is not enough: an existing vehicle edited by a user (type or attributes) is not the seeded inventory, and the
+        // loader must not report success over drifted data.
+        if (!v.type().name().equals(type) || !v.attributes().equals(attributes)) {
+            throw new IllegalStateException("Vehicle " + identifier + " already exists with a different type or attributes");
+        }
         return new VehicleRef(v.id(), v.identifier());
     }
 

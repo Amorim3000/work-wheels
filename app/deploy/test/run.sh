@@ -130,7 +130,7 @@ rm -f "$T/st/qualified.json"
 FAKE_PULL_FAIL=1 expect_fail "pull failure fails and asks for manual recovery" "manual recovery needed" dep
 if [ -f "$T/st/failed.json" ]; then ok; else bad "failed.json recorded"; fi
 # qualify, then fail the next candidate: compatible schema restores the qualified release but the run stays failed
-printf '{"checks":{"smoke":{"status":"PASS"},"e2e":{"status":"NOT_RUN","reason":"no SLO endpoint in this slice"}},"scope":"baseline"}' > "$T/q.json"
+printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"NOT_RUN","reason":"interface pending"}},"scope":"baseline","baseline_approval":{"approved_by":"PO","reference":"JIRA-1"}}' > "$T/q.json"
 q() { WW_STATE_DIR="$T/st" "$here/qualify.sh" stage "${QM:-$T/m.json}" "${QQ:-$T/q.json}"; }
 dep   # a healthy deploy of m.json so deployed.json matches what is qualified
 expect_ok "qualify the deployed release" q
@@ -154,10 +154,13 @@ if [ -f "$T/st2/deployed.json" ] && [ ! -f "$T/st2/qualified.json" ]; then ok; e
 
 # --- qualify ------------------------------------------------------------------------------------------------------------
 QM=$T/m2.json expect_fail "qualify refuses other digests" "differ from the manifest" q
-printf '{"checks":{"smoke":{"status":"PASS"},"e2e":{"status":"FAIL"}},"scope":"baseline"}' > "$T/qf.json"; QQ=$T/qf.json expect_fail "qualify refuses a failing check" "e2e=FAIL" q
-printf '{"checks":{"smoke":{"status":"PASS"},"slo":{"status":"NOT_RUN"}},"scope":"baseline"}' > "$T/qn.json"; QQ=$T/qn.json expect_fail "qualify refuses NOT_RUN without reason" "NOT_RUN check needs a reason" q
-printf '{"checks":{"e2e":{"status":"PASS"}},"scope":"baseline"}' > "$T/qs.json"; QQ=$T/qs.json expect_fail "qualify requires smoke" "smoke must PASS" q
-printf '{"checks":{"smoke":{"status":"PASS"}}}' > "$T/qc.json"; QQ=$T/qc.json expect_fail "qualify requires a stated scope" "scope" q
+printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"FAIL"}},"scope":"baseline"}' > "$T/qf.json"; QQ=$T/qf.json expect_fail "qualify refuses a failing check" "e2e=FAIL" q
+printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"PASS"},"slo":{"status":"NOT_RUN"}},"scope":"baseline","baseline_approval":{"approved_by":"PO","reference":"x"}}' > "$T/qn.json"; QQ=$T/qn.json expect_fail "qualify refuses NOT_RUN without reason" "NOT_RUN check needs a reason" q
+printf '{"checks":{"e2e":{"status":"PASS"},"security":{"status":"PASS"}},"scope":"baseline"}' > "$T/qs.json"; QQ=$T/qs.json expect_fail "qualify requires smoke" "required checks absent: smoke" q
+printf '{"checks":{"smoke":{"status":"PASS"}},"scope":"baseline"}' > "$T/qo.json"; QQ=$T/qo.json expect_fail "qualify rejects smoke-only" "absent: security, e2e" q
+printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"PASS"}}}' > "$T/qc.json"; QQ=$T/qc.json expect_fail "qualify requires a stated scope" "scope must be stated" q
+printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"NOT_RUN","reason":"r"}},"scope":"baseline"}' > "$T/qa.json"; QQ=$T/qa.json expect_fail "qualify NOT_RUN needs recorded approval" "baseline_approval" q
+printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"FAIL"},"e2e":{"status":"PASS"}},"scope":"b"}' > "$T/qx.json"; QQ=$T/qx.json expect_fail "qualify refuses failing security" "security=FAIL" q
 expect_ok   "qualify records the release" q
 if [ "$(jq -r .manifest_sha256 "$T/st/qualified.json")" = "$(sha256sum "$T/m.json" | cut -d' ' -f1)" ]; then ok; else bad "qualification binds the manifest hash"; fi
 

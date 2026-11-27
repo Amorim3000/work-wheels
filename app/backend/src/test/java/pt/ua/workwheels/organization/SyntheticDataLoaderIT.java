@@ -78,4 +78,17 @@ class SyntheticDataLoaderIT {
             system(() -> jdbc.sql("UPDATE department SET name = 'Research Logistics' WHERE id = ?").param(id).update());
         }
     }
+
+    @Test
+    void refusesToAcceptAVehicleWhoseAttributesWereEdited() {
+        loader.load();
+        String where = " WHERE attribute_name = 'model' AND vehicle_id = (SELECT id FROM vehicle WHERE identifier = 'bike-002')";
+        String original = system(() -> jdbc.sql("SELECT attribute_value FROM vehicle_attribute" + where).query(String.class).single());
+        system(() -> jdbc.sql("UPDATE vehicle_attribute SET attribute_value = 'edited'" + where).update());
+        try {
+            assertThatThrownBy(loader::load).isInstanceOf(IllegalStateException.class).hasMessageContaining("bike-002");
+        } finally {
+            system(() -> jdbc.sql("UPDATE vehicle_attribute SET attribute_value = ?" + where).param(original).update());
+        }
+    }
 }

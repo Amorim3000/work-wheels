@@ -36,7 +36,7 @@ One VM, two isolated Compose projects: `work-wheels-stage` and `work-wheels-demo
 
 ## Synthetic seed
 
-`WW_SYNTHETIC_DATA_ENABLED=true` loads profile `synthetic-inventory-100` at backend start: 3 organisations, 6 departments, 4 hub labels (a vehicle attribute: no hub entity exists) and 100 vehicles (`bike-001`…), deterministic for seed 77, idempotent. It never overwrites: an organisation or department id holding other content, or a vehicle owned by another organisation, aborts the start. Departments are inserted non-default, so V8's one-default-per-organisation index is untouched. The startup log prints the manifest (counts and SHA-256 of the generated vehicles). Run one backend instance when seeding (the overlay runs one). Off by default; never enable it on a real data set.
+`WW_SYNTHETIC_DATA_ENABLED=true` loads profile `synthetic-inventory-100` at backend start: 3 organisations, 6 departments, 4 hub labels (a vehicle attribute: no hub entity exists) and 100 vehicles (`bike-001`…), deterministic for seed 77, idempotent. It never overwrites: an organisation or department id holding other content, a vehicle owned by another organisation, or an existing vehicle whose type or attributes differ, aborts the start. Departments are inserted non-default, so V8's one-default-per-organisation index is untouched. The startup log prints the manifest (counts and SHA-256 of the generated vehicles). Run one backend instance when seeding (the overlay runs one). Off by default; never enable it on a real data set.
 
 This is the *inventory* profile. The telemetry-100 workload (100 simulated vehicles, 10 msg/s, 5 min) and the search-60/10k-bookings profile are separate and are **not** provided by this seed: SLO2 and SLO3 are not claimed from it.
 
@@ -58,7 +58,7 @@ Manual rollback: deploy an older **qualified** manifest with `deploy.sh`; the sc
 
 ## Qualification and promotion
 
-`qualify.sh` records `qualified.json` (separate from `deployed.json`) only when: the deployed digests equal the manifest's, `smoke` is `PASS`, no check is failing or missing, every `NOT_RUN` has a reason, and a scope is stated. It binds the manifest's SHA-256.
+`qualify.sh` records `qualified.json` (separate from `deployed.json`) only when: the deployed digests equal the manifest's; `smoke`, `security` and `e2e` are all present (an absent check is a refusal, not a pass); `smoke` and `security` are `PASS`; nothing is failing; a scope is stated; and any `NOT_RUN` check (for example `e2e` or `slo`) has a reason **and** a recorded `baseline_approval` (`approved_by`, `reference`) from PO/QA. It binds the manifest's SHA-256.
 
 Qualification needs the **deployed-candidate** remote E2E (WW-104 interface), security and any applicable accessibility/DAST/SLO checks. In this slice there is no SLO endpoint (SLO3 would need the 100-vehicle, 10 msg/s, 5-minute workload and an `observed_at`-to-persisted measurement): those are `NOT_RUN` with a reason, and a baseline-only scope needs explicit PO/QA approval. This is **not** a full MVP qualification. Until `qualify.sh` has been run, promotion is blocked.
 
