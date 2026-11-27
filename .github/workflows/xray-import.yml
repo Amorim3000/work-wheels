@@ -7,7 +7,7 @@ on:
         required: true
         type: string
       run_attempt:
-        description: 'Attempt of that run (artifact and SHA are verified against it)'
+        description: 'Attempt of that run; must be its latest attempt, because the artifact belongs to that attempt'
         required: true
         default: '1'
         type: string
@@ -50,7 +50,9 @@ jobs:
           RUN_ATTEMPT: ${{ inputs.run_attempt }}
           REPO: ${{ github.repository }}
         run: |
-          gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT" > run.json
+          # Latest attempt on purpose: artifacts are per run and a re-run replaces them, so only the latest attempt's report is
+          # downloadable; asking for an older attempt fails the attempt check instead of importing another attempt's report.
+          gh api "repos/$REPO/actions/runs/$RUN_ID" > run.json
           .github/scripts/xray-preflight.py --run run.json --report reports/cucumber.json --repo "$REPO" --attempt "$RUN_ATTEMPT" | tee preflight.json
       - name: Authenticate and import
         env:
