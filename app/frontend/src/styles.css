@@ -1,0 +1,24 @@
+:root { --ink:#16202a; --muted:#5b6875; --line:#dbe2ea; --brand:#0f766e; --brand-dark:#0b5a54; --bg:#f4f7f9; --danger:#b42318; --ok:#067647; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--ink); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); }
+h1 { font-size: 1.5rem; margin: 0 0 .5rem; } h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
+.center { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.card { width: 100%; max-width: 400px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 2rem; box-shadow: 0 8px 30px rgba(15,35,50,.07); }
+.card h1 { color: var(--brand); }
+label { display: block; font-size: .875rem; font-weight: 600; margin: 0 0 1rem; }
+input, select { display: block; width: 100%; margin-top: .35rem; padding: .65rem .75rem; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 3px solid #99d5cf; outline-offset: 1px; }
+button { background: var(--brand); color: #fff; border: 0; border-radius: 8px; padding: .65rem 1.1rem; font: inherit; font-weight: 600; cursor: pointer; }
+button:hover { background: var(--brand-dark); } button:disabled { opacity: .6; cursor: wait; }
+button.secondary { background: transparent; color: var(--brand); border: 1px solid var(--brand); }
+a { color: var(--brand); }
+.muted { color: var(--muted); font-size: .9rem; } .error, .errors { color: var(--danger); } .ok { color: var(--ok); }
+.errors { list-style: none; padding: 0; margin: -.5rem 0 1rem; font-size: .85rem; }
+.bar { display: flex; align-items: center; gap: 1rem; padding: .75rem 1.25rem; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.bar nav { display: flex; gap: .25rem; flex: 1; flex-wrap: wrap; } .bar nav a { padding: .4rem .7rem; border-radius: 6px; text-decoration: none; }
+.bar nav a[aria-current] { background: #e3f3f1; font-weight: 600; } .who { color: var(--muted); font-size: .9rem; }
+.page { max-width: 880px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1rem; }
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem 1.5rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin: 0; }
+.stats dt { font-size: .75rem; text-transform: capitalize; color: var(--muted); } .stats dd { margin: .15rem 0 0; font-size: 1.1rem; font-weight: 600; }
+@media (max-width: 520px) { .card { padding: 1.5rem; } .bar { gap: .5rem; } }

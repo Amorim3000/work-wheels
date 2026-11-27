@@ -1,17 +1,59 @@
 version: 2
+# 7-day cooldown: do not adopt releases younger than a week (supply-chain guard; security updates ignore cooldown).
+# Dependabot PRs get no repository secrets, so the SonarQube check fails closed on them; consolidate by hand.
 updates:
   - package-ecosystem: maven
     directory: /app/backend
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 5
+    groups:
+      spring-boot:
+        patterns: ['org.springframework.boot*', 'org.springframework*']
+      test-tooling:
+        patterns: ['org.testcontainers*', 'io.cucumber*', 'org.junit*', 'com.tngtech*', 'org.mockito*']
+      maven-plugins:
+        patterns: ['org.apache.maven.plugins*', 'org.jacoco*']
   - package-ecosystem: npm
     directory: /app/frontend
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 5
+    groups:
+      react:
+        patterns: ['react', 'react-dom', '@types/react*']
+      build-tooling:
+        patterns: ['vite', 'typescript']
   - package-ecosystem: npm
     directory: /app/e2e
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
   - package-ecosystem: pip
     directory: /doc
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+  - package-ecosystem: pip
+    directory: /app/simulator
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+  - package-ecosystem: docker
+    directories: [/app/backend, /app/frontend, /app/simulator]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 5
+  - package-ecosystem: docker-compose
+    directory: /app
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ['*']

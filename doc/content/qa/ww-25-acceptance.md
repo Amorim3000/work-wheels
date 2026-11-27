@@ -1,0 +1,54 @@
+# WW-25 acceptance tests: contract, status and Xray plan
+
+Jira [WW-25](https://work-wheels-tqs.atlassian.net/browse/WW-25) (US05, register and edit fleet vehicles), QA task [WW-56](https://work-wheels-tqs.atlassian.net/browse/WW-56). Specification: [us05.md](../requirements/user-stories/us05.md).
+
+!!! info "Status on 2026-11-27: implemented on `WW-25-i2-core-integration` (PR #43, open), pending human approval"
+    All 13 Cucumber scenarios (8 Xray Tests: WW-60 to WW-66 and WW-101) run in `mvn verify` against the real application, real PostgreSQL 18 (Testcontainers), the real Flyway migrations and signed test tokens, and pass locally. Every scenario carries an `@TEST_<key>`. The technical contract values are hypotheses not individually confirmed by the Product Owner ([vehicle contract](../requirements/vehicle-contract.md)). **WW-25 is not Done**: it needs human review and approval, and the Xray execution of the final commit (section 4).
+
+## 1. API contract
+
+The contract was first proposed by QA and is now implemented; every value that is not fixed by an approved acceptance criterion is a hypothesis listed with rationale, examples and the open N8 conflict (explicit activation versus "created available") in [vehicle contract hypotheses](../requirements/vehicle-contract.md).
+
+## 2. Scenarios
+
+File: `app/backend/src/test/resources/features/fleet/vehicle-registration.feature`. Each scenario carries `@TEST_<key>` of an atomic Xray Test, created from the collection WW-40 (legacy parent) and linked to WW-25 with the `Test` link. The meaning of each criterion is defined once in [US05](../requirements/user-stories/us05.md) (closeout alignment table); the Jira and Markdown numbering differ, the logical criterion is the reference.
+
+| Logical criterion | Xray Test | Scenarios | Notes |
+|---|---|---|---|
+| Registration (AC1) | WW-60 | 1 | `AVAILABLE`, inactive and unallocated asserted (the former untagged "inactive" scenario was merged here) |
+| Uniqueness (AC2) | WW-61 | outline of 2 examples (exact, case variant) + 1 whitespace variant | original unchanged; concurrent duplicates covered by `VehicleApiIT` (12 threads: one `201`, eleven `409`) |
+| Edit (AC3) | WW-62 | 1 | state, activation and allocation asserted unchanged |
+| List (AC4) | WW-63 | 1 | listed exactly once |
+| Validation | WW-64 | outline of 3 examples (invalid type, blank identifier, missing `model`) | no partial change |
+| Reservation and safety | WW-65 | 1 | `RESERVED` set by writing the row through the repository (fixture): **no integrated booking coverage** |
+| Tenant isolation | WW-66 | 1 | positive controls included; role and 404 rules in `VehicleApiIT` |
+| Concurrent edit | WW-101 (new) | 2 (missing version `422`, stale version `409`) | the two formerly untagged scenarios; Test created 2026-11-27 and linked to WW-25 |
+
+WW-65 keeps the type `ELECTRIC_BIKE`: changing the type of a non-`AVAILABLE` vehicle is rejected (`VEHICLE_TYPE_LOCKED`), covered in `VehicleApiIT`. WW-66 allocates the vehicle to a second synthetic organization (test-only membership) and adds the positive controls. A QA owner should confirm that WW-65, WW-66 and WW-101 still match the Xray Test descriptions.
+
+Local result of `./mvnw -B verify` on 2026-11-27 (this head, before CI): 164 unit tests and 97 integration tests (including `AcceptanceIT`, 13 scenarios), 0 failures. New since the previous status: `TelemetryMqttDeliveryIT`, `FlywayUpgradeIT` and extended `OpenApiIT`. Pending and undefined steps are reported as errors by this setup, never as passed.
+
+Run them yourself:
+
+```bash
+cd app/backend
+mvn -B verify          # runs unit tests, then the integration and Cucumber suites; needs Docker
+```
+
+Beyond Cucumber, `VehicleApiIT` covers concurrent duplicate registration, concurrent edits with the same `version`, role gates, organization isolation (including a client manager with no organization: denied, never global), and every state rule; `VehicleTest` covers the domain rules without Spring; `ArchitectureTest` enforces the module boundaries.
+
+## 3. Remaining hand-off
+
+1. Product Owner decisions on the hypotheses (types, required attributes, N8, roles).
+2. Test identities are synthetic RS256 tokens validated with the production issuer and audience rules; they prove API authorization, not Authentik.
+3. Allocation of a vehicle to an organization (US01) and booking (US10) do not exist; their states are produced by fixtures.
+
+Steps never contain assertions that can pass without the endpoint: every `Then` reads the HTTP response of the running application.
+
+## 4. Xray import
+
+Workflow `.github/workflows/xray-import.yml` (manual, on the default branch) downloads the CI artifact `cucumber-reports`, refuses to continue when a scenario lacks a `@TEST_<key>` tag, and posts `cucumber.json` to `POST /api/v2/import/execution/cucumber` after authenticating with the repository secrets `XRAY_CLIENT_ID` / `XRAY_CLIENT_SECRET` (the reviewer confirmed they exist; their validity and permissions are verified only by a successful import). The WW-67 execution of 2026-11-23 is not evidence for the final commit.
+
+**Import done (2026-11-27).** Workflow run [46000836882](https://github.com/Amorim3000/work-wheels/actions/runs/46000836882) imported the `cucumber-reports` artifact of CI run [45999025621](https://github.com/Amorim3000/work-wheels/actions/runs/45999025621) (branch `WW-25-i2-core-integration`, code commit `c8126709f46291adb42ed5e15282659e5d68aaa6`; 13 scenarios, all tagged, all steps passed in the artifact) and created Test Execution [WW-102](https://work-wheels-tqs.atlassian.net/browse/WW-102), linked to WW-25 with the run and SHA in its description. The per-test statuses inside Xray were **not read back** by the agent (no Xray API access): a person must open WW-102 and confirm them. The workflow was dispatched from the PR branch because the copy on `main` is the older JUnit importer; the branch file was not changed in this closeout. Known limits of the workflow guard: it checks tag syntax, not that the key exists, and does not validate the run's branch or SHA (tracked in WW-76); the 8 keys were checked by hand.
+
+Done is still pending: human review and approval of PR #43, PO decisions on the hypotheses, and a person's check of WW-102.

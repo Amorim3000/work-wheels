@@ -1,0 +1,94 @@
+package pt.ua.workwheels.fleet.adapter.persistence;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.stereotype.Repository;
+import pt.ua.workwheels.fleet.domain.Vehicle;
+import pt.ua.workwheels.fleet.domain.VehicleIdentifierTakenException;
+import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
+import pt.ua.workwheels.fleet.domain.VehicleRepository;
+import pt.ua.workwheels.fleet.domain.VehicleState;
+import pt.ua.workwheels.fleet.domain.VehicleType;
+import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
+
+@Repository
+class PostgresVehicleRepository implements VehicleRepository {
+    private static final String IDENTIFIER_CONSTRAINT = "uq_vehicle_identifier_ci";
+    private final VehicleJpaRepository jpa;
+
+    PostgresVehicleRepository(VehicleJpaRepository jpa) {
+        this.jpa = jpa;
+    }
+
+    @Override
+    public Vehicle insert(Vehicle vehicle) {
+        VehicleEntity entity = new VehicleEntity();
+        entity.setId(vehicle.id());
+        entity.setIdentifier(vehicle.identifier());
+        copyMutable(vehicle, entity);
+        try {
+            // The UNIQUE constraint is the only authority on uniqueness: no check-then-insert race.
+            return toDomain(jpa.saveAndFlush(entity));
+        } catch (DataIntegrityViolationException e) {
+            if (e.getCause() instanceof ConstraintViolationException violation
+                    && IDENTIFIER_CONSTRAINT.equals(violation.getConstraintName())) {
+                throw new VehicleIdentifierTakenException();
+            }
+            throw e;
+        }
+    }
+
+    @Override
+    public Vehicle update(Vehicle vehicle) {
+        VehicleEntity entity = jpa.findById(vehicle.id()).orElseThrow(VehicleNotFoundException::new);
+        copyMutable(vehicle, entity);
+        try {
+            return toDomain(jpa.saveAndFlush(entity));
+        } catch (OptimisticLockingFailureException e) {
+            throw new VehicleVersionConflictException();
+        }
+    }
+
+    @Override
+    public Optional<Vehicle> findById(UUID id) {
+        return jpa.findById(id).map(PostgresVehicleRepository::toDomain);
+    }
+
+    @Override
+    public Optional<Vehicle> findByIdentifier(String identifier) {
+        return jpa.findByIdentifier(identifier).map(PostgresVehicleRepository::toDomain);
+    }
+
+    @Override
+    public List<Vehicle> findAll() {
+        return jpa.findAllByOrderByIdentifierAsc().stream().map(PostgresVehicleRepository::toDomain).toList();
+    }
+
+    @Override
+    public List<Vehicle> findByOrganization(UUID organizationId) {
+        return jpa.findByOrganizationIdOrderByIdentifierAsc(organizationId).stream().map(PostgresVehicleRepository::toDomain).toList();
+    }
+
+    private static void copyMutable(Vehicle vehicle, VehicleEntity entity) {
+        entity.setType(vehicle.type().name());
+        entity.setState(vehicle.state().name());
+        entity.setActive(vehicle.active());
+        entity.setOrganizationId(vehicle.organizationId());
+        // Replace only when different, so an unchanged edit does not bump the version.
+        if (!entity.getAttributes().equals(vehicle.attributes())) {
+            entity.getAttributes().clear();
+            entity.getAttributes().putAll(vehicle.attributes());
+        }
+    }
+
+    private static Vehicle toDomain(VehicleEntity entity) {
+        return new Vehicle(entity.getId(), entity.getIdentifier(), VehicleType.valueOf(entity.getType()),
+                VehicleState.valueOf(entity.getState()), entity.isActive(), new HashMap<>(entity.getAttributes()),
+                entity.getOrganizationId(), entity.getVersion());
+    }
+}

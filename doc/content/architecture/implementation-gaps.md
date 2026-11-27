@@ -4,14 +4,16 @@ The seven ADRs are **accepted**, but architecture decisions and implemented capa
 
 | Decision / subsystem | Implemented in skeleton | Next proof required |
 | --- | --- | --- |
-| ADR 0001 — modular monolith | Spring Boot application and status controller only | Eight modules with dependency boundaries; ArchUnit tests |
-| ADR 0002 — multi-tenancy | No tenant-owned persistence | Two-organization isolation integration tests |
+| ADR 0001 — modular monolith | `fleet` and `telemetry` modules with ArchUnit rules (domain free of Spring/JPA, other modules only via `api`) | The other six modules and their boundary tests |
+| ADR 0002 — multi-tenancy | `vehicle.organization_id` with client-manager isolation on the vehicle list and read (integration tests, two synthetic organizations) | Allocation of vehicles to organizations (US01) and isolation tests for the other tenant-owned entities |
+| ADR 0016 — API conventions and tenant isolation | RFC 9457 `application/problem+json` with a stable `code` on every error; springdoc OpenAPI and Swagger UI (public by the 2026-11-27 amendment, internal helper routes hidden); PostgreSQL row-level security on `vehicle` and `vehicle_attribute` (V7) with a transaction-bound tenant scope, tested as a non-superuser role (`TenantIsolationIT`) | Row-level security policies for each new tenant-owned table; a caller-scoped telemetry read; app role provisioning in the VM deployment (ADR 0015); limits in the ADR addendum |
 | ADR 0003 — booking consistency | No booking engine or persistence | PostgreSQL exclusion constraint and concurrent booking tests |
-| ADR 0004 — Authentik | No OIDC integration | Pinned Authentik stack, blueprint, API access-control tests |
-| ADR 0005 — telemetry history | Only simulator publishing exists; Compose uses `postgres:18-alpine` (extension absent) | MQTT consumer, PostgreSQL latest state, TimescaleDB image in Compose and Testcontainers, history adapter |
-| ADR 0006 — simulator/MQTT | Independent MQTT simulator and local broker configuration | Versioned schema, consumer, fake source, integration tests |
-| ADR 0007 — department billing | No billing flow | Payment gateway port, idempotent sandbox charge tests; scope wording in [ADR 0009](decisions/0009-charge-ledger-scope.md) |
-| Observability | No running monitoring stack; Compose has no Prometheus; no Prometheus registry dependency | Per [ADR 0008](decisions/0008-observability-scope.md): Micrometer + Prometheus for required technical metrics; Grafana optional |
+| ADR 0004 — Authentik, refined by ADR 0014 | Pinned local Authentik stack and blueprint; JWT resource server for machine clients; backend-for-frontend browser sign-in (confidential client, server-side tokens, session and CSRF cookies); memberships per subject and role in PostgreSQL with several roles per identity; a real Authentik token was used against the running stack (see `docs/reports/2026-11-19/ww-59/compose-e2e.md`) | Registration by organization e-mail domain; disabling accounts and changing roles from the product; production-like deployment (HTTPS, real SMTP, secret management for `WW_OIDC_CLIENT_SECRET`) |
+| ADR 0005 — telemetry history | MQTT consumer and PostgreSQL latest state ([WW-59](telemetry-contract.md)) | TimescaleDB history adapter (not implemented) |
+| ADR 0006 — simulator/MQTT | Independent simulator, versioned schema v1, consumer behind a port, Mosquitto integration tests ([WW-59](telemetry-contract.md)) | Maintenance tickets from faults (US08); in-memory replay source if another team's simulator arrives |
+| ADR 0013 — availability, faults, maintenance | `active` flag (new vehicles inactive, independent of state); blocking vs cosmetic fault codes, with unknown codes blocking (code table PROPOSED, see [telemetry contract](telemetry-contract.md)) | Activation and deactivation operation and "inactive is never offered" (own story); tickets, SLA, reassignment, staleness, KPIs |
+| ADR 0007 — department billing | No billing flow | Payment gateway port, idempotent sandbox charge tests |
+| Observability | No running monitoring stack | Prometheus/Grafana, alerts and test evidence |
 | Deployment | Compose and CI scaffolding | Verified VM deployment pipeline and rollback strategy |
 
 ## Review expectations

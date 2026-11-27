@@ -3,11 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: 'Successful CI run ID containing backend-junit-reports'
-        required: true
-        type: string
-      project_key:
-        description: 'Actual Jira project key'
+        description: 'CI run ID whose artifact cucumber-reports holds cucumber.json'
         required: true
         type: string
 
@@ -15,66 +11,60 @@ permissions:
   contents: read
   actions: read
 
+# Imports Cucumber JSON, not JUnit XML: the JUnit endpoint creates new Test issues for
+# testcases it cannot map. Each scenario must carry @TEST_<key> of an existing Xray Test.
 jobs:
   import:
-    name: Import JUnit results to Xray Cloud
+    name: Import Cucumber results to Xray Cloud
     runs-on: ubuntu-latest
     env:
       XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
       XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
-      XRAY_PROJECT_KEY: ${{ inputs.project_key }}
     steps:
       - name: Require Xray configuration
         run: |
           if [ -z "$XRAY_CLIENT_ID" ] || [ -z "$XRAY_CLIENT_SECRET" ]; then
-            echo "::error::Missing XRAY_CLIENT_ID / XRAY_CLIENT_SECRET secrets"
+            echo "::error::Missing XRAY_CLIENT_ID / XRAY_CLIENT_SECRET secrets (an Xray Cloud API key, not a Jira API token)"
             exit 1
           fi
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: backend-junit-reports
+          name: cucumber-reports
           run-id: ${{ inputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: reports
-      - name: Authenticate and import JUnit report
+      - name: Check that every scenario maps to an existing Test
+        run: |
+          python - <<'PY'
+          import json, re
+          features = json.load(open("reports/cucumber.json"))
+          scenarios = [(f["name"], e) for f in features for e in f.get("elements", []) if e.get("type") == "scenario"]
+          if not scenarios:
+              raise SystemExit("No scenarios in cucumber.json: nothing to import")
+          unmapped = [e["name"] for _, e in scenarios
+                      if not any(re.fullmatch(r"@TEST_[A-Z]+-\d+", t["name"]) for t in e.get("tags", []))]
+          if unmapped:
+              raise SystemExit(f"Scenarios without @TEST_<key> would create new Tests: {unmapped}")
+          print(f"{len(scenarios)} scenarios, all mapped")
+          PY
+      - name: Authenticate and import
         env:
           XRAY_URL: https://xray.cloud.getxray.app/api/v2
         run: |
           python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          from urllib.parse import urlencode
+          import json, os
           from urllib.request import Request, urlopen
-          from xml.etree import ElementTree as ET
 
-          suites = ET.Element("testsuites")
-          files = sorted(Path("reports").rglob("TEST-*.xml"))
-          if not files:
-              raise SystemExit("No JUnit TEST-*.xml in selected CI run")
-          for path in files:
-              root = ET.parse(path).getroot()
-              if root.tag == "testsuite":
-                  suites.append(root)
-              elif root.tag == "testsuites":
-                  suites.extend(list(root))
-          auth = json.dumps({
-              "client_id": os.environ["XRAY_CLIENT_ID"],
-              "client_secret": os.environ["XRAY_CLIENT_SECRET"]
-          }).encode()
           base = os.environ["XRAY_URL"]
-          request = Request(
-              f"{base}/authenticate", auth,
-              headers={"Content-Type": "application/json", "Accept": "text/plain"},
-              method="POST")
-          with urlopen(request, timeout=30) as response:
-              token = json.loads(response.read().decode())
-          query = urlencode({"projectKey": os.environ["XRAY_PROJECT_KEY"]})
-          request = Request(
-              f"{base}/import/execution/junit?{query}",
-              ET.tostring(suites, encoding="utf-8"),
-              headers={"Authorization": f"Bearer {token}", "Content-Type": "application/xml"},
-              method="POST")
-          with urlopen(request, timeout=60) as response:
-              print("Xray execution import response:", response.read().decode())
+          auth = json.dumps({"client_id": os.environ["XRAY_CLIENT_ID"],
+                             "client_secret": os.environ["XRAY_CLIENT_SECRET"]}).encode()
+          with urlopen(Request(f"{base}/authenticate", auth,
+                               headers={"Content-Type": "application/json"}, method="POST"), timeout=30) as r:
+              token = json.loads(r.read().decode())
+          with open("reports/cucumber.json", "rb") as f:
+              data = f.read()
+          with urlopen(Request(f"{base}/import/execution/cucumber", data,
+                               headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                               method="POST"), timeout=60) as r:
+              print("Xray import response:", r.read().decode())
           PY

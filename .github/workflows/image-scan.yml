@@ -1,0 +1,40 @@
+name: Image scan (Q6, voluntary)
+# Q6 is a voluntary practice. This workflow is NOT a required check and is not evidence for the mandatory
+# Q3 dependency scan, which is the 'Security scan' job of ci.yml.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/*/Dockerfile'
+      - '.github/workflows/image-scan.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Image scan (Q6) ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend, simulator]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: docker build -t "ww-${{ matrix.service }}:scan" "app/${{ matrix.service }}"
+      - name: Trivy image scan (HIGH and CRITICAL with a fix available)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ww-${{ matrix.service }}:scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: true
+          version: v0.70.0

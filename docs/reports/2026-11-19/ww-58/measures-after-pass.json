@@ -1,0 +1,49 @@
+{
+    "component": {
+        "key": "ww-i2a",
+        "name": "Work Wheels Backend",
+        "description": "Parent pom providing dependency and plugin management for applications built with Maven",
+        "qualifier": "TRK",
+        "measures": [
+            {
+                "metric": "coverage",
+                "value": "90.8",
+                "bestValue": false
+            },
+            {
+                "metric": "bugs",
+                "value": "0",
+                "bestValue": true
+            },
+            {
+                "metric": "ncloc",
+                "value": "445"
+            },
+            {
+                "metric": "new_coverage",
+                "period": {
+                    "index": 1,
+                    "value": "100.0",
+                    "bestValue": true
+                }
+            },
+            {
+                "metric": "vulnerabilities",
+                "value": "1",
+                "bestValue": false
+            },
+            {
+                "metric": "new_lines_to_cover",
+                "period": {
+                    "index": 1,
+                    "value": "15"
+                }
+            },
+            {
+                "metric": "security_hotspots",
+                "value": "0",
+                "bestValue": true
+            }
+        ]
+    }
+}

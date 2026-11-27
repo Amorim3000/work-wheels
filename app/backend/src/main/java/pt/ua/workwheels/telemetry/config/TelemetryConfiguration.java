@@ -1,0 +1,70 @@
+package pt.ua.workwheels.telemetry.config;
+
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.telemetry.adapter.mqtt.MqttHealthIndicator;
+import pt.ua.workwheels.telemetry.adapter.mqtt.MqttTelemetryConsumer;
+import pt.ua.workwheels.telemetry.adapter.mqtt.TelemetryMessageParser;
+import pt.ua.workwheels.telemetry.adapter.persistence.JdbcLatestTelemetryStore;
+import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
+import pt.ua.workwheels.telemetry.application.LatestTelemetryService;
+import pt.ua.workwheels.telemetry.application.TelemetryMetrics;
+import pt.ua.workwheels.telemetry.application.TelemetryService;
+import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
+import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
+
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(TelemetryProperties.class)
+class TelemetryConfiguration {
+    @Bean
+    LatestTelemetryStore latestTelemetryStore(JdbcClient jdbc) {
+        return new JdbcLatestTelemetryStore(jdbc);
+    }
+
+    @Bean
+    LatestTelemetryQuery latestTelemetryQuery(LatestTelemetryStore store, TelemetryProperties properties, TransactionTemplate transaction) {
+        LatestTelemetryService service = new LatestTelemetryService(store, properties.lowBatteryPercent());
+        // The read joins the vehicle table, which row-level security guards (ADR 0016): until a caller-scoped read exists it
+        // runs in an explicit operator-scoped transaction.
+        return vehicleId -> TenantContext.system(() -> transaction.execute(status -> service.findByVehicleId(vehicleId)));
+    }
+
+    @Bean
+    TelemetryMetrics telemetryMetrics(MeterRegistry registry) {
+        return new TelemetryMetrics(registry);
+    }
+
+    /** Ingestion exists only while a source is enabled, so contexts without MQTT need no FleetApi. */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(name = "work-wheels.telemetry.mqtt.enabled", havingValue = "true")
+    static class MqttIngestion {
+        @Bean
+        TelemetryIngestion telemetryIngestion(FleetApi fleet, LatestTelemetryStore store, TelemetryMetrics metrics,
+                                              TelemetryProperties properties, TransactionTemplate transaction) {
+            TelemetryService service = new TelemetryService(fleet, store, metrics, Clock.systemUTC(), properties.maxFutureSkew());
+            // The upsert and the maintenance call commit or roll back together.
+            // The MQTT thread has no caller, so it states its scope explicitly (ADR 0016); it must be bound before the transaction begins.
+            return observation -> TenantContext.system(() -> transaction.execute(status -> service.ingest(observation)));
+        }
+
+        @Bean
+        MqttTelemetryConsumer mqttTelemetryConsumer(TelemetryIngestion ingestion, TelemetryMetrics metrics, TelemetryProperties properties) {
+            TelemetryProperties.Mqtt mqtt = properties.mqtt();
+            return new MqttTelemetryConsumer(mqtt.brokerUri(), mqtt.clientId(), mqtt.topicFilter(), mqtt.keepAliveSeconds(),
+                    new TelemetryMessageParser(mqtt.maxPayloadBytes()), ingestion, metrics);
+        }
+
+        @Bean
+        MqttHealthIndicator mqttHealthIndicator(MqttTelemetryConsumer consumer) {
+            return new MqttHealthIndicator(consumer);
+        }
+    }
+}

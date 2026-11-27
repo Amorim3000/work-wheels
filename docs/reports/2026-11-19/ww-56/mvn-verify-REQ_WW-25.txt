@@ -1,0 +1,87 @@
+# mvn verify -Dcucumber.filter.tags="@REQ_WW-25" at the WW-56 branch, 2026-11-19 (filtered lines of the Maven log)
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.060 s -- in pt.ua.workwheels.api.StatusResponseTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.545 s -- in pt.ua.workwheels.ApplicationContextIT
+Scenario: A new vehicle with a unique identifier is created as available                                          # classpath:features/fleet/vehicle-registration.feature:16
+  ✘ Then the response status is 201                                                                               # pt.ua.workwheels.acceptance.VehicleSteps.status(int)
+        expected: 201
+         but was: 404
+  ↷ And the vehicle "WW-TEST-0001" has state "AVAILABLE"                                                          # pt.ua.workwheels.acceptance.VehicleSteps.hasState(java.lang.String,java.lang.String)
+Scenario: A duplicate identifier is rejected and the original is unchanged                                          # classpath:features/fleet/vehicle-registration.feature:22
+  ✘ Given a registered vehicle with identifier "WW-TEST-0002", type "ELECTRIC_BIKE" and attributes "model=Original" # pt.ua.workwheels.acceptance.VehicleSteps.registered(java.lang.String,java.lang.String,java.lang.String
+        expected: 201
+         but was: 404
+  ↷ When I register a vehicle with identifier "WW-TEST-0002", type "CARGO_BIKE" and attributes "model=Intruder"     # pt.ua.workwheels.acceptance.VehicleSteps.register(java.lang.String,java.lang.String,java.lang.String)
+  ↷ Then the response status is 409                                                                                 # pt.ua.workwheels.acceptance.VehicleSteps.status(int)
+  ↷ And the error code is "VEHICLE_IDENTIFIER_TAKEN"                                                                # pt.ua.workwheels.acceptance.VehicleSteps.errorCode(java.lang.String)
+  ↷ And the vehicle "WW-TEST-0002" still has type "ELECTRIC_BIKE" and attributes "model=Original"                   # pt.ua.workwheels.acceptance.VehicleSteps.stillHasTypeAndAttributes(java.lang.String,java.lang.String,j
+Scenario: Editing type and attributes updates the inventory                                                       # classpath:features/fleet/vehicle-registration.feature:30
+  ✘ Given a registered vehicle with identifier "WW-TEST-0003", type "ELECTRIC_BIKE" and attributes "model=Before" # pt.ua.workwheels.acceptance.VehicleSteps.registered(java.lang.String,java.lang.String,java.lang.String)
+        expected: 201
+         but was: 404
+  ↷ When I change vehicle "WW-TEST-0003" to type "CARGO_BIKE" and attributes "model=After"                        # pt.ua.workwheels.acceptance.VehicleSteps.change(java.lang.String,java.lang.String,java.lang.String)
+  ↷ Then the response status is 200                                                                               # pt.ua.workwheels.acceptance.VehicleSteps.status(int)
+  ↷ And the vehicle "WW-TEST-0003" has type "CARGO_BIKE" and attributes "model=After"                             # pt.ua.workwheels.acceptance.VehicleSteps.hasTypeAndAttributes(java.lang.String,java.lang.String,java.lan
+Scenario: A registered vehicle is listed exactly once                                                           # classpath:features/fleet/vehicle-registration.feature:37
+  ✘ Given a registered vehicle with identifier "WW-TEST-0004", type "ELECTRIC_BIKE" and attributes "model=Once" # pt.ua.workwheels.acceptance.VehicleSteps.registered(java.lang.String,java.lang.String,java.lang.String)
+        expected: 201
+         but was: 404
+  ↷ When I list the vehicles                                                                                    # pt.ua.workwheels.acceptance.VehicleSteps.list()
+  ↷ Then the inventory contains "WW-TEST-0004" exactly 1 time with state "AVAILABLE"                            # pt.ua.workwheels.acceptance.VehicleSteps.containsExactly(java.lang.String,int,java.lang.String)
+Scenario Outline: Invalid registrations fail with field-level errors and change nothing                        # classpath:features/fleet/vehicle-registration.feature:52
+  ✘ Then the response status is 422                                                                            # pt.ua.workwheels.acceptance.VehicleSteps.status(int)
+        expected: 422
+         but was: 404
+  ↷ And the error code is "VALIDATION_FAILED"                                                                  # pt.ua.workwheels.acceptance.VehicleSteps.errorCode(java.lang.String)
+  ↷ And the error lists field "type"                                                                           # pt.ua.workwheels.acceptance.VehicleSteps.errorField(java.lang.String)
+  ↷ And the inventory does not contain "WW-TEST-0005"                                                          # pt.ua.workwheels.acceptance.VehicleSteps.doesNotContain(java.lang.String)
+Scenario Outline: Invalid registrations fail with field-level errors and change nothing               # classpath:features/fleet/vehicle-registration.feature:53
+  ✘ Then the response status is 422                                                                   # pt.ua.workwheels.acceptance.VehicleSteps.status(int)
+        expected: 422
+         but was: 404
+  ↷ And the error code is "VALIDATION_FAILED"                                                         # pt.ua.workwheels.acceptance.VehicleSteps.errorCode(java.lang.String)
+  ↷ And the error lists field "identifier"                                                            # pt.ua.workwheels.acceptance.VehicleSteps.errorField(java.lang.String)
+  ↷ And the inventory does not contain ""                                                             # pt.ua.workwheels.acceptance.VehicleSteps.doesNotContain(java.lang.String)
+Scenario: Editing metadata of a reserved vehicle keeps its reservation and state            # classpath:features/fleet/vehicle-registration.feature:56
+        io.cucumber.java.PendingException: Blocked: no way to put a vehicle into RESERVED (needs US10 booking or fault flow)
+  ↷ When I change vehicle "WW-TEST-0006" to type "CARGO_BIKE" and attributes "model=Edited" # pt.ua.workwheels.acceptance.VehicleSteps.change(java.lang.String,java.lang.String,java.lang.String)
+  ↷ Then the vehicle "WW-TEST-0006" has state "RESERVED"                                    # pt.ua.workwheels.acceptance.VehicleSteps.hasState(java.lang.String,java.lang.String)
+Scenario: A client manager of another organization cannot read the inventory                                       # classpath:features/fleet/vehicle-registration.feature:63
+  ✘ Given a registered vehicle with identifier "WW-TEST-0007", type "ELECTRIC_BIKE" and attributes "model=Private" # pt.ua.workwheels.acceptance.VehicleSteps.registered(java.lang.String,java.lang.String,java.lang.String)
+        expected: 201
+         but was: 404
+  ↷ And I am signed in as a client manager of an unrelated organization                                            # pt.ua.workwheels.acceptance.VehicleSteps.signedInAsOtherClientManager()
+  ↷ When I list the vehicles                                                                                       # pt.ua.workwheels.acceptance.VehicleSteps.list()
+  ↷ Then the response does not mention "WW-TEST-0007"                                                              # pt.ua.workwheels.acceptance.VehicleSteps.doesNotMention(java.lang.String)
+[ERROR] Tests run: 8, Failures: 7, Errors: 1, Skipped: 0, Time elapsed: 1.199 s <<< FAILURE! -- in pt.ua.workwheels.acceptance.AcceptanceIT
+expected: 201
+ but was: 404
+expected: 201
+ but was: 404
+expected: 201
+ but was: 404
+expected: 201
+ but was: 404
+expected: 422
+ but was: 404
+expected: 422
+ but was: 404
+io.cucumber.java.PendingException: Blocked: no way to put a vehicle into RESERVED (needs US10 booking or fault flow)
+expected: 201
+ but was: 404
+expected: 201
+ but was: 404
+expected: 201
+ but was: 404
+expected: 201
+ but was: 404
+expected: 201
+ but was: 404
+expected: 201
+ but was: 404
+expected: 422
+ but was: 404
+expected: 422
+ but was: 404
+[ERROR] Tests run: 9, Failures: 7, Errors: 1, Skipped: 0
+[INFO] BUILD FAILURE

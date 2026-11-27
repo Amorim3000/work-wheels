@@ -24,6 +24,8 @@
 - Time-to-repair and SLA figures only count real faults.
 - Reading the latest state is one row per vehicle on the booking path; updating it at about 10 messages per second is negligible for PostgreSQL.
 
+**Implementation status (2026-11-26, WW-25).** The `active` flag exists (new vehicles `active=false`, state independent, edits change neither); the activation and deactivation operation and "an inactive vehicle is never offered" are **pending** their own story. Telemetry fault codes are classified by a **proposed** table ([telemetry contract](../telemetry-contract.md)): blocking and unknown codes make the vehicle unavailable, cosmetic ones do not. Tickets, reassignment and the SLA are not implemented.
+
 **Rejected.**
 - Deactivation as `Maintenance` with a reason: mixes planned downtime with faults and distorts time to repair.
 - Every user report blocks the vehicle: easy to abuse and lowers availability for cosmetic issues.

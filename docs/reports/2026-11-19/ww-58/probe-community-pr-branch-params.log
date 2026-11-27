@@ -1,0 +1,9 @@
+# Probe: SonarQube Community Build 26.11.0.134175 with PR / branch parameters
+== extra args: -Dsonar.pullrequest.key=7 -Dsonar.pullrequest.branch=feat -Dsonar.pullrequest.base=main
+[ERROR] Validation of project failed:
+  o To use the property "sonar.pullrequest.key" and analyze pull requests, Developer Edition or above is required. See https://docs.sonarsource.com/sonarqube-community-build/analyzing-source-code/analysis-parameters/#multibranch for more information.
+  o To use the property "sonar.pullrequest.branch" and analyze pull requests, Developer Edition or above is required. See https://docs.sonarsource.com/sonarqube-community-build/analyzing-source-code/analysis-parameters/#multibranch for more information.
+== extra args: -Dsonar.branch.name=feat
+[ERROR] Validation of project failed:
+  o To use the property "sonar.branch.name" and analyze branches, Developer Edition or above is required. See https://docs.sonarsource.com/sonarqube-community-build/analyzing-source-code/analysis-parameters/#multibranch for more information.
+[INFO] ------------------------------------------------------------------------

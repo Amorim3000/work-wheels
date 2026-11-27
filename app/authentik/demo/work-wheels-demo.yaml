@@ -1,0 +1,111 @@
+# yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+version: 1
+metadata:
+  name: work-wheels-demo-personas
+  labels:
+    blueprints.goauthentik.io/description: Synthetic demonstration personas (development and E2E only, mounted when WW_SEED_ENABLED=true)
+# The groups are repeated (same identifiers as work-wheels.yaml) so this file never depends on the order blueprints are applied in.
+entries:
+  - model: authentik_core.group
+    id: fleet_manager
+    identifiers:
+      name: work-wheels-fleet-manager
+    attrs:
+      name: work-wheels-fleet-manager
+  - model: authentik_core.group
+    id: client_manager
+    identifiers:
+      name: work-wheels-client-manager
+    attrs:
+      name: work-wheels-client-manager
+  - model: authentik_core.group
+    id: employee
+    identifiers:
+      name: work-wheels-employee
+    attrs:
+      name: work-wheels-employee
+  - model: authentik_core.group
+    id: technician
+    identifiers:
+      name: work-wheels-technician
+    attrs:
+      name: work-wheels-technician
+  - model: authentik_core.group
+    id: admin
+    identifiers:
+      name: work-wheels-admin
+    attrs:
+      name: work-wheels-admin
+  - model: authentik_core.user
+    id: ines_duarte
+    identifiers:
+      username: ines.duarte
+    attrs:
+      name: Inês Duarte
+      email: ines.duarte@example.test
+      password: !Env WW_DEMO_PASSWORD
+      groups: [!KeyOf fleet_manager]
+  - model: authentik_core.user
+    id: rui_tavares
+    identifiers:
+      username: rui.tavares
+    attrs:
+      name: Rui Tavares
+      email: rui.tavares@example.test
+      password: !Env WW_DEMO_PASSWORD
+      groups: [!KeyOf client_manager]
+  - model: authentik_core.user
+    id: marta_oliveira
+    identifiers:
+      username: marta.oliveira
+    attrs:
+      name: Marta Oliveira
+      email: marta.oliveira@example.test
+      password: !Env WW_DEMO_PASSWORD
+      groups: [!KeyOf employee]
+  - model: authentik_core.user
+    id: carlos_mendes
+    identifiers:
+      username: carlos.mendes
+    attrs:
+      name: Carlos Mendes
+      email: carlos.mendes@example.test
+      password: !Env WW_DEMO_PASSWORD
+      groups: [!KeyOf technician]
+  - model: authentik_core.user
+    id: platform_admin
+    identifiers:
+      username: platform.admin
+    attrs:
+      name: Platform Administrator
+      email: platform.admin@example.test
+      password: !Env WW_DEMO_PASSWORD
+      groups: [!KeyOf admin]
+  - model: authentik_core.user
+    id: sofia_lima
+    identifiers:
+      username: sofia.lima
+    attrs:
+      name: Sofia Lima
+      email: sofia.lima@example.test
+      password: !Env WW_DEMO_PASSWORD
+      groups: [!KeyOf client_manager]
+  - model: authentik_core.user
+    id: tiago_reis
+    identifiers:
+      username: tiago.reis
+    attrs:
+      name: Tiago Reis
+      email: tiago.reis@example.test
+      password: !Env WW_DEMO_PASSWORD
+      groups: [!KeyOf employee]
+  - model: authentik_core.user
+    id: ex_employee
+    identifiers:
+      username: ex.employee
+    attrs:
+      name: Former Employee
+      email: ex.employee@example.test
+      password: !Env WW_DEMO_PASSWORD
+      is_active: false
+      groups: [!KeyOf employee]

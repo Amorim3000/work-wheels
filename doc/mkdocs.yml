@@ -19,6 +19,8 @@ nav:
       - Overview and diagram: architecture/index.md
       - Components and modules: architecture/components.md
       - ADR register: architecture/decisions/index.md
+      - Authentication and authorization: architecture/authentication.md
+      - Telemetry contract and ingestion: architecture/telemetry-contract.md
       - Implementation gaps: architecture/implementation-gaps.md
       - Architecture audit (WW-54): architecture/audit.md
       - Technology rationale: architecture/technology-rationale.md
@@ -39,11 +41,14 @@ nav:
       - ADR 0015 — VM deployment hardening: architecture/decisions/0015-vm-deployment-hardening.md
       - ADR 0016 — API conventions and tenant isolation: architecture/decisions/0016-api-conventions-and-tenant-isolation.md
       - ADR 0017 — MVP scope and quality targets: architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md
+      - ADR 0018 — Authentication topology: architecture/decisions/0018-authentication-topology-and-session.md
   - Requirements:
       - Product specification v1: requirements/product-specification.md
+      - Divergences from product-owner decisions: requirements/po-divergences.md
       - Four epics: requirements/epics.md
       - Personas: requirements/personas.md
       - 15 User Stories: requirements/user-stories/index.md
+      - WW-25 vehicle contract (hypotheses): requirements/vehicle-contract.md
   - Quality:
       - QA strategy and evidence: qa/index.md
       - Quality manual v1: qa/quality-manual.md
@@ -52,6 +57,8 @@ nav:
       - AI review log: qa/ai-log.md
       - Jira and Xray: development/jira-xray.md
       - Story / test traceability: development/traceability.md
+      - WW-25 acceptance tests: qa/ww-25-acceptance.md
+      - Exploratory session I2 environment: qa/exploratory-session-i2.md
       - SLOs and k6 load test: qa/slo-and-load.md
   - Development:
       - Getting started: development/index.md

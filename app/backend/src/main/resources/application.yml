@@ -1,8 +1,68 @@
+server:
+  tomcat:
+    use-relative-redirects: true  # redirects never depend on the Host header the proxy forwards
+  servlet:
+    session:
+      timeout: ${WW_SESSION_TIMEOUT:30m}  # idle time; the Authentik SSO session (8 h) outlives it, so sign-in is then silent
+      cookie:
+        name: ww_session
+        http-only: true
+        secure: ${WW_COOKIE_SECURE:true}
+        same-site: lax
 spring:
   application:
     name: work-wheels
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/workwheels}
+    username: ${DB_USER:workwheels}
+    password: ${DB_PASSWORD:local-dev-only}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    # Migrations run as the schema owner; the application role has DML only (ADR 0016). Unset: same account as the application.
+    user: ${DB_MIGRATION_USER:${DB_USER:workwheels}}
+    password: ${DB_MIGRATION_PASSWORD:${DB_PASSWORD:local-dev-only}}
+  mail:
+    host: ${SPRING_MAIL_HOST:localhost}
+    port: ${SPRING_MAIL_PORT:1025}
+work-wheels:
+  public-url: ${WW_PUBLIC_URL:http://localhost:3000}
+  mail:
+    from: ${WW_MAIL_FROM:Work Wheels <no-reply@workwheels.test>}
+  authentik:
+    url: ${WW_AK_URL:http://localhost:9000}
+    token: ${WW_AK_TOKEN:unset}
+  seed:
+    enabled: ${WW_SEED_ENABLED:false}
+  security:
+    issuer-uri: ${OIDC_ISSUER_URI:http://localhost:9000/application/o/work-wheels/}
+    jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:9000/application/o/work-wheels/jwks/}
+    # Browser sign-in (BFF): the code exchange goes to Authentik inside the network; the secret comes from the environment only.
+    token-uri: ${OIDC_TOKEN_URI:http://localhost:9000/application/o/token/}
+    client-secret: ${OIDC_CLIENT_SECRET:unset}
+    audience: ${OIDC_AUDIENCE:work-wheels-api}
+    allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
+  telemetry:
+    mqtt:
+      enabled: ${MQTT_ENABLED:true}
+      broker-uri: ${MQTT_BROKER_URI:tcp://localhost:1883}
+      topic-filter: fleet/+/telemetry
+      client-id: work-wheels-backend
+      max-payload-bytes: 4096
+      keep-alive-seconds: 30
+    max-future-skew: PT5M
+    low-battery-percent: 20
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics
+springdoc:
+  api-docs:
+    enabled: ${OPENAPI_ENABLED:true}
+  swagger-ui:
+    enabled: ${OPENAPI_ENABLED:true}
+    disable-swagger-default-url: true

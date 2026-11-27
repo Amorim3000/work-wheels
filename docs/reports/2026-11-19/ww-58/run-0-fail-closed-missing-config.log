@@ -1,0 +1,4 @@
+# Fail-closed: missing configuration
+$ env -u SONAR_TOKEN -u SONAR_PROJECT_KEY .github/scripts/sonar-scan.sh
+::error title=SonarQube not configured::Missing: SONAR_TOKEN SONAR_PROJECT_KEY. Quality gate NOT evaluated; this check fails closed. See doc/content/development/quality-gate.md
+exit=2
