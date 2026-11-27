@@ -12,7 +12,7 @@ umask 077
 mkdir -p "$(dirname "$out")"; : > "$out"
 # mosquitto_passwd runs in the broker image; the passwords reach it through the environment, never the command line.
 docker run --rm -i -e PUB="$MQTT_PUB_PASSWORD" -e SUB="$MQTT_SUB_PASSWORD" --entrypoint sh eclipse-mosquitto:2 -c '
-  touch /tmp/p && mosquitto_passwd -b -c /tmp/p ww-telemetry-pub "$PUB" && mosquitto_passwd -b /tmp/p ww-telemetry-sub "$SUB" && cat /tmp/p' > "$out"
+  mosquitto_passwd -b -c /tmp/p ww-telemetry-pub "$PUB" && mosquitto_passwd -b /tmp/p ww-telemetry-sub "$SUB" && cat /tmp/p' > "$out"
 # The broker runs as uid 1883 in the image and refuses a password file other users can read.
 chmod 0600 "$out"; chown 1883:1883 "$out" 2>/dev/null || echo "note: chown $out to uid 1883 as root before starting the broker" >&2
 echo "wrote $out"
