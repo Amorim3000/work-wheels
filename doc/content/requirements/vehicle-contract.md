@@ -1,8 +1,8 @@
-# WW-25 vehicle contract: hypotheses for Product Owner validation
+# WW-25 vehicle contract: hypotheses approved by the Product Owner
 
-Jira [WW-25](https://work-wheels-tqs.atlassian.net/browse/WW-25) (US05, register, edit and list vehicles). Implemented on branch `WW-25-i2-core-integration` ([PR #43](https://github.com/Amorim3000/work-wheels/pull/43), open, not merged); **not accepted, not Done** until human approval and Product Owner decisions.
+Jira [WW-25](https://work-wheels-tqs.atlassian.net/browse/WW-25) (US05, register, edit and list vehicles). Implemented on branch `WW-25-i2-core-integration` ([PR #43](https://github.com/Amorim3000/work-wheels/pull/43), merged into `main` on 2026-11-27 without a recorded approval; its review fixes follow in a separate PR); **not Done** until that follow-up is approved (section 4.2 is decided).
 
-**Provenance (updated 2026-11-27).** The product baseline is the [Product Specification](product-specification.md) and Afonso's accepted decisions in PR #48 (ADRs 0010 to 0017). The human reviewer of PR #43 exercised the application and reported it working, and accepted the flexible attribute approach, the provisional fault-code table and the unknown-fault policy; the exact tested commit and scenarios of that session are not confirmed ([exploratory notes](../qa/exploratory-session-i2.md)). The Product Owner has **not** individually approved H1 to H15 or the numerical validation limits: they are technical hypotheses retained from the implementation. Types `ELECTRIC_BIKE` and `CARGO_BIKE` and new vehicles created `AVAILABLE`, inactive and unallocated follow the product specification, ADR 0013 and the reviewer. Changing a hypothesis means changing the domain rule, its unit test and, where visible, the Cucumber scenario.
+**Provenance (updated 2026-11-27).** The product baseline is the [Product Specification](product-specification.md) and Afonso's accepted decisions in PR #48 (ADRs 0010 to 0017). The human reviewer of PR #43 exercised the application and reported it working, and accepted the flexible attribute approach, the provisional fault-code table and the unknown-fault policy; the exact tested commit and scenarios of that session are not confirmed ([exploratory notes](../qa/exploratory-session-i2.md)). The Product Owner approved H1 to H15, including the numerical validation limits, as stated in the table below (2026-11-27, review of the PR #43 follow-up). Types `ELECTRIC_BIKE` and `CARGO_BIKE` and new vehicles created `AVAILABLE`, inactive and unallocated follow the product specification, ADR 0013 and the reviewer. Changing a hypothesis means changing the domain rule, its unit test and, where visible, the Cucumber scenario.
 
 ## 1. What the approved criteria fix, and what they leave open
 
@@ -61,9 +61,9 @@ Edit request (`identifier` is optional and, if present, must equal the stored on
 {"identifier": "WW-TEST-0001", "type": "ELECTRIC_BIKE", "attributes": {"model": "Test-E2"}, "version": 0}
 ```
 
-## 4. Hypotheses (PROPOSED, unconfirmed)
+## 4. Hypotheses (APPROVED by the Product Owner, 2026-11-27)
 
-All of H1 to H15 remain **PROPOSED**; none is confirmed by the Product Owner or QA. **Changed in the 2026-11-26 alignment: H3, H6, H7 (detail), H13.** The previous wording is recorded in section 4.1.
+H1 to H15 are **APPROVED** by the Product Owner as written below (2026-11-27). **Changed in the 2026-11-26 alignment: H3, H6, H7 (detail), H13.** The previous wording is recorded in section 4.1.
 
 | # | Hypothesis | Rationale | Alternative |
 |---|---|---|---|
@@ -92,14 +92,14 @@ All of H1 to H15 remain **PROPOSED**; none is confirmed by the Product Owner or 
 | H13 | `version` optional, last write wins without it | `version` mandatory |
 | T1 (telemetry, new) | Any fault code moved the vehicle to maintenance | Only blocking or unknown codes do; see the [telemetry contract](../architecture/telemetry-contract.md) |
 
-### 4.2 Needs PO/QA confirmation
+### 4.2 Product Owner decisions (2026-11-27)
 
-1. **AC1 reading:** a new vehicle is `AVAILABLE` and `active=false` at once (H3, N8, ADR 0013). Which story owns activation, and does the AC1 text change?
-2. **Existing vehicles migrate to inactive** (`V5`): confirm, or choose active for pre-existing rows.
-3. **H6:** identifiers unique ignoring case (previously case-sensitive). Proposed change; needs PO and QA agreement.
-4. **H13:** `version` mandatory on `PUT`. Proposed change; clients that omitted it now get `422`.
-5. **T1:** the fault-code table (blocking: `E10` brakes, `E20` battery, `E30` motor, `E42` generic safety; cosmetic: `C01`, `C02`; unknown is blocking). Codes and categories are placeholders until the PO names the real list.
-6. All other hypotheses (H1, H2, H4, H5, H7 to H12, H14, H15) stay unconfirmed as before. The flexible string attributes with a mandatory `model` are kept for this iteration (reviewer, 2026-11-27); typed fields only when a real business rule needs them.
+1. **AC1 reading:** a new vehicle is `AVAILABLE` and `active=false` at once (H3, N8, ADR 0013). Decided: activation belongs to WW-91, and the AC1 text changes to say so ([US05](user-stories/us05.md)).
+2. **Existing vehicles migrate to inactive** (`V5`): confirmed.
+3. **H6:** identifiers unique ignoring case (previously case-sensitive). Approved by the PO (2026-11-27).
+4. **H13:** `version` mandatory on `PUT`; clients that omitted it now get `422`. Approved by the PO (2026-11-27).
+5. **T1:** the fault-code table (blocking: `E10` brakes, `E20` battery, `E30` motor, `E42` generic safety; cosmetic: `C01`, `C02`; unknown is blocking). Approved by the PO as it stands, including "unknown is blocking" (2026-11-27).
+6. All other hypotheses (H1, H2, H4, H5, H7 to H12, H14, H15) are approved by the PO (2026-11-27). The flexible string attributes with a mandatory `model` are kept for this iteration (reviewer, 2026-11-27); typed fields only when a real business rule needs them.
 
 ## 5. Errors
 
@@ -159,6 +159,7 @@ Only `pt.ua.workwheels.fleet.api` is visible to other modules (enforced by `Arch
 
 - **V5** (fleet): adds `active boolean NOT NULL DEFAULT false` (existing rows become inactive, their state untouched) and replaces the case-sensitive unique constraint by a unique index on `lower(identifier)`. If existing rows differ only by case the migration **fails explicitly** and rolls back; no record is merged or renamed silently. Resolve the collision by hand (rename or remove one row) and migrate again.
 - **V6** (identity): one membership per `(subject, role)`. **V7** (security): row-level security on `vehicle` and `vehicle_attribute`.
-- Evidence: `FlywayUpgradeIT` (clean boot; upgrade from the V4 schema with rows kept; V5 collision failure with nothing changed).
+- **V8** (identity): `department.is_default`, at most one per organization, where an invited fleet manager, technician or client manager lands (an employee lands in the department the inviting client manager names, else in that manager's own department). Backfill: Fleet Operations for the operator; for a client, its `General` department, else the first by name (never by id order).
+- Evidence: `FlywayUpgradeIT` (clean boot; upgrade from the V4 schema with rows kept and V8 defaults chosen by rule; V5 collision failure with nothing changed).
 - **Local development databases** that already applied V6 before V5 existed fail Flyway validation (out-of-order). Recreate them with `make reset`; this destroys the local stack and its volumes, so never run it against a shared database (none existed). A database created before the application role split also needs a reset, because the role script runs only on a fresh volume.
-- **Fault policy (provisional, ADR 0013).** Blocking faults move a registered vehicle to maintenance; cosmetic faults do not. Codes: blocking `E10` brakes, `E20` battery, `E30` motor, `E42` general safety; cosmetic `C01`, `C02`. An unknown code is treated as blocking (conservative simulator policy). The table and the unknown-code policy were accepted by the reviewer; the Product Owner has not confirmed the real code list. See the [telemetry contract](../architecture/telemetry-contract.md).
+- **Fault policy (ADR 0013; table T1 approved by the Product Owner, 2026-11-27).** Blocking faults move a registered vehicle to maintenance; cosmetic faults do not. Codes: blocking `E10` brakes, `E20` battery, `E30` motor, `E42` general safety; cosmetic `C01`, `C02`. An unknown code is treated as blocking (conservative simulator policy). The table and the unknown-code policy were approved by the Product Owner as they stand (2026-11-27); a different real code list from the simulator would be a new decision. See the [telemetry contract](../architecture/telemetry-contract.md).

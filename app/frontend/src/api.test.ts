@@ -63,6 +63,16 @@ describe('api (session cookie client)', () => {
     expect(new ApiError(500, 'X').code).toBe('X');
   });
 
+  it('reports the status of a non-JSON error page instead of failing to parse it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html><body>502 Bad Gateway</body></html>', { status: 502 })));
+    await expect(api('/api/v1/me')).rejects.toEqual(expect.objectContaining({ status: 502, code: 'ERROR' }));
+  });
+
+  it('rejects a successful status whose body is not JSON instead of returning it as data', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>index</html>', { status: 200 })));
+    await expect(api('/api/v1/me')).rejects.toEqual(expect.objectContaining({ status: 200, code: 'INVALID_RESPONSE' }));
+  });
+
   it('does not remember a failed token request', async () => {
     let first = true;
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
