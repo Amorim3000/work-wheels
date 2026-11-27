@@ -16,7 +16,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class PostgresTestConfiguration {
-    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine")
+            // Every distinct Spring context (cached for the whole JVM) holds its own pools; the default 100 slots run out.
+            .withCommand("postgres", "-c", "max_connections=300");
     private static final String APP_USER = "ww_app";
     private static final String APP_PASSWORD = "ww-app-test-only";
 
