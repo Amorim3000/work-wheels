@@ -200,20 +200,6 @@ docs/          Academic deliverables and reports
 
 </details>
 
-## Project bookmarks
-
-Bookmarks that exist only after the staging VM is provisioned (WW-77, blocked by a human). They are placeholders, not live links.
-
-| Bookmark | URL | Status |
-| --- | --- | --- |
-| Deployed application (staging) | `https://TBD-staging-host` | PENDING: no VM yet |
-| Authentik (identity) | `https://TBD-staging-host/application/o/work-wheels/` | PENDING |
-| Delivery runs (`delivery-*` jobs of CI) | [Actions: CI](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml) | Live once the workflow reaches `main`; image build and scan run without the VM |
-| Container images | `ghcr.io/<owner>/work-wheels-{backend,frontend,simulator}` (tag `sha-<commit>`) | Live after the first run on `main` |
-| Observability dashboard | `TBD` | PENDING: not implemented |
-
-Deployment is by image digest with `app/compose.deploy.yml`; the env file stays outside Git (template: `app/deploy.env.example`). Spec: `specs/WW-77-delivery-seed/spec.md`.
-
 ## Team
 
 | Member | Responsibility |

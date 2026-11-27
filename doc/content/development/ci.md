@@ -44,10 +44,6 @@ Known cost, not changed here (tracked in Jira): the backend unit tests run three
 
 Recommended follow-up (not done here): commit `package-lock.json` files and switch the frontend to `npm ci`; this also makes builds reproducible.
 
-### Delivery jobs (WW-77)
-
-On a push to `main`, `delivery-build` → `delivery-scan` → `delivery-staging` run inside this workflow after `SonarQube quality gate` (`needs`), so the image SHA is the one the gate validated; there is no `workflow_run` workflow. Image scans there use the same policy as Q3. Details: [delivery and rollback](delivery-rollback.md).
-
 ### Q6 image scan (voluntary)
 
 `.github/workflows/image-scan.yml` builds the backend, frontend and simulator images and scans them with Trivy (weekly, manual, and on Dockerfile changes). Q6 is a voluntary practice, so this is **not** a required check and is **not** evidence for Q3. A local probe on 2026-11-19 found real HIGH/CRITICAL OS-package findings in the simulator (1) and frontend (58) images; the workflow will be red until base images are updated. The backend image was not built locally.

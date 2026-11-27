@@ -41,4 +41,12 @@ class SyntheticDatasetTest {
         var orgIds = SyntheticDataset.ORGANIZATIONS.stream().map(SyntheticDataset.Org::id).collect(Collectors.toSet());
         assertThat(SyntheticDataset.DEPARTMENTS).allSatisfy(d -> assertThat(orgIds).contains(d.organizationId()));
     }
+
+    @Test
+    void manifestIsDeterministicAndStatesTheExpectedShape() {
+        String a = SyntheticDataLoader.manifest(SyntheticDataset.vehicles(SyntheticDataset.SEED));
+        assertThat(a).isEqualTo(SyntheticDataLoader.manifest(SyntheticDataset.vehicles(SyntheticDataset.SEED)))
+                .contains("profile=synthetic-inventory-100", "organizations=3", "departments=6", "hubs=4", "vehicles=100");
+        assertThat(a).isNotEqualTo(SyntheticDataLoader.manifest(SyntheticDataset.vehicles(1L)));
+    }
 }

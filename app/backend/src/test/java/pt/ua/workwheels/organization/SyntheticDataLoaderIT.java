@@ -66,4 +66,16 @@ class SyntheticDataLoaderIT {
             system(() -> jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE identifier = 'bike-001'").param(owner).update());
         }
     }
+
+    @Test
+    void refusesToAdoptADepartmentWhoseIdHoldsOtherContent() {
+        loader.load();
+        UUID id = SyntheticDataset.RESEARCH_LOGISTICS;
+        system(() -> jdbc.sql("UPDATE department SET name = 'Edited by a user' WHERE id = ?").param(id).update());
+        try {
+            assertThatThrownBy(loader::load).isInstanceOf(IllegalStateException.class).hasMessageContaining(id.toString());
+        } finally {
+            system(() -> jdbc.sql("UPDATE department SET name = 'Research Logistics' WHERE id = ?").param(id).update());
+        }
+    }
 }

@@ -7,6 +7,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -65,6 +66,9 @@ public class SecurityConfiguration {
             // OpenAPI contract and Swagger UI (ADR 0016): read-only and public by decision; they describe routes, never data.
             // Switch off with OPENAPI_ENABLED=false where even the route map should stay private.
             .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
+            // WW-77: Prometheus scrape. Exposed (management.endpoints.web.exposure) only with a separate, unpublished management
+            // port in the deployment overlay, so it is reachable inside the Compose network and nowhere else.
+            .requestMatchers(EndpointRequest.to("prometheus")).permitAll()
             // Operations endpoints: the PR #43 contract (fleet manager) plus ADMIN, the technical administration role.
             .requestMatchers("/actuator/**").hasAnyRole("FLEET_MANAGER", "ADMIN")
             .requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()

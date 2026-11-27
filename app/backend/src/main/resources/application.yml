@@ -62,6 +62,12 @@ management:
     web:
       exposure:
         include: health,info,metrics
+  # Deployment overlay sets MANAGEMENT_SERVER_PORT (private) and adds prometheus to the exposure; local dev keeps one port.
+  metrics:
+    tags:
+      application: work-wheels-backend
+      environment: ${WW_ENVIRONMENT:local}
+      release: ${WW_RELEASE:dev}
 springdoc:
   api-docs:
     enabled: ${OPENAPI_ENABLED:true}
