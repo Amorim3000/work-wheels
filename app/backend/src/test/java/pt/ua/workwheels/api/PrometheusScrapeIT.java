@@ -25,7 +25,7 @@ class PrometheusScrapeIT {
     void exposesTelemetryCountersWithEnvironmentAndReleaseTagsAndNoToken() throws Exception {
         String body = mvc.perform(get("/actuator/prometheus")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
-        assertThat(body).contains("telemetry_messages_total{", "result=\"", "environment=\"stage\"", "application=\"work-wheels-backend\"", "release=\"");
+        assertThat(body).contains("telemetry_messages_total{", "result=\"applied\"", "environment=\"stage\"", "application=\"work-wheels-backend\"", "release=\"");
     }
 
     @Test

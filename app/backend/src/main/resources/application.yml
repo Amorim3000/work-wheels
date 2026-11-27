@@ -51,8 +51,10 @@ work-wheels:
     mqtt:
       enabled: ${MQTT_ENABLED:true}
       broker-uri: ${MQTT_BROKER_URI:tcp://localhost:1883}
+      username: ${MQTT_USERNAME:}
+      password: ${MQTT_PASSWORD:}
       topic-filter: fleet/+/telemetry
-      client-id: work-wheels-backend
+      client-id: ${MQTT_CLIENT_ID:work-wheels-backend}
       max-payload-bytes: 4096
       keep-alive-seconds: 30
     max-future-skew: PT5M
