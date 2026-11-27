@@ -21,7 +21,7 @@ ADRs 0001 to 0007 were approved in the [WW-21 architecture](https://work-wheels-
 | [0015](0015-vm-deployment-hardening.md) | nginx with HTTPS, authenticated broker, one PostgreSQL server | **Accepted** |
 | [0016](0016-api-conventions-and-tenant-isolation.md) | Problem Details errors, OpenAPI and a tenant-isolation safety net; refines 0002 | **Accepted** (amended 2026-11-27: public OpenAPI and Swagger UI) |
 | [0017](0017-mvp-scope-extensions-and-quality-targets.md) | Extensions after the MVP core, roadmap as forecast, agreed SLOs, accessibility checks | **Accepted** |
-| [0018](0018-authentication-topology-and-session.md) | Authentication topology, identity keys and session policy; supplements 0004 | **Proposed** (recommended: Superseded by 0014, pending human decision) |
+| [0018](0018-authentication-topology-and-session.md) | Authentication topology, identity keys and session policy; supplements 0004 | **Superseded** by [0014](0014-browser-sign-in-and-account-provisioning.md) (2026-11-27; historical record retained) |
 
 ## How to interpret these decisions
 
