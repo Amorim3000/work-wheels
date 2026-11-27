@@ -223,6 +223,37 @@ class ProvisioningIT {
     }
 
     @Test
+    void aFailedCompensationDoesNotHideTheMailFailureAndLeavesNoLocalRowSoTheLeftoverLinkProvisionsNobody() {
+        UUID token = UUID.randomUUID();
+        given(authentik.createInvitation(anyString(), any(), any())).willReturn(token);
+        willThrow(new MailSendException("smtp down")).given(mailer).send(anyString(), anyString(), any());
+        willThrow(new IllegalStateException("Authentik unavailable")).given(authentik).deleteInvitation(token);
+        Command command = cmd(Role.EMPLOYEE, null, null);
+
+        assertThatThrownBy(() -> invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command))
+                .as("the caller still sees the original failure, so the admin knows to retry").isInstanceOf(MailSendException.class);
+
+        verify(authentik).deleteInvitation(token);
+        assertThat(jdbc.sql("SELECT count(*) FROM invitation WHERE email = ?").param(command.email()).query(Long.class).single()).isZero();
+        // Fail-closed: the invitation id that the stranded Authentik invitation carries (ww_invite) matches no local row.
+        @SuppressWarnings("unchecked")
+        var fixedData = org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
+        verify(authentik).createInvitation(anyString(), any(), fixedData.capture());
+        String strandedInviteId = (String) fixedData.getValue().get("attributes.ww_invite");
+        assertThat(invitations.bind("leftover-" + suffix, strandedInviteId, "EMPLOYEE", command.email())).isEmpty();
+        assertThat(memberships.findBySubject("leftover-" + suffix)).isEmpty();
+        // The admin's retry works: nothing local blocks it.
+        org.mockito.Mockito.reset(mailer);
+        assertThat(invitations.invite(managerA, Set.of(Role.CLIENT_MANAGER), command).email()).isEqualTo(command.email());
+    }
+
+    @Test
+    void theDatabaseRefusesASecondDefaultDepartmentInAnOrganization() {
+        assertThatThrownBy(() -> jdbc.sql("INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, 'Second ' || ?, true)")
+                .params(UUID.randomUUID(), clientA, suffix).update()).isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+    }
+
+    @Test
     void aCommittedInvitationIsNeverWithdrawn() {
         UUID token = UUID.randomUUID();
         given(authentik.createInvitation(anyString(), any(), any())).willReturn(token);

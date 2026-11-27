@@ -44,8 +44,17 @@ The mechanisms left open above were chosen and built for the vehicle API. The de
 
 ## Amendment 2026-11-27 (PR #43 closeout) — public API documentation exception
 
-This is a dated security-policy amendment, not a rewrite of the accepted decision. On 27 Nov 2026 the reviewer of PR #43 explicitly decided that the OpenAPI document and Swagger UI are public, in addition to health, info and status. **Afonso (Product Owner) is to be notified; this amendment has not been approved by him.** The text of the original decision is unchanged.
+This is a dated security-policy amendment, not a rewrite of the accepted decision. On 27 Nov 2026 the reviewer of PR #43 explicitly decided that the OpenAPI document and Swagger UI are public, in addition to health, info and status. **The Product Owner confirmed this decision on 2026-11-27.** The text of the original decision is unchanged.
 
 - Rule: all API endpoints require a valid session or bearer token, except health, info, status, OpenAPI documentation (`/v3/api-docs`) and Swagger UI (`/swagger-ui.html`). Only GET is public. The public documentation does not grant access to protected resources and does not bypass role authorization, CSRF for browser mutations or tenant isolation; "Try it out" still needs a pasted token.
 - Content rules: schemas and examples must not contain secrets, real records or personal data, and internal helper routes are not documented (`/api/v1/demo/*` and `/api/v1/csrf` are `@Hidden`). `OPENAPI_ENABLED=false` removes the routes (404) where even the route map must stay private.
 - Evidence: `OpenApiIT` (anonymous documentation access; anonymous and wrong-role calls to protected routes denied; no secret-like or e-mail strings in the document; helper routes absent).
+
+## Amendment 2026-11-27 (PR #67) — one client organization per account
+
+Decided by the Product Owner. An account belongs to **at most one client organization**; a person who works for two client organizations has two accounts (one email address per organization). Several roles on that one account stay allowed (for example `FLEET_MANAGER` plus `CLIENT_MANAGER`).
+
+- Provisioning: an invitation is refused with a conflict when the email or username already exists in Authentik, so a second client organization cannot be added through an invitation.
+- Fail-closed: if the data ever shows organization roles in more than one client organization, `TenantContextFilter` gives that caller no tenant scope (no rows, never "all"). Tested in `TenantContextFilterTest`.
+- Not enforced in the database: no constraint links a subject's memberships to a single client organization. Residual risk until a story needs it.
+- Invitation email failure: when the mail cannot be sent, the invitation is **cancelled** (local row rolled back, Authentik invitation withdrawn) and the API answers `502 MAIL_UNAVAILABLE`; the administrator retries. If the withdrawal itself fails it is logged, and the leftover Authentik invitation provisions nobody because no local invitation matches it (`ProvisioningIT`).

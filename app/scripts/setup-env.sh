@@ -65,17 +65,40 @@ generate() { # type [source-key]
   esac
 }
 
-# The compose project's postgres volume already exists (initialized with the previous password). Without a docker CLI:
-# assume not. The daemon was checked up front, so a failed inspect means "no volume".
-database_volume_exists() {
-  command -v docker >/dev/null 2>&1 && docker volume inspect "${COMPOSE_PROJECT}_postgres_data" >/dev/null 2>&1
+# Secrets fixed when a stateful volume was first initialised (key:volume). A new random value cannot replace them: the existing
+# volume would reject it. Their value is never guessed either, so with the volume present a missing key is not generated.
+VOLUME_BOUND=(
+  DB_PASSWORD:postgres_data
+  AUTHENTIK_POSTGRES_PASSWORD:authentik_postgres_data
+  AUTHENTIK_SECRET_KEY:authentik_postgres_data
+)
+
+volume_of() { local pair; for pair in "${VOLUME_BOUND[@]}"; do [[ ${pair%%:*} == "$1" ]] && printf '%s' "${pair#*:}"; done; return 0; }
+
+# Without a docker CLI: assume no volume. A stopped daemon is checked up front (below), so a failed inspect means "no volume".
+volume_exists() {
+  command -v docker >/dev/null 2>&1 && docker volume inspect "${COMPOSE_PROJECT}_$1" >/dev/null 2>&1
 }
 
-# A stopped daemon is not "no volume": guessing would write a DB password the volume may reject. Checked before anything is
-# written, so a failed run leaves the env file as it was.
-if command -v docker >/dev/null 2>&1 && { [[ ! -f $ENV_FILE ]] || [[ -z $(current DB_PASSWORD) ]]; } && ! docker info >/dev/null 2>&1; then
+# Missing bound keys, decided before anything is written so that a refusal leaves the env file as it was.
+unset_bound=()
+for pair in "${VOLUME_BOUND[@]}"; do
+  [[ ! -f $ENV_FILE || -z $(current "${pair%%:*}") ]] && unset_bound+=("${pair%%:*}")
+done
+if ((${#unset_bound[@]})) && command -v docker >/dev/null 2>&1 && ! docker info >/dev/null 2>&1; then
   echo "setup: the Docker daemon is not reachable; start Docker and run 'make setup' again (nothing was changed)" >&2
   exit 1
+fi
+if ((${#unset_bound[@]})); then
+  for key in "${unset_bound[@]}"; do
+    # DB_PASSWORD has a documented compose default; the Authentik secrets have none and cannot be recovered from the volume.
+    [[ $key == DB_PASSWORD ]] && continue
+    if volume_exists "$(volume_of "$key")"; then
+      echo "setup: $key is not set in app/$ENV_FILE but the volume ${COMPOSE_PROJECT}_$(volume_of "$key") already exists;" \
+        "restore the value from your previous env file, or run 'make reset' to discard that volume (nothing was changed)" >&2
+      exit 1
+    fi
+  done
 fi
 
 created=0
@@ -93,14 +116,9 @@ for spec in "${GENERATED[@]}"; do
   key=${spec%%:*}; rest=${spec#*:}; type=${rest%%:*}; src=
   [[ $rest == *:* ]] && src=${rest#*:}
   [[ -n $(current "$key") ]] && continue
-  # The database password is applied once, when the postgres volume is first initialized: replacing the old default
-  # (explicit, or compose's fallback for an empty/missing key) would lock the backend and Flyway out of an existing volume.
-  # With such a volume it is kept (rotating it needs `make reset`); without one a random password is generated as usual.
-  if [[ $key == DB_PASSWORD ]] && database_volume_exists; then
-    grep -qE "^DB_PASSWORD='?local-dev-only'?$" "$ENV_FILE" && continue
-    sed -i "/^DB_PASSWORD=/d" "$ENV_FILE"; printf "DB_PASSWORD=local-dev-only\n" >> "$ENV_FILE"; kept_db=1
-    continue
-  fi
+  # The database password was applied when the volume was first initialised and is not known here: keep whatever the env file
+  # has (compose falls back to its documented default) instead of generating or writing one.
+  if [[ $key == DB_PASSWORD ]] && volume_exists postgres_data; then kept_db=1; continue; fi
   value=$(generate "$type" "$src")
   # Drop an empty or placeholder line, then append (single quotes: hashes contain $).
   sed -i "/^$key=/d" "$ENV_FILE"
@@ -119,6 +137,6 @@ fi
 if ((created)); then echo "setup: created app/$ENV_FILE"; fi
 if ((${#added[@]})); then echo "setup: generated ${added[*]}"; elif ((!kept_db)); then echo "setup: app/$ENV_FILE already complete, nothing changed"; fi
 if ((kept_db)); then
-  echo "setup: DB_PASSWORD set to the compose default local-dev-only, which the existing database volume was initialized with;" \
-    "if the backend cannot authenticate, or to rotate it, run 'make reset' and remove that line" >&2
+  echo "setup: DB_PASSWORD left as it is because the database volume ${COMPOSE_PROJECT}_postgres_data already exists (compose default" \
+    "local-dev-only when unset); to rotate it run 'make reset' first" >&2
 fi

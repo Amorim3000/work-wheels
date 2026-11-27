@@ -61,7 +61,7 @@ Edit request (`identifier` is optional and, if present, must equal the stored on
 {"identifier": "WW-TEST-0001", "type": "ELECTRIC_BIKE", "attributes": {"model": "Test-E2"}, "version": 0}
 ```
 
-## 4. Hypotheses (PROPOSED, unconfirmed)
+## 4. Hypotheses (APPROVED by the Product Owner, 2026-11-27)
 
 H1 to H15 are **APPROVED** by the Product Owner as written below (2026-11-27). **Changed in the 2026-11-26 alignment: H3, H6, H7 (detail), H13.** The previous wording is recorded in section 4.1.
 
@@ -162,4 +162,4 @@ Only `pt.ua.workwheels.fleet.api` is visible to other modules (enforced by `Arch
 - **V8** (identity): `department.is_default`, at most one per organization, where an invited fleet manager, technician or client manager lands (an employee lands in the department the inviting client manager names, else in that manager's own department). Backfill: Fleet Operations for the operator; for a client, its `General` department, else the first by name (never by id order).
 - Evidence: `FlywayUpgradeIT` (clean boot; upgrade from the V4 schema with rows kept and V8 defaults chosen by rule; V5 collision failure with nothing changed).
 - **Local development databases** that already applied V6 before V5 existed fail Flyway validation (out-of-order). Recreate them with `make reset`; this destroys the local stack and its volumes, so never run it against a shared database (none existed). A database created before the application role split also needs a reset, because the role script runs only on a fresh volume.
-- **Fault policy (provisional, ADR 0013).** Blocking faults move a registered vehicle to maintenance; cosmetic faults do not. Codes: blocking `E10` brakes, `E20` battery, `E30` motor, `E42` general safety; cosmetic `C01`, `C02`. An unknown code is treated as blocking (conservative simulator policy). The table and the unknown-code policy were accepted by the reviewer; the Product Owner has not confirmed the real code list. See the [telemetry contract](../architecture/telemetry-contract.md).
+- **Fault policy (ADR 0013; table T1 approved by the Product Owner, 2026-11-27).** Blocking faults move a registered vehicle to maintenance; cosmetic faults do not. Codes: blocking `E10` brakes, `E20` battery, `E30` motor, `E42` general safety; cosmetic `C01`, `C02`. An unknown code is treated as blocking (conservative simulator policy). The table and the unknown-code policy were approved by the Product Owner as they stand (2026-11-27); a different real code list from the simulator would be a new decision. See the [telemetry contract](../architecture/telemetry-contract.md).

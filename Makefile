@@ -117,7 +117,8 @@ reset: ## DESTROY the selected environment's containers and volumes (ENV=dev|e2e
 	$(DCA) down -v --remove-orphans
 
 # ---- verification --------------------------------------------------------------------------------------------------
-test: ## backend unit tests
+test: ## backend unit tests and the shell-script regression tests
+	app/scripts/setup-env.test.sh
 	$(MVN) test
 
 integration: ## backend unit + integration tests (mvn verify, includes Cucumber)
