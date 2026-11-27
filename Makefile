@@ -141,8 +141,9 @@ frontend-build: ## locked install, tests, typecheck and production build of the 
 simulator-test: ## telemetry simulator unit tests
 	cd app/simulator && python3 -m unittest
 
-scripts-test: ## setup-env.sh regression tests (Docker stubbed)
+scripts-test: ## setup-env.sh (Docker stubbed) and product-baseline generator tests
 	app/scripts/setup-env.test.sh
+	cd doc/tools && python3 -m unittest -q
 
 format: ## apply mechanical formatting: Java (Spotless), TypeScript (Prettier), Python (Ruff); never changes behaviour
 	$(MVN) spotless:apply
