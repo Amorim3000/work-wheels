@@ -54,23 +54,31 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(7);
+        assertThat(result.migrationsExecuted).isEqualTo(8);
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV7() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV8() throws Exception {
         flyway("upgrade", "4").migrate();
         sql("upgrade", """
                 INSERT INTO vehicle (id, identifier, type, state, version) VALUES
                   ('00000000-0000-0000-0000-000000000001', 'WW-OLD-1', 'ELECTRIC_BIKE', 'RESERVED', 3),
                   ('00000000-0000-0000-0000-000000000002', 'WW-OLD-2', 'CARGO_BIKE', 'MAINTENANCE', 0);
                 INSERT INTO vehicle_attribute VALUES ('00000000-0000-0000-0000-000000000001', 'model', 'Old');
-                INSERT INTO membership (subject, role) VALUES ('sub-1', 'FLEET_MANAGER')""");
+                INSERT INTO membership (subject, role) VALUES ('sub-1', 'FLEET_MANAGER');
+                INSERT INTO organization (id, name, kind) VALUES
+                  ('00000000-0000-0000-0000-0000000000c1', 'Client With General', 'CLIENT'),
+                  ('00000000-0000-0000-0000-0000000000c2', 'Client Without General', 'CLIENT');
+                INSERT INTO department (id, organization_id, name) VALUES
+                  ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', 'Zeta'),
+                  ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000c1', 'General'),
+                  ('00000000-0000-0000-0000-0000000000d3', '00000000-0000-0000-0000-0000000000c2', 'Beta'),
+                  ('00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000c2', 'Alpha')""");
 
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(3); // V5, V6, V7
+        assertThat(result.migrationsExecuted).isEqualTo(4); // V5, V6, V7, V8
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(scalar("upgrade", "SELECT state || ':' || version FROM vehicle WHERE identifier = 'WW-OLD-1'")).isEqualTo("RESERVED:3");
         assertThat(scalar("upgrade", "SELECT state FROM vehicle WHERE identifier = 'WW-OLD-2'")).isEqualTo("MAINTENANCE");
@@ -79,6 +87,12 @@ class FlywayUpgradeIT {
         assertThat(scalar("upgrade", "SELECT count(*) FROM pg_indexes WHERE schemaname = 'upgrade' AND indexname = 'uq_vehicle_identifier_ci'")).isEqualTo("1");
         assertThat(scalar("upgrade", "SELECT relrowsecurity::text || relforcerowsecurity::text FROM pg_class WHERE relname = 'vehicle' AND relnamespace = 'upgrade'::regnamespace"))
                 .isEqualTo("truetrue");
+        // V8: exactly one default department per organization, chosen by rule rather than by UUID order.
+        String defaultOf = "SELECT name FROM department WHERE is_default AND organization_id = '%s'";
+        assertThat(scalar("upgrade", defaultOf.formatted("bf1e5b18-4b4e-42df-874e-899838608531"))).isEqualTo("Fleet Operations");
+        assertThat(scalar("upgrade", defaultOf.formatted("00000000-0000-0000-0000-0000000000c1"))).isEqualTo("General");
+        assertThat(scalar("upgrade", defaultOf.formatted("00000000-0000-0000-0000-0000000000c2"))).isEqualTo("Alpha");
+        assertThat(scalar("upgrade", "SELECT count(*) FROM department WHERE is_default")).isEqualTo("3");
     }
 
     @Test

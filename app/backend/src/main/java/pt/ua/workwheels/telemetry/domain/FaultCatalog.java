@@ -6,7 +6,7 @@ import java.util.Map;
 
 /**
  * ADR 0013 fault severity: a blocking category (brakes, battery, motor, anything safety-related) makes the vehicle
- * unavailable; a cosmetic one does not. The code table below is PROPOSED, not confirmed by the product owner
+ * unavailable; a cosmetic one does not. The code table below was approved by the product owner on 2026-11-27
  * (doc/content/architecture/telemetry-contract.md). Unknown codes block: fail-safe, a new safety code must never be ignored.
  * shortcut: in-code table, move to configuration or reference data when the simulator and the product owner agree a real code list.
  */

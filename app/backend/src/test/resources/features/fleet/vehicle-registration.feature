@@ -15,7 +15,7 @@ Feature: Register and edit fleet vehicles (US05)
     Given I am signed in as a fleet manager
 
   @TEST_WW-60 @AC1
-  Scenario: A new vehicle with a unique identifier is created as available
+  Scenario: A new vehicle with a unique identifier is created AVAILABLE, inactive and unallocated
     When I register a vehicle with identifier "WW-TEST-0001", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     Then the response status is 201
     And the vehicle "WW-TEST-0001" has state "AVAILABLE"

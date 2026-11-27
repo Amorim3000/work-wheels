@@ -48,7 +48,7 @@ nav:
       - Four epics: requirements/epics.md
       - Personas: requirements/personas.md
       - 15 User Stories: requirements/user-stories/index.md
-      - WW-25 vehicle contract (hypotheses): requirements/vehicle-contract.md
+      - WW-25 vehicle contract: requirements/vehicle-contract.md
   - Quality:
       - QA strategy and evidence: qa/index.md
       - Quality manual v1: qa/quality-manual.md

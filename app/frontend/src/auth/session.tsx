@@ -7,6 +7,7 @@ import { api, ApiError, setUnauthorizedHandler } from '../api';
 // The backend session is idle-limited and renews against the longer Authentik session, so "sign in" again is a silent redirect.
 const EXPIRED = 'Your session has expired. Please sign in again.';
 const UNPROVISIONED = 'Your account is not provisioned for Work Wheels. Contact your administrator.';
+const UNAVAILABLE = 'Work Wheels is temporarily unavailable. Please try again in a moment.';
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('ww-auth') : null;
 
 export interface Me { subject: string; name: string; email: string; roles: string[]; organization: { id: string | null; name: string | null; departmentId: string | null; departmentName: string | null } }
@@ -47,8 +48,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setMe(profile); setStatus('authenticated');
     }).catch((error) => {
       if (cancelled) return;
+      // Only 403 means "signed in without a membership"; network errors, 5xx and proxy pages must not blame the account.
       if (error instanceof ApiError && error.status === 401) clear(null);
-      else clear(UNPROVISIONED, error instanceof ApiError && error.status === 403);
+      else if (error instanceof ApiError && error.status === 403) clear(UNPROVISIONED, true);
+      else clear(UNAVAILABLE);
     });
     return () => { cancelled = true; };
   }, [clear]);

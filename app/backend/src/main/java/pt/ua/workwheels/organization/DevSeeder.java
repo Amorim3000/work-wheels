@@ -52,9 +52,9 @@ class DevSeeder implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         org(HOSPITAL, "Hospital da Ria", "CLIENT");
         org(UNIVERSITY, "Universidade de Aveiro", "CLIENT");
-        dept(REHABILITATION, HOSPITAL, "Rehabilitation");
-        dept(FACILITIES, HOSPITAL, "Mobility & Facilities");
-        dept(CAMPUS, UNIVERSITY, "Campus Mobility");
+        dept(REHABILITATION, HOSPITAL, "Rehabilitation", false);
+        dept(FACILITIES, HOSPITAL, "Mobility & Facilities", true);
+        dept(CAMPUS, UNIVERSITY, "Campus Mobility", true);
         for (Persona persona : PERSONAS) {
             try {
                 authentik.userUuid(persona.username()).ifPresentOrElse(
@@ -74,7 +74,9 @@ class DevSeeder implements ApplicationRunner {
         jdbc.sql("INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").params(id, name, kind).update();
     }
 
-    private void dept(UUID id, UUID org, String name) {
-        jdbc.sql("INSERT INTO department (id, organization_id, name) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").params(id, org, name).update();
+    /** The default department is where an invited client manager lands; one per organization (V8). */
+    private void dept(UUID id, UUID org, String name, boolean isDefault) {
+        jdbc.sql("INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                .params(id, org, name, isDefault).update();
     }
 }

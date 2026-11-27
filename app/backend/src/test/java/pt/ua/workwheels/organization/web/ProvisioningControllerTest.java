@@ -24,6 +24,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.mail.MailSendException;
 import org.springframework.web.client.RestClientException;
 import pt.ua.workwheels.iam.AuthentikAuthoritiesConverter;
 import pt.ua.workwheels.iam.BrowserSecurityConfiguration;
@@ -80,6 +81,10 @@ class ProvisioningControllerTest {
         willThrow(new RestClientException("boom")).given(invitations).invite(any(), any(), any());
         mvc.perform(post("/api/v1/invitations").with(as("cm-1", "work-wheels-client-manager")).with(csrf()).contentType("application/json").content(BODY))
                 .andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("IDENTITY_PROVIDER_UNAVAILABLE"));
+        willThrow(new MailSendException("smtp down")).given(invitations).invite(any(), any(), any());
+        mvc.perform(post("/api/v1/invitations").with(as("cm-1", "work-wheels-client-manager")).with(csrf()).contentType("application/json").content(BODY))
+                .andExpect(status().isBadGateway()).andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("MAIL_UNAVAILABLE"));
     }
 
     @Test

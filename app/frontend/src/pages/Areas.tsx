@@ -40,7 +40,7 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
       setResult({ ok: true, text: `Invitation sent to ${email}.` }); setEmail(''); setName('');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'ERROR';
-      setResult({ ok: false, text: ({ IDENTITY_EXISTS: 'An account with this email already exists.', INVITATION_PENDING: 'There is already a pending invitation for this email.', INVALID_REQUEST: 'Check the form: a valid email, a name and a target organization are required.', ACCESS_DENIED: 'You are not allowed to invite this role.' } as Record<string, string>)[code] ?? 'The invitation could not be sent.' });
+      setResult({ ok: false, text: ({ IDENTITY_EXISTS: 'An account with this email already exists.', INVITATION_PENDING: 'There is already a pending invitation for this email.', INVALID_REQUEST: 'Check the form: a valid email, a name and a target organization are required.', ACCESS_DENIED: 'You are not allowed to invite this role.', MAIL_UNAVAILABLE: 'The invitation email could not be sent, so the invitation was not created. Try again later.' } as Record<string, string>)[code] ?? 'The invitation could not be sent.' });
     }
   }
 
