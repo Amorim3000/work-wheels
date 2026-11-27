@@ -1,10 +1,12 @@
 package pt.ua.workwheels.api;
 
+import io.swagger.v3.oas.annotations.Hidden;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+@Hidden // not part of the public API documentation (ADR 0016 amendment 2026-11-27)
 @RestController
 @RequestMapping("/api/v1/demo")
 public class DemoDashboardController {

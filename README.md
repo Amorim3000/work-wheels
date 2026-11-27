@@ -78,6 +78,7 @@ Host ports bind to `127.0.0.1` and can be overridden in `app/.env`. The browser 
 | --- | --- | --- |
 | Frontend (public origin) | <http://localhost:3000> | `FRONTEND_HOST_PORT` (and `WW_PUBLIC_URL`) |
 | Backend API | <http://localhost:8080/api/v1/status> | `BACKEND_HOST_PORT` |
+| API documentation (OpenAPI, Swagger UI; public, read-only, on this branch until PR #43 is merged) | <http://localhost:8080/swagger-ui.html>, <http://localhost:8080/v3/api-docs> | `OPENAPI_ENABLED=false` switches it off |
 | Authentik | <http://localhost:9000> | `AUTHENTIK_HTTP_PORT` |
 | Mailpit UI (all outgoing email: invitations, recovery) | <http://localhost:8025> | `MAILPIT_UI_PORT` |
 | Mailpit SMTP (used by a backend running on the host) | 1025 | `MAILPIT_SMTP_PORT` |

@@ -3,6 +3,7 @@ package pt.ua.workwheels.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
@@ -14,6 +15,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
+import pt.ua.workwheels.support.TestTokens;
 
 /** The generated OpenAPI contract (ADR 0016): public, read-only, and describing the RFC 9457 error body. */
 @SpringBootTest
@@ -55,5 +57,26 @@ class OpenApiIT {
     void documentationDoesNotOpenOtherRoutesOrWriteMethods() throws Exception {
         mvc.perform(get("/api/v1/vehicles")).andExpect(status().isUnauthorized());
         mvc.perform(post("/v3/api-docs")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void publicDocumentationNeverGrantsProtectedAccess() throws Exception {
+        // Anonymous: denied. Wrong role: denied. The public documentation changes neither rule.
+        mvc.perform(get("/api/v1/vehicles")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/vehicles").contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/v1/vehicles/00000000-0000-0000-0000-000000000001").contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
+        for (String token : java.util.List.of(TestTokens.employee(), TestTokens.technician(), TestTokens.admin())) {
+            mvc.perform(get("/api/v1/vehicles").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/actuator/metrics")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void documentHoldsNoSecretsNoRealRecordsAndNoInternalHelpers() throws Exception {
+        String docs = apiDocs();
+
+        assertThat(docs).doesNotContainIgnoringCase("secret").doesNotContainIgnoringCase("password").doesNotContain("eyJ");
+        assertThat(docs).doesNotContainPattern("[A-Za-z0-9._-]+@[A-Za-z0-9-]+\\.[a-z]{2,}");
+        assertThat((java.util.Map<String, Object>) JsonPath.read(docs, "$.paths")).doesNotContainKeys("/api/v1/csrf", "/api/v1/demo/fleet", "/api/v1/demo/client");
     }
 }
