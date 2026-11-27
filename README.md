@@ -1,132 +1,204 @@
-# Work Wheels — Fleet-as-a-Service for corporate service pools
+
+<div align="center">
+
+# Work Wheels
+
+**Shared electric mobility for organisations.**
+
+A fleet-as-a-service platform for managing shared electric bikes and cargo bikes, built for institutional clients and their employees.
 
 [![CI](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Amorim3000/work-wheels/actions/workflows/ci.yml?query=branch%3Amain)
-[![Docs](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml/badge.svg)](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml)
-![Java 21](https://img.shields.io/badge/Java-21-orange)
-![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4-6DB33F)
-![React](https://img.shields.io/badge/React-Vite-61DAFB)
-![Playwright](https://img.shields.io/badge/E2E-Playwright-2EAD33)
-![Authentik](https://img.shields.io/badge/IdP-Authentik-FD4B2D)
+[![Docs](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml/badge.svg?branch=main)](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml)
+[![SonarCloud](https://img.shields.io/badge/Quality-SonarCloud-4E9BCD)](https://sonarcloud.io/dashboard?id=Amorim3000_work-wheels)
 
-Work Wheels manages shared electric bikes and cargo bikes for institutional clients. Employees reserve vehicles for work trips, client managers configure quotas, and the operator handles fleet state, telemetry, maintenance and relocations.
+[Product Specification](docs/TQS26-Product-Specification-v1.pdf) · [Architecture](doc/content/architecture/index.md) · [QA Manual](docs/TQS26-Quality-Manual-v1.pdf) · [Jira Board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog)
 
-**Project phase:** walking skeleton plus the first core slice (iteration I2, under review). Implemented on the integration branch: OIDC-protected API, vehicle registration/edit/list with PostgreSQL persistence (WW-25, contract values still pending Product Owner validation) and an MQTT telemetry consumer that keeps the latest vehicle state (WW-59). A Work Wheels sign-in UI (login, invitation activation, password recovery, role-guarded areas) runs on Authentik in the background; the role areas still show synthetic demonstration data. Bookings, telemetry history (TimescaleDB), billing and deployment monitoring are not implemented yet.
+</div>
 
-## Quick Start
+## About
 
-Requirements: Docker with Compose v2, `make`, `curl`, `openssl`, Node 22+. Java 21 only for local development (Maven comes with the repository: `app/backend/mvnw`).
+Work Wheels brings fleet operations, employee mobility and vehicle telemetry together in a single platform. The goal is to make shared work trips easier to organise, monitor and manage.
 
-```bash
-make setup        # check tools, create app/.env with random secrets, install frontend packages (idempotent)
-```
-
-There are two ways to work. Pick one; both use the same URLs and accounts, so they cannot run at the same time.
-
-**1. Local development: persistent infrastructure in Docker, backend and frontend on your machine**
-
-```bash
-make infra-up     # once: PostgreSQL, Authentik (server, worker, DB), Mailpit, Mosquitto, simulator; waits until ready
-make backend      # terminal 1: Spring Boot + DevTools (saving a .java file recompiles and restarts)
-make frontend     # terminal 2: Vite with hot reload; proxies the API and Authentik so there is one public origin
-# or both at once:  make dev
-```
-
-Stop the backend and frontend with Ctrl-C and start them again whenever you like: Authentik, the databases and your sessions' data keep running untouched. `make infra-down` stops the infrastructure without removing it (`make infra-up` resumes the same containers). Authentik takes minutes to start the first time, so leave it running for days.
-
-**2. Everything in Docker**
-
-```bash
-make up           # infrastructure + containerized backend and frontend (Nginx), waits until healthy
-make smoke        # backend, frontend, same-origin proxy, OIDC discovery, Authentik, Mailpit
-make down         # stop and remove the containers, keeping all data
-```
-
-Sign in at <http://localhost:3000> (`make creds` prints the demo accounts and password). `app/.env` is git-ignored (mode 600). `make setup` never overwrites existing values.
-
-## Tech stack
-
-Java 21 / Spring Boot 4 modular monolith, PostgreSQL, MQTT (Mosquitto) with a replaceable telemetry simulator, React + Vite frontend, Authentik (OIDC) for identity, Playwright for E2E, MkDocs for documentation.
-
-## Commands
-
-`ENV=e2e` selects the isolated E2E stack instead of the development one (for example `make ps ENV=e2e`).
-
-| Command | What it does |
+| Who | What they can do in the intended product |
 | --- | --- |
-| `make setup` | Check tools, create `app/.env` with random secrets, install frontend packages (idempotent) |
-| `make infra-up` / `infra-down` | Start only the infrastructure and wait until ready / stop it, keeping containers and data |
-| `make backend` / `frontend` / `dev` | Spring Boot (Maven + DevTools) / Vite with hot reload / both, on your machine |
-| `make up` / `down` | Whole stack in Docker / stop and remove containers, keeping data volumes |
-| `make restart S=backend` | Restart one service |
-| `make ps` / `logs` / `build` | Container status, follow logs (`S=<service>`), build images |
-| `make seed` | Re-apply the demo memberships (the backend also does it on every start) |
-| `make creds` | Print demo usernames and the local password |
-| `make test` / `integration` | Backend unit tests / `mvn verify` (integration and Cucumber) |
-| `make check` | Integration + frontend tests and build + strict docs |
-| `make smoke` | curl health checks on the running stack |
-| `make e2e` | Playwright in its **own** stack (project `work-wheels-e2e`, ports 3100/9100/…, own secrets and volumes); removed afterwards. `KEEP=1` keeps it for diagnosis, `REPEAT=2` runs the suite twice |
-| `make docs` / `docs-build` | Serve MkDocs with live reload (<http://localhost:8000>) / strict build |
-| `make reset` | Delete the selected environment's containers **and volumes** (asks; `FORCE=1` skips; `ENV=e2e` for the test stack) |
+| Employees | Find and book vehicles for work trips |
+| Client managers | Manage their organisation's employees, quotas and booking rules |
+| Fleet managers | Manage vehicles, availability and fleet operations |
+| Technicians | Handle maintenance and relocation tasks |
+| Platform administrators | Manage technical administration and account provisioning |
 
-Bare operator install (no demo personas): set `WW_DEMO_DATA=none` and `WW_SEED_ENABLED=false` in `app/.env`. The Work Wheels operator organization exists regardless. The first ADMIN is then made in Authentik (<http://localhost:9000>, user `akadmin`, whose password is `WW_DEMO_PASSWORD`: change it): add a user to the group `work-wheels-admin`; the membership is provisioned on that user's first sign-in. `make reset ENV=e2e` keeps `app/.env.e2e`, so remove it by hand to drop such edits.
+### Current progress
 
-## Services and ports
+- **Available:** sign-in, invitation activation, password recovery, role-based access, vehicle registration/editing/listing, tenant isolation and latest-state MQTT telemetry.
+- **In development:** vehicle lifecycle, organisation and hub management, bookings, maintenance workflows, trip history and billing.
+- **Delivery:** local development and automated verification are available; remote deployment and monitoring are not yet verified.
 
-Host ports bind to `127.0.0.1` and can be overridden in `app/.env`. The browser only needs the frontend URL: it is the single public origin (Vite in local mode, Nginx in Docker) and forwards the API and the sign-in flow.
+See the [implementation gap register](doc/content/architecture/implementation-gaps.md) and [Jira backlog](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) for the detailed status and acceptance criteria. The application uses synthetic demo data; implemented features are not a claim of full MVP acceptance.
 
-| Service | Default URL / port | Override |
+## Get started
+
+**Requirements:** Docker + Compose v2, Make, curl, OpenSSL and Node.js 22+. Java 21 is needed when running the backend on your machine; the Maven wrapper is included.
+
+```bash
+make setup
+make up
+make creds
+```
+
+Open **[localhost:3000](http://localhost:3000)** and sign in with a demo account printed by `make creds`.
+
+The first startup may take longer while Authentik initialises. Setup generates local secrets and preserves existing configuration. Never commit `app/.env`.
+
+### Developing locally
+
+Prefer hot reload? Stop the full Docker application first if it is running, then use:
+
+```bash
+make dev
+```
+
+This starts the infrastructure in Docker and runs Spring Boot and Vite on your machine. Alternatively, run `make infra-up` once, then `make backend` and `make frontend` in separate terminals. Both modes share the same ports and cannot run simultaneously.
+
+<details>
+<summary>Demo accounts</summary>
+
+All accounts are synthetic and local. Run `make creds` for the password.
+
+| Username | Role | Organisation |
 | --- | --- | --- |
-| Frontend (public origin) | <http://localhost:3000> | `FRONTEND_HOST_PORT` (and `WW_PUBLIC_URL`) |
-| Backend API | <http://localhost:8080/api/v1/status> | `BACKEND_HOST_PORT` |
-| API documentation (OpenAPI, Swagger UI; public, read-only, on this branch until PR #43 is merged) | <http://localhost:8080/swagger-ui.html>, <http://localhost:8080/v3/api-docs> | `OPENAPI_ENABLED=false` switches it off |
-| Authentik | <http://localhost:9000> | `AUTHENTIK_HTTP_PORT` |
-| Mailpit UI (all outgoing email: invitations, recovery) | <http://localhost:8025> | `MAILPIT_UI_PORT` |
-| Mailpit SMTP (used by a backend running on the host) | 1025 | `MAILPIT_SMTP_PORT` |
-| PostgreSQL | 5432 | `DB_HOST_PORT` |
-| MQTT broker | 1883 | `MQTT_HOST_PORT` |
+| `ines.duarte` | Fleet manager | Work Wheels |
+| `carlos.mendes` | Technician | Work Wheels |
+| `rui.tavares` | Client manager | Hospital da Ria |
+| `marta.oliveira` | Employee | Hospital da Ria |
+| `sofia.lima` | Client manager | Universidade de Aveiro |
+| `tiago.reis` | Employee | Universidade de Aveiro |
+| `platform.admin` | Technical admin | — |
+| `ex.employee` | Deactivated account (sign-in denied) | Hospital da Ria |
 
-Changing the frontend port changes the OIDC origin: also set `WW_PUBLIC_URL` and run `make infra-up` so Compose recreates the Authentik containers with the new value (`restart` does not re-read the environment).
+Invitations and password recovery emails are delivered to Mailpit. See [authentication and authorisation](doc/content/architecture/authentication.md).
 
-## Demo accounts
+</details>
 
-Local Authentik only; the password is `WW_DEMO_PASSWORD` from your `app/.env` (`make creds`). Sign in at <http://localhost:3000>. Two client organizations exist so tenant isolation can be tried out.
+<details>
+<summary>Local services and ports</summary>
 
-| User | Persona | Role | Organization |
-| --- | --- | --- | --- |
-| `ines.duarte` | Inês Duarte | FLEET_MANAGER | Work Wheels (operator) |
-| `carlos.mendes` | Carlos Mendes | TECHNICIAN | Work Wheels (operator) |
-| `rui.tavares` | Rui Tavares | CLIENT_MANAGER | Hospital da Ria |
-| `marta.oliveira` | Marta Oliveira | EMPLOYEE | Hospital da Ria |
-| `sofia.lima` | Sofia Lima | CLIENT_MANAGER | Universidade de Aveiro |
-| `tiago.reis` | Tiago Reis | EMPLOYEE | Universidade de Aveiro |
-| `platform.admin` | Platform Administrator | ADMIN (technical, no business data) | none |
-| `ex.employee` | Former Employee | deactivated account, sign-in must fail | Hospital da Ria |
+| Service | Address | Environment override |
+| --- | --- | --- |
+| Web application | [localhost:3000](http://localhost:3000) | `FRONTEND_HOST_PORT`, `WW_PUBLIC_URL` |
+| API status | [localhost:8080/api/v1/status](http://localhost:8080/api/v1/status) | `BACKEND_HOST_PORT` |
+| Swagger UI | [localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) | `OPENAPI_ENABLED=false` disables docs |
+| OpenAPI JSON | [localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs) | — |
+| Authentik | [localhost:9000](http://localhost:9000) | `AUTHENTIK_HTTP_PORT` |
+| Mailpit | [localhost:8025](http://localhost:8025) | `MAILPIT_UI_PORT` |
+| Mailpit SMTP | `1025` | `MAILPIT_SMTP_PORT` |
+| PostgreSQL | `5432` | `DB_HOST_PORT` |
+| MQTT | `1883` | `MQTT_HOST_PORT` |
+| Documentation (`make docs`) | [localhost:8000](http://localhost:8000) | — |
 
-New users are created by invitation only; emails (activation, password recovery) land in Mailpit. See [Authentication](doc/content/architecture/authentication.md).
+Local application service ports bind to loopback. The frontend is the single browser origin. Swagger and OpenAPI are public documentation; protected API operations still require authentication and authorisation.
 
-## Team
+When changing the frontend port, update `WW_PUBLIC_URL` and run `make infra-up` to recreate the affected Authentik containers; a restart alone does not reload environment settings.
 
-| Name | Role |
+</details>
+
+## Everyday commands
+
+| Command | Description |
 | --- | --- |
-| Afonso Santos | Team Coordinator and Product Owner |
-| Nuno Costa | QA Engineer |
-| Francisco Correia | DevOps Master |
+| `make up` / `make down` | Start / stop the full Docker stack (keep data) |
+| `make dev` | Develop with hot reload |
+| `make creds` | Show local demo credentials |
+| `make smoke` | Check the running application |
+| `make check` | Run backend, frontend and documentation checks |
+| `make e2e` | Run Playwright in an isolated stack |
+| `make docs` | Preview project documentation |
+| `make help` | List available commands |
 
-All team members contribute code and review.
+<details>
+<summary>More development and troubleshooting commands</summary>
 
-## Project links
+| Command | Description |
+| --- | --- |
+| `make infra-up` / `make infra-down` | Start / stop persistent infrastructure |
+| `make backend` / `make frontend` | Run one application component locally |
+| `make ps` | Show container status |
+| `make logs S=backend` | Follow a service's logs |
+| `make restart S=backend` | Restart a service |
+| `make build` | Build container images |
+| `make seed` | Reapply demo memberships |
+| `make test` | Backend unit tests |
+| `make integration` | Backend unit, integration and Cucumber tests |
+| `make frontend-build` | Frontend tests and build |
+| `make docs-build` | Strict documentation build |
+| `make e2e KEEP=1` | Keep the isolated E2E environment for diagnosis |
+| `make e2e REPEAT=2` | Repeat the E2E suite twice |
+| `make ps ENV=e2e` | Inspect the E2E environment |
 
-- [WorkWheels Jira Scrum board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) — canonical backlog and sprint planning
-- [Jira product stories](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20labels%20%3D%20product-backlog) — 15 Stories
-- [Jira/Xray acceptance tests](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20labels%20%3D%20qa-test) — 16 Test issues (unexecuted)
-- [Jira tests dashboard](https://work-wheels-tqs.atlassian.net/jira/dashboards/10001)
-- [Product Specification v1 (PDF)](docs/TQS26-Product-Specification-v1.pdf) — WW-53; source in `doc/content/requirements/product-specification.md`
-- [Architecture task WW-21](https://work-wheels-tqs.atlassian.net/browse/WW-21) and [merged architecture PR #22](https://github.com/Amorim3000/work-wheels/pull/22)
-- [QA Manual v1 (PDF)](docs/TQS26-Quality-Manual-v1.pdf) and [source](doc/content/qa/quality-manual.md) — practice matrix, AI policy, gaps
-- [GitHub Actions](https://github.com/Amorim3000/work-wheels/actions) and [Pull Requests](https://github.com/Amorim3000/work-wheels/pulls)
-- [MkDocs site](https://amorim3000.github.io/work-wheels/) — available only after the Pages workflow succeeds and GitHub Pages is enabled
+Stopping local backend/frontend processes leaves infrastructure running. `make infra-down` stops infrastructure without removing containers or data; `make down` removes containers but retains volumes. The E2E stack uses separate ports, secrets and volumes and is normally removed afterwards.
 
-SonarQube, observability dashboards, a live deployed application, and Xray execution evidence **do not have verified public links yet**.
+> **Warning:** `make reset` deletes containers **and volumes** in the selected environment. Use `ENV=e2e` for the test stack. `FORCE=1` bypasses confirmation. The environment file is retained.
+
+For a bare operator install, set `WW_DEMO_DATA=none` and `WW_SEED_ENABLED=false` in `app/.env`. Bootstrap the first administrator in local Authentik using `akadmin` (change the initial demo password), then assign the intended account to `work-wheels-admin`. The application provisions its membership at sign-in.
+
+</details>
+
+## Architecture & technology
+
+Work Wheels uses a **modular monolith** with explicit domain boundaries, a React client and a replaceable telemetry simulator. The browser authenticates through a backend-for-frontend (BFF), keeping OIDC tokens on the server.
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | React · TypeScript · Vite |
+| Backend | Java 21 · Spring Boot 4 |
+| Data | PostgreSQL · Flyway |
+| Identity | Authentik · OpenID Connect |
+| Telemetry | Mosquitto · MQTT · Python |
+| Infrastructure | Docker Compose · Nginx |
+| Testing & quality | JUnit · Testcontainers · Cucumber · Playwright · SonarQube · Trivy |
+| Documentation | MkDocs · Material for MkDocs |
+
+[Architecture overview and diagram](doc/content/architecture/index.md) · [Architecture decisions](doc/content/architecture/decisions/index.md) · [Authentication](doc/content/architecture/authentication.md)
+
+## Quality & contributing
+
+Each change starts with a Jira issue and clear acceptance criteria. Work in a dedicated branch or worktree, keep the scope focused, and open a pull request against `main`.
+
+Automated verification covers unit and integration tests, Cucumber, frontend tests, E2E, Sonar quality gates, dependency and image scans, workflow lint and documentation builds. Xray records acceptance-test executions. Human review and actual evidence remain required; neither a green build nor AI review replaces product acceptance.
+
+[Contributing guide](CONTRIBUTING.md) · [CI guide](doc/content/development/ci.md) · [QA evidence](doc/content/qa/index.md) · [Xray execution WW-102](https://work-wheels-tqs.atlassian.net/browse/WW-102)
+
+## Project resources
+
+| Resource | Link |
+| --- | --- |
+| Product requirements | [Specification PDF](docs/TQS26-Product-Specification-v1.pdf) · [Source](doc/content/requirements/product-specification.md) |
+| Quality strategy | [QA Manual PDF](docs/TQS26-Quality-Manual-v1.pdf) · [Source](doc/content/qa/quality-manual.md) |
+| Sprint planning | [Jira Scrum board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) |
+| User stories | [Jira stories](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Story) |
+| Acceptance tests | [Jira/Xray tests](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Test) · [Dashboard](https://work-wheels-tqs.atlassian.net/jira/dashboards/10001) |
+| Engineering | [Actions](https://github.com/Amorim3000/work-wheels/actions) · [Pull requests](https://github.com/Amorim3000/work-wheels/pulls) · [SonarCloud](https://sonarcloud.io/dashboard?id=Amorim3000_work-wheels) |
+| Documentation | [Repository source](doc/content/) · [Published site, when enabled](https://amorim3000.github.io/work-wheels/) |
+
+Remote staging, monitoring and branch-protection enforcement are tracked in Jira; this README does not claim they are operational. Some links require project access.
+
+<details>
+<summary>Repository structure</summary>
+
+```text
+app/
+  backend/      Spring Boot business modules and REST API
+  frontend/     React web application
+  simulator/    Independent MQTT telemetry publisher
+  e2e/          Playwright scenarios
+  load/         k6 load checks
+  compose.yml   Local stack
+specs/          Feature specifications and implementation plans
+doc/           MkDocs documentation source
+docs/          Academic deliverables and reports
+.github/       CI workflows and repository automation
+```
+
+</details>
 
 ## Project bookmarks
 
@@ -142,41 +214,20 @@ Bookmarks that exist only after the staging VM is provisioned (WW-77, blocked by
 
 Deployment is by image digest with `app/compose.deploy.yml`; the env file stays outside Git (template: `app/deploy.env.example`). Spec: `specs/WW-77-delivery-seed/spec.md`.
 
-## Repository structure
+## Team
 
-```text
-app/
-  backend/       Spring Boot 4 / Java 21 walking skeleton
-  frontend/      React / Vite placeholder
-  simulator/     independent synthetic MQTT publisher
-  e2e/           Playwright suite (make e2e; GitHub workflow on PRs that touch app/)
-  load/          k6 smoke-test script
-  compose.yml    local services, broker and application containers
-doc/
-  mkdocs.yml     site navigation and settings
-  requirements.txt
-  content/
-    architecture/
-      architecture.svg / architecture.png
-      components.md / implementation-gaps.md
-      decisions/   seven accepted ADRs and their index
-    requirements/  epics, personas, US01–US15
-    qa/            QA strategy and evidence register
-    development/   CI guide, Jira/Xray matrix, implementation plan
-docs/             TQS deliverable PDFs and presentation artifacts
-.github/          CI, docs publishing, automation and PR checklist
-```
+| Member | Responsibility |
+| --- | --- |
+| Afonso Santos | Team Coordinator & Product Owner |
+| Nuno Costa | QA Engineer |
+| Francisco Correia | DevOps Master |
 
-**Architecture:** a [modular monolith with eight domain modules](doc/content/architecture/index.md), approved in [WW-21](https://work-wheels-tqs.atlassian.net/browse/WW-21). The [seven ADRs](doc/content/architecture/decisions/index.md) are **Accepted** in the merged architecture, but not all capabilities are implemented. The [gap register](doc/content/architecture/implementation-gaps.md) tracks what is still missing.
+All members contribute to development and review.
 
-## Delivery and verification
+---
 
-Feature changes use Jira-linked branches and PRs targeting `main` **after** architecture integration. The initial skeleton CI checks backend tests, frontend build, strict MkDocs and Trivy. Separate workflows cover E2E, load testing and an Xray import template; they are not evidence of production readiness.
+<div align="center">
 
-Repository administrators must enable and enforce branch protections and Pages, and supply SonarQube / Xray / VM deployment credentials. See the [CI and deployment guide](doc/content/development/ci.md) and the [QA register](doc/content/qa/index.md). **No auto-merge or production deployment** is part of the skeleton.
+**Work Wheels** · TQS 2026/27 · Universidade de Aveiro
 
-TQS 2026/27, Universidade de Aveiro. All example organizations and test data are synthetic.
-
-## More
-
-[Documentation site](https://amorim3000.github.io/work-wheels/) · [Jira board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) · [ADRs](doc/content/architecture/decisions/index.md) · [CONTRIBUTING](CONTRIBUTING.md)
+</div>
