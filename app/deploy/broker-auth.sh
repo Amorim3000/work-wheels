@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC1090,SC1091
 # Creates the Mosquitto password file for one environment from the two MQTT passwords in its env file (WW-77, ADR 0015).
 # Usage: app/deploy/broker-auth.sh /etc/work-wheels/stage.env /etc/work-wheels/stage/passwd
 set -euo pipefail
 env_file=${1:?env file}; out=${2:?output passwd file}
+# shellcheck source=/dev/null
 set -a; . "$env_file"; set +a
 [ -n "${MQTT_PUB_PASSWORD:-}" ] && [ -n "${MQTT_SUB_PASSWORD:-}" ] || { echo "MQTT_PUB_PASSWORD and MQTT_SUB_PASSWORD must be set" >&2; exit 1; }
 [ "$MQTT_PUB_PASSWORD" != "$MQTT_SUB_PASSWORD" ] || { echo "publisher and subscriber must not share a password" >&2; exit 1; }
