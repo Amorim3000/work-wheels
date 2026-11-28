@@ -77,16 +77,25 @@ class TelemetryConfiguration {
         MqttTelemetryConsumer mqttTelemetryConsumer(
                 TelemetryIngestion ingestion,
                 TelemetryMetrics metrics,
-                TelemetryProperties properties) {
+                TelemetryProperties properties,
+                MeterRegistry registry) {
             TelemetryProperties.Mqtt mqtt = properties.mqtt();
-            return new MqttTelemetryConsumer(
-                    mqtt.brokerUri(),
-                    mqtt.clientId(),
-                    mqtt.topicFilter(),
-                    mqtt.keepAliveSeconds(),
-                    new TelemetryMessageParser(mqtt.maxPayloadBytes()),
-                    ingestion,
-                    metrics);
+            MqttTelemetryConsumer consumer =
+                    new MqttTelemetryConsumer(
+                            mqtt.brokerUri(),
+                            mqtt.clientId(),
+                            mqtt.topicFilter(),
+                            mqtt.keepAliveSeconds(),
+                            new TelemetryMessageParser(mqtt.maxPayloadBytes()),
+                            ingestion,
+                            metrics);
+            consumer.setCredentials(mqtt.username(), mqtt.password());
+            // 1 while the broker accepted the subscription, else 0: the signal the MQTT outage
+            // alert (WW-77) fires on.
+            io.micrometer.core.instrument.Gauge.builder(
+                            "telemetry.mqtt.subscribed", consumer, c -> c.isSubscribed() ? 1 : 0)
+                    .register(registry);
+            return consumer;
         }
 
         @Bean

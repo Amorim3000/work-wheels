@@ -1,5 +1,6 @@
 package pt.ua.workwheels.fleet.application;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,13 @@ class SystemFleetApi implements FleetApi {
     @Override
     public Optional<VehicleRef> findByIdentifier(String identifier) {
         return TenantContext.system(() -> vehicles.findByIdentifier(identifier));
+    }
+
+    @Override
+    public VehicleRef registerIfAbsent(
+            String identifier, String type, Map<String, String> attributes, UUID organizationId) {
+        return TenantContext.system(
+                () -> vehicles.registerIfAbsent(identifier, type, attributes, organizationId));
     }
 
     @Override

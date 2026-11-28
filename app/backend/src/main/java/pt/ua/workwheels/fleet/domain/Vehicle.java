@@ -106,6 +106,11 @@ public record Vehicle(
                 version);
     }
 
+    /** Allocation to an organization (US01); nothing else changes. */
+    public Vehicle allocatedTo(UUID organization) {
+        return new Vehicle(id, identifier, type, state, active, attributes, organization, version);
+    }
+
     /**
      * Idempotent: AVAILABLE, RESERVED and IN_USE become MAINTENANCE; MAINTENANCE and RETIRED stay
      * as they are.

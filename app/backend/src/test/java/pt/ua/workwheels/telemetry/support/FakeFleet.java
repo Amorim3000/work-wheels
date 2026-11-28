@@ -40,4 +40,10 @@ public class FakeFleet implements FleetApi {
     public void markUnderMaintenance(UUID vehicleId) {
         maintenanceCalls.add(vehicleId);
     }
+
+    @Override
+    public VehicleRef registerIfAbsent(
+            String identifier, String type, Map<String, String> attributes, UUID organizationId) {
+        return byIdentifier.computeIfAbsent(identifier, i -> new VehicleRef(UUID.randomUUID(), i));
+    }
 }

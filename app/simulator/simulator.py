@@ -80,6 +80,8 @@ def main():
     interval = max(1, int(os.getenv("INTERVAL_SECONDS", "10")))
     fleet = fleet_from_env()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    if os.getenv("MQTT_USERNAME"):  # the deployment broker requires credentials; the local one is anonymous
+        client.username_pw_set(os.environ["MQTT_USERNAME"], os.getenv("MQTT_PASSWORD", ""))
     while True:
         try:
             client.connect(host, int(os.getenv("MQTT_PORT", "1883")), keepalive=60)

@@ -1,0 +1,279 @@
+name: Delivery
+# WW-77, contract C4. Callable ONLY from the trusted `ci.yml` after `quality-gate` succeeded on a push to main: it runs in the
+# same workflow run (no workflow_run trigger, no manual ref, no pull-request path), so the SHA delivered is the SHA validated.
+# Builds each image once, scans it by digest, publishes `release-manifest.json`, and deploys to staging when a human enabled it.
+# Promotion to the demo environment is a separate, human-approved workflow (promote.yml); nothing here touches demo.
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        description: Commit validated by the caller (must equal the run's commit)
+        type: string
+        required: true
+      validation_run_id:
+        description: Run id of the validating CI run (must equal this run)
+        type: string
+        required: true
+      validation_run_attempt:
+        description: Attempt of the validating CI run (must equal this run)
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  verify:
+    name: Verify trigger and Quality Passport
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Trusted caller context
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+          IN_SHA: ${{ inputs.source_sha }}
+          IN_RUN: ${{ inputs.validation_run_id }}
+          IN_ATTEMPT: ${{ inputs.validation_run_attempt }}
+          # A fork or a pull request can never reach this job, but the repository is asserted as well.
+          REPO: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.repository.full_name }}
+        run: |
+          [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] || { echo "::error::delivery runs only for a push to main (got $EVENT $REF)"; exit 1; }
+          [ "$REPO" = "$HEAD_REPO" ] || { echo "::error::repository mismatch"; exit 1; }
+          [[ $IN_SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::source_sha is not a 40-hex commit"; exit 1; }
+          [ "$IN_SHA" = "$SHA" ] && [ "$IN_RUN" = "$RUN_ID" ] && [ "$IN_ATTEMPT" = "$ATTEMPT" ] \
+            || { echo "::error::inputs do not match the calling run (sha/run/attempt)"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Delivery script tests
+        run: app/deploy/test/run.sh
+      # The Passport is produced by the validation graph of this same run (WW-104, contract C3): schema 1, artifact name
+      # `quality-passport`. Missing or unreadable means no delivery; it is never replaced by "the latest green run".
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: quality-passport
+          path: passport
+      - name: Verify the Passport describes this exact push
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: app/deploy/verify-passport.sh passport/quality-passport.json "$REPO" "$SHA" "$RUN_ID" "$ATTEMPT"
+
+  build:
+    name: Build and push images
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend: ${{ steps.backend.outputs.digest }}
+      frontend: ${{ steps.frontend.outputs.digest }}
+      simulator: ${{ steps.simulator.outputs.digest }}
+      registry: ${{ steps.names.outputs.registry }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Image names (GHCR requires lowercase)
+        id: names
+        run: echo "registry=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/work-wheels" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The commit tag is for discovery only; deployment always uses the digest. Buildx attaches its native SBOM and provenance.
+      - name: Build and push backend
+        id: backend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app/backend
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: ${{ steps.names.outputs.registry }}-backend:sha-${{ github.sha }}
+      - name: Build and push frontend
+        id: frontend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app/frontend
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: ${{ steps.names.outputs.registry }}-frontend:sha-${{ github.sha }}
+      - name: Build and push simulator
+        id: simulator
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app/simulator
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: ${{ steps.names.outputs.registry }}-simulator:sha-${{ github.sha }}
+
+  scan:
+    name: Trivy ${{ matrix.service }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend, simulator]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image reference by digest
+        id: ref
+        env:
+          DIGEST: ${{ needs.build.outputs[matrix.service] }}
+          REGISTRY: ${{ needs.build.outputs.registry }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::build produced no valid digest"; exit 1; }
+          echo "image=${REGISTRY}-${SERVICE}@${DIGEST}" >> "$GITHUB_OUTPUT"
+      # Release scan by digest: HIGH and CRITICAL including findings without a fix (no ignore-unfixed); accepted exceptions
+      # only through the shared .trivyignore.yaml (reason, owner, expiry). A finding fails the job and blocks the manifest.
+      - name: Trivy image scan (release, by digest)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          scan-type: image
+          image-ref: ${{ steps.ref.outputs.image }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          trivyignores: .trivyignore.yaml
+          version: v0.70.0
+      - name: SBOM (SPDX) by digest
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          scan-type: image
+          image-ref: ${{ steps.ref.outputs.image }}
+          format: spdx-json
+          output: sbom-${{ matrix.service }}.spdx.json
+          version: v0.70.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ matrix.service }}
+          path: sbom-${{ matrix.service }}.spdx.json
+          retention-days: 90
+
+  manifest:
+    name: Release manifest
+    needs: [build, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Write and validate release-manifest.json
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+          REGISTRY: ${{ needs.build.outputs.registry }}
+          BACKEND: ${{ needs.build.outputs.backend }}
+          FRONTEND: ${{ needs.build.outputs.frontend }}
+          SIMULATOR: ${{ needs.build.outputs.simulator }}
+        run: |
+          flyway=$(find app/backend/src/main/resources/db/migration -name 'V*__*.sql' -printf '%f\n' | sed -n 's/^V\([0-9]\+\)__.*/\1/p' | sort -n | tail -1)
+          jq -n --arg repo "$REPO" --arg sha "$SHA" --arg run "$RUN_ID" --arg att "$ATTEMPT" --arg reg "$REGISTRY" --argjson fly "$flyway" \
+             --arg b "$BACKEND" --arg f "$FRONTEND" --arg s "$SIMULATOR" '{
+            schema_version: 1, repository: $repo, source_sha: $sha,
+            validation: {run_id: $run, run_attempt: $att, workflow: "ci.yml", passport_artifact: "quality-passport"},
+            flyway_latest: $fly,
+            images: {backend: {image: ($reg+"-backend"), digest: $b}, frontend: {image: ($reg+"-frontend"), digest: $f}, simulator: {image: ($reg+"-simulator"), digest: $s}},
+            scan: {tool: "trivy", policy: "HIGH,CRITICAL including unfixed; exceptions only via .trivyignore.yaml", result: "PASS"},
+            sbom: {format: "spdx-json", artifacts: ["sbom-backend", "sbom-frontend", "sbom-simulator"]},
+            attestation: "buildx SBOM and provenance attached to each image; no GitHub artifact attestation claimed",
+            release_eligibility: "pending: qualification record required (stage checks, approval)"
+          }' > release-manifest.json
+          hash=$(app/deploy/validate-manifest.sh release-manifest.json "$SHA")
+          {
+            echo "### Release manifest for ${SHA}"; echo
+            echo "SHA-256 of release-manifest.json: \`${hash}\`"; echo
+            echo "| Service | Image | Digest |"; echo "|---|---|---|"
+            jq -r '.images | to_entries[] | "| \(.key) | `\(.value.image)` | `\(.value.digest)` |"' release-manifest.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-manifest
+          path: release-manifest.json
+          retention-days: 90
+
+  stage:
+    name: Deploy to staging (by digest)
+    needs: manifest
+    # NOT_RUN (skipped) until a human provisions the VM and sets STAGING_ENABLED=true: skipped never means qualified.
+    if: ${{ vars.STAGING_ENABLED == 'true' }}
+    runs-on: [self-hosted, staging]
+    timeout-minutes: 30
+    # Serialised per environment and never cancelled mid-flight.
+    concurrency:
+      group: deploy-stage
+      cancel-in-progress: false
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-manifest
+      - name: Deploy (preflight, backup, pull, start, smoke, rollback to the last qualified release on failure)
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          SHA: ${{ github.sha }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          app/deploy/validate-manifest.sh release-manifest.json "$SHA" >/dev/null
+          app/deploy/deploy.sh stage /etc/work-wheels/stage.env release-manifest.json "$STAGING_URL" /etc/work-wheels/demo.env
+      - name: Qualification status
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          # Deployed and smoke-tested is NOT qualified. Qualification needs the deployed-candidate remote E2E and the applicable
+          # security/SLO checks; the E2E interface belongs to WW-104 and no SLO endpoint exists in this slice. Until those are
+          # run and recorded with app/deploy/qualify.sh, this release stays unqualified and promotion to demo is blocked.
+          {
+            echo "### Staging ${SHA}"; echo
+            echo "- Deployed by digest, smoke test passed."
+            echo "- **Not qualified**: remote E2E against the deployed candidate NOT_RUN (interface pending WW-104); SLO checks NOT_RUN (no endpoint in this slice)."
+            echo "- Promotion to demo is blocked until \`qualify.sh\` records a qualification (see delivery-rollback.md)."
+          } >> "$GITHUB_STEP_SUMMARY"

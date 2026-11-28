@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}  # never cancel a main run: it may be delivering
 
 jobs:
   backend-unit:
@@ -289,3 +289,19 @@ jobs:
           fi
           mapfile -t results < <(jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<<"$NEEDS")
           .github/scripts/quality-gate.sh "${results[@]}"
+
+  # WW-77 delivery (contract C4): the trusted, same-run callable workflow. Runs only for a push to main after the aggregate
+  # gate succeeded; delivery.yml re-checks the trigger, the run identity and the Quality Passport before it builds anything.
+  delivery:
+    name: Delivery
+    needs: quality-gate
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.quality-gate.result == 'success' }}
+    uses: ./.github/workflows/delivery.yml  # zizmor: ignore[self-repository] actionlint rejects the $/ form; same-repo callable, no ref to pin
+    with:
+      source_sha: ${{ github.sha }}
+      validation_run_id: ${{ github.run_id }}
+      validation_run_attempt: ${{ github.run_attempt }}
+    permissions:
+      contents: read
+      actions: read
+      packages: write

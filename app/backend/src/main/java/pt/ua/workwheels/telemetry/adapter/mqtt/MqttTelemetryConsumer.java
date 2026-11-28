@@ -45,6 +45,8 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
                 thread.setDaemon(true);
                 return thread;
             });
+    private String username = "";
+    private String password = "";
     private volatile MqttAsyncClient client;
     private volatile boolean running;
     private volatile boolean subscribed;
@@ -68,6 +70,15 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
         this.parser = parser;
         this.ingestion = ingestion;
         this.metrics = metrics;
+    }
+
+    /**
+     * Broker credentials; empty username keeps the anonymous connection of the local development
+     * broker. Call before start().
+     */
+    public void setCredentials(String username, String password) {
+        this.username = username;
+        this.password = password;
     }
 
     /**
@@ -125,6 +136,10 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
         options.setAutomaticReconnectDelay(1, MAX_RETRY_SECONDS);
         options.setKeepAliveInterval(keepAliveSeconds);
         options.setConnectionTimeout(10);
+        if (!username.isEmpty()) {
+            options.setUserName(username);
+            options.setPassword(password.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
         try {
             client.connect(
                     options,
