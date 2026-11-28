@@ -1,4 +1,9 @@
-# Skill Stub: Failure Triage (`failure-triage`)
+---
+name: failure-triage
+description: Classify and diagnose a failing build or test (assertion, setup, environment) before changing anything. Use when a make target or CI job fails.
+---
+
+# Failure Triage
 
 ## Purpose
 Investigate and classify automated test or verification build failures.

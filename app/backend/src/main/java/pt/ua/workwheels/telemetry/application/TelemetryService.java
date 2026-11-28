@@ -14,7 +14,10 @@ import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 
-/** Ingestion rules: reject device clocks in the future, ignore unknown vehicles, order by observed_at, react to faults. */
+/**
+ * Ingestion rules: reject device clocks in the future, ignore unknown vehicles, order by
+ * observed_at, react to faults.
+ */
 public class TelemetryService implements TelemetryIngestion {
     private static final Logger log = LoggerFactory.getLogger(TelemetryService.class);
 
@@ -24,7 +27,12 @@ public class TelemetryService implements TelemetryIngestion {
     private final Clock clock;
     private final Duration maxFutureSkew;
 
-    public TelemetryService(FleetApi fleet, LatestTelemetryStore store, TelemetryMetrics metrics, Clock clock, Duration maxFutureSkew) {
+    public TelemetryService(
+            FleetApi fleet,
+            LatestTelemetryStore store,
+            TelemetryMetrics metrics,
+            Clock clock,
+            Duration maxFutureSkew) {
         this.fleet = fleet;
         this.store = store;
         this.metrics = metrics;
@@ -42,7 +50,10 @@ public class TelemetryService implements TelemetryIngestion {
     private IngestOutcome decide(VehicleObservation observation) {
         Instant now = clock.instant();
         if (observation.observedAt().isAfter(now.plus(maxFutureSkew))) {
-            log.warn("Telemetry rejected: observed_at {} is beyond the allowed clock skew, vehicle={}", observation.observedAt(), observation.vehicleIdentifier());
+            log.warn(
+                    "Telemetry rejected: observed_at {} is beyond the allowed clock skew, vehicle={}",
+                    observation.observedAt(),
+                    observation.vehicleIdentifier());
             return IngestOutcome.FUTURE;
         }
         Optional<VehicleRef> vehicle = fleet.findByIdentifier(observation.vehicleIdentifier());
@@ -55,12 +66,22 @@ public class TelemetryService implements TelemetryIngestion {
             case DUPLICATE -> IngestOutcome.DUPLICATE;
             case STALE -> IngestOutcome.STALE;
             case APPLIED -> {
-                log.info("Telemetry applied vehicle={} battery={}% hub={} locked={} faults={} observedAt={}", ref.identifier(),
-                        observation.batteryPercent(), observation.hubId(), observation.locked(), observation.faultCodes(), observation.observedAt());
-                // Only a blocking fault (ADR 0013) matters here; ticket creation (US08) is out of scope and recovery never clears maintenance.
+                log.info(
+                        "Telemetry applied vehicle={} battery={}% hub={} locked={} faults={} observedAt={}",
+                        ref.identifier(),
+                        observation.batteryPercent(),
+                        observation.hubId(),
+                        observation.locked(),
+                        observation.faultCodes(),
+                        observation.observedAt());
+                // Only a blocking fault (ADR 0013) matters here; ticket creation (US08) is out of
+                // scope and recovery never clears maintenance.
                 if (FaultCatalog.blocks(observation.faultCodes())) {
                     fleet.markUnderMaintenance(ref.id());
-                    log.info("Vehicle {} marked under maintenance by blocking fault codes {}", ref.identifier(), observation.faultCodes());
+                    log.info(
+                            "Vehicle {} marked under maintenance by blocking fault codes {}",
+                            ref.identifier(),
+                            observation.faultCodes());
                 }
                 yield IngestOutcome.APPLIED;
             }

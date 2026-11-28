@@ -45,7 +45,7 @@ This page expands the [system architecture](index.md) approved in [WW-21](https:
 2. Dependencies follow the table. To react to events from a module that must not be imported directly, use domain events.
 3. Domain classes import no Spring, JPA or MQTT types.
 4. Tenant-owned database access filters by `organization_id`; only operator roles have cross-organization access.
-5. The architecture requires ArchUnit tests and two-tenant repository integration tests. **These checks are not yet implemented in the walking skeleton**, so they must not be marked green in the QA manual.
+5. The architecture requires ArchUnit tests and two-tenant repository integration tests. Implemented today for `fleet` and `telemetry`: `ArchitectureTest`, `TelemetryArchitectureTest` and `TenantIsolationIT` (two synthetic organizations). The other modules get theirs with their own stories; do not mark a module's boundary or tenant check green before it exists.
 
 Audit F11 (decided 2026-11-23): `telemetry` calls `fleet.api` directly; `fleet` never imports telemetry types, so the dependency stays one-way.
 

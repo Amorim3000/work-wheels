@@ -1,0 +1,31 @@
+groups:
+  - name: work-wheels
+    rules:
+      - alert: BackendDown
+        expr: up{job="backend"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Backend metrics endpoint is down"
+          description: "Prometheus cannot scrape the backend. Check `docker compose ps` and the backend logs (Loki: service=backend)."
+      - alert: HealthProbeFailing
+        expr: probe_success{job="probe"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Health probe failing: {{ $labels.instance }}"
+          description: "The frontend or the same-origin API is not answering 2xx."
+      - alert: TelemetryBrokerDisconnected
+        expr: telemetry_mqtt_subscribed == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Backend is not subscribed to the MQTT broker"
+          description: "No telemetry is being consumed. Check the broker container and credentials; the backend reconnects by itself and this alert clears on recovery."
+      - alert: TelemetryRejectedHigh
+        expr: sum(rate(telemetry_messages_total{result=~"invalid|error"}[5m])) > 0.5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Telemetry messages are being rejected"
+          description: "More than 0.5 messages/s rejected as invalid or failed for 5 minutes."

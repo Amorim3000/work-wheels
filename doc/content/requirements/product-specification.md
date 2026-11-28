@@ -1,5 +1,9 @@
 # Work Wheels: product specification report
 
+!!! note "Dated snapshot (v1, 2026-11-25): not the authority"
+    The current Product Specification is the Google Doc linked from the [information ownership](../development/information-ownership.md) page. This Markdown is the source of the archived checkpoint PDF in `docs/` and is not edited as policy. Current requirement identifiers: [product baseline](../requirements/product-baseline.md).
+
+
 | Item | Value |
 | --- | --- |
 | **Version** | v1, 2026-11-25 (first draft 2026-11-19) |

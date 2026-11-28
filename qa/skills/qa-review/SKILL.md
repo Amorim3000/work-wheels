@@ -1,4 +1,9 @@
-# Skill Stub: QA Review (`qa-review`)
+---
+name: qa-review
+description: Review a change against Gherkin acceptance criteria, domain boundaries, failure-path coverage and secrets. Use when asked to review a PR or diff of Work Wheels.
+---
+
+# QA Review
 
 ## Purpose
 Perform code review and compliance checks against system architectural guidelines and Gherkin feature definitions.

@@ -16,12 +16,18 @@ import pt.ua.workwheels.fleet.domain.VehicleTypeLockedException;
 import pt.ua.workwheels.fleet.domain.VehicleValidationException;
 import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
 
-/** RFC 9457 Problem Details (see {@link Problems}); validation adds the `fields` extension member. */
+/**
+ * RFC 9457 Problem Details (see {@link Problems}); validation adds the `fields` extension member.
+ */
 @RestControllerAdvice(assignableTypes = VehicleController.class)
 class VehicleExceptionHandler {
     @ExceptionHandler(VehicleValidationException.class)
     ResponseEntity<ProblemDetail> validation(VehicleValidationException e) {
-        ProblemDetail problem = Problems.of(HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED", "Vehicle data is invalid");
+        ProblemDetail problem =
+                Problems.of(
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        "VALIDATION_FAILED",
+                        "Vehicle data is invalid");
         problem.setProperty("fields", e.fields());
         return ResponseEntity.unprocessableContent().body(problem);
     }
@@ -41,9 +47,15 @@ class VehicleExceptionHandler {
         return error(HttpStatus.CONFLICT, "VEHICLE_TYPE_LOCKED", e.getMessage());
     }
 
-    @ExceptionHandler({VehicleVersionConflictException.class, OptimisticLockingFailureException.class})
+    @ExceptionHandler({
+        VehicleVersionConflictException.class,
+        OptimisticLockingFailureException.class
+    })
     ResponseEntity<ProblemDetail> versionConflict(RuntimeException e) {
-        return error(HttpStatus.CONFLICT, "VEHICLE_VERSION_CONFLICT", "The vehicle was changed by someone else; reload and retry");
+        return error(
+                HttpStatus.CONFLICT,
+                "VEHICLE_VERSION_CONFLICT",
+                "The vehicle was changed by someone else; reload and retry");
     }
 
     /** A malformed id cannot name an existing vehicle. */
@@ -54,10 +66,14 @@ class VehicleExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ProblemDetail> unreadable(HttpMessageNotReadableException e) {
-        return error(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "The request body is not valid JSON of the expected shape");
+        return error(
+                HttpStatus.BAD_REQUEST,
+                "MALFORMED_REQUEST",
+                "The request body is not valid JSON of the expected shape");
     }
 
-    private static ResponseEntity<ProblemDetail> error(HttpStatus status, String code, String message) {
+    private static ResponseEntity<ProblemDetail> error(
+            HttpStatus status, String code, String message) {
         return Problems.response(status, code, message);
     }
 }

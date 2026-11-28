@@ -11,12 +11,17 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * Real PostgreSQL (same major version as app/compose.yml) shared by every Spring test in the JVM.
- * Like production (ADR 0016), Flyway migrates as the container's superuser (the schema owner) while the application connects
- * as an ordinary role: a superuser would bypass row-level security and make every tenant-isolation test vacuous.
+ * Like production (ADR 0016), Flyway migrates as the container's superuser (the schema owner) while
+ * the application connects as an ordinary role: a superuser would bypass row-level security and
+ * make every tenant-isolation test vacuous.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class PostgresTestConfiguration {
-    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+    private static final PostgreSQLContainer POSTGRES =
+            new PostgreSQLContainer("postgres:18-alpine")
+                    // Every distinct Spring context (cached for the whole JVM) holds its own pools;
+                    // the default 100 slots run out.
+                    .withCommand("postgres", "-c", "max_connections=300");
     private static final String APP_USER = "ww_app";
     private static final String APP_PASSWORD = "ww-app-test-only";
 
@@ -26,12 +31,26 @@ public class PostgresTestConfiguration {
     }
 
     private static void createApplicationRole() {
-        try (Connection connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        try (Connection connection =
+                        DriverManager.getConnection(
+                                POSTGRES.getJdbcUrl(),
+                                POSTGRES.getUsername(),
+                                POSTGRES.getPassword());
                 Statement statement = connection.createStatement()) {
-            statement.execute("CREATE ROLE " + APP_USER + " LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '" + APP_PASSWORD + "'");
+            statement.execute(
+                    "CREATE ROLE "
+                            + APP_USER
+                            + " LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '"
+                            + APP_PASSWORD
+                            + "'");
             statement.execute("GRANT USAGE ON SCHEMA public TO " + APP_USER);
-            // Tables Flyway creates later are owned by the superuser; the application gets DML only, never DDL.
-            statement.execute("ALTER DEFAULT PRIVILEGES FOR ROLE " + POSTGRES.getUsername() + " IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO " + APP_USER);
+            // Tables Flyway creates later are owned by the superuser; the application gets DML
+            // only, never DDL.
+            statement.execute(
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE "
+                            + POSTGRES.getUsername()
+                            + " IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "
+                            + APP_USER);
         } catch (SQLException e) {
             throw new IllegalStateException("Could not create the application database role", e);
         }

@@ -1,14 +1,11 @@
-# Specifications Directory
+# Specifications
 
-This directory contains functional specifications, user story mappings, and acceptance criteria for Work Wheels.
+One folder per Jira story, named `<WW-KEY>-short-slug/`, holding Spec Kit's `spec.md`, `plan.md` and `tasks.md`. The Jira key comes from the user and is never guessed. Jira owns story scope and status; the spec records the approved input, the plan and the evidence.
 
-## US10 / WW-30 Pilot Feature Specification Placeholder
+Select the feature per worktree with `SPECIFY_FEATURE_DIRECTORY=specs/<WW-KEY>-slug`. Do not commit a global active-feature pointer. Workflow and limits: [AGENTS.md](../AGENTS.md).
 
-> **Note:** Specification placeholder only. No domain logic or code for booking is implemented in this pilot task.
-
-### Story Overview
-- **Jira Key:** WW-30 (US10)
-- **Title:** Vehicle Booking Management Placeholder
-- **Goal:** Enable client managers and authorized users to reserve vehicles for specified time windows within their organization.
-
-### Draft Acceptance Criteria
+| Folder | Content |
+| --- | --- |
+| [`WW-74-fail-closed-ci/`](WW-74-fail-closed-ci/spec.md) | Fail-closed CI (historical) |
+| [`WW-103-repository-development-foundations/`](WW-103-repository-development-foundations/spec.md) | Repository and development foundations (spec, plan, tasks, evidence) |
+| `WW-77-delivery-seed/` | Delivery seed (owned by WW-77; linked here when merged) |

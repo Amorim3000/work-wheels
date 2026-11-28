@@ -3,11 +3,12 @@
 Standalone on purpose (ADR 0006): it knows only the broker and the message contract, never the backend.
 Not a real hardware or booking adapter.
 """
+
 import json
 import os
 import random
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 SCHEMA_VERSION = 1
 
@@ -15,8 +16,16 @@ SCHEMA_VERSION = 1
 class Fleet:
     """Deterministic for a given seed: same seed, same battery curve and fault timing."""
 
-    def __init__(self, count=3, seed=None, start_battery=95, low_battery_start=None,
-                 fault_at=None, fault_code="E42", fault_vehicle="bike-001"):
+    def __init__(
+        self,
+        count=3,
+        seed=None,
+        start_battery=95,
+        low_battery_start=None,
+        fault_at=None,
+        fault_code="E42",
+        fault_vehicle="bike-001",
+    ):
         self.rng = random.Random(seed)
         self.ids = [f"bike-{i:03d}" for i in range(1, count + 1)]
         self.batteries = {vehicle: start_battery for vehicle in self.ids}
@@ -37,7 +46,7 @@ class Fleet:
             payload = {
                 "schema_version": SCHEMA_VERSION,
                 "vehicle_id": vehicle,
-                "observed_at": now.astimezone(timezone.utc).isoformat(),
+                "observed_at": now.astimezone(UTC).isoformat(),
                 "battery_percent": self.batteries[vehicle],
                 "hub_id": "hub-001",
                 "locked": True,
@@ -71,6 +80,8 @@ def main():
     interval = max(1, int(os.getenv("INTERVAL_SECONDS", "10")))
     fleet = fleet_from_env()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    if os.getenv("MQTT_USERNAME"):  # the deployment broker requires credentials; the local one is anonymous
+        client.username_pw_set(os.environ["MQTT_USERNAME"], os.getenv("MQTT_PASSWORD", ""))
     while True:
         try:
             client.connect(host, int(os.getenv("MQTT_PORT", "1883")), keepalive=60)
@@ -80,7 +91,7 @@ def main():
             time.sleep(2)
     client.loop_start()
     while True:
-        for topic, payload in fleet.tick(datetime.now(timezone.utc)):
+        for topic, payload in fleet.tick(datetime.now(UTC)):
             client.publish(topic, json.dumps(payload), qos=1)
             print(f"published {topic} battery={payload['battery_percent']} faults={payload['fault_codes']}", flush=True)
         time.sleep(interval)

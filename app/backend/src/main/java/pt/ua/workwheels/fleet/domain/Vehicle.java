@@ -7,13 +7,21 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * Vehicle aggregate. Pure domain: no Spring, JPA or MQTT. Edits only ever touch type and attributes;
- * state, active flag and organization are carried over unchanged, so a metadata edit cannot erase them.
- * {@code active} (ADR 0013) is independent of {@code state}; there is no activation operation yet (own story).
- * Identifiers are trimmed here and unique case-insensitively (database index on lower(identifier), PROPOSED H6).
+ * Vehicle aggregate. Pure domain: no Spring, JPA or MQTT. Edits only ever touch type and
+ * attributes; state, active flag and organization are carried over unchanged, so a metadata edit
+ * cannot erase them. {@code active} (ADR 0013) is independent of {@code state}; there is no
+ * activation operation yet (own story). Identifiers are trimmed here and unique case-insensitively
+ * (database index on lower(identifier), PROPOSED H6).
  */
-public record Vehicle(UUID id, String identifier, VehicleType type, VehicleState state, boolean active,
-                      Map<String, String> attributes, UUID organizationId, Long version) {
+public record Vehicle(
+        UUID id,
+        String identifier,
+        VehicleType type,
+        VehicleState state,
+        boolean active,
+        Map<String, String> attributes,
+        UUID organizationId,
+        Long version) {
     static final Pattern IDENTIFIER_PATTERN = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*$");
     static final Pattern ATTRIBUTE_KEY_PATTERN = Pattern.compile("^[a-z][a-z0-9_]{0,31}$");
     static final String REQUIRED_ATTRIBUTE = "model";
@@ -23,29 +31,52 @@ public record Vehicle(UUID id, String identifier, VehicleType type, VehicleState
         attributes = Map.copyOf(attributes);
     }
 
-    /** New vehicles are AVAILABLE (approved US05 AC1), inactive (ADR 0013) and unallocated; the type arrives as text and is validated here. */
-    public static Vehicle register(String rawIdentifier, String type, Map<String, String> attributes) {
+    /**
+     * New vehicles are AVAILABLE (approved US05 AC1), inactive (ADR 0013) and unallocated; the type
+     * arrives as text and is validated here.
+     */
+    public static Vehicle register(
+            String rawIdentifier, String type, Map<String, String> attributes) {
         String identifier = rawIdentifier == null ? null : rawIdentifier.trim();
         List<FieldError> errors = new ArrayList<>();
         if (identifier == null || identifier.isEmpty()) {
             errors.add(new FieldError("identifier", "is required"));
-        } else if (identifier.length() < 3 || identifier.length() > 64 || !IDENTIFIER_PATTERN.matcher(identifier).matches()) {
-            errors.add(new FieldError("identifier", "must be 3 to 64 characters: letters, digits, '.', '_' or '-', starting with a letter or digit"));
+        } else if (identifier.length() < 3
+                || identifier.length() > 64
+                || !IDENTIFIER_PATTERN.matcher(identifier).matches()) {
+            errors.add(
+                    new FieldError(
+                            "identifier",
+                            "must be 3 to 64 characters: letters, digits, '.', '_' or '-', starting with a letter or digit"));
         }
         VehicleType parsed = validateTypeAndAttributes(type, attributes, errors);
         if (!errors.isEmpty()) {
             throw new VehicleValidationException(errors);
         }
-        return new Vehicle(UUID.randomUUID(), identifier, parsed, VehicleState.AVAILABLE, false, attributes, null, null);
+        return new Vehicle(
+                UUID.randomUUID(),
+                identifier,
+                parsed,
+                VehicleState.AVAILABLE,
+                false,
+                attributes,
+                null,
+                null);
     }
 
     /**
-     * Full replace of type and attributes. A null identifier is accepted (omitted); a different one is rejected.
-     * The version is mandatory (PROPOSED H13). Order: validation (422), then retired (409), stale version (409), type lock (409).
+     * Full replace of type and attributes. A null identifier is accepted (omitted); a different one
+     * is rejected. The version is mandatory (PROPOSED H13). Order: validation (422), then retired
+     * (409), stale version (409), type lock (409).
      */
-    public Vehicle edit(String requestedIdentifier, String requestedType, Map<String, String> requestedAttributes, Long expectedVersion) {
+    public Vehicle edit(
+            String requestedIdentifier,
+            String requestedType,
+            Map<String, String> requestedAttributes,
+            Long expectedVersion) {
         List<FieldError> errors = new ArrayList<>();
-        if (requestedIdentifier != null && !requestedIdentifier.trim().equalsIgnoreCase(identifier)) {
+        if (requestedIdentifier != null
+                && !requestedIdentifier.trim().equalsIgnoreCase(identifier)) {
             errors.add(new FieldError("identifier", "cannot be changed"));
         }
         if (expectedVersion == null) {
@@ -64,18 +95,43 @@ public record Vehicle(UUID id, String identifier, VehicleType type, VehicleState
         if (parsed != type && state != VehicleState.AVAILABLE) {
             throw new VehicleTypeLockedException();
         }
-        return new Vehicle(id, identifier, parsed, state, active, requestedAttributes, organizationId, version);
+        return new Vehicle(
+                id,
+                identifier,
+                parsed,
+                state,
+                active,
+                requestedAttributes,
+                organizationId,
+                version);
     }
 
-    /** Idempotent: AVAILABLE, RESERVED and IN_USE become MAINTENANCE; MAINTENANCE and RETIRED stay as they are. */
+    /** Allocation to an organization (US01); nothing else changes. */
+    public Vehicle allocatedTo(UUID organization) {
+        return new Vehicle(id, identifier, type, state, active, attributes, organization, version);
+    }
+
+    /**
+     * Idempotent: AVAILABLE, RESERVED and IN_USE become MAINTENANCE; MAINTENANCE and RETIRED stay
+     * as they are.
+     */
     public Vehicle markUnderMaintenance() {
         if (state == VehicleState.MAINTENANCE || state == VehicleState.RETIRED) {
             return this;
         }
-        return new Vehicle(id, identifier, type, VehicleState.MAINTENANCE, active, attributes, organizationId, version);
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                VehicleState.MAINTENANCE,
+                active,
+                attributes,
+                organizationId,
+                version);
     }
 
-    private static VehicleType validateTypeAndAttributes(String type, Map<String, String> attributes, List<FieldError> errors) {
+    private static VehicleType validateTypeAndAttributes(
+            String type, Map<String, String> attributes, List<FieldError> errors) {
         VehicleType parsed = null;
         if (type == null || type.isEmpty()) {
             errors.add(new FieldError("type", "is required"));
@@ -83,24 +139,33 @@ public record Vehicle(UUID id, String identifier, VehicleType type, VehicleState
             try {
                 parsed = VehicleType.valueOf(type);
             } catch (IllegalArgumentException e) {
-                errors.add(new FieldError("type", "must be one of " + List.of(VehicleType.values())));
+                errors.add(
+                        new FieldError("type", "must be one of " + List.of(VehicleType.values())));
             }
         }
         Map<String, String> attrs = attributes == null ? Map.of() : attributes;
         if (attrs.size() > MAX_ATTRIBUTES) {
-            errors.add(new FieldError("attributes", "must have at most " + MAX_ATTRIBUTES + " entries"));
+            errors.add(
+                    new FieldError(
+                            "attributes", "must have at most " + MAX_ATTRIBUTES + " entries"));
         }
         String model = attrs.get(REQUIRED_ATTRIBUTE);
         if (model == null || model.isBlank()) {
             errors.add(new FieldError("attributes." + REQUIRED_ATTRIBUTE, "is required"));
         } else if (model.length() > 80) {
-            errors.add(new FieldError("attributes." + REQUIRED_ATTRIBUTE, "must be at most 80 characters"));
+            errors.add(
+                    new FieldError(
+                            "attributes." + REQUIRED_ATTRIBUTE, "must be at most 80 characters"));
         }
         attrs.forEach((key, value) -> {
             if (key == null || !ATTRIBUTE_KEY_PATTERN.matcher(key).matches()) {
-                errors.add(new FieldError("attributes." + key, "name must match [a-z][a-z0-9_]{0,31}"));
+                errors.add(
+                        new FieldError(
+                                "attributes." + key, "name must match [a-z][a-z0-9_]{0,31}"));
             } else if (!REQUIRED_ATTRIBUTE.equals(key) && (value == null || value.length() > 120)) {
-                errors.add(new FieldError("attributes." + key, "must be a string of at most 120 characters"));
+                errors.add(
+                        new FieldError(
+                                "attributes." + key, "must be a string of at most 120 characters"));
             }
         });
         return parsed;

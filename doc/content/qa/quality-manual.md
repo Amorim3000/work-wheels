@@ -1,5 +1,9 @@
 # Work Wheels: quality manual (v1, Iteration I2)
 
+!!! note "Dated snapshot (v1, 2026-11-25): not the authority"
+    The current QA Manual is the Google Doc linked from the [information ownership](../development/information-ownership.md) page. This Markdown is the source of the archived checkpoint PDF in `docs/` and is not edited as policy. Current requirement identifiers: [product baseline](../requirements/product-baseline.md).
+
+
 - **Version:** v1 · 2026-11-19 · Jira [WW-55](https://work-wheels-tqs.atlassian.net/browse/WW-55)
 - **Team:** Afonso (Team Coordinator, Product Owner), Nuno Costa (QA Engineer), Francisco Correia (DevOps Master). Student numbers: *pending, to be added by each member before the PDF freeze.*
 - **Language:** English only.

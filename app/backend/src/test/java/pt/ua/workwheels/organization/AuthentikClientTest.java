@@ -16,7 +16,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The Authentik client against a local HTTP server: wire format, authentication, and the best-effort compensation call. */
+/**
+ * The Authentik client against a local HTTP server: wire format, authentication, and the
+ * best-effort compensation call.
+ */
 class AuthentikClientTest {
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final List<String> bodies = new CopyOnWriteArrayList<>();
@@ -28,39 +31,54 @@ class AuthentikClientTest {
     @BeforeEach
     void start() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/", exchange -> {
-            String path = exchange.getRequestURI().toString();
-            requests.add(exchange.getRequestMethod() + " " + path + " auth=" + exchange.getRequestHeaders().getFirst("Authorization"));
-            bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            String json = "{}";
-            int status = 200;
-            if (path.startsWith("/api/v3/flows/instances/")) {
-                json = "{\"pk\":\"flow-pk\"}";
-            } else if (exchange.getRequestMethod().equals("POST") && path.startsWith("/api/v3/stages/invitation/invitations/")) {
-                json = "{\"pk\":\"" + invitation + "\"}";
-                status = 201;
-            } else if (path.startsWith("/api/v3/stages/invitation/invitations/?name=ww-lost")) {
-                json = "{\"results\":[{\"pk\":\"" + invitation + "\"}]}";
-            } else if (path.startsWith("/api/v3/stages/invitation/invitations/?name=")) {
-                json = "{\"results\":[]}";
-            } else if (exchange.getRequestMethod().equals("DELETE")) {
-                status = deleteStatus.get();
-                json = "";
-            } else if (path.contains("email=known@example.test") || path.contains("username=known")) {
-                json = "{\"results\":[{\"uuid\":\"sub-known\"}]}";
-            } else if (path.startsWith("/api/v3/core/users/")) {
-                json = "{\"results\":[]}";
-            }
-            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(status, status == 204 ? -1 : bytes.length);
-            if (status != 204) {
-                exchange.getResponseBody().write(bytes);
-            }
-            exchange.close();
-        });
+        server.createContext(
+                "/",
+                exchange -> {
+                    String path = exchange.getRequestURI().toString();
+                    requests.add(
+                            exchange.getRequestMethod()
+                                    + " "
+                                    + path
+                                    + " auth="
+                                    + exchange.getRequestHeaders().getFirst("Authorization"));
+                    bodies.add(
+                            new String(
+                                    exchange.getRequestBody().readAllBytes(),
+                                    StandardCharsets.UTF_8));
+                    String json = "{}";
+                    int status = 200;
+                    if (path.startsWith("/api/v3/flows/instances/")) {
+                        json = "{\"pk\":\"flow-pk\"}";
+                    } else if (exchange.getRequestMethod().equals("POST")
+                            && path.startsWith("/api/v3/stages/invitation/invitations/")) {
+                        json = "{\"pk\":\"" + invitation + "\"}";
+                        status = 201;
+                    } else if (path.startsWith(
+                            "/api/v3/stages/invitation/invitations/?name=ww-lost")) {
+                        json = "{\"results\":[{\"pk\":\"" + invitation + "\"}]}";
+                    } else if (path.startsWith("/api/v3/stages/invitation/invitations/?name=")) {
+                        json = "{\"results\":[]}";
+                    } else if (exchange.getRequestMethod().equals("DELETE")) {
+                        status = deleteStatus.get();
+                        json = "";
+                    } else if (path.contains("email=known@example.test")
+                            || path.contains("username=known")) {
+                        json = "{\"results\":[{\"uuid\":\"sub-known\"}]}";
+                    } else if (path.startsWith("/api/v3/core/users/")) {
+                        json = "{\"results\":[]}";
+                    }
+                    byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(status, status == 204 ? -1 : bytes.length);
+                    if (status != 204) {
+                        exchange.getResponseBody().write(bytes);
+                    }
+                    exchange.close();
+                });
         server.start();
-        client = new AuthentikClient("http://127.0.0.1:" + server.getAddress().getPort(), "service-token");
+        client =
+                new AuthentikClient(
+                        "http://127.0.0.1:" + server.getAddress().getPort(), "service-token");
     }
 
     @AfterEach
@@ -70,26 +88,43 @@ class AuthentikClientTest {
 
     @Test
     void createInvitationPostsTheFixedDataToTheEnrollmentFlowAndReturnsItsId() {
-        UUID created = client.createInvitation("ww-1", Instant.parse("2030-01-01T00:00:00Z"), Map.of("email", "a@example.test"));
+        UUID created =
+                client.createInvitation(
+                        "ww-1",
+                        Instant.parse("2030-01-01T00:00:00Z"),
+                        Map.of("email", "a@example.test"));
 
         assertThat(created).isEqualTo(invitation);
-        assertThat(requests).containsExactly(
-                "GET /api/v3/flows/instances/ww-invitation-enrollment/ auth=Bearer service-token",
-                "POST /api/v3/stages/invitation/invitations/ auth=Bearer service-token");
-        assertThat(bodies.get(1)).contains("\"name\":\"ww-1\"", "\"single_use\":true", "\"flow\":\"flow-pk\"", "a@example.test", "2030-01-01T00:00:00Z");
+        assertThat(requests)
+                .containsExactly(
+                        "GET /api/v3/flows/instances/ww-invitation-enrollment/ auth=Bearer service-token",
+                        "POST /api/v3/stages/invitation/invitations/ auth=Bearer service-token");
+        assertThat(bodies.get(1))
+                .contains(
+                        "\"name\":\"ww-1\"",
+                        "\"single_use\":true",
+                        "\"flow\":\"flow-pk\"",
+                        "a@example.test",
+                        "2030-01-01T00:00:00Z");
     }
 
     @Test
     void deleteInvitationCallsTheInvitationEndpoint() {
         client.deleteInvitation(invitation);
 
-        assertThat(requests).containsExactly("DELETE /api/v3/stages/invitation/invitations/" + invitation + "/ auth=Bearer service-token");
+        assertThat(requests)
+                .containsExactly(
+                        "DELETE /api/v3/stages/invitation/invitations/"
+                                + invitation
+                                + "/ auth=Bearer service-token");
     }
 
     @Test
     void aFailedDeletionNeverEscapesBecauseItIsOnlyACompensation() {
         deleteStatus.set(500);
-        client.deleteInvitation(invitation); // already gone (404) or Authentik failing (500): the caller's outcome must not change
+        client.deleteInvitation(
+                invitation); // already gone (404) or Authentik failing (500): the caller's outcome
+        // must not change
         deleteStatus.set(404);
         client.deleteInvitation(invitation);
         server.stop(0);
@@ -105,17 +140,22 @@ class AuthentikClientTest {
         server.stop(0);
         client.deleteInvitationNamed("ww-lost"); // Authentik unreachable: never escapes
 
-        assertThat(requests).containsExactly(
-                "GET /api/v3/stages/invitation/invitations/?name=ww-lost auth=Bearer service-token",
-                "DELETE /api/v3/stages/invitation/invitations/" + invitation + "/ auth=Bearer service-token",
-                "GET /api/v3/stages/invitation/invitations/?name=ww-none auth=Bearer service-token");
+        assertThat(requests)
+                .containsExactly(
+                        "GET /api/v3/stages/invitation/invitations/?name=ww-lost auth=Bearer service-token",
+                        "DELETE /api/v3/stages/invitation/invitations/"
+                                + invitation
+                                + "/ auth=Bearer service-token",
+                        "GET /api/v3/stages/invitation/invitations/?name=ww-none auth=Bearer service-token");
     }
 
     @Test
     void userExistsChecksEmailAndUsername() {
         assertThat(client.userExists("known@example.test")).isTrue();
         assertThat(client.userExists("unknown@example.test")).isFalse();
-        assertThat(requests).anyMatch(r -> r.contains("email=unknown@example.test")).anyMatch(r -> r.contains("username=unknown@example.test"));
+        assertThat(requests)
+                .anyMatch(r -> r.contains("email=unknown@example.test"))
+                .anyMatch(r -> r.contains("username=unknown@example.test"));
     }
 
     @Test

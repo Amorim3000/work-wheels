@@ -23,19 +23,30 @@ import pt.ua.workwheels.organization.Organizations;
 import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
 
-/** Minimal provisioning surface for WW-25; role gates are in SecurityConfiguration, who-may-invite-whom in the service. */
+/**
+ * Minimal provisioning surface for WW-25; role gates are in SecurityConfiguration,
+ * who-may-invite-whom in the service.
+ */
 @RestController
 @RequestMapping("/api/v1")
 class ProvisioningController {
-    record InvitationRequest(@NotBlank @Email @Size(max = 254) String email, @NotBlank @Size(max = 120) String name,
-            @NotNull Role role, UUID organizationId, UUID departmentId) {}
+    record InvitationRequest(
+            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Size(max = 120) String name,
+            @NotNull Role role,
+            UUID organizationId,
+            UUID departmentId) {}
+
     record OrganizationRequest(@NotBlank @Size(max = 120) String name) {}
 
     private final InvitationService invitations;
     private final Organizations organizations;
     private final MembershipService memberships;
 
-    ProvisioningController(InvitationService invitations, Organizations organizations, MembershipService memberships) {
+    ProvisioningController(
+            InvitationService invitations,
+            Organizations organizations,
+            MembershipService memberships) {
         this.invitations = invitations;
         this.organizations = organizations;
         this.memberships = memberships;
@@ -43,14 +54,23 @@ class ProvisioningController {
 
     @PostMapping("/invitations")
     @ResponseStatus(HttpStatus.CREATED)
-    InvitationService.Created invite(@Valid @RequestBody InvitationRequest request, Authentication authentication) {
-        return invitations.invite(Identity.subject(authentication), roles(authentication),
-                new InvitationService.Command(request.email(), request.name(), request.role(), request.organizationId(), request.departmentId()));
+    InvitationService.Created invite(
+            @Valid @RequestBody InvitationRequest request, Authentication authentication) {
+        return invitations.invite(
+                Identity.subject(authentication),
+                roles(authentication),
+                new InvitationService.Command(
+                        request.email(),
+                        request.name(),
+                        request.role(),
+                        request.organizationId(),
+                        request.departmentId()));
     }
 
     @PostMapping("/organizations")
     @ResponseStatus(HttpStatus.CREATED)
-    Organizations.OrganizationView createOrganization(@Valid @RequestBody OrganizationRequest request) {
+    Organizations.OrganizationView createOrganization(
+            @Valid @RequestBody OrganizationRequest request) {
         return organizations.createClient(request.name());
     }
 
@@ -62,21 +82,27 @@ class ProvisioningController {
         if (roles(authentication).contains(Role.ADMIN)) {
             return organizations.listClients();
         }
-        // A client manager only ever sees their own organization; a membership without one sees nothing.
-        UUID own = memberships.findBySubjectAndRole(Identity.subject(authentication), Role.CLIENT_MANAGER)
-                .map(m -> m.organizationId()).orElse(null);
+        // A client manager only ever sees their own organization; a membership without one sees
+        // nothing.
+        UUID own =
+                memberships
+                        .findBySubjectAndRole(Identity.subject(authentication), Role.CLIENT_MANAGER)
+                        .map(m -> m.organizationId())
+                        .orElse(null);
         return own == null ? List.of() : organizations.list(own);
     }
 
     private static Set<Role> roles(Authentication authentication) {
         Set<Role> roles = EnumSet.noneOf(Role.class);
-        authentication.getAuthorities().forEach(a -> {
-            for (Role role : Role.values()) {
-                if (role.authority().equals(a.getAuthority())) {
-                    roles.add(role);
-                }
-            }
-        });
+        authentication
+                .getAuthorities()
+                .forEach(a -> {
+                    for (Role role : Role.values()) {
+                        if (role.authority().equals(a.getAuthority())) {
+                            roles.add(role);
+                        }
+                    }
+                });
         return roles;
     }
 }

@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -12,12 +13,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -31,58 +30,113 @@ import pt.ua.workwheels.organization.api.MembershipService;
 @Configuration
 @EnableWebSecurity
 public class SecurityConfiguration {
-    /** Machine clients (tests, k6, Xray tooling): any request that carries a Bearer token. Stateless, no cookie, no CSRF (a forged cross-site request cannot set the header). */
+    /**
+     * Machine clients (tests, k6, Xray tooling): any request that carries a Bearer token.
+     * Stateless, no cookie, no CSRF (a forged cross-site request cannot set the header).
+     */
     @Bean
     @Order(1)
-    SecurityFilterChain securityFilterChain(HttpSecurity http, MembershipService memberships) throws Exception {
-        return http
-                .securityMatcher(SecurityConfiguration::carriesBearerToken)
-                // Stateless bearer-token API: CSRF protection stays at its default. The resource server exempts requests that carry a
-                // Bearer token (not forgeable cross-site); a CSRF rejection therefore means "no token" and is reported as 401 below.
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+    SecurityFilterChain securityFilterChain(HttpSecurity http, MembershipService memberships)
+            throws Exception {
+        return http.securityMatcher(SecurityConfiguration::carriesBearerToken)
+                // Stateless bearer-token API: CSRF protection stays at its default. The resource
+                // server exempts requests that carry a
+                // Bearer token (not forgeable cross-site); a CSRF rejection therefore means "no
+                // token" and is reported as 401 below.
+                .sessionManagement(
+                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(SecurityConfiguration::routes)
-                .oauth2ResourceServer(oauth2 -> oauth2
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(new ProvisionedJwtConverter(memberships)))
-                        .authenticationEntryPoint((request, response, exception) -> writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHENTICATED"))
-                        .accessDeniedHandler((request, response, exception) -> {
-                            if (exception instanceof org.springframework.security.web.csrf.CsrfException) {
-                                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHENTICATED");
-                            } else {
-                                writeError(response, HttpServletResponse.SC_FORBIDDEN, "ACCESS_DENIED");
-                            }
-                        }))
+                .oauth2ResourceServer(oauth2 ->
+                        oauth2.jwt(jwt ->
+                                        jwt.jwtAuthenticationConverter(
+                                                new ProvisionedJwtConverter(memberships)))
+                                .authenticationEntryPoint((request, response, exception) ->
+                                        writeError(
+                                                response,
+                                                HttpServletResponse.SC_UNAUTHORIZED,
+                                                "UNAUTHENTICATED"))
+                                .accessDeniedHandler((request, response, exception) -> {
+                                    if (exception
+                                            instanceof
+                                            org.springframework.security.web.csrf.CsrfException) {
+                                        writeError(
+                                                response,
+                                                HttpServletResponse.SC_UNAUTHORIZED,
+                                                "UNAUTHENTICATED");
+                                    } else {
+                                        writeError(
+                                                response,
+                                                HttpServletResponse.SC_FORBIDDEN,
+                                                "ACCESS_DENIED");
+                                    }
+                                }))
                 .build();
     }
 
     /**
-     * Default deny, shared by the bearer chain and the browser-session chain: a new endpoint is unreachable until it is listed
-     * here with an explicit role, whichever way the caller authenticated.
+     * Default deny, shared by the bearer chain and the browser-session chain: a new endpoint is
+     * unreachable until it is listed here with an explicit role, whichever way the caller
+     * authenticated.
      */
-    static void routes(AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry authorize) {
+    static void routes(
+            AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
+                    authorize) {
         authorize
-            .requestMatchers("/actuator/health", "/actuator/info", "/api/v1/status").permitAll()
-            // OpenAPI contract and Swagger UI (ADR 0016): read-only and public by decision; they describe routes, never data.
-            // Switch off with OPENAPI_ENABLED=false where even the route map should stay private.
-            .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
-            // Operations endpoints: the PR #43 contract (fleet manager) plus ADMIN, the technical administration role.
-            .requestMatchers("/actuator/**").hasAnyRole("FLEET_MANAGER", "ADMIN")
-            .requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()
-            .requestMatchers(HttpMethod.GET, "/api/v1/demo/fleet").hasRole("FLEET_MANAGER")
-            .requestMatchers(HttpMethod.GET, "/api/v1/demo/client").hasRole("CLIENT_MANAGER")
-            .requestMatchers(HttpMethod.GET, "/api/v1/demo/employee").hasRole("EMPLOYEE")
-            .requestMatchers(HttpMethod.GET, "/api/v1/demo/technician").hasRole("TECHNICIAN")
-            .requestMatchers(HttpMethod.POST, "/api/v1/vehicles").hasRole("FLEET_MANAGER")
-            .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*").hasRole("FLEET_MANAGER")
-            // Client managers are further limited to their own organization inside the controller.
-            // HEAD is served by the GET handlers; it needs its own rule or any authenticated role could probe ids.
-            .requestMatchers(HttpMethod.GET, "/api/v1/vehicles", "/api/v1/vehicles/*").hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
-            .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicles", "/api/v1/vehicles/*").hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
-            // Who may invite whom is decided by InvitationService; the route gate only keeps other roles out.
-            .requestMatchers(HttpMethod.POST, "/api/v1/invitations").hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
-            .requestMatchers(HttpMethod.POST, "/api/v1/organizations").hasRole("FLEET_MANAGER")
-            .requestMatchers(HttpMethod.GET, "/api/v1/organizations").hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
-            .anyRequest().denyAll();
+                .requestMatchers("/actuator/health", "/actuator/info", "/api/v1/status")
+                .permitAll()
+                // OpenAPI contract and Swagger UI (ADR 0016): read-only and public by decision;
+                // they describe routes, never data.
+                // Switch off with OPENAPI_ENABLED=false where even the route map should stay
+                // private.
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/v3/api-docs",
+                        "/v3/api-docs/**",
+                        "/swagger-ui.html",
+                        "/swagger-ui/**")
+                .permitAll()
+                // WW-77: Prometheus scrape. Exposed (management.endpoints.web.exposure) only with a
+                // separate, unpublished management port in the deployment overlay, so it is
+                // reachable inside the Compose network and nowhere else.
+                .requestMatchers(EndpointRequest.to("prometheus"))
+                .permitAll()
+                // Operations endpoints: the PR #43 contract (fleet manager) plus ADMIN, the
+                // technical administration role.
+                .requestMatchers("/actuator/**")
+                .hasAnyRole("FLEET_MANAGER", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/v1/me")
+                .authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/demo/fleet")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.GET, "/api/v1/demo/client")
+                .hasRole("CLIENT_MANAGER")
+                .requestMatchers(HttpMethod.GET, "/api/v1/demo/employee")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(HttpMethod.GET, "/api/v1/demo/technician")
+                .hasRole("TECHNICIAN")
+                .requestMatchers(HttpMethod.POST, "/api/v1/vehicles")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
+                .hasRole("FLEET_MANAGER")
+                // Client managers are further limited to their own organization inside the
+                // controller.
+                // HEAD is served by the GET handlers; it needs its own rule or any authenticated
+                // role could probe ids.
+                .requestMatchers(HttpMethod.GET, "/api/v1/vehicles", "/api/v1/vehicles/*")
+                .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicles", "/api/v1/vehicles/*")
+                .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
+                // Who may invite whom is decided by InvitationService; the route gate only keeps
+                // other roles out.
+                .requestMatchers(HttpMethod.POST, "/api/v1/invitations")
+                .hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/organizations")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.GET, "/api/v1/organizations")
+                .hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
+                .anyRequest()
+                .denyAll();
     }
 
     @Bean
@@ -91,12 +145,17 @@ public class SecurityConfiguration {
             @Value("${work-wheels.security.jwk-set-uri}") String jwkSetUri,
             @Value("${work-wheels.security.audience}") String audience) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), new AudienceValidator(audience), new AccessTokenValidator()));
+        decoder.setJwtValidator(
+                new DelegatingOAuth2TokenValidator<>(
+                        JwtValidators.createDefaultWithIssuer(issuer),
+                        new AudienceValidator(audience),
+                        new AccessTokenValidator()));
         return decoder;
     }
 
     @Bean
-    CorsConfigurationSource corsConfigurationSource(@Value("${work-wheels.security.allowed-origin}") String allowedOrigin) {
+    CorsConfigurationSource corsConfigurationSource(
+            @Value("${work-wheels.security.allowed-origin}") String allowedOrigin) {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(List.of(allowedOrigin));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "OPTIONS"));
@@ -112,7 +171,8 @@ public class SecurityConfiguration {
         return header != null && header.regionMatches(true, 0, "Bearer ", 0, 7);
     }
 
-    static void writeError(HttpServletResponse response, int status, String code) throws IOException {
+    static void writeError(HttpServletResponse response, int status, String code)
+            throws IOException {
         Problems.write(response, HttpStatus.valueOf(status), code);
     }
 }

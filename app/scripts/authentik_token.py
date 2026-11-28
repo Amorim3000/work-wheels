@@ -8,6 +8,7 @@ the client secret of the confidential client (ADR 0014). Machine access for test
 
   WW_DEMO_PASSWORD=... WW_OIDC_CLIENT_SECRET=... authentik_token.py [--base http://localhost:3000] [--user ines.duarte]
 """
+
 import argparse
 import base64
 import hashlib
@@ -86,9 +87,17 @@ def main():
 
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    authorize = "/application/o/authorize/?" + urllib.parse.urlencode({
-        "client_id": CLIENT_ID, "redirect_uri": redirect_uri, "response_type": "code", "scope": "openid profile email",
-        "state": secrets.token_urlsafe(8), "code_challenge": challenge, "code_challenge_method": "S256"})
+    authorize = "/application/o/authorize/?" + urllib.parse.urlencode(
+        {
+            "client_id": CLIENT_ID,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": "openid profile email",
+            "state": secrets.token_urlsafe(8),
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        }
+    )
 
     target = authorize
     for _ in range(8):
@@ -109,8 +118,16 @@ def main():
     if not code:
         sys.exit("no code in redirect")
 
-    form = urllib.parse.urlencode({"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri,
-                                   "client_id": CLIENT_ID, "client_secret": client_secret, "code_verifier": verifier}).encode()
+    form = urllib.parse.urlencode(
+        {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect_uri,
+            "client_id": CLIENT_ID,
+            "client_secret": client_secret,
+            "code_verifier": verifier,
+        }
+    ).encode()
     status, _, body = call("/application/o/token/", form, {"Content-Type": "application/x-www-form-urlencoded"})
     if status != 200:
         sys.exit(f"token endpoint answered {status}")

@@ -5,9 +5,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
- * One telemetry observation, independent of how it arrived. {@code vehicleIdentifier} is the fleet business
- * identifier; {@code observedAt} is the device clock, truncated to microseconds (PostgreSQL precision) so that
- * duplicates compare equal after a database round trip.
+ * One telemetry observation, independent of how it arrived. {@code vehicleIdentifier} is the fleet
+ * business identifier; {@code observedAt} is the device clock, truncated to microseconds
+ * (PostgreSQL precision) so that duplicates compare equal after a database round trip.
  */
 public record VehicleObservation(
         String vehicleIdentifier,
@@ -28,7 +28,8 @@ public record VehicleObservation(
             throw new InvalidObservationException("battery_percent must be between 0 and 100");
         }
         if (faultCodes == null || faultCodes.size() > MAX_FAULT_CODES) {
-            throw new InvalidObservationException("fault_codes must have at most " + MAX_FAULT_CODES + " entries");
+            throw new InvalidObservationException(
+                    "fault_codes must have at most " + MAX_FAULT_CODES + " entries");
         }
         faultCodes = faultCodes.stream().map(code -> text(code, "fault_codes entry")).toList();
     }
@@ -39,7 +40,8 @@ public record VehicleObservation(
 
     private static String text(String value, String field) {
         if (value == null || value.isBlank() || value.length() > MAX_TEXT_LENGTH) {
-            throw new InvalidObservationException(field + " must be 1.." + MAX_TEXT_LENGTH + " characters");
+            throw new InvalidObservationException(
+                    field + " must be 1.." + MAX_TEXT_LENGTH + " characters");
         }
         return value;
     }

@@ -17,14 +17,16 @@ public class LatestTelemetryService implements LatestTelemetryQuery {
 
     @Override
     public Optional<LatestTelemetry> findByVehicleId(UUID vehicleId) {
-        return store.find(vehicleId).map(stored -> new LatestTelemetry(
-                stored.vehicleId(),
-                stored.observation().batteryPercent(),
-                stored.observation().batteryPercent() < lowBatteryPercent,
-                stored.observation().hubId(),
-                stored.observation().locked(),
-                stored.observation().faultCodes(),
-                stored.observation().observedAt(),
-                stored.receivedAt()));
+        return store.find(vehicleId)
+                .map(stored ->
+                        new LatestTelemetry(
+                                stored.vehicleId(),
+                                stored.observation().batteryPercent(),
+                                stored.observation().batteryPercent() < lowBatteryPercent,
+                                stored.observation().hubId(),
+                                stored.observation().locked(),
+                                stored.observation().faultCodes(),
+                                stored.observation().observedAt(),
+                                stored.receivedAt()));
     }
 }

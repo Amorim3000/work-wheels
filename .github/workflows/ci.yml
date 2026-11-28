@@ -11,8 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  # Only obsolete PR validations are cancelled; a cancelled run is never PASS in the gate. Main and branch pushes finish.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}  # never cancel a main run: it may be delivering; superseded branch and PR runs stop
 
 jobs:
   # WW-104 (C2): ONE backend Maven lifecycle per run. `clean verify` runs Surefire (*Test) and Failsafe (*IT + Cucumber) once
@@ -356,3 +355,19 @@ jobs:
           fi
           mapfile -t results < <(jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<<"$NEEDS")
           .github/scripts/quality-gate.sh "${results[@]}"
+
+  # WW-77 delivery (contract C4): the trusted, same-run callable workflow. Runs only for a push to main after the aggregate
+  # gate succeeded; delivery.yml re-checks the trigger, the run identity and the Quality Passport before it builds anything.
+  delivery:
+    name: Delivery
+    needs: quality-gate
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.quality-gate.result == 'success' }}
+    uses: ./.github/workflows/delivery.yml  # zizmor: ignore[self-repository] actionlint rejects the $/ form; same-repo callable, no ref to pin
+    with:
+      source_sha: ${{ github.sha }}
+      validation_run_id: ${{ github.run_id }}
+      validation_run_attempt: ${{ github.run_attempt }}
+    permissions:
+      contents: read
+      actions: read
+      packages: write

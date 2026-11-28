@@ -45,7 +45,8 @@ class PostgresVehicleRepository implements VehicleRepository {
 
     @Override
     public Vehicle update(Vehicle vehicle) {
-        VehicleEntity entity = jpa.findById(vehicle.id()).orElseThrow(VehicleNotFoundException::new);
+        VehicleEntity entity =
+                jpa.findById(vehicle.id()).orElseThrow(VehicleNotFoundException::new);
         copyMutable(vehicle, entity);
         try {
             return toDomain(jpa.saveAndFlush(entity));
@@ -66,12 +67,16 @@ class PostgresVehicleRepository implements VehicleRepository {
 
     @Override
     public List<Vehicle> findAll() {
-        return jpa.findAllByOrderByIdentifierAsc().stream().map(PostgresVehicleRepository::toDomain).toList();
+        return jpa.findAllByOrderByIdentifierAsc().stream()
+                .map(PostgresVehicleRepository::toDomain)
+                .toList();
     }
 
     @Override
     public List<Vehicle> findByOrganization(UUID organizationId) {
-        return jpa.findByOrganizationIdOrderByIdentifierAsc(organizationId).stream().map(PostgresVehicleRepository::toDomain).toList();
+        return jpa.findByOrganizationIdOrderByIdentifierAsc(organizationId).stream()
+                .map(PostgresVehicleRepository::toDomain)
+                .toList();
     }
 
     private static void copyMutable(Vehicle vehicle, VehicleEntity entity) {
@@ -87,8 +92,14 @@ class PostgresVehicleRepository implements VehicleRepository {
     }
 
     private static Vehicle toDomain(VehicleEntity entity) {
-        return new Vehicle(entity.getId(), entity.getIdentifier(), VehicleType.valueOf(entity.getType()),
-                VehicleState.valueOf(entity.getState()), entity.isActive(), new HashMap<>(entity.getAttributes()),
-                entity.getOrganizationId(), entity.getVersion());
+        return new Vehicle(
+                entity.getId(),
+                entity.getIdentifier(),
+                VehicleType.valueOf(entity.getType()),
+                VehicleState.valueOf(entity.getState()),
+                entity.isActive(),
+                new HashMap<>(entity.getAttributes()),
+                entity.getOrganizationId(),
+                entity.getVersion());
     }
 }

@@ -1,19 +1,7 @@
-# CLAUDE.md — Agent Guidelines
+@AGENTS.md
 
-Refer to [AGENTS.md](AGENTS.md) for authoritative project rules, domain boundaries, architecture guidelines, and workflow requirements.
+# Claude Code
 
-## Commands
-
-All build and test tasks use Makefile targets:
-
-- **Unit tests:** `make test`
-- **Integration tests:** `make integration`
-- **Frontend build & tests:** `make frontend-build`
-- **Full check:** `make check`
-- **Docs build:** `make docs-build`
-- **E2E tests:** `make e2e`
-
-## Operational Guidelines
-- Do not duplicate rules from `AGENTS.md`.
-- Never weaken assertions or remove tests to pass builds.
-- Maintain domain boundaries as specified in architectural decisions.
+- Commands and Definition of Done: [CONTRIBUTING.md](CONTRIBUTING.md). Do not repeat rules from `AGENTS.md`.
+- Spec Kit skills (`/speckit-*`) are local to each checkout; the feature is selected with `SPECIFY_FEATURE_DIRECTORY`.
+- Skills catalogue and handoff format: [qa/README.md](qa/README.md), [qa/handoff-contract.md](qa/handoff-contract.md).

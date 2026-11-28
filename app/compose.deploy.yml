@@ -1,0 +1,85 @@
+# Deployment overlay (WW-77): the VM runs the images CI built and scanned, selected by digest, never built on the host.
+# One VM, two isolated environments (stage, demo); each is its own Compose project with its own env file, ports, volumes,
+# network, credentials and MQTT identities:
+#   docker compose -p work-wheels-stage -f app/compose.yml -f app/compose.deploy.yml --env-file /etc/work-wheels/stage.env up -d --wait
+# app/deploy/deploy.sh wraps this with preflight, backup, smoke and rollback. Env template: app/deploy.env.example.
+# `profiles` is reset so backend and frontend start without `--profile app`; `build` is reset so nothing is compiled on the VM.
+# Published ports of dev conveniences (database, broker, backend, Authentik, Mailpit) are reset: only the frontend is published,
+# on loopback, for the VM's TLS reverse proxy. Everything else is reachable only inside the project network.
+x-limits: &small { mem_limit: 512m, cpus: 1.0 }
+services:
+  backend:
+    image: ${WW_BACKEND_IMAGE:?Set WW_BACKEND_IMAGE to ghcr.io/<owner>/work-wheels-backend@sha256:<digest>}
+    build: !reset null
+    profiles: !reset []
+    ports: !reset []
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2.0
+    environment:
+      # Opt-in idempotent synthetic dataset (organizations, departments, vehicles); false for a bare install. One backend instance only.
+      WW_SYNTHETIC_DATA_ENABLED: ${WW_SYNTHETIC_DATA_ENABLED:-false}
+      WW_ENVIRONMENT: ${WW_ENVIRONMENT:?Set WW_ENVIRONMENT (stage or demo)}
+      WW_RELEASE: ${WW_RELEASE:-unknown}
+      MQTT_USERNAME: ww-telemetry-sub
+      MQTT_PASSWORD: ${MQTT_SUB_PASSWORD:?Set MQTT_SUB_PASSWORD}
+      MQTT_CLIENT_ID: ww-${WW_ENVIRONMENT}-backend
+      # Metrics on a private management port that is never published; Prometheus scrapes it over the project network.
+      MANAGEMENT_SERVER_PORT: "8081"
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,metrics,prometheus
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+  frontend:
+    image: ${WW_FRONTEND_IMAGE:?Set WW_FRONTEND_IMAGE to ghcr.io/<owner>/work-wheels-frontend@sha256:<digest>}
+    build: !reset null
+    profiles: !reset []
+    restart: unless-stopped
+    <<: *small
+    ports: !override
+      - "127.0.0.1:${FRONTEND_HOST_PORT:?Set a FRONTEND_HOST_PORT unique to this environment}:80"
+  simulator:
+    image: ${WW_SIMULATOR_IMAGE:?Set WW_SIMULATOR_IMAGE to ghcr.io/<owner>/work-wheels-simulator@sha256:<digest>}
+    build: !reset null
+    restart: unless-stopped
+    <<: *small
+    environment:
+      MQTT_USERNAME: ww-telemetry-pub
+      MQTT_PASSWORD: ${MQTT_PUB_PASSWORD:?Set MQTT_PUB_PASSWORD}
+      # Matches the synthetic vehicle count so every seeded vehicle reports telemetry.
+      FLEET_COUNT: ${SIM_FLEET_COUNT:-100}
+      SEED: ${SIM_SEED:-77}
+  broker:
+    restart: unless-stopped
+    ports: !reset []
+    <<: *small
+    volumes:
+      - ./mosquitto/mosquitto.deploy.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/mosquitto.acl:/mosquitto/config/mosquitto.acl:ro
+      - ${WW_BROKER_PASSWD_FILE:?Run app/deploy/broker-auth.sh and set WW_BROKER_PASSWD_FILE}:/mosquitto/auth/passwd:ro
+      - mqtt_data:/mosquitto/data
+    environment:
+      MQTT_SUB_PASSWORD: ${MQTT_SUB_PASSWORD:?Set MQTT_SUB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h localhost -u ww-telemetry-sub -P \"$$MQTT_SUB_PASSWORD\" -t '$$SYS/broker/uptime' -C 1 -W 3 > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  db:
+    restart: unless-stopped
+    ports: !reset []
+    mem_limit: 1g
+  authentik-db:
+    restart: unless-stopped
+    mem_limit: 512m
+  authentik-server:
+    restart: unless-stopped
+    ports: !reset []
+    mem_limit: 1g
+  authentik-worker:
+    restart: unless-stopped
+    mem_limit: 1g
+  # Synthetic sink: invitation mail never leaves the environment (no real recipient). The UI/SMTP ports are not published;
+  # read it with `docker compose exec` or an SSH tunnel.
+  mailpit:
+    restart: unless-stopped
+    ports: !reset []
+    <<: *small

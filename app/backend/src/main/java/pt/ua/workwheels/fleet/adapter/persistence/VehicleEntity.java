@@ -14,39 +14,87 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** JPA mapping of the vehicle table. Public so tests can allocate or change state through the repository. */
+/**
+ * JPA mapping of the vehicle table. Public so tests can allocate or change state through the
+ * repository.
+ */
 @Entity
 @Table(name = "vehicle")
 public class VehicleEntity {
-    @Id
-    private UUID id;
+    @Id private UUID id;
     private String identifier;
     private String type;
     private String state;
     private boolean active;
+
     @Column(name = "organization_id")
     private UUID organizationId;
-    @Version
-    private Long version;
+
+    @Version private Long version;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "vehicle_attribute", joinColumns = @JoinColumn(name = "vehicle_id"))
     @MapKeyColumn(name = "attribute_name")
     @Column(name = "attribute_value")
     private Map<String, String> attributes = new HashMap<>();
 
-    public UUID getId() { return id; }
-    public void setId(UUID id) { this.id = id; }
-    public String getIdentifier() { return identifier; }
-    public void setIdentifier(String identifier) { this.identifier = identifier; }
-    public String getType() { return type; }
-    public void setType(String type) { this.type = type; }
-    public String getState() { return state; }
-    public void setState(String state) { this.state = state; }
-    public boolean isActive() { return active; }
-    public void setActive(boolean active) { this.active = active; }
-    public UUID getOrganizationId() { return organizationId; }
-    public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
-    public Long getVersion() { return version; }
-    public Map<String, String> getAttributes() { return attributes; }
-    public void setAttributes(Map<String, String> attributes) { this.attributes = attributes; }
+    public UUID getId() {
+        return id;
+    }
+
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public String getIdentifier() {
+        return identifier;
+    }
+
+    public void setIdentifier(String identifier) {
+        this.identifier = identifier;
+    }
+
+    public String getType() {
+        return type;
+    }
+
+    public void setType(String type) {
+        this.type = type;
+    }
+
+    public String getState() {
+        return state;
+    }
+
+    public void setState(String state) {
+        this.state = state;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
+    public UUID getOrganizationId() {
+        return organizationId;
+    }
+
+    public void setOrganizationId(UUID organizationId) {
+        this.organizationId = organizationId;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public Map<String, String> getAttributes() {
+        return attributes;
+    }
+
+    public void setAttributes(Map<String, String> attributes) {
+        this.attributes = attributes;
+    }
 }

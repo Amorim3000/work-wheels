@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
       - name: Build image
         run: docker build -t "ww-${{ matrix.service }}:scan" "app/${{ matrix.service }}"
-      - name: Trivy image scan (HIGH and CRITICAL with a fix available)
+      - name: Trivy image scan (HIGH and CRITICAL, QA Manual 3.4)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
@@ -36,5 +36,5 @@ jobs:
           scanners: vuln
           severity: HIGH,CRITICAL
           exit-code: '1'
-          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
           version: v0.70.0
