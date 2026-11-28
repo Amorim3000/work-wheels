@@ -34,6 +34,8 @@ The `SonarQube quality gate` job (stable name, always runs, required by the rule
 
 What blocks (all covered by `.github/scripts/test_quality_passport.py`, run in `Quality gate self-test`): a job removed from `needs`; a job `failure`, `cancelled`, `skipped` or empty; zero, skipped or corrupt JUnit; missing `jacoco.xml`/JUnit; empty, unknown, partly failed Cucumber; evidence built from another SHA (or no `meta.json`); a failed or skipped scanner on a PR or main; E2E not applicable without a reason; reports of a failed backend job. Explicit exceptions: Sonar `NOT_RUN` on a branch push without a PR (analysed on the PR run; not merge eligible) and E2E `N/A` with the risk-selection reason. Xray is `NOT_RUN` in this Passport by design (separate record, see [Jira and Xray](jira-xray.md)).
 
+Producer/consumer contract: `.github/scripts/test_passport_verifier_contract.py` (also in `Quality gate self-test`) generates a Passport for a green push to `main` and judges it with the real `app/deploy/verify-passport.sh` that `delivery.yml` runs before building: a green one is accepted; a failed, omitted or scanner-failed check, a pull-request Passport and another commit's Passport are rejected. It needs `jq` (present on runners; it skips locally without it and fails under `CI`).
+
 Preflight before an Xray import (latest run attempt only, since a re-run replaces the artifact; `.github/scripts/xray-preflight.py`, controls in `test_xray_preflight.py`): the source run must be a successful `push` to `main` of this repository at the stated attempt; every scenario needs exactly one `@TEST_<key>` and an `@REQ_<key>`; empty reports are rejected; scenarios sharing a Test aggregate and any failure fails the Test. It never calls the network.
 
 ## Pipeline efficiency (WW-104)
