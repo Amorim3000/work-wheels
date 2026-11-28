@@ -118,6 +118,61 @@ class SyntheticDataLoaderIT {
         }
     }
 
+    private UUID defaultDepartmentOf(UUID organization) {
+        // single() fails unless there is exactly one: the V8 rule, asked of the database.
+        return system(() ->
+                jdbc.sql("SELECT id FROM department WHERE organization_id = ? AND is_default")
+                        .param(organization)
+                        .query(UUID.class)
+                        .single());
+    }
+
+    @Test
+    void everyLoadedOrganizationEndsWithExactlyOneDefaultDepartment() {
+        loader.load();
+        String loaded = "('Work Wheels','Hospital da Ria','Universidade de Aveiro')";
+        assertThat(count("SELECT count(*) FROM organization WHERE name IN " + loaded)).isEqualTo(3);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM organization o WHERE o.name IN "
+                                        + loaded
+                                        + " AND (SELECT count(*) FROM department d"
+                                        + " WHERE d.organization_id = o.id AND d.is_default) <> 1"))
+                .isZero();
+    }
+
+    @Test
+    void theDevelopmentSeedRunAfterTheLoaderKeepsTheLoadedDefaults() {
+        // Both seeds use the same ids. This order made DevSeederIT fail depending on which
+        // integration test class ran first, so it is pinned here instead of left to test order.
+        loader.load();
+        new DevSeeder(jdbc, authentik).run(null);
+
+        assertThat(defaultDepartmentOf(DevSeeder.HOSPITAL)).isEqualTo(DevSeeder.FACILITIES);
+        assertThat(defaultDepartmentOf(DevSeeder.UNIVERSITY)).isEqualTo(DevSeeder.CAMPUS);
+        assertThat(defaultDepartmentOf(DevSeeder.WORK_WHEELS)).isEqualTo(DevSeeder.OPERATIONS);
+    }
+
+    @Test
+    void refusesToAdoptADepartmentWhoseDefaultFlagDiffers() {
+        loader.load();
+        UUID id = DevSeeder.FACILITIES;
+        system(() ->
+                jdbc.sql("UPDATE department SET is_default = false WHERE id = ?")
+                        .param(id)
+                        .update());
+        try {
+            assertThatThrownBy(loader::load)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(id.toString());
+        } finally {
+            system(() ->
+                    jdbc.sql("UPDATE department SET is_default = true WHERE id = ?")
+                            .param(id)
+                            .update());
+        }
+    }
+
     @Test
     void refusesToAcceptAVehicleWhoseAttributesWereEdited() {
         loader.load();

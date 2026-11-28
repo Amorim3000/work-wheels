@@ -24,7 +24,11 @@ final class SyntheticDataset {
 
     record Org(UUID id, String name, String kind) {}
 
-    record Dept(UUID id, UUID organizationId, String name) {}
+    /**
+     * {@code isDefault} is the V8 default department (where an invited user lands): exactly one per
+     * organization.
+     */
+    record Dept(UUID id, UUID organizationId, String name, boolean isDefault) {}
 
     record VehicleSpec(
             String identifier, String type, Map<String, String> attributes, UUID organizationId) {}
@@ -37,14 +41,24 @@ final class SyntheticDataset {
                     new Org(DevSeeder.HOSPITAL, "Hospital da Ria", "CLIENT"),
                     new Org(DevSeeder.UNIVERSITY, "Universidade de Aveiro", "CLIENT"));
 
+    /**
+     * The defaults are the ones the development seed and migration V8 already use for the same ids,
+     * so both seeds can run against one database in either order.
+     */
     static final List<Dept> DEPARTMENTS =
             List.of(
-                    new Dept(DevSeeder.OPERATIONS, DevSeeder.WORK_WHEELS, "Fleet Operations"),
-                    new Dept(DevSeeder.FIELD_SERVICE, DevSeeder.WORK_WHEELS, "Field Service"),
-                    new Dept(DevSeeder.REHABILITATION, DevSeeder.HOSPITAL, "Rehabilitation"),
-                    new Dept(DevSeeder.FACILITIES, DevSeeder.HOSPITAL, "Mobility & Facilities"),
-                    new Dept(DevSeeder.CAMPUS, DevSeeder.UNIVERSITY, "Campus Mobility"),
-                    new Dept(RESEARCH_LOGISTICS, DevSeeder.UNIVERSITY, "Research Logistics"));
+                    new Dept(DevSeeder.OPERATIONS, DevSeeder.WORK_WHEELS, "Fleet Operations", true),
+                    new Dept(
+                            DevSeeder.FIELD_SERVICE, DevSeeder.WORK_WHEELS, "Field Service", false),
+                    new Dept(DevSeeder.REHABILITATION, DevSeeder.HOSPITAL, "Rehabilitation", false),
+                    new Dept(
+                            DevSeeder.FACILITIES,
+                            DevSeeder.HOSPITAL,
+                            "Mobility & Facilities",
+                            true),
+                    new Dept(DevSeeder.CAMPUS, DevSeeder.UNIVERSITY, "Campus Mobility", true),
+                    new Dept(
+                            RESEARCH_LOGISTICS, DevSeeder.UNIVERSITY, "Research Logistics", false));
 
     private static final List<String> EBIKE_MODELS = List.of("Urban E1", "Urban E2", "Commuter E3");
     private static final List<String> CARGO_MODELS = List.of("Hauler C1", "Hauler C2");

@@ -56,6 +56,28 @@ class SyntheticDatasetTest {
     }
 
     @Test
+    void everyOrganizationHasExactlyOneDefaultDepartmentAndItMatchesTheDevelopmentSeed() {
+        // V8: one default per organization, where an invited user lands. Both seeds share ids, so
+        // they must agree on which department is the default.
+        assertThat(SyntheticDataset.ORGANIZATIONS)
+                .allSatisfy(o ->
+                        assertThat(
+                                        SyntheticDataset.DEPARTMENTS.stream()
+                                                .filter(d ->
+                                                        d.organizationId().equals(o.id())
+                                                                && d.isDefault())
+                                                .count())
+                                .as("default departments of %s", o.name())
+                                .isEqualTo(1));
+        assertThat(
+                        SyntheticDataset.DEPARTMENTS.stream()
+                                .filter(SyntheticDataset.Dept::isDefault)
+                                .map(SyntheticDataset.Dept::id))
+                .containsExactlyInAnyOrder(
+                        DevSeeder.OPERATIONS, DevSeeder.FACILITIES, DevSeeder.CAMPUS);
+    }
+
+    @Test
     void manifestIsDeterministicAndStatesTheExpectedShape() {
         String a = SyntheticDataLoader.manifest(SyntheticDataset.vehicles(SyntheticDataset.SEED));
         assertThat(a)

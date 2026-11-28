@@ -51,15 +51,18 @@ class SyntheticDataLoader implements ApplicationRunner {
         }
         for (var d : SyntheticDataset.DEPARTMENTS) {
             jdbc.sql(
-                            "INSERT INTO department (id, organization_id, name) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
-                    .params(d.id(), d.organizationId(), d.name())
+                            "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                    .params(d.id(), d.organizationId(), d.name(), d.isDefault())
                     .update();
+            // Also fails closed when ON CONFLICT swallowed a second default for the organization
+            // (V8's one-default-per-organization index): the row is then absent or differs.
             requireRow(
                     "department " + d.id(),
-                    "SELECT count(*) FROM department WHERE id = ? AND organization_id = ? AND name = ?",
+                    "SELECT count(*) FROM department WHERE id = ? AND organization_id = ? AND name = ? AND is_default = ?",
                     d.id(),
                     d.organizationId(),
-                    d.name());
+                    d.name(),
+                    d.isDefault());
         }
         var vehicles = SyntheticDataset.vehicles(SyntheticDataset.SEED);
         vehicles.forEach(v ->
