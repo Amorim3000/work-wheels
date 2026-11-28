@@ -6,10 +6,15 @@ import java.util.UUID;
 
 /** Port implemented by the persistence adapter. */
 public interface VehicleRepository {
-    /** @throws VehicleIdentifierTakenException when the identifier already exists (enforced by the database). */
+    /**
+     * @throws VehicleIdentifierTakenException when the identifier already exists (enforced by the
+     *     database).
+     */
     Vehicle insert(Vehicle vehicle);
 
-    /** @throws VehicleVersionConflictException when another transaction changed the vehicle first. */
+    /**
+     * @throws VehicleVersionConflictException when another transaction changed the vehicle first.
+     */
     Vehicle update(Vehicle vehicle);
 
     Optional<Vehicle> findById(UUID id);

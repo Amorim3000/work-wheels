@@ -8,9 +8,11 @@ final class TenantScope {
     private TenantScope() {}
 
     static UUID requireSameOrganization(UUID callerOrganizationId, UUID requestedOrganizationId) {
-        if (callerOrganizationId == null || requestedOrganizationId == null
+        if (callerOrganizationId == null
+                || requestedOrganizationId == null
                 || !callerOrganizationId.equals(requestedOrganizationId)) {
-            throw new AccessDeniedException("The requested organization is outside the caller's tenant");
+            throw new AccessDeniedException(
+                    "The requested organization is outside the caller's tenant");
         }
         return requestedOrganizationId;
     }

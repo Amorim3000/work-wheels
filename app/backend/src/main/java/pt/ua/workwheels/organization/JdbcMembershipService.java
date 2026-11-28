@@ -12,16 +12,21 @@ import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
 
-/** Memberships keyed by the Authentik `sub` (the user's immutable UUID) and role, never by username or email: one row per role held. */
+/**
+ * Memberships keyed by the Authentik `sub` (the user's immutable UUID) and role, never by username
+ * or email: one row per role held.
+ */
 @Service
 public class JdbcMembershipService implements MembershipService {
-    private static final String SELECT = """
+    private static final String SELECT =
+            """
             SELECT m.subject, m.role, m.organization_id, m.department_id, o.name AS organization_name, d.name AS department_name
             FROM membership m
             LEFT JOIN organization o ON o.id = m.organization_id
             LEFT JOIN department d ON d.id = m.department_id
             WHERE m.subject = ?
-            ORDER BY m.role""";
+            ORDER BY m.role\
+            """;
     private final JdbcClient jdbc;
     private final Clock clock;
 
@@ -32,56 +37,99 @@ public class JdbcMembershipService implements MembershipService {
 
     @Override
     public List<Membership> findBySubject(String subject) {
-        return jdbc.sql(SELECT).param(subject).query((rs, n) -> new Membership(
-                rs.getString("subject"), Role.valueOf(rs.getString("role")), rs.getObject("organization_id", UUID.class), rs.getObject("department_id", UUID.class),
-                rs.getString("organization_name"), rs.getString("department_name"))).list();
+        return jdbc.sql(SELECT)
+                .param(subject)
+                .query((rs, n) ->
+                        new Membership(
+                                rs.getString("subject"),
+                                Role.valueOf(rs.getString("role")),
+                                rs.getObject("organization_id", UUID.class),
+                                rs.getObject("department_id", UUID.class),
+                                rs.getString("organization_name"),
+                                rs.getString("department_name")))
+                .list();
     }
 
     @Override
     public Membership requireMembership(String subject, UUID organizationId) {
         List<Membership> held = findBySubject(subject);
         if (held.isEmpty()) {
-            throw new AccessDeniedException("No local membership exists for the authenticated subject");
+            throw new AccessDeniedException(
+                    "No local membership exists for the authenticated subject");
         }
-        return held.stream().filter(m -> m.organizationId() != null && m.organizationId().equals(organizationId)).findFirst()
-                .orElseThrow(() -> new AccessDeniedException("The requested organization is outside the caller's tenant"));
+        return held.stream()
+                .filter(m ->
+                        m.organizationId() != null && m.organizationId().equals(organizationId))
+                .findFirst()
+                .orElseThrow(() ->
+                        new AccessDeniedException(
+                                "The requested organization is outside the caller's tenant"));
     }
 
     @Override
     @Transactional
-    public Optional<Membership> bindInvitation(String subject, String invitationId, String role, String email) {
+    public Optional<Membership> bindInvitation(
+            String subject, String invitationId, String role, String email) {
         UUID id;
         try {
             id = UUID.fromString(invitationId);
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
-        // Single-use: only a PENDING, unexpired invitation whose role and email match the token's claims can be consumed.
-        int consumed = jdbc.sql("""
-                UPDATE invitation SET status = 'ACCEPTED', accepted_subject = :subject
-                WHERE id = :id AND status = 'PENDING' AND role = :role AND lower(email) = lower(:email) AND expires_at > :now""")
-                .param("subject", subject).param("id", id).param("role", role).param("email", email)
-                .param("now", java.sql.Timestamp.from(clock.instant())).update();
+        // Single-use: only a PENDING, unexpired invitation whose role and email match the token's
+        // claims can be consumed.
+        int consumed =
+                jdbc.sql(
+                                """
+                                UPDATE invitation SET status = 'ACCEPTED', accepted_subject = :subject
+                                WHERE id = :id AND status = 'PENDING' AND role = :role AND lower(email) = lower(:email) AND expires_at > :now\
+                                """)
+                        .param("subject", subject)
+                        .param("id", id)
+                        .param("role", role)
+                        .param("email", email)
+                        .param("now", java.sql.Timestamp.from(clock.instant()))
+                        .update();
         if (consumed != 1) {
-            // Idempotent for the identity that already consumed it: concurrent first requests of a new user race here, and the
-            // loser (whose UPDATE re-checked the row after the winner committed) must see the membership, not "not provisioned".
-            boolean ownedBySubject = jdbc.sql("""
-                    SELECT count(*) FROM invitation
-                    WHERE id = :id AND status = 'ACCEPTED' AND accepted_subject = :subject AND role = :role AND lower(email) = lower(:email)""")
-                    .param("id", id).param("subject", subject).param("role", role).param("email", email).query(Long.class).single() > 0;
-            return ownedBySubject ? findBySubjectAndRole(subject, Role.valueOf(role)) : Optional.empty();
+            // Idempotent for the identity that already consumed it: concurrent first requests of a
+            // new user race here, and the
+            // loser (whose UPDATE re-checked the row after the winner committed) must see the
+            // membership, not "not provisioned".
+            boolean ownedBySubject =
+                    jdbc.sql(
+                                            """
+                                            SELECT count(*) FROM invitation
+                                            WHERE id = :id AND status = 'ACCEPTED' AND accepted_subject = :subject AND role = :role AND lower(email) = lower(:email)\
+                                            """)
+                                    .param("id", id)
+                                    .param("subject", subject)
+                                    .param("role", role)
+                                    .param("email", email)
+                                    .query(Long.class)
+                                    .single()
+                            > 0;
+            return ownedBySubject
+                    ? findBySubjectAndRole(subject, Role.valueOf(role))
+                    : Optional.empty();
         }
-        jdbc.sql("""
-                INSERT INTO membership (subject, role, organization_id, department_id)
-                SELECT :subject, role, organization_id, department_id FROM invitation WHERE id = :id""")
-                .param("subject", subject).param("id", id).update();
+        jdbc.sql(
+                        """
+                        INSERT INTO membership (subject, role, organization_id, department_id)
+                        SELECT :subject, role, organization_id, department_id FROM invitation WHERE id = :id\
+                        """)
+                .param("subject", subject)
+                .param("id", id)
+                .update();
         return findBySubjectAndRole(subject, Role.valueOf(role));
     }
 
     @Override
     @Transactional
     public Optional<Membership> provisionAdmin(String subject) {
-        jdbc.sql("INSERT INTO membership (subject, role) VALUES (?, 'ADMIN') ON CONFLICT (subject, role) DO NOTHING").param(subject).update();
+        jdbc.sql(
+                        "INSERT INTO membership (subject, role) VALUES (?, 'ADMIN') ON CONFLICT (subject, role) DO NOTHING")
+                .param(subject)
+                .update();
         return findBySubjectAndRole(subject, Role.ADMIN);
     }
 }

@@ -22,10 +22,11 @@ import pt.ua.workwheels.telemetry.domain.InvalidObservationException;
 import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
 
 /**
- * MQTT adapter: the only class that knows MQTT. Connects in the background (the application starts without a
- * broker), retries the first connect with backoff, relies on Paho auto-reconnect afterwards and subscribes again
- * on every (re)connect. QoS 1 with a persistent session, so messages sent while this client was away are delivered.
- * Malformed messages are counted and acknowledged, while processing failures remain unacknowledged for redelivery.
+ * MQTT adapter: the only class that knows MQTT. Connects in the background (the application starts
+ * without a broker), retries the first connect with backoff, relies on Paho auto-reconnect
+ * afterwards and subscribes again on every (re)connect. QoS 1 with a persistent session, so
+ * messages sent while this client was away are delivered. Malformed messages are counted and
+ * acknowledged, while processing failures remain unacknowledged for redelivery.
  */
 public class MqttTelemetryConsumer implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(MqttTelemetryConsumer.class);
@@ -38,21 +39,30 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
     private final TelemetryMessageParser parser;
     private final TelemetryIngestion ingestion;
     private final TelemetryMetrics metrics;
-    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "mqtt-telemetry-connect");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService scheduler =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "mqtt-telemetry-connect");
+                thread.setDaemon(true);
+                return thread;
+            });
     private String username = "";
     private String password = "";
     private volatile MqttAsyncClient client;
     private volatile boolean running;
     private volatile boolean subscribed;
-    private final java.util.concurrent.atomic.AtomicInteger consecutiveFailures = new java.util.concurrent.atomic.AtomicInteger();
-    private final java.util.concurrent.atomic.AtomicBoolean recycling = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicInteger consecutiveFailures =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicBoolean recycling =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
-    public MqttTelemetryConsumer(String brokerUri, String clientId, String topicFilter, int keepAliveSeconds,
-                                 TelemetryMessageParser parser, TelemetryIngestion ingestion, TelemetryMetrics metrics) {
+    public MqttTelemetryConsumer(
+            String brokerUri,
+            String clientId,
+            String topicFilter,
+            int keepAliveSeconds,
+            TelemetryMessageParser parser,
+            TelemetryIngestion ingestion,
+            TelemetryMetrics metrics) {
         this.brokerUri = brokerUri;
         this.clientId = clientId;
         this.topicFilter = topicFilter;
@@ -62,13 +72,19 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
         this.metrics = metrics;
     }
 
-    /** Broker credentials; empty username keeps the anonymous connection of the local development broker. Call before start(). */
+    /**
+     * Broker credentials; empty username keeps the anonymous connection of the local development
+     * broker. Call before start().
+     */
     public void setCredentials(String username, String password) {
         this.username = username;
         this.password = password;
     }
 
-    /** True only while the broker accepted the subscription; a connection without it consumes nothing. */
+    /**
+     * True only while the broker accepted the subscription; a connection without it consumes
+     * nothing.
+     */
     public boolean isSubscribed() {
         return subscribed && isConnected();
     }
@@ -125,17 +141,20 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
             options.setPassword(password.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
         try {
-            client.connect(options, null, new MqttActionListener() {
-                @Override
-                public void onSuccess(IMqttToken token) {
-                    log.info("MQTT connected to {}", brokerUri);
-                }
+            client.connect(
+                    options,
+                    null,
+                    new MqttActionListener() {
+                        @Override
+                        public void onSuccess(IMqttToken token) {
+                            log.info("MQTT connected to {}", brokerUri);
+                        }
 
-                @Override
-                public void onFailure(IMqttToken token, Throwable error) {
-                    retry(attempt, error);
-                }
-            });
+                        @Override
+                        public void onFailure(IMqttToken token, Throwable error) {
+                            retry(attempt, error);
+                        }
+                    });
         } catch (MqttException e) {
             retry(attempt, e);
         }
@@ -144,7 +163,11 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
     private void retry(int attempt, Throwable error) {
         if (!running) return;
         int delay = Math.min(MAX_RETRY_SECONDS, 1 << Math.min(attempt, 5));
-        log.warn("MQTT broker {} not reachable ({}); retrying in {}s", brokerUri, error.getMessage(), delay);
+        log.warn(
+                "MQTT broker {} not reachable ({}); retrying in {}s",
+                brokerUri,
+                error.getMessage(),
+                delay);
         try {
             scheduler.schedule(() -> connect(attempt + 1), delay, TimeUnit.SECONDS);
         } catch (RuntimeException rejected) {
@@ -155,27 +178,43 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
     private void subscribe() {
         subscribed = false;
         try {
-            client.subscribe(topicFilter, 1, null, new MqttActionListener() {
-                @Override
-                public void onSuccess(IMqttToken token) {
-                    // A SUBACK completes the token even when the broker refused the filter (reason code >= 0x80, e.g. 0x87 not authorized).
-                    int[] reasons = token.getReasonCodes();
-                    log.info("MQTT SUBACK for {}: reason codes {}", topicFilter, java.util.Arrays.toString(reasons));
-                    if (reasons != null && java.util.Arrays.stream(reasons).anyMatch(code -> code >= 0x80)) {
-                        log.error("MQTT subscription to {} refused by the broker (SUBACK reason code {})", topicFilter, reasons[0]);
-                        retrySubscribe();
-                        return;
-                    }
-                    subscribed = true;
-                    log.info("MQTT subscribed to {} (QoS 1)", topicFilter);
-                }
+            client.subscribe(
+                    topicFilter,
+                    1,
+                    null,
+                    new MqttActionListener() {
+                        @Override
+                        public void onSuccess(IMqttToken token) {
+                            // A SUBACK completes the token even when the broker refused the filter
+                            // (reason code >= 0x80, e.g. 0x87 not authorized).
+                            int[] reasons = token.getReasonCodes();
+                            log.info(
+                                    "MQTT SUBACK for {}: reason codes {}",
+                                    topicFilter,
+                                    java.util.Arrays.toString(reasons));
+                            if (reasons != null
+                                    && java.util.Arrays.stream(reasons)
+                                            .anyMatch(code -> code >= 0x80)) {
+                                log.error(
+                                        "MQTT subscription to {} refused by the broker (SUBACK reason code {})",
+                                        topicFilter,
+                                        reasons[0]);
+                                retrySubscribe();
+                                return;
+                            }
+                            subscribed = true;
+                            log.info("MQTT subscribed to {} (QoS 1)", topicFilter);
+                        }
 
-                @Override
-                public void onFailure(IMqttToken token, Throwable error) {
-                    log.error("MQTT subscription to {} failed: {}", topicFilter, error.getMessage());
-                    retrySubscribe();
-                }
-            });
+                        @Override
+                        public void onFailure(IMqttToken token, Throwable error) {
+                            log.error(
+                                    "MQTT subscription to {} failed: {}",
+                                    topicFilter,
+                                    error.getMessage());
+                            retrySubscribe();
+                        }
+                    });
         } catch (MqttException e) {
             log.error("MQTT subscription to {} failed: {}", topicFilter, e.getMessage());
             retrySubscribe();
@@ -183,24 +222,30 @@ public class MqttTelemetryConsumer implements SmartLifecycle {
     }
 
     /**
-     * MQTT 5 never redelivers an unacknowledged message on the connection that received it, only when the session
-     * resumes. After a processing failure the connection is therefore dropped and reopened (persistent session), so the
-     * broker sends the unacknowledged message again instead of it waiting until some unrelated disconnect.
+     * MQTT 5 never redelivers an unacknowledged message on the connection that received it, only
+     * when the session resumes. After a processing failure the connection is therefore dropped and
+     * reopened (persistent session), so the broker sends the unacknowledged message again instead
+     * of it waiting until some unrelated disconnect.
      */
     private void recycleConnection() {
         if (!running || !recycling.compareAndSet(false, true)) return;
         try {
-            scheduler.schedule(() -> {
-                try {
-                    subscribed = false;
-                    client.disconnectForcibly(0, 1000, false);
-                } catch (MqttException e) {
-                    log.warn("MQTT connection could not be recycled cleanly: {}", e.getMessage());
-                } finally {
-                    recycling.set(false);
-                }
-                connect(1);
-            }, Math.min(MAX_RETRY_SECONDS, 1 << Math.min(consecutiveFailures.get(), 5)), TimeUnit.SECONDS); // 2 s, 4 s ... 30 s while failures continue
+            scheduler.schedule(
+                    () -> {
+                        try {
+                            subscribed = false;
+                            client.disconnectForcibly(0, 1000, false);
+                        } catch (MqttException e) {
+                            log.warn(
+                                    "MQTT connection could not be recycled cleanly: {}",
+                                    e.getMessage());
+                        } finally {
+                            recycling.set(false);
+                        }
+                        connect(1);
+                    },
+                    Math.min(MAX_RETRY_SECONDS, 1 << Math.min(consecutiveFailures.get(), 5)),
+                    TimeUnit.SECONDS); // 2 s, 4 s ... 30 s while failures continue
         } catch (RuntimeException rejected) {
             recycling.set(false); // scheduler already shut down
         }

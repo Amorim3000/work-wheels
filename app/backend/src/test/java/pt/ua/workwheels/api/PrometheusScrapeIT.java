@@ -13,19 +13,36 @@ import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 
-/** WW-77: with the endpoint exposed (the deployment overlay does so on the private management port) Prometheus scrapes without a token. */
-@SpringBootTest(properties = {"management.endpoints.web.exposure.include=health,prometheus", "WW_ENVIRONMENT=stage"})
+/**
+ * WW-77: with the endpoint exposed (the deployment overlay does so on the private management port)
+ * Prometheus scrapes without a token.
+ */
+@SpringBootTest(
+        properties = {
+            "management.endpoints.web.exposure.include=health,prometheus",
+            "WW_ENVIRONMENT=stage"
+        })
 @AutoConfigureMockMvc
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class PrometheusScrapeIT {
-    @Autowired
-    private MockMvc mvc;
+    @Autowired private MockMvc mvc;
 
     @Test
     void exposesTelemetryCountersWithEnvironmentAndReleaseTagsAndNoToken() throws Exception {
-        String body = mvc.perform(get("/actuator/prometheus")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String body =
+                mvc.perform(get("/actuator/prometheus"))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
 
-        assertThat(body).contains("telemetry_messages_total{", "result=\"applied\"", "environment=\"stage\"", "application=\"work-wheels-backend\"", "release=\"");
+        assertThat(body)
+                .contains(
+                        "telemetry_messages_total{",
+                        "result=\"applied\"",
+                        "environment=\"stage\"",
+                        "application=\"work-wheels-backend\"",
+                        "release=\"");
     }
 
     @Test

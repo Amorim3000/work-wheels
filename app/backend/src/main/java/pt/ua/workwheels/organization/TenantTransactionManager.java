@@ -13,10 +13,11 @@ import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.organization.api.TenantContext.Scope;
 
 /**
- * Binds the thread's {@link TenantContext} to every transaction as transaction-local settings (set_config(..., true)), which
- * the row-level-security policies read. Transaction-local means COMMIT/ROLLBACK clears them, so a pooled connection can never
- * carry one caller's scope to the next. Without a scope nothing is set and the policies match no row.
- * Limit: only work inside a Spring transaction is covered; autocommit JDBC outside one sees no tenant rows.
+ * Binds the thread's {@link TenantContext} to every transaction as transaction-local settings
+ * (set_config(..., true)), which the row-level-security policies read. Transaction-local means
+ * COMMIT/ROLLBACK clears them, so a pooled connection can never carry one caller's scope to the
+ * next. Without a scope nothing is set and the policies match no row. Limit: only work inside a
+ * Spring transaction is covered; autocommit JDBC outside one sees no tenant rows.
  */
 final class TenantTransactionManager extends JpaTransactionManager {
     TenantTransactionManager(EntityManagerFactory entityManagerFactory, DataSource dataSource) {
@@ -32,14 +33,17 @@ final class TenantTransactionManager extends JpaTransactionManager {
             return;
         }
         Connection connection = DataSourceUtils.getConnection(getDataSource());
-        try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT set_config('app.cross_organization', ?, true), set_config('app.organization_id', ?, true)")) {
+        try (PreparedStatement statement =
+                connection.prepareStatement(
+                        "SELECT set_config('app.cross_organization', ?, true), set_config('app.organization_id', ?, true)")) {
             statement.setString(1, scope.allOrganizations() ? "on" : "off");
-            statement.setString(2, scope.organizationId() == null ? "" : scope.organizationId().toString());
+            statement.setString(
+                    2, scope.organizationId() == null ? "" : scope.organizationId().toString());
             statement.execute();
         } catch (SQLException e) {
             // Failing to bind the scope must fail the transaction, never run it unscoped.
-            throw new TransactionSystemException("Could not bind the tenant scope to the transaction", e);
+            throw new TransactionSystemException(
+                    "Could not bind the tenant scope to the transaction", e);
         } finally {
             DataSourceUtils.releaseConnection(connection, getDataSource());
         }

@@ -1,16 +1,19 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from simulator import Fleet
 
-NOW = datetime(2026, 11, 19, 10, 0, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 19, 10, 0, 0, tzinfo=UTC)
 
 
 class FleetTest(unittest.TestCase):
     def test_payload_matches_contract_v1(self):
         topic, payload = Fleet(count=1, seed=1).tick(NOW)[0]
         self.assertEqual(topic, "fleet/bike-001/telemetry")
-        self.assertEqual(set(payload), {"schema_version", "vehicle_id", "observed_at", "battery_percent", "hub_id", "locked", "fault_codes"})
+        self.assertEqual(
+            set(payload),
+            {"schema_version", "vehicle_id", "observed_at", "battery_percent", "hub_id", "locked", "fault_codes"},
+        )
         self.assertEqual(payload["schema_version"], 1)
         self.assertEqual(payload["vehicle_id"], "bike-001")
         self.assertEqual(payload["observed_at"], "2026-11-19T10:00:00+00:00")
@@ -23,8 +26,9 @@ class FleetTest(unittest.TestCase):
         self.assertEqual([a.tick(NOW) for _ in range(20)], [b.tick(NOW) for _ in range(20)])
 
     def test_fleet_count_and_ids(self):
-        self.assertEqual([t for t, _ in Fleet(count=3, seed=1).tick(NOW)],
-                         [f"fleet/bike-00{i}/telemetry" for i in (1, 2, 3)])
+        self.assertEqual(
+            [t for t, _ in Fleet(count=3, seed=1).tick(NOW)], [f"fleet/bike-00{i}/telemetry" for i in (1, 2, 3)]
+        )
 
     def test_battery_never_increases_and_stops_at_zero(self):
         fleet = Fleet(count=1, seed=3, start_battery=2)

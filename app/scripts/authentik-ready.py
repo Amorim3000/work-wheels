@@ -4,6 +4,7 @@
 The blueprint is applied atomically by the worker, so the provider's discovery document and the last flow
 it creates both being served proves it. Stdlib only; runs inside the pinned Authentik image.
 """
+
 import json
 import os
 import sys
@@ -34,7 +35,9 @@ def ok(path):
 
 def service_account_sees_demo_user():
     """Proves the least-privilege service account can look users up and that the demo blueprint is applied."""
-    request = urllib.request.Request(BASE + "/api/v3/core/users/?username=platform.admin", headers={"Authorization": "Bearer " + TOKEN})
+    request = urllib.request.Request(
+        BASE + "/api/v3/core/users/?username=platform.admin", headers={"Authorization": "Bearer " + TOKEN}
+    )
     try:
         with urllib.request.urlopen(request, timeout=5) as response:
             return bool(json.load(response)["results"])

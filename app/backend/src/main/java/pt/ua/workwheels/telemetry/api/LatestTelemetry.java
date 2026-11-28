@@ -4,7 +4,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Last accepted telemetry of one vehicle. {@code lowBattery} is derived from the configured threshold. */
+/**
+ * Last accepted telemetry of one vehicle. {@code lowBattery} is derived from the configured
+ * threshold.
+ */
 public record LatestTelemetry(
         UUID vehicleId,
         int batteryPercent,

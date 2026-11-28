@@ -14,23 +14,37 @@ import pt.ua.workwheels.api.Problems;
 class ProvisioningExceptionHandler {
     @ExceptionHandler(Conflict.class)
     ResponseEntity<ProblemDetail> conflict(Conflict e) {
-        return Problems.response(HttpStatus.CONFLICT, e.getMessage(), "The request conflicts with existing state");
+        return Problems.response(
+                HttpStatus.CONFLICT, e.getMessage(), "The request conflicts with existing state");
     }
 
     @ExceptionHandler(org.springframework.web.client.RestClientException.class)
     ResponseEntity<ProblemDetail> identityProvider(Exception e) {
-        org.slf4j.LoggerFactory.getLogger(ProvisioningExceptionHandler.class).warn("Identity provider call failed: {}", e.toString());
-        return Problems.response(HttpStatus.BAD_GATEWAY, "IDENTITY_PROVIDER_UNAVAILABLE", "The identity provider is unavailable");
+        org.slf4j.LoggerFactory.getLogger(ProvisioningExceptionHandler.class)
+                .warn("Identity provider call failed: {}", e.toString());
+        return Problems.response(
+                HttpStatus.BAD_GATEWAY,
+                "IDENTITY_PROVIDER_UNAVAILABLE",
+                "The identity provider is unavailable");
     }
 
     @ExceptionHandler(org.springframework.mail.MailException.class)
     ResponseEntity<ProblemDetail> mail(Exception e) {
-        org.slf4j.LoggerFactory.getLogger(ProvisioningExceptionHandler.class).warn("Invitation mail could not be sent: {}", e.toString());
-        return Problems.response(HttpStatus.BAD_GATEWAY, "MAIL_UNAVAILABLE", "The invitation email could not be sent");
+        org.slf4j.LoggerFactory.getLogger(ProvisioningExceptionHandler.class)
+                .warn("Invitation mail could not be sent: {}", e.toString());
+        return Problems.response(
+                HttpStatus.BAD_GATEWAY,
+                "MAIL_UNAVAILABLE",
+                "The invitation email could not be sent");
     }
 
-    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class, IllegalArgumentException.class})
+    @ExceptionHandler({
+        MethodArgumentNotValidException.class,
+        HttpMessageNotReadableException.class,
+        IllegalArgumentException.class
+    })
     ResponseEntity<ProblemDetail> invalid(Exception e) {
-        return Problems.response(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "The request is invalid");
+        return Problems.response(
+                HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "The request is invalid");
     }
 }

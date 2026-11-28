@@ -17,7 +17,10 @@ public record TelemetryProperties(
             @DefaultValue("work-wheels-backend") String clientId,
             @DefaultValue("4096") int maxPayloadBytes,
             @DefaultValue("30") int keepAliveSeconds,
-            /** Broker credentials; empty (local dev broker) means anonymous. The deployment broker requires them (ADR 0015). */
+            /**
+             * Broker credentials; empty (local dev broker) means anonymous. The deployment broker
+             * requires them (ADR 0015).
+             */
             @DefaultValue("") String username,
             @DefaultValue("") String password) {}
 }

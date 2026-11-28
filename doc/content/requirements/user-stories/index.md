@@ -2,6 +2,9 @@
 
 These fifteen stories mirror PR #4 and the four canonical personas. Acceptance criteria use Given/When/Then and remain **unchecked** until implemented and verified. Jira Stories and linked Xray Test issue records are now available in the [traceability matrix](../../development/traceability.md). The tests are not yet executed; story points and iteration assignment remain subject to planning.
 
+!!! note "Historical story inputs (snapshot)"
+    Jira owns current scope, acceptance criteria and status. These pages are the original inputs, kept for history. See [information ownership](../../development/information-ownership.md).
+
 | Story | Persona | Priority | Size | GitHub |
 | --- | --- | --- | --- | --- |
 | [US01 — Create a client organization and allocate vehicles](us01.md) | Inês Duarte | P0 | L | [#6](https://github.com/Amorim3000/work-wheels/issues/6) |

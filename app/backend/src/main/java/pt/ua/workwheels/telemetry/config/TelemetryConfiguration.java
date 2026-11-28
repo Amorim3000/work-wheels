@@ -30,11 +30,18 @@ class TelemetryConfiguration {
     }
 
     @Bean
-    LatestTelemetryQuery latestTelemetryQuery(LatestTelemetryStore store, TelemetryProperties properties, TransactionTemplate transaction) {
-        LatestTelemetryService service = new LatestTelemetryService(store, properties.lowBatteryPercent());
-        // The read joins the vehicle table, which row-level security guards (ADR 0016): until a caller-scoped read exists it
+    LatestTelemetryQuery latestTelemetryQuery(
+            LatestTelemetryStore store,
+            TelemetryProperties properties,
+            TransactionTemplate transaction) {
+        LatestTelemetryService service =
+                new LatestTelemetryService(store, properties.lowBatteryPercent());
+        // The read joins the vehicle table, which row-level security guards (ADR 0016): until a
+        // caller-scoped read exists it
         // runs in an explicit operator-scoped transaction.
-        return vehicleId -> TenantContext.system(() -> transaction.execute(status -> service.findByVehicleId(vehicleId)));
+        return vehicleId ->
+                TenantContext.system(
+                        () -> transaction.execute(status -> service.findByVehicleId(vehicleId)));
     }
 
     @Bean
@@ -42,28 +49,52 @@ class TelemetryConfiguration {
         return new TelemetryMetrics(registry);
     }
 
-    /** Ingestion exists only while a source is enabled, so contexts without MQTT need no FleetApi. */
+    /**
+     * Ingestion exists only while a source is enabled, so contexts without MQTT need no FleetApi.
+     */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(name = "work-wheels.telemetry.mqtt.enabled", havingValue = "true")
     static class MqttIngestion {
         @Bean
-        TelemetryIngestion telemetryIngestion(FleetApi fleet, LatestTelemetryStore store, TelemetryMetrics metrics,
-                                              TelemetryProperties properties, TransactionTemplate transaction) {
-            TelemetryService service = new TelemetryService(fleet, store, metrics, Clock.systemUTC(), properties.maxFutureSkew());
+        TelemetryIngestion telemetryIngestion(
+                FleetApi fleet,
+                LatestTelemetryStore store,
+                TelemetryMetrics metrics,
+                TelemetryProperties properties,
+                TransactionTemplate transaction) {
+            TelemetryService service =
+                    new TelemetryService(
+                            fleet, store, metrics, Clock.systemUTC(), properties.maxFutureSkew());
             // The upsert and the maintenance call commit or roll back together.
-            // The MQTT thread has no caller, so it states its scope explicitly (ADR 0016); it must be bound before the transaction begins.
-            return observation -> TenantContext.system(() -> transaction.execute(status -> service.ingest(observation)));
+            // The MQTT thread has no caller, so it states its scope explicitly (ADR 0016); it must
+            // be bound before the transaction begins.
+            return observation ->
+                    TenantContext.system(
+                            () -> transaction.execute(status -> service.ingest(observation)));
         }
 
         @Bean
-        MqttTelemetryConsumer mqttTelemetryConsumer(TelemetryIngestion ingestion, TelemetryMetrics metrics, TelemetryProperties properties,
-                                                    MeterRegistry registry) {
+        MqttTelemetryConsumer mqttTelemetryConsumer(
+                TelemetryIngestion ingestion,
+                TelemetryMetrics metrics,
+                TelemetryProperties properties,
+                MeterRegistry registry) {
             TelemetryProperties.Mqtt mqtt = properties.mqtt();
-            MqttTelemetryConsumer consumer = new MqttTelemetryConsumer(mqtt.brokerUri(), mqtt.clientId(), mqtt.topicFilter(),
-                    mqtt.keepAliveSeconds(), new TelemetryMessageParser(mqtt.maxPayloadBytes()), ingestion, metrics);
+            MqttTelemetryConsumer consumer =
+                    new MqttTelemetryConsumer(
+                            mqtt.brokerUri(),
+                            mqtt.clientId(),
+                            mqtt.topicFilter(),
+                            mqtt.keepAliveSeconds(),
+                            new TelemetryMessageParser(mqtt.maxPayloadBytes()),
+                            ingestion,
+                            metrics);
             consumer.setCredentials(mqtt.username(), mqtt.password());
-            // 1 while the broker accepted the subscription, else 0: the signal the MQTT outage alert (WW-77) fires on.
-            io.micrometer.core.instrument.Gauge.builder("telemetry.mqtt.subscribed", consumer, c -> c.isSubscribed() ? 1 : 0).register(registry);
+            // 1 while the broker accepted the subscription, else 0: the signal the MQTT outage
+            // alert (WW-77) fires on.
+            io.micrometer.core.instrument.Gauge.builder(
+                            "telemetry.mqtt.subscribed", consumer, c -> c.isSubscribed() ? 1 : 0)
+                    .register(registry);
             return consumer;
         }
 

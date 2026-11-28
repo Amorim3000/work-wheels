@@ -12,7 +12,8 @@ class TenantScopeTest {
     void requiresTheRequestedOrganizationToMatchTheCallersOrganization() {
         UUID organizationId = UUID.randomUUID();
 
-        assertThat(TenantScope.requireSameOrganization(organizationId, organizationId)).isEqualTo(organizationId);
+        assertThat(TenantScope.requireSameOrganization(organizationId, organizationId))
+                .isEqualTo(organizationId);
     }
 
     @Test
@@ -20,7 +21,9 @@ class TenantScopeTest {
         UUID callerOrganizationId = UUID.randomUUID();
         UUID requestedOrganizationId = UUID.randomUUID();
 
-        assertThatThrownBy(() -> TenantScope.requireSameOrganization(callerOrganizationId, requestedOrganizationId))
+        assertThatThrownBy(() ->
+                        TenantScope.requireSameOrganization(
+                                callerOrganizationId, requestedOrganizationId))
                 .isInstanceOf(AccessDeniedException.class);
     }
 

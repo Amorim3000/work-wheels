@@ -15,6 +15,9 @@ class VehicleAllocateTest {
         Vehicle allocated = v.allocatedTo(org);
 
         assertThat(allocated.organizationId()).isEqualTo(org);
-        assertThat(allocated).usingRecursiveComparison().ignoringFields("organizationId").isEqualTo(v);
+        assertThat(allocated)
+                .usingRecursiveComparison()
+                .ignoringFields("organizationId")
+                .isEqualTo(v);
     }
 }

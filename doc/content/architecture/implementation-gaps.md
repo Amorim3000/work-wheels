@@ -1,6 +1,6 @@
 # Architecture-to-implementation gap register
 
-The seven ADRs are **accepted**, but architecture decisions and implemented capabilities are distinct. The table below helps reviewers see what the walking skeleton provides and what still needs coding and evidence.
+The ADRs in the [register](decisions/index.md) are accepted, but architecture decisions and implemented capabilities are distinct. The table below helps reviewers see what the walking skeleton provides and what still needs coding and evidence.
 
 | Decision / subsystem | Implemented in skeleton | Next proof required |
 | --- | --- | --- |

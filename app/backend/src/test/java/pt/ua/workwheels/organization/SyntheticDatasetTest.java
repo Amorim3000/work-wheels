@@ -9,7 +9,8 @@ import org.junit.jupiter.api.Test;
 class SyntheticDatasetTest {
     @Test
     void sameSeedGivesIdenticalDataset() {
-        assertThat(SyntheticDataset.vehicles(SyntheticDataset.SEED)).isEqualTo(SyntheticDataset.vehicles(SyntheticDataset.SEED));
+        assertThat(SyntheticDataset.vehicles(SyntheticDataset.SEED))
+                .isEqualTo(SyntheticDataset.vehicles(SyntheticDataset.SEED));
     }
 
     @Test
@@ -25,8 +26,16 @@ class SyntheticDatasetTest {
         var vehicles = SyntheticDataset.vehicles(SyntheticDataset.SEED);
         assertThat(vehicles).hasSize(SyntheticDataset.VEHICLE_COUNT);
         assertThat(SyntheticDataset.VEHICLE_COUNT).isGreaterThanOrEqualTo(100);
-        assertThat(new HashSet<>(vehicles.stream().map(SyntheticDataset.VehicleSpec::identifier).toList())).hasSameSizeAs(vehicles);
-        assertThat(vehicles.stream().map(v -> v.attributes().get("hub_id")).collect(Collectors.toSet()))
+        assertThat(
+                        new HashSet<>(
+                                vehicles.stream()
+                                        .map(SyntheticDataset.VehicleSpec::identifier)
+                                        .toList()))
+                .hasSameSizeAs(vehicles);
+        assertThat(
+                        vehicles.stream()
+                                .map(v -> v.attributes().get("hub_id"))
+                                .collect(Collectors.toSet()))
                 .containsExactlyInAnyOrderElementsOf(SyntheticDataset.HUBS);
     }
 
@@ -38,15 +47,27 @@ class SyntheticDatasetTest {
 
     @Test
     void everyDepartmentBelongsToAKnownOrganization() {
-        var orgIds = SyntheticDataset.ORGANIZATIONS.stream().map(SyntheticDataset.Org::id).collect(Collectors.toSet());
-        assertThat(SyntheticDataset.DEPARTMENTS).allSatisfy(d -> assertThat(orgIds).contains(d.organizationId()));
+        var orgIds =
+                SyntheticDataset.ORGANIZATIONS.stream()
+                        .map(SyntheticDataset.Org::id)
+                        .collect(Collectors.toSet());
+        assertThat(SyntheticDataset.DEPARTMENTS)
+                .allSatisfy(d -> assertThat(orgIds).contains(d.organizationId()));
     }
 
     @Test
     void manifestIsDeterministicAndStatesTheExpectedShape() {
         String a = SyntheticDataLoader.manifest(SyntheticDataset.vehicles(SyntheticDataset.SEED));
-        assertThat(a).isEqualTo(SyntheticDataLoader.manifest(SyntheticDataset.vehicles(SyntheticDataset.SEED)))
-                .contains("profile=synthetic-inventory-100", "organizations=3", "departments=6", "hubs=4", "vehicles=100");
+        assertThat(a)
+                .isEqualTo(
+                        SyntheticDataLoader.manifest(
+                                SyntheticDataset.vehicles(SyntheticDataset.SEED)))
+                .contains(
+                        "profile=synthetic-inventory-100",
+                        "organizations=3",
+                        "departments=6",
+                        "hubs=4",
+                        "vehicles=100");
         assertThat(a).isNotEqualTo(SyntheticDataLoader.manifest(SyntheticDataset.vehicles(1L)));
     }
 }
