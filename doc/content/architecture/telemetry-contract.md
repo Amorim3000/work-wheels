@@ -50,7 +50,7 @@ Table `vehicle_telemetry_state` (migration `V2__telemetry_state.sql`): `vehicle_
 | `invalid` | malformed JSON, missing or mistyped field, range, `schema_version`, topic/payload id mismatch, oversize | one WARN line (topic and reason, never the payload), acknowledged, no retry loop |
 | `unknown_vehicle` | no vehicle with that identifier | dropped (DEBUG log) |
 | `future` | beyond the allowed skew | rejected, WARN |
-| `error` | unexpected failure (for example database down) | logged, counted, message acknowledged |
+| `error` | unexpected failure (for example database down) | logged, counted, message left unacknowledged and redelivered after reconnect (see Delivery below) |
 
 ### Fault severity (ADR 0013)
 

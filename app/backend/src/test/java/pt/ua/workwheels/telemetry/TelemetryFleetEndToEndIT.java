@@ -30,11 +30,15 @@ import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 
 /**
- * WW-59 + WW-25 together, nothing stubbed: a vehicle registered over HTTP, a real MQTT message through a real
- * Mosquitto container, and the vehicle's lifecycle state read back over HTTP.
+ * WW-59 + WW-25 together, nothing stubbed: a vehicle registered over HTTP, a real MQTT message
+ * through a real Mosquitto container, and the vehicle's lifecycle state read back over HTTP.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, pt.ua.workwheels.support.FleetTestConfiguration.class})
+@Import({
+    PostgresTestConfiguration.class,
+    TestJwtConfiguration.class,
+    pt.ua.workwheels.support.FleetTestConfiguration.class
+})
 class TelemetryFleetEndToEndIT {
     private static final MosquittoBroker BROKER = new MosquittoBroker().start();
 
@@ -56,13 +60,20 @@ class TelemetryFleetEndToEndIT {
     @Test
     void faultReportedOverMqttMovesTheRegisteredVehicleToMaintenance() throws Exception {
         String identifier = "E2E-" + UUID.randomUUID().toString().substring(0, 8);
-        HttpResponse<String> created = fleetManagerRequest("POST", "/api/v1/vehicles",
-                "{\"identifier\":\"" + identifier + "\",\"type\":\"ELECTRIC_BIKE\",\"attributes\":{\"model\":\"E2E\"}}");
+        HttpResponse<String> created =
+                fleetManagerRequest(
+                        "POST",
+                        "/api/v1/vehicles",
+                        "{\"identifier\":\""
+                                + identifier
+                                + "\",\"type\":\"ELECTRIC_BIKE\",\"attributes\":{\"model\":\"E2E\"}}");
         assertThat(created.statusCode()).isEqualTo(201);
         UUID id = UUID.fromString(JsonPath.read(created.body(), "$.id"));
         assertThat((String) JsonPath.read(created.body(), "$.state")).isEqualTo("AVAILABLE");
 
-        publish(BROKER.uri(), "fleet/" + identifier + "/telemetry",
+        publish(
+                BROKER.uri(),
+                "fleet/" + identifier + "/telemetry",
                 json(identifier, Instant.now().minusSeconds(2), 15, "E42"));
 
         await().atMost(Duration.ofSeconds(20)).until(() -> query.findByVehicleId(id).isPresent());
@@ -72,26 +83,34 @@ class TelemetryFleetEndToEndIT {
         assertThat(telemetry.faultCodes()).containsExactly("E42");
 
         HttpResponse<String> listed = fleetManagerRequest("GET", "/api/v1/vehicles", null);
-        List<Map<String, Object>> matches = JsonPath.read(listed.body(), "$[?(@.identifier == '" + identifier + "')]");
+        List<Map<String, Object>> matches =
+                JsonPath.read(listed.body(), "$[?(@.identifier == '" + identifier + "')]");
         assertThat(matches).hasSize(1);
         assertThat(matches.get(0)).containsEntry("state", "MAINTENANCE");
 
         // Recovery message: telemetry updates, lifecycle state is never cleared by telemetry (BR6).
-        publish(BROKER.uri(), "fleet/" + identifier + "/telemetry", json(identifier, Instant.now().minusSeconds(1), 90));
-        await().atMost(Duration.ofSeconds(20)).until(() -> query.findByVehicleId(id).orElseThrow().batteryPercent() == 90);
+        publish(
+                BROKER.uri(),
+                "fleet/" + identifier + "/telemetry",
+                json(identifier, Instant.now().minusSeconds(1), 90));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> query.findByVehicleId(id).orElseThrow().batteryPercent() == 90);
         listed = fleetManagerRequest("GET", "/api/v1/vehicles", null);
         matches = JsonPath.read(listed.body(), "$[?(@.identifier == '" + identifier + "')]");
         assertThat(matches.get(0)).containsEntry("state", "MAINTENANCE");
     }
 
-    private HttpResponse<String> fleetManagerRequest(String method, String path, String body) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Authorization", "Bearer " + TestTokens.fleetManager())
-                .header("Accept", "application/json");
+    private HttpResponse<String> fleetManagerRequest(String method, String path, String body)
+            throws Exception {
+        HttpRequest.Builder request =
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                        .header("Authorization", "Bearer " + TestTokens.fleetManager())
+                        .header("Accept", "application/json");
         if (body == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
         } else {
-            request.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body));
+            request.header("Content-Type", "application/json")
+                    .method(method, HttpRequest.BodyPublishers.ofString(body));
         }
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }

@@ -20,8 +20,9 @@ import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 
 /**
- * ADR 0016 safety net, against the real vehicle table as an ordinary (non-superuser, non-bypass) database role: the repository
- * is called with NO organization filter, so only PostgreSQL row-level security stands between the caller and other tenants.
+ * ADR 0016 safety net, against the real vehicle table as an ordinary (non-superuser, non-bypass)
+ * database role: the repository is called with NO organization filter, so only PostgreSQL row-level
+ * security stands between the caller and other tenants.
  */
 @SpringBootTest
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
@@ -29,12 +30,9 @@ class TenantIsolationIT {
     private static final UUID ORG_A = UUID.randomUUID();
     private static final UUID ORG_B = UUID.randomUUID();
 
-    @Autowired
-    private VehicleJpaRepository vehicles;
-    @Autowired
-    private JdbcTemplate jdbc;
-    @Autowired
-    private TransactionTemplate transaction;
+    @Autowired private VehicleJpaRepository vehicles;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private TransactionTemplate transaction;
 
     private VehicleEntity entity(UUID organizationId) {
         VehicleEntity v = new VehicleEntity();
@@ -47,9 +45,13 @@ class TenantIsolationIT {
         return v;
     }
 
-    /** Three rows: one per organization and one unallocated, created under the explicit system context. */
+    /**
+     * Three rows: one per organization and one unallocated, created under the explicit system
+     * context.
+     */
     private List<VehicleEntity> seed() {
-        return TenantContext.system(() -> vehicles.saveAllAndFlush(List.of(entity(ORG_A), entity(ORG_B), entity(null))));
+        return TenantContext.system(() ->
+                vehicles.saveAllAndFlush(List.of(entity(ORG_A), entity(ORG_B), entity(null))));
     }
 
     private static <T> T as(UUID organizationId, Supplier<T> work) {
@@ -58,8 +60,12 @@ class TenantIsolationIT {
 
     @Test
     void applicationRoleIsSubjectToRowLevelSecurity() {
-        // If this fails the other tests prove nothing: a superuser or BYPASSRLS role ignores every policy.
-        Boolean exempt = jdbc.queryForObject("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user", Boolean.class);
+        // If this fails the other tests prove nothing: a superuser or BYPASSRLS role ignores every
+        // policy.
+        Boolean exempt =
+                jdbc.queryForObject(
+                        "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user",
+                        Boolean.class);
         assertThat(exempt).isFalse();
     }
 
@@ -70,7 +76,9 @@ class TenantIsolationIT {
         List<VehicleEntity> visible = as(ORG_A, vehicles::findAll);
 
         assertThat(visible).isNotEmpty().allMatch(v -> ORG_A.equals(v.getOrganizationId()));
-        assertThat(visible).extracting(VehicleEntity::getId).contains(seeded.get(0).getId())
+        assertThat(visible)
+                .extracting(VehicleEntity::getId)
+                .contains(seeded.get(0).getId())
                 .doesNotContain(seeded.get(1).getId(), seeded.get(2).getId());
     }
 
@@ -80,9 +88,17 @@ class TenantIsolationIT {
 
         assertThat(as(ORG_A, () -> vehicles.findById(seeded.get(1).getId()))).isEmpty();
         assertThat(as(ORG_A, () -> vehicles.findById(seeded.get(0).getId()))).isPresent();
-        // The weakness of a Hibernate filter: native SQL. Row-level security covers it (inside a transaction, which binds the scope).
-        Integer foreign = as(ORG_A, () -> transaction.execute(status ->
-                jdbc.queryForObject("SELECT count(*) FROM vehicle WHERE organization_id = ?", Integer.class, ORG_B)));
+        // The weakness of a Hibernate filter: native SQL. Row-level security covers it (inside a
+        // transaction, which binds the scope).
+        Integer foreign =
+                as(
+                        ORG_A,
+                        () ->
+                                transaction.execute(status ->
+                                        jdbc.queryForObject(
+                                                "SELECT count(*) FROM vehicle WHERE organization_id = ?",
+                                                Integer.class,
+                                                ORG_B)));
         assertThat(foreign).isZero();
     }
 
@@ -92,7 +108,8 @@ class TenantIsolationIT {
 
         assertThat(vehicles.findAll()).isEmpty();
         assertThat(vehicles.findById(seeded.get(0).getId())).isEmpty();
-        assertThatThrownBy(() -> vehicles.saveAndFlush(entity(ORG_A))).hasMessageContaining("row-level security");
+        assertThatThrownBy(() -> vehicles.saveAndFlush(entity(ORG_A)))
+                .hasMessageContaining("row-level security");
     }
 
     @Test
@@ -101,7 +118,8 @@ class TenantIsolationIT {
 
         List<VehicleEntity> visible = TenantContext.system(vehicles::findAll);
 
-        assertThat(visible).extracting(VehicleEntity::getId)
+        assertThat(visible)
+                .extracting(VehicleEntity::getId)
                 .contains(seeded.get(0).getId(), seeded.get(1).getId(), seeded.get(2).getId());
     }
 
@@ -111,7 +129,8 @@ class TenantIsolationIT {
 
         List<VehicleEntity> visible = as(ORG_A, vehicles::findAll);
         assertThat(visible).extracting(VehicleEntity::getId).doesNotContain(seeded.get(2).getId());
-        assertThatThrownBy(() -> as(ORG_A, () -> vehicles.saveAndFlush(entity(ORG_B)))).hasMessageContaining("row-level security");
+        assertThatThrownBy(() -> as(ORG_A, () -> vehicles.saveAndFlush(entity(ORG_B))))
+                .hasMessageContaining("row-level security");
     }
 
     @Test

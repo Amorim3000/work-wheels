@@ -87,4 +87,14 @@ FAKE_VOLUMES="work-wheels_authentik_postgres_data" ENV_FILE=.env.e2e run_setup >
 fresh
 FAKE_VOLUMES="work-wheels-e2e_authentik_postgres_data" ENV_FILE=.env.e2e run_setup >/dev/null && fail "E2E setup ignored its own volume" || ok "E2E setup refuses when its own volume exists"
 
+# 10. A second stack: PORT_OFFSET shifts every host port and the public URL; BASE_PROJECT is remembered for the Makefile.
+fresh
+PORT_OFFSET=10 BASE_PROJECT=ww-second run_setup >/dev/null || fail "offset setup failed"
+[[ $(value FRONTEND_HOST_PORT) == 3010 && $(value DB_HOST_PORT) == 5442 && $(value WW_PUBLIC_URL) == http://localhost:3010 ]] && ok "PORT_OFFSET shifts the dev ports and the public URL" || fail "PORT_OFFSET not applied"
+[[ $(value WW_BASE_PROJECT) == ww-second ]] && ok "BASE_PROJECT is remembered in the env file" || fail "BASE_PROJECT not remembered"
+fresh
+PORT_OFFSET=abc run_setup >/dev/null && fail "a non-numeric PORT_OFFSET was accepted" || ok "a non-numeric PORT_OFFSET is refused"
+fresh
+run_setup >/dev/null; grep -q '^FRONTEND_HOST_PORT=' "$sandbox/app/.env" && fail "default setup wrote ports" || ok "default setup keeps the compose default ports"
+
 ((failures == 0)) && echo "setup-env: all checks passed" || { echo "setup-env: $failures check(s) failed" >&2; exit 1; }

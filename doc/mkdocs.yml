@@ -43,7 +43,8 @@ nav:
       - ADR 0017 — MVP scope and quality targets: architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md
       - ADR 0018 — Authentication topology: architecture/decisions/0018-authentication-topology-and-session.md
   - Requirements:
-      - Product specification v1: requirements/product-specification.md
+      - Product baseline (generated): requirements/product-baseline.md
+      - Product specification v1 (snapshot): requirements/product-specification.md
       - Divergences from product-owner decisions: requirements/po-divergences.md
       - Four epics: requirements/epics.md
       - Personas: requirements/personas.md
@@ -51,7 +52,7 @@ nav:
       - WW-25 vehicle contract: requirements/vehicle-contract.md
   - Quality:
       - QA strategy and evidence: qa/index.md
-      - Quality manual v1: qa/quality-manual.md
+      - Quality manual v1 (snapshot): qa/quality-manual.md
       - Story and Test review: qa/story-review.md
       - Gap register: qa/gap-register.md
       - AI review log: qa/ai-log.md
@@ -62,5 +63,6 @@ nav:
       - SLOs and k6 load test: qa/slo-and-load.md
   - Development:
       - Getting started: development/index.md
+      - Information ownership: development/information-ownership.md
       - CI and documentation deployment: development/ci.md
       - Implementation plan: development/implementation-plan.md

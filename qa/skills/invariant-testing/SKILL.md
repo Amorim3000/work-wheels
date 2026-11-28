@@ -1,4 +1,9 @@
-# Skill Stub: Invariant Testing (`invariant-testing`)
+---
+name: invariant-testing
+description: Check domain invariants (purity, valid states, tenant isolation, idempotency) with independent oracles. Use when writing or reviewing invariant tests.
+---
+
+# Invariant Testing
 
 ## Purpose
 Verify system invariants that must always hold across all system states and domain transitions.

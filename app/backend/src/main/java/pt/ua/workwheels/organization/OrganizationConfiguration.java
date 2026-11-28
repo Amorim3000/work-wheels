@@ -15,9 +15,13 @@ class OrganizationConfiguration {
         return Clock.systemUTC();
     }
 
-    /** Replaces Boot's JpaTransactionManager so every transaction carries the tenant scope for row-level security (ADR 0016). */
+    /**
+     * Replaces Boot's JpaTransactionManager so every transaction carries the tenant scope for
+     * row-level security (ADR 0016).
+     */
     @Bean
-    TenantTransactionManager transactionManager(EntityManagerFactory entityManagerFactory, DataSource dataSource) {
+    TenantTransactionManager transactionManager(
+            EntityManagerFactory entityManagerFactory, DataSource dataSource) {
         return new TenantTransactionManager(entityManagerFactory, dataSource);
     }
 }

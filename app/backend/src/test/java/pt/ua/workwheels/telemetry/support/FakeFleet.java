@@ -9,7 +9,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 
-/** Deterministic stand-in for the fleet module. FleetApi has no way to leave MAINTENANCE, which is the contract under test. */
+/**
+ * Deterministic stand-in for the fleet module. FleetApi has no way to leave MAINTENANCE, which is
+ * the contract under test.
+ */
 public class FakeFleet implements FleetApi {
     private final Map<String, VehicleRef> byIdentifier = new ConcurrentHashMap<>();
     private final List<UUID> maintenanceCalls = new CopyOnWriteArrayList<>();

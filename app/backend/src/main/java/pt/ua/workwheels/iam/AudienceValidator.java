@@ -19,6 +19,7 @@ public final class AudienceValidator implements OAuth2TokenValidator<Jwt> {
         if (audiences.contains(audience)) {
             return OAuth2TokenValidatorResult.success();
         }
-        return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "The token audience is not accepted", null));
+        return OAuth2TokenValidatorResult.failure(
+                new OAuth2Error("invalid_token", "The token audience is not accepted", null));
     }
 }

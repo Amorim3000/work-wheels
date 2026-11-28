@@ -1,7 +1,6 @@
 package pt.ua.workwheels.support;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -14,17 +13,26 @@ import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.organization.api.TenantContext;
 
 /**
- * Test fixtures for WW-25. Fixtures act in the explicit operator scope (row-level security is fail-closed without a scope).
- * Vehicle allocation (US01) and booking (US10) do not exist yet, so tests put a vehicle
- * into a state or an organization by writing the row through the real repository, never by mocking the service.
+ * Test fixtures for WW-25. Fixtures act in the explicit operator scope (row-level security is
+ * fail-closed without a scope). Vehicle allocation (US01) and booking (US10) do not exist yet, so
+ * tests put a vehicle into a state or an organization by writing the row through the real
+ * repository, never by mocking the service.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class FleetTestConfiguration {
-    /** Synthetic second client organization: LocalMembershipService only has one client manager (Hospital da Ria). */
+    /**
+     * Synthetic second client organization: LocalMembershipService only has one client manager
+     * (Hospital da Ria).
+     */
     public static final String OTHER_CLIENT_MANAGER = "joana.reis";
-    public static final UUID OTHER_ORGANIZATION = UUID.fromString("0d4e5b0c-7f0e-4c53-9d6a-5d1c3c8a7f11");
 
-    /** A signed test identity (not proof of Authentik) for the client manager of the other organization. */
+    public static final UUID OTHER_ORGANIZATION =
+            UUID.fromString("0d4e5b0c-7f0e-4c53-9d6a-5d1c3c8a7f11");
+
+    /**
+     * A signed test identity (not proof of Authentik) for the client manager of the other
+     * organization.
+     */
     public static String otherClientManagerToken() {
         return TestTokens.token(OTHER_CLIENT_MANAGER, "work-wheels-client-manager");
     }
@@ -34,7 +42,10 @@ public class FleetTestConfiguration {
         return TestTokens.token("nobody.example", "work-wheels-client-manager");
     }
 
-    /** A client manager whose membership carries no organization: must be denied, never treated as "all organizations". */
+    /**
+     * A client manager whose membership carries no organization: must be denied, never treated as
+     * "all organizations".
+     */
     public static final String ORGLESS_CLIENT_MANAGER = "orgless.example";
 
     public static String orglessClientManagerToken() {
@@ -49,11 +60,18 @@ public class FleetTestConfiguration {
             @Override
             public List<Membership> findBySubject(String subject) {
                 if (OTHER_CLIENT_MANAGER.equals(subject)) {
-                    return List.of(new Membership(subject, Role.CLIENT_MANAGER, OTHER_ORGANIZATION, UUID.fromString("5c3b2a10-1111-4222-8333-444455556666"),
-                            "Clinica de Aveiro", "Facilities"));
+                    return List.of(
+                            new Membership(
+                                    subject,
+                                    Role.CLIENT_MANAGER,
+                                    OTHER_ORGANIZATION,
+                                    UUID.fromString("5c3b2a10-1111-4222-8333-444455556666"),
+                                    "Clinica de Aveiro",
+                                    "Facilities"));
                 }
                 if (ORGLESS_CLIENT_MANAGER.equals(subject)) {
-                    return List.of(new Membership(subject, Role.CLIENT_MANAGER, null, null, null, null));
+                    return List.of(
+                            new Membership(subject, Role.CLIENT_MANAGER, null, null, null, null));
                 }
                 return local.findBySubject(subject);
             }
@@ -103,11 +121,14 @@ public class FleetTestConfiguration {
 
         /** A fresh query: what is really stored, independent of any HTTP response. */
         public VehicleEntity stored(String identifier) {
-            return TenantContext.system(() -> repository.findByIdentifier(identifier).orElseThrow());
+            return TenantContext.system(
+                    () -> repository.findByIdentifier(identifier).orElseThrow());
         }
 
         public long count(String identifier) {
-            return TenantContext.system(repository::findAll).stream().filter(v -> v.getIdentifier().equalsIgnoreCase(identifier)).count();
+            return TenantContext.system(repository::findAll).stream()
+                    .filter(v -> v.getIdentifier().equalsIgnoreCase(identifier))
+                    .count();
         }
     }
 }

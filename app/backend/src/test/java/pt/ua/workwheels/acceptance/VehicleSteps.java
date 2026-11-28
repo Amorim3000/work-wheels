@@ -15,7 +15,10 @@ import pt.ua.workwheels.acceptance.ApiClient.Persona;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.FleetTestConfiguration.VehicleFixtures;
 
-/** Steps for WW-25 (US05). Every assertion reads the real HTTP response; no vehicle service is stubbed. */
+/**
+ * Steps for WW-25 (US05). Every assertion reads the real HTTP response; no vehicle service is
+ * stubbed.
+ */
 public class VehicleSteps {
     private static final String VEHICLES = "/api/v1/vehicles";
     private final ApiClient api;
@@ -50,8 +53,11 @@ public class VehicleSteps {
 
     @Given("a registered vehicle with identifier {string}, type {string} and attributes {string}")
     public void registered(String identifier, String type, String attributes) {
-        HttpResponse<String> response = api.send("POST", VEHICLES, body(identifier, type, attributes));
-        assertThat(response.statusCode()).as("precondition: registering %s", identifier).isEqualTo(201);
+        HttpResponse<String> response =
+                api.send("POST", VEHICLES, body(identifier, type, attributes));
+        assertThat(response.statusCode())
+                .as("precondition: registering %s", identifier)
+                .isEqualTo(201);
     }
 
     @When("I register a vehicle with identifier {string}, type {string} and attributes {string}")
@@ -64,17 +70,26 @@ public class VehicleSteps {
         String vehicle = find(identifier);
         String id = JsonPath.read(vehicle, "$.id").toString();
         long version = ((Number) JsonPath.read(vehicle, "$.version")).longValue();
-        api.send("PUT", VEHICLES + "/" + id, body(identifier, type, attributes, "\"version\":" + version));
+        api.send(
+                "PUT",
+                VEHICLES + "/" + id,
+                body(identifier, type, attributes, "\"version\":" + version));
     }
 
     @When("I change vehicle {string} to type {string} and attributes {string} without a version")
     public void changeWithoutVersion(String identifier, String type, String attributes) {
-        api.send("PUT", VEHICLES + "/" + JsonPath.read(find(identifier), "$.id"), body(identifier, type, attributes));
+        api.send(
+                "PUT",
+                VEHICLES + "/" + JsonPath.read(find(identifier), "$.id"),
+                body(identifier, type, attributes));
     }
 
     @When("I change vehicle {string} to type {string} and attributes {string} with version {int}")
     public void changeWithVersion(String identifier, String type, String attributes, int version) {
-        api.send("PUT", VEHICLES + "/" + JsonPath.read(find(identifier), "$.id"), body(identifier, type, attributes, "\"version\":" + version));
+        api.send(
+                "PUT",
+                VEHICLES + "/" + JsonPath.read(find(identifier), "$.id"),
+                body(identifier, type, attributes, "\"version\":" + version));
     }
 
     @When("I list the vehicles")
@@ -128,9 +143,11 @@ public class VehicleSteps {
         containsExactly(identifier, times, state, api.last());
     }
 
-    private void containsExactly(String identifier, int times, String state, HttpResponse<String> response) {
+    private void containsExactly(
+            String identifier, int times, String state, HttpResponse<String> response) {
         assertThat(response.statusCode()).as("list body: %s", response.body()).isEqualTo(200);
-        List<Map<String, Object>> matches = JsonPath.read(response.body(), "$[?(@.identifier == '" + identifier + "')]");
+        List<Map<String, Object>> matches =
+                JsonPath.read(response.body(), "$[?(@.identifier == '" + identifier + "')]");
         assertThat(matches).hasSize(times);
         assertThat(matches.get(0)).containsEntry("state", state);
     }
@@ -139,7 +156,8 @@ public class VehicleSteps {
     public void doesNotContain(String identifier) {
         HttpResponse<String> response = api.send("GET", VEHICLES, null);
         assertThat(response.statusCode()).isEqualTo(200);
-        List<Object> matches = JsonPath.read(response.body(), "$[?(@.identifier == '" + identifier + "')]");
+        List<Object> matches =
+                JsonPath.read(response.body(), "$[?(@.identifier == '" + identifier + "')]");
         assertThat(matches).isEmpty();
     }
 
@@ -170,11 +188,15 @@ public class VehicleSteps {
         assertThat(actual).isEqualTo(parse(attributes));
     }
 
-    /** Reads the vehicle back through the public list endpoint, as the story's Then clauses describe. */
+    /**
+     * Reads the vehicle back through the public list endpoint, as the story's Then clauses
+     * describe.
+     */
     private String find(String identifier) {
         HttpResponse<String> response = api.send("GET", VEHICLES, null);
         assertThat(response.statusCode()).as("list body: %s", response.body()).isEqualTo(200);
-        List<Object> matches = JsonPath.read(response.body(), "$[?(@.identifier == '" + identifier + "')]");
+        List<Object> matches =
+                JsonPath.read(response.body(), "$[?(@.identifier == '" + identifier + "')]");
         assertThat(matches).as("vehicle %s in inventory", identifier).hasSize(1);
         return JsonPath.parse(matches.get(0)).jsonString();
     }
@@ -184,10 +206,19 @@ public class VehicleSteps {
     }
 
     private static String body(String identifier, String type, String attributes, String extra) {
-        String attrs = parse(attributes).entrySet().stream()
-                .map(e -> "\"" + e.getKey() + "\":\"" + e.getValue() + "\"")
-                .collect(Collectors.joining(","));
-        return "{\"identifier\":\"" + identifier + "\",\"type\":\"" + type + "\",\"attributes\":{" + attrs + "}" + (extra == null ? "" : "," + extra) + "}";
+        String attrs =
+                parse(attributes).entrySet().stream()
+                        .map(e -> "\"" + e.getKey() + "\":\"" + e.getValue() + "\"")
+                        .collect(Collectors.joining(","));
+        return "{\"identifier\":\""
+                + identifier
+                + "\",\"type\":\""
+                + type
+                + "\",\"attributes\":{"
+                + attrs
+                + "}"
+                + (extra == null ? "" : "," + extra)
+                + "}";
     }
 
     private static Map<String, Object> parse(String attributes) {

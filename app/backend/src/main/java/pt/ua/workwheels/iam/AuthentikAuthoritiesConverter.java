@@ -10,17 +10,21 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
- * Roles come from two Authentik sources: group membership (seeded and administered accounts) and the `ww_role` claim
- * that invitation enrollment writes. Both are signed by Authentik; unknown groups and roles are ignored.
+ * Roles come from two Authentik sources: group membership (seeded and administered accounts) and
+ * the `ww_role` claim that invitation enrollment writes. Both are signed by Authentik; unknown
+ * groups and roles are ignored.
  */
-public final class AuthentikAuthoritiesConverter implements Converter<Jwt, Collection<GrantedAuthority>> {
-    private static final Map<String, String> GROUPS_TO_ROLES = Map.of(
-            "work-wheels-admin", "ROLE_ADMIN",
-            "work-wheels-fleet-manager", "ROLE_FLEET_MANAGER",
-            "work-wheels-client-manager", "ROLE_CLIENT_MANAGER",
-            "work-wheels-employee", "ROLE_EMPLOYEE",
-            "work-wheels-technician", "ROLE_TECHNICIAN");
-    private static final Set<String> INVITABLE_ROLES = Set.of("FLEET_MANAGER", "CLIENT_MANAGER", "EMPLOYEE", "TECHNICIAN");
+public final class AuthentikAuthoritiesConverter
+        implements Converter<Jwt, Collection<GrantedAuthority>> {
+    private static final Map<String, String> GROUPS_TO_ROLES =
+            Map.of(
+                    "work-wheels-admin", "ROLE_ADMIN",
+                    "work-wheels-fleet-manager", "ROLE_FLEET_MANAGER",
+                    "work-wheels-client-manager", "ROLE_CLIENT_MANAGER",
+                    "work-wheels-employee", "ROLE_EMPLOYEE",
+                    "work-wheels-technician", "ROLE_TECHNICIAN");
+    private static final Set<String> INVITABLE_ROLES =
+            Set.of("FLEET_MANAGER", "CLIENT_MANAGER", "EMPLOYEE", "TECHNICIAN");
 
     @Override
     public Collection<GrantedAuthority> convert(Jwt source) {

@@ -1,11 +1,11 @@
 package pt.ua.workwheels.acceptance;
 
+import io.cucumber.spring.ScenarioScope;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import io.cucumber.spring.ScenarioScope;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -27,17 +27,20 @@ public class ApiClient {
     }
 
     /**
-     * Test identities: real RS256-signed tokens minted by {@link TestTokens} and validated by the production
-     * issuer/audience rules. They prove the API's authorization, not Authentik itself.
+     * Test identities: real RS256-signed tokens minted by {@link TestTokens} and validated by the
+     * production issuer/audience rules. They prove the API's authorization, not Authentik itself.
      */
     enum Persona {
-        FLEET_MANAGER, CLIENT_MANAGER_OF_UNRELATED_ORGANIZATION, CLIENT_MANAGER_OF_OTHER_ORGANIZATION;
+        FLEET_MANAGER,
+        CLIENT_MANAGER_OF_UNRELATED_ORGANIZATION,
+        CLIENT_MANAGER_OF_OTHER_ORGANIZATION;
 
         String token() {
             return switch (this) {
                 case FLEET_MANAGER -> TestTokens.fleetManager();
                 case CLIENT_MANAGER_OF_UNRELATED_ORGANIZATION -> TestTokens.clientManager();
-                case CLIENT_MANAGER_OF_OTHER_ORGANIZATION -> FleetTestConfiguration.otherClientManagerToken();
+                case CLIENT_MANAGER_OF_OTHER_ORGANIZATION ->
+                        FleetTestConfiguration.otherClientManagerToken();
             };
         }
     }
@@ -48,8 +51,9 @@ public class ApiClient {
 
     HttpResponse<String> send(String method, String path, String jsonBody) {
         String port = environment.getProperty("local.server.port");
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Accept", "application/json");
+        HttpRequest.Builder request =
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                        .header("Accept", "application/json");
         if (persona != null) {
             request.header("Authorization", "Bearer " + persona.token());
         }

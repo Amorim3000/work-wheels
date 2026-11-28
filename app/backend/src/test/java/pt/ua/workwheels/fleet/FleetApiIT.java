@@ -13,28 +13,31 @@ import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.application.VehicleService;
 import pt.ua.workwheels.fleet.domain.Vehicle;
 import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
+import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.FleetTestConfiguration.VehicleFixtures;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
-import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 
-/** The contract other modules (telemetry, booking) code against, exercised through the public interface only. */
+/**
+ * The contract other modules (telemetry, booking) code against, exercised through the public
+ * interface only.
+ */
 @SpringBootTest
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
 class FleetApiIT {
-    @Autowired
-    private FleetApi fleetApi;
-    @Autowired
-    private VehicleService service;
-    @Autowired
-    private VehicleFixtures db;
+    @Autowired private FleetApi fleetApi;
+    @Autowired private VehicleService service;
+    @Autowired private VehicleFixtures db;
 
     private static String unique() {
         return "API-" + UUID.randomUUID().toString().substring(0, 8);
     }
 
-    /** Test setup has no caller either: it runs in the explicit operator scope (ADR 0016), like the production caller of FleetApi. */
+    /**
+     * Test setup has no caller either: it runs in the explicit operator scope (ADR 0016), like the
+     * production caller of FleetApi.
+     */
     private Vehicle register(String identifier, String type) {
         return TenantContext.system(() -> service.register(identifier, type, Map.of("model", "m")));
     }
@@ -56,8 +59,13 @@ class FleetApiIT {
         String identifier = unique();
         var registered = register(identifier, "ELECTRIC_BIKE");
 
-        assertThat(fleetApi.findByIdentifier(identifier.toLowerCase()).orElseThrow().id()).isEqualTo(registered.id());
-        assertThat(fleetApi.findByIdentifier(" " + identifier.toUpperCase() + " ").orElseThrow().id()).isEqualTo(registered.id());
+        assertThat(fleetApi.findByIdentifier(identifier.toLowerCase()).orElseThrow().id())
+                .isEqualTo(registered.id());
+        assertThat(
+                        fleetApi.findByIdentifier(" " + identifier.toUpperCase() + " ")
+                                .orElseThrow()
+                                .id())
+                .isEqualTo(registered.id());
     }
 
     @Test
@@ -71,8 +79,12 @@ class FleetApiIT {
             long versionAfterFirst = db.stored(identifier).getVersion();
             fleetApi.markUnderMaintenance(id);
 
-            assertThat(db.stored(identifier).getState()).as("from %s", from).isEqualTo("MAINTENANCE");
-            assertThat(db.stored(identifier).getVersion()).as("second call is a no-op").isEqualTo(versionAfterFirst);
+            assertThat(db.stored(identifier).getState())
+                    .as("from %s", from)
+                    .isEqualTo("MAINTENANCE");
+            assertThat(db.stored(identifier).getVersion())
+                    .as("second call is a no-op")
+                    .isEqualTo(versionAfterFirst);
         }
     }
 
@@ -85,6 +97,7 @@ class FleetApiIT {
         fleetApi.markUnderMaintenance(id);
 
         assertThat(db.stored(identifier).getState()).isEqualTo("RETIRED");
-        assertThatThrownBy(() -> fleetApi.markUnderMaintenance(UUID.randomUUID())).isInstanceOf(VehicleNotFoundException.class);
+        assertThatThrownBy(() -> fleetApi.markUnderMaintenance(UUID.randomUUID()))
+                .isInstanceOf(VehicleNotFoundException.class);
     }
 }

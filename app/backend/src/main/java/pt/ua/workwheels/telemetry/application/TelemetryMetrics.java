@@ -3,7 +3,10 @@ package pt.ua.workwheels.telemetry.application;
 import io.micrometer.core.instrument.MeterRegistry;
 import pt.ua.workwheels.telemetry.domain.IngestOutcome;
 
-/** Counter {@code telemetry.messages{result=...}}; every result is registered up front so it reads 0, not absent. */
+/**
+ * Counter {@code telemetry.messages{result=...}}; every result is registered up front so it reads
+ * 0, not absent.
+ */
 public class TelemetryMetrics {
     private final MeterRegistry registry;
 

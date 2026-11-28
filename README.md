@@ -109,7 +109,8 @@ When changing the frontend port, update `WW_PUBLIC_URL` and run `make infra-up` 
 | `make dev` | Develop with hot reload |
 | `make creds` | Show local demo credentials |
 | `make smoke` | Check the running application |
-| `make check` | Run backend, frontend and documentation checks |
+| `make verify` | Lint, backend unit + integration, frontend, simulator and strict docs (`make check` is an alias) |
+| `make format` / `make lint` | Apply / check formatting (Java, TypeScript, Python) |
 | `make e2e` | Run Playwright in an isolated stack |
 | `make docs` | Preview project documentation |
 | `make help` | List available commands |
@@ -130,6 +131,7 @@ When changing the frontend port, update `WW_PUBLIC_URL` and run `make infra-up` 
 | `make integration` | Backend unit, integration and Cucumber tests |
 | `make frontend-build` | Frontend tests and build |
 | `make docs-build` | Strict documentation build |
+| `make setup BASE_PROJECT=ww-x PORT_OFFSET=10` | Second, isolated stack in another worktree (own project and ports) |
 | `make e2e KEEP=1` | Keep the isolated E2E environment for diagnosis |
 | `make e2e REPEAT=2` | Repeat the E2E suite twice |
 | `make ps ENV=e2e` | Inspect the E2E environment |
@@ -171,12 +173,13 @@ Automated verification covers unit and integration tests, Cucumber, frontend tes
 
 | Resource | Link |
 | --- | --- |
-| Product requirements | [Specification PDF](docs/TQS26-Product-Specification-v1.pdf) · [Source](doc/content/requirements/product-specification.md) |
-| Quality strategy | [QA Manual PDF](docs/TQS26-Quality-Manual-v1.pdf) · [Source](doc/content/qa/quality-manual.md) |
+| Product requirements | [Specification PDF](docs/TQS26-Product-Specification-v1.pdf) · [Snapshot](doc/content/requirements/product-specification.md) · [Product baseline](doc/content/requirements/product-baseline.md) · [Who owns what](doc/content/development/information-ownership.md) |
+| Quality strategy | [QA Manual PDF](docs/TQS26-Quality-Manual-v1.pdf) · [Snapshot](doc/content/qa/quality-manual.md) |
 | Sprint planning | [Jira Scrum board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) |
 | User stories | [Jira stories](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Story) |
 | Acceptance tests | [Jira/Xray tests](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Test) · [Dashboard](https://work-wheels-tqs.atlassian.net/jira/dashboards/10001) |
 | Engineering | [Actions](https://github.com/Amorim3000/work-wheels/actions) · [Pull requests](https://github.com/Amorim3000/work-wheels/pulls) · [SonarCloud](https://sonarcloud.io/dashboard?id=Amorim3000_work-wheels) |
+| Contributing and agents | [CONTRIBUTING](CONTRIBUTING.md) · [AGENTS](AGENTS.md) · [Specs](specs/README.md) · [QA handoff](qa/README.md) |
 | Documentation | [Repository source](doc/content/) · [Published site, when enabled](https://amorim3000.github.io/work-wheels/) |
 
 Remote staging, monitoring and branch-protection enforcement are tracked in Jira; this README does not claim they are operational. Some links require project access.

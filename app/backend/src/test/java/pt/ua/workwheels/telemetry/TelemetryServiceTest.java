@@ -24,25 +24,38 @@ import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.StoredTelemetry;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 
-/** Ordering and reaction rules against in-memory ports; the SQL itself is covered by JdbcLatestTelemetryStoreIT. */
+/**
+ * Ordering and reaction rules against in-memory ports; the SQL itself is covered by
+ * JdbcLatestTelemetryStoreIT.
+ */
 class TelemetryServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-19T10:00:00Z");
     private final UUID bikeId = UUID.randomUUID();
     private final List<UUID> maintenanceCalls = new ArrayList<>();
-    private final FleetApi fleet = new FleetApi() {
-        public Optional<VehicleRef> findByIdentifier(String identifier) {
-            return identifier.equals("bike-001") ? Optional.of(new VehicleRef(bikeId, identifier)) : Optional.empty();
-        }
+    private final FleetApi fleet =
+            new FleetApi() {
+                public Optional<VehicleRef> findByIdentifier(String identifier) {
+                    return identifier.equals("bike-001")
+                            ? Optional.of(new VehicleRef(bikeId, identifier))
+                            : Optional.empty();
+                }
 
-        public void markUnderMaintenance(UUID vehicleId) {
-            maintenanceCalls.add(vehicleId);
-        }
-    };
+                public void markUnderMaintenance(UUID vehicleId) {
+                    maintenanceCalls.add(vehicleId);
+                }
+            };
     private final InMemoryStore store = new InMemoryStore();
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    private final TelemetryService service = new TelemetryService(fleet, store, new TelemetryMetrics(registry), Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofMinutes(5));
+    private final TelemetryService service =
+            new TelemetryService(
+                    fleet,
+                    store,
+                    new TelemetryMetrics(registry),
+                    Clock.fixed(NOW, ZoneOffset.UTC),
+                    Duration.ofMinutes(5));
 
-    private static VehicleObservation obs(String vehicle, Instant at, int battery, String... faults) {
+    private static VehicleObservation obs(
+            String vehicle, Instant at, int battery, String... faults) {
         return new VehicleObservation(vehicle, at, battery, "hub-001", true, List.of(faults));
     }
 
@@ -52,10 +65,14 @@ class TelemetryServiceTest {
 
     @Test
     void appliesNewerAndIgnoresDuplicateAndStale() {
-        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(30), 80))).isEqualTo(IngestOutcome.APPLIED);
-        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(30), 70))).isEqualTo(IngestOutcome.DUPLICATE);
-        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(60), 90))).isEqualTo(IngestOutcome.STALE);
-        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(10), 60))).isEqualTo(IngestOutcome.APPLIED);
+        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(30), 80)))
+                .isEqualTo(IngestOutcome.APPLIED);
+        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(30), 70)))
+                .isEqualTo(IngestOutcome.DUPLICATE);
+        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(60), 90)))
+                .isEqualTo(IngestOutcome.STALE);
+        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(10), 60)))
+                .isEqualTo(IngestOutcome.APPLIED);
         assertThat(store.find(bikeId).orElseThrow().observation().batteryPercent()).isEqualTo(60);
         assertThat(count(IngestOutcome.APPLIED)).isEqualTo(2);
         assertThat(count(IngestOutcome.DUPLICATE)).isEqualTo(1);
@@ -64,8 +81,15 @@ class TelemetryServiceTest {
 
     @Test
     void toleratesSmallClockSkewButRejectsFarFuture() {
-        assertThat(service.ingest(obs("bike-001", NOW.plus(Duration.ofMinutes(5)), 50))).isEqualTo(IngestOutcome.APPLIED);
-        assertThat(service.ingest(obs("bike-001", NOW.plus(Duration.ofMinutes(5)).plusSeconds(1), 50))).isEqualTo(IngestOutcome.FUTURE);
+        assertThat(service.ingest(obs("bike-001", NOW.plus(Duration.ofMinutes(5)), 50)))
+                .isEqualTo(IngestOutcome.APPLIED);
+        assertThat(
+                        service.ingest(
+                                obs(
+                                        "bike-001",
+                                        NOW.plus(Duration.ofMinutes(5)).plusSeconds(1),
+                                        50)))
+                .isEqualTo(IngestOutcome.FUTURE);
         assertThat(count(IngestOutcome.FUTURE)).isEqualTo(1);
     }
 
@@ -78,7 +102,8 @@ class TelemetryServiceTest {
 
     @Test
     void dropsUnknownVehiclesWithoutCreatingThem() {
-        assertThat(service.ingest(obs("bike-999", NOW, 50))).isEqualTo(IngestOutcome.UNKNOWN_VEHICLE);
+        assertThat(service.ingest(obs("bike-999", NOW, 50)))
+                .isEqualTo(IngestOutcome.UNKNOWN_VEHICLE);
         assertThat(store.rows).isEmpty();
         assertThat(count(IngestOutcome.UNKNOWN_VEHICLE)).isEqualTo(1);
     }
@@ -93,9 +118,11 @@ class TelemetryServiceTest {
 
     @Test
     void cosmeticFaultIsStoredButDoesNotBlockTheVehicle() {
-        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(20), 50, "C01"))).isEqualTo(IngestOutcome.APPLIED);
+        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(20), 50, "C01")))
+                .isEqualTo(IngestOutcome.APPLIED);
         assertThat(maintenanceCalls).isEmpty();
-        assertThat(store.find(bikeId).orElseThrow().observation().faultCodes()).containsExactly("C01");
+        assertThat(store.find(bikeId).orElseThrow().observation().faultCodes())
+                .containsExactly("C01");
     }
 
     @Test
@@ -136,7 +163,9 @@ class TelemetryServiceTest {
         public Write upsertIfNewer(UUID id, VehicleObservation o, Instant receivedAt) {
             StoredTelemetry current = rows.get(id);
             if (current != null && !current.observation().observedAt().isBefore(o.observedAt())) {
-                return current.observation().observedAt().equals(o.observedAt()) ? Write.DUPLICATE : Write.STALE;
+                return current.observation().observedAt().equals(o.observedAt())
+                        ? Write.DUPLICATE
+                        : Write.STALE;
             }
             rows.put(id, new StoredTelemetry(id, o, receivedAt));
             return Write.APPLIED;

@@ -6,8 +6,9 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
- * Authentik signs ID tokens and access tokens with the same key, issuer and audience. Only access tokens carry the
- * `scope` claim, so an ID token (which the SPA holds for logout hints) is rejected as an API credential.
+ * Authentik signs ID tokens and access tokens with the same key, issuer and audience. Only access
+ * tokens carry the `scope` claim, so an ID token (which the SPA holds for logout hints) is rejected
+ * as an API credential.
  */
 public final class AccessTokenValidator implements OAuth2TokenValidator<Jwt> {
     @Override
@@ -16,6 +17,7 @@ public final class AccessTokenValidator implements OAuth2TokenValidator<Jwt> {
         if (scope != null && !scope.isBlank()) {
             return OAuth2TokenValidatorResult.success();
         }
-        return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Only access tokens are accepted", null));
+        return OAuth2TokenValidatorResult.failure(
+                new OAuth2Error("invalid_token", "Only access tokens are accepted", null));
     }
 }

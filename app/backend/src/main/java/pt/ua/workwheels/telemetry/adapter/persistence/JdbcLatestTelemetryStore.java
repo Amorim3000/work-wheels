@@ -15,7 +15,8 @@ import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 
 public class JdbcLatestTelemetryStore implements LatestTelemetryStore {
     // One conditional upsert: idempotent and order-safe under concurrent or redelivered messages.
-    private static final String UPSERT = """
+    private static final String UPSERT =
+            """
             INSERT INTO vehicle_telemetry_state AS s
                 (vehicle_id, battery_percent, hub_id, locked, fault_codes, observed_at, received_at)
             VALUES (:vehicleId, :battery, :hubId, :locked, :faults, :observedAt, :receivedAt)
@@ -33,35 +34,47 @@ public class JdbcLatestTelemetryStore implements LatestTelemetryStore {
 
     @Override
     public Write upsertIfNewer(UUID vehicleId, VehicleObservation o, Instant receivedAt) {
-        int rows = jdbc.sql(UPSERT)
-                .param("vehicleId", vehicleId)
-                .param("battery", o.batteryPercent())
-                .param("hubId", o.hubId())
-                .param("locked", o.locked())
-                .param("faults", o.faultCodes().toArray(String[]::new))
-                .param("observedAt", utc(o.observedAt()))
-                .param("receivedAt", utc(receivedAt))
-                .update();
+        int rows =
+                jdbc.sql(UPSERT)
+                        .param("vehicleId", vehicleId)
+                        .param("battery", o.batteryPercent())
+                        .param("hubId", o.hubId())
+                        .param("locked", o.locked())
+                        .param("faults", o.faultCodes().toArray(String[]::new))
+                        .param("observedAt", utc(o.observedAt()))
+                        .param("receivedAt", utc(receivedAt))
+                        .update();
         if (rows == 1) return Write.APPLIED;
         // 0 rows: not newer. Equal observed_at is a redelivery, anything else is out of order.
-        Instant stored = jdbc.sql("SELECT observed_at FROM vehicle_telemetry_state WHERE vehicle_id = :id")
-                .param("id", vehicleId)
-                .query((rs, n) -> rs.getObject("observed_at", OffsetDateTime.class).toInstant())
-                .single();
+        Instant stored =
+                jdbc.sql("SELECT observed_at FROM vehicle_telemetry_state WHERE vehicle_id = :id")
+                        .param("id", vehicleId)
+                        .query((rs, n) ->
+                                rs.getObject("observed_at", OffsetDateTime.class).toInstant())
+                        .single();
         return stored.equals(o.observedAt()) ? Write.DUPLICATE : Write.STALE;
     }
 
     @Override
     public Optional<StoredTelemetry> find(UUID vehicleId) {
-        return jdbc.sql("""
+        return jdbc.sql(
+                        """
                         SELECT s.vehicle_id, v.identifier, s.battery_percent, s.hub_id, s.locked, s.fault_codes, s.observed_at, s.received_at
-                        FROM vehicle_telemetry_state s JOIN vehicle v ON v.id = s.vehicle_id WHERE s.vehicle_id = :id""")
+                        FROM vehicle_telemetry_state s JOIN vehicle v ON v.id = s.vehicle_id WHERE s.vehicle_id = :id\
+                        """)
                 .param("id", vehicleId)
-                .query((rs, n) -> new StoredTelemetry(
-                        rs.getObject("vehicle_id", UUID.class),
-                        new VehicleObservation(rs.getString("identifier"), rs.getObject("observed_at", OffsetDateTime.class).toInstant(),
-                                rs.getInt("battery_percent"), rs.getString("hub_id"), rs.getBoolean("locked"), codes(rs.getArray("fault_codes"))),
-                        rs.getObject("received_at", OffsetDateTime.class).toInstant()))
+                .query((rs, n) ->
+                        new StoredTelemetry(
+                                rs.getObject("vehicle_id", UUID.class),
+                                new VehicleObservation(
+                                        rs.getString("identifier"),
+                                        rs.getObject("observed_at", OffsetDateTime.class)
+                                                .toInstant(),
+                                        rs.getInt("battery_percent"),
+                                        rs.getString("hub_id"),
+                                        rs.getBoolean("locked"),
+                                        codes(rs.getArray("fault_codes"))),
+                                rs.getObject("received_at", OffsetDateTime.class).toInstant()))
                 .optional();
     }
 
