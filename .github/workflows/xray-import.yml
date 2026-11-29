@@ -6,6 +6,11 @@ on:
         description: 'CI run ID whose artifact cucumber-reports holds cucumber.json'
         required: true
         type: string
+      run_attempt:
+        description: 'Attempt of that run; must be its latest attempt, because the artifact belongs to that attempt'
+        required: true
+        default: '1'
+        type: string
 
 permissions:
   contents: read
@@ -33,20 +38,22 @@ jobs:
           run-id: ${{ inputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: reports
-      - name: Check that every scenario maps to an existing Test
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Preflight before any Xray mutation (FR-007): source run is a successful push to main of this repository at the stated
+      # attempt, and every scenario maps to exactly one existing-Test key. Existing Test/plan readback stays an authorised step.
+      - name: Preflight (run identity and @REQ/@TEST mapping)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.run_id }}
+          RUN_ATTEMPT: ${{ inputs.run_attempt }}
+          REPO: ${{ github.repository }}
         run: |
-          python - <<'PY'
-          import json, re
-          features = json.load(open("reports/cucumber.json"))
-          scenarios = [(f["name"], e) for f in features for e in f.get("elements", []) if e.get("type") == "scenario"]
-          if not scenarios:
-              raise SystemExit("No scenarios in cucumber.json: nothing to import")
-          unmapped = [e["name"] for _, e in scenarios
-                      if not any(re.fullmatch(r"@TEST_[A-Z]+-\d+", t["name"]) for t in e.get("tags", []))]
-          if unmapped:
-              raise SystemExit(f"Scenarios without @TEST_<key> would create new Tests: {unmapped}")
-          print(f"{len(scenarios)} scenarios, all mapped")
-          PY
+          # Latest attempt on purpose: artifacts are per run and a re-run replaces them, so only the latest attempt's report is
+          # downloadable; asking for an older attempt fails the attempt check instead of importing another attempt's report.
+          gh api "repos/$REPO/actions/runs/$RUN_ID" > run.json
+          .github/scripts/xray-preflight.py --run run.json --report reports/cucumber.json --repo "$REPO" --attempt "$RUN_ATTEMPT" | tee preflight.json
       - name: Authenticate and import
         env:
           XRAY_URL: https://xray.cloud.getxray.app/api/v2

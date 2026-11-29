@@ -3,7 +3,7 @@
 
 Skipped and pending work must be visible, never hidden behind a green check.
 Exit 1 when no test report exists at all (a build that ran no tests is not green).
-Usage: test-summary.py <backend-dir> [--require-tests]
+Usage: test-summary.py <backend-dir> [--require-tests] [--require-cucumber] [--require-both]
 """
 import glob
 import json
@@ -31,7 +31,8 @@ def cucumber(path):
             if el.get("type") != "scenario":
                 continue
             steps = [s.get("result", {}).get("status", "undefined") for s in el.get("steps", [])]
-            status = next((s for s in ("failed", "undefined", "pending", "skipped") if s in steps), "passed")
+            # A scenario without executed steps proves nothing: count it as undefined, never passed.
+            status = next((s for s in ("failed", "undefined", "pending", "skipped") if s in steps), "passed" if steps else "undefined")
             counts[status] = counts.get(status, 0) + 1
     return counts
 
@@ -49,9 +50,11 @@ def jacoco(path):
 def main():
     base = sys.argv[1]
     nfiles, t = junit([f"{base}/target/surefire-reports/TEST-*.xml", f"{base}/target/failsafe-reports/TEST-*.xml"])
+    _, unit = junit([f"{base}/target/surefire-reports/TEST-*.xml"])
+    _, it = junit([f"{base}/target/failsafe-reports/TEST-*.xml"])
     cuc = cucumber(f"{base}/target/cucumber-reports/cucumber.json")
     jac = jacoco(f"{base}/target/site/jacoco/jacoco.xml")
-    md = ["### Backend test summary", "", f"JUnit report files: {nfiles}", "",
+    md = ["### Backend test summary", "", f"JUnit report files: {nfiles} (unit/Surefire tests={unit['tests']}, integration/Failsafe tests={it['tests']})", "",
           "| Tests | Failures | Errors | Skipped |", "| --- | --- | --- | --- |",
           f"| {t['tests']} | {t['failures']} | {t['errors']} | {t['skipped']} |", ""]
     if cuc is not None:
@@ -83,7 +86,11 @@ def main():
     if "--require-tests" in sys.argv and t["tests"] == 0:
         print("::error::No test results found: refusing to treat an empty run as green")
         return 1
+    if "--require-both" in sys.argv and (unit["tests"] == 0 or it["tests"] == 0):
+        print("::error::Surefire (unit) and Failsafe (integration) must each report tests in the single backend lifecycle")
+        return 1
     return 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

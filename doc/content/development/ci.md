@@ -6,16 +6,18 @@
 
 | Job (name as shown) | What it runs | Needs Docker |
 | --- | --- | --- |
-| `Backend unit` | `mvn test`: Surefire, `*Test` classes only, preceded by a static guard that fails if any `*Test` class references Testcontainers (hiding the daemon was tried and does not work: Testcontainers falls back to `/var/run/docker.sock`) | no |
-| `Backend integration` | `mvn clean verify`: Surefire plus Failsafe `*IT` classes (Testcontainers, Cucumber `AcceptanceIT`) and JaCoCo; uploads JUnit, Cucumber and JaCoCo artifacts | yes (`ubuntu-latest`) |
-| `Frontend build` | `npm install` and `npm run build` (type-check and Vite) | no |
+| `Backend (unit, integration, Sonar)` | **One** `mvn clean verify` per run: Surefire `*Test` (preceded by the static Docker-free guard), Failsafe `*IT` incl. Cucumber `AcceptanceIT`, JaCoCo; then the Sonar scanner goal on the same workspace (`sonar-scan.sh`, no second build). Stages `backend-evidence` (unit/it JUnit, `cucumber.json`, `jacoco.xml`, `meta.json` with the checked-out SHA) plus the existing `backend-junit-reports`, `cucumber-reports` (consumed by Xray import) and `jacoco-report` artifacts | yes |
+| `Frontend build` | `npm ci`, Vitest, `tsc` and Vite build | no |
+| `Simulator tests` | `python -m unittest` in `app/simulator` (an empty suite exits 5, so it is not green) | no |
+| `E2E risk selection` / `E2E` | docs-only PR: explicit N/A with reason; anything else, or an uncomputable diff: the reusable `e2e.yml` runs and must succeed. Non-PR events: E2E is the weekly/manual run of `e2e.yml` and WW-77 release qualification | yes (when selected) |
 | `MkDocs strict` | `mkdocs build -f doc/mkdocs.yml --strict` | no |
-| `Security scan` | **Q3** dependency scan, see below | no |
-| `SonarQube quality gate` | **Q1/Q2** real analysis with blocking gate, see [Quality gate](quality-gate.md). Fails closed until the SonarQube secrets and variable exist | yes (it runs `verify`) |
+| `Security scan` | **Q3** dependency scan on the committed npm lockfile, pip manifests and the resolved Maven SBOM, see below | no |
+| `Workflow lint`, `Quality gate self-test` | actionlint + zizmor; gate, Passport, E2E-risk and Xray-preflight positive/negative controls | no |
+| `SonarQube quality gate` | the only required check: writes the **Quality Passport**, then requires every job above to be `success` (see below) | no |
 
-Not required checks: `Image scan (Q6) <service>` ([image-scan.yml](#q6-image-scan-voluntary)), `Docs` (Pages deployment, see [GitHub Pages](#github-pages)), `E2E`, `Load test`, `Xray import` (all manual).
+Not required checks: `Image scan (Q6) <service>` ([image-scan.yml](#q6-image-scan-voluntary)), `Docs` (Pages deployment, see [GitHub Pages](#github-pages)), `Load test` and `Xray import` (manual); `E2E` also runs weekly.
 
-Every backend job writes a **test summary** to the GitHub job summary: JUnit totals, Cucumber scenario statuses and JaCoCo line/branch/instruction coverage. Skipped or pending tests raise a warning annotation so they cannot hide behind a green check, and a run with zero test reports fails.
+The backend job writes a **test summary** (unit and integration counts separately) to the GitHub job summary: JUnit totals, Cucumber scenario statuses and JaCoCo line/branch/instruction coverage. Skipped or pending tests raise a warning annotation so they cannot hide behind a green check, and a run with zero test reports fails.
 
 Naming convention that keeps the split intact: `*Test` is a unit test (no containers, no Spring context needing a database); `*IT` is run by Failsafe in `verify`.
 
@@ -26,6 +28,40 @@ Every action in `.github/workflows/*.yml` is pinned to a commit SHA with a `# vX
 - `SonarQube quality gate` (the single job to require in the ruleset) runs `.github/scripts/quality-gate.sh`: every job listed in `needs` (read from `toJSON(needs)`, so a job added to `needs` is checked automatically) must be exactly `success`; `failure`, `cancelled`, `skipped`, an empty result or no results fail it, and so do malformed (`name=result` expected) or duplicated arguments (exit 2). The only tolerated skip is `sonar` on non-main pushes (it runs on the PR instead). The `sonar` job serializes per PR branch when `SONAR_PR_ANALYSIS=true` (measured queue behind another branch's analysis: 2 min 55 s in run 45901932049) and globally otherwise. `.github/scripts/test-quality-gate.sh` proves this and runs as the `Quality gate self-test` job.
 - `Workflow lint (actionlint + zizmor)` fails on any finding (zizmor also rejects unpinned actions). Locally: `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12` and `GH_TOKEN=$(gh auth token) uvx --from zizmor==1.33.1 zizmor .github/workflows`. The actionlint image is pinned by digest in the job; Dependabot does not track it, bump by hand.
 
+## Quality Passport and gate (WW-104, contracts C2/C3)
+
+The `SonarQube quality gate` job (stable name, always runs, required by the ruleset) first runs `.github/scripts/quality-passport.py` and uploads `quality-passport.json` (retention 14 days, upload failure fails the job), then `quality-gate.sh` re-checks every `needs` result. The Passport (`schema_version: 1`, example: `.github/scripts/fixtures/quality-passport.example.json`) records `source_sha` (the exact checked-out revision; for a pull request the merge commit, with `pr_head_sha` separate), `run_id`, `run_attempt` and one entry per check: `required_for`, `applicable`, `status` (`PASS|FAIL|N/A|NOT_RUN|MISSING`), `reason`, `evidence` (counts). `eligibility.merge` is the deterministic verdict only: it is not human approval and not story acceptance; `eligibility.release` stays `false` until WW-77 qualification.
+
+What blocks (all covered by `.github/scripts/test_quality_passport.py`, run in `Quality gate self-test`): a job removed from `needs`; a job `failure`, `cancelled`, `skipped` or empty; zero, skipped or corrupt JUnit; missing `jacoco.xml`/JUnit; empty, unknown, partly failed Cucumber; evidence built from another SHA (or no `meta.json`); a failed or skipped scanner on a PR or main; E2E not applicable without a reason; reports of a failed backend job. Explicit exceptions: Sonar `NOT_RUN` on a branch push without a PR (analysed on the PR run; not merge eligible) and E2E `N/A` with the risk-selection reason. Xray is `NOT_RUN` in this Passport by design (separate record, see [Jira and Xray](jira-xray.md)).
+
+Producer/consumer contract: `.github/scripts/test_passport_verifier_contract.py` (also in `Quality gate self-test`) generates a Passport for a green push to `main` and judges it with the real `app/deploy/verify-passport.sh` that `delivery.yml` runs before building: a green one is accepted; a failed, omitted or scanner-failed check, a pull-request Passport and another commit's Passport are rejected. It needs `jq` (present on runners; it skips locally without it and fails under `CI`).
+
+Preflight before an Xray import (latest run attempt only, since a re-run replaces the artifact; `.github/scripts/xray-preflight.py`, controls in `test_xray_preflight.py`): the source run must be a successful `push` to `main` of this repository at the stated attempt; every scenario needs exactly one `@TEST_<key>` and an `@REQ_<key>`; empty reports are rejected; scenarios sharing a Test aggregate and any failure fails the Test. It never calls the network.
+
+## Pipeline efficiency (WW-104)
+
+| Measure (same revision, `main` 97c5001) | Before | After |
+| --- | --- | --- |
+| Backend unit-test executions per PR run | 3 (`Backend unit`, `Backend integration`, `SonarQube analysis`) | 1 |
+| Backend integration executions per PR run | 2 | 1 |
+| Sonar scanner invocations | 1 (plus a full `clean verify`) | 1, scanner goal only |
+| Tests executed | 171 unit + 110 integration (13 Cucumber scenarios) | identical: 171 + 110, 13 |
+| Local `mvn clean verify` (this machine) | 1 m 24 s | same single run |
+
+The CI wall-clock and runner-minute comparison is taken from the real runs of this PR against run 46058983463 (`main`, 2026-11-27): see the PR description. No test, gate condition or exclusion was removed to obtain these numbers.
+
+## Status of external and human-owned items
+
+| Item | State |
+| --- | --- |
+| Live ruleset 28248542 | Read back 2026-11-27: required checks **empty**, strict off, last-push approval off. `.github/rulesets/main.json` is the desired state; applying needs a repository admin (`apply-main-ruleset.sh --apply`). **Pending, not applied** |
+| Sonar gate policy readback, paired failing/passing PR | Needs Sonar project access: **NOT_RUN** here |
+| Xray readback of WW-102 / WW-100, import of an exact-main report | Needs Xray credentials and QA approval: **NOT_RUN**; no Jira writes were made |
+| PIT/jqwik pilot, axe pilot | Need the invariant/journey approved by Nuno first (spec: oracle approved before implementation): **not started** |
+| AI Review / Failure Triage workflow (AI7) | Needs an approved service and budget: **NOT_RUN**. Local independent review is separate evidence |
+| Remote deployed-candidate E2E interface | Depends on WW-103 `make` targets and the WW-77 release flow: handed off, not built |
+| Frontend LCOV | Needs a coverage dependency in `package.json` (section-owned, lockfile regeneration with WW-103): not added |
+
 ## Q3 dependency scanning and Q6 image scanning
 
 **Q3 (mandatory)** is the `Security scan` job. Trivy fails the build on every HIGH or CRITICAL vulnerability, **including those without a fixed version** (no `ignore-unfixed`): the QA Manual (§3.4) requires a finding to be fixed or formally accepted, never silently ignored. A finding with no fix is accepted only by an entry in `.trivyignore.yaml` (`id`, `statement` with the reason and owner, `expired_at` so the acceptance is reviewed), added in a reviewed PR; the entry stays visible in the repository and expires. What it really covers:
@@ -33,16 +69,16 @@ Every action in `.github/workflows/*.yml` is pinned to a commit SHA with a `# vX
 | Ecosystem | How it is scanned | Honest limit |
 | --- | --- | --- |
 | Maven (`app/backend`) | CycloneDX SBOM of the resolved dependency tree (about 106 packages including Spring Boot managed and transitive ones), scanned with `trivy sbom` | Test-scope dependencies excluded |
-| npm (`app/frontend`) | **No lockfile is committed**, so Trivy would silently scan nothing. The job runs `npm install --package-lock-only` and scans the generated lockfile (runtime `react` and `react-dom`) | Reflects what `npm install` resolves on that day, not a reviewed lock. **Decision:** dev dependencies are excluded (Trivy default) because only the built `dist` ships. At the time of writing `vite` 7.3.1 has three HIGH dev-server advisories (fixed in 7.3.2+); they are dev-machine risks, tracked by the Dependabot rollup PR #42 (vite 8.3.8) |
+| npm (`app/frontend`) | the committed `package-lock.json` | Scans the reviewed lock. **Decision:** dev dependencies are excluded (Trivy default) because only the built `dist` ships. At the time of writing `vite` 7.3.1 has three HIGH dev-server advisories (fixed in 7.3.2+); they are dev-machine risks, tracked by the Dependabot rollup PR #42 (vite 8.3.8) |
 | npm (`app/e2e`) | **Not scanned.** It has devDependencies only (Playwright) and is run manually | Gap by decision |
 | pip (`app/simulator`, `doc`) | `requirements.txt` direct pins | Transitive Python dependencies are not resolved |
 | Dockerfile base images | not part of Q3 | see Q6 |
 
 `.github/scripts/trivy-summary.py` prints a per-target table (packages scanned, findings) and fails if an expected manifest (`app/backend` SBOM, `app/frontend/package-lock.json`, both `requirements.txt` files) produced no target, so a scan that found no manifests is not a green. A failed vulnerability DB download makes the Trivy step fail (fail closed). Past CI runs (for example 44626359938) downloaded the DB from `mirror.gcr.io/aquasec/trivy-db:2` without errors, and show the old job saw only 3 language files (pom and two pip files, no npm). Local proof: `docs/reports/2026-11-19/ww-58/trivy-negative-control.log` shows the same command failing on a known-vulnerable SBOM.
 
-Known cost, not changed here (tracked in Jira): the backend unit tests run three times per PR (`Backend unit`, `Backend integration`, `SonarQube analysis`) and the integration tests twice; in run 45901932049 the jobs ran in parallel, so the wall-clock cost is the Sonar tail (about 2 min), not the sum.
+Cost: resolved by WW-104, see [Pipeline efficiency](#pipeline-efficiency-ww-104).
 
-Recommended follow-up (not done here): commit `package-lock.json` files and switch the frontend to `npm ci`; this also makes builds reproducible.
+The frontend lockfile is committed and `npm ci` is used; the scan no longer regenerates it.
 
 ### Q6 image scan (voluntary)
 
