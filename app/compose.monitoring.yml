@@ -38,7 +38,7 @@ services:
     mem_limit: 512m
     restart: unless-stopped
   alloy:
-    image: grafana/alloy:v1.10.0
+    image: grafana/alloy:v1.22.0
     command: ["run", "/etc/alloy/config.alloy"]
     environment:
       WW_ENVIRONMENT: ${WW_ENVIRONMENT:?Set WW_ENVIRONMENT}
