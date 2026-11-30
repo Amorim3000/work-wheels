@@ -21,7 +21,7 @@ services:
       timeout: 3s
       retries: 10
   authentik-db:
-    image: postgres:16.8-alpine
+    image: postgres:18.7-alpine
     environment:
       POSTGRES_DB: authentik
       POSTGRES_USER: authentik
