@@ -1,4 +1,4 @@
-FROM python:3.12-alpine
+FROM python:3.15-alpine
 # Alpine base: no util-linux, minimal attack surface; apk upgrade pulls patched packages the tag lags behind (Trivy image scan, Q6).
 RUN apk upgrade --no-cache
 WORKDIR /simulator
