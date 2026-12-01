@@ -1,0 +1,28 @@
+sequenceDiagram
+  actor U as End user
+  participant A as API (booking)
+  participant O as organization (hubs)
+  participant F as fleet
+  participant B as billing
+  participant S as Stripe (test mode)
+  U->>A: end trip at hub H
+  A->>O: free place at H? (BR10, BR11)
+  alt H full, first time in this trip, even after the grace (D-06, P-2)
+    A-->>U: return refused at H, nearest hub with space shown (BR24)
+    Note over U,O: 15 minutes added to the overtime grace, once per trip (delay still measured from the planned end)
+    U->>A: end trip at another hub
+  end
+  A->>F: trip ended, the vehicle's current hub is the return hub (D-05)
+  alt blocking fault reported during the trip (D-04)
+    A->>F: vehicle to Maintenance, future bookings reassigned where possible
+    Note over A,F: no charge because of the fault
+  else no blocking condition
+    A->>F: vehicle Available (BR18)
+  end
+  A->>B: release deposit, key = trip + DEPOSIT_RELEASE (D-08)
+  B->>S: release hold
+  opt ended after the end of the grace (10 min, or 25 after a full hub)
+    A->>B: one overtime charge, started blocks x rate, key = trip + OVERTIME (D-08, P-1)
+    Note over A,B: blocks counted from the end of the grace (P-2)
+    B->>S: charge
+  end

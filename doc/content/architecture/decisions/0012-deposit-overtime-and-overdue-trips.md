@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-24, sandbox values and dashboard display 2026-11-25 (product-owner review of the [product specification](../../requirements/product-specification.md)). It **refines** [ADR 0007](0007-charges-billed-to-departments.md) and [ADR 0009](0009-charge-ledger-scope.md) and resolves the deposit timing they left open.
 
+**Refined by** [ADR 0020](0020-trip-start-waits-for-deposit-hold.md) (2026-12-01): the trip becomes active only after the deposit hold is accepted; refused and timed-out holds (D-03, D-16). **Clarified by** [I4 product decisions](../../requirements/product-decisions-i4.md) D-06 (full-hub extension added to the grace, delay measured from the planned end). Follow-up answers of 2026-12-01 (P-1, P-2): overtime is one charge per trip computed at its end, blocks counted from the end of the grace (10 minutes, or 25 after a full hub).
+
 **Context.** The guidelines (§4.1) require a deposit and an overtime charge processed in a payment sandbox, shown on the user's dashboard. Staff do not pay personally (ADR 0007); charges are a ledger attribution to the department, not an invoice (ADR 0009). Card pre-authorizations in bike and car sharing are taken when the ride starts and expire after a few days; car-sharing operators charge late returns per time block with a cap.
 
 **Decision.**

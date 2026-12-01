@@ -1,0 +1,15 @@
+stateDiagram-v2
+  [*] --> Available : register (inactive) and activate
+  Available --> Reserved : booking window opens
+  Reserved --> Available : booking cancelled or no-show timeout
+  Reserved --> InUse : trip started after the deposit hold is accepted
+  InUse --> Available : trip ended at a hub, no blocking condition
+  InUse --> InUse : blocking fault during the trip, trip continues (D-04)
+  InUse --> Maintenance : trip ended at a hub after a blocking fault (D-04), future bookings reassigned
+  Available --> Maintenance : blocking fault
+  Reserved --> Maintenance : blocking fault (bookings reassigned)
+  Maintenance --> Available : ticket resolved, no other blocking condition
+  Maintenance --> Retired : retire
+  Available --> Retired : retire
+  Retired --> [*]
+  note right of InUse : no current hub while in use or in transit (D-05)

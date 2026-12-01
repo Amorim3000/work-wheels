@@ -1,0 +1,33 @@
+sequenceDiagram
+  actor U as End user
+  participant W as Web client
+  participant A as API (booking)
+  participant F as fleet
+  participant B as billing
+  participant D as PostgreSQL
+  participant S as Stripe (test mode)
+  U->>W: start use at the hub
+  W->>A: start trip
+  A->>F: re-check the assigned vehicle (BR4)
+  alt battery unknown, stale or below the minimum (D-02)
+    A->>F: swap for an equivalent vehicle with sufficient battery (BR20)
+    Note over A,F: no suitable vehicle: the trip does not start
+  end
+  A->>B: hold deposit, key = trip + DEPOSIT_HOLD (D-08)
+  B->>D: record ledger entry PENDING (BR14)
+  B->>S: authorize hold (same idempotency key)
+  alt hold accepted
+    S-->>B: accepted
+    B->>D: ledger entry updated with the result
+    A->>D: only now: trip active, booking InProgress, vehicle InUse (D-16)
+    A-->>W: trip started
+  else hold refused
+    S-->>B: refused
+    B->>D: ledger entry updated with the result
+    A-->>W: PAYMENT_REFUSED, trip not started (D-03)
+    Note over A,D: booking kept until the no-show limit (BR21)
+  else timeout
+    Note over B,D: ledger entry stays PENDING
+    A-->>W: trip not started, retry possible (D-03)
+    Note over W,S: a retry reuses the same idempotency key: at most one hold
+  end
