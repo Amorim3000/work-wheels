@@ -32,15 +32,16 @@ jobs:
             echo "::error::Missing XRAY_CLIENT_ID / XRAY_CLIENT_SECRET secrets (an Xray Cloud API key, not a Jira API token)"
             exit 1
           fi
+      # Checkout first: it empties the workspace, so a report downloaded before it would be deleted.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cucumber-reports
           run-id: ${{ inputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: reports
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       # Preflight before any Xray mutation (FR-007): source run is a successful push to main of this repository at the stated
       # attempt, and every scenario maps to exactly one existing-Test key. Existing Test/plan readback stays an authorised step.
       - name: Preflight (run identity and @REQ/@TEST mapping)
