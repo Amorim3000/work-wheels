@@ -244,7 +244,7 @@ function VehicleForm({
         </div>
       )}
       <div className="actions">
-        <button disabled={busy}>{editing ? "Save changes" : "Register vehicle"}</button>
+        <button disabled={busy}>{editing ? "Save changes" : "Save vehicle"}</button>
         {onCancel && (
           <button type="button" className="secondary" onClick={onCancel}>
             Cancel
@@ -323,6 +323,7 @@ export function VehicleInventory({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Vehicle | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [registering, setRegistering] = useState(false);
 
   const reload = () => {
     api<Vehicle[]>("/api/v1/vehicles")
@@ -342,6 +343,7 @@ export function VehicleInventory({
 
   function saved(v: Vehicle, created: boolean) {
     setEditing(null);
+    if (created) setRegistering(false);
     setNotice({
       ok: true,
       text: created ? `Vehicle ${v.identifier} registered (inactive).` : `Vehicle ${v.identifier} updated.`,
@@ -356,8 +358,31 @@ export function VehicleInventory({
 
   return (
     <>
+      {/* Kept mounted while hidden or while a vehicle is edited, so a half-filled registration is not lost. */}
+      {canManage && (
+        <div hidden={!registering}>
+          <VehicleForm
+            knownDetails={knownDetails}
+            onSaved={saved}
+            onCancel={() => setRegistering(false)}
+            onSubmitStart={() => setNotice(null)}
+          />
+        </div>
+      )}
       <section className="panel" aria-label="Vehicles">
-        <h2>Vehicles</h2>
+        <div className="panel-head">
+          <h2>Inventory{vehicles ? ` (${vehicles.length})` : ""}</h2>
+          {canManage && !registering && (
+            <button
+              onClick={() => {
+                setNotice(null);
+                setRegistering(true);
+              }}
+            >
+              Register vehicle
+            </button>
+          )}
+        </div>
         {loadError && (
           <p role="alert" className="error">
             {loadError}
@@ -397,8 +422,6 @@ export function VehicleInventory({
           onSubmitStart={() => setNotice(null)}
         />
       )}
-      {/* Stays mounted while editing, so a half-filled registration is not lost. */}
-      {canManage && <VehicleForm knownDetails={knownDetails} onSaved={saved} onSubmitStart={() => setNotice(null)} />}
     </>
   );
 }

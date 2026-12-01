@@ -302,4 +302,24 @@ describe("vehicle inventory (US05)", () => {
     expect(field(f, "Name").getAttribute("list")).toBe(f.querySelector("datalist")!.id);
     expect(field(f, "Value").getAttribute("placeholder")).toBe("e.g. teal");
   });
+
+  it("opens the registration form from the inventory and closes it after a successful registration", async () => {
+    server({
+      "GET /api/v1/vehicles": [
+        { status: 200, body: [] },
+        { status: 200, body: [bike()] },
+      ],
+      "POST /api/v1/vehicles": [{ status: 201, body: bike() }],
+    });
+    await render({ canManage: true });
+    const wrapper = () => form("Register a vehicle").parentElement!;
+    expect(wrapper().hidden).toBe(true);
+    await click([...host.querySelectorAll("button")].find((b) => b.textContent === "Register vehicle")!);
+    expect(wrapper().hidden).toBe(false);
+    type(field(form("Register a vehicle"), "Identifier"), "EB-001");
+    type(field(form("Register a vehicle"), "Model"), "Urban 500");
+    await submit(form("Register a vehicle"));
+    expect(wrapper().hidden).toBe(true);
+    expect(q('section[aria-label="Vehicles"] h2').textContent).toBe("Inventory (1)");
+  });
 });

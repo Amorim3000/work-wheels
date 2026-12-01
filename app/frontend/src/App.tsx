@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { SessionProvider, useSession } from "./auth/session";
+import { NavContext, within } from "./nav";
 import FlowPage from "./flow/FlowPage";
 import { AdminArea, ClientArea, EmployeeArea, FleetArea, TechnicianArea } from "./pages/Areas";
 import "./styles.css";
@@ -64,7 +65,7 @@ function Shell({ children, path, go }: { children: ReactNode; path: string; go: 
             <a
               key={a.path}
               href={a.path}
-              aria-current={path === a.path ? "page" : undefined}
+              aria-current={within(path, a.path) ? "page" : undefined}
               onClick={(e) => {
                 e.preventDefault();
                 go(a.path);
@@ -126,7 +127,7 @@ function Authenticated({ path, go }: { path: string; go: (to: string, replace?: 
   useEffect(() => {
     if ((path === "/app" || path === "/") && home) go(home.path, true);
   }, [path, home, go]);
-  const area = AREAS.find((a) => a.path === path);
+  const area = AREAS.find((a) => within(path, a.path));
   let content: ReactNode;
   if (area && hasRole(area.role))
     content = (
@@ -149,9 +150,11 @@ function Authenticated({ path, go }: { path: string; go: (to: string, replace?: 
       </section>
     );
   return (
-    <Shell path={path} go={go}>
-      {content}
-    </Shell>
+    <NavContext.Provider value={{ path, go }}>
+      <Shell path={path} go={go}>
+        {content}
+      </Shell>
+    </NavContext.Provider>
   );
 }
 

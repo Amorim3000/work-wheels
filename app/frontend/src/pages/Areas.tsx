@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
-import { VehicleInventory } from "./Vehicles";
+import { useNav } from "../nav";
+import { SectionedArea } from "./Sections";
+import { VehicleInventory, type Vehicle } from "./Vehicles";
 
 interface Org {
   id: string;
@@ -173,13 +175,30 @@ function Orgs({ orgs }: { orgs: Org[] }) {
   return (
     <section className="panel" aria-label="Organizations">
       <h2>Organizations</h2>
-      <ul>
-        {orgs.map((o) => (
-          <li key={o.id}>
-            {o.name} <span className="muted">({o.kind.toLowerCase()})</span>
-          </li>
-        ))}
-      </ul>
+      {orgs.length === 0 ? (
+        <p className="muted">No organizations yet.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Kind</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orgs.map((o) => (
+                <tr key={o.id}>
+                  <td>{o.name}</td>
+                  <td>
+                    <span className="badge">{o.kind.charAt(0) + o.kind.slice(1).toLowerCase()}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
@@ -195,17 +214,98 @@ function useOrgs() {
   return { orgs, reload };
 }
 
+/** Real counts of the fleet (vehicles and client organizations) and shortcuts to the other sections. */
+function FleetOverview({ orgs }: { orgs: Org[] }) {
+  const { go } = useNav();
+  const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<Vehicle[]>("/api/v1/vehicles")
+      .then(setVehicles)
+      .catch((e) => setError(e instanceof ApiError ? e.code : "NETWORK_ERROR"));
+  }, []);
+  const count = (state: string) => vehicles?.filter((v) => v.state === state).length ?? 0;
+  const tiles = vehicles && [
+    ["Vehicles", vehicles.length],
+    ["Available", count("AVAILABLE")],
+    ["Not offered to clients", vehicles.filter((v) => !v.active).length],
+    ["In maintenance", count("MAINTENANCE")],
+    ["Client organizations", orgs.filter((o) => o.kind === "CLIENT").length],
+  ];
+  return (
+    <>
+      <section className="panel" aria-label="Fleet summary">
+        <h2>Summary</h2>
+        {error && (
+          <p role="alert" className="error">
+            Unavailable ({error})
+          </p>
+        )}
+        {tiles && (
+          <dl className="stats">
+            {tiles.map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
+      <section className="panel" aria-label="Quick actions">
+        <h2>Quick actions</h2>
+        <div className="actions">
+          <button onClick={() => go("/app/fleet/vehicles")}>Manage vehicles</button>
+          <button className="secondary" onClick={() => go("/app/fleet/organizations")}>
+            Add an organization
+          </button>
+          <button className="secondary" onClick={() => go("/app/fleet/people")}>
+            Invite a user
+          </button>
+        </div>
+      </section>
+    </>
+  );
+}
+
 export function FleetArea() {
   const { orgs, reload } = useOrgs();
   return (
-    <>
-      <h1>Fleet operations</h1>
-      <Stats path="/api/v1/demo/fleet" title="Fleet overview" />
-      <VehicleInventory canManage orgs={orgs} />
-      <CreateOrg onCreated={reload} />
-      <Orgs orgs={orgs} />
-      <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
-    </>
+    <SectionedArea
+      base="/app/fleet"
+      title="Fleet operations"
+      sections={[
+        {
+          slug: "",
+          label: "Overview",
+          summary: "The state of the fleet at a glance.",
+          element: <FleetOverview orgs={orgs} />,
+        },
+        {
+          slug: "vehicles",
+          label: "Vehicles",
+          summary: "Register, edit and list the vehicles of the fleet.",
+          element: <VehicleInventory canManage orgs={orgs} />,
+        },
+        {
+          slug: "organizations",
+          label: "Organizations",
+          summary: "The client organizations the fleet serves.",
+          element: (
+            <div className="split">
+              <Orgs orgs={orgs} />
+              <CreateOrg onCreated={reload} />
+            </div>
+          ),
+        },
+        {
+          slug: "people",
+          label: "People",
+          summary: "Invite Client Managers and Technicians. They receive an email to create their account.",
+          element: <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />,
+        },
+      ]}
+    />
   );
 }
 export function ClientArea() {
