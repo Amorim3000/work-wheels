@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-24, fault severity, telemetry checks and KPI formulas 2026-11-25 (product-owner review of the [product specification](../../requirements/product-specification.md)). It **confirms** [ADR 0005](0005-telemetry-history-store.md) for the latest-state table.
 
+**Clarified by** [I4 product decisions](../../requirements/product-decisions-i4.md) (WW-107, 2026-12-01): D-04 (a blocking fault during an active trip does not end the trip; the user returns the vehicle at a hub, with no charge for the fault, and it then goes to maintenance with its future bookings reassigned where possible).
+
 **Context.** The guidelines (§4.1) list the lifecycle available, reserved, in use, maintenance, retired, with activation and deactivation, tickets with an SLA deadline assigned to technicians, and business KPIs. How "reserved" and "deactivated" map to states, how much a user's fault report blocks, and the KPI formulas were open.
 
 **Decision.**

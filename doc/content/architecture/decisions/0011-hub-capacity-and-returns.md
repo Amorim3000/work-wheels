@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-24 (product-owner review of the [product specification](../../requirements/product-specification.md), PR #38).
 
+**Clarified by** [I4 product decisions](../../requirements/product-decisions-i4.md) (WW-107, 2026-12-01): D-05 (a vehicle's optional current hub; capacity counts only the vehicles currently at the hub, none while in use or in transit), D-06 (the full-hub 15 minutes are granted once per trip and added to the overtime grace) and D-07 ("no hub with space" is prevented by BR23 and discarded as a product question).
+
 **Context.** The guidelines (§4.1) require that a use ends at a hub and that the client defines how many vehicles each hub holds. The behaviour at a full hub was open (BR10, BR11). Docked bike-share systems such as Citi Bike and BIXI give riders extra time and point them to the nearest station with space when a dock is full.
 
 **Decision.**

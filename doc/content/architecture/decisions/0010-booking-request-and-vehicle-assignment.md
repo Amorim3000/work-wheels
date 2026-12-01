@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-24, free cancellation 2026-11-25 (product-owner review of the [product specification](../../requirements/product-specification.md), PR #38). It **refines** [ADR 0003](0003-booking-consistency.md), whose consistency mechanism is unchanged.
 
+**Clarified by** [I4 product decisions](../../requirements/product-decisions-i4.md) (WW-107, 2026-12-01): D-02 (an unknown or stale battery counts as insufficient at the start of use: swap, otherwise the trip does not start) and D-09 (a booking change is applied atomically or not at all).
+
 **Context.** US09 and US10 let the end user browse a list of vehicles and pick one. The guidelines (§4.1) ask for search by hub and type, booking for a period and immediate use. A service pool is more useful when the system manages the pool: a late return or a low battery should not ruin a booking that another equivalent vehicle could serve. Several timing rules (maximum duration, no-show, buffer, horizon) were open.
 
 **Decision.**

@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-12-01 (open product decision D-01 of I4, [WW-107](https://work-wheels-tqs.atlassian.net/browse/WW-107)). It **supersedes in part** [ADR 0007](0007-charges-billed-to-departments.md): only the `PaymentGateway` port, the simulated gateway and the later Stripe adapter. Department billing, the ledger ([ADR 0009](0009-charge-ledger-scope.md)) and the deposit and overtime rules ([ADR 0012](0012-deposit-overtime-and-overdue-trips.md)) are unchanged.
 
+**Refined by** [ADR 0020](0020-trip-start-waits-for-deposit-hold.md) (2026-12-01): order of the deposit hold and the trip start, refused and timed-out holds, idempotency key kinds.
+
 **Context.** ADR 0007 put a `PaymentGateway` port in front of the payment provider: a simulated gateway first, Stripe test mode as a second adapter later. No billing code exists yet ([implementation gaps](../implementation-gaps.md)). Building a port and a simulated adapter now would add an abstraction with one real provider in view and no story that needs it yet.
 
 **Decision.**
