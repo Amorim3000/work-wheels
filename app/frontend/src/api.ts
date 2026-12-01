@@ -5,10 +5,17 @@ export function setUnauthorizedHandler(unauthorized: () => void) {
   onUnauthorized = unauthorized;
 }
 
+/** One invalid field of a 422 VALIDATION_FAILED problem (the `fields` extension member). */
+export interface FieldError {
+  field: string;
+  message: string;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
+    public fields: FieldError[] = [],
   ) {
     super(code);
   }
@@ -30,6 +37,13 @@ async function read(response: Response) {
 }
 const codeOf = (data: unknown) =>
   data && typeof data === "object" && "code" in data ? String((data as { code: unknown }).code) : null;
+const fieldsOf = (data: unknown): FieldError[] =>
+  data && typeof data === "object" && Array.isArray((data as { fields?: unknown }).fields)
+    ? (data as { fields: unknown[] }).fields.filter(
+        (f): f is FieldError =>
+          !!f && typeof (f as FieldError).field === "string" && typeof (f as FieldError).message === "string",
+      )
+    : [];
 
 /**
  * Same-origin JSON client authenticated by the session cookie. Mutations carry the session's CSRF token; if the backend says it is
@@ -61,7 +75,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     onUnauthorized();
     throw new ApiError(401, "UNAUTHENTICATED");
   }
-  if (!response.ok) throw new ApiError(response.status, codeOf(data) ?? "ERROR");
+  if (!response.ok) throw new ApiError(response.status, codeOf(data) ?? "ERROR", fieldsOf(data));
   // A success that is not JSON (a misrouted or misbehaving proxy) must not reach callers as if it were data.
   if (data === UNPARSEABLE) throw new ApiError(response.status, "INVALID_RESPONSE");
   return data as T;

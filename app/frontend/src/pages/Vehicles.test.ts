@@ -1,0 +1,305 @@
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { forgetCsrfToken } from "../auth/bff";
+import { VehicleInventory, type Vehicle } from "./Vehicles";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const bike = (over: Partial<Vehicle> = {}): Vehicle => ({
+  id: "11111111-1111-1111-1111-111111111111",
+  identifier: "EB-001",
+  type: "ELECTRIC_BIKE",
+  state: "AVAILABLE",
+  active: false,
+  attributes: { model: "Urban 500", colour: "teal" },
+  organizationId: null,
+  version: 3,
+  ...over,
+});
+
+type Reply = { status: number; body?: unknown };
+/** Answers each non-CSRF call with the reply registered for "METHOD path"; records the requests. */
+function server(routes: Record<string, Reply[]>) {
+  const calls: { key: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (url === "/api/v1/csrf")
+        return new Response(JSON.stringify({ headerName: "X-XSRF-TOKEN", token: "t" }), { status: 200 });
+      const key = `${init.method ?? "GET"} ${url}`;
+      calls.push({ key, body: init.body ? JSON.parse(String(init.body)) : undefined });
+      const queue = routes[key] ?? [];
+      const reply = (queue.length > 1 ? queue.shift() : queue[0]) ?? { status: 404 };
+      return new Response(JSON.stringify(reply.body ?? {}), { status: reply.status });
+    }),
+  );
+  return calls;
+}
+
+let root: Root | null = null;
+let host: HTMLElement;
+async function render(props: Parameters<typeof VehicleInventory>[0]) {
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => root!.render(createElement(VehicleInventory, props)));
+  await settle();
+}
+const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
+const q = <T extends Element>(sel: string) => host.querySelector<T>(sel)!;
+const form = (name: string) => q<HTMLFormElement>(`form[aria-label="${name}"]`);
+function type(input: HTMLInputElement | HTMLSelectElement, value: string) {
+  const proto = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(input, value);
+  act(() => {
+    input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+  });
+}
+const field = (f: HTMLFormElement, labelText: string) =>
+  [...f.querySelectorAll("label")].find((l) => l.textContent!.startsWith(labelText))!.querySelector("input, select") as
+    HTMLInputElement | HTMLSelectElement;
+async function submit(f: HTMLFormElement) {
+  await act(async () => f.requestSubmit());
+  await settle();
+}
+const click = async (el: Element) => {
+  await act(async () => (el as HTMLElement).click());
+  await settle();
+};
+
+afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+  forgetCsrfToken();
+});
+
+describe("vehicle inventory (US05)", () => {
+  it("lists each vehicle once, in the backend order, with type, model, state, activation and allocation", async () => {
+    server({
+      "GET /api/v1/vehicles": [
+        {
+          status: 200,
+          body: [
+            bike(),
+            bike({ id: "2", identifier: "CB-001", type: "CARGO_BIKE", state: "MAINTENANCE", organizationId: "o1" }),
+          ],
+        },
+      ],
+    });
+    await render({ canManage: true, orgs: [{ id: "o1", name: "Hospital Norte" }] });
+    const rows = [...host.querySelectorAll("tbody tr")].map((r) =>
+      [...r.querySelectorAll("td")].map((c) => c.textContent),
+    );
+    expect(rows).toEqual([
+      ["EB-001", "Electric bike", "Urban 500", "Available", "No", "Unallocated", "Edit"],
+      ["CB-001", "Cargo bike", "Urban 500", "Maintenance", "No", "Hospital Norte", "Edit"],
+    ]);
+  });
+
+  it("is read-only without canManage: no edit buttons and no registration form", async () => {
+    server({ "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }] });
+    await render({});
+    expect(host.querySelector("tbody button")).toBeNull();
+    expect(host.querySelector("form")).toBeNull();
+  });
+
+  it("registers with identifier, type and attributes (model plus extras) and reloads the list", async () => {
+    const calls = server({
+      "GET /api/v1/vehicles": [
+        { status: 200, body: [] },
+        { status: 200, body: [bike()] },
+      ],
+      "POST /api/v1/vehicles": [{ status: 201, body: bike() }],
+    });
+    await render({ canManage: true });
+    const f = form("Register a vehicle");
+    type(field(f, "Identifier"), "EB-001");
+    type(field(f, "Model"), "Urban 500");
+    await click([...f.querySelectorAll("button")].find((b) => b.textContent === "Add detail")!);
+    type(field(f, "Name"), "colour");
+    type(field(f, "Value"), "teal");
+    await submit(f);
+    expect(calls.find((c) => c.key === "POST /api/v1/vehicles")!.body).toEqual({
+      identifier: "EB-001",
+      type: "ELECTRIC_BIKE",
+      attributes: { model: "Urban 500", colour: "teal" },
+    });
+    expect(q('[role="status"]').textContent).toMatch(/EB-001 registered/);
+    expect(host.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(field(form("Register a vehicle"), "Identifier").value).toBe("");
+  });
+
+  it("shows the duplicate identifier rejection and keeps the form filled", async () => {
+    server({
+      "GET /api/v1/vehicles": [{ status: 200, body: [] }],
+      "POST /api/v1/vehicles": [{ status: 409, body: { code: "VEHICLE_IDENTIFIER_TAKEN" } }],
+    });
+    await render({ canManage: true });
+    const f = form("Register a vehicle");
+    type(field(f, "Identifier"), "eb-001");
+    type(field(f, "Model"), "Urban 500");
+    await submit(f);
+    expect(q('[role="alert"]').textContent).toMatch(/already exists/);
+    expect(field(f, "Identifier").value).toBe("eb-001");
+  });
+
+  it("lists the backend's field errors of a 422", async () => {
+    server({
+      "GET /api/v1/vehicles": [{ status: 200, body: [] }],
+      "POST /api/v1/vehicles": [
+        {
+          status: 422,
+          body: { code: "VALIDATION_FAILED", fields: [{ field: "attributes.model", message: "is required" }] },
+        },
+      ],
+    });
+    await render({ canManage: true });
+    const f = form("Register a vehicle");
+    type(field(f, "Identifier"), "EB-002");
+    type(field(f, "Model"), "x");
+    await submit(f);
+    expect(q(".errors").textContent).toBe("model: is required");
+  });
+
+  it("rejects a duplicate or reserved extra attribute name before calling the backend", async () => {
+    const calls = server({ "GET /api/v1/vehicles": [{ status: 200, body: [] }] });
+    await render({ canManage: true });
+    const f = form("Register a vehicle");
+    type(field(f, "Identifier"), "EB-003");
+    type(field(f, "Model"), "Urban 500");
+    await click([...f.querySelectorAll("button")].find((b) => b.textContent === "Add detail")!);
+    type(field(f, "Name"), "model");
+    await submit(f);
+    expect(q(".errors").textContent).toMatch(/own field/);
+    expect(calls.some((c) => c.key.startsWith("POST"))).toBe(false);
+  });
+
+  it("edits type and attributes with the current version and never sends the identifier", async () => {
+    const calls = server({
+      "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }],
+      [`PUT /api/v1/vehicles/${bike().id}`]: [{ status: 200, body: bike({ type: "CARGO_BIKE", version: 4 }) }],
+    });
+    await render({ canManage: true });
+    await click(q('button[aria-label="Edit EB-001"]'));
+    const f = form("Edit EB-001");
+    expect((field(f, "Identifier") as HTMLInputElement).disabled).toBe(true);
+    expect(field(f, "Model").value).toBe("Urban 500");
+    type(field(f, "Type"), "CARGO_BIKE");
+    type(field(f, "Model"), "Cargo 2");
+    await submit(f);
+    expect(calls.find((c) => c.key.startsWith("PUT"))!.body).toEqual({
+      type: "CARGO_BIKE",
+      attributes: { model: "Cargo 2", colour: "teal" },
+      version: 3,
+    });
+    expect(q('[role="status"]').textContent).toMatch(/EB-001 updated/);
+    expect(host.querySelector('form[aria-label="Edit EB-001"]')).toBeNull();
+  });
+
+  it("locks the type of a vehicle that is not available and hides edit for retired vehicles", async () => {
+    server({
+      "GET /api/v1/vehicles": [
+        { status: 200, body: [bike({ state: "RESERVED" }), bike({ id: "r", identifier: "EB-009", state: "RETIRED" })] },
+      ],
+    });
+    await render({ canManage: true });
+    expect(host.querySelector('button[aria-label="Edit EB-009"]')).toBeNull();
+    await click(q('button[aria-label="Edit EB-001"]'));
+    expect((field(form("Edit EB-001"), "Type") as HTMLSelectElement).disabled).toBe(true);
+  });
+
+  it("on a version conflict closes the editor, explains it and reloads", async () => {
+    const calls = server({
+      "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }],
+      [`PUT /api/v1/vehicles/${bike().id}`]: [{ status: 409, body: { code: "VEHICLE_VERSION_CONFLICT" } }],
+    });
+    await render({ canManage: true });
+    await click(q('button[aria-label="Edit EB-001"]'));
+    await submit(form("Edit EB-001"));
+    expect(q('[role="alert"]').textContent).toMatch(/Someone else changed/);
+    expect(host.querySelector('form[aria-label="Edit EB-001"]')).toBeNull();
+    expect(calls.filter((c) => c.key === "GET /api/v1/vehicles")).toHaveLength(2);
+  });
+
+  it.each(["VEHICLE_TYPE_LOCKED", "VEHICLE_NOT_EDITABLE", "VEHICLE_NOT_FOUND"])(
+    "treats %s as a stale editor: closes it and reloads",
+    async (code) => {
+      const calls = server({
+        "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }],
+        [`PUT /api/v1/vehicles/${bike().id}`]: [{ status: 409, body: { code } }],
+      });
+      await render({ canManage: true });
+      await click(q('button[aria-label="Edit EB-001"]'));
+      await submit(form("Edit EB-001"));
+      expect(q('[role="alert"]').textContent).not.toBe("");
+      expect(host.querySelector('form[aria-label="Edit EB-001"]')).toBeNull();
+      expect(calls.filter((c) => c.key === "GET /api/v1/vehicles")).toHaveLength(2);
+    },
+  );
+
+  it("reports a list that cannot be loaded, also when the network fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+    await render({ canManage: true });
+    expect(q('[role="alert"]').textContent).toMatch(/unavailable \(NETWORK_ERROR\)/);
+  });
+
+  it("removes the chosen attribute row only", async () => {
+    const calls = server({
+      "GET /api/v1/vehicles": [{ status: 200, body: [bike({ attributes: { model: "M", a: "1", b: "2", c: "3" } })] }],
+      [`PUT /api/v1/vehicles/${bike().id}`]: [{ status: 200, body: bike() }],
+    });
+    await render({ canManage: true });
+    await click(q('button[aria-label="Edit EB-001"]'));
+    const f = form("Edit EB-001");
+    await click(f.querySelector('button[aria-label="Remove detail b"]')!);
+    await submit(f);
+    expect(calls.find((c) => c.key.startsWith("PUT"))!.body).toMatchObject({
+      attributes: { model: "M", a: "1", c: "3" },
+    });
+  });
+
+  it("keeps a half-filled registration while a vehicle is being edited", async () => {
+    server({ "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }] });
+    await render({ canManage: true });
+    type(field(form("Register a vehicle"), "Identifier"), "EB-777");
+    await click(q('button[aria-label="Edit EB-001"]'));
+    await click([...form("Edit EB-001").querySelectorAll("button")].find((b) => b.textContent === "Cancel")!);
+    expect(field(form("Register a vehicle"), "Identifier").value).toBe("EB-777");
+  });
+
+  it("hides the organization column from a Client Manager (it is always their own)", async () => {
+    server({ "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }] });
+    await render({});
+    expect([...host.querySelectorAll("th")].map((t) => t.textContent)).not.toContain("Organization");
+  });
+
+  it("suggests common detail names plus names used in the fleet, without repeating ones already in the form", async () => {
+    server({
+      "GET /api/v1/vehicles": [{ status: 200, body: [bike({ attributes: { model: "M", gps_tracker: "yes" } })] }],
+    });
+    await render({ canManage: true });
+    const f = form("Register a vehicle");
+    expect(f.querySelector("legend")!.textContent).toBe("Additional details (optional)");
+    await click([...f.querySelectorAll("button")].find((b) => b.textContent === "Add detail")!);
+    type(field(f, "Name"), "colour");
+    const options = [...f.querySelectorAll("datalist option")].map((o) => o.getAttribute("value"));
+    expect(options).toEqual([
+      "battery_wh",
+      "serial_number",
+      "frame_size",
+      "max_load_kg",
+      "purchase_date",
+      "gps_tracker",
+    ]);
+    expect(field(f, "Name").getAttribute("list")).toBe(f.querySelector("datalist")!.id);
+    expect(field(f, "Value").getAttribute("placeholder")).toBe("e.g. teal");
+  });
+});

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { VehicleInventory } from "./Vehicles";
 
 interface Org {
   id: string;
@@ -16,7 +17,7 @@ function useDemo(path: string) {
   useEffect(() => {
     api<Demo>(path)
       .then(setData)
-      .catch((e: ApiError) => setError(e.code));
+      .catch((e) => setError(e instanceof ApiError ? e.code : "NETWORK_ERROR"));
   }, [path]);
   return { data, error };
 }
@@ -200,6 +201,7 @@ export function FleetArea() {
     <>
       <h1>Fleet operations</h1>
       <Stats path="/api/v1/demo/fleet" title="Fleet overview" />
+      <VehicleInventory canManage orgs={orgs} />
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />
       <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
@@ -212,6 +214,7 @@ export function ClientArea() {
     <>
       <h1>Client organization</h1>
       <Stats path="/api/v1/demo/client" title="Organization overview" />
+      <VehicleInventory orgs={orgs} />
       <Orgs orgs={orgs} />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
