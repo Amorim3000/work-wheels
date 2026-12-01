@@ -21,6 +21,8 @@ stateDiagram-v2
     Pending --> Pending : timeout, retry with the same key
     Pending --> Accepted : hold accepted
     Pending --> Refused : hold refused
+    Pending --> Voided : booking ended without a trip, reconciled with Stripe (P-4)
+    Voided --> [*]
     Accepted --> ReleasedHold : trip ended at a hub (DEPOSIT_RELEASE)
     Accepted --> Captured : trip closed after recovery (DEPOSIT_CAPTURE)
     Refused --> [*]

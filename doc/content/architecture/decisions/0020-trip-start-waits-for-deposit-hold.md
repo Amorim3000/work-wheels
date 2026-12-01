@@ -13,11 +13,11 @@
 **Consequences.**
 - The ledger entry is recorded before Stripe is called (BR14) and stays `PENDING` until the result is known; the trip is activated only after an accepted result.
 - A retried start after a timeout reuses the same key, so it cannot create a second hold.
-- Tests: refused hold (no trip, `PAYMENT_REFUSED`, booking still there and released at the no-show limit); timeout (`PENDING`, no trip, retry with the same key, exactly one hold); accepted hold (trip active only afterwards); repeated release, capture and overtime requests (no duplicates).
+- Tests: refused hold (no trip, `PAYMENT_REFUSED`, booking still there and released at the no-show limit); timeout (`PENDING`, no trip, retry with the same key, exactly one hold); accepted hold (trip active only afterwards); repeated release, capture and overtime requests (no duplicates); a booking released at the no-show limit with a `PENDING` hold voids it once.
 
-**Open** (not decided by D-03, D-08 or D-16; listed in the [I4 product decisions](../../requirements/product-decisions-i4.md#open-points)).
-- **P-1:** BR13 charges overtime per started 15-minute block and ADR 0012 foresees ledger entries per overtime block; a key made of trip and `OVERTIME` alone does not distinguish several block operations of one trip. Whether overtime is one operation per trip or one per block needs the product owner.
-- **P-4:** how a `PENDING` hold that is never retried (for example, the booking reaches the no-show limit) is reconciled.
+**Follow-up** (left open by D-03, D-08 and D-16; answered by the product owner on 2026-12-01, see [I4 product decisions](../../requirements/product-decisions-i4.md#follow-up-answers-p-1-to-p-5)).
+- **P-1:** BR13 charges overtime per started 15-minute block, and a key made of trip and `OVERTIME` alone cannot distinguish several block operations. *Answer: overtime is **one** `OVERTIME` operation per trip, the number of started blocks × the rate, charged at the end of the trip or when an overdue trip is closed; the key of D-08 is unchanged.*
+- **P-4:** a `PENDING` hold that is never retried. *Answer: when a booking ends without a trip (no-show or cancellation), the system queries Stripe with the same idempotency key and voids the hold if it exists, otherwise closes the entry; automatic and idempotent.*
 
 **Rejected.**
 - Activating the trip before the hold is confirmed (the order in the v1 sequence diagram): the vehicle would be in use without an accepted deposit.
