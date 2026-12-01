@@ -62,4 +62,23 @@ describe("sectioned area", () => {
     expect(host.querySelector("h1")!.textContent).toBe("Page not found");
     expect(host.querySelectorAll("nav a")).toHaveLength(2);
   });
+
+  it("moves the focus to the new heading after a section change, but not on first load", () => {
+    const go = vi.fn();
+    const { host } = render("/app/fleet", go);
+    expect(document.activeElement).not.toBe(host.querySelector("h1"));
+    document.body.appendChild(host);
+    act(() =>
+      root!.render(
+        createElement(
+          NavContext.Provider,
+          { value: { path: "/app/fleet/vehicles", go } },
+          createElement(SectionedArea, { base: "/app/fleet", title: "Fleet operations", sections }),
+        ),
+      ),
+    );
+    expect(document.activeElement).toBe(host.querySelector("h1"));
+    expect(host.querySelector("h1")!.textContent).toBe("Vehicles");
+    host.remove();
+  });
 });

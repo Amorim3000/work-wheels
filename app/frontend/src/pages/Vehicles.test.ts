@@ -103,6 +103,7 @@ describe("vehicle inventory (US05)", () => {
     server({ "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }] });
     await render({});
     expect(host.querySelector("tbody button")).toBeNull();
+    expect([...host.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("Register vehicle");
     expect(host.querySelector("form")).toBeNull();
   });
 
@@ -224,21 +225,22 @@ describe("vehicle inventory (US05)", () => {
     expect(calls.filter((c) => c.key === "GET /api/v1/vehicles")).toHaveLength(2);
   });
 
-  it.each(["VEHICLE_TYPE_LOCKED", "VEHICLE_NOT_EDITABLE", "VEHICLE_NOT_FOUND"])(
-    "treats %s as a stale editor: closes it and reloads",
-    async (code) => {
-      const calls = server({
-        "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }],
-        [`PUT /api/v1/vehicles/${bike().id}`]: [{ status: 409, body: { code } }],
-      });
-      await render({ canManage: true });
-      await click(q('button[aria-label="Edit EB-001"]'));
-      await submit(form("Edit EB-001"));
-      expect(q('[role="alert"]').textContent).not.toBe("");
-      expect(host.querySelector('form[aria-label="Edit EB-001"]')).toBeNull();
-      expect(calls.filter((c) => c.key === "GET /api/v1/vehicles")).toHaveLength(2);
-    },
-  );
+  it.each([
+    ["VEHICLE_TYPE_LOCKED", "The type can only change while the vehicle is available."],
+    ["VEHICLE_NOT_EDITABLE", "Retired vehicles cannot be edited."],
+    ["VEHICLE_NOT_FOUND", "This vehicle no longer exists."],
+  ])("treats %s as a stale editor: closes it and reloads", async (code, message) => {
+    const calls = server({
+      "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }],
+      [`PUT /api/v1/vehicles/${bike().id}`]: [{ status: 409, body: { code } }],
+    });
+    await render({ canManage: true });
+    await click(q('button[aria-label="Edit EB-001"]'));
+    await submit(form("Edit EB-001"));
+    expect(q('[role="alert"]').textContent).toBe(message);
+    expect(host.querySelector('form[aria-label="Edit EB-001"]')).toBeNull();
+    expect(calls.filter((c) => c.key === "GET /api/v1/vehicles")).toHaveLength(2);
+  });
 
   it("reports a list that cannot be loaded, also when the network fails", async () => {
     vi.stubGlobal(
