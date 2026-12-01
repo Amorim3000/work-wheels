@@ -42,6 +42,7 @@ nav:
       - ADR 0016 — API conventions and tenant isolation: architecture/decisions/0016-api-conventions-and-tenant-isolation.md
       - ADR 0017 — MVP scope and quality targets: architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md
       - ADR 0018 — Authentication topology: architecture/decisions/0018-authentication-topology-and-session.md
+      - ADR 0019 — Deferred payment integration: architecture/decisions/0019-defer-payment-integration.md
   - Requirements:
       - Product baseline (generated): requirements/product-baseline.md
       - Product specification v1 (snapshot): requirements/product-specification.md

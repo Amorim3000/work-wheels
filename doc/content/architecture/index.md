@@ -21,7 +21,7 @@ The architectural source of truth is the [ADR register](decisions/index.md). All
 | Spring Boot API | REST endpoints, token checks and business modules |
 | PostgreSQL (TimescaleDB extension planned) | Operational state, latest vehicle state and telemetry history; one instance, no extra service |
 | Mosquitto + simulator | External telemetry messages through an MQTT adapter |
-| Payment gateway | Replaceable billing adapter with a simulated implementation first |
+| Payment integration (deferred) | Stripe test mode called directly by `billing` when the payment story is developed; no gateway port or simulated gateway ([ADR 0019](decisions/0019-defer-payment-integration.md)) |
 | Prometheus (planned) | Application metrics for the technical KPIs; see [ADR 0008](decisions/0008-observability-scope.md) |
 | Grafana (optional) | Dashboards over Prometheus only; a valued practice, not a core requirement |
 
@@ -33,7 +33,7 @@ The approved seven ADRs cover:
 
 - [Modular monolith](decisions/0001-modular-monolith.md) and [multi-tenancy](decisions/0002-multi-tenancy.md)
 - [Concurrent booking safety](decisions/0003-booking-consistency.md) and [OIDC with Authentik](decisions/0004-authentik.md)
-- [TimescaleDB for history](decisions/0005-telemetry-history-store.md), [simulator integration via MQTT](decisions/0006-simulator-integration.md) and [department billing](decisions/0007-charges-billed-to-departments.md)
+- [TimescaleDB for history](decisions/0005-telemetry-history-store.md), [simulator integration via MQTT](decisions/0006-simulator-integration.md) and [department billing](decisions/0007-charges-billed-to-departments.md), with the payment integration [deferred](decisions/0019-defer-payment-integration.md)
 
 ## Implemented versus designed
 

@@ -12,7 +12,7 @@ The ADRs in the [register](decisions/index.md) are accepted, but architecture de
 | ADR 0005 — telemetry history | MQTT consumer and PostgreSQL latest state ([WW-59](telemetry-contract.md)) | TimescaleDB history adapter (not implemented) |
 | ADR 0006 — simulator/MQTT | Independent simulator, versioned schema v1, consumer behind a port, Mosquitto integration tests ([WW-59](telemetry-contract.md)) | Maintenance tickets from faults (US08); in-memory replay source if another team's simulator arrives |
 | ADR 0013 — availability, faults, maintenance | `active` flag (new vehicles inactive, independent of state); blocking vs cosmetic fault codes, with unknown codes blocking (code table approved by the PO 2026-11-27, see [telemetry contract](telemetry-contract.md)) | Activation and deactivation operation and "inactive is never offered" (own story); tickets, SLA, reassignment, staleness, KPIs |
-| ADR 0007 — department billing | No billing flow | Payment gateway port, idempotent sandbox charge tests |
+| ADR 0007, 0019 — department billing | No billing flow | Ledger and Stripe test-mode calls made directly when the payment story is developed (no `PaymentGateway` port, ADR 0019); idempotent retry and timeout tests against a Stripe HTTP stub or test mode |
 | Observability | No running monitoring stack | Prometheus/Grafana, alerts and test evidence |
 | Deployment | Compose and CI scaffolding | Verified VM deployment pipeline and rollback strategy |
 
