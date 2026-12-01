@@ -14,6 +14,7 @@ const sections: Section[] = [
 let root: Root | null = null;
 function render(path: string, go = vi.fn()) {
   const host = document.createElement("div");
+  document.body.appendChild(host); // focus assertions need a connected element
   root = createRoot(host);
   act(() =>
     root!.render(
@@ -30,7 +31,18 @@ function render(path: string, go = vi.fn()) {
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
+  document.body.innerHTML = "";
 });
+const rerender = (path: string, go: () => void, list = sections) =>
+  act(() =>
+    root!.render(
+      createElement(
+        NavContext.Provider,
+        { value: { path, go } },
+        createElement(SectionedArea, { base: "/app/fleet", title: "Fleet operations", sections: list }),
+      ),
+    ),
+  );
 
 describe("sectioned area", () => {
   it("shows the landing section on the base path and marks it in the side menu", () => {
@@ -67,18 +79,19 @@ describe("sectioned area", () => {
     const go = vi.fn();
     const { host } = render("/app/fleet", go);
     expect(document.activeElement).not.toBe(host.querySelector("h1"));
-    document.body.appendChild(host);
-    act(() =>
-      root!.render(
-        createElement(
-          NavContext.Provider,
-          { value: { path: "/app/fleet/vehicles", go } },
-          createElement(SectionedArea, { base: "/app/fleet", title: "Fleet operations", sections }),
-        ),
-      ),
-    );
-    expect(document.activeElement).toBe(host.querySelector("h1"));
+    rerender("/app/fleet/vehicles", go);
     expect(host.querySelector("h1")!.textContent).toBe("Vehicles");
-    host.remove();
+    expect(document.activeElement).toBe(host.querySelector("h1"));
+  });
+
+  it("does not steal the focus when the area re-renders with a new sections array on the same path", () => {
+    const go = vi.fn();
+    const { host } = render("/app/fleet", go);
+    rerender(
+      "/app/fleet",
+      go,
+      sections.map((x) => ({ ...x })),
+    ); // new objects, as FleetArea builds on every render
+    expect(document.activeElement).not.toBe(host.querySelector("h1"));
   });
 });

@@ -2,7 +2,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetCsrfToken } from "../auth/bff";
-import { VehicleInventory, type Vehicle } from "./Vehicles";
+import { INPUT_RULES, VehicleInventory, type Vehicle } from "./Vehicles";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -186,6 +186,7 @@ describe("vehicle inventory (US05)", () => {
     await render({ canManage: true });
     await click(q('button[aria-label="Edit EB-001"]'));
     const f = form("Edit EB-001");
+    expect(document.activeElement).toBe(f.querySelector("h2")); // the opened editor takes the focus
     expect((field(f, "Identifier") as HTMLInputElement).disabled).toBe(true);
     expect(field(f, "Model").value).toBe("Urban 500");
     type(field(f, "Type"), "CARGO_BIKE");
@@ -323,5 +324,86 @@ describe("vehicle inventory (US05)", () => {
     await submit(form("Register a vehicle"));
     expect(wrapper().hidden).toBe(true);
     expect(q('section[aria-label="Vehicles"] h2').textContent).toBe("Inventory (1)");
+  });
+});
+
+/**
+ * What a browser does with these attributes: `pattern` is compiled as `^(?:pattern)$` with the `v` flag, then the length limits
+ * apply. The expected values come from the vehicle contract (H6 identifier, H5 detail names) and the cases of the backend's
+ * VehicleTest, not from the frontend patterns, so a pattern stricter or looser than the backend fails here (the one intended
+ * difference: surrounding spaces, which the backend trims, are refused by the form).
+ */
+function browserAccepts(value: string, rule: { pattern: string; minLength?: number; maxLength: number }) {
+  return (
+    value.length >= (rule.minLength ?? 1) &&
+    value.length <= rule.maxLength &&
+    new RegExp(`^(?:${rule.pattern})$`, "v").test(value)
+  );
+}
+
+describe("vehicle inventory, remaining paths", () => {
+  it("explains a refused save without closing the form (ACCESS_DENIED)", async () => {
+    server({
+      "GET /api/v1/vehicles": [{ status: 200, body: [] }],
+      "POST /api/v1/vehicles": [{ status: 403, body: { code: "ACCESS_DENIED" } }],
+    });
+    await render({ canManage: true });
+    const f = form("Register a vehicle");
+    type(field(f, "Identifier"), "EB-010");
+    type(field(f, "Model"), "Urban 500");
+    await submit(f);
+    expect(q('[role="alert"]').textContent).toBe("You are not allowed to change vehicles.");
+    expect(field(form("Register a vehicle"), "Identifier").value).toBe("EB-010");
+  });
+
+  it("stops adding details at the backend limit (model plus 19 = 20 attributes)", async () => {
+    server({ "GET /api/v1/vehicles": [{ status: 200, body: [] }] });
+    await render({ canManage: true });
+    const f = form("Register a vehicle");
+    const add = () => [...f.querySelectorAll("button")].find((b) => b.textContent === "Add detail")!;
+    for (let i = 0; i < 19; i++) await click(add());
+    expect(f.querySelectorAll(".attribute")).toHaveLength(19);
+    expect(add().disabled).toBe(true);
+  });
+});
+
+describe("browser format rules match the backend contract", () => {
+  it.each([
+    ["abc", true], // shortest
+    ["a".repeat(64), true], // longest
+    ["1a.b_c-D", true], // digit first, every allowed symbol
+    ["EB-0001", true],
+    ["bike-001", true],
+    ["ab", false], // too short
+    ["a".repeat(65), false], // too long
+    ["-leading", false],
+    [".dot", false],
+    ["_under", false],
+    ["has space", false],
+    ["semi;colon", false],
+    ["bad/slash", false], // MQTT topic separator
+    ["plus+", false],
+    ["hash#", false],
+    ["ünï", false],
+    // Deliberately stricter than the backend, which trims: the form asks for the identifier without surrounding spaces.
+    [" EB-0001", false],
+    ["EB-0001 ", false],
+  ])("identifier %j -> %s", (value, expected) => {
+    expect(browserAccepts(value, INPUT_RULES.identifier)).toBe(expected);
+  });
+
+  it.each([
+    ["colour", true],
+    ["battery_wh2", true], // digits and '_' after the first letter
+    ["a", true], // shortest
+    ["a" + "b".repeat(31), true], // longest (32)
+    ["a" + "b".repeat(32), false], // 33
+    ["Colour", false], // upper case
+    ["1st", false], // digit first
+    ["_x", false],
+    ["battery-wh", false],
+    ["max load", false],
+  ])("detail name %j -> %s", (value, expected) => {
+    expect(browserAccepts(value, INPUT_RULES.detailName)).toBe(expected);
   });
 });

@@ -20,6 +20,24 @@ export const VEHICLE_TYPES: Record<string, string> = { ELECTRIC_BIKE: "Electric 
 const MODEL = "model";
 const MAX_ATTRIBUTES = 20;
 
+/**
+ * Browser-side format rules, spread onto the inputs. They mirror the backend (vehicle contract H5, H6) for early feedback and
+ * must never be stricter than it; `Vehicles.test.ts` checks both directions against the contract.
+ */
+export const INPUT_RULES = {
+  identifier: {
+    minLength: 3,
+    maxLength: 64,
+    pattern: "[A-Za-z0-9][A-Za-z0-9._\\-]*",
+    title: "3 to 64 characters: letters, digits, '.', '_' or '-', starting with a letter or digit",
+  },
+  detailName: {
+    maxLength: 32,
+    pattern: "[a-z][a-z0-9_]*",
+    title: "Lowercase letters, digits or '_', starting with a letter (at most 32)",
+  },
+};
+
 /** Common optional details, offered as name suggestions; the value is the example shown as placeholder. */
 export const COMMON_DETAILS: Record<string, string> = {
   colour: "teal",
@@ -154,10 +172,7 @@ function VehicleForm({
           onChange={(e) => setIdentifier(e.target.value)}
           disabled={editing}
           required
-          minLength={3}
-          maxLength={64}
-          pattern="[A-Za-z0-9][A-Za-z0-9._\-]*"
-          title="3 to 64 characters: letters, digits, '.', '_' or '-', starting with a letter or digit"
+          {...INPUT_RULES.identifier}
         />
       </label>
       {editing && <p className="muted hint">The identifier cannot be changed.</p>}
@@ -198,9 +213,7 @@ function VehicleForm({
                 placeholder="e.g. colour"
                 onChange={(e) => setRow(row.id, { key: e.target.value })}
                 required
-                maxLength={32}
-                pattern="[a-z][a-z0-9_]*"
-                title="Lowercase letters, digits or '_', starting with a letter (at most 32)"
+                {...INPUT_RULES.detailName}
               />
             </label>
             <label>

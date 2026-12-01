@@ -6,7 +6,8 @@ import { AdminArea, ClientArea, EmployeeArea, FleetArea, TechnicianArea } from "
 import "./styles.css";
 
 const AREAS = [
-  { path: "/app/fleet", role: "ROLE_FLEET_MANAGER", label: "Fleet", element: <FleetArea /> },
+  // `sectioned` areas own the sub-paths under them (/app/fleet/vehicles); the others answer only their exact path.
+  { path: "/app/fleet", role: "ROLE_FLEET_MANAGER", label: "Fleet", element: <FleetArea />, sectioned: true },
   { path: "/app/client", role: "ROLE_CLIENT_MANAGER", label: "Organization", element: <ClientArea /> },
   { path: "/app/employee", role: "ROLE_EMPLOYEE", label: "My mobility", element: <EmployeeArea /> },
   { path: "/app/technician", role: "ROLE_TECHNICIAN", label: "Field service", element: <TechnicianArea /> },
@@ -127,7 +128,7 @@ function Authenticated({ path, go }: { path: string; go: (to: string, replace?: 
   useEffect(() => {
     if ((path === "/app" || path === "/") && home) go(home.path, true);
   }, [path, home, go]);
-  const area = AREAS.find((a) => within(path, a.path));
+  const area = AREAS.find((a) => ("sectioned" in a ? within(path, a.path) : path === a.path));
   let content: ReactNode;
   if (area && hasRole(area.role))
     content = (

@@ -16,11 +16,12 @@ export function SectionedArea({ base, title, sections }: { base: string; title: 
   const current = sections.find((s) => href(s) === path);
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
-  // After moving to another section the heading takes the focus (not on first load), so screen readers announce it.
+  // After moving to another section the heading takes the focus (not on first load, not on a mere re-render), so screen
+  // readers announce it. Keyed on the path: the sections array is rebuilt on every render of the area.
   useEffect(() => {
     if (first.current) first.current = false;
     else heading.current?.focus();
-  }, [current]);
+  }, [path]);
 
   return (
     <div className="workspace">
