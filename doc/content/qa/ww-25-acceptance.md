@@ -2,8 +2,8 @@
 
 Jira [WW-25](https://work-wheels-tqs.atlassian.net/browse/WW-25) (US05, register and edit fleet vehicles), QA task [WW-56](https://work-wheels-tqs.atlassian.net/browse/WW-56). Specification: [us05.md](../requirements/user-stories/us05.md).
 
-!!! info "Status on 2026-11-27: implemented on `WW-25-i2-core-integration` (PR #43, open), pending human approval"
-    All 13 Cucumber scenarios (8 Xray Tests: WW-60 to WW-66 and WW-101) run in `mvn verify` against the real application, real PostgreSQL 18 (Testcontainers), the real Flyway migrations and signed test tokens, and pass locally. Every scenario carries an `@TEST_<key>`. The technical contract values (H1 to H15) were approved by the Product Owner on 2026-11-27 ([vehicle contract](../requirements/vehicle-contract.md)). **WW-25 is not Done**: it needs human review and approval, and the Xray execution of the final commit (section 4).
+!!! info "Status on 2026-12-01: backend on `main` (PR #43 and #67), screens on branch `WW-25-register-and-edit-vehicles`, not Done"
+    The backend was merged with PR #43 (2026-11-27, without a recorded approval) and its review fixes with PR #67. The screens for Fleet Managers and Client Managers and their tests are on branch `WW-25-register-and-edit-vehicles` (section 5), not yet in a pull request. Sections 1 to 4 describe the backend as of 2026-11-27; section 5 describes the screens. All 13 Cucumber scenarios (8 Xray Tests: WW-60 to WW-66 and WW-101) run in `mvn verify` against the real application, real PostgreSQL 18 (Testcontainers), the real Flyway migrations and signed test tokens, and pass locally. Every scenario carries an `@TEST_<key>`. The technical contract values (H1 to H15) were approved by the Product Owner on 2026-11-27 ([vehicle contract](../requirements/vehicle-contract.md)). **WW-25 is not Done**: it needs human review and approval of the screens, and the Jira AC1 / Xray WW-60 alignment (section 4). The Xray execution WW-132 of the merged backend was checked by a person (all 8 Tests passed).
 
 ## 1. API contract
 
@@ -51,4 +51,29 @@ Workflow `.github/workflows/xray-import.yml` (manual, on the default branch) dow
 
 **Import done (2026-11-27).** Workflow run [46000836882](https://github.com/Amorim3000/work-wheels/actions/runs/46000836882) imported the `cucumber-reports` artifact of CI run [45999025621](https://github.com/Amorim3000/work-wheels/actions/runs/45999025621) (branch `WW-25-i2-core-integration`, code commit `c8126709f46291adb42ed5e15282659e5d68aaa6`; 13 scenarios, all tagged, all steps passed in the artifact) and created Test Execution [WW-102](https://work-wheels-tqs.atlassian.net/browse/WW-102), linked to WW-25 with the run and SHA in its description. The per-test statuses inside Xray were **not read back** by the agent (no Xray API access): a person must open WW-102 and confirm them. The workflow was dispatched from the PR branch because the copy on `main` is the older JUnit importer; the branch file was not changed in this closeout. Known limits of the workflow guard: it checks tag syntax, not that the key exists, and does not validate the run's branch or SHA (tracked in WW-76); the 8 keys were checked by hand.
 
-Done is still pending: human approval of the follow-up PR #67 (PR #43 was merged without a recorded approval), the Jira AC1 text and Xray WW-60 alignment, and a person's check of WW-102. The Product Owner decisions on the hypotheses are taken.
+**Import of the merged backend (2026-12-01).** Workflow run [46743776417](https://github.com/Amorim3000/work-wheels/actions/runs/46743776417) imported the `cucumber-reports` artifact of the `main` CI run [46485911516](https://github.com/Amorim3000/work-wheels/actions/runs/46485911516) (commit `c4bff41`, which contains PR #43 and #67) and created Test Execution [WW-132](https://work-wheels-tqs.atlassian.net/browse/WW-132). Its preflight mapped the 13 scenarios to the 8 Tests (WW-60 to WW-66, WW-101), all `PASSED` in the artifact. It was dispatched from branch `WW-25-register-and-edit-vehicles` because the copy on `main` ran the checkout after the download, which emptied the workspace and lost the report (failed run 46743351221, nothing sent to Xray); the branch fixes the step order. The screens on this branch do not change the backend, so this execution covers the backend that the screens call.
+
+**Human check (2026-12-01).** A team member (GitHub `Amorim3000`) opened WW-132 in Jira and confirmed that all 8 Tests (WW-60 to WW-66, WW-101) are `PASSED`.
+
+Done is still pending: the review and merge of the screens (section 5) and the Jira AC1 text and Xray WW-60 alignment. The Product Owner decisions on the hypotheses are taken, and PR #67 was reviewed and merged.
+
+## 5. Screens (web UI)
+
+Branch `WW-25-register-and-edit-vehicles`. The backend API is unchanged; the screens only call it.
+
+| Persona | Where | What |
+|---|---|---|
+| Fleet Manager | Fleet area, section **Vehicles** (`/app/fleet/vehicles`) | Inventory table (identifier, type, model, state, offered to clients, organization); **Register vehicle** opens the form; **Edit** per row, except retired vehicles. The identifier is locked on edit; the type is locked unless the vehicle is `AVAILABLE`; optional details are name and value pairs with name suggestions |
+| Fleet Manager | Fleet area, section **Overview** (`/app/fleet`) | Counts computed from the real inventory and organization list |
+| Client Manager | Organization area (`/app/client`) | Read-only inventory of their own organization (no register or edit, no organization column) |
+
+The form mirrors the backend formats (identifier, detail names, lengths, at most 20 attributes) for early feedback; the backend stays the authority. Backend error codes are shown as messages, and `VALIDATION_FAILED` lists the invalid fields. A version conflict, a type lock, a retired vehicle or a vanished vehicle closes the editor and reloads the list.
+
+Tests:
+
+| Level | File | What it proves |
+|---|---|---|
+| Component (Vitest, jsdom, stubbed `fetch`) | `app/frontend/src/pages/Vehicles.test.ts`, `Sections.test.ts` | Exact request bodies (no identifier on edit, current `version`), the message for each backend error code the screen handles, conflict handling, the detail limit, locked fields, editor focus, read-only mode, detail suggestions, section routing; the browser format rules (`INPUT_RULES`) against the contract cases in both directions, so the form is not looser than the backend and stricter only on purpose (it refuses surrounding spaces, which the backend trims) |
+| End to end (Playwright, real stack, no mocks) | `app/e2e/tests/vehicles.spec.ts` | Only that the pieces work together: register and edit through the UI with persistence after a reload (the edit also proves the `version` round trip); real backend refusals (409 duplicate, 422 with the invalid field) are shown as readable messages; a Client Manager signed in through Authentik sees their organization's vehicle and neither another organization's nor an unallocated one (a deliberate overlap with the backend isolation tests, because it is security; the allocation is a test-only SQL fixture, since no allocation endpoint exists yet). Each test deletes the vehicles it created |
+
+Business rules are not repeated in the UI tests: initial state, case-insensitive uniqueness, version conflicts, the type lock, `422 VALIDATION_FAILED` and the 20-attribute limit are covered by `VehicleTest`, `VehicleApiIT` and the Cucumber scenarios (WW-60 to WW-101).

@@ -1,0 +1,440 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { api, ApiError, type FieldError } from "../api";
+
+// Fleet inventory (US05 / WW-25): Fleet Managers register, edit and list vehicles; Client Managers only list the vehicles
+// of their organization (the backend scopes the list). The rules (identifier, type, attributes, version) are the
+// backend's; the form mirrors them only to give early feedback.
+
+export interface Vehicle {
+  id: string;
+  identifier: string;
+  type: string;
+  state: string;
+  active: boolean;
+  attributes: Record<string, string>;
+  organizationId: string | null;
+  version: number;
+}
+
+export const VEHICLE_TYPES: Record<string, string> = { ELECTRIC_BIKE: "Electric bike", CARGO_BIKE: "Cargo bike" };
+const MODEL = "model";
+const MAX_ATTRIBUTES = 20;
+
+/**
+ * Browser-side format rules, spread onto the inputs. They mirror the backend (vehicle contract H5, H6) for early feedback and
+ * must never be stricter than it; `Vehicles.test.ts` checks both directions against the contract.
+ */
+export const INPUT_RULES = {
+  identifier: {
+    minLength: 3,
+    maxLength: 64,
+    pattern: "[A-Za-z0-9][A-Za-z0-9._\\-]*",
+    title: "3 to 64 characters: letters, digits, '.', '_' or '-', starting with a letter or digit",
+  },
+  detailName: {
+    maxLength: 32,
+    pattern: "[a-z][a-z0-9_]*",
+    title: "Lowercase letters, digits or '_', starting with a letter (at most 32)",
+  },
+};
+
+/** Common optional details, offered as name suggestions; the value is the example shown as placeholder. */
+export const COMMON_DETAILS: Record<string, string> = {
+  colour: "teal",
+  battery_wh: "500",
+  serial_number: "WB-2026-00042",
+  frame_size: "M",
+  max_load_kg: "100",
+  purchase_date: "2026-03-15",
+};
+
+const MESSAGES: Record<string, string> = {
+  VEHICLE_IDENTIFIER_TAKEN: "A vehicle with this identifier already exists.",
+  VALIDATION_FAILED: "Check the form:",
+  VEHICLE_VERSION_CONFLICT: "Someone else changed this vehicle in the meantime. The list was reloaded; open it again.",
+  VEHICLE_TYPE_LOCKED: "The type can only change while the vehicle is available.",
+  VEHICLE_NOT_EDITABLE: "Retired vehicles cannot be edited.",
+  VEHICLE_NOT_FOUND: "This vehicle no longer exists.",
+  ACCESS_DENIED: "You are not allowed to change vehicles.",
+};
+const LOAD_MESSAGES: Record<string, string> = {
+  ACCESS_DENIED: "You are not allowed to see vehicles: your account has no fleet or client organization role.",
+};
+
+const label = (text: string) => text.charAt(0) + text.slice(1).toLowerCase().replace(/_/g, " ");
+
+type Row = { id: number; key: string; value: string };
+let nextRowId = 0;
+const newRow = (key = "", value = ""): Row => ({ id: nextRowId++, key, value });
+/** Backend codes that mean the vehicle changed on the server since the form opened: the editor is stale. */
+const STALE = new Set(["VEHICLE_VERSION_CONFLICT", "VEHICLE_NOT_FOUND", "VEHICLE_TYPE_LOCKED", "VEHICLE_NOT_EDITABLE"]);
+
+/** The extra attributes (everything except the required model) as editable rows. */
+const rowsOf = (attributes: Record<string, string>): Row[] =>
+  Object.entries(attributes)
+    .filter(([k]) => k !== MODEL)
+    .map(([key, value]) => newRow(key, value));
+
+/** Client-side checks the inputs cannot express: duplicate names and the reserved `model`. */
+function rowProblems(rows: Row[]): string[] {
+  const seen = new Set<string>();
+  const problems: string[] = [];
+  for (const { key } of rows) {
+    if (key === MODEL) problems.push("The model has its own field; do not add it as an additional detail.");
+    else if (seen.has(key)) problems.push(`The detail "${key}" appears more than once.`);
+    seen.add(key);
+  }
+  return problems;
+}
+
+function VehicleForm({
+  vehicle,
+  knownDetails = [],
+  onSaved,
+  onCancel,
+  onConflict,
+  onSubmitStart,
+}: {
+  vehicle?: Vehicle;
+  knownDetails?: string[];
+  onSaved: (v: Vehicle, created: boolean) => void;
+  onCancel?: () => void;
+  onConflict?: (message: string) => void;
+  onSubmitStart?: () => void;
+}) {
+  const editing = !!vehicle;
+  const [identifier, setIdentifier] = useState(vehicle?.identifier ?? "");
+  const [type, setType] = useState(vehicle?.type ?? Object.keys(VEHICLE_TYPES)[0]);
+  const [model, setModel] = useState(vehicle?.attributes[MODEL] ?? "");
+  const [rows, setRows] = useState<Row[]>(vehicle ? rowsOf(vehicle.attributes) : []);
+  const [error, setError] = useState<{ text: string; fields: FieldError[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const typeLocked = editing && vehicle.state !== "AVAILABLE";
+  const heading = useRef<HTMLHeadingElement>(null);
+  const suggestionsId = useId();
+  // Common names first, then any other name already used in the fleet; names already in the form are not offered again.
+  const suggestions = [...new Set([...Object.keys(COMMON_DETAILS), ...knownDetails])].filter(
+    (name) => name !== MODEL && !rows.some((r) => r.key === name),
+  );
+  // An opened editor takes the focus, so keyboard and screen-reader users know where it appeared.
+  useEffect(() => {
+    if (editing) heading.current?.focus();
+  }, [editing]);
+
+  const setRow = (id: number, change: Partial<Row>) =>
+    setRows((current) => current.map((r) => (r.id === id ? { ...r, ...change } : r)));
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    onSubmitStart?.();
+    const problems = rowProblems(rows);
+    if (problems.length) {
+      setError({ text: MESSAGES.VALIDATION_FAILED, fields: problems.map((message) => ({ field: "", message })) });
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    const attributes = Object.fromEntries([[MODEL, model], ...rows.map((r) => [r.key, r.value])]);
+    try {
+      const saved = editing
+        ? await api<Vehicle>(`/api/v1/vehicles/${vehicle.id}`, {
+            method: "PUT",
+            body: { type, attributes, version: vehicle.version },
+          })
+        : await api<Vehicle>("/api/v1/vehicles", { method: "POST", body: { identifier, type, attributes } });
+      onSaved(saved, !editing);
+      if (!editing) {
+        setIdentifier("");
+        setType(Object.keys(VEHICLE_TYPES)[0]);
+        setModel("");
+        setRows([]);
+      }
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : "ERROR";
+      const text = MESSAGES[code] ?? "The vehicle could not be saved.";
+      if (editing && STALE.has(code)) onConflict?.(text);
+      else setError({ text, fields: e instanceof ApiError ? e.fields : [] });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const title = editing ? `Edit ${vehicle.identifier}` : "Register a vehicle";
+  return (
+    <form className="panel" onSubmit={submit} aria-label={title}>
+      <h2 ref={heading} tabIndex={-1}>
+        {title}
+      </h2>
+      <label>
+        Identifier
+        <input
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
+          disabled={editing}
+          required
+          {...INPUT_RULES.identifier}
+        />
+      </label>
+      {editing && <p className="muted hint">The identifier cannot be changed.</p>}
+      <label>
+        Type
+        <select value={type} onChange={(e) => setType(e.target.value)} disabled={typeLocked}>
+          {Object.entries(VEHICLE_TYPES).map(([value, text]) => (
+            <option key={value} value={value}>
+              {text}
+            </option>
+          ))}
+        </select>
+      </label>
+      {typeLocked && <p className="muted hint">The type can only change while the vehicle is available.</p>}
+      <label>
+        Model
+        <input value={model} onChange={(e) => setModel(e.target.value)} required maxLength={80} />
+      </label>
+      <fieldset className="attributes">
+        <legend>Additional details (optional)</legend>
+        <p className="muted hint-block">
+          Extra information as name and value, for example <code>colour</code> → <code>teal</code>,{" "}
+          <code>battery_wh</code> → <code>500</code>, <code>serial_number</code> → <code>WB-2026-00042</code> or{" "}
+          <code>max_load_kg</code> → <code>100</code>. Start typing a name to see suggestions.
+        </p>
+        <datalist id={suggestionsId}>
+          {suggestions.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+        {rows.map((row, i) => (
+          <div className="attribute" key={row.id}>
+            <label>
+              Name
+              <input
+                value={row.key}
+                list={suggestionsId}
+                placeholder="e.g. colour"
+                onChange={(e) => setRow(row.id, { key: e.target.value })}
+                required
+                {...INPUT_RULES.detailName}
+              />
+            </label>
+            <label>
+              Value
+              <input
+                value={row.value}
+                placeholder={COMMON_DETAILS[row.key] ? `e.g. ${COMMON_DETAILS[row.key]}` : undefined}
+                onChange={(e) => setRow(row.id, { value: e.target.value })}
+                maxLength={120}
+              />
+            </label>
+            <button
+              type="button"
+              className="secondary"
+              aria-label={`Remove detail ${row.key || i + 1}`}
+              onClick={() => setRows(rows.filter((r) => r.id !== row.id))}
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="secondary"
+          disabled={rows.length >= MAX_ATTRIBUTES - 1}
+          onClick={() => setRows([...rows, newRow()])}
+        >
+          Add detail
+        </button>
+      </fieldset>
+      {error && (
+        <div role="alert" className="error">
+          <p>{error.text}</p>
+          {error.fields.length > 0 && (
+            <ul className="errors">
+              {error.fields.map((f, i) => (
+                <li key={i}>{f.field ? `${f.field.replace(/^attributes\./, "")}: ${f.message}` : f.message}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <div className="actions">
+        <button disabled={busy}>{editing ? "Save changes" : "Save vehicle"}</button>
+        {onCancel && (
+          <button type="button" className="secondary" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+function VehicleTable({
+  vehicles,
+  orgName,
+  onEdit,
+}: {
+  vehicles: Vehicle[];
+  orgName?: (id: string | null) => string;
+  onEdit?: (v: Vehicle) => void;
+}) {
+  if (vehicles.length === 0) return <p className="muted">No vehicles yet.</p>;
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Identifier</th>
+            <th>Type</th>
+            <th>Model</th>
+            <th>State</th>
+            <th>Offered to clients</th>
+            {orgName && <th>Organization</th>}
+            {onEdit && (
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {vehicles.map((v) => (
+            <tr key={v.id}>
+              <td>{v.identifier}</td>
+              <td>{VEHICLE_TYPES[v.type] ?? label(v.type)}</td>
+              <td>{v.attributes[MODEL]}</td>
+              <td>
+                <span className={`badge state-${v.state.toLowerCase()}`}>{label(v.state)}</span>
+              </td>
+              <td>{v.active ? "Yes" : "No"}</td>
+              {orgName && <td>{orgName(v.organizationId)}</td>}
+              {onEdit && (
+                <td>
+                  {v.state !== "RETIRED" && (
+                    <button className="secondary small" aria-label={`Edit ${v.identifier}`} onClick={() => onEdit(v)}>
+                      Edit
+                    </button>
+                  )}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Vehicle inventory panel. `canManage` adds registration and editing (Fleet Manager); without it the list is read-only. */
+export function VehicleInventory({
+  canManage = false,
+  orgs = [],
+}: {
+  canManage?: boolean;
+  orgs?: { id: string; name: string }[];
+}) {
+  const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Vehicle | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [registering, setRegistering] = useState(false);
+
+  const reload = () => {
+    api<Vehicle[]>("/api/v1/vehicles")
+      .then((list) => {
+        setVehicles(list); // already ordered by identifier (vehicle contract)
+        setLoadError(null);
+      })
+      .catch((e) => {
+        const code = e instanceof ApiError ? e.code : "NETWORK_ERROR";
+        setLoadError(LOAD_MESSAGES[code] ?? `The vehicle list is unavailable (${code}).`);
+      });
+  };
+  useEffect(reload, []);
+
+  const knownDetails = [...new Set((vehicles ?? []).flatMap((v) => Object.keys(v.attributes)))].sort();
+  const orgName = (id: string | null) => (id ? (orgs.find((o) => o.id === id)?.name ?? "Allocated") : "Unallocated");
+
+  function saved(v: Vehicle, created: boolean) {
+    setEditing(null);
+    if (created) setRegistering(false);
+    setNotice({
+      ok: true,
+      text: created ? `Vehicle ${v.identifier} registered (inactive).` : `Vehicle ${v.identifier} updated.`,
+    });
+    reload();
+  }
+  function conflict(text: string) {
+    setEditing(null);
+    setNotice({ ok: false, text });
+    reload();
+  }
+
+  return (
+    <>
+      {/* Kept mounted while hidden or while a vehicle is edited, so a half-filled registration is not lost. */}
+      {canManage && (
+        <div hidden={!registering}>
+          <VehicleForm
+            knownDetails={knownDetails}
+            onSaved={saved}
+            onCancel={() => setRegistering(false)}
+            onSubmitStart={() => setNotice(null)}
+          />
+        </div>
+      )}
+      <section className="panel" aria-label="Vehicles">
+        <div className="panel-head">
+          <h2>Inventory{vehicles ? ` (${vehicles.length})` : ""}</h2>
+          {canManage && !registering && (
+            <button
+              onClick={() => {
+                setNotice(null);
+                setRegistering(true);
+              }}
+            >
+              Register vehicle
+            </button>
+          )}
+        </div>
+        {loadError && (
+          <p role="alert" className="error">
+            {loadError}
+          </p>
+        )}
+        {notice && (
+          <p role={notice.ok ? "status" : "alert"} className={notice.ok ? "ok" : "error"}>
+            {notice.text}
+          </p>
+        )}
+        {vehicles && (
+          <VehicleTable
+            vehicles={vehicles}
+            orgName={canManage ? orgName : undefined}
+            onEdit={
+              canManage
+                ? (v) => {
+                    setNotice(null);
+                    setEditing(v);
+                  }
+                : undefined
+            }
+          />
+        )}
+        {canManage && (
+          <p className="muted">New vehicles are available but not offered to clients until they are activated.</p>
+        )}
+      </section>
+      {canManage && editing && (
+        <VehicleForm
+          knownDetails={knownDetails}
+          key={editing.id}
+          vehicle={editing}
+          onSaved={saved}
+          onCancel={() => setEditing(null)}
+          onConflict={conflict}
+          onSubmitStart={() => setNotice(null)}
+        />
+      )}
+    </>
+  );
+}
