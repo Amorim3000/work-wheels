@@ -11,8 +11,9 @@ Rules for any coding agent (Codex loads this file natively; `CLAUDE.md` imports 
 
 ## Where to start
 1. The Jira key comes from the user; never guess it. It names the branch (`<WW-KEY>-short-description`) and the feature folder `specs/<WW-KEY>-slug/`.
-2. Requirements: [product baseline](doc/content/requirements/product-baseline.md) (FR/BR/SLO ids and approved parameters), then the story's `spec.md`. Acceptance criteria are Given/When/Then.
-3. Run the checks from `CONTRIBUTING.md` (`make test`, `make integration`, `make frontend-build`, `make verify`); tests must verify the rule independently of the implementation.
+2. Read the Jira issue first, including its collapsed **Implementation details** (requirement ids, code to reuse, tests, open decisions). Format: [Writing Jira issues](doc/content/development/jira-xray.md#writing-jira-issues).
+3. Requirements: the Google Docs (Product Specification, QA Manual) are the source for numbered spec and QA section references; cite section numbers only from them. The repository copies are dated snapshots. Then [product baseline](doc/content/requirements/product-baseline.md) (FR/BR/SLO ids and approved parameters) and the story's `spec.md`. Acceptance criteria are Given/When/Then.
+4. Run the checks from `CONTRIBUTING.md` (`make test`, `make integration`, `make frontend-build`, `make verify`); tests must verify the rule independently of the implementation.
 
 ## Spec-driven workflow (Spec Kit 1.3.2)
 `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-implement`. Select the feature per worktree with `SPECIFY_FEATURE_DIRECTORY=specs/<WW-KEY>-slug`; never commit a global active-feature pointer. The skills are installed locally (`specify init --here --integration claude|codex`, run in a scratch copy first); only `.specify/memory/constitution.md` is tracked, and only the team edits it. Capability catalogue and handoff: [qa/README.md](qa/README.md).
