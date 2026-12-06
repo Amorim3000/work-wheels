@@ -424,4 +424,28 @@ class TicketServiceTest {
         assertThat(service.hasUnresolvedBlockingTicket(blocking)).isTrue();
         assertThat(service.hasUnresolvedBlockingTicket(UUID.randomUUID())).isFalse();
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(doubles = {-0.1, 1.5, 25.0, Double.NaN})
+    void aNearDeadlineFractionOutsideZeroToOneFailsAtStartupNotOnEveryList(double fraction) {
+        assertThatThrownBy(() ->
+                        new TicketService(
+                                tickets,
+                                fleet,
+                                memberships,
+                                Clock.fixed(NOW, ZoneOffset.UTC),
+                                SlaPolicy.defaults(),
+                                fraction))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void d2ABlockingTicketAsksFleetToMoveOnlyAVehicleThatIsNotInUse() {
+        UUID free = fleet.add("AVAILABLE", ORGANIZATION);
+
+        service.open(command(free, "P1", true, "BRAKES"));
+
+        assertThat(fleet.unlessInUseCalls()).containsExactly(free);
+        assertThat(fleet.maintenanceCalls()).containsExactly(free);
+    }
 }

@@ -36,12 +36,17 @@ public record SlaPolicy(Duration p1, Duration p2, Duration p3) {
      */
     public static boolean isNearDeadline(
             Instant createdAt, Instant deadline, Instant now, double fraction) {
+        requireValidFraction(fraction);
+        Duration window = Duration.between(createdAt, deadline);
+        Duration threshold = Duration.ofNanos((long) (window.toNanos() * fraction));
+        return Duration.between(now, deadline).compareTo(threshold) <= 0;
+    }
+
+    /** Lets a bad configuration value stop the application at startup instead of every list. */
+    public static void requireValidFraction(double fraction) {
         if (!(fraction >= 0.0 && fraction <= 1.0)) {
             throw new IllegalArgumentException(
                     "The near-deadline fraction must be between 0 and 1");
         }
-        Duration window = Duration.between(createdAt, deadline);
-        Duration threshold = Duration.ofNanos((long) (window.toNanos() * fraction));
-        return Duration.between(now, deadline).compareTo(threshold) <= 0;
     }
 }

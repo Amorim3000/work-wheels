@@ -12,6 +12,7 @@ import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 import pt.ua.workwheels.fleet.domain.Vehicle;
 import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
 import pt.ua.workwheels.fleet.domain.VehicleRepository;
+import pt.ua.workwheels.fleet.domain.VehicleState;
 
 @Service
 @Transactional
@@ -97,6 +98,18 @@ public class VehicleService {
                             + " already exists with a different type or attributes");
         }
         return new VehicleRef(v.id(), v.identifier());
+    }
+
+    /** Same rule as {@link #markUnderMaintenance} except that a vehicle in use is left alone. */
+    public void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+        Vehicle current = vehicles.findById(vehicleId).orElseThrow(VehicleNotFoundException::new);
+        if (current.state() == VehicleState.IN_USE) {
+            return;
+        }
+        Vehicle moved = current.markUnderMaintenance();
+        if (moved != current) {
+            vehicles.update(moved);
+        }
     }
 
     public void markUnderMaintenance(UUID vehicleId) {

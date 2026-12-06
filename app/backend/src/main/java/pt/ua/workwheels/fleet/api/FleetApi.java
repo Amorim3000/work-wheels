@@ -21,6 +21,18 @@ public interface FleetApi {
     void markUnderMaintenance(UUID vehicleId);
 
     /**
+     * Like {@link #markUnderMaintenance} but never moves a vehicle that is IN_USE, so a trip is not
+     * interrupted (WW-107 D-04). The check and the move are one decision, not a read followed by a
+     * write; the default only serves test doubles, {@code SystemFleetApi} does it atomically.
+     * Idempotent; unknown ids fail like {@link #markUnderMaintenance}.
+     */
+    default void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+        findById(vehicleId)
+                .filter(v -> !"IN_USE".equals(v.state()))
+                .ifPresent(v -> markUnderMaintenance(vehicleId));
+    }
+
+    /**
      * Idempotent by identifier (synthetic data loading): returns the existing vehicle untouched,
      * else registers it allocated to {@code organizationId} (may be null).
      */

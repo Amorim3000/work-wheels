@@ -14,6 +14,7 @@ import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 public class FakeVehicles implements FleetApi {
     private final Map<UUID, VehicleSnapshot> byId = new ConcurrentHashMap<>();
     private final List<UUID> maintenanceCalls = new CopyOnWriteArrayList<>();
+    private final List<UUID> unlessInUseCalls = new CopyOnWriteArrayList<>();
 
     public UUID add(String state, UUID organizationId) {
         UUID id = UUID.randomUUID();
@@ -23,6 +24,17 @@ public class FakeVehicles implements FleetApi {
 
     public List<UUID> maintenanceCalls() {
         return maintenanceCalls;
+    }
+
+    /** The vehicles for which the guarded operation (never moves a vehicle in use) was asked. */
+    public List<UUID> unlessInUseCalls() {
+        return unlessInUseCalls;
+    }
+
+    @Override
+    public void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+        unlessInUseCalls.add(vehicleId);
+        FleetApi.super.markUnderMaintenanceUnlessInUse(vehicleId);
     }
 
     @Override

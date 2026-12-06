@@ -59,6 +59,7 @@ public class TicketService {
         this.memberships = memberships;
         this.clock = clock;
         this.sla = sla;
+        SlaPolicy.requireValidFraction(nearDeadlineFraction);
         this.nearDeadlineFraction = nearDeadlineFraction;
     }
 
@@ -200,11 +201,12 @@ public class TicketService {
     /**
      * BR18 and decision D2 (WW-107 D-04): a blocking ticket takes an available or reserved vehicle
      * out of service. A vehicle in use is left alone so the trip is not interrupted; the trip-end
-     * flow asks {@link #hasUnresolvedBlockingTicket} afterwards. Idempotent.
+     * flow asks {@link #hasUnresolvedBlockingTicket} afterwards. The snapshot may be stale, so the
+     * move itself is the fleet's guarded operation, which re-checks IN_USE atomically. Idempotent.
      */
     private void applyBlock(Ticket ticket, VehicleSnapshot vehicle) {
         if (ticket.blocking() && BLOCKABLE_STATES.contains(vehicle.state())) {
-            fleet.markUnderMaintenance(vehicle.id());
+            fleet.markUnderMaintenanceUnlessInUse(vehicle.id());
         }
     }
 }

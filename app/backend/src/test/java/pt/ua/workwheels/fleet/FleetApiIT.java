@@ -143,4 +143,34 @@ class FleetApiIT {
         assertThatThrownBy(() -> fleetApi.markUnderMaintenance(UUID.randomUUID()))
                 .isInstanceOf(VehicleNotFoundException.class);
     }
+
+    @Test
+    void markUnderMaintenanceUnlessInUseMovesFreeVehiclesAndLeavesAVehicleInUseAlone() {
+        for (String from : new String[] {"AVAILABLE", "RESERVED"}) {
+            String identifier = unique();
+            UUID id = register(identifier, "CARGO_BIKE").id();
+            db.setState(identifier, from);
+
+            fleetApi.markUnderMaintenanceUnlessInUse(id);
+
+            assertThat(db.stored(identifier).getState())
+                    .as("from %s", from)
+                    .isEqualTo("MAINTENANCE");
+        }
+        for (String untouched : new String[] {"IN_USE", "RETIRED", "MAINTENANCE"}) {
+            String identifier = unique();
+            UUID id = register(identifier, "CARGO_BIKE").id();
+            db.setState(identifier, untouched);
+            long version = db.stored(identifier).getVersion();
+
+            fleetApi.markUnderMaintenanceUnlessInUse(id);
+
+            assertThat(db.stored(identifier).getState())
+                    .as("from %s", untouched)
+                    .isEqualTo(untouched);
+            assertThat(db.stored(identifier).getVersion()).isEqualTo(version);
+        }
+        assertThatThrownBy(() -> fleetApi.markUnderMaintenanceUnlessInUse(UUID.randomUUID()))
+                .isInstanceOf(VehicleNotFoundException.class);
+    }
 }

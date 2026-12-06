@@ -49,15 +49,28 @@ class SystemFleetApi implements FleetApi {
      */
     @Override
     public void markUnderMaintenance(UUID vehicleId) {
-        for (int attempt = 1; ; attempt++) {
+        retrying(() -> vehicles.markUnderMaintenance(vehicleId));
+    }
+
+    /**
+     * The state is checked inside the same attempt as the update, and a conflict re-reads it, so a
+     * vehicle that starts a trip meanwhile is seen as IN_USE and left alone.
+     */
+    @Override
+    public void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+        retrying(() -> vehicles.markUnderMaintenanceUnlessInUse(vehicleId));
+    }
+
+    private static void retrying(Runnable attempt) {
+        for (int n = 1; ; n++) {
             try {
                 TenantContext.system(() -> {
-                    vehicles.markUnderMaintenance(vehicleId);
+                    attempt.run();
                     return null;
                 });
                 return;
             } catch (VehicleVersionConflictException conflict) {
-                if (attempt == MAINTENANCE_ATTEMPTS) {
+                if (n == MAINTENANCE_ATTEMPTS) {
                     throw conflict;
                 }
             }
