@@ -1,0 +1,63 @@
+# Implementation Plan: WW-116 — Open and assign maintenance tickets
+
+**Branch:** `WW-116-Open-and-assign-maintenance-tickets` (from the dompurify fix, PR #82) | **Spec:** [spec.md](spec.md) | **Status:** Draft
+
+## Summary
+Add the `maintenance` module with a ticket aggregate, a V9 migration with row-level security, three role-gated endpoints and a Fleet-area UI panel. Follow the `fleet` module's hexagonal layout exactly. Blocking effects go through `fleet.api`.
+
+## Technical context
+Java 21, Spring Boot 4, PostgreSQL 18 (Flyway, next version V9), React 19 + Vite, Cucumber + Testcontainers, Playwright. Existing patterns (verified in code): `fleet/{api,domain,application,adapter/{persistence,web}}`, `VehicleController`/`VehicleExceptionHandler`, `PostgresTestConfiguration` (non-owner role so RLS is real), `TestTokens`, `VehicleFixtures`, `ArchitectureTest` and `TelemetryArchitectureTest`, `TenantContext` and `TenantTransactionManager`, `Problems`.
+
+## Constitution check
+Domain code free of Spring/JPA/MQTT; modules use only `api`; injected `Clock`; tenant data under RLS with a two-organization test; Given/When/Then tests written first and independent of the implementation; no thresholds or policy changed (SLA hours are the approved defaults; the near-deadline threshold is an open decision, not assumed); no secrets or real data; no Jira transitions or Xray results by the agent.
+
+## Design
+### Module `maintenance` (`app/backend/src/main/java/pt/ua/workwheels/maintenance/`)
+- `api`: `MaintenanceApi.openTicket(OpenTicketCommand)` returning `TicketRef(id, created)`, idempotent per vehicle+category, and `hasUnresolvedBlockingTicket(vehicleId)` (used by WW-88 at trip end and by WW-35 for BR18). Exists now so WW-28, WW-32, WW-35 and WW-88 reuse it; the first caller of `openTicket` is the controller.
+- `domain` (no Spring): `Ticket` (immutable record with `open(...)`, `assignTo(...)`), `TicketKind`, `Priority`, `TicketStatus`, `SlaPolicy` (priority → `Duration`), `TicketRepository` (port), exceptions `TicketValidationException(List<FieldError>)`, `TicketNotFoundException`, `TicketVersionConflictException`, `NotATechnicianException`, `VehicleNotTicketableException`.
+- `application`: `TicketService` (`@Transactional`, takes `Clock`, `FleetApi`, `MembershipService`, `SlaPolicy`, `TicketRepository`).
+- `adapter/persistence`: `TicketEntity` (`@Version`), `TicketJpaRepository`, `PostgresTicketRepository` mapping the unique-index violation to "return existing".
+- `adapter/web`: `TicketController` (`/api/v1/tickets`), `TechnicianController` (`GET /api/v1/technicians`), request/response records, `TicketExceptionHandler`.
+- `config`: `MaintenanceProperties` (SLA hours P1/P2/P3 = 4/24/72; `near-deadline-fraction` default 0.25, decision D1). The near-deadline test lives in one domain function `SlaPolicy.isNearDeadline(deadline, createdAt, now, fraction)`; changing the rule means changing that function or the property only.
+
+### Database (V9 `maintenance_ticket`)
+Columns: `id uuid PK`, `vehicle_id uuid FK`, `organization_id uuid NULL`, `kind`, `priority`, `blocking boolean`, `fault_category text`, `description text`, `status` (CHECK of the four statuses), `assignee_subject text NULL`, `created_at`, `deadline`, `created_by text`, `version bigint`. Partial unique index `(vehicle_id, fault_category) WHERE status <> 'RESOLVED'`. Index `(status, deadline)`. `ENABLE` and `FORCE` RLS with a policy identical to `vehicle_tenant` (cross-organization flag OR `organization_id = app.organization_id`; null organization visible only with the cross-organization flag). Style of V5/V7/V8 followed.
+
+### Cross-module changes
+- `telemetry.api`: expose the fault categories of `FaultCatalog` read-only (e.g. `FaultCategories.all()` returning code, category key and blocking flag, and `categoryOf(code)`), implemented by delegating to `FaultCatalog`; extend the catalog table with the category keys (BRAKES, BATTERY, MOTOR, SAFETY, COSMETIC_BODY, COSMETIC_SADDLE, UNKNOWN) without changing any blocking result; `FaultCatalogTest` must still pass unchanged. No second copy of the table in `maintenance`.
+- `FleetApi`: add `findById(UUID)` returning a snapshot `(id, identifier, state, active, organizationId)`. Update `FakeFleet` and the anonymous `FleetApi` in `TelemetryServiceTest` (they implement the whole interface).
+- `organization.api.MembershipService`: add `findByRole(Role)` for the technician picker; assignment validates with the existing `findBySubjectAndRole`.
+- `SecurityConfiguration.routes()`: `POST/GET /api/v1/tickets`, `PUT /api/v1/tickets/{id}/assignee`, `GET /api/v1/technicians` → `FLEET_MANAGER` (HEAD rules included). PUT is used for assignment because CORS allows only GET/POST/PUT.
+- `ArchitectureTest`-style rules for the new module (domain purity; other modules use only `maintenance.api`).
+
+### Blocking effect and in-use vehicles (D2, WW-107 D-04)
+On open with `blocking=true`: `RETIRED` → 409; `IN_USE` → ticket created, vehicle left as is (trip continues; WW-88 asks `hasUnresolvedBlockingTicket` at trip end); `AVAILABLE`/`RESERVED` → `fleet.markUnderMaintenance`. The existing telemetry path still moves an in-use vehicle at once; that conflict is for WW-28 and is not changed here.
+
+### Atomicity
+`SystemFleetApi` runs in its own system transaction, so ticket insert and vehicle update are separate. Open is idempotent: if the ticket exists, return it and re-apply the block (`markUnderMaintenance` is idempotent), so a failure between the two steps is repaired by a retry.
+
+### Frontend (`app/frontend/src`)
+- The ticket list is a page, `/app/fleet/tickets`, linked from the Fleet area (no new nav link). `Authenticated` in `App.tsx` currently matches areas by exact path; extend the match to the area path plus sub-paths, keeping "Access denied" and "Page not found" behaviour (covered by `authorization.spec.ts`). New components in `pages/Tickets.tsx`: `OpenTicketForm`, `TicketList`, assignment select per row; the Fleet area page gets a link. Use `api()`, `ApiError.code` message mapping, `.panel`, `aria-label` on panels and forms, labels wrapping inputs, `role=status/alert`.
+- Add to `styles.css` (existing tokens only): table, priority/status badge, near-deadline row highlight, empty state. Add a small time-left/date formatter with a `.test.ts`.
+- No new nav link (e2e asserts one per role).
+
+### Tests (written first)
+- Unit: `SlaPolicyTest`, `TicketTest` (opening, deadline boundaries, assignment rules; names carry BR6/BR16), `TicketServiceTest` with a fixed `Clock` and in-memory ports.
+- Integration: `TicketApiIT` (open, duplicate, concurrent duplicate, effect on vehicle, role matrix, assignment, version conflict, validation), `TicketRlsIT` and `TicketTenantIsolationIT` (two organizations, non-owner role), `MaintenanceArchitectureTest`.
+- Cucumber: `features/maintenance/ticket-opening.feature`, `@REQ_WW-116`, scenarios `@TEST_WW-120` until atomic Tests exist (D7), glue in `acceptance/`.
+- E2E: `app/e2e/tests/tickets.spec.ts` (open and assign flow, with an axe check; `@axe-core/playwright` is not installed in `app/e2e` yet, so adding it is a dev-dependency change to be called out in the PR and checked by the Trivy scan) and the authorization matrix entries.
+
+## Validation and handoff
+`make test`, `make integration`, `make frontend-build`, `make verify`, `make e2e`, then a manual pass at http://localhost:3000 as `ines.duarte`, `marta.oliveira` and `carlos.mendes`. Independent AI review of the diff, findings recorded in `doc/content/qa/ai-log.md`. PR from the template with the pending items and the temporary dompurify commit noted. Human review and merge; Xray import afterwards; Jira transitions by the user.
+
+## Complexity tracking
+One new module and one table; no new framework or UI library. `MaintenanceApi` is slightly ahead of need (first caller is this story's controller) because WW-28 and WW-32 must reuse the same idempotent opening; no other speculative code.
+
+## Implementation notes (2026-12-06, where the code differs from the design above)
+- `MaintenanceApi` exposes only `hasUnresolvedBlockingTicket`; `openTicket` is added when WW-28 or WW-32 needs it (no caller yet).
+- `TicketService` is not `@Transactional`: each repository call is its own transaction, so the loser of a unique-index race can still read the winner's ticket. Opening is idempotent and re-applies the vehicle block on retry.
+- `organization_id` on the ticket has no foreign key, like `vehicle.organization_id` (V1); the first draft had one and the isolation tests showed it did not fit.
+- `FleetApi.markUnderMaintenance` now retries on an optimistic-lock conflict (found by the concurrent-open test); `FleetApiIT` covers it directly.
+- Exceptions are `VehicleRetiredException` and `TicketVehicleNotFoundException` (not `VehicleNotTicketableException`); the category rule (D3) lives in `TicketService`, so the domain stays free of `telemetry.api`.
+- The technician picker lists `subject` and department: display names live in Authentik, not in the local database. Showing names needs a follow-up (cached name or an Authentik lookup).
+- The repair category options in the UI are a list of the six catalogue keys plus `UNKNOWN`; the backend validates them against the catalogue. A `GET` of the categories would remove that copy.
