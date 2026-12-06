@@ -121,49 +121,51 @@ function OpenTicketForm({
   return (
     <form onSubmit={submit} aria-label="Open a ticket">
       <h2>Open a ticket</h2>
-      <label>
-        Vehicle
-        <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required>
-          <option value="">Select a vehicle</option>
-          {vehicles
-            .filter((v) => v.state !== "RETIRED")
-            .map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.identifier}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label>
-        Kind
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
-          {Object.entries(KIND_LABEL).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Priority
-        <select value={priority} onChange={(e) => setPriority(e.target.value)}>
-          <option value="P1">P1: most urgent</option>
-          <option value="P2">P2</option>
-          <option value="P3">P3: least urgent</option>
-        </select>
-      </label>
-      {kind === "REPAIR" && (
+      <div className="form-grid">
         <label>
-          Fault category
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
-            {REPAIR_CATEGORIES.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.label}
+          Vehicle
+          <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required>
+            <option value="">Select a vehicle</option>
+            {vehicles
+              .filter((v) => v.state !== "RETIRED")
+              .map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.identifier}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label>
+          Kind
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            {Object.entries(KIND_LABEL).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
               </option>
             ))}
           </select>
         </label>
-      )}
+        <label>
+          Priority
+          <select value={priority} onChange={(e) => setPriority(e.target.value)}>
+            <option value="P1">P1: most urgent</option>
+            <option value="P2">P2</option>
+            <option value="P3">P3: least urgent</option>
+          </select>
+        </label>
+        {kind === "REPAIR" && (
+          <label>
+            Fault category
+            <select value={category} onChange={(e) => setCategory(e.target.value)}>
+              {REPAIR_CATEGORIES.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
       <label className="check">
         <input
           type="checkbox"
@@ -266,7 +268,7 @@ function TicketRow({
   return (
     <tr className={ticket.nearDeadline ? "near-deadline" : undefined}>
       <td className="nowrap">{ticket.vehicleIdentifier ?? ticket.vehicleId}</td>
-      <td>
+      <td className="nowrap">
         <div className="badges">
           <span className={`badge priority-${ticket.priority.toLowerCase()}`}>{ticket.priority}</span>
           {ticket.blocking && <span className="badge blocking">Blocking</span>}
@@ -274,7 +276,7 @@ function TicketRow({
       </td>
       <td>{KIND_LABEL[ticket.kind] ?? ticket.kind}</td>
       <td>{STATUS_LABEL[ticket.status] ?? ticket.status}</td>
-      <td data-testid="time-left">
+      <td data-testid="time-left" className="nowrap">
         {ticket.timeLeftSeconds === null ? "n/a" : formatTimeLeft(ticket.timeLeftSeconds)}
         {ticket.nearDeadline && (
           <div className="badges">
