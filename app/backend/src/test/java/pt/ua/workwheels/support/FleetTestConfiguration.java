@@ -77,6 +77,11 @@ public class FleetTestConfiguration {
             }
 
             @Override
+            public List<Membership> findByRole(Role role) {
+                return local.findByRole(role);
+            }
+
+            @Override
             public Membership requireMembership(String subject, UUID organizationId) {
                 return local.requireMembership(subject, organizationId);
             }

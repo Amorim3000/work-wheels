@@ -67,6 +67,15 @@ public class InMemoryMemberships implements MembershipService {
                                     OPERATIONS,
                                     "Work Wheels",
                                     "Field Service")),
+                    "bruno.sousa",
+                    List.of(
+                            new Membership(
+                                    "bruno.sousa",
+                                    Role.TECHNICIAN,
+                                    WORK_WHEELS,
+                                    OPERATIONS,
+                                    "Work Wheels",
+                                    "Field Service")),
                     FLEET_AND_CLIENT_MANAGER,
                     List.of(
                             new Membership(
@@ -103,6 +112,14 @@ public class InMemoryMemberships implements MembershipService {
     @Override
     public List<Membership> findBySubject(String subject) {
         return memberships.getOrDefault(subject, List.of());
+    }
+
+    @Override
+    public List<Membership> findByRole(Role role) {
+        return memberships.values().stream()
+                .flatMap(List::stream)
+                .filter(m -> m.role() == role)
+                .toList();
     }
 
     @Override

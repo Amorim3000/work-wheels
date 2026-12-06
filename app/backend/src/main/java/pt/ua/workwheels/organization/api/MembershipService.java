@@ -14,6 +14,14 @@ public interface MembershipService {
     /** The subject's membership in that organization; AccessDenied when it holds none there. */
     Membership requireMembership(String subject, UUID organizationId);
 
+    /**
+     * Every membership with this role, for pickers (e.g. the technicians a ticket can be assigned
+     * to). Empty by default; implementations backed by storage override it.
+     */
+    default List<Membership> findByRole(Role role) {
+        return List.of();
+    }
+
     default Optional<Membership> findBySubjectAndRole(String subject, Role role) {
         return findBySubject(subject).stream().filter(m -> m.role() == role).findFirst();
     }
