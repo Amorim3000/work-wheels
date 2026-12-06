@@ -1,0 +1,126 @@
+package pt.ua.workwheels.maintenance.domain;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * A maintenance ticket. Immutable: every change returns a new value. {@code organizationId} is
+ * copied from the vehicle (null for an unallocated vehicle) and drives row-level security.
+ */
+public record Ticket(
+        UUID id,
+        UUID vehicleId,
+        UUID organizationId,
+        TicketKind kind,
+        Priority priority,
+        boolean blocking,
+        String faultCategory,
+        String description,
+        TicketStatus status,
+        String assigneeSubject,
+        Instant createdAt,
+        Instant deadline,
+        String createdBy,
+        long version) {
+    static final int MAX_DESCRIPTION = 2000;
+
+    /** Opens a ticket; every invalid field is reported together. */
+    public static Ticket open(
+            UUID vehicleId,
+            UUID organizationId,
+            String kind,
+            String priority,
+            boolean blocking,
+            String faultCategory,
+            String description,
+            String createdBy,
+            Instant now,
+            SlaPolicy sla) {
+        List<FieldError> errors = new ArrayList<>();
+        TicketKind parsedKind = parse(TicketKind.class, kind, "kind", errors);
+        Priority parsedPriority = parse(Priority.class, priority, "priority", errors);
+        if (faultCategory == null || faultCategory.isBlank()) {
+            errors.add(new FieldError("faultCategory", "must not be blank"));
+        }
+        if (description == null || description.isBlank()) {
+            errors.add(new FieldError("description", "must not be blank"));
+        } else if (description.strip().length() > MAX_DESCRIPTION) {
+            errors.add(
+                    new FieldError(
+                            "description", "must be at most " + MAX_DESCRIPTION + " characters"));
+        }
+        if (!errors.isEmpty()) {
+            throw new TicketValidationException(errors);
+        }
+        return new Ticket(
+                UUID.randomUUID(),
+                vehicleId,
+                organizationId,
+                parsedKind,
+                parsedPriority,
+                blocking,
+                faultCategory.strip(),
+                description.strip(),
+                TicketStatus.OPEN,
+                null,
+                now,
+                sla.deadline(parsedPriority, now),
+                createdBy,
+                0L);
+    }
+
+    /**
+     * Assigns (or reassigns, D5) the ticket. Repeating the same assignee changes nothing. A ticket
+     * in progress or resolved cannot be assigned.
+     */
+    public Ticket assignTo(String technician) {
+        if (technician == null || technician.isBlank()) {
+            throw new TicketValidationException(
+                    List.of(new FieldError("technician", "must not be blank")));
+        }
+        if (status == TicketStatus.IN_PROGRESS || status == TicketStatus.RESOLVED) {
+            throw new TicketNotAssignableException();
+        }
+        if (status == TicketStatus.ASSIGNED && technician.equals(assigneeSubject)) {
+            return this;
+        }
+        return new Ticket(
+                id,
+                vehicleId,
+                organizationId,
+                kind,
+                priority,
+                blocking,
+                faultCategory,
+                description,
+                TicketStatus.ASSIGNED,
+                technician,
+                createdAt,
+                deadline,
+                createdBy,
+                version);
+    }
+
+    public boolean isUnresolved() {
+        return status != TicketStatus.RESOLVED;
+    }
+
+    public boolean isUnresolvedBlocking() {
+        return blocking && isUnresolved();
+    }
+
+    private static <E extends Enum<E>> E parse(
+            Class<E> type, String value, String field, List<FieldError> errors) {
+        if (value != null) {
+            for (E candidate : type.getEnumConstants()) {
+                if (candidate.name().equals(value)) {
+                    return candidate;
+                }
+            }
+        }
+        errors.add(new FieldError(field, "must be one of " + List.of(type.getEnumConstants())));
+        return null;
+    }
+}

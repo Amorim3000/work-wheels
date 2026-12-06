@@ -1,0 +1,51 @@
+package pt.ua.workwheels.maintenance.support;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.fleet.api.VehicleSnapshot;
+
+/** Deterministic stand-in for the fleet module: records the maintenance calls it receives. */
+public class FakeVehicles implements FleetApi {
+    private final Map<UUID, VehicleSnapshot> byId = new ConcurrentHashMap<>();
+    private final List<UUID> maintenanceCalls = new CopyOnWriteArrayList<>();
+
+    public UUID add(String state, UUID organizationId) {
+        UUID id = UUID.randomUUID();
+        byId.put(id, new VehicleSnapshot(id, "FAKE-" + id, state, true, organizationId));
+        return id;
+    }
+
+    public List<UUID> maintenanceCalls() {
+        return maintenanceCalls;
+    }
+
+    @Override
+    public Optional<VehicleSnapshot> findById(UUID vehicleId) {
+        return Optional.ofNullable(byId.get(vehicleId));
+    }
+
+    @Override
+    public Optional<VehicleRef> findByIdentifier(String identifier) {
+        return byId.values().stream()
+                .filter(v -> v.identifier().equals(identifier))
+                .findFirst()
+                .map(v -> new VehicleRef(v.id(), v.identifier()));
+    }
+
+    @Override
+    public void markUnderMaintenance(UUID vehicleId) {
+        maintenanceCalls.add(vehicleId);
+    }
+
+    @Override
+    public VehicleRef registerIfAbsent(
+            String identifier, String type, Map<String, String> attributes, UUID organizationId) {
+        throw new UnsupportedOperationException("not needed by the maintenance tests");
+    }
+}
