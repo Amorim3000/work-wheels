@@ -6,7 +6,7 @@ Local results on 2026-12-06. Exact-head CI evidence is attached to the PR. No se
 - `make verify` exit 0: `spotless:check`, Prettier and `tsc --noEmit`, Ruff, one `mvn verify` with **288 unit and 177 integration/Cucumber tests (after the review fixes; 281 and 176 before), 0 failures**, 28 frontend tests, strict MkDocs build.
   - New or changed suites inside that run: `SlaPolicyTest` 15, `TicketTest` 37, `TicketServiceTest` 24, `FaultCategoriesTest` 21, `MaintenanceArchitectureTest` 5, `TicketApiIT` 28, `TicketTenantIsolationIT` 10, `AcceptanceIT` 30 scenarios, `FleetApiIT` (two new tests), `FlywayUpgradeIT` (counts 8 to 9 and 4 to 5, an expected consequence of V9).
   - `FaultCatalogTest` is unchanged and green.
-- `make e2e`: 61 of 61 passed (before the review fixes; not re-run since), including the 9 new ticket tests with the axe scan and the new rows of the authorization matrix.
+- `make e2e`: 61 of 61 passed after the review fixes and the move of the panel to the Fleet page (a first run had 1 failure in `session.spec.ts`, the Authentik login form did not appear within 2 minutes; unrelated to tickets, not investigated further, the second run passed), including the 9 new ticket tests with the axe scan and the new rows of the authorization matrix.
 - Row-level security: `TicketTenantIsolationIT` runs as a non-superuser, non-bypass role with a two-organization fixture (ENABLE and FORCE checked, no context sees nothing, cross-organization read and write refused).
 - Concurrency: `TicketApiIT` opens the same vehicle and category from 8 threads and gets one ticket. This found a real bug (an optimistic-lock conflict in `markUnderMaintenance` surfaced as a 500); fixed with a retry in `SystemFleetApi`, with a direct regression test in `FleetApiIT`.
 
@@ -20,8 +20,8 @@ Not done by the agent. To be recorded from what the person actually saw.
 | ines.duarte | Submit the same vehicle and category again; one ticket remains, message shown | pending |
 | ines.duarte | Blank description shows an error and creates nothing | pending |
 | ines.duarte | Assign a technician; row shows Assigned and the assignee | pending |
-| marta.oliveira (employee) | `/app/fleet/tickets` shows Access denied, no link | pending |
-| carlos.mendes (technician) | `/app/fleet/tickets` shows Access denied, no link | pending |
+| marta.oliveira (employee) | `/app/fleet` shows Access denied (the Fleet page and the tickets panel are not reachable) | pending |
+| carlos.mendes (technician) | `/app/fleet` shows Access denied (the Fleet page and the tickets panel are not reachable) | pending |
 
 ## Not done / limits
 - Xray: the atomic Tests AT-US24-AC1 to AC6 and AT-US24-UI are being created by the owner; scenarios carry `@TEST_WW-120` until their keys exist (spec decision D7). No Xray result exists and none is claimed. Only the Cucumber scenarios report to Xray; JUnit and Playwright tests are not imported.

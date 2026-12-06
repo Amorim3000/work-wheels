@@ -37,7 +37,7 @@ On open with `blocking=true`: `RETIRED` → 409; `IN_USE` → ticket created, ve
 `SystemFleetApi` runs in its own system transaction, so ticket insert and vehicle update are separate. Open is idempotent: if the ticket exists, return it and re-apply the block (`markUnderMaintenance` is idempotent), so a failure between the two steps is repaired by a retry.
 
 ### Frontend (`app/frontend/src`)
-- The ticket list is a page, `/app/fleet/tickets`, linked from the Fleet area (no new nav link). `Authenticated` in `App.tsx` currently matches areas by exact path; extend the match to the area path plus sub-paths, keeping "Access denied" and "Page not found" behaviour (covered by `authorization.spec.ts`). New components in `pages/Tickets.tsx`: `OpenTicketForm`, `TicketList`, assignment select per row; the Fleet area page gets a link. Use `api()`, `ApiError.code` message mapping, `.panel`, `aria-label` on panels and forms, labels wrapping inputs, `role=status/alert`.
+- The ticket form and list are a panel on the Fleet page itself (`/app/fleet`), so there is nothing to find or type (changed from a separate page after the first manual look, see the implementation notes); no new nav link and no routing change. New components in `pages/Tickets.tsx`: `MaintenanceTickets`, `OpenTicketForm`, `TicketList`, assignment select per row. Use `api()`, `ApiError.code` message mapping, `.panel`, `aria-label` on panels and forms, labels wrapping inputs, `role=status/alert`.
 - Add to `styles.css` (existing tokens only): table, priority/status badge, near-deadline row highlight, empty state. Add a small time-left/date formatter with a `.test.ts`.
 - No new nav link (e2e asserts one per role).
 
@@ -60,4 +60,5 @@ One new module and one table; no new framework or UI library. `MaintenanceApi` i
 - `FleetApi.markUnderMaintenance` now retries on an optimistic-lock conflict (found by the concurrent-open test); `FleetApiIT` covers it directly.
 - Exceptions are `VehicleRetiredException` and `TicketVehicleNotFoundException` (not `VehicleNotTicketableException`); the category rule (D3) lives in `TicketService`, so the domain stays free of `telemetry.api`.
 - The technician picker lists `subject` and department: display names live in Authentik, not in the local database. Showing names needs a follow-up (cached name or an Authentik lookup).
+- The tickets are a panel on `/app/fleet`, not a page at `/app/fleet/tickets` as first designed: a page reachable only through a small link was a poor flow for something the operator does daily (found in the manual pass). The sub-path routing in `App.tsx` was removed again.
 - The repair category options in the UI are a list of the six catalogue keys plus `UNKNOWN`; the backend validates them against the catalogue. A `GET` of the categories would remove that copy.

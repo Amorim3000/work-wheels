@@ -30,7 +30,7 @@ As a fleet operator, I see open tickets with priority, deadline and time left, a
 
 1. Given tickets in several states, when the operator lists them, then open (unresolved) tickets are shown with priority, deadline and time left computed from the server `Clock`, ordered by priority then deadline then id.
 2. Given an unassigned ticket whose time left is at or below the near-deadline threshold, then it is flagged in the list. The threshold is one configuration value (decision D1) read in one place, so it can be changed without touching code.
-3. This story owns the operator ticket list **page** (`/app/fleet/tickets`, linked from the Fleet area); WW-26 only shows a summary panel that links to it.
+3. This story owns the operator ticket list, shown as a panel on the Fleet page (`/app/fleet`); WW-26 only shows a summary panel on the dashboard that points to it.
 
 ### US4 — Access and isolation (P1)
 1. Given an employee or a technician, when they open or assign a ticket, then the API refuses (403) and nothing changes.
