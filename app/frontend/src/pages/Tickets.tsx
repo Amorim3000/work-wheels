@@ -265,16 +265,22 @@ function TicketRow({
 
   return (
     <tr className={ticket.nearDeadline ? "near-deadline" : undefined}>
-      <td>{ticket.vehicleIdentifier ?? ticket.vehicleId}</td>
+      <td className="nowrap">{ticket.vehicleIdentifier ?? ticket.vehicleId}</td>
       <td>
-        <span className={`badge priority-${ticket.priority.toLowerCase()}`}>{ticket.priority}</span>
-        {ticket.blocking && <span className="badge blocking">Blocking</span>}
+        <div className="badges">
+          <span className={`badge priority-${ticket.priority.toLowerCase()}`}>{ticket.priority}</span>
+          {ticket.blocking && <span className="badge blocking">Blocking</span>}
+        </div>
       </td>
       <td>{KIND_LABEL[ticket.kind] ?? ticket.kind}</td>
       <td>{STATUS_LABEL[ticket.status] ?? ticket.status}</td>
       <td data-testid="time-left">
         {ticket.timeLeftSeconds === null ? "n/a" : formatTimeLeft(ticket.timeLeftSeconds)}
-        {ticket.nearDeadline && <span className="badge warn">Near deadline</span>}
+        {ticket.nearDeadline && (
+          <div className="badges">
+            <span className="badge warn">Near deadline</span>
+          </div>
+        )}
       </td>
       <td>
         {ticket.assignee && <p className="assignee">{ticket.assignee}</p>}

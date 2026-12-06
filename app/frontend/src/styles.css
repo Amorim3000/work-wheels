@@ -203,18 +203,23 @@ th {
   text-transform: uppercase;
   color: var(--muted);
 }
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+td.nowrap {
+  white-space: nowrap;
+}
 .badge {
   display: inline-block;
-  margin-left: 0.4rem;
+  white-space: nowrap;
   padding: 0.1rem 0.5rem;
   border-radius: 999px;
   border: 1px solid var(--line);
   font-size: 0.75rem;
   font-weight: 600;
   background: #fff;
-}
-.badge:first-child {
-  margin-left: 0;
 }
 .badge.priority-p1 {
   border-color: var(--danger);
@@ -236,11 +241,14 @@ tr.near-deadline {
 }
 .assign {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
 }
 .assign select {
   margin: 0;
+  min-width: 0;
+  max-width: 14rem;
 }
 .assignee {
   margin: 0 0 0.4rem;
