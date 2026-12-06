@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SessionProvider, useSession } from "./auth/session";
 import FlowPage from "./flow/FlowPage";
 import { AdminArea, ClientArea, EmployeeArea, FleetArea, FleetTicketsPage, TechnicianArea } from "./pages/Areas";
@@ -18,6 +18,9 @@ const AREAS: { path: string; role: string; label: string; element: ReactNode; pa
   { path: "/app/technician", role: "ROLE_TECHNICIAN", label: "Field service", element: <TechnicianArea /> },
   { path: "/app/admin", role: "ROLE_ADMIN", label: "Administration", element: <AdminArea /> },
 ];
+
+/** The signed-in person's own details: one page for every role, opened from their name in the bar. */
+const ACCOUNT_PATH = "/app/account";
 
 function usePath() {
   const [path, setPath] = useState(window.location.pathname);
@@ -59,8 +62,80 @@ function LoginPage() {
   );
 }
 
+/** The person's one control in the bar: name and avatar open a small menu with the account page and sign out. */
+function UserMenu({ path, go }: { path: string; go: (to: string) => void }) {
+  const { me, logout } = useSession();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  if (!me) return null;
+  return (
+    <div
+      className="user-menu"
+      ref={root}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        className="user-button"
+        aria-expanded={open}
+        aria-controls="user-menu-panel"
+        onClick={() => setOpen(!open)}
+      >
+        <span className="avatar small" aria-hidden="true">
+          {initials(me.name)}
+        </span>
+        <span data-testid="who">{me.name}</span>
+      </button>
+      {open && (
+        <div id="user-menu-panel" className="menu">
+          <p className="menu-id">
+            <strong>{me.name}</strong>
+            <span className="muted">{me.email}</span>
+          </p>
+          <a
+            href={ACCOUNT_PATH}
+            aria-current={path === ACCOUNT_PATH ? "page" : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              setOpen(false);
+              go(ACCOUNT_PATH);
+            }}
+          >
+            Account
+          </a>
+          <button type="button" onClick={logout}>
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Shell({ children, path, go }: { children: ReactNode; path: string; go: (to: string) => void }) {
-  const { me, logout, hasRole } = useSession();
+  const { hasRole } = useSession();
   const allowed = AREAS.filter((a) => hasRole(a.role));
   return (
     <>
@@ -81,16 +156,29 @@ function Shell({ children, path, go }: { children: ReactNode; path: string; go: 
             </a>
           ))}
         </nav>
-        <span className="who" data-testid="who">
-          {me?.name}
-        </span>
-        <button className="secondary" onClick={logout}>
-          Sign out
-        </button>
+        <UserMenu path={path} go={go} />
       </header>
       <main className="page">{children}</main>
     </>
   );
+}
+
+function AccountPage() {
+  const { me } = useSession();
+  if (!me) return null;
+  return (
+    <>
+      <h1>Account</h1>
+      <Profile />
+    </>
+  );
+}
+
+/** Two letters for the avatar: first and last word of the name. */
+function initials(name: string) {
+  const words = name.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  return (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
 }
 
 function Profile() {
@@ -98,27 +186,27 @@ function Profile() {
   if (!me) return null;
   return (
     <section className="panel" aria-label="Account">
-      <h2>Your account</h2>
-      <dl className="stats">
+      <div className="account-head">
+        <span className="avatar" aria-hidden="true">
+          {initials(me.name)}
+        </span>
         <div>
-          <dt>name</dt>
-          <dd>{me.name}</dd>
+          <h2>{me.name}</h2>
+          <p className="muted">{me.email}</p>
         </div>
+      </div>
+      <dl className="details">
         <div>
-          <dt>email</dt>
-          <dd>{me.email}</dd>
-        </div>
-        <div>
-          <dt>roles</dt>
+          <dt>Role</dt>
           <dd data-testid="roles">{me.roles.map((r) => r.replace("ROLE_", "")).join(", ")}</dd>
         </div>
         <div>
-          <dt>organization</dt>
+          <dt>Organization</dt>
           <dd>{me.organization.name ?? "Platform"}</dd>
         </div>
         {me.organization.departmentName && (
           <div>
-            <dt>department</dt>
+            <dt>Department</dt>
             <dd>{me.organization.departmentName}</dd>
           </div>
         )}
@@ -135,13 +223,8 @@ function Authenticated({ path, go }: { path: string; go: (to: string, replace?: 
   }, [path, home, go]);
   const area = AREAS.find((a) => a.path === path || a.pages?.[path]);
   let content: ReactNode;
-  if (area && hasRole(area.role))
-    content = (
-      <>
-        {area.pages?.[path] ?? area.element}
-        <Profile />
-      </>
-    );
+  if (path === ACCOUNT_PATH) content = <AccountPage />;
+  else if (area && hasRole(area.role)) content = area.pages?.[path] ?? area.element;
   else if (area || path.startsWith("/app"))
     content = (
       <section className="panel" role="alert">

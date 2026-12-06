@@ -119,30 +119,116 @@ a {
 .bar {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1.25rem;
+  gap: 1.5rem;
+  min-height: 3.5rem;
+  padding: 0 1.25rem;
   background: #fff;
   border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
+}
+.bar > strong {
+  font-size: 1rem;
+  letter-spacing: -0.01em;
 }
 .bar nav {
   display: flex;
-  gap: 0.25rem;
+  align-self: stretch;
+  gap: 1.25rem;
   flex: 1;
-  flex-wrap: wrap;
 }
 .bar nav a {
-  padding: 0.4rem 0.7rem;
-  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.95rem;
   text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.bar nav a:hover {
+  color: var(--ink);
 }
 .bar nav a[aria-current] {
-  background: #e3f3f1;
+  color: var(--ink);
   font-weight: 600;
+  border-bottom-color: var(--brand);
 }
-.who {
-  color: var(--muted);
+/* The one user control: avatar and name open a menu. */
+.user-menu {
+  position: relative;
+}
+.user-button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.6rem 0.3rem 0.3rem;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: 999px;
   font-size: 0.9rem;
+  font-weight: 500;
+}
+.user-button:hover,
+.user-button[aria-expanded="true"] {
+  background: var(--bg);
+  border-color: var(--line);
+}
+.user-button::after {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  margin: -0.2rem 0.15rem 0 0.1rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+}
+.avatar.small {
+  width: 1.9rem;
+  height: 1.9rem;
+  font-size: 0.75rem;
+}
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 10;
+  min-width: 14rem;
+  padding: 0.35rem;
+  display: grid;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+}
+.menu-id {
+  display: grid;
+  margin: 0;
+  padding: 0.6rem 0.65rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.35rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.menu a,
+.menu button {
+  padding: 0.5rem 0.65rem;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.menu a:hover,
+.menu button:hover {
+  background: var(--bg);
+}
+.menu a[aria-current] {
+  font-weight: 600;
 }
 .page {
   max-width: 880px;
@@ -286,6 +372,64 @@ label.check input {
 .subnav a[aria-current] {
   font-weight: 600;
   border-bottom-color: var(--brand);
+}
+
+/* Account page: identity header and a list of details (existing tokens only). */
+.account-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.account-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.account-head p {
+  margin: 0.15rem 0 0;
+  overflow-wrap: anywhere;
+}
+.details {
+  margin: 0;
+}
+.details > div {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
+  gap: 1rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.details > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.details dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.details dd {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .details > div {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
 }
 
 /* Two columns for the short fields of a form; the long ones stay full width below. */
