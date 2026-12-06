@@ -56,17 +56,19 @@ Table `vehicle_telemetry_state` (migration `V2__telemetry_state.sql`): `vehicle_
 
 A blocking category makes the vehicle unavailable at once; a non-blocking (cosmetic) one must not. `telemetry.domain.FaultCatalog` holds the table. **The table, including the rule that unknown codes block, was approved by the Product Owner on 2026-11-27** (only `E42` comes from the simulator default).
 
-| Code | Category | Blocks |
-| --- | --- | --- |
-| `E10` | brakes | yes |
-| `E20` | battery | yes |
-| `E30` | motor | yes |
-| `E42` | generic safety fault (simulator default) | yes |
-| `C01` | cosmetic: paint or body | no |
-| `C02` | cosmetic: saddle, grip or accessory wear | no |
-| any other code | unknown | **yes** (fail-safe) |
+| Code | Category | Category key | Blocks |
+| --- | --- | --- | --- |
+| `E10` | brakes | `BRAKES` | yes |
+| `E20` | battery | `BATTERY` | yes |
+| `E30` | motor | `MOTOR` | yes |
+| `E42` | generic safety fault (simulator default) | `SAFETY` | yes |
+| `C01` | cosmetic: paint or body | `COSMETIC_BODY` | no |
+| `C02` | cosmetic: saddle, grip or accessory wear | `COSMETIC_SADDLE` | no |
+| any other code | unknown | `UNKNOWN` | **yes** (fail-safe) |
 
-Matching ignores case and surrounding spaces. With several codes, one blocking or unknown code blocks. Idempotency is unchanged (only an `applied` message acts; duplicates and stale ones do not). Opening a ticket for a cosmetic fault belongs to US08 and is not implemented.
+The category keys were added for maintenance tickets (WW-116); they name the categories above and change no blocking result. Other modules read them through `telemetry.api.FaultCategories`; the ticket form lists the same keys (`REPAIR_CATEGORIES` in `ticketFormat.ts`, kept by hand until an endpoint exposes them).
+
+Matching ignores case and surrounding spaces. With several codes, one blocking or unknown code blocks. Idempotency is unchanged (only an `applied` message acts; duplicates and stale ones do not). An operator can open a ticket by hand for any category (WW-116); opening one automatically from telemetry (WW-28) or from a user report (WW-32) is not implemented.
 
 A recovered battery or an empty `fault_codes` **never clears maintenance**: leaving `MAINTENANCE` is a human decision of the fleet module. Telemetry has no API to do it.
 
