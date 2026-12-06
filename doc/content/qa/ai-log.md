@@ -171,4 +171,4 @@ Claude Code (Sonnet 5.5) wrote WW-116 (open and assign maintenance tickets) on b
 
 Also found by a person while exercising the app: the e-mail in the "Your account" panel ran into the next column (an existing layout fault in `.stats`, not new code); fixed with `overflow-wrap: anywhere`.
 
-Results after the fixes: `make verify` exit 0 with 288 unit and 177 integration tests, 0 failures, 28 frontend tests, strict docs build. `make e2e` after the fixes and the move of the panel to the Fleet page: 61 of 61 on the second run; the first run failed one unrelated sign-in test (`session.spec.ts`, Authentik login form not shown), not investigated.
+Results after the fixes: `make verify` exit 0 with 288 unit and 177 integration tests, 0 failures, 28 frontend tests, strict docs build. `make e2e` after the fixes and the move of the tickets to their own section: 61 of 61 on the second run; the first run failed one unrelated sign-in test (`session.spec.ts`, Authentik login form not shown), not investigated.

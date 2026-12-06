@@ -30,7 +30,7 @@ interface Technician {
 
 const technicianLabel = (t: Technician) => (t.department ? `${t.department}: ${t.subject}` : t.subject);
 
-/** Operator panel of WW-116 on the Fleet page: open a ticket and see the unresolved ones, most urgent first, with the time left. */
+/** Operator view of WW-116 (the Maintenance section of the Fleet area): open a ticket and see the unresolved ones, most urgent first, with the time left. */
 export function MaintenanceTickets() {
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -56,10 +56,15 @@ export function MaintenanceTickets() {
   }, [reload]);
 
   return (
-    <section className="panel" aria-label="Maintenance tickets">
-      <OpenTicketForm vehicles={vehicles} existing={tickets ?? []} onChanged={reload} />
-      <TicketList tickets={tickets} loadError={loadError} technicians={technicians} onChanged={reload} />
-    </section>
+    <>
+      <section className="panel">
+        <OpenTicketForm vehicles={vehicles} existing={tickets ?? []} onChanged={reload} />
+      </section>
+      <section className="panel" aria-labelledby="ticket-list-heading">
+        <h2 id="ticket-list-heading">Open tickets</h2>
+        <TicketList tickets={tickets} loadError={loadError} technicians={technicians} onChanged={reload} />
+      </section>
+    </>
   );
 }
 

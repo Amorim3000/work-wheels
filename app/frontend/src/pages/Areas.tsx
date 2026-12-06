@@ -195,13 +195,55 @@ function useOrgs() {
   return { orgs, reload };
 }
 
+/** A link inside an area: client-side like the primary navigation, but a plain link when opened in a new tab. */
+function SectionLink({ to, current, children }: { to: string; current: boolean; children: string }) {
+  return (
+    <a
+      href={to}
+      aria-current={current ? "page" : undefined}
+      onClick={(e) => {
+        e.preventDefault();
+        window.history.pushState({}, "", to);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** Title and section navigation of the Fleet area; the primary navigation keeps its single Fleet link. */
+function FleetHeader({ current }: { current: "overview" | "tickets" }) {
+  return (
+    <>
+      <h1>Fleet operations</h1>
+      <nav aria-label="Fleet sections" className="subnav">
+        <SectionLink to="/app/fleet" current={current === "overview"}>
+          Overview
+        </SectionLink>
+        <SectionLink to="/app/fleet/tickets" current={current === "tickets"}>
+          Maintenance
+        </SectionLink>
+      </nav>
+    </>
+  );
+}
+
+export function FleetTicketsPage() {
+  return (
+    <>
+      <FleetHeader current="tickets" />
+      <MaintenanceTickets />
+    </>
+  );
+}
+
 export function FleetArea() {
   const { orgs, reload } = useOrgs();
   return (
     <>
-      <h1>Fleet operations</h1>
+      <FleetHeader current="overview" />
       <Stats path="/api/v1/demo/fleet" title="Fleet overview" />
-      <MaintenanceTickets />
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />
       <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />

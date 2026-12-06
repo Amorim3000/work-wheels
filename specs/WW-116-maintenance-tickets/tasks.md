@@ -32,7 +32,7 @@
 ## Phase 3 — Frontend and e2e
 - [x] T013 [P] [US3] Styles (table, badge, highlight, empty state) and time-left formatter with `.test.ts`.
   - Evidence (2026-12-06): styles and `formatTimeLeft`/`ticketErrorMessage` with `ticketFormat.test.ts` (28 frontend tests pass).
-- [x] T014 [US1–US3] `pages/Tickets.tsx` (form, list, assignment) as a panel on the Fleet page (`/app/fleet`); `make frontend-build`.
+- [x] T014 [US1–US3] `pages/Tickets.tsx` (form, list, assignment) as the Maintenance section of the Fleet area (`/app/fleet/tickets`, section navigation under the Fleet title); sub-path matching in `App.tsx`; `make frontend-build`.
   - Evidence (2026-12-06): `pages/Tickets.tsx`, sub-path routing in `App.tsx`, link in the Fleet area; `npm run build` passes.
 - [x] T015 [US4] Playwright `tickets.spec.ts` with axe check (add `@axe-core/playwright`, note it in the PR) and authorization-matrix entries; `make e2e`.
   - Evidence (2026-12-06): `make e2e`: 61 passed, including the 9 new ticket tests with the axe scan and the authorization matrix entries. `@axe-core/playwright` added as a dev dependency in `app/e2e`; to be called out in the PR.
