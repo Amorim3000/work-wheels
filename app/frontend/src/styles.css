@@ -172,6 +172,7 @@ a {
   margin: 0.15rem 0 0;
   font-size: 1.1rem;
   font-weight: 600;
+  overflow-wrap: anywhere; /* a long value such as an e-mail wraps inside its column instead of running into the next one */
 }
 @media (max-width: 520px) {
   .card {

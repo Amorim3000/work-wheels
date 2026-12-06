@@ -123,11 +123,13 @@ function OpenTicketForm({
         Vehicle
         <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required>
           <option value="">Select a vehicle</option>
-          {vehicles.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.identifier}
-            </option>
-          ))}
+          {vehicles
+            .filter((v) => v.state !== "RETIRED")
+            .map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.identifier}
+              </option>
+            ))}
         </select>
       </label>
       <label>
