@@ -11,6 +11,9 @@ import java.util.UUID;
 public interface FleetApi {
     Optional<VehicleRef> findByIdentifier(String identifier);
 
+    /** A read-only snapshot by database id, for modules that hold a vehicle id (maintenance). */
+    Optional<VehicleSnapshot> findById(UUID vehicleId);
+
     /**
      * Idempotent. Moves AVAILABLE, RESERVED or IN_USE to MAINTENANCE; no-op for MAINTENANCE and
      * RETIRED.

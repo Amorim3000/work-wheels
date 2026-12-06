@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 import pt.ua.workwheels.fleet.domain.Vehicle;
 import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
 import pt.ua.workwheels.fleet.domain.VehicleRepository;
@@ -56,6 +57,19 @@ public class VehicleService {
     public Optional<VehicleRef> findByIdentifier(String identifier) {
         return vehicles.findByIdentifier(identifier == null ? "" : identifier.trim())
                 .map(v -> new VehicleRef(v.id(), v.identifier()));
+    }
+
+    /** System-facing: reached through SystemFleetApi, which supplies the tenant scope. */
+    @Transactional(readOnly = true)
+    public Optional<VehicleSnapshot> snapshot(UUID vehicleId) {
+        return vehicles.findById(vehicleId)
+                .map(v ->
+                        new VehicleSnapshot(
+                                v.id(),
+                                v.identifier(),
+                                v.state().name(),
+                                v.active(),
+                                v.organizationId()));
     }
 
     /** Synthetic data loading, reached through SystemFleetApi (system tenant scope). */
