@@ -88,4 +88,10 @@ class FaultCategoriesTest {
         assertThat(FaultCategories.isBlockingCategory("COSMETIC_SADDLE")).isFalse();
         assertThat(FaultCategories.isBlockingCategory("UNKNOWN")).isTrue();
     }
+
+    @Test
+    void aMissingCodeIsUnknownAndBlocksInsteadOfFailingWithANullPointer() {
+        assertThat(FaultCategories.forCode(null).category()).isEqualTo("UNKNOWN");
+        assertThat(FaultCategories.forCode(null).blocking()).isTrue();
+    }
 }

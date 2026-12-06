@@ -41,6 +41,9 @@ public final class FaultCatalog {
 
     /** The approved entry of a code, ignoring case and surrounding space; empty when unknown. */
     public static Optional<Entry> find(String faultCode) {
+        if (faultCode == null) {
+            return Optional.empty();
+        }
         return Optional.ofNullable(BY_CODE.get(faultCode.trim().toUpperCase(Locale.ROOT)));
     }
 

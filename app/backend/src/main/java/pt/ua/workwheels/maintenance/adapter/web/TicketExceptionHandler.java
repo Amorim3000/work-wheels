@@ -15,6 +15,7 @@ import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
 import pt.ua.workwheels.maintenance.domain.TicketVehicleNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketVersionConflictException;
+import pt.ua.workwheels.maintenance.domain.UnresolvedTicketExistsException;
 import pt.ua.workwheels.maintenance.domain.VehicleRetiredException;
 
 /** RFC 9457 Problem Details with a stable {@code code} (see {@link Problems}). */
@@ -67,6 +68,15 @@ class TicketExceptionHandler {
                 HttpStatus.CONFLICT,
                 "TICKET_VERSION_CONFLICT",
                 "The ticket was changed by someone else; reload and retry");
+    }
+
+    /** The winner of a concurrent open was resolved before this request could read it. */
+    @ExceptionHandler(UnresolvedTicketExistsException.class)
+    ResponseEntity<ProblemDetail> lostRace(UnresolvedTicketExistsException e) {
+        return Problems.response(
+                HttpStatus.CONFLICT,
+                "TICKET_CONFLICT",
+                "The ticket changed while it was being opened; retry");
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
