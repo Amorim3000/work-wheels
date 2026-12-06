@@ -200,6 +200,21 @@ export function FleetArea() {
     <>
       <h1>Fleet operations</h1>
       <Stats path="/api/v1/demo/fleet" title="Fleet overview" />
+      <section className="panel" aria-label="Maintenance">
+        <h2>Maintenance</h2>
+        <p>
+          <a
+            href="/app/fleet/tickets"
+            onClick={(e) => {
+              e.preventDefault();
+              window.history.pushState({}, "", "/app/fleet/tickets");
+              window.dispatchEvent(new PopStateEvent("popstate"));
+            }}
+          >
+            Maintenance tickets
+          </a>
+        </p>
+      </section>
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />
       <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />

@@ -2,10 +2,18 @@ import { useEffect, useState, type ReactNode } from "react";
 import { SessionProvider, useSession } from "./auth/session";
 import FlowPage from "./flow/FlowPage";
 import { AdminArea, ClientArea, EmployeeArea, FleetArea, TechnicianArea } from "./pages/Areas";
+import { TicketsPage } from "./pages/Tickets";
 import "./styles.css";
 
-const AREAS = [
-  { path: "/app/fleet", role: "ROLE_FLEET_MANAGER", label: "Fleet", element: <FleetArea /> },
+/** An area owns its path and the pages below it; a page is reachable with the area's role and adds no navigation link. */
+const AREAS: { path: string; role: string; label: string; element: ReactNode; pages?: Record<string, ReactNode> }[] = [
+  {
+    path: "/app/fleet",
+    role: "ROLE_FLEET_MANAGER",
+    label: "Fleet",
+    element: <FleetArea />,
+    pages: { "/app/fleet/tickets": <TicketsPage /> },
+  },
   { path: "/app/client", role: "ROLE_CLIENT_MANAGER", label: "Organization", element: <ClientArea /> },
   { path: "/app/employee", role: "ROLE_EMPLOYEE", label: "My mobility", element: <EmployeeArea /> },
   { path: "/app/technician", role: "ROLE_TECHNICIAN", label: "Field service", element: <TechnicianArea /> },
@@ -64,7 +72,7 @@ function Shell({ children, path, go }: { children: ReactNode; path: string; go: 
             <a
               key={a.path}
               href={a.path}
-              aria-current={path === a.path ? "page" : undefined}
+              aria-current={path === a.path || path.startsWith(`${a.path}/`) ? "page" : undefined}
               onClick={(e) => {
                 e.preventDefault();
                 go(a.path);
@@ -126,12 +134,12 @@ function Authenticated({ path, go }: { path: string; go: (to: string, replace?: 
   useEffect(() => {
     if ((path === "/app" || path === "/") && home) go(home.path, true);
   }, [path, home, go]);
-  const area = AREAS.find((a) => a.path === path);
+  const area = AREAS.find((a) => a.path === path || a.pages?.[path]);
   let content: ReactNode;
   if (area && hasRole(area.role))
     content = (
       <>
-        {area.element}
+        {area.pages?.[path] ?? area.element}
         <Profile />
       </>
     );

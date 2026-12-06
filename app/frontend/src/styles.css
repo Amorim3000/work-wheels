@@ -55,7 +55,8 @@ label {
   margin: 0 0 1rem;
 }
 input,
-select {
+select,
+textarea {
   display: block;
   width: 100%;
   margin-top: 0.35rem;
@@ -67,6 +68,7 @@ select {
 }
 input:focus,
 select:focus,
+textarea:focus,
 button:focus-visible,
 a:focus-visible {
   outline: 3px solid #99d5cf;
@@ -178,4 +180,81 @@ a {
   .bar {
     gap: 0.5rem;
   }
+}
+/* Tables and badges (WW-116): existing tokens only. */
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.badge {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #fff;
+}
+.badge:first-child {
+  margin-left: 0;
+}
+.badge.priority-p1 {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.badge.warn {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.badge.blocking {
+  color: var(--ink);
+}
+tr.near-deadline {
+  background: #fdeceb;
+}
+.empty {
+  color: var(--muted);
+  padding: 1rem 0;
+}
+.assign {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.assign select {
+  margin: 0;
+}
+.assignee {
+  margin: 0 0 0.4rem;
+  font-weight: 600;
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+label.check input {
+  width: auto;
+  margin: 0;
+}
+.hint {
+  margin: -0.6rem 0 1rem;
 }
