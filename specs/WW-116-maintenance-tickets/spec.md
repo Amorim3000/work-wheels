@@ -76,7 +76,7 @@ Recorded by the owner on 2026-12-06; the Product Owner confirms D1 and D2 (D2 mi
 - **D4 (decided):** a ticket on a `RETIRED` vehicle is refused with 409.
 - **D5 (decided):** re-assigning an `ASSIGNED` ticket to another technician is allowed while the ticket is not `IN_PROGRESS`.
 - **D6 (decided):** a duplicate request returns the existing ticket with 200 (the creating request returns 201).
-- **D7 (open, owner action):** Xray. Only the umbrella Test WW-120 exists (manual). Jira requires splitting it per criterion before implementation. The owner creates the atomic Tests in Jira; the agent drafts their text (task T002) and never creates or edits Tests. Scenarios carry `@TEST_<key>` once keys exist, otherwise `@TEST_WW-120`.
+- **D7 (partly resolved 2026-12-06, owner action):** Xray. The umbrella Test WW-120 (manual) had to be split per criterion. The owner imported the atomic Tests; the agent drafted their text and never creates or edits Tests. As read by the owner from Jira, AT-US24-AC1 to AC6 are **WW-139 to WW-144** and the scenarios carry those `@TEST_<key>` tags. Still open: the manual UI Test (AT-US24-UI) key if it was created, and the first import left a duplicate set (WW-133 to WW-138, titled "WW-116 ACn"), which the owner deletes. WW-120 stays as the umbrella until the owner decides.
 
 ## Assumptions
 - Seeded fleet manager `ines.duarte` and technician `carlos.mendes` exist for demos; the operator organization is "Work Wheels".

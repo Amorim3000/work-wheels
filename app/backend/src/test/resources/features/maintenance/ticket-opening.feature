@@ -6,14 +6,14 @@ Feature: Open and assign maintenance tickets (US24)
 
   # Contract: REST resources /api/v1/tickets and /api/v1/technicians (specs/WW-116-maintenance-tickets/spec.md). SLA hours are
   # the approved defaults of BR16 (P1 4 h, P2 24 h, P3 72 h); fault categories are those of the telemetry catalogue. Every
-  # scenario carries the @TEST_<key> of an existing Xray Test: the umbrella Test WW-120 until the atomic Tests are created in
-  # Jira (the Xray import refuses untagged scenarios). An IN_USE vehicle is put in place by writing the row through the
+  # scenario carries the @TEST_<key> of the atomic Xray Test of its criterion: AT-US24-AC1 to AC6 are WW-139 to WW-144 (the
+  # Xray import refuses untagged scenarios). An IN_USE vehicle is put in place by writing the row through the
   # repository because trips do not exist yet. Synthetic data only.
 
   Background:
     Given I am signed in as a fleet manager
 
-  @TEST_WW-120 @AC1
+  @TEST_WW-139 @AC1
   Scenario Outline: A new ticket starts Open with the SLA deadline of its priority
     Given a registered vehicle with identifier "<vehicle>", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     When I open a "REPAIR" ticket with priority "<priority>", fault category "COSMETIC_BODY" and blocking "false" for vehicle "<vehicle>"
@@ -28,7 +28,7 @@ Feature: Open and assign maintenance tickets (US24)
       | WW-TKT-0002  | P2       | 24    |
       | WW-TKT-0003  | P3       | 72    |
 
-  @TEST_WW-120 @AC1
+  @TEST_WW-139 @AC1
   Scenario: A ticket with an invalid kind and priority is refused and nothing is stored
     Given a registered vehicle with identifier "WW-TKT-0004", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     When I open a "FIX" ticket with priority "P9", fault category "BRAKES" and blocking "true" for vehicle "WW-TKT-0004"
@@ -38,21 +38,21 @@ Feature: Open and assign maintenance tickets (US24)
     And the error lists field "priority"
     And vehicle "WW-TKT-0004" has 0 tickets
 
-  @TEST_WW-120 @AC2
+  @TEST_WW-140 @AC2
   Scenario: A blocking ticket puts the vehicle in maintenance
     Given a registered vehicle with identifier "WW-TKT-0005", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     When I open a "REPAIR" ticket with priority "P1", fault category "BRAKES" and blocking "true" for vehicle "WW-TKT-0005"
     Then the response status is 201
     And the vehicle "WW-TKT-0005" has state "MAINTENANCE"
 
-  @TEST_WW-120 @AC2
+  @TEST_WW-140 @AC2
   Scenario: A cosmetic ticket leaves the vehicle available
     Given a registered vehicle with identifier "WW-TKT-0006", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     When I open a "REPAIR" ticket with priority "P3", fault category "COSMETIC_BODY" and blocking "false" for vehicle "WW-TKT-0006"
     Then the response status is 201
     And the vehicle "WW-TKT-0006" has state "AVAILABLE"
 
-  @TEST_WW-120 @AC2 @D2
+  @TEST_WW-140 @AC2 @D2
   Scenario: A blocking ticket on a vehicle in use does not interrupt the trip
     Given a vehicle "WW-TKT-0007" in state "IN_USE"
     When I open a "REPAIR" ticket with priority "P1", fault category "BRAKES" and blocking "true" for vehicle "WW-TKT-0007"
@@ -60,7 +60,7 @@ Feature: Open and assign maintenance tickets (US24)
     And the vehicle "WW-TKT-0007" has state "IN_USE"
     And vehicle "WW-TKT-0007" has 1 tickets
 
-  @TEST_WW-120 @AC2 @D4
+  @TEST_WW-140 @AC2 @D4
   Scenario: A ticket for a retired vehicle is refused
     Given a vehicle "WW-TKT-0008" in state "RETIRED"
     When I open a "REPAIR" ticket with priority "P1", fault category "BRAKES" and blocking "true" for vehicle "WW-TKT-0008"
@@ -68,7 +68,7 @@ Feature: Open and assign maintenance tickets (US24)
     And the error code is "VEHICLE_RETIRED"
     And vehicle "WW-TKT-0008" has 0 tickets
 
-  @TEST_WW-120 @AC3
+  @TEST_WW-141 @AC3
   Scenario: Assigning an open ticket to a technician makes it Assigned
     Given a registered vehicle with identifier "WW-TKT-0009", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     And an open ticket with priority "P1", fault category "BRAKES" and blocking "true" for vehicle "WW-TKT-0009"
@@ -77,7 +77,7 @@ Feature: Open and assign maintenance tickets (US24)
     And the ticket status is "ASSIGNED"
     And the ticket is assigned to "carlos.mendes"
 
-  @TEST_WW-120 @AC3
+  @TEST_WW-141 @AC3
   Scenario: A person who is not a technician cannot be assigned and the ticket stays Open
     Given a registered vehicle with identifier "WW-TKT-0010", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     And an open ticket with priority "P1", fault category "BRAKES" and blocking "true" for vehicle "WW-TKT-0010"
@@ -86,7 +86,7 @@ Feature: Open and assign maintenance tickets (US24)
     And the error code is "NOT_A_TECHNICIAN"
     And the stored ticket status is "OPEN"
 
-  @TEST_WW-120 @AC4
+  @TEST_WW-142 @AC4
   Scenario: A second request for the same vehicle and fault category returns the existing ticket
     Given a registered vehicle with identifier "WW-TKT-0011", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     And an open ticket with priority "P1", fault category "BRAKES" and blocking "true" for vehicle "WW-TKT-0011"
@@ -95,7 +95,7 @@ Feature: Open and assign maintenance tickets (US24)
     And the response is the ticket opened first
     And vehicle "WW-TKT-0011" has 1 tickets
 
-  @TEST_WW-120 @AC4
+  @TEST_WW-142 @AC4
   Scenario: A different fault category on the same vehicle is a separate ticket
     Given a registered vehicle with identifier "WW-TKT-0012", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     And an open ticket with priority "P1", fault category "BRAKES" and blocking "true" for vehicle "WW-TKT-0012"
@@ -103,7 +103,7 @@ Feature: Open and assign maintenance tickets (US24)
     Then the response status is 201
     And vehicle "WW-TKT-0012" has 2 tickets
 
-  @TEST_WW-120 @AC5
+  @TEST_WW-143 @AC5
   Scenario: The operator list shows priority, deadline and time left
     Given a registered vehicle with identifier "WW-TKT-0013", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     And an open ticket with priority "P1", fault category "BRAKES" and blocking "true" for vehicle "WW-TKT-0013"
@@ -112,7 +112,7 @@ Feature: Open and assign maintenance tickets (US24)
     And the list shows my ticket with priority "P1", a deadline and a time left of at most 4 hours
     And my ticket is not flagged as near its deadline
 
-  @TEST_WW-120 @AC6
+  @TEST_WW-144 @AC6
   Scenario Outline: Employees and technicians cannot open tickets
     Given a registered vehicle with identifier "<vehicle>", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     And I am signed in as <persona>
@@ -126,7 +126,7 @@ Feature: Open and assign maintenance tickets (US24)
       | WW-TKT-0014  | an employee   |
       | WW-TKT-0015  | a technician  |
 
-  @TEST_WW-120 @AC6
+  @TEST_WW-144 @AC6
   Scenario Outline: Employees and technicians cannot assign tickets
     Given a registered vehicle with identifier "<vehicle>", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     And an open ticket with priority "P1", fault category "BRAKES" and blocking "true" for vehicle "<vehicle>"

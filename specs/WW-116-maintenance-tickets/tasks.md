@@ -5,13 +5,14 @@
 ## Phase 0 — Agreement
 - [x] T001 Spec reconciled with WW-116's Jira *Implementation details* and the owner's decisions D1–D6 (2026-12-06). Product Owner confirmation of D1 and D2 still to be recorded.
 - [ ] T002 [HUMAN + draft] Split umbrella Xray Test WW-120 into one Test per acceptance criterion and add a case for the ticket list (Jira requires this before implementation). The agent drafts the Test texts (title, steps, expected result, per criterion, with the real numbers 4/24/72 h); the owner creates them in Jira and gives the keys; scenarios then carry `@TEST_<key>`.
+  - Progress (2026-12-06): AT-US24-AC1 to AC6 exist as WW-139 to WW-144 and the scenarios are tagged with them. Open: the manual UI Test key, deleting the duplicate set WW-133 to WW-138, and confirming the six are of type Cucumber.
 - [ ] T003 Reviewer approves spec and plan. **Milestone 1:** owner sets the Jira issue to *Em Progresso* (branch already created from Jira).
 
 ## Phase 1 — Tests first (US1–US4)
 - [x] T004 [P] [US1] Unit tests `SlaPolicyTest`, `TicketTest`, `TicketServiceTest` (fixed `Clock`; BR6/BR16 in test names); they fail before implementation.
   - Evidence (2026-12-06): `SlaPolicyTest`, `TicketTest`, `TicketServiceTest` written first and green (`make test`: 281 passed).
 - [x] T005 [P] [US1–US4] Feature `features/maintenance/ticket-opening.feature` with `@REQ_WW-116` and `@TEST_` tags; step glue reusing `ApiClient`; unimplemented scenarios marked `@wip` and reported skipped, never passed.
-  - Evidence (2026-12-06): feature, `TicketSteps` and `Persona` additions; all 30 Cucumber scenarios pass in `AcceptanceIT`. Scenarios carry `@TEST_WW-120` until D7.
+  - Evidence (2026-12-06): feature, `TicketSteps` and `Persona` additions; all 30 Cucumber scenarios pass in `AcceptanceIT`. Scenarios carry the `@TEST_` keys WW-139 to WW-144 (AC1 to AC6) since 2026-12-06 (D7).
 - [x] T006 [P] [US4] `TicketRlsIT` and `TicketTenantIsolationIT` with two organizations and the non-owner role; `MaintenanceArchitectureTest`; concurrent duplicate-open test (two simultaneous requests, one row).
   - Evidence (2026-12-06): `TicketTenantIsolationIT` (10), `MaintenanceArchitectureTest` (5) and the concurrent duplicate in `TicketApiIT` (28) pass.
 

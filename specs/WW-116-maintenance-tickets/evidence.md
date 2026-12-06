@@ -24,7 +24,7 @@ Not done by the agent. To be recorded from what the person actually saw.
 | carlos.mendes (technician) | `/app/fleet/tickets` shows Access denied, no link | pending |
 
 ## Not done / limits
-- Xray: the atomic Tests AT-US24-AC1 to AC6 and AT-US24-UI are being created by the owner; scenarios carry `@TEST_WW-120` until their keys exist (spec decision D7). No Xray result exists and none is claimed. Only the Cucumber scenarios report to Xray; JUnit and Playwright tests are not imported.
+- Xray: the atomic Tests AT-US24-AC1 to AC6 are WW-139 to WW-144 (keys read from Jira by the owner) and the scenarios carry them; the manual UI Test AT-US24-UI has no key yet, and a duplicate import (WW-133 to WW-138) is for the owner to delete. Not verified by the agent: that the six are of type Cucumber. No Xray result exists and none is claimed. Only the Cucumber scenarios report to Xray; JUnit and Playwright tests are not imported.
 - D1 (near deadline is 25% of the SLA window) and D2 (a blocking ticket on a vehicle in use does not interrupt the trip) are recorded decisions awaiting Product Owner confirmation.
 - The technician picker shows the department and subject, not a display name, because names live in Authentik; a follow-up is needed.
 - The repair category options in the UI are a static list of catalogue keys; an endpoint would remove the copy.

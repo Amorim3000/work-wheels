@@ -44,7 +44,7 @@ On open with `blocking=true`: `RETIRED` → 409; `IN_USE` → ticket created, ve
 ### Tests (written first)
 - Unit: `SlaPolicyTest`, `TicketTest` (opening, deadline boundaries, assignment rules; names carry BR6/BR16), `TicketServiceTest` with a fixed `Clock` and in-memory ports.
 - Integration: `TicketApiIT` (open, duplicate, concurrent duplicate, effect on vehicle, role matrix, assignment, version conflict, validation), `TicketRlsIT` and `TicketTenantIsolationIT` (two organizations, non-owner role), `MaintenanceArchitectureTest`.
-- Cucumber: `features/maintenance/ticket-opening.feature`, `@REQ_WW-116`, scenarios `@TEST_WW-120` until atomic Tests exist (D7), glue in `acceptance/`.
+- Cucumber: `features/maintenance/ticket-opening.feature`, `@REQ_WW-116`, scenarios tagged `@TEST_WW-139` to `@TEST_WW-144` (one atomic Test per criterion, D7), glue in `acceptance/`.
 - E2E: `app/e2e/tests/tickets.spec.ts` (open and assign flow, with an axe check; `@axe-core/playwright` is not installed in `app/e2e` yet, so adding it is a dev-dependency change to be called out in the PR and checked by the Trivy scan) and the authorization matrix entries.
 
 ## Validation and handoff
