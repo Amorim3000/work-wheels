@@ -340,3 +340,5 @@ Added after the consolidation; earlier text above is kept as history.
 - **Unknown hub code** is `HUB_NOT_FOUND`, not `NOT_FOUND`.
 - **Relocation methods** are defined only in WW-33 `contracts/fleet-relocation-port.md`; the WW-105 contract cites it. The same-organization check lives in `assignHub` and each operation maps its outcome.
 - **Margin A:** `organization.hub_margin` (default 0.75) is the single source; WW-23 `RuleDefaults` only provides the default.
+
+- **Coordinator correction (2026-12-07, after batch A2):** the 404 for an unknown `organizationId` in `POST /hubs` contradicts Jira AC4 ("unknown organization" is invalid input with field errors). An official AC is not changed silently: the contract keeps the 422 field error as an exception to XD-14, and aligning AC4 with the 404 rule is a PO choice listed in WW-153.

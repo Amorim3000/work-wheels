@@ -11,7 +11,7 @@ These are planned test designs following the QA Manual (selective TDD, independe
 | AC1 register, visible to its organization only | `HubTest` (valid hub) | `HubRepository` round trip; RLS read by org A/B | register then list as A and B | register on hub page | — |
 | AC2 capacity 5 refuses the 6th | `CapacityRuleTest` 5/4, 5/5 | `VehiclePlacementIT` persisted count stays 5 | place 6th → 409 `HUB_FULL` | — | — |
 | AC3 BR23 refusal and margin warning | `CapacityRuleTest` 80/79/70/60/59 | `HubCapacityIT`, `HubCapacityConcurrencyIT` | capacity change → 200, 200+warning, 409 | warning and refusal shown | — |
-| AC4 invalid input, nothing saved | `HubTest` field errors | row count unchanged | 422 `VALIDATION_FAILED` with `fields`; unknown `organizationId` → 404 `ORGANIZATION_NOT_FOUND` (XD-14), nothing stored | field errors announced | — |
+| AC4 invalid input, nothing saved | `HubTest` field errors | row count unchanged | 422 `VALIDATION_FAILED` with `fields`, including unknown `organizationId` (AC4), nothing stored | field errors announced | — |
 | AC5 other organization, even by id | — | `HubTenantIsolationIT` (no scope, scope A, scope B, operator) | 404 for read/list/place/change | — | — |
 | AC6 last place race | — | `VehiclePlacementConcurrencyIT` | (no; concurrency is proven at IT level) | — | not needed |
 
