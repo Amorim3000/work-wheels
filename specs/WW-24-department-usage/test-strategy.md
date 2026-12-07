@@ -1,80 +1,149 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # WW-24 — Test strategy
 
-These are test designs, not executed tests. Tags: `@REQ_WW-24`, and `@TEST_<KEY>` once QA creates the per-criterion Tests (key pending).
+**Planned tests only. Nothing here has run.** Tags: `@REQ_WW-24`, and `@TEST_<KEY>` once QA creates the per-criterion Tests. Selective TDD (QA Manual): domain rules (state, percentage, period conversion, clipping, trip counting) are written test-first. Oracles are values calculated by hand from the fixtures below, never from the implementation.
 
 ## Test levels per acceptance criterion
 
-| AC | Unit (`make test`) | Integration, Testcontainers PostgreSQL (`make integration`) | Cucumber (`make integration`) | Playwright with axe (`make e2e`) |
+| AC | Unit (`make test`) | Integration, Testcontainers PostgreSQL (`make integration`) | Cucumber | Playwright + axe (`make e2e`) |
 | --- | --- | --- | --- | --- |
-| AC1: current use next to quota | Assembling `DepartmentUsage` from given inputs; every department appears exactly once | API call on the shared fixture compared with hand-counted values; cross-check against booking enforcement (below) | Scenario 1 | Page shows "In use now / Quota" per department |
-| AC2: historical use for a period | Period validation; clipping to the period (once Q2 is decided) | Trips inside, outside and across the period boundaries; a trip by a transferred employee | Scenario 5 (blocked by Q2) | Period selector; the period is stated; historical use is shown separately |
-| AC3: highlight at full quota | `level` at use = quota − 1, quota and quota + 1 | Department at full quota returned as `FULL` | Scenario 2 | Text label present (not colour only); axe passes |
-| AC4: no bookings shows 0 and its quota | A department with no input rows gives 0 | A department with no bookings is still listed, with its quota | Scenario 3 | "0 / quota" visible |
-| AC5: only my organization, including the API | — | **Two-tenant test** through HTTP as `workwheels_app` | Scenario 4 | A client manager of B never sees A's department names |
+| AC1 current usage next to quota | assembly of rows; every department once; effective vs configured | API on fixture vs hand-counted oracle; BR19 transfer | Scenario 1 | "Usage / Quota" per department |
+| AC2 historical usage, period stated | period conversion and validation; clipping; trip-by-end counting; Recovered excluded | historical fixture (E6, E7), org B in the same period | Scenario 5 | period selector; stated period; separate section |
+| AC3 full quota highlighted | state at eff − 1, eff, eff + 1; effective 0 | Full and Over rows returned | Scenario 2 | text + icon label; axe passes |
+| AC4 no bookings shows 0 and quota | no input rows → 0 | department with no bookings listed with its quota | Scenario 3 | "0 / quota" visible |
+| AC5 only my organization, also via API | — | two-tenant HTTP test as `workwheels_app` | Scenario 4 | B's manager never sees A's names |
 
-## Cross-check with booking (prevents the view and enforcement from diverging)
+## Gherkin (proposed)
 
-This integration test needs WW-30. Book department D up to its quota through `POST /api/v1/bookings`, then call the view and expect `FULL`. The next booking for an overlapping interval must be refused with `QUOTA_EXCEEDED`. Release one booking (cancel it, using WW-31, or set up the fixture that way), then call the view again and expect `BELOW`. The oracle is booking's own refusal, which is independent of reporting's code.
+```gherkin
+@REQ_WW-24
+Feature: Department usage vs quota
 
-## Synthetic fixture (independent, committed intervals)
+  Background:
+    Given the time is 2026-12-07 10:00 Europe/Lisbon
+    And I am a client manager of organization A
 
-`now` is a fixed instant, `2026-12-07T10:00Z`, from an injected `Clock`. The turnaround buffer is 10 minutes.
+  Scenario: Current quota usage is shown next to the quota (AC1)
+    Given department Radiology has effective quota 3
+    And Radiology has bookings 09:00-11:00 in progress, 09:30-10:30 confirmed, 10:00-12:00 confirmed
+    And Radiology has a booking 08:00-10:00 completed and a booking 11:00-13:00 confirmed
+    When I open department usage
+    Then Radiology shows usage 3 of quota 3
+
+  Scenario: A department at its full quota is highlighted (AC3)
+    Given Radiology shows usage 3 of quota 3
+    When the view loads
+    Then Radiology is marked "Full quota" with text and an icon
+
+  Scenario: A department with no bookings shows zero and its quota (AC4)
+    Given department Garden has effective quota 2 and no bookings
+    When I open department usage
+    Then Garden shows usage 0 of quota 2
+
+  Scenario: Only my organization's departments are returned (AC5)
+    Given organization B has a department also named "Radiology" with quota 5 and usage 4
+    When I request department usage through the API with organizationId of organization B
+    Then the response contains only organization A's departments
+
+  Scenario: Historical usage for a selected period (AC2)
+    Given Radiology had completed trips 5 Nov 09:00-11:00, 10 Nov 14:00-15:30, 15 Nov 10:00-10:30 and 30 Nov 23:30-1 Dec 00:30
+    And Radiology had a recovered trip 20 Nov 14:00 closed by the operator at 20:00
+    When I select the period 1 Nov 2026 to 30 Nov 2026
+    Then Radiology shows 4.5 vehicle-hours and 3 completed trips
+    And the period "1 Nov 2026 – 30 Nov 2026 (Europe/Lisbon)" is stated separately from current quota usage
+```
+
+## Shared fixture, current usage (`now` = 2026-12-07T10:00Z from an injected `Clock`; Lisbon = UTC in December; buffer 10 min)
 
 **Organization A**
 
-| Department | Quota | Bookings covering 10:00 | Expected use | Expected level |
+| Department | Effective / configured quota | Bookings | Expected usage | Expected state |
 | --- | --- | --- | --- | --- |
-| A-Radiology | 2 | b1 09:00–11:00 InProgress; b2 10:00–10:30 Confirmed (starts exactly now) | 2 | FULL |
-| A-Pharmacy | 3 | none. Also present but not counted: b3 08:00–10:00 (ends exactly now); b4 09:00–09:55 (inside its buffer until 10:05); b5 Cancelled 09:30–10:30; b6 Released 09:40–10:40 (no-show) | 0 | BELOW (AC4) |
-| A-Garden | 1 | no booking rows at all (the literal case of AC4) | 0 | BELOW |
-| A-Lab | 2 | b14 09:50–10:50 Confirmed, trip not started, inside the 15-minute no-show window (BR21, D-15) | 1 | BELOW |
-| A-Logistics | 1, lowered from 2 | b7 and b8, both 09:30–10:30 InProgress | 2 | OVER (pending Q5) |
-| A-Transfer | 2 | b9 09:00–11:00 InProgress by employee E, booked while E was in A-Transfer; E then moved to A-Pharmacy | 1 | BELOW |
+| A-Radiology | 3 / 3 | b1 09:00–11:00 in progress; b2 09:30–10:30 Confirmed, trip not started; b3 10:00–12:00 Confirmed (starts now); b4 08:00–10:00 completed (ends now, buffer to 10:10); b5 11:00–13:00 Confirmed (future) | 3 | FULL |
+| A-Pharmacy | 5 / 5 | b6 Cancelled 09:30–10:30; b7 Released no-show 09:40–10:40; b8 09:00–09:55 completed (inside its buffer) | 0 | BELOW |
+| A-Garden | 2 / 2 | no rows at all (literal AC4) | 0 | BELOW |
+| A-Lab | 4 / 5 (`F` = 4) | four bookings 09:30–10:30 in progress | 4 | FULL, configured 5 shown |
+| A-Logistics | 3, lowered from 5 | four bookings 09:30–10:30 in progress | 4 | OVER, 133.3 % |
+| A-General | 0 / 0 | none | 0 | NO_CAPACITY |
+| A-Late | 2 / 2 | b11 planned 08:00–09:50, still out at 10:00 (grace); b12 planned 07:00–08:00, Overdue; b13 planned 09:00–11:00, completed at 09:45 | 0 | BELOW |
+| A-Transfer | 2 / 2 | b9 09:00–11:00 in progress by employee E, booked while E was in A-Transfer; E then moved to A-Pharmacy | 1 | BELOW |
 
-After E's move, E makes a new booking b10 for 09:50–10:20, Confirmed and inside its no-show window. The expected results are then: A-Pharmacy use 1, and A-Transfer still 1 (BR19).
+Then E books b10 09:50–10:20 (Confirmed, inside the no-show window): A-Pharmacy 1, A-Transfer still 1 (BR19).
 
-**Organization B**
+The A-Late rows depend on PO-24-1 (pending PO approval) and on WW-30 and WW-88 recording actual ends. They are tested only once WW-88 exists; if the PO changes PO-24-1, only their expected values change.
 
-Departments are named so that they collide with A's names (B-Radiology is named "Radiology" too). B has different quotas and counts (quota 5, use 4). Expected: A's manager never sees B's rows, and B's manager never sees A's.
+**Organization B:** a department named "Radiology", quota 5, usage 4. A's manager never sees it; B's manager never sees A's rows.
 
-**Q1-dependent rows** (expected value left open until Q1 is decided): b11 InProgress, planned end 09:50, still out at 10:00 (in grace); b12 Overdue; b13 Completed at 09:45 for a 09:00–11:00 booking (early return).
+## Shared fixture, historical (period November 2026 = `[2026-11-01T00:00Z, 2026-12-01T00:00Z)`)
 
-**Historical rows** (for US2, once Q2 is decided): trips of 2 h fully inside November; one trip crossing 2026-12-01T00:00; one trip of organization B in the same period; one trip by E before the transfer, attributed to A-Transfer.
+| Trip | Department (stored on booking) | Expected Nov seconds | Expected Nov trips | Expected Dec seconds / trips |
+| --- | --- | ---: | ---: | ---: |
+| 5 Nov 09:00–11:00 Completed | Radiology | 7200 | 1 | 0 / 0 |
+| 10 Nov 14:00–15:30 Completed | Radiology | 5400 | 1 | 0 / 0 |
+| 15 Nov 10:00–10:30 Completed | Radiology | 1800 | 1 | 0 / 0 |
+| 30 Nov 23:30–1 Dec 00:30 Completed | Radiology | 1800 | 0 | 1800 / 1 |
+| 20 Nov 14:00–20:00 Recovered (booked 14:00–16:00) | Radiology | 0 | 0 | 0 / 0 |
+| 15 Nov 2 h by E, booked 10 Nov in Radiology, E moved 12 Nov | Radiology | 7200 | 1 | — |
+| 20 Nov 1 h by E, booked after the move | Pharmacy | 3600 | 1 | — |
+| trip still in progress on 1 Dec | Pharmacy | 0 | 0 | — |
+| org B trip 5 Nov 09:00–11:00 | B-Radiology | never in A's response | | |
+
+Radiology November: 7200 + 5400 + 1800 + 1800 + 7200 = 23400 s = **6.5 h, 4 trips** (E6's 4.5 h / 3 trips plus E7's 2 h / 1 trip). Pharmacy: **1.0 h, 1 trip**.
+
+**DST rows:** custom period `from=2026-10-25&to=2026-10-26` → `[2026-10-24T23:00Z, 2026-10-26T00:00Z)`, 25 h; trip 00:30–02:30 local on 25 Oct → 10800 s. Period `from=2026-03-29&to=2026-03-30` → `[2026-03-29T00:00Z, 2026-03-29T23:00Z)`, 23 h.
+
+## Properties (unit level, independent oracles)
+
+- Historical seconds and trips are never negative; a trip fully outside the period adds 0.
+- Adjacent periods: Nov + Dec = `[Nov 1, Jan 1)` for both seconds and trips.
+- A transfer after acceptance never changes the attribution of earlier bookings.
+- `state` is defined for every (usage ≥ 0, effectiveQuota ≥ 0).
+
+## Cross-check with WW-30 enforcement (integration, needs WW-30)
+
+Panel and enforcement must agree on the same predicate. Use **equivalent intervals** and make every other booking condition pass (vehicle free, maximum duration, battery, eligibility, horizon), so the only possible refusal is quota:
+
+1. Department D, effective quota 2. Book two vehicles for 10:00–11:00 via `POST /api/v1/bookings`.
+2. At `asOf` 10:15 the view shows 2 / 2, FULL.
+3. A third booking 10:00–11:00 is refused with `QUOTA_EXCEEDED` (409).
+4. Cancel one booking (WW-31); the view shows 1 / 2, BELOW, and the third booking is now accepted.
+
+The oracle is booking's own decision. Do **not** assert that BELOW means any future booking is accepted: the panel is one instant, WW-30 checks the peak over the requested interval.
 
 ## Boundary values
 
-- Current use against quota: quota − 1, quota and quota + 1.
-- Interval edges: a booking starting exactly at `now` (counts), ending exactly at `now` (does not count), and ending within the buffer (does not count).
-- Period: `from == to` (422), only one of the two given (422), longer than the maximum (422, pending Q3), a trip touching each boundary.
-- Quota of 0, and a quota not set (Q7).
+- Usage vs effective quota: eff − 1, eff, eff + 1; effective 0.
+- Interval edges: starts at `now` (counts), ends at `now` (does not), ends inside the buffer (does not).
+- Period: one bound only, `from == to`, `to = from + 1 year` (accepted), `+ 1 day` more (422), `from` tomorrow (422), trip touching each boundary.
 
 ## Concurrency
 
-- The view is read-only. It takes no locks and must not block booking. One integration test holds a booking transaction with the department row locked (`FOR UPDATE`) and asserts that the view still answers within its timeout.
-- Snapshot consistency is not asserted beyond this. The proposal to use REPEATABLE READ is covered by code review, not by a flaky timing test.
-- The "last quota slot" concurrency belongs to WW-30 (WW-112) and is not tested here.
+- Read-only, no locks: a booking transaction holding the department row `FOR UPDATE` must not block the view (integration test).
+- Snapshot consistency (REPEATABLE READ) is checked by code review, not a timing test.
+- "Last quota slot" concurrency is WW-30's (WW-112); not tested here.
 
-## Security and tenancy
+## Security and tenancy (through the API)
 
-- 401 without a session or token.
-- 403 for `EMPLOYEE`, `TECHNICIAN` and `ADMIN`. `FLEET_MANAGER` is pending Q6.
-- The two-tenant test runs through HTTP, with the backend connected as the non-superuser `workwheels_app` (ADR 0016).
-- Query parameters such as `organizationId` are ignored. A test passes B's organization id as an extra parameter and still gets A's data.
+- 401 without session or token; 403 for `EMPLOYEE`, `TECHNICIAN`, `FLEET_MANAGER`, `ADMIN`.
+- Two-tenant test through HTTP, backend as `workwheels_app` (no BYPASSRLS).
+- `organizationId` parameter ignored.
+
+## Unavailable vs empty
+
+- Source returns nothing → 0 shown (AC4). Source fails → `available: false`, no numbers. Both cases tested separately, per section.
+
+## Accessibility
+
+Playwright + `@axe-core/playwright`, WCAG 2.2 AA; explicit assertions that Full / Over / No capacity are text, not colour only. Manual keyboard check of the period selector.
 
 ## Performance
 
-k6 measures SLO5 on the SLO population (3 organizations, 6 departments, 60 vehicles, 10,000 bookings) with 25 virtual users: p95 below 800 ms, with the period and without it. This runs in the WW-84 load setup, not in `make verify`.
+k6 on the SLO population (3 organizations, 6 departments, 60 vehicles, 10,000 bookings), 25 virtual users, threshold p95 < 800 ms, with and without a period. Runs in the WW-84 setup. Target only until a real run is recorded.
 
-## Which checks prove it
+## Owned elsewhere (integration tests of consumer/producer stories)
 
-`make test`, `make integration`, `make frontend-build` and `make e2e` (Playwright with `@axe-core/playwright`). The k6 run is separate (WW-84).
-
-## Not tested here, and why
-
-- Quota enforcement and concurrent booking: WW-30 (WW-112).
-- Setting quotas and moving employees: WW-23 and WW-22. WW-24 only uses their results in the fixture.
-- WW-90's KPIs (vehicle utilization and others): WW-90 / WW-97.
-- The trip state machine itself: WW-87 and WW-88.
-- The live dashboard refresh rate: there is no requirement for it.
+- The BR2 predicate's own tests, quota enforcement and WW-112: WW-30.
+- Setting quotas, effective quota rule: WW-23. Moving employees: WW-22.
+- Trip state machine, actual start/end: WW-87, WW-88. Recovered closure: WW-118.
+- Fleet KPIs: WW-90.

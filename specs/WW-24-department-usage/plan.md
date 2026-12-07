@@ -1,4 +1,4 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # Implementation Plan: WW-24 — Department usage vs quota
 
@@ -6,90 +6,99 @@
 
 ## Summary
 
-This plan adds a read-only view in a new `reporting` module. It is one GET endpoint and one frontend page in the client-manager area. The view asks `organization.api` for the caller's departments and their quotas, and asks `booking.api` for the simultaneous-use count of each department and, for a period, the completed trips. It writes nothing and adds no tables.
+A read-only view in the `reporting` module: one GET endpoint and one page in the client-manager area. It asks `organization.api` for the caller's departments and their configured and effective quotas, and `booking.api` for (Phase 1) the quota usage of each department at one instant and (Phase 2) the completed trips that overlap a period. It writes nothing and adds no tables, migrations, caches, async jobs or services.
 
-**Status: blocked until the spec is approved and until WW-22, WW-23 and WW-30 (US1) and WW-88 (US2) publish their contracts.** Every engineering choice below is *proposed, pending review*.
+Delivered in two phases of one story (reviewer decision, Q4):
+
+- **Phase 1, current quota usage:** AC1, AC3, AC4, AC5. Needs WW-22, WW-23, WW-30.
+- **Phase 2, historical usage:** AC2. Also needs WW-87/WW-88.
+
+Intermediate PRs are allowed; the story is done only when all five ACs are implemented and verified.
+
+**Status:** blocked until the spec is approved and the producer contracts below exist. Choices below are Engineering recommendations unless labelled otherwise.
 
 ## Technical context (from the real code at cf86b0f)
 
-- **Language and framework:** Java 21 and Spring Boot 4 in `app/backend`, and React/TypeScript with Vite in `app/frontend`.
-- **Existing modules:** `api`, `fleet`, `iam`, `organization` and `telemetry` exist under `app/backend/src/main/java/pt/ua/workwheels/`. **`reporting` and `booking` do not exist yet.**
-- **Organization API today:** `organization/api` has `Membership`, `MembershipService`, `Role` and `TenantContext` only. There is no department list and no quota query.
-- **Membership model:** `Membership` holds a single `departmentId` (`organization/api/Membership.java`). The department attribution in BR19 therefore cannot come from the current membership. It must be the department stored on the booking.
-- **Departments:** the `department` table is in `V3__identity.sql:12-17`, with a default department per organization in `V8__default_department.sql`. **It has no RLS policy** (V7 covers `vehicle` and `vehicle_attribute` only, `V7__tenant_row_level_security.sql:8-9,17-18`).
-- **Tenant scope:** `TenantContextFilter` (`iam/TenantContextFilter.java:37-40,73-90`) binds `CLIENT_MANAGER` and `EMPLOYEE` to their single organization, binds `FLEET_MANAGER` and `TECHNICIAN` to all organizations, and gives every other role no scope. `TenantTransactionManager` sets `app.organization_id` and `app.cross_organization` when a transaction begins (ADR 0016).
-- **Errors:** RFC 9457 through `api/Problems.java`, with a `code` extension (ADR 0016).
-- **Architecture tests:** `ArchitectureTest.java` has rules for `fleet` and `organization` only, and none for `reporting`.
-- **Frontend:** the route `/app/client` requires `ROLE_CLIENT_MANAGER` (`app/frontend/src/App.tsx:9`). `ClientArea` (`app/frontend/src/pages/Areas.tsx:209-219`) shows a demo `Stats` card from `/api/v1/demo/client`.
-- **E2E:** Playwright in `app/e2e/tests`. **There is no axe dependency yet.**
-- **Storage:** PostgreSQL 18 (Testcontainers in the integration tests), with the backend connecting as the non-superuser `workwheels_app` (ADR 0016).
-- **Performance goal:** SLO5, p95 below 800 ms with 25 concurrent users.
-- **Scale:** the SLO population of 3 organizations, 6 departments, 60 vehicles and 10,000 historical bookings.
+- **Language and framework:** Java 21 and Spring Boot 4 in `app/backend`; React/TypeScript with Vite in `app/frontend`.
+- **Existing modules:** `api`, `fleet`, `iam`, `organization`, `telemetry`. **`reporting` and `booking` do not exist yet.**
+- **Organization API today:** `Membership`, `MembershipService`, `Role`, `TenantContext` only. `Membership` holds the *current* `departmentId`, so BR19 attribution must come from the booking (XD-08).
+- **Departments:** table in `V3__identity.sql`, a default "General" department per organization in `V8__default_department.sql`. No RLS policy yet (V7 covers only vehicle tables); WW-22 adds it (XD-16).
+- **Tenant scope:** `TenantContextFilter` binds `CLIENT_MANAGER` and `EMPLOYEE` to one organization and `FLEET_MANAGER`/`TECHNICIAN` to all; `TenantTransactionManager` sets `app.organization_id` when a transaction begins (ADR 0016).
+- **Errors:** RFC 9457 via `api/Problems.java`, with `code` (ADR 0016, XD-14).
+- **Frontend:** `/app/client` requires `ROLE_CLIENT_MANAGER` (`App.tsx`); `ClientArea` in `pages/Areas.tsx` shows a demo card today.
+- **E2E:** Playwright in `app/e2e/tests`; no axe dependency yet.
+- **Performance target:** SLO5, p95 < 800 ms with 25 concurrent users, on 3 organizations, 6 departments, 60 vehicles, 10,000 bookings.
 
 ## Constitution check
 
 | Principle | Status |
 | --- | --- |
-| 1. QA process: Gherkin ACs, unit tests for domain logic, integration tests for adapters | PASS in the design (see [test-strategy.md](test-strategy.md)). AC2's Gherkin cannot be finalised until Q2 is decided: **recorded, not resolved**. |
-| 2. Domain isolation: framework-free domain, cross-module calls only through `api` | PASS in the design. `reporting` calls `organization.api` and `booking.api` only. A new ArchUnit rule is proposed (T005). |
-| 3. Feature scope: implement only what is requested; no code for unassigned domains | **At risk.** `booking.api` does not exist. WW-24 must not create the booking module or its queries; it waits for WW-30. Recorded as a blocking dependency. |
-| 4. Testing integrity | PASS. The oracles are hand-counted fixture values, independent of the implementation. |
+| 1. QA process: Gherkin ACs, unit tests for domain logic, integration tests for adapters | PASS in the design ([test-strategy.md](test-strategy.md)). All five ACs have Gherkin. |
+| 2. Domain isolation | PASS in the design. `reporting` calls only `organization.api` and `booking.api`; ArchUnit rule proposed (T005). |
+| 3. Feature scope | PASS if WW-24 does not build booking queries itself. The usage count and trip query are produced by WW-30/WW-88 (developer contracts). |
+| 4. Testing integrity | PASS. Oracles are hand-calculated (spec E1–E8). |
 | 5. Secrets and privacy | PASS. Synthetic fixtures only. |
 
-**Gate result:** passes for the design. Implementation gates fail on open decisions Q1, Q2, Q5 and Q6 and on missing dependencies. These are recorded, not resolved.
+**Gate result:** design passes. Implementation gates: spec approval, PO approval of PO-24-1 (affects WW-30 too) and the producer contracts.
 
-## Module placement (proposed, pending review)
+## Module placement
 
 ```text
 app/backend/src/main/java/pt/ua/workwheels/reporting/
-├── domain/                 # framework-free: DepartmentUsage, UsageLevel (below/full/over), Period, period clipping
-├── application/            # DepartmentUsageQuery: calls organization.api + booking.api, assembles domain values
-└── adapter/web/            # DepartmentUsageController (GET), response records, role check
-app/backend/src/test/java/pt/ua/workwheels/reporting/...        # unit + IT
+├── domain/        # framework-free: DepartmentUsage, QuotaState, Period (Lisbon dates -> UTC instants), clipping, vehicle-seconds sum
+├── application/   # DepartmentUsageQuery: one read-only transaction, calls organization.api + booking.api
+└── adapter/web/   # DepartmentUsageController (GET), response records, role check
 app/backend/src/test/resources/features/reporting/department-usage.feature
-app/frontend/src/pages/DepartmentUsage.tsx (+ test)              # rendered inside ClientArea
+app/frontend/src/pages/DepartmentUsage.tsx (+ test)    # rendered in ClientArea
 app/e2e/tests/department-usage.spec.ts
 ```
 
-- `reporting` has no `api` package of its own, because nothing calls it.
-- If WW-89 or WW-90 creates `reporting` first, WW-24 adds to it and does not create a second skeleton.
+- No `reporting.api` package: nothing calls it.
+- If WW-89 or WW-90 creates `reporting` first, WW-24 adds to it.
+- Clipping a trip to a period is simple domain arithmetic. If WW-90 already has the same helper, reuse it; do not create a shared abstraction just for this (Q8).
+
+## How each figure is computed
+
+- **`asOf`:** one instant per request, from an injected `Clock`.
+- **Quota usage (Phase 1):** one call to the WW-30 `booking.api` read that returns, for the organization's departments at `asOf`, the count under the BR2 enforcement predicate (FR-002, FR-003). WW-24 adds no condition of its own.
+- **Quota (Phase 1):** WW-23's read returns configured and effective quota (XD-07). If WW-23 publishes only configured quota plus `F`, the effective value is computed as `min(configured, F)` in `reporting/domain`, and that choice is recorded with the WW-23 owner.
+- **State and percentage:** pure functions in `reporting/domain` (FR-005, FR-007).
+- **Historical (Phase 2):** the WW-88 read returns Completed trips of the organization with `actualStart < periodEnd` and `actualEnd > periodStart`, each with actual start/end and booking department. `reporting/domain` clips in whole seconds, sums per department, and counts trips with `periodStart <= actualEnd < periodEnd` (FR-008, FR-009).
+- **Period:** `from`/`to` are Lisbon calendar dates; converted with `ZoneId.of("Europe/Lisbon")` at start of day, so DST days are 23 or 25 hours (spec E8).
 
 ## Data and migrations
 
-- **No new table and no migration in WW-24.**
-- Any index the count or trip queries need, for example on `booking (department_id, start, end)`, belongs to the WW-30 or WW-88 migration, at the next free Flyway version at merge time (V9 is taken by PR #84).
-- If review decides that WW-24 must add such an index itself, it uses the "next free Flyway version at merge time" rule. No number is hard-coded.
+- **No table, column or migration in WW-24.**
+- Indexes the count or trip queries need (for example on booking department and interval) belong to WW-30/WW-88 migrations, named by purpose and taking the next free Flyway number at rebase (XD-20).
 
-## RLS and two-tenant isolation
+## Tenant isolation and access
 
-- Bookings and trips get their own `ENABLE` + `FORCE` + policy in WW-30's migration (ADR 0016).
-- `department` currently has none (I-5). Until WW-22 adds a policy, the `organization.api` department query must filter by the scope's organization explicitly. WW-24's two-tenant test catches either gap.
-- The endpoint takes **no organization parameter**. The organization always comes from `TenantContext.current()`. A client manager therefore cannot even name another organization, and AC5 holds by construction. The two-tenant test proves it through HTTP.
-- No per-department endpoint is planned. If one is added, another organization's department id returns 404 with no existence leak (ADR 0016).
-- Role check (proposed, pending Q6): `CLIENT_MANAGER` only. Every other role gets 403 `ACCESS_DENIED`, and unauthenticated callers get 401.
+- The endpoint has **no organization parameter**. The organization comes from `TenantContext.current()`; extra parameters such as `organizationId` are ignored (AC5 by construction, XD-16).
+- Role check: `CLIENT_MANAGER` only → else 403 `ACCESS_DENIED`; unauthenticated → 401 (XD-14).
+- RLS: bookings/trips get policies in WW-30's migration; `department` in WW-22's (XD-16). The two-tenant test runs through HTTP as `workwheels_app` (no BYPASSRLS), so it catches a missing policy or filter.
 
-## Concurrency and locking (ADR 0003)
+## Concurrency and consistency
 
-- The endpoint is a read. It takes **no locks**, in particular not the department row that booking locks (ADR 0003). Reporting must never serialize behind, or block, booking.
-- Proposed, pending review: run the quota read and the count read inside one `@Transactional(readOnly = true, isolation = REPEATABLE_READ)`, so that all departments are read from the same snapshot. Under the default READ COMMITTED, a booking committed between the two reads could show use > quota for a moment, which would trigger a false "over" state.
-- Booking guarantees the BR2 invariant. Reporting only displays it.
+- The endpoint takes **no locks**, in particular not the department row booking locks (ADR 0003, XD-17).
+- Quota and usage are read in one `@Transactional(readOnly = true, isolation = REPEATABLE_READ)` so all departments come from one snapshot. Under READ COMMITTED, a booking committed between the two reads could show a false Over quota. Engineering recommendation, compatible with `TenantTransactionManager` setting the tenant before the transaction starts.
+- Booking guarantees BR2; reporting only displays it.
 
-## Contracts
+## Unavailable sources
 
-- **Provided:** [contracts/department-usage-api.md](contracts/department-usage-api.md).
-- **Consumed:** each one is cited from its owner and not redefined. See the spec's Dependencies table and [research.md](research.md#consumed-contracts).
+- If the quota or usage read fails, the current section is returned with `available: false` and no numbers. If the trip read fails, the same for the historical section. The other section is still returned. Never 0 (FR-014).
 
 ## Risks
 
 | Risk | Mitigation |
 | --- | --- |
-| The view and booking enforcement count differently (Q1) | Consume WW-30's predicate. Run a cross-check integration test that books up to the quota and asserts that the view shows "full" exactly when the next booking is refused with `QUOTA_EXCEEDED`. |
-| "Utilization" gets two formulas (Q2, Q8) | WW-90 owns the term. WW-24 uses "Use in period". |
-| Cross-tenant leak through `department` (no RLS) | A two-tenant API test runs as `workwheels_app`. Escalate to WW-22. |
-| BR19 attribution read from the membership instead of the booking | The fixture includes a transfer with an active booking. The test fails if the membership is used. |
-| Late dependencies (WW-30, WW-88) | Split the story (Q4). US1 can be delivered without WW-88. |
-| SLO5 on 10,000 bookings | Do the per-department count in the database (in WW-30's query). Measure with k6. |
+| View and enforcement count differently | One predicate in WW-30, consumed by WW-24 (developer contract). Cross-check test: book to the quota, view shows Full; the next booking for an equivalent interval that passes every other check is refused with `QUOTA_EXCEEDED`. |
+| PO rejects PO-24-1 (early/late return) | Only WW-30's predicate changes; WW-24's code does not. Fixture rows b11–b13 change expected values. |
+| WW-23 exposes only configured quota | Compute effective in reporting from `F` (above), agreed with WW-23. |
+| Two "utilization" figures | WW-24 never uses the word; labels are `Current quota usage`, `Historical usage`, `Vehicle-hours`, `Completed trips`. |
+| Cross-tenant leak through `department` (no RLS yet) | Two-tenant API test as `workwheels_app`; WW-22 owns the policy. |
+| BR19 read from the membership | Transfer rows in the fixture fail if the membership is used. |
+| SLO5 on 10,000 bookings | Count and trip filter run in the database inside WW-30/WW-88 queries; measured with k6 (target, not yet measured). |
 
 ## Complexity tracking
 
-No constitution violations need justification. The only new structure is the `reporting` module, which ADR 0001 already plans for.
+No constitution violations. The only new structure is the `reporting` module, already planned by ADR 0001.
