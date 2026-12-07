@@ -10,6 +10,7 @@ import pt.ua.workwheels.maintenance.domain.StaleReading;
 import pt.ua.workwheels.maintenance.domain.TicketPolicy;
 import pt.ua.workwheels.maintenance.domain.TicketPolicy.InUseVehicle;
 import pt.ua.workwheels.maintenance.domain.TicketPolicy.StricterRepeat;
+import pt.ua.workwheels.maintenance.domain.TicketWorkPolicy;
 
 /**
  * The settings that carry the open product decisions bind from configuration and default to the
@@ -47,5 +48,19 @@ class MaintenancePropertiesTest {
                 .isEqualTo(
                         new TicketPolicy(
                                 InUseVehicle.MOVE_NOW, StricterRepeat.KEEP_EXISTING, true));
+    }
+
+    @Test
+    void theWw35DecisionsDefaultToTheDocumentedChoicesAndFlipByConfigurationAlone() {
+        assertThat(bind(Map.of()).ticketWorkPolicy()).isEqualTo(TicketWorkPolicy.defaults());
+
+        MaintenanceProperties flipped =
+                bind(
+                        Map.of(
+                                "work-wheels.maintenance.resolve-from-assigned", "true",
+                                "work-wheels.maintenance.release-fault-reading", "FRESH_ONLY"));
+
+        assertThat(flipped.ticketWorkPolicy())
+                .isEqualTo(new TicketWorkPolicy(true, TicketWorkPolicy.FaultReading.FRESH_ONLY));
     }
 }

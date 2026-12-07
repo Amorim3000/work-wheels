@@ -129,10 +129,7 @@ public class TechnicianTicketService {
      * that runs fast cannot make an old reading look fresh). It is never negative.
      */
     private static Duration ageOf(LatestTelemetry latest, Instant now) {
-        Duration byDevice = Duration.between(latest.observedAt(), now);
-        Duration byServer = Duration.between(latest.receivedAt(), now);
-        Duration age = byDevice.compareTo(byServer) >= 0 ? byDevice : byServer;
-        return age.isNegative() ? Duration.ZERO : age;
+        return ReadingAge.of(latest, now);
     }
 
     /**

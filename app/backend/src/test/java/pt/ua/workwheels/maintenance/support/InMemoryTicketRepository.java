@@ -1,10 +1,14 @@
 package pt.ua.workwheels.maintenance.support;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import pt.ua.workwheels.maintenance.domain.Ticket;
+import pt.ua.workwheels.maintenance.domain.TicketChange;
+import pt.ua.workwheels.maintenance.domain.TicketEvent;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
 import pt.ua.workwheels.maintenance.domain.TicketStatus;
 import pt.ua.workwheels.maintenance.domain.TicketVersionConflictException;
@@ -12,10 +16,15 @@ import pt.ua.workwheels.maintenance.domain.UnresolvedTicketExistsException;
 
 /**
  * In-memory port with the semantics the database gives the real adapter: one unresolved ticket per
- * vehicle and fault category, and an optimistic version check on update.
+ * vehicle and fault category, an optimistic version check on update, and one history row per
+ * version (WW-35), written with the change. {@link #update(Ticket)} stays public so tests can seed
+ * a state or simulate a concurrent writer; {@link #update(Ticket, TicketChange)} goes through it.
+ * The vehicle lock is this object's monitor (no rollback: a unit test that needs one checks the
+ * adapter instead).
  */
 public class InMemoryTicketRepository implements TicketRepository {
     private final List<Ticket> rows = new ArrayList<>();
+    private final List<TicketEvent> events = new ArrayList<>();
 
     public synchronized int size() {
         return rows.size();
@@ -36,6 +45,7 @@ public class InMemoryTicketRepository implements TicketRepository {
             throw new UnresolvedTicketExistsException();
         }
         rows.add(ticket);
+        events.add(TicketEvent.of(ticket, TicketEvent.opening(ticket)));
         return ticket;
     }
 
@@ -45,6 +55,38 @@ public class InMemoryTicketRepository implements TicketRepository {
     }
 
     @Override
+    public synchronized Ticket update(Ticket ticket, TicketChange change) {
+        Ticket saved = update(ticket);
+        if (events.stream()
+                .anyMatch(e ->
+                        e.ticketId().equals(saved.id()) && e.ticketVersion() == saved.version())) {
+            throw new IllegalStateException("the database's unique (ticket_id, ticket_version)");
+        }
+        events.add(TicketEvent.of(saved, change));
+        return saved;
+    }
+
+    @Override
+    public synchronized List<TicketEvent> history(UUID ticketId) {
+        return events.stream()
+                .filter(e -> e.ticketId().equals(ticketId))
+                .sorted(
+                        Comparator.comparing(TicketEvent::occurredAt)
+                                .thenComparingLong(TicketEvent::ticketVersion))
+                .toList();
+    }
+
+    /** Every history row of every ticket, in the order written. */
+    public synchronized List<TicketEvent> allEvents() {
+        return List.copyOf(events);
+    }
+
+    @Override
+    public synchronized <T> T withVehicleLock(UUID vehicleId, Supplier<T> work) {
+        return work.get();
+    }
+
+    /** Seeds or overwrites a state without a history row (test set-up and simulated writers). */
     public synchronized Ticket update(Ticket ticket) {
         Ticket stored = findById(ticket.id()).orElseThrow();
         if (stored.version() != ticket.version()) {

@@ -1,0 +1,508 @@
+package pt.ua.workwheels.maintenance;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+import com.jayway.jsonpath.JsonPath;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventEntity;
+import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventJpaRepository;
+import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.support.FleetTestConfiguration;
+import pt.ua.workwheels.support.FleetTestConfiguration.VehicleFixtures;
+import pt.ua.workwheels.support.PostgresTestConfiguration;
+import pt.ua.workwheels.support.TestJwtConfiguration;
+import pt.ua.workwheels.support.TestTokens;
+import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
+import pt.ua.workwheels.telemetry.domain.VehicleObservation;
+
+/**
+ * WW-35 through the real security filter chain and PostgreSQL: start and resolve (AC1, AC2), the
+ * vehicle release of BR18 (two blockers, active fault, inactive and retired vehicles), refusals
+ * that leave the history untouched (AC3), retries and concurrent duplicates without a second
+ * history row (AC4), the history for technician and operator (AC5), and the race between a
+ * resolution and a new blocking ticket (W35-D8). Every assertion reads the HTTP answer or the
+ * stored rows, never the code under test.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
+class TicketResolutionApiIT {
+    private static final String MINE = "/api/v1/technician/tickets";
+
+    @Autowired private MockMvc mvc;
+    @Autowired private VehicleFixtures vehicles;
+    @Autowired private LatestTelemetryStore telemetry;
+    @Autowired private TicketEventJpaRepository events;
+
+    private final String fleet = TestTokens.fleetManager(); // ines.duarte
+    private final String carlos = TestTokens.technician(); // carlos.mendes
+    private final String bruno = TestTokens.token("bruno.sousa", "work-wheels-technician");
+
+    private MockHttpServletResponse send(
+            MockHttpServletRequestBuilder request, String token, String body) throws Exception {
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(body);
+        }
+        return mvc.perform(request).andReturn().getResponse();
+    }
+
+    private record Vehicle(String id, String identifier) {}
+
+    private Vehicle vehicle() throws Exception {
+        String identifier = "RES-" + UUID.randomUUID().toString().substring(0, 8);
+        MockHttpServletResponse response =
+                send(
+                        post("/api/v1/vehicles"),
+                        fleet,
+                        "{\"identifier\":\""
+                                + identifier
+                                + "\",\"type\":\"ELECTRIC_BIKE\",\"attributes\":{\"model\":\"M\"}}");
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(201);
+        return new Vehicle(JsonPath.read(response.getContentAsString(), "$.id"), identifier);
+    }
+
+    private MockHttpServletResponse open(Vehicle vehicle, String category, boolean blocking)
+            throws Exception {
+        return send(
+                post("/api/v1/tickets"),
+                fleet,
+                "{\"vehicleId\":\""
+                        + vehicle.id()
+                        + "\",\"kind\":\"REPAIR\",\"priority\":\"P2\",\"blocking\":"
+                        + blocking
+                        + ",\"faultCategory\":\""
+                        + category
+                        + "\",\"description\":\"Needs a look\"}");
+    }
+
+    /** Opened and assigned as the fleet manager; returns the ticket id. */
+    private String assigned(Vehicle vehicle, String category, boolean blocking, String technician)
+            throws Exception {
+        MockHttpServletResponse opened = open(vehicle, category, blocking);
+        assertThat(opened.getStatus()).as(opened.getContentAsString()).isEqualTo(201);
+        String id = JsonPath.read(opened.getContentAsString(), "$.id");
+        MockHttpServletResponse done =
+                send(
+                        put("/api/v1/tickets/" + id + "/assignee"),
+                        fleet,
+                        "{\"technician\":\"" + technician + "\",\"version\":0}");
+        assertThat(done.getStatus()).as(done.getContentAsString()).isEqualTo(200);
+        return id;
+    }
+
+    private MockHttpServletResponse status(String id, String token, String status, long version)
+            throws Exception {
+        return send(
+                put(MINE + "/" + id + "/status"),
+                token,
+                "{\"status\":\"" + status + "\",\"version\":" + version + "}");
+    }
+
+    private long version(MockHttpServletResponse response) throws Exception {
+        return ((Number) JsonPath.read(response.getContentAsString(), "$.ticket.version"))
+                .longValue();
+    }
+
+    /** Assigned (version 1) and started by carlos; returns the version after the start. */
+    private long started(String id) throws Exception {
+        MockHttpServletResponse response = status(id, carlos, "IN_PROGRESS", 1);
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
+        return version(response);
+    }
+
+    private List<TicketEventEntity> rows(String ticketId) {
+        return TenantContext.system(() ->
+                events.findByTicketIdOrderByOccurredAtAscTicketVersionAsc(
+                        UUID.fromString(ticketId)));
+    }
+
+    private String stateOf(Vehicle vehicle) {
+        return vehicles.stored(vehicle.identifier()).getState();
+    }
+
+    private void reports(Vehicle vehicle, String... faults) {
+        TenantContext.system(() ->
+                telemetry.upsertIfNewer(
+                        UUID.fromString(vehicle.id()),
+                        new VehicleObservation(
+                                vehicle.identifier(),
+                                Instant.now().minusSeconds(2),
+                                70,
+                                "HUB-AVEIRO",
+                                false,
+                                List.of(faults)),
+                        Instant.now()));
+    }
+
+    // --- AC1, AC2 and BR18 ---
+
+    @Test
+    void ac1Ac2StartAndResolveRecordTheTechnicianAndTimeAndTheOnlyBlockerReleasesTheVehicle()
+            throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "BRAKES", true, "carlos.mendes");
+        assertThat(stateOf(bike))
+                .as("precondition: the blocking ticket took it out")
+                .isEqualTo("MAINTENANCE");
+        Instant before = Instant.now();
+
+        MockHttpServletResponse start = status(id, carlos, "IN_PROGRESS", 1);
+
+        assertThat(start.getStatus()).as(start.getContentAsString()).isEqualTo(200);
+        assertThat((String) JsonPath.read(start.getContentAsString(), "$.ticket.status"))
+                .isEqualTo("IN_PROGRESS");
+        assertThat((String) JsonPath.read(start.getContentAsString(), "$.change.actor"))
+                .isEqualTo("carlos.mendes");
+        assertThat(stateOf(bike)).isEqualTo("MAINTENANCE");
+
+        MockHttpServletResponse resolve = status(id, carlos, "RESOLVED", version(start));
+
+        assertThat(resolve.getStatus()).as(resolve.getContentAsString()).isEqualTo(200);
+        assertThat((String) JsonPath.read(resolve.getContentAsString(), "$.ticket.status"))
+                .isEqualTo("RESOLVED");
+        assertThat((String) JsonPath.read(resolve.getContentAsString(), "$.vehicleRelease"))
+                .isEqualTo("RELEASED");
+        assertThat(stateOf(bike)).isEqualTo("AVAILABLE");
+        List<TicketEventEntity> rows = rows(id);
+        assertThat(rows)
+                .extracting(TicketEventEntity::getEventType)
+                .containsExactly("OPENED", "ASSIGNED", "IN_PROGRESS", "RESOLVED");
+        assertThat(rows)
+                .extracting(TicketEventEntity::getActorSubject)
+                .containsExactly("ines.duarte", "ines.duarte", "carlos.mendes", "carlos.mendes");
+        assertThat(rows.get(2).getOccurredAt()).isAfterOrEqualTo(before.minusSeconds(1));
+        assertThat(rows.get(3).getOccurredAt()).isAfterOrEqualTo(rows.get(2).getOccurredAt());
+    }
+
+    @Test
+    void br18FixtureTwoBlockersResolvingOneKeepsTheVehicleInMaintenance() throws Exception {
+        Vehicle bike = vehicle();
+        String brakes = assigned(bike, "BRAKES", true, "carlos.mendes");
+        String motor = assigned(bike, "MOTOR", true, "carlos.mendes");
+
+        MockHttpServletResponse first = status(brakes, carlos, "RESOLVED", started(brakes));
+
+        assertThat(first.getStatus()).isEqualTo(200);
+        assertThat((String) JsonPath.read(first.getContentAsString(), "$.vehicleRelease"))
+                .isEqualTo("KEPT_BY_TICKET");
+        assertThat(stateOf(bike)).isEqualTo("MAINTENANCE");
+
+        MockHttpServletResponse second = status(motor, carlos, "RESOLVED", started(motor));
+
+        assertThat((String) JsonPath.read(second.getContentAsString(), "$.vehicleRelease"))
+                .isEqualTo("RELEASED");
+        assertThat(stateOf(bike)).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void br18AnActiveBlockingFaultKeepsTheVehicleInMaintenance() throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "BRAKES", true, "carlos.mendes");
+        reports(bike, "E10");
+
+        MockHttpServletResponse resolve = status(id, carlos, "RESOLVED", started(id));
+
+        assertThat(resolve.getStatus()).isEqualTo(200);
+        assertThat((String) JsonPath.read(resolve.getContentAsString(), "$.vehicleRelease"))
+                .isEqualTo("KEPT_BY_FAULT");
+        assertThat(stateOf(bike)).isEqualTo("MAINTENANCE");
+    }
+
+    @Test
+    void br18AnInactiveVehicleIsReleasedButStaysInactive() throws Exception {
+        Vehicle bike = vehicle();
+        vehicles.setActive(bike.identifier(), false);
+        String id = assigned(bike, "BRAKES", true, "carlos.mendes");
+
+        MockHttpServletResponse resolve = status(id, carlos, "RESOLVED", started(id));
+
+        assertThat((Boolean) JsonPath.read(resolve.getContentAsString(), "$.vehicleActive"))
+                .isFalse();
+        assertThat(stateOf(bike)).isEqualTo("AVAILABLE");
+        assertThat(vehicles.stored(bike.identifier()).isActive()).isFalse();
+    }
+
+    @Test
+    void br18ARetiredVehicleStaysRetired() throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "BRAKES", true, "carlos.mendes");
+        long version = started(id);
+        vehicles.setState(bike.identifier(), "RETIRED");
+
+        MockHttpServletResponse resolve = status(id, carlos, "RESOLVED", version);
+
+        assertThat(resolve.getStatus()).isEqualTo(200);
+        assertThat((String) JsonPath.read(resolve.getContentAsString(), "$.vehicleRelease"))
+                .isEqualTo("NOT_IN_MAINTENANCE");
+        assertThat(stateOf(bike)).isEqualTo("RETIRED");
+    }
+
+    // --- AC3: refusals ---
+
+    @Test
+    void ac3InvalidTransitionsAre409WithAStableCodeAndLeaveTheHistoryUntouched() throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "BRAKES", true, "carlos.mendes");
+        int before = rows(id).size();
+
+        MockHttpServletResponse early = status(id, carlos, "RESOLVED", 1);
+
+        assertThat(early.getStatus()).isEqualTo(409);
+        assertThat((String) JsonPath.read(early.getContentAsString(), "$.code"))
+                .isEqualTo("TICKET_TRANSITION_INVALID");
+        assertThat((String) JsonPath.read(early.getContentAsString(), "$.currentStatus"))
+                .isEqualTo("ASSIGNED");
+
+        long done = version(status(id, carlos, "RESOLVED", started(id)));
+        int after = rows(id).size();
+        MockHttpServletResponse restart = status(id, carlos, "IN_PROGRESS", done);
+        assertThat(restart.getStatus()).isEqualTo(409);
+        assertThat((String) JsonPath.read(restart.getContentAsString(), "$.code"))
+                .isEqualTo("TICKET_TRANSITION_INVALID");
+        assertThat(rows(id)).hasSize(after);
+        assertThat(after).isEqualTo(before + 2);
+    }
+
+    @Test
+    void ac3AnotherTechniciansUnassignedOrUnknownTicketIsTheSame404AndNothingChanges()
+            throws Exception {
+        Vehicle bike = vehicle();
+        String brunos = assigned(bike, "BRAKES", true, "bruno.sousa");
+        MockHttpServletResponse opened = open(vehicle(), "MOTOR", true);
+        String unassigned = JsonPath.read(opened.getContentAsString(), "$.id");
+
+        List<MockHttpServletResponse> answers = new ArrayList<>();
+        answers.add(status(brunos, carlos, "IN_PROGRESS", 1));
+        answers.add(status(unassigned, carlos, "IN_PROGRESS", 0));
+        answers.add(status(UUID.randomUUID().toString(), carlos, "IN_PROGRESS", 0));
+        answers.add(status("not-a-uuid", carlos, "IN_PROGRESS", 0));
+        answers.add(send(get(MINE + "/" + brunos + "/history"), carlos, null));
+
+        for (MockHttpServletResponse answer : answers) {
+            assertThat(answer.getStatus()).as(answer.getContentAsString()).isEqualTo(404);
+            assertThat((String) JsonPath.read(answer.getContentAsString(), "$.code"))
+                    .isEqualTo("TICKET_NOT_FOUND");
+            assertThat(answer.getContentAsString()).doesNotContain("bruno");
+        }
+        assertThat(rows(brunos))
+                .extracting(TicketEventEntity::getEventType)
+                .containsExactly("OPENED", "ASSIGNED");
+        assertThat(stateOf(bike)).isEqualTo("MAINTENANCE");
+    }
+
+    @Test
+    void ac3OnlyATechnicianMayChangeTheStatusAndTheBodyIsValidated() throws Exception {
+        String id = assigned(vehicle(), "BRAKES", true, "carlos.mendes");
+        String body = "{\"status\":\"IN_PROGRESS\",\"version\":1}";
+        for (String token :
+                List.of(
+                        fleet,
+                        TestTokens.employee(),
+                        TestTokens.clientManager(),
+                        TestTokens.admin())) {
+            assertThat(send(put(MINE + "/" + id + "/status"), token, body).getStatus())
+                    .isEqualTo(403);
+        }
+        assertThat(send(put(MINE + "/" + id + "/status"), null, body).getStatus()).isEqualTo(401);
+        MockHttpServletResponse noVersion =
+                send(put(MINE + "/" + id + "/status"), carlos, "{\"status\":\"IN_PROGRESS\"}");
+        assertThat(noVersion.getStatus()).isEqualTo(422);
+        MockHttpServletResponse badStatus = status(id, carlos, "OPEN", 1);
+        assertThat(badStatus.getStatus()).isEqualTo(422);
+        assertThat((String) JsonPath.read(badStatus.getContentAsString(), "$.code"))
+                .isEqualTo("VALIDATION_FAILED");
+        assertThat(rows(id)).hasSize(2);
+    }
+
+    @Test
+    void ac3AStaleVersionIsAConflictWithTheStoredVersion() throws Exception {
+        String id = assigned(vehicle(), "BRAKES", true, "carlos.mendes");
+
+        MockHttpServletResponse stale = status(id, carlos, "IN_PROGRESS", 0);
+
+        assertThat(stale.getStatus()).isEqualTo(409);
+        assertThat((String) JsonPath.read(stale.getContentAsString(), "$.code"))
+                .isEqualTo("TICKET_VERSION_CONFLICT");
+        assertThat((Integer) JsonPath.read(stale.getContentAsString(), "$.currentVersion"))
+                .isEqualTo(1);
+        assertThat(rows(id)).hasSize(2);
+    }
+
+    // --- AC4: retries ---
+
+    @Test
+    void ac4ARetriedRequestIs200WithTheCurrentTicketAndNoSecondHistoryRow() throws Exception {
+        String id = assigned(vehicle(), "BRAKES", true, "carlos.mendes");
+        long afterStart = started(id);
+
+        MockHttpServletResponse retry = status(id, carlos, "IN_PROGRESS", 1);
+
+        assertThat(retry.getStatus()).isEqualTo(200);
+        assertThat((String) JsonPath.read(retry.getContentAsString(), "$.ticket.status"))
+                .isEqualTo("IN_PROGRESS");
+        assertThat((Object) JsonPath.read(retry.getContentAsString(), "$.change")).isNull();
+        assertThat(version(retry)).isEqualTo(afterStart);
+        assertThat(rows(id)).hasSize(3);
+    }
+
+    @Test
+    void ac4IdenticalResolutionsSentAtOnceAllAnswer200AndLeaveOneRow() throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "BRAKES", true, "carlos.mendes");
+        long version = started(id);
+        int requests = 6;
+        ExecutorService pool = Executors.newFixedThreadPool(requests);
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<Integer>> answers = new ArrayList<>();
+        for (int i = 0; i < requests; i++) {
+            answers.add(
+                    pool.submit(() -> {
+                        go.await();
+                        return status(id, carlos, "RESOLVED", version).getStatus();
+                    }));
+        }
+        go.countDown();
+        for (Future<Integer> answer : answers) {
+            assertThat(answer.get(30, TimeUnit.SECONDS)).isEqualTo(200);
+        }
+        pool.shutdown();
+
+        assertThat(rows(id))
+                .extracting(TicketEventEntity::getEventType)
+                .containsExactly("OPENED", "ASSIGNED", "IN_PROGRESS", "RESOLVED");
+        assertThat(stateOf(bike)).isEqualTo("AVAILABLE");
+    }
+
+    // --- W35-D8: a new blocker while the last one is resolved ---
+
+    @Test
+    void w35D8ABlockingTicketOpenedWhileTheLastBlockerIsResolvedAlwaysEndsInMaintenance()
+            throws Exception {
+        int rounds = 12;
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        for (int round = 0; round < rounds; round++) {
+            Vehicle bike = vehicle();
+            String id = assigned(bike, "BRAKES", true, "carlos.mendes");
+            long version = started(id);
+            CountDownLatch go = new CountDownLatch(1);
+            Future<MockHttpServletResponse> resolving =
+                    pool.submit(() -> {
+                        go.await();
+                        return status(id, carlos, "RESOLVED", version);
+                    });
+            Future<MockHttpServletResponse> opening =
+                    pool.submit(() -> {
+                        go.await();
+                        return open(bike, "MOTOR", true);
+                    });
+            go.countDown();
+            assertThat(resolving.get(30, TimeUnit.SECONDS).getStatus()).isEqualTo(200);
+            assertThat(opening.get(30, TimeUnit.SECONDS).getStatus()).isEqualTo(201);
+
+            assertThat(stateOf(bike))
+                    .as("round %d: an unresolved blocking ticket exists, so no release", round)
+                    .isEqualTo("MAINTENANCE");
+        }
+        pool.shutdown();
+    }
+
+    // --- AC5: history ---
+
+    @Test
+    void ac5TheTechnicianAndTheOperatorSeeEveryChangeWithTimeAndUser() throws Exception {
+        String id = assigned(vehicle(), "BRAKES", true, "carlos.mendes");
+        status(id, carlos, "RESOLVED", started(id));
+
+        for (String path :
+                List.of(MINE + "/" + id + "/history", "/api/v1/tickets/" + id + "/history")) {
+            MockHttpServletResponse history =
+                    send(get(path), path.startsWith(MINE) ? carlos : fleet, null);
+
+            assertThat(history.getStatus()).as(path).isEqualTo(200);
+            String json = history.getContentAsString();
+            assertThat((List<String>) JsonPath.read(json, "$[*].type"))
+                    .containsExactly("OPENED", "ASSIGNED", "IN_PROGRESS", "RESOLVED");
+            assertThat((List<String>) JsonPath.read(json, "$[*].actor"))
+                    .containsExactly(
+                            "ines.duarte", "ines.duarte", "carlos.mendes", "carlos.mendes");
+            assertThat((List<String>) JsonPath.read(json, "$[*].occurredAt"))
+                    .allMatch(t -> !t.isBlank());
+            assertThat((String) JsonPath.read(json, "$[2].actorName")).isEqualTo("Carlos Mendes");
+            assertThat((String) JsonPath.read(json, "$[1].assignee")).isEqualTo("carlos.mendes");
+            assertThat((String) JsonPath.read(json, "$[3].fromStatus")).isEqualTo("IN_PROGRESS");
+        }
+        assertThat(send(head(MINE + "/" + id + "/history"), carlos, null).getStatus())
+                .isEqualTo(200);
+        assertThat(send(head("/api/v1/tickets/" + id + "/history"), fleet, null).getStatus())
+                .isEqualTo(200);
+        assertThat(send(get("/api/v1/tickets/" + id + "/history"), carlos, null).getStatus())
+                .isEqualTo(403);
+        assertThat(send(get(MINE + "/" + id + "/history"), fleet, null).getStatus()).isEqualTo(403);
+        assertThat(
+                        send(get("/api/v1/tickets/" + UUID.randomUUID() + "/history"), fleet, null)
+                                .getStatus())
+                .isEqualTo(404);
+    }
+
+    @Test
+    void ac5AnEscalationAndAReassignmentAreChangesInTheHistoryToo() throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "MOTOR", false, "bruno.sousa");
+        MockHttpServletResponse raised =
+                send(
+                        post("/api/v1/tickets"),
+                        fleet,
+                        "{\"vehicleId\":\""
+                                + bike.id()
+                                + "\",\"kind\":\"REPAIR\",\"priority\":\"P1\",\"blocking\":true,"
+                                + "\"faultCategory\":\"MOTOR\",\"description\":\"Worse\"}");
+        assertThat((String) JsonPath.read(raised.getContentAsString(), "$.outcome"))
+                .isEqualTo("ESCALATED");
+        long version =
+                ((Number) JsonPath.read(raised.getContentAsString(), "$.version")).longValue();
+        assertThat(
+                        send(
+                                        put("/api/v1/tickets/" + id + "/assignee"),
+                                        fleet,
+                                        "{\"technician\":\"carlos.mendes\",\"version\":"
+                                                + version
+                                                + "}")
+                                .getStatus())
+                .isEqualTo(200);
+
+        String json = send(get(MINE + "/" + id + "/history"), carlos, null).getContentAsString();
+
+        assertThat((List<String>) JsonPath.read(json, "$[*].type"))
+                .containsExactly("OPENED", "ASSIGNED", "ESCALATED", "ASSIGNED");
+        assertThat((String) JsonPath.read(json, "$[2].priority")).isEqualTo("P1");
+        assertThat((Boolean) JsonPath.read(json, "$[2].blocking")).isTrue();
+        assertThat((String) JsonPath.read(json, "$[3].assignee")).isEqualTo("carlos.mendes");
+        assertThat(send(get(MINE + "/" + id + "/history"), bruno, null).getStatus())
+                .as("the previous technician no longer sees it")
+                .isEqualTo(404);
+    }
+}

@@ -29,4 +29,17 @@ public interface TicketJpaRepository extends JpaRepository<TicketEntity, UUID> {
     @Query(
             "select count(t) > 0 from TicketEntity t where t.vehicleId = :vehicleId and t.blocking = true and t.status <> 'RESOLVED'")
     boolean existsUnresolvedBlocking(@Param("vehicleId") UUID vehicleId);
+
+    /**
+     * WW-35 (W35-D8): a PostgreSQL advisory lock held until the surrounding transaction ends. Every
+     * ticket write of the vehicle takes it, and so does the decision to release the vehicle. The
+     * first key names the purpose, the second is the vehicle (a hash collision only makes two
+     * vehicles wait for each other, never skips the lock).
+     */
+    @Transactional
+    @Query(
+            value =
+                    "select count(*) from (select pg_advisory_xact_lock(:purpose, :vehicle)) as held",
+            nativeQuery = true)
+    long lockVehicle(@Param("purpose") int purpose, @Param("vehicle") int vehicle);
 }

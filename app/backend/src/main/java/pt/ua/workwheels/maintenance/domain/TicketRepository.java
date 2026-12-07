@@ -3,20 +3,39 @@ package pt.ua.workwheels.maintenance.domain;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** Port. The database, not the caller, decides uniqueness of unresolved tickets (BR6). */
 public interface TicketRepository {
     Optional<Ticket> findUnresolved(UUID vehicleId, String faultCategory);
 
-    /** Throws {@link UnresolvedTicketExistsException} when the unique index refuses the row. */
+    /**
+     * Throws {@link UnresolvedTicketExistsException} when the unique index refuses the row. Also
+     * records the {@code OPENED} history row ({@link TicketEvent#opening}), in the same
+     * transaction.
+     */
     Ticket insert(Ticket ticket);
 
     Optional<Ticket> findById(UUID id);
 
     /**
      * Optimistic: throws {@link TicketVersionConflictException} when the stored version differs.
+     * Records {@code change} as the history row of the version it produces, in the same
+     * transaction, so a change is never stored without its history (WW-35 AC5) and a version is
+     * never described twice (AC4).
      */
-    Ticket update(Ticket ticket);
+    Ticket update(Ticket ticket, TicketChange change);
+
+    /** The history of a ticket, oldest first: by time, then by version. */
+    List<TicketEvent> history(UUID ticketId);
+
+    /**
+     * Runs {@code work} in one transaction that holds the vehicle's maintenance lock. Every insert
+     * and update of a ticket of that vehicle takes the same lock, so a decision taken inside
+     * (WW-35: "no other blocking ticket remains") cannot be overtaken by a ticket written meanwhile
+     * (W35-D8). Nested calls join the same transaction.
+     */
+    <T> T withVehicleLock(UUID vehicleId, Supplier<T> work);
 
     List<Ticket> findAllUnresolved();
 

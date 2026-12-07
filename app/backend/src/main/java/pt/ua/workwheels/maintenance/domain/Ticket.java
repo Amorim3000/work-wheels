@@ -140,6 +140,66 @@ public record Ticket(
                 version);
     }
 
+    /** True when {@code subject} is the ticket's assignee; anything else is not theirs. */
+    public boolean isAssignedTo(String subject) {
+        return subject != null && subject.equals(assigneeSubject);
+    }
+
+    /**
+     * WW-35 AC1: the assignee starts work on an assigned ticket. Someone else's ticket is "not
+     * found" (W35-D11); any other status is an invalid transition.
+     */
+    public TicketTransition startWork(String actor, Instant at) {
+        requireAssignee(actor);
+        if (status != TicketStatus.ASSIGNED) {
+            throw new TicketTransitionException(status, TicketStatus.IN_PROGRESS);
+        }
+        return moveTo(TicketStatus.IN_PROGRESS, TicketEventType.IN_PROGRESS, actor, at);
+    }
+
+    /**
+     * WW-35 AC2: the assignee resolves a ticket in progress; with {@code resolveFromAssigned}
+     * (W35-D3) also an assigned one. Someone else's ticket is "not found"; any other status is an
+     * invalid transition. A resolved ticket is never reopened.
+     */
+    public TicketTransition resolve(String actor, Instant at, boolean resolveFromAssigned) {
+        requireAssignee(actor);
+        boolean allowed =
+                status == TicketStatus.IN_PROGRESS
+                        || (resolveFromAssigned && status == TicketStatus.ASSIGNED);
+        if (!allowed) {
+            throw new TicketTransitionException(status, TicketStatus.RESOLVED);
+        }
+        return moveTo(TicketStatus.RESOLVED, TicketEventType.RESOLVED, actor, at);
+    }
+
+    private void requireAssignee(String actor) {
+        if (!isAssignedTo(actor)) {
+            throw new TicketNotFoundException();
+        }
+    }
+
+    private TicketTransition moveTo(
+            TicketStatus target, TicketEventType type, String actor, Instant at) {
+        Ticket next =
+                new Ticket(
+                        id,
+                        vehicleId,
+                        organizationId,
+                        kind,
+                        priority,
+                        blocking,
+                        faultCategory,
+                        description,
+                        target,
+                        assigneeSubject,
+                        createdAt,
+                        deadline,
+                        createdBy,
+                        version);
+        return new TicketTransition(next, new TicketChange(type, status, actor, at));
+    }
+
     public boolean isUnresolved() {
         return status != TicketStatus.RESOLVED;
     }
