@@ -30,7 +30,7 @@ Marked by the spec author. Reviewers own the final marks.
 - [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
 - [ ] Feature meets measurable outcomes defined in Success Criteria. *Cannot be assessed before implementation.*
-- [x] No implementation details leak into specification beyond what the ACs name
+- [ ] No implementation details leak into specification. *Not met, same reason as the first Content quality item: the ACs name Prometheus and PromQL; other details stay in plan.md and contracts/. (2026-12-07: made consistent with that item.)*
 
 ## Notes
 

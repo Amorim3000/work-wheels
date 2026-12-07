@@ -98,6 +98,7 @@ Rui (client manager, Hospital da Ria) picks a period and sees his organization's
 - **FR-012** Metric labels MUST contain no tenant or personal data. *Official requirement: Jira AC5, ADR 0008, Product Specification data section, QA §4.3.* **Contradicted by FR-010.** Proposed replacement (**Pending**, XD-18): labels contain no personal data; the only tenant data is the `organization` label (organization UUID or `none`) on `workwheels.api.requests` and `telemetry.lag`.
 - **FR-013** The same panel and API contract MUST be reused unchanged by WW-86 platform health. *Official requirement: Jira description, FR-M3. Reviewer decision RQ10; XD-18 (closed: WW-117 owns collection, formulas, contract and the reusable panel; WW-86 places it).*
 - **FR-014** WW-117 MUST provide the HTTP latency histogram (per route, no organization) and the telemetry lag timer, reusable by WW-84 and WW-28. *Reviewer decision RQ6.*
+- **FR-015** For `FLEET_MANAGER` and `ADMIN`, the response MUST include `platformHealth` (`UP`, `DOWN` or `UNKNOWN`) computed server-side from the backend's own health indicator; `CLIENT_MANAGER` does not receive it. `DOWN` and `UNKNOWN` are never presented as healthy. WW-86's health page reads it. *Developer contract with WW-86 (same author; coordinator decision 2026-12-07): the browser cannot reach `/actuator/health`.*
 
 ### Key entities
 
@@ -148,12 +149,13 @@ All are **Reviewer decisions** unless marked; none is PO-approved. Details: [rev
 ## Dependencies
 
 **Provided by this story (producer):**
-- Technical metrics API and panel — [contracts/technical-metrics-api.md](contracts/technical-metrics-api.md). Consumers: client, fleet and admin areas; WW-86.
+- Technical metrics API (including `platformHealth`, FR-015) and panel — [contracts/technical-metrics-api.md](contracts/technical-metrics-api.md). WW-117 places the panel in the client and fleet areas; WW-86 places it in the admin area.
 - Meters `http.server.requests` SLO buckets, `workwheels.api.requests`, `telemetry.lag`, `telemetry.lag.invalid`, coverage marker — [contracts/metrics-source-port.md](contracts/metrics-source-port.md). Consumers: WW-84, WW-28.
 
 **Consumed:**
 - Prometheus scrape of `/actuator/prometheus` — on `main` from WW-77 (`app/monitoring/prometheus.yml:9-12`, `app/compose.deploy.yml:27-29`).
-- Memberships — `organization.api.MembershipService` (existing).
+- Memberships — `organization.api.MembershipService` (existing), and WW-22's shared `MembershipPolicy` for scope resolution (integration order: WW-22 first).
+- The backend's own health indicator, read in-process for `platformHealth` (FR-015).
 - **Developer contract with the fleet module owner:** additive, nullable `organizationId` on `fleet.api.VehicleRef` so telemetry can attribute lag (research R3, R16).
 - **Approvals:** ADR 0008 amendment (team/architecture), AC5 rewording and AC6 (PO), Product Specification wording (PO), QA Manual §4.3 wording (QA owner) — XD-18.
 

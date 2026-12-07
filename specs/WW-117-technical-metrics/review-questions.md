@@ -2,6 +2,10 @@
 
 # Review questions: WW-117 — Technical metrics
 
+Ten open points. Recommendations are recommendations only: nothing here is decided. "Blocks the spec" means the spec cannot be approved as is; "blocks implementation" means the spec can be approved with the marker, but the affected code cannot be finished.
+
+*(2026-12-07: the paragraph above is the original introduction of the first draft, restored verbatim from `origin/WW-117-technical-metrics` as history after the independent review. It no longer describes the current state: see the paragraph below and the Outcome blocks.)*
+
 This file is history. The original ten questions and their text are kept as written on 2026-12-07 (first draft); each now has an **Outcome (2026-12-07)** block from the review consolidation, and RQ11 was added. Original text, kept: "Ten open points. Recommendations are recommendations only: nothing here is decided." "Blocks the spec" means the spec cannot be approved as is; "blocks implementation" means the spec can be approved with the marker, but the affected code cannot be finished.
 
 | ID | Topic | Blocking | Who decides |
@@ -233,3 +237,13 @@ Not decided here; for the coordinator.
 - **Scope of FLEET_MANAGER vs ADMIN.** The register gives both the platform view. ADMIN has no business permissions (XD-15) and no tenant scope in code; that argues against per-organization selection for ADMIN even if the PO allows it for FLEET_MANAGER.
 - **Shared membership policy (XD-15).** WW-117's scope resolution and the request attribute it needs should consume the shared membership policy of WW-22/WW-86 instead of copying the `VehicleController` logic: developer contract with the WW-22 and WW-86 owners.
 - **Re-estimate.** Jira "suggested 3, not agreed" no longer fits: proposed 8 with the organization scope, 5 if XD-18 is rejected (research R15).
+
+## Independent review fixes (2026-12-07)
+
+Coordinator decisions applied after the independent review of the consolidated specs. Text above is kept as history; where it differs, this section and `spec.md` are current.
+
+- **RQ10 and inconsistency 12 (platform health).** The browser cannot reach `/actuator/health`: nginx proxies only `/api/v1/` (`app/frontend/nginx.conf:16,29`) and the deployment moves actuator to the private port 8081 (`app/compose.deploy.yml:27-28`). The metrics contract gets an additive `platformHealth` field (`UP` / `DOWN` / `UNKNOWN`), computed server-side from the backend's own health indicator, visible to FLEET_MANAGER and ADMIN only (FR-015, T027a). WW-86's health page reads it. Provenance: Developer contract with WW-86 (same author).
+- **RQ10 (placement).** WW-117 places the panel in the client and fleet areas only; WW-86 alone places it in the admin area and owns that E2E check (T027, contract, plan).
+- **RQ7 (scope rule).** `VehicleController` gives the platform scope only to FLEET_MANAGER; this endpoint extends that rule with ADMIN (contract, plan).
+- **Dependencies.** WW-117 depends on fleet `VehicleRef.organizationId` and on WW-22's `MembershipPolicy` (integration order).
+- **Checklist.** The two "no implementation details" items now agree (both not met, for the same reason).

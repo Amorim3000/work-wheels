@@ -23,6 +23,7 @@
 - **No double counting *(XD-18)*:** per-organization counts plus `none` equal the platform count (Prometheus-side in promtool, and on the real scrape in integration).
 - **HTTP buckets:** `http_server_requests_seconds_bucket` exported with the agreed `le` values and no organization label.
 - **Cardinality:** series count on the deployed stack before/after (T034); a recorded measurement, not a pass/fail gate until thresholds are agreed.
+- **Platform health (FR-015):** unit test of the mapping (`UP`, `DOWN`, `OUT_OF_SERVICE`, `UNKNOWN`, exception, timeout); integration: present for fleet manager and admin, absent for client manager, unchanged when Prometheus is down.
 - **Architecture:** ArchUnit for `reporting`.
 - **Frontend (Vitest):** four states in plain words; never 0 when `value` is null; an available 0 shows 0 %; ratio → percentage; counts marked approximate.
 
@@ -45,7 +46,7 @@ Required now (they were "not applicable" in the first draft): isolation of the A
 ## Ownership of tests
 
 - **WW-117 owns:** everything above.
-- **Consumers own:** WW-86 — the admin platform-health page places the panel (an E2E check that the panel renders there); WW-84 — dashboards and alerts using the meters; WW-28 — the SLO3 run reading `telemetry.lag`.
+- **Consumers own:** WW-86 — the admin platform-health page places the panel and shows `platformHealth` (the E2E check that both render there); WW-84 — dashboards and alerts using the meters; WW-28 — the SLO3 run reading `telemetry.lag`.
 
 ## Which checks prove it
 

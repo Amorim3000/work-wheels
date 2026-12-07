@@ -49,9 +49,13 @@ An empty count or coverage result is 0 (contracts/metrics-source-port.md), so "n
 
 Order of states (Engineering recommendation): source unavailable → coverage → samples → available. An invalid value with too few samples reports the sample problem, because an empty result with zero requests is the normal "no activity" case. `minSamples` (Reviewer decision RQ2) and `minCoverage` (Reviewer decision RQ11) are configuration, never hard-coded in the policy; boundary tests use 99/100 and 0.89/0.90.
 
+## PlatformHealth (enum)
+
+`UP`, `DOWN`, `UNKNOWN`. Mapped from the backend's own aggregated health status (`UP` → `UP`; `DOWN`, `OUT_OF_SERVICE` → `DOWN`; anything else, an error or a timeout → `UNKNOWN`). Coordinator decision 2026-12-07; Developer contract with WW-86. Mapping: Engineering recommendation.
+
 ## TechnicalMetricsReport (value object)
 
-`period`, `scope`, `apiLatencyP95`, `errorRate`, `telemetryLagP95`. Serialized as in [contracts/technical-metrics-api.md](contracts/technical-metrics-api.md).
+`period`, `scope`, `apiLatencyP95`, `errorRate`, `telemetryLagP95`, and `platformHealth` only when the caller is `FLEET_MANAGER` or `ADMIN`. Serialized as in [contracts/technical-metrics-api.md](contracts/technical-metrics-api.md).
 
 ## Meters (telemetry, reporting web filter, configuration)
 

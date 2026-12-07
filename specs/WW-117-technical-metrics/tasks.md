@@ -49,7 +49,8 @@
 - [ ] T024 [US1] Implement `TechnicalMetricsService` (scope resolution, parallel reads under one deadline) and `TechnicalMetricsController`.
 - [ ] T025 [US1] Cucumber feature `features/reporting/technical-metrics.feature` (AC1, AC2, AC3, RQ11; AC6 once approved), `@REQ_WW-117`.
 - [ ] T026 [P] [US1] Frontend Vitest tests then `TechnicalMetricsPanel.tsx`: presets, scope label, three values, counts marked approximate, coverage, four states in plain words, ratio → percentage, help text; API call in `api.ts`.
-- [ ] T027 [US1] Place the panel in `ClientArea`, `FleetArea`, `AdminArea`.
+- [ ] T027 [US1] Place the panel in `ClientArea` and `FleetArea`. WW-86 alone places it in `AdminArea` and owns that E2E check.
+- [ ] T027a [US3] Tests first, then `platformHealth` (FR-015): present for FLEET_MANAGER and ADMIN, absent for CLIENT_MANAGER; mapping `UP` → `UP`, `DOWN`/`OUT_OF_SERVICE` → `DOWN`, other status, exception or timeout → `UNKNOWN`; unchanged when Prometheus is down. Developer contract with WW-86.
 - [ ] T028 [US1] Set `WORK_WHEELS_REPORTING_PROMETHEUS_BASE_URL=http://prometheus:9090` for the backend in `app/compose.monitoring.yml` (configuration only).
 
 ## Phase 5: US3 — Roles and scope
@@ -57,7 +58,7 @@
 - [ ] T029 [US3] Security integration tests: 200 for client manager, fleet manager, admin; 403 for employee and technician; 401 without session.
 - [ ] T030 [US3] **[XD-18]** Isolation tests with two organizations: client manager A gets scope A and only A's numbers; `organizationId=B` → 404 identical to unknown; client manager with zero or two organizations → 403; fleet manager and admin get platform; `organizationId` from fleet manager/admin → 422 until T002 decides.
 - [ ] T031 [US3] Route rule in `iam/SecurityConfiguration.java`.
-- [ ] T032 [US3] Playwright `technical-metrics.spec.ts`: allowed roles see the panel (values `SOURCE_UNAVAILABLE` in E2E), employee and technician see no link and are refused, axe has no violations.
+- [ ] T032 [US3] Playwright `technical-metrics.spec.ts`: client manager and fleet manager see the panel in their areas (the admin area is WW-86's E2E) (values `SOURCE_UNAVAILABLE` in E2E), employee and technician see no link and are refused, axe has no violations.
 
 ## Phase 6: US4 — Labels
 
@@ -71,5 +72,5 @@
 
 ## Dependencies
 
-T001–T005 before anything **[XD-18]**. T010 → T011; T012, T013, T014 → T022. T003 → T016 → T017. T018 → T019 → T021 → T024. T020 → T021. T023 → T024 → T025, T026 → T027. T029 → T031 → T032. T030 after T016 and T024. T033 after T011, T014 (and T016). T035, T036 last.
+T001–T005 before anything **[XD-18]**. T010 → T011; T012, T013, T014 → T022. T003 → T016 → T017. T018 → T019 → T021 → T024. T020 → T021. T023 → T024 → T025, T026 → T027; T024 → T027a. T029 → T031 → T032. T030 after T016 and T024. T033 after T011, T014 (and T016). T035, T036 last.
 Parallel after the gate: T007, T008, T009, T010, T012, T013, T018, T022, T023, T026.

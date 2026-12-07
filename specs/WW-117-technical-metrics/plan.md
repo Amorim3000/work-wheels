@@ -7,7 +7,7 @@
 
 ## Summary
 
-Add the missing meters (SLO-bucketed HTTP histogram, an organization-tagged API request timer, an organization-tagged telemetry lag timer, a coverage marker) and a read-only `reporting` module that queries Prometheus over HTTP for one period and scope, then turns each reading into one of four states. Expose it on `GET /api/v1/reporting/technical-metrics` and show it in one React panel in the client, fleet and admin areas. Engineering choices are **Engineering recommendations**; product choices are **Reviewer decisions** (RQ1–RQ11); the organization dimension is **Pending** XD-18.
+Add the missing meters (SLO-bucketed HTTP histogram, an organization-tagged API request timer, an organization-tagged telemetry lag timer, a coverage marker) and a read-only `reporting` module that queries Prometheus over HTTP for one period and scope, then turns each reading into one of four states. Expose it on `GET /api/v1/reporting/technical-metrics` (plus an additive `platformHealth` field for FLEET_MANAGER and ADMIN, from the backend's own health indicator; Developer contract with WW-86) and show it in one React panel that WW-117 places in the client and fleet areas; WW-86 places it in the admin area. Engineering choices are **Engineering recommendations**; product choices are **Reviewer decisions** (RQ1–RQ11); the organization dimension is **Pending** XD-18.
 
 ## Technical context
 
@@ -48,7 +48,7 @@ specs/WW-117-technical-metrics/
 app/backend/src/main/java/pt/ua/workwheels/reporting/
 ├── domain/        MeasurementPeriod, MetricsScope, MetricKind, TechnicalMetric, TechnicalMetricsReport,
 │                  AvailabilityPolicy, TechnicalMetricsSource (port), SourceReading
-├── application/   TechnicalMetricsService (Clock, scope resolution via MembershipService, parallel reads, policy)
+├── application/   TechnicalMetricsService (Clock, scope resolution via MembershipService, parallel reads, policy, platformHealth for FLEET_MANAGER/ADMIN)
 ├── adapter/
 │   ├── prometheus/ PrometheusMetricsSource (RestClient, PromQL from contracts/metrics-source-port.md)
 │   └── web/        TechnicalMetricsController; API request metrics filter (workwheels.api.requests)
@@ -60,7 +60,7 @@ app/backend/src/main/java/pt/ua/workwheels/iam/ (request attribute with the reso
 app/backend/src/main/resources/application.yml   (SLO buckets for http.server.requests; reporting.* properties)
 app/compose.monitoring.yml   (backend env WORK_WHEELS_REPORTING_PROMETHEUS_BASE_URL=http://prometheus:9090; config only)
 app/monitoring/technical-metrics.test.yml (promtool) + CI step and make target running promtool on both test files
-app/frontend/src/pages/TechnicalMetricsPanel.tsx (+ test), used from Areas.tsx ClientArea, FleetArea, AdminArea
+app/frontend/src/pages/TechnicalMetricsPanel.tsx (+ test), placed in Areas.tsx ClientArea and FleetArea (WW-86 places it in AdminArea)
 app/e2e/tests/technical-metrics.spec.ts
 ```
 
@@ -68,7 +68,7 @@ app/e2e/tests/technical-metrics.spec.ts
 
 ## Design notes
 
-- **Scope and authorization (research R7):** route rule for `CLIENT_MANAGER`, `FLEET_MANAGER`, `ADMIN`. Scope as in `VehicleController.organizationScope`: fleet manager or admin → platform; otherwise the client-manager membership's organization; none → 403. Never `TenantContext.current()` as authorization (XD-16).
+- **Scope and authorization (research R7):** route rule for `CLIENT_MANAGER`, `FLEET_MANAGER`, `ADMIN`. `VehicleController.organizationScope` gives the platform scope only to FLEET_MANAGER; this endpoint extends that rule with ADMIN: fleet manager or admin → platform; otherwise the client-manager membership's organization; none → 403. Never `TenantContext.current()` as authorization (XD-16).
 - **API request timer (constraint, not class design):** it must see every `/api/v1/**` response including 401/403 from security, so it wraps the security chain. The organization is known only after authentication and the `TenantContext` binding is closed by the time the request ends, so the organization is passed through a request attribute set where the scope is resolved and read when the timer stops. Unhandled exceptions count as `server_error=true`.
 - **Telemetry lag:** in `TelemetryService`, on `APPLIED`, read the clock again right after `upsertIfNewer` returns (the statement autocommits, research R3), before the log line and `markUnderMaintenance`; negative → invalid counter. Organization from `VehicleRef.organizationId` (or `none`).
 - **No double counting:** one `organization` value per observation; platform = sum over all values.
@@ -76,6 +76,8 @@ app/e2e/tests/technical-metrics.spec.ts
 - **Concurrency (ADR 0003, XD-17):** not applicable; read-only, no locks. `RestClient` is thread-safe; queries run in parallel under one deadline. No cache.
 - **Configuration:** `prometheus.base-url` has no default (unset → `SOURCE_UNAVAILABLE`); `min-samples` 100, `min-coverage` 0.90, `timeout` 500 ms, `scrape-interval` 15 s.
 - **If XD-18 is rejected:** drop the `organization` tag, the scope resolution and the fleet contract; keep everything else (platform-only fallback).
+- **Platform health (coordinator decision 2026-12-07):** `platformHealth` (`UP` / `DOWN` / `UNKNOWN`) read in-process from the backend's aggregated health indicator, only for FLEET_MANAGER and ADMIN; omitted for CLIENT_MANAGER. Not from Prometheus and not from `/actuator/health` over HTTP (the browser cannot reach it, `app/frontend/nginx.conf:16,29`; deployment moves actuator to port 8081, `app/compose.deploy.yml:27-28`). Whether the health bean is available in the main context with a separate management port is to be checked at implementation (Engineering recommendation).
+- **Dependencies (integration order, coordinator 2026-12-07):** fleet `VehicleRef.organizationId` (developer contract) and WW-22's `MembershipPolicy` for scope resolution.
 - **Migrations:** none.
 
 ## Risks
