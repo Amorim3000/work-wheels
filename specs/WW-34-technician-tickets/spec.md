@@ -1,6 +1,6 @@
 # Feature Specification: WW-34 — Technician ticket list
 
-**Feature branch:** `WW-34-technician-tickets` (stacked on `WW-116-Open-and-assign-maintenance-tickets`; WW-34 depends on WW-116)
+**Feature branch:** `WW-34-Technician-ticket-list` (stacked on `WW-116-Open-and-assign-maintenance-tickets`; WW-34 depends on WW-116)
 **Created:** 2026-12-07 | **Status:** Draft for approval | **Reviewer:** Nuno Costa
 **Input:** [WW-34](https://work-wheels-tqs.atlassian.net/browse/WW-34) as pasted by the owner on 2026-12-07; [US14](../../doc/content/requirements/user-stories/us14.md); product specification §3.3.3 and the product baseline (FR-O4, FR-O6; BR5, BR16, BR17; UC7; N7; scenario S5).
 
@@ -42,7 +42,7 @@
 ## Success criteria
 - **SC-001:** unit tests show the order and its determinism (shuffled storage order, ties), own-tickets-only, and the freshness boundary; test names carry BR5/BR16/BR17.
 - **SC-002:** integration tests show the role matrix, that technician A cannot read technician B's ticket (404, same body as an unknown id) and the detail content with seeded telemetry.
-- **SC-003:** Gherkin scenarios carry `@REQ_WW-34` and one `@TEST_` each (umbrella `WW-49` until the atomic Tests exist); Playwright on a phone viewport with axe.
+- **SC-003:** Gherkin scenarios carry `@REQ_WW-34` and one `@TEST_` each (the atomic Tests AT-US14-AC1 to AC5 are WW-146 to WW-150; the umbrella WW-49 stays linked to the story); Playwright on a phone viewport with axe.
 
 ## Edge cases
 - Telemetry arrives for the vehicle while the detail is open: the screen shows what it loaded; reopening reloads (no push).

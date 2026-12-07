@@ -1,6 +1,6 @@
 # WW-34 evidence
 
-Measured on 2026-12-07 at the head of branch `WW-34-technician-tickets` (stacked on WW-116, after the independent review fixes and the merge of WW-116 head `de0866e`). No Xray result exists and none is claimed; the Xray Tests of the criteria are not created yet (scenarios carry the umbrella `@TEST_WW-49`).
+Measured on 2026-12-07 at the head of branch `WW-34-Technician-ticket-list` (stacked on WW-116, after the independent review fixes and the merge of WW-116 head `de0866e`). No Xray result exists and none is claimed; the Xray Tests of the criteria are not created yet (scenarios are tagged with the atomic Tests WW-146 to WW-150; the umbrella WW-49 stays linked to the story).
 
 - `make verify` exit 0: `spotless:check`, Prettier, `tsc --noEmit`, Ruff, one `mvn verify` with **365 unit and 210 integration/Cucumber tests, 0 failures**, 59 frontend tests, strict MkDocs build.
 - `make e2e`: **70 of 70 passed** (includes the WW-116 tests), including 5 new tests in `technician-tickets.spec.ts` on a 390 x 844 viewport (own tickets and order, detail, grouping by hub, API refusals, axe scan) and the new row of the authorization matrix. The first axe scan found a real defect (`label-content-name-mismatch`: the "Details" button's accessible name did not contain its visible text); fixed by naming it "Details for <vehicle>, <priority>".
@@ -9,6 +9,6 @@ Measured on 2026-12-07 at the head of branch `WW-34-technician-tickets` (stacked
 
 ## Not done / for people
 - Independent Opus 5.5 review done (read-only); its findings and answers are rows W34-F-01 to W34-F-08 in `doc/content/qa/ai-log.md`. The counts above were measured after those fixes.
-- Xray: create the five atomic Tests from `WW-34-xray-gherkin-tests.csv` (session scratchpad), then replace `@TEST_WW-49` in the feature with their keys.
+- Xray: the five atomic Tests exist (AT-US14-AC1 to AC5 = WW-146 to WW-150, created by the owner from the generated CSV) and the scenarios are tagged with them; the umbrella WW-49 stays linked to the story. No Xray execution result exists yet.
 - Product Owner confirmation of decisions W34-D1 to W34-D6 (spec.md).
 - No manual pass on a real phone has been done.

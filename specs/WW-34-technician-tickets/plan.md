@@ -18,4 +18,4 @@
 - Unit: `TicketOrderTest`, `TechnicianTicketServiceTest`. Integration: `TechnicianTicketApiIT`. Gherkin: `features/maintenance/technician-tickets.feature` with `TechnicianTicketSteps`. e2e: `technician-tickets.spec.ts` (phone viewport, axe) and rows in `authorization.spec.ts`. Vitest for the helpers.
 
 ## Xray
-- Atomic Gherkin Tests per criterion (CSV in the session scratchpad, imported by the owner); the scenarios carry `@TEST_WW-49` until the keys exist.
+- Atomic Gherkin Tests per criterion (CSV in the session scratchpad, imported by the owner); the scenarios are tagged with the atomic Tests WW-146 to WW-150 (umbrella WW-49 stays linked to the story).
