@@ -1,8 +1,8 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. This file is history: original questions are kept unchanged; each has an "Outcome (2026-12-07)" block.
 
 # Review questions: WW-105
 
-Each section is an open decision. Recommendations are recommendations, not decisions.
+Each section was an open decision when drafted. Recommendations in the original text were recommendations, not decisions. Outcomes follow the WW-105 review report (2026-12-07) and the cross-story register (XD-nn), which wins on cross-cutting items.
 
 ## RQ-01 F12: which module enforces capacity atomically, and the lock order
 
@@ -12,6 +12,13 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Recommendation:** A, with the global lock order organization → department → vehicles → hubs (ids ascending) and `MANDATORY` transactions. It keeps one rule, one source of truth and Table 4.4's direction, and matches ADR 0003's vehicle-first locking.
 - **Blocking:** blocks implementation (not the spec).
 - **Who decides:** engineering (team review).
+
+**Outcome (2026-12-07)**
+
+- **Decision:** option A. `organization` owns hubs, capacities and the rule; `fleet` owns vehicles, allocation and `currentHub` and supplies counts through `HubOccupancy` in `organization.api`. BR11/BR23 implemented once. No counters, Redis or distributed locks. Lock order replaced by the global order of XD-17: `account → membership → organization → department → ticket → booking → trip → vehicle → hub`.
+- **Provenance:** Engineering recommendation (report D-WW105-15, D-WW105-16); lock order XD-17 is a Developer contract with WW-13, WW-23, WW-30, WW-31, WW-33, WW-87, WW-88.
+- **Evidence:** Product Spec §3.2.4 F12, Table 4.4; ADR 0003; register XD-01, XD-17.
+- **Status:** Engineering decision; needs team agreement and the lock-order contract with the other owners. Not blocking the spec.
 
 ## RQ-02 An organization already below BR23 (bootstrap)
 
@@ -23,6 +30,14 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Blocking:** blocks implementation of the BR23 check.
 - **Who decides:** PO.
 
+**Outcome (2026-12-07)**
+
+- **Decision:** register item XD-04, **Pending PO approval** (PO-01). Until decided, BR23 is applied literally: any registration or change that leaves `C < F` is refused. Both options are documented ([contracts/capacity-check.md §6](contracts/capacity-check.md)): A (reviewer preference) progressive preparation while `C < F`, only registrations and increases, no new allocations, trip-start restrictions for the PO; B (engineering alternative, KISS) no exception, several hubs in one atomic request and/or hubs created in the same seed step (48 vehicles → two hubs of 30 together → 60, accepted with `HUB_MARGIN_LOW`). No organization state machine.
+- **Data actually affected (checked 2026-12-07, [research.md R9](research.md)):** only databases loaded with the opt-in seed profile `synthetic-inventory-100` (Hospital da Ria 48, Universidade de Aveiro 29 allocated vehicles, no hubs). Migrations V1–V8 allocate no vehicle; no product operation allocates vehicles before WW-13. The original text's claim that "real client organizations will be in the same state when this ships" is not supported by the code. With WW-13's staged flow (XD-06), new organizations cannot fall below BR23.
+- **Difference from the original recommendation:** the original recommended option (1) "increases always accepted"; the report preferred progressive preparation; the register keeps literal BR23 until the PO decides.
+- **Question for the PO:** "An organization has 48 allocated vehicles and no hubs. Registering a first hub of 30 places leaves 30 < 48. Should that registration be refused (option B: register both hubs together, 60 places, in one request), or accepted while the organization is still being prepared (option A, with new allocations refused until 48 places exist)? Today this only happens in demo data."
+- **Provenance:** Pending PO approval (XD-04). **Status:** Open for the PO, not blocking implementation (literal BR23 is implementable; the new seed profile avoids the state). Owner: PO (Afonso Amorim, PO role).
+
 ## RQ-03 Hard limit per hub: physical or effective capacity; effective capacity without a client rule
 
 - **Context and source:** ADR 0011 "effective capacity is the client's rule, which never exceeds the operator's physical capacity"; BR11 "The operator sets the physical capacity; the client sets its rule of use within it"; WW-23 owns the rule and is blocked by WW-105.
@@ -31,6 +46,13 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Recommendation:** (1): WW-105 works on its own and WW-23 tightens it later.
 - **Blocking:** blocks implementation (AC2 detail, contract field).
 - **Who decides:** PO.
+
+**Outcome (2026-12-07)**
+
+- **Decision:** effective capacity = rule capacity when set (WW-23), otherwise physical. BR11 per hub uses the current **effective** capacity. Rule capacity is stored as nullable `hub.rule_capacity` on the same row (column added by WW-105's migration, written by WW-23). Raising physical never changes an explicit rule; lowering physical below an explicit rule is refused (`HUB_CAPACITY_BELOW_RULE`); lowering below occupancy is refused. Effective 0 only on an empty hub with BR23 holding.
+- **Provenance:** Official requirement (ADR 0011, BR11, Figure 3.1a) for the model; Reviewer decision for the default "effective = physical" (XD-03); column placement Developer contract with WW-23.
+- **Evidence:** report D-WW105-03; register XD-03.
+- **Status:** Decided by reviewer, pending PO approval of the default only; not blocking.
 
 ## RQ-04 Same-organization placement; unallocated vehicles at hubs (D-05 wording difference)
 
@@ -41,6 +63,12 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Blocking:** blocks implementation.
 - **Who decides:** PO (semantics), team (enforcement).
 
+**Outcome (2026-12-07)**
+
+- **Decision:** option (1). A vehicle's current hub always belongs to its allocated organization; unallocated vehicles have no current hub; the operator's location is not a hub. Enforced by composite FK + CHECK. No shared or operator warehouse hubs in this story.
+- **Provenance:** Reviewer decision derived from BR10/BR17/BR23 and D-05 (report D-WW105-08); XD-13 ("only vehicles allocated to the org may be at its hubs").
+- **Status:** Decided by reviewer; consistent with the D-05 decided text, so no PO question remains. Not blocking.
+
 ## RQ-05 Which vehicles count as "allocated" for BR23
 
 - **Context and source:** BR23 "number of vehicles allocated to the organization"; lifecycle includes RETIRED and the independent `active` flag (ADR 0013).
@@ -49,6 +77,14 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Recommendation:** (2): inactive and maintenance vehicles still occupy places; retired ones should leave the hubs (WW-91 decides what retirement does to the current hub).
 - **Blocking:** blocks implementation of the count.
 - **Who decides:** PO.
+
+**Outcome (2026-12-07)**
+
+- **Decision:** option (1), not the original recommendation (2). `F` counts every vehicle allocated to the organization, whatever its state or `active` flag, including RETIRED while still allocated. One count, owned by fleet through `HubOccupancy.vehiclesAllocatedTo`, used by WW-13, WW-23 (quota ceiling, BR2) and WW-105. Whether retirement also deallocates and clears `currentHub` is register item XD-12, **Pending PO approval** (PO-03); WW-105 creates no retirement operation.
+- **Provenance:** Official requirement (BR23 "allocated", XD-02); XD-12 Pending PO approval.
+- **Evidence:** report D-WW105-09, D-WW105-10; Product Spec §3.2.3 BR2, §3.2.4, §3.3.1; ADR 0013.
+- **Question for the PO (XD-12):** "When a vehicle is retired, should it also stop being allocated to its organization and leave its hub (history kept), once the operator confirms it has physically left? Example: a hub of 20 with a retired vehicle still parked keeps that place taken and the organization's fleet count includes it until then."
+- **Status:** count resolved by source; retirement open for the PO (owner PO, coordinated with WW-91). Not blocking WW-105.
 
 ## RQ-06 Hub fields: location format, name uniqueness, capacity upper bound
 
@@ -59,6 +95,12 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Blocking:** blocks implementation of AC4 details only.
 - **Who decides:** PO (format, uniqueness); team (technical bound).
 
+**Outcome (2026-12-07)**
+
+- **Decision:** readable location (free text, 1–200), latitude and longitude mandatory, name required and unique per organization case-insensitively (same name allowed in other organizations), capacity integer ≥ 1 with no product maximum (only the 32-bit technical bound; the 1000 bound is dropped). Invalid coordinates refused.
+- **Provenance:** coordinates mandatory = **Developer contract with WW-88** (nearest hub with space, BR24), not a PO requirement; other field rules Engineering recommendation (report D-WW105-13).
+- **Status:** Engineering decision + contract to confirm with WW-88's owner. Not blocking.
+
 ## RQ-07 Who sets the margin parameter A
 
 - **Context and source:** Table 3.1 "Hub margin (BR23) A = 0.75, Organisation". WW-23's list of per-organization rules does not include A; no story configures it.
@@ -67,6 +109,12 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Recommendation:** (1) now, (3) later if the PO wants it configurable.
 - **Blocking:** non-blocking (default is approved).
 - **Who decides:** PO (whether configurable), team (storage).
+
+**Outcome (2026-12-07)**
+
+- **Decision:** option (1): `organization.hub_margin` default 0.75, no write path in WW-105; future configuration may be coordinated with WW-23. Exact arithmetic.
+- **Provenance:** default Official requirement (Table 3.1); storage per organization Reviewer decision (report D-WW105-06).
+- **Status:** Decided by reviewer; not blocking.
 
 ## RQ-08 Capacity decrease below the vehicles currently at the hub
 
@@ -77,6 +125,12 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Blocking:** non-blocking (follows from BR11); confirmation wanted.
 - **Who decides:** PO.
 
+**Outcome (2026-12-07)**
+
+- **Decision:** option (1), refuse with `409 HUB_CAPACITY_BELOW_OCCUPANCY`. Example: capacity 20, 15 parked, request 10 → refused; relocate first. Must respect BR11 and BR23 together.
+- **Provenance:** Official requirement (BR11), confirmed by the reviewer (report D-WW105-05); XD-03.
+- **Status:** Resolved by source.
+
 ## RQ-09 Scope of the operator placement operation
 
 - **Context and source:** Jira "place vehicles at them"; AC2/AC6 need a placement; relocation between hubs is WW-33; UC8 "Vehicle with an active trip cannot be relocated".
@@ -85,6 +139,12 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Recommendation:** (1).
 - **Blocking:** blocks implementation of the placement endpoint.
 - **Who decides:** PO with team.
+
+**Outcome (2026-12-07)**
+
+- **Decision:** option (1). WW-105 owns initial placement only (operator's location → hub). Hub-to-hub moves are WW-33; trip start WW-87; return WW-88. The single `placeAtHub` is replaced by operation-specific methods sharing internal primitives ([contracts/vehicle-current-hub.md](contracts/vehicle-current-hub.md)). Initial placement refuses IN_USE and vehicles in relocation transit; the transit marker is a Developer contract with WW-33.
+- **Provenance:** Reviewer decision (report D-WW105-11), XD-13.
+- **Status:** Decided by reviewer; the transit marker blocks only the guard in initial placement until agreed with WW-33.
 
 ## RQ-10 Seed transition for databases already seeded by WW-77
 
@@ -95,6 +155,12 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Blocking:** blocks implementation of the seed.
 - **Who decides:** team (WW-77 owner and whoever runs staging).
 
+**Outcome (2026-12-07)**
+
+- **Decision:** option (1): a new seed profile loaded only into a fresh or explicitly prepared synthetic database. No automatic deletion, no overwriting of user changes, no reset of shared environments without authorization, no weakening of the loader's fail-closed checks.
+- **Provenance:** Engineering recommendation (report D-WW105-20).
+- **Status:** Engineering decision; the staging reset itself needs the authorization of whoever runs staging.
+
 ## RQ-11 Seed activation vs WW-91
 
 - **Context and source:** Jira WW-105 "set them active, so booking can be demoed before WW-91"; brief: activation as a product operation is WW-91. PR #84 also changes `FleetApi`.
@@ -102,6 +168,12 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Alternatives:** (1) seed-only system path (extend `registerIfAbsent` with `currentHubId` and `active`), never exposed over HTTP; (2) wait for WW-91 and seed through its operation; (3) set the flag by SQL in the loader.
 - **Recommendation:** (1): no HTTP surface, keeps the loader's fail-closed checks; (3) bypasses fleet.
 - **Blocking:** non-blocking. **Who decides:** team.
+
+**Outcome (2026-12-07)**
+
+- **Decision:** option (1): seed-only internal path, never HTTP; no second public activation operation. WW-91 owns activation and the first history entry of seeded vehicles.
+- **Provenance:** Reviewer decision (report D-WW105-21); Official requirement for the outcome (Jira design: placed demo vehicles active).
+- **Status:** Decided; not blocking.
 
 ## RQ-12 Which roles may read hubs
 
@@ -111,6 +183,12 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Recommendation:** (1): simplest for WW-29/WW-30 and still tenant-scoped.
 - **Blocking:** non-blocking. **Who decides:** PO.
 
+**Outcome (2026-12-07)**
+
+- **Decision:** option (1). Read: FLEET_MANAGER and TECHNICIAN all; CLIENT_MANAGER and EMPLOYEE own organization. Write (register, physical capacity, initial placement): FLEET_MANAGER only. Rule capacity: CLIENT_MANAGER own hubs, in WW-23. ADMIN alone has no business permission. HTTP per XD-14: 403 role lacks permission; 404 unknown or outside tenant; lists filtered.
+- **Provenance:** Reviewer decision for the matrix (report D-WW105-17), read matrix Engineering recommendation; XD-14, XD-15.
+- **Status:** Decided by reviewer; not blocking.
+
 ## RQ-13 Seed loader dependency (organization → fleet)
 
 - **Context and source:** `SyntheticDataLoader.java:12` imports `fleet.api.FleetApi`; Table 4.4 allows fleet → organization only.
@@ -119,6 +197,12 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Recommendation:** (1): small, mechanical, restores Table 4.4. (3) would make fleet create organizations.
 - **Blocking:** non-blocking unless option A is chosen without it. **Who decides:** engineering.
 
+**Outcome (2026-12-07)**
+
+- **Decision:** option (1): move the loader to an application-level composition package in this story and add ArchUnit rules.
+- **Provenance:** Engineering recommendation (report D-WW105-22, XD-16).
+- **Status:** Engineering decision.
+
 ## RQ-14 Editing hub name/location and deleting hubs
 
 - **Context and source:** not in the ACs; UC8 "Manage hubs".
@@ -126,6 +210,12 @@ Each section is an open decision. Recommendations are recommendations, not decis
 - **Alternatives:** (1) out of scope for WW-105, later story; (2) add name/location edit now (no capacity effect); (3) add delete now (needs empty hub and a BR23 check).
 - **Recommendation:** (1): no AC asks for it.
 - **Blocking:** non-blocking. **Who decides:** PO.
+
+**Outcome (2026-12-07)**
+
+- **Decision:** option (1): deletion and general edits out of scope; physical capacity change stays in scope. A future deletion must consider future bookings, history and BR23.
+- **Provenance:** Engineering recommendation (report D-WW105-14); no AC asks for it.
+- **Status:** Resolved (out of scope).
 
 ## Notes (informational, not decisions for this story)
 
@@ -185,3 +275,54 @@ Recorded after all nine I4 specs were drafted. These are coherence notes. None i
   - WW-105 tests the rule and its own paths (registration, capacity change, placement).
   - WW-13 and WW-33 test their operations calling the rule.
   - WW-119 scenarios 4 and 8 move to WW-36 and WW-48 (QA decides).
+
+---
+
+## Outcomes for the notes, inconsistencies and cross-story items (2026-12-07)
+
+- **Notes, PR #80 review point 3:** mechanism decided (single check, XD-17 lock order, `MANDATORY` transactions, [contracts/capacity-check.md](contracts/capacity-check.md)). Return behaviour and the extension stay with WW-88 and D-06. Engineering decision.
+- **Notes, telemetry `hub_id`:** never sets `currentHub` (Engineering recommendation, XD-13). Resolved.
+- **Notes, WW-87 obligation:** trip start clears `currentHub` through its own `fleet.api` method on the shared primitive (XD-13). Developer contract with WW-87, open until its owner agrees.
+- **Inconsistency 1 (BR23 wording):** XD-01. Relocation cannot change `F` or `C`, so it checks only BR11 at the destination; Google Doc sync of D-07 pending in PR #80. Open, owner PO (external sync), not blocking.
+- **Inconsistency 2 (D-05 wording):** resolved by RQ-04 outcome.
+- **Inconsistency 3 (WW-119 scenarios 4 and 8):** move to the consumer stories' Tests; scenario 8 wording also conflicts with XD-13 (see below). Open, owner QA.
+- **Inconsistency 4 (WW-77 text stale):** unchanged; WW-77 owner to update. Not blocking.
+- **Inconsistency 5 (seed loader dependency):** resolved by RQ-13 outcome.
+- **Inconsistency 6 (relocation under `maintenance`):** WW-33 calls `fleet.api` and `organization.api`, never writes `current_hub_id` itself. Resolved by the contracts.
+- **Inconsistency 7 (margin A not configured by any story):** resolved by RQ-07 outcome.
+- **Inconsistency 8 ("Appendix B Q10"):** that identifier is not an authority; D-05 answers the Appendix B bullet. Resolved by source.
+- **Inconsistency 9 (WW-13 has no Jira link to WW-105):** not WW-105's to edit; reported to the coordinator. Open, owner PO/Jira maintainer, not blocking.
+- **Inconsistency 10:** same as the telemetry note.
+- **Inconsistency 11 (selective TDD list):** capacity treated as critical (Engineering recommendation); QA may confirm.
+- **Inconsistency 12 (AC3 names relocation and allocation):** XD-01 — WW-105 provides the check, WW-13 and WW-33 own and test their operations.
+- **Inconsistency 13 (WW-91 description):** not WW-105's; no action here.
+- **C1 (one count owner):** decided: `HubOccupancy.vehiclesAllocatedTo` is the single count (XD-02). WW-13 must not add `countAllocated`.
+- **C2 (relocation reuses placement):** superseded. The earlier text ("relocation never calls `leaveHub`", "`relocate` on top of `placeAtHub`") is replaced by XD-13: relocation start clears `currentHub`, completion places at the destination after BR11, each its own transaction, both on the shared primitives.
+- **C3 (one lock order):** superseded by XD-17 (adds ticket, booking and trip rows).
+- **C4 (warning code):** `HUB_MARGIN_LOW` confirmed (XD-14); blocking codes `HUB_CAPACITY_BELOW_FLEET` and `HUB_FULL`.
+- **C7 (requests to the booking owner):** the WW-105 item ("trip start clears `currentHub`") is a Developer contract with WW-87 via its own `fleet.api` method, not `VehicleHubs.leaveHub`. Others belong to their stories (XD-09, XD-11).
+- **C8 (bootstrap):** XD-04 and XD-06; see RQ-02 outcome.
+- **C10 (`fleet.api` extended by several drafts):** merge order per XD-20; migrations named by purpose, next free number at rebase.
+- **C12:** resolved by RQ-07 outcome.
+- **C13 (seed transition):** resolved by RQ-10 outcome; WW-91 owns the first history entry.
+- **C14 (who tests allocation/relocation refusal):** decided as recommended; see [test-strategy.md](test-strategy.md).
+
+## Differences between the review report and the cross-story register (2026-12-07)
+
+The register wins; recorded here so the history is visible.
+
+1. **Relocation and the origin hub.** The report (D-WW105-11 and the concurrency scenario "Relocalização") says the vehicle stays associated with the origin hub until relocation completes, and that a destination failure cannot leave the vehicle without its origin. The register (XD-13, following D-05 and WW-33 Q1=B/Q4=A) says the vehicle leaves the origin (`currentHub = null`) when the technician starts; a full destination gives `409 HUB_FULL`, the ticket stays IN_PROGRESS and `currentHub` stays null until a retried completion. **Both statements were dropped from this spec.** The WW-33 Jira AC2/AC3 wording ("stays at origin until completion") needs a PO-approved rewording (owner: PO).
+2. **BR23 on relocation.** The report says BR23 applies to relocation; the register (XD-01) clarifies that relocation changes neither `F` nor `C`, so only BR11 at the destination is checked.
+3. **Lock order.** The report's order (`account → membership → organization → department → relocation → vehicle → hub`) lacked booking and trip rows; replaced by XD-17.
+4. **Organizations already below BR23.** The report prefers progressive preparation (D-WW105-02); the register keeps literal BR23 until the PO decides between A and B (XD-04).
+5. **Physical vs effective capacity.** Same content; the register adds the storage (`rule_capacity` on the hub row) and the explicit refusal when lowering physical below a client rule.
+
+## Items pending PO approval (summary)
+
+| ID | Question | Example |
+| --- | --- | --- |
+| XD-04 (PO-01) | May an organization already below BR23 register hubs one at a time (A), or must the capacity arrive in one step (B)? | 48 vehicles, no hubs: one hub of 30 → refused under B; two hubs of 30 together → accepted with `HUB_MARGIN_LOW` |
+| XD-05 (PO-02) | Should hubs have exceptional places usable only by returns? Who configures them, does BR23 count them, how does BR24 interact? | Hub normal 12 / exceptional 17 / physical 20. Engineering recommendation: keep the two-capacity model for I4; not implemented |
+| XD-12 (PO-03) | Does retirement deallocate the vehicle and clear its hub (history kept), after physical removal is confirmed? | Retired vehicle parked at a hub of 20: until decided it keeps its place and counts in `F` |
+| XD-13 (WW-33 Jira) | Reword WW-33 AC2/AC3 to "the vehicle leaves the origin when the technician starts and reaches the destination at completion" | Destination full at completion → ticket stays IN_PROGRESS, vehicle at no hub, retry |
+| XD-01 / D-07 sync | Align the Google Doc BR23 text with ADR 0011 (allocation and relocation, not only capacity changes) | — |

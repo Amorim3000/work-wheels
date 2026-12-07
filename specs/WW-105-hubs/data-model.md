@@ -1,51 +1,58 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved.
 
 # Data model: WW-105
 
-Migration: **next free Flyway version at merge time (V9 is taken by PR #84)**. Forward-only, like V1–V8. Proposed, pending review.
+One forward-only Flyway migration, named by purpose: **"hubs and vehicle current hub"**, numbered with the next free version at rebase time (XD-20; PR #84 also adds a migration). Engineering recommendation unless stated.
 
 ## Hub (new, owned by `organization`)
 
-| Field | Type (proposed) | Rule | Source |
+| Field | Type | Rule | Provenance |
 | --- | --- | --- | --- |
 | `id` | uuid PK | generated | — |
-| `organization_id` | uuid NOT NULL, FK `organization(id)` | a CLIENT organization | Jira AC1, "hubs of each client organization" |
-| `name` | varchar(120) NOT NULL | required, trimmed; uniqueness open (RQ-06) | AC1, AC4 |
-| `location` | varchar(200) NOT NULL | format open (RQ-06) | AC1 |
-| `physical_capacity` | integer NOT NULL, `CHECK (physical_capacity >= 1)` | set by operator; upper bound open (RQ-06) | AC1, ADR 0011 |
-| `version` | bigint NOT NULL | optimistic locking for edits | vehicle API pattern |
-| `created_at` | timestamptz NOT NULL DEFAULT now() | — | V3 pattern |
+| `organization_id` | uuid NOT NULL, FK `organization(id)` | a CLIENT organization | Official requirement (AC1) |
+| `name` | varchar(120) NOT NULL | trimmed; `UNIQUE (organization_id, lower(name))` | required: Official; uniqueness: Engineering recommendation |
+| `location` | varchar(200) NOT NULL | free text | required: Official; format: Engineering recommendation |
+| `latitude` | numeric(8,6) NOT NULL, CHECK −90..90 | | Developer contract with WW-88 |
+| `longitude` | numeric(9,6) NOT NULL, CHECK −180..180 | | Developer contract with WW-88 |
+| `physical_capacity` | integer NOT NULL, `CHECK (physical_capacity >= 1)` | set by Fleet Manager | Official requirement (AC1, ADR 0011) |
+| `rule_capacity` | integer NULL, `CHECK (rule_capacity >= 0 AND rule_capacity <= physical_capacity)` | set by Client Manager in WW-23; no write path in WW-105 | XD-03; column added here so effective capacity has one definition from day 1 (Developer contract with WW-23) |
+| `version` | bigint NOT NULL | optimistic lock | Engineering recommendation |
+| `created_at` | timestamptz NOT NULL DEFAULT now() | | V3 pattern |
 
-- `UNIQUE (id, organization_id)` to support the composite FK from `vehicle` (R3 in [research.md](research.md)).
-- Row-level security: `ENABLE` + `FORCE`, policy as V7 `vehicle_tenant`.
-- **Effective capacity** is not a column here: = the client rule capacity (column added by WW-23) capped by `physical_capacity`; without a rule, open (RQ-03).
-- **Current count** is not stored (option A): `count(*) FROM vehicle WHERE current_hub_id = hub.id`. Under option C it would be a column with `CHECK (current_count <= physical_capacity)`.
+- `UNIQUE (id, organization_id)` for the composite FK from `vehicle`.
+- Row-level security: `ENABLE` + `FORCE`, policy as V7 `vehicle_tenant` (XD-16).
+- **Effective capacity** = `coalesce(rule_capacity, physical_capacity)`; computed, not stored (XD-03).
+- **Occupancy** is not stored: `count(*) FROM vehicle WHERE current_hub_id = hub.id` (F12 option A; no counters, XD-13).
 
 ## Vehicle (existing, owned by `fleet`) — change
 
-| Field | Change |
-| --- | --- |
-| `current_hub_id` | new, uuid NULL. NULL = in use, in transit, or not yet placed (D-05) |
+| Field | Change | Provenance |
+| --- | --- | --- |
+| `current_hub_id` | new, uuid NULL. NULL = in a trip, in relocation transit, or at the operator's location | PO decision D-05, XD-13 |
 
-- Index `ix_vehicle_current_hub (current_hub_id)` for the count.
-- Proposed (RQ-04): FK `(current_hub_id, organization_id) REFERENCES hub (id, organization_id)` and `CHECK (current_hub_id IS NULL OR organization_id IS NOT NULL)`.
-- Domain record `Vehicle` (`Vehicle.java:16-24`) gains `UUID currentHubId`; `edit` and `allocatedTo` carry it over unchanged (as they already do for state, active and organization).
-- Existing rows: `current_hub_id` NULL after migration (nothing is placed yet). The `hub_id` vehicle attributes written by the WW-77 seed stay untouched by the migration; the seed change is handled by RQ-10.
+- Index `ix_vehicle_current_hub (current_hub_id)`.
+- `FOREIGN KEY (current_hub_id, organization_id) REFERENCES hub (id, organization_id)` and `CHECK (current_hub_id IS NULL OR organization_id IS NOT NULL)` (MATCH SIMPLE skips the FK when `organization_id` is NULL, hence the CHECK). Reviewer decision (same-organization invariant), enforced as Engineering recommendation.
+- Consequence for WW-13: changing a vehicle's allocation requires it to have no current hub first.
+- Domain record `Vehicle` gains `UUID currentHubId`; `edit` and `allocatedTo` carry it unchanged.
+- Existing rows: `current_hub_id` NULL after migration. The relocation-transit marker (if WW-33 agrees on `relocating_to_hub_id`) is added by WW-33's migration, not here ([contracts/vehicle-current-hub.md §3](contracts/vehicle-current-hub.md)).
 
-## Organization (existing) — possible change
+## Organization (existing) — change
 
-- Margin parameter A: per-organization, default 0.75 (Table 3.1). Storage open (RQ-07). If stored here: `hub_margin numeric(3,2) NOT NULL DEFAULT 0.75 CHECK (hub_margin > 0 AND hub_margin <= 1)`; WW-105 adds no write path.
+- `hub_margin numeric(3,2) NOT NULL DEFAULT 0.75 CHECK (hub_margin > 0 AND hub_margin <= 1)`. Default: Official requirement (Table 3.1). Per-organization storage: Reviewer decision (report D-WW105-06). No write path in WW-105.
 
 ## State and invariants
 
 ```text
-Vehicle.currentHub:  none ──placeAtHub (BR11 check, hub lock)──▶ H
-                     H ──leaveHub (trip start WW-87, relocation start WW-33)──▶ none
-                     H ──▶ H' only through relocation (WW-33): leaveHub then placeAtHub
+Vehicle.currentHub:
+  null ──placeFromOperatorLocation (WW-105, BR11)──▶ H
+  H    ──leaveHubForTrip (WW-87)──▶ null ──parkAtReturn (WW-88, BR11)──▶ H'
+  H    ──startRelocation (WW-33)──▶ null ──completeRelocation (WW-33, BR11 at destination)──▶ H''
+
 Invariants:
-  I1 (BR11) for every hub: count(vehicles at hub) ≤ capacity (per-hub limit, RQ-03)
-  I2 (BR23) for every client organization: Σ effective capacities ≥ allocated vehicles (RQ-05)
-  I3 (proposed, RQ-04) vehicle at hub ⇒ hub.organization = vehicle.organization
+  I1 (BR11)  every hub: occupancy ≤ effective capacity
+  I2 (BR23)  every client organization: C ≥ F      (literal; XD-04 pending)
+  I3         vehicle at hub ⇒ hub.organization = vehicle.organization; unallocated ⇒ no hub
+  I4         0 ≤ rule_capacity ≤ physical_capacity
 ```
 
-I1 and I2 are checked by the capacity check under the locks in [contracts/capacity-check.md](contracts/capacity-check.md). Integration tests assert I1–I3 on persisted state after every concurrency test.
+I1 and I2 are kept by the capacity check under the locks in [contracts/capacity-check.md](contracts/capacity-check.md); I3 and I4 by database constraints. Planned integration tests assert I1–I4 on persisted rows after every concurrency test.

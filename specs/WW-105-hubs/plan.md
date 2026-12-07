@@ -1,4 +1,4 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved.
 
 # Implementation Plan: WW-105 — Register hubs and their capacity
 
@@ -8,7 +8,7 @@
 
 ## Summary
 
-Add a `hub` table and hub use cases to the `organization` module, a `current_hub_id` on `vehicle` in `fleet`, and one capacity check (BR11 per hub, BR23 per organization with the 0.75 margin warning) that every story moving vehicles or changing capacity calls. Proposed F12 answer: **organization enforces** the rule and takes the hub and organization locks; **fleet supplies the counts** through a port declared in `organization.api`; one global lock order makes it deadlock-free and safe under concurrency (PR #80 review point 3). Publish three contracts on day 1, then the REST API, the operator hub page and the seed with four real hubs. All engineering choices are **proposed, pending review**. Open product questions block parts of the implementation (see "Gates").
+Add a `hub` table and hub use cases to the `organization` module, a `current_hub_id` on `vehicle` in `fleet`, a per-organization margin `A`, and one capacity check (BR11 per hub, BR23 per organization with the `HUB_MARGIN_LOW` warning) that every story moving vehicles or changing capacity calls. F12 (Engineering recommendation, option A): **organization enforces** the rule and takes the organization and hub locks; **fleet supplies the counts** (occupancy and the single allocated-vehicle count `F`, XD-02) through the `HubOccupancy` port declared in `organization.api`. Locks follow the global order of XD-17. Publish the contracts on day 1, then the REST API, the operator hub page and a new seed profile with four real hubs. Decisions carry their provenance in [spec.md](spec.md); BR23 is applied literally until XD-04 is decided.
 
 ## Technical Context
 
@@ -53,20 +53,18 @@ Add a `hub` table and hub use cases to the `organization` module, a `current_hub
 | Principle (`.specify/memory/constitution.md`) | Status |
 | --- | --- |
 | 1. QA process: Gherkin ACs, unit tests for domain logic, integration tests for adapters | PASS (planned in [test-strategy.md](test-strategy.md)) |
-| 2. Domain isolation: no Spring/JPA in domain; cross-module only via `api` | PASS for the design (pure `CapacityRule`, `Hub`; `HubOccupancy` port in `organization.api`). **Pre-existing violation recorded:** `SyntheticDataLoader` (organization) imports `fleet.api`, against Table 4.4; with option A this becomes a package cycle. Proposed fix in this story (move the loader), pending review |
+| 2. Domain isolation: no Spring/JPA in domain; cross-module only via `api` | PASS for the design (pure `CapacityRule`, `Hub`; `HubOccupancy` port in `organization.api`). **Pre-existing violation recorded:** `SyntheticDataLoader` (organization) imports `fleet.api`, against Table 4.4; with option A this becomes a package cycle. Fix in this story: move the loader to an application-level composition package (XD-16, Engineering recommendation) |
 | 3. Feature scope: only requested features | PASS: no return, relocation, rule capacity, allocation or activation operation is built; contracts only |
 | 4. Testing integrity | PASS: oracle values come from the Spec (5/6, 60/80/70/59), not from the implementation |
 | 5. Secrets and privacy | PASS: synthetic seed only, fictitious hub names |
 
-**Gates failing because of open decisions (recorded, not resolved):**
-- AC3 behaviour for an organization already below BR23 (RQ-02) — blocks the BR23 part of the implementation.
-- Per-hub hard limit physical vs effective, and effective capacity without a client rule (RQ-03) — blocks AC2 implementation detail.
-- Same-organization placement and unallocated vehicles at hubs (RQ-04, D-05 wording difference) — blocks the vehicle constraint and the count scope.
-- Which vehicles count as allocated (RQ-05) — blocks the BR23 count.
-- Hub field formats (RQ-06) — blocks AC4 validation details.
-- F12 and lock order (RQ-01) — engineering review, blocks implementation.
+**Gates (2026-12-07):**
+- Not blocking WW-105 implementation: XD-04 (literal BR23 applies until the PO decides; data affected is only the opt-in synthetic seed, which the new profile replaces), XD-05 (not implemented), XD-12 (WW-105 builds no retirement).
+- Blocking only the guard in `placeFromOperatorLocation`: the relocation-transit marker (Developer contract with WW-33).
+- Engineering review needed before merge: F12 option A, the lock order (XD-17), the seed transition (RQ-10).
+- Spec approval itself (team + PO for the Pending items).
 
-## Module placement (proposed, pending review)
+## Module placement (Engineering recommendation)
 
 ```text
 app/backend/src/main/java/pt/ua/workwheels/
@@ -79,25 +77,24 @@ app/backend/src/main/java/pt/ua/workwheels/
 │   ├── application/ HubService.java (register, change capacity), HubCapacityService.java (locks + rule)
 │   └── adapter/  persistence/JdbcHubRepository.java, web/HubController.java
 ├── fleet/
-│   ├── api/      VehicleHubs.java, VehiclePlacement.java, PlacementResult.java   # day 1
-│   ├── domain/   Vehicle.java (+ currentHubId, placeAt, leaveHub)
-│   ├── application/ VehiclePlacementService.java, FleetHubOccupancy.java (implements organization.api.HubOccupancy)
+│   ├── api/      VehicleHubs.java (placeFromOperatorLocation; WW-33/87/88 add theirs), VehiclePlacement.java, PlacementResult.java   # day 1
+│   ├── domain/   Vehicle.java (+ currentHubId, assignHub, clearHub)
+│   ├── application/ VehiclePlacementService.java (shared primitives), FleetHubOccupancy.java (implements organization.api.HubOccupancy)
 │   └── adapter/  persistence (current_hub_id), web/VehicleController.java (PUT /{id}/current-hub)
 └── seed/ (proposed new location) SyntheticDataset.java, SyntheticDataLoader.java   # moved from organization
-app/backend/src/main/resources/db/migration/V<next>__hubs_and_current_hub.sql
+app/backend/src/main/resources/db/migration/<next free version at rebase>__hubs_and_current_hub.sql
 app/frontend/src/pages/Hubs.tsx (operator page)
 app/e2e/… hub page journey + axe
 ```
 
 The new `organization/domain|application|adapter` sub-packages follow the fleet layout; existing flat organization classes are not moved (out of scope). New `ArchitectureTest` rules: organization domain purity; `organization.api` must not depend on `fleet`.
 
-## Concurrency and locking (ADR 0003, ADR 0011, review point 3)
+## Concurrency and locking (ADR 0003, ADR 0011, XD-17)
 
-- Lock order (one for all stories): organization → department → vehicles (id asc) → hubs (id asc). Table and proof in [research.md R2](research.md); consumer obligations in [contracts/capacity-check.md](contracts/capacity-check.md).
-- `HubCapacity` methods are `Propagation.MANDATORY`; the caller writes its change in the same transaction. Scope is the caller's (bound before the transaction, ADR 0016 addendum limit).
-- Placement into a hub: lock vehicle, lock hub, count, compare, write `current_hub_id`, commit.
-- Capacity change: lock organization, lock hub, check BR11 against the count, check BR23 against the new sum, write, commit.
-- Concurrency tests run real parallel transactions on PostgreSQL (Testcontainers) and assert I1–I3 on persisted rows afterwards ([data-model.md](data-model.md)).
+- Global lock order (Engineering recommendation; Developer contract with WW-13, WW-23, WW-30, WW-31, WW-33, WW-87, WW-88): `account → membership → organization → department → ticket → booking → trip → vehicle → hub`, rows of one type by ascending id. Per-operation table in [contracts/capacity-check.md §5](contracts/capacity-check.md).
+- WW-105 operations: register hub and change physical capacity lock organization → hub; initial placement locks vehicle → hub.
+- `HubCapacity` methods are `Propagation.MANDATORY`; the caller writes in the same transaction. Scope is the caller's, bound before the transaction (XD-16).
+- Deadlock freedom is not claimed as proven; the planned concurrency tests run real parallel transactions on PostgreSQL and assert I1–I4 on persisted rows ([data-model.md](data-model.md)).
 
 ## RLS and two-tenant isolation
 
@@ -107,15 +104,15 @@ The new `organization/domain|application|adapter` sub-packages follow the fleet 
 
 ## Migration
 
-**Next free Flyway version at merge time (V9 is taken by PR #84).** Contents: `hub` table + RLS; `vehicle.current_hub_id` + index + (if RQ-04 confirms) composite FK and CHECK; (if RQ-07 chooses it) `organization.hub_margin`. `FlywayUpgradeIT` must pass from the previous version.
+One migration named "hubs and vehicle current hub", numbered with the **next free version at rebase time** (XD-20; PR #84 takes one first if merged). Contents: `hub` table with `rule_capacity` and coordinates, RLS; `vehicle.current_hub_id` + index + composite FK + CHECK; `organization.hub_margin`. `FlywayUpgradeIT` must pass from the previous version. No data migration: no vehicle has a hub after it.
 
 ## Delivery order
 
-1. Day 1: contracts (`organization.api` `Hubs`/`HubView`, `HubCapacity`/`CapacityDecision`, `HubOccupancy`; `fleet.api` `VehicleHubs`) with javadoc, merged early so consumers compile against them. Implementation can follow.
+1. Day 1: contracts (`organization.api` `Hubs`/`HubView`, `HubCapacity`/`CapacityDecision`, `HubOccupancy`; `fleet.api` `VehicleHubs` with the shared primitives) with javadoc, merged early so WW-13, WW-23, WW-33, WW-87, WW-88 compile against them.
 2. Migration, domain rule (TDD), persistence, capacity service, concurrency ITs.
 3. REST API, Cucumber.
 4. Operator page, Playwright + axe.
-5. Seed change (after RQ-10).
+5. Seed: new profile on a fresh or explicitly reset database (RQ-10 outcome).
 
 ## Risks
 
@@ -123,11 +120,13 @@ The new `organization/domain|application|adapter` sub-packages follow the fleet 
 | --- | --- |
 | Consumers (WW-88, WW-33) call the check outside a transaction or in the wrong scope | `MANDATORY` propagation fails fast; contract text; one integration test per consumer in their stories |
 | Lock order broken by a later story | contract table; review checklist item; deadlock surfaces as a retryable error, never a partial write |
-| Seed change breaks staging re-runs (`VehicleService.java:79-84`) | RQ-10; new profile on reset staging DB |
+| Seed change breaks staging re-runs (`VehicleService.java:79-84`) | new profile, loaded only into a fresh or explicitly reset synthetic database; never an automatic reset |
 | Package cycle organization ↔ fleet | move the seed loader; ArchUnit rule |
 | PR #84 conflicts in `FleetApi` and migration numbering | rebase after #84; next free version at merge |
-| Open product answers change the rule late | `CapacityRule` is one pure function with a boundary table; answers change one place |
+| Open product answers (XD-04, XD-05, XD-12) change the rule late | `CapacityRule` is one pure function with a boundary table; answers change one place |
+| `placeFromOperatorLocation` used on a vehicle in relocation transit | relocation-transit marker agreed with WW-33 before implementation |
 | Composite FK across modules | documented trade-off (R3); fallback application-only check |
+| PR #84 maintenance retries copied into capacity operations | capacity operations validate and write in one transaction, no retry loop inside |
 
 ## Project Structure
 

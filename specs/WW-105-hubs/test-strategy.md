@@ -1,8 +1,8 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved.
 
 # Test strategy: WW-105
 
-These are test designs. Nothing has been executed.
+These are planned test designs following the QA Manual (selective TDD, independent oracles, Gherkin with Xray traceability). Nothing has been written or executed; no evidence exists yet.
 
 ## Levels per acceptance criterion
 
@@ -21,8 +21,12 @@ k6 is not used: no SLO targets hubs (SLO2 is WW-29's search). SLO4-style concurr
 
 - Per hub (BR11, N1): capacity 5 with 4 → accepted; with 5 → refused.
 - BR23 (Spec §3.2.4 example, A = 0.75 product-baseline): 60 allocated vehicles → 80 no warning; 79 warning; 70 warning; 60 warning (hard limit met exactly); 59 refused.
-- Capacity ≥ 1 (AC1): 0 refused, 1 accepted. Upper bound: only if RQ-06 sets one.
-- Capacity decrease to exactly the vehicles at the hub → accepted (BR11); one below → refused (RQ-08).
+- Capacity ≥ 1 (AC1): 0 refused, 1 accepted. No product upper bound (RQ-06 outcome); a value above the 32-bit integer range is a 422 field error.
+- Capacity decrease to exactly the vehicles at the hub → accepted (BR11); one below → refused (`HUB_CAPACITY_BELOW_OCCUPANCY`).
+- Physical 20 with rule 15: physical → 15 accepted; → 14 refused (`HUB_CAPACITY_BELOW_RULE`); → 25 accepted, rule stays 15 (XD-03).
+- `F` counts every allocated vehicle: fixture with AVAILABLE, RESERVED, IN_USE, MAINTENANCE, inactive and RETIRED vehicles all allocated → `F` = their total (XD-02).
+- Literal BR23 (XD-04 pending): 48 allocated, no hubs, register one hub of 30 → refused; nothing stored.
+- Coordinates: latitude −90/90 accepted, −90.000001/90.000001 refused; longitude −180/180 accepted, beyond refused.
 
 ## Concurrency tests (PostgreSQL, real parallel transactions)
 
@@ -31,11 +35,11 @@ k6 is not used: no SLO targets hubs (SLO2 is WW-29's search). SLO4-style concurr
 3. Placement vs decrease, one hub: hub at 4/5; one thread places a vehicle, the other lowers capacity to 4. Assert I1 on persisted rows: never 5 vehicles with capacity 4.
 4. Deadlock watch: mixed run of 1–3 for 30 seconds; no deadlock errors (any would show a lock-order breach).
 
-Assertions read persisted state (I1–I3, [data-model.md](data-model.md)) after the threads join.
+Assertions read persisted state (I1–I4, [data-model.md](data-model.md)) after the threads join.
 
 ## Two-tenant test
 
-Organizations A and B, one hub each, app role without BYPASSRLS. Under scope B: `find(hubA)` empty, `list()` excludes A, `placeAtHub(vehicleB, hubA)` → `HUB_NOT_FOUND`, capacity change on hub A → 404. Under no scope: nothing. Operator scope: both. Negative control: the test fails if the policy is dropped.
+Organizations A and B, one hub each, real PostgreSQL, application role without BYPASSRLS (XD-16). Under scope B: `find(hubA)` empty, `list()` excludes A, initial placement of a B vehicle at hub A → `HUB_NOT_FOUND` / 404, capacity change on hub A → 404. Role checks: TECHNICIAN registering → 403; ADMIN-only reading → 403. Under no scope: nothing. Operator scope: both. Negative control: the test fails if the policy is dropped.
 
 ## Test data
 
@@ -47,7 +51,13 @@ Synthetic only: fixed UUIDs, fictitious hub and organization names. The 60-vehic
 
 ## Not tested here, and why
 
-- Allocation (WW-13), relocation (WW-33), client rule capacity (WW-23), returns and the full-hub extension (WW-88): those stories own the operations and test AC3/BR11 for them by calling the published check. WW-105 tests the check directly.
+- **Owned by consumer stories** (integration tests that call this contract; WW-105 tests the check directly only):
+  - WW-13: allocation refused by BR23 (`HUB_CAPACITY_BELOW_FLEET`), all-or-nothing, concurrent with a capacity decrease.
+  - WW-23: rule capacity changes (incl. effective 0 on an empty hub), quota ceiling reads the same `F`.
+  - WW-33: relocation start clears `currentHub`; completion at a full destination → `409 HUB_FULL`, ticket stays IN_PROGRESS, retry works.
+  - WW-87: trip start clears `currentHub`.
+  - WW-88: return under BR11, concurrent returns to the last place, return racing a capacity decrease.
+  - Umbrella WW-119 scenarios 4 (allocation/relocation) and 8 (relocation) move to those stories' Tests (QA decides).
 - The behaviour at a second full hub (PR #80 review point 3, WW-88).
 - Search by hub (WW-29).
 - Vehicle activation as a product operation (WW-91).

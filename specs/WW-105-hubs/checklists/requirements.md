@@ -1,9 +1,9 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved.
 
 # Specification Quality Checklist: WW-105 — Register hubs and their capacity
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
-**Created**: 2026-12-07
+**Created**: 2026-12-07 (updated after review consolidation 2026-12-07)
 **Feature**: [spec.md](../spec.md)
 
 ## Content Quality
@@ -15,7 +15,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain — **fails**: 13 marker occurrences stay open by instruction, covering RQ-02, RQ-03, RQ-04, RQ-05, RQ-06 (location, name, bound), RQ-07, RQ-09 and RQ-10. No defaults were guessed.
+- [x] No [NEEDS CLARIFICATION] markers remain — the review consolidation (2026-12-07) replaced them with labelled decisions. Three product items stay **Pending PO approval** and are written as such, not as approved requirements: XD-04 (organizations already below BR23; literal BR23 applies meanwhile), XD-05 (overflow capacity; not implemented), XD-12 (retirement and deallocation; WW-105 builds none).
 - [x] Requirements are testable and unambiguous (where not marked)
 - [x] Success criteria are measurable
 - [ ] Success criteria are technology-agnostic — **partly**: SC-006 names axe (Jira and QA Manual require it).
@@ -26,12 +26,13 @@
 
 ## Feature Readiness
 
-- [ ] All functional requirements have clear acceptance criteria — **partly**: FR-007 (derived from BR11), FR-010 (placement scope), FR-017 (seed) and FR-018 (page) have no Jira AC of their own; they trace to BR11, the Jira description/design and the QA Manual.
+- [ ] All functional requirements have clear acceptance criteria — **partly**: FR-007, FR-007a, FR-010, FR-013–FR-017, FR-019 and FR-020 have no Jira AC of their own; they trace to BR11/BR23, D-05, the register (XD-nn), the Jira design and the QA Manual.
 - [x] User scenarios cover primary flows
 - [ ] Feature meets measurable outcomes defined in Success Criteria — not assessable before implementation
 - [ ] No implementation details leak into specification — see first item
 
 ## Notes
 
-- Gates fail because of open product decisions; recorded, not resolved ([review-questions.md](../review-questions.md)). `/speckit-clarify` was skipped (interactive) by instruction.
-- The constitution check in [plan.md](../plan.md) passes for the design, with one pre-existing violation (organization → fleet import) recorded.
+- Every decision carries a provenance label (Official requirement, PO decision, Reviewer decision, Engineering recommendation, Pending PO approval, Developer contract). Outcomes per question: [review-questions.md](../review-questions.md). `/speckit-clarify` was skipped (interactive) by instruction.
+- Developer contracts still to agree: WW-13, WW-23, WW-33 (relocation-transit marker), WW-87, WW-88 (coordinates), WW-91.
+- The constitution check in [plan.md](../plan.md) passes for the design; the pre-existing organization → fleet import is fixed by moving the seed loader (XD-16).

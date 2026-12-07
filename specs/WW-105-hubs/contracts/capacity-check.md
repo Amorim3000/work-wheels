@@ -1,93 +1,160 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved.
 
-# Contract: BR11 / BR23 capacity check (one reusable operation)
+# Contract: BR11 / BR23 capacity check and the allocated-vehicle count
 
-**Owner (producer):** WW-105. **Status:** proposed, to be published day 1 (interface and decision type first; implementation in WW-105).
-**Consumers:** WW-13 (allocation), WW-33 (relocation), WW-23 (client rule capacity), WW-88 (return). They call it; they do not re-implement BR11 or BR23.
-**Sources:** BR11, BR23 (product-baseline, tier a); ADR 0011 (validation on allocation, relocation, capacity changes and trip end; F12); Product Spec §3.2.4 ("Capacity must be checked atomically; the implementation owner and locking design are engineering decisions (F12)"); D-05, D-07 (tier b); PR #80 review point 3 (tier c, open); ADR 0003 (locks).
-**Enforcing module (F12):** proposed `organization` (option A in [research.md](../research.md)), pending review.
+**Producer:** WW-105. Interfaces published on day 1; implementation in WW-105.
+**Consumers:** WW-13 (allocation), WW-23 (rule capacity, quota ceiling), WW-33 (relocation completion), WW-87 (trip start, no check), WW-88 (return). They call this contract; they never re-implement BR11, BR23 or the count.
+**Register items implemented here:** XD-01 (BR23), XD-02 (count), XD-03 (physical vs effective), XD-13 (occupancy by `currentHub`), XD-14 (codes), XD-16 (scope), XD-17 (lock order).
+**Sources:** BR11, BR23 (Official requirement, Product Spec §3.2.4); ADR 0011; ADR 0003; ADR 0016; D-05, D-07 (PO decision recorded in WW-107, PR #80 not merged yet).
+**Enforcing module (F12):** `organization` (option A, Engineering recommendation, [research.md R1](../research.md)).
 
-## Shape (package `pt.ua.workwheels.organization.api`)
+## 1. Definitions (binding for every consumer)
+
+| Term | Definition | Provenance |
+| --- | --- | --- |
+| `F` (allocated vehicles) | count of `vehicle` rows with `organization_id` = org, **any** state (AVAILABLE, RESERVED, IN_USE, MAINTENANCE, RETIRED) and any `active` value | Official requirement (BR23 "allocated"), XD-02. Retirement deallocation is Pending PO approval (XD-12) |
+| Physical capacity | `hub.physical_capacity`, integer ≥ 1, set by the Fleet Manager (WW-105) | Official requirement (AC1, ADR 0011) |
+| Rule capacity | `hub.rule_capacity`, nullable integer, 0 ≤ rule ≤ physical, set by the Client Manager (WW-23) | Official requirement (ADR 0011, Figure 3.1a); column placement XD-03 |
+| Effective capacity | `rule_capacity` when not null, otherwise `physical_capacity` | Official requirement; default when null is a Reviewer decision (XD-03) |
+| `C` | sum of effective capacities of the organization's hubs | Official requirement (BR23) |
+| Occupancy of a hub | count of vehicles with `current_hub_id` = hub. Never filtered by state or `active` | PO decision D-05, XD-13 |
+| `A` | `organization.hub_margin`, default 0.75, no write path in WW-105 | Official requirement (Table 3.1); per-organization storage is a Reviewer decision |
+
+BR11 and BR23 always use the **current** effective capacity, never a value copied into a booking (XD-03).
+
+## 2. The rule (one pure function, organization domain)
+
+```text
+CapacityRule.aggregate(C, F, A):
+  C < F            → BELOW_ALLOCATED_FLEET                 (409 HUB_CAPACITY_BELOW_FLEET)
+  A × C < F        → ACCEPTED_WITH_MARGIN_WARNING          (warning HUB_MARGIN_LOW)
+  otherwise        → ACCEPTED
+CapacityRule.perHub(occupancy, effective):
+  occupancy + 1 > effective → HUB_FULL                    (409 HUB_FULL)
+Exact arithmetic: A is numeric(3,2); compare F × 100 > A×100 × C in integers. No floating point.
+```
+
+Oracle table (from the Product Specification, not from code). `F = 60`, `A = 0.75`:
+
+| `C` | Outcome |
+| ---: | --- |
+| 80 | ACCEPTED |
+| 79 | ACCEPTED_WITH_MARGIN_WARNING |
+| 70 | ACCEPTED_WITH_MARGIN_WARNING |
+| 60 | ACCEPTED_WITH_MARGIN_WARNING |
+| 59 | BELOW_ALLOCATED_FLEET |
+
+Per hub: effective 5, occupancy 4 → admit; occupancy 5 → HUB_FULL.
+
+## 3. Which operation checks what (XD-01)
+
+| Operation | Owner | Changes | Checks |
+| --- | --- | --- | --- |
+| Register hub | WW-105 | `C` up | BR23 on the final state (see §6, XD-04) |
+| Change physical capacity | WW-105 | effective may change | not below occupancy; not below explicit rule; BR23 |
+| Change rule capacity (set, change, clear) | WW-23 | effective changes | rule ≤ physical; not below occupancy; BR23. Effective 0 is allowed only when the hub is empty and BR23 holds |
+| Allocate N vehicles | WW-13 | `F` up by N | BR23 with `F + N` (all-or-nothing) |
+| Initial placement | WW-105 | occupancy +1 | BR11 at the hub |
+| Trip start | WW-87 | occupancy −1 | none |
+| Return (trip end) | WW-88 | occupancy +1 | BR11 at the return hub |
+| Relocation start (IN_PROGRESS) | WW-33 | occupancy −1 at origin | none |
+| Relocation completion | WW-33 | occupancy +1 at destination | BR11 at the destination only (`F`, `C` unchanged) |
+| Deallocation / retirement | WW-13 / WW-91 | `F` down | none (only makes the invariants easier). Not built until XD-12 is decided |
+
+D-07 (WW-107) also says BR23 is checked "on relocation"; relocation cannot change `F` or `C`, so the only check is BR11 at the destination. The Google Doc sync of D-07 is pending (XD-01).
+
+## 4. Shape (package `pt.ua.workwheels.organization.api`)
+
+Names are proposals (Engineering recommendation); semantics are the contract.
 
 ```java
 public interface HubCapacity {
-
-    /** Per-hub limit (BR11). A vehicle is about to get currentHub = hubId. */
+    /** BR11. Caller already holds the vehicle row lock. Locks the hub row, counts occupancy, compares with effective capacity. */
     CapacityDecision admitVehicle(UUID hubId, UUID vehicleOrganizationId);
 
-    /** Aggregate (BR23) for one more vehicle allocated to the organization (WW-13). */
+    /** BR23 for WW-13. Locks the organization row. Caller then locks the vehicles (ascending id) and writes. */
     CapacityDecision admitAllocation(UUID organizationId, int additionalVehicles);
 
-    /** A hub's effective capacity becomes newEffectiveCapacity (operator physical change here, client rule in WW-23). */
-    CapacityDecision changeCapacity(UUID hubId, int newEffectiveCapacity);
+    /** WW-105 registration. Locks the organization row; BR23 with C + physicalCapacity. */
+    CapacityDecision admitHubRegistration(UUID organizationId, int physicalCapacity);
+
+    /** WW-105. Locks organization then hub; occupancy, explicit rule, BR23. */
+    CapacityDecision changePhysicalCapacity(UUID hubId, int newPhysicalCapacity);
+
+    /** WW-23. null clears the rule (effective = physical). Locks organization then hub. */
+    CapacityDecision changeRuleCapacity(UUID hubId, Integer newRuleCapacityOrNull);
 }
 
 public record CapacityDecision(Outcome outcome, int sumEffectiveCapacity, int allocatedVehicles) {
     public enum Outcome {
         ACCEPTED,
-        ACCEPTED_WITH_MARGIN_WARNING,   // BR23 warning part
+        ACCEPTED_WITH_MARGIN_WARNING,   // HUB_MARGIN_LOW
         HUB_FULL,                       // BR11
-        BELOW_HUB_OCCUPANCY,            // BR11 on a capacity decrease (FR-007, RQ-08)
+        BELOW_HUB_OCCUPANCY,            // BR11 on a capacity decrease
+        BELOW_RULE_CAPACITY,            // physical below explicit client rule (XD-03)
         BELOW_ALLOCATED_FLEET,          // BR23 blocking part
-        HUB_NOT_FOUND                   // unknown or outside scope (ADR 0016)
+        HUB_NOT_FOUND                   // unknown or outside scope
     }
     public boolean accepted() { return outcome == Outcome.ACCEPTED || outcome == Outcome.ACCEPTED_WITH_MARGIN_WARNING; }
 }
+
+/** Declared by organization, implemented by fleet (dependency inversion; fleet → organization.api). Runs in the caller's transaction and scope. */
+public interface HubOccupancy {
+    Map<UUID, Integer> vehiclesAt(Collection<UUID> hubIds);   // occupancy, D-05
+    int vehiclesAllocatedTo(UUID organizationId);              // F, XD-02: the single count for WW-13, WW-23, WW-105
+}
 ```
 
-The rule itself lives once, as a pure function in the organization domain (no Spring/JPA):
+`changePhysicalCapacity` and `changeRuleCapacity` write the new value themselves (organization owns the hub row). `admitVehicle`, `admitAllocation` and `admitHubRegistration` only decide; the caller writes its change in the same transaction after an accepted decision.
 
-```text
-CapacityRule.evaluate(sumEffective, allocated, A):
-  if sumEffective < allocated                → BELOW_ALLOCATED_FLEET      (BR23 blocking)
-  if A × sumEffective < allocated            → ACCEPTED_WITH_MARGIN_WARNING (BR23 warning)
-  else                                       → ACCEPTED
-A is held as an exact ratio (default 3/4): compare 4 × allocated > 3 × sumEffective. No floating point.
-```
+## 5. Transaction, scope and lock contract (binding)
 
-Boundary table (allocated = 60, A = 0.75), the oracle for unit tests: 80 → ACCEPTED; 79 → WARNING; 70 → WARNING; 60 → WARNING; 59 → BELOW_ALLOCATED_FLEET. Per hub (BR11): capacity 5, count 4 → admit; count 5 → HUB_FULL.
+1. **`Propagation.MANDATORY`** on every `HubCapacity` method. Called without a transaction it fails fast. A decision is not a reservation; it is only valid until the caller's commit.
+2. **The caller writes in the same transaction** and commits; on any later failure the whole transaction rolls back (no partial state).
+3. **Tenant scope is the caller's**, bound before the transaction starts (ADR 0016, XD-16). These methods never switch to `TenantContext.system(...)`. Because only vehicles allocated to the hub's organization can be at its hubs (data-model I3), a client-scope count is complete.
+4. **Global lock order** (XD-17, Engineering recommendation; Developer contract with WW-13, WW-23, WW-30, WW-31, WW-33, WW-87, WW-88): `account → membership → organization → department → ticket → booking → trip → vehicle → hub`; rows of one type by ascending id; take only what the operation needs.
 
-Open inputs (see [review-questions.md](../review-questions.md)): which vehicles count as allocated (RQ-05); whether an increase that stays below the allocated fleet is accepted (RQ-02); which capacity is the per-hub hard limit (RQ-03); who sets A (RQ-07).
-
-## Transactional and scope contract (binding for every consumer)
-
-1. **Every `HubCapacity` method is `Propagation.MANDATORY`.** It must run inside the caller's transaction, because the locks it takes are only useful until the caller has written its own change (vehicle `currentHub`, allocation, new capacity) and committed. Called without a transaction it fails fast.
-2. **The caller writes its change in the same transaction, after an accepted decision, and before commit.** A decision is not a reservation that survives the transaction.
-3. **Tenant scope is the caller's.** The scope is bound when the transaction begins (ADR 0016, `TenantTransactionManager.java:133-153`); these methods never switch it. The caller's scope must see the hub and the vehicles at it. With the same-organization placement invariant ([vehicle-current-hub.md](vehicle-current-hub.md), RQ-04), every vehicle at a hub belongs to the hub's organization, so a client-scope count is complete. Operator and system work use the system scope bound *before* the transaction starts (the `SystemFleetApi` pattern); a consumer that already has a transaction cannot get system scope by calling a `System*Api` wrapper inside it.
-4. **Lock order (one global order for all stories; proposed, pending review):**
-   1. `organization` row (`SELECT … FOR UPDATE`) — only for operations that change BR23's sides: allocation and de-allocation (WW-13), capacity changes and hub registration (WW-105, WW-23), cross-organization moves (later, ADR 0017);
-   2. `department` row — booking (ADR 0003, WW-30); listed for completeness, never taken by these methods;
-   3. `vehicle` rows, ascending id — the caller (fleet, booking, maintenance) locks the vehicle first to validate its state (ADR 0003: booking and relocation lock the vehicle row);
-   4. `hub` rows, ascending id — taken inside `admitVehicle` / `changeCapacity`.
-   No operation takes them in another order, so no lock cycle exists. `admitAllocation` and `changeCapacity` take (1) themselves; a caller that already holds a vehicle lock and needs (1) violates the order and must restructure (lock the organization first).
-5. **What each method locks and counts:**
-   - `admitVehicle`: locks the hub row (4); counts vehicles at the hub (`HubOccupancy`) after the lock; compares with the hub's capacity. Every operation that *adds* a vehicle to a hub goes through it, so two placements into the last place serialize on the hub row and the second sees the first's committed vehicle. Operations that *remove* a vehicle from a hub (trip start, relocation start) do not need the lock: they only lower the count, which can only make a concurrent check more conservative.
-   - `changeCapacity`: locks the organization (1) then the hub (4); checks BR11 against the hub's current count, then BR23 with the new sum. Two decreases on different hubs of one organization serialize on (1).
-   - `admitAllocation`: locks the organization (1); checks BR23 with allocated + n.
-
-## Coverage of PR #80 review point 3 (tier c, open) — how the contract supports it
-
-| Concurrent pair | Serialized on | Result |
+| Operation | Story | Locks in order |
 | --- | --- | --- |
-| Two placements / returns / relocation completions into the last place of one hub | hub row | at most one admitted (BR11, AC6) |
-| Return into hub H vs capacity decrease of H | hub row (decrease also holds org row) | the decrease counts the returned vehicle, or the return sees the new capacity |
-| Two capacity decreases on hubs H1, H2 of one organization | organization row | the second sees the first's sum (BR23) |
-| Allocation vs capacity decrease in one organization | organization row | BR23 holds for both |
-| Trip start (leaves hub) vs anything | no lock needed | count only decreases; checks stay safe |
-| Same-organization relocation A→B | vehicle row, then hub B | only BR11 at B; BR23 unchanged (both sides constant) |
+| Register hub, change physical capacity | WW-105 | organization → hub |
+| Change rule capacity | WW-23 | organization → hub |
+| Allocate N vehicles | WW-13 | organization → vehicles (ascending id) |
+| Initial placement | WW-105 | vehicle → hub |
+| Start trip | WW-87 | account (share) → booking → trip → vehicle; no hub lock |
+| End trip (return) | WW-88 | trip → vehicle → hub |
+| Relocation start / completion | WW-33 | ticket → vehicle (→ hub on completion) |
 
-Why a returning vehicle always finds a place **while the organization satisfies BR23** (D-07 reasoning, tier b). If RQ-02 lets an organization sit below BR23 while hubs are being added, the guarantee does not hold in that state: an operator could place a vehicle into the place an in-use vehicle just left, and the return would meet only full hubs. BR23 is checked against *allocated* vehicles, which include vehicles in use; a vehicle in use occupies no place (D-05); so parked vehicles ≤ allocated − 1 < sum of effective capacities, and some hub of the organization has a free place. This holds under concurrency because every capacity decrease is checked against the allocated count under the organization lock and against the per-hub count under the hub lock, and every addition to a hub takes the hub lock. It also requires that vehicles of other organizations cannot occupy the organization's hubs (RQ-04).
+A caller holding a vehicle lock must never then ask for the organization lock (`admitAllocation`, `admitHubRegistration`, capacity changes). Deadlock freedom is **not** proven by this table; the concurrency tests in each story check it per operation. PostgreSQL aborts any unforeseen deadlock; the loser surfaces a retryable error and writes nothing.
 
-**Not decided here:** what a return does at a full hub, a second full hub, the extension and the "nearest hub" (WW-88; D-06, BR24). WW-88 calls `admitVehicle` at the actual return, in its own transaction, and decides the behaviour on `HUB_FULL`.
+5. **Why decreases need no hub lock:** trip start and relocation start only lower occupancy, which can only make a concurrent check stricter.
 
-## Errors returned to HTTP callers (mapping used by WW-105's API; consumers map their own)
+## 6. Organizations already below BR23 (XD-04, Pending PO approval)
+
+Until the PO decides, the rule is applied **literally**: any registration or change that leaves `C < F` is refused, also when it improves an existing deficit. Example: 48 allocated vehicles, no hubs; registering one hub of 30 → `C = 30 < 48` → refused.
+
+Data actually affected today: only databases loaded with the opt-in seed profile `synthetic-inventory-100` (`WW_SYNTHETIC_DATA_ENABLED=true`, default false; set in `app/deploy.env.example`): Hospital da Ria 48 and Universidade de Aveiro 29 allocated vehicles, no hubs. Migrations V1–V8 allocate no vehicle; no product operation allocates vehicles before WW-13. The new seed profile (FR-019) creates hubs before placing vehicles, so a fresh or reset database never enters this state.
+
+Options presented to the PO (not implemented until decided):
+- **A** (Reviewer preference): while `C < F`, allow only hub registrations and capacity increases, refuse new allocations; restrictions on trip starts are for the PO, because D-07's return guarantee does not hold below BR23.
+- **B** (Engineering alternative, KISS): no exception. Register several hubs in one atomic request and/or create hubs in the same seed step, so BR23 is checked once on the final state (48 vehicles → two hubs of 30 registered together → 60 ≥ 48, accepted with `HUB_MARGIN_LOW`).
+
+No organization state machine either way.
+
+## 7. Return guarantee (D-07) and its conditions
+
+While BR23 holds, a returning vehicle has a place: it is in use, so it occupies no place (D-05); parked vehicles ≤ `F − 1` < `C`; so some hub of the organization has a free place. Conditions: every addition to a hub goes through `admitVehicle` under the hub lock; every change to `C` or `F` goes through this contract under the organization lock; only the organization's own vehicles occupy its hubs. Vehicles in relocation transit also count in `F` and occupy no place, so the guarantee still holds for them. What a return does at a full hub (BR24, D-06) is WW-88's.
+
+## 8. HTTP mapping (XD-14; consumers use the same codes)
 
 | Outcome | HTTP | Problem `code` |
 | --- | --- | --- |
 | HUB_FULL | 409 | `HUB_FULL` |
 | BELOW_HUB_OCCUPANCY | 409 | `HUB_CAPACITY_BELOW_OCCUPANCY` |
+| BELOW_RULE_CAPACITY | 409 | `HUB_CAPACITY_BELOW_RULE` (Engineering recommendation; new code) |
 | BELOW_ALLOCATED_FLEET | 409 | `HUB_CAPACITY_BELOW_FLEET` |
-| HUB_NOT_FOUND | 404 | `NOT_FOUND` (same body as any unknown id) |
-| ACCEPTED_WITH_MARGIN_WARNING | 200/201 | body `warnings: [{"code": "HUB_MARGIN_LOW", ...}]` |
+| HUB_NOT_FOUND | 404 | `NOT_FOUND`, same body as any unknown id |
+| ACCEPTED_WITH_MARGIN_WARNING | 200 / 201 | `"warnings": [{"code": "HUB_MARGIN_LOW", "detail": "…"}]` |
 
-Codes are proposed, pending review; the existing code list is in ADR 0016.
+## 9. Not in this contract
+
+Exceptional overflow places for returns (XD-05, Pending PO approval; the official two-capacity model stays). The full-hub extension and nearest hub (WW-88). Retirement (WW-91, XD-12).

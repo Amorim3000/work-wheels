@@ -1,56 +1,53 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-04 (PO-01), XD-05 (PO-02), XD-12 (PO-03), XD-13 relocation wording in WW-33 Jira (PO), D-07 Google Doc sync (PO), developer contracts with WW-13, WW-23, WW-33, WW-87, WW-88 (coordinates), WW-91.
 
 # Feature Specification: WW-105 — Register hubs and their capacity
 
 **Feature Branch**: `WW-105-hubs`
 
-**Created**: 2026-12-07
+**Created**: 2026-12-07 (review consolidated 2026-12-07)
 
-**Status**: Draft for review, not approved
+**Status**: Draft — review consolidated 2026-12-07; not approved
 
-**Input**: Jira [WW-105](https://work-wheels-tqs.atlassian.net/browse/WW-105) (read 2026-12-07, status To Do, parent WW-12, umbrella Test WW-119); [Product Specification](https://docs.google.com/document/d/18p4Uql2_2QI4oAJW3QtpVEb1s9XcJhCKSQe9QsCZ5wk/edit) Drive revision 2026-11-30 (§2.4 FR-O2, §2.5 N1, §2.6 UC8, §3.1 Figure 3.1a text, §3.2.4 Table 3.4 and the 60/80/70/59 example, §4.3 Table 4.4); `doc/content/requirements/product-baseline.md` (2026-11-27); ADR 0002, 0003, 0011, 0016, 0017; WW-107 decisions recorded in unmerged PR #80.
+**Input**: Jira [WW-105](https://work-wheels-tqs.atlassian.net/browse/WW-105) (re-read 2026-12-07, status To Do, parent WW-12, umbrella Test WW-119); [Product Specification](https://docs.google.com/document/d/18p4Uql2_2QI4oAJW3QtpVEb1s9XcJhCKSQe9QsCZ5wk/edit) (§2.4 FR-O2, §2.5 N1, §2.6 UC8, §3.1 Figure 3.1a text, §3.2.4 Table 3.4 and the 60/80/70/59 example, §4.3 Table 4.4); ADR 0001, 0002, 0003, 0011, 0013, 0016, 0017; WW-107 PO decisions D-05 and D-07 (PO decision recorded in WW-107, PR #80 not merged yet); WW-105 review report (2026-12-07); cross-story decision register XD-01 to XD-20 (2026-12-07).
 
 ## Plain summary
 
-Operators register the hubs of each client organization (name, location, physical capacity) and place vehicles at them. A hub never holds more vehicles than its capacity, and across an organization the hubs must always have room for every vehicle allocated to it, with a warning when fewer than about 25 percent of places would stay free. Search, booking and returns (WW-29, WW-30, WW-88) depend on these real hub records, so this story also publishes the hub contracts they build against, and replaces the four seed "hub labels" with four real hubs holding active demo vehicles.
+Operators register the hubs of each client organization (name, readable location, coordinates, physical capacity) and place vehicles at them. A hub never holds more vehicles than its capacity, and across an organization the hubs must always have room for every vehicle allocated to it, with a warning when fewer than about 25 percent of places would stay free. Search, booking, returns and relocation (WW-29, WW-30, WW-88, WW-33) depend on real hub records, so this story also publishes the capacity contract the other stories call, and replaces the four seed "hub labels" with four real hubs holding active demo vehicles.
 
-Several product points are still open (see [review-questions.md](review-questions.md)); they stay marked `[NEEDS CLARIFICATION]` below. The decision of which module enforces capacity atomically (F12) is an engineering proposal in [plan.md](plan.md) and [research.md](research.md), pending review.
+WW-105 is the **source of the capacity contract** used by WW-13, WW-23, WW-33, WW-87 and WW-88: one BR11/BR23 check, one count of allocated vehicles, one definition of effective capacity, one meaning of `currentHub` and one lock order. Three product points remain with the PO (XD-04, XD-05, XD-12); until they are decided this spec applies BR23 literally and keeps the official two-capacity model.
 
-## Decision status used in this spec
+## Provenance labels
 
-- **(a) Approved on main:** ADR 0001–0018, product-baseline.md, Product Specification.
-- **(b) Decided by the PO in WW-107, recorded only in unmerged PR #80:** D-05, D-07 (discarded as covered by BR23), D-13, D-14.
-- **(c) Still open:** PR #80 review point 3 (2026-12-07), F12, and the questions in [review-questions.md](review-questions.md).
+Every decision below carries exactly one label: **Official requirement** (Product Specification, accepted ADRs, Jira AC), **PO decision** (WW-107 D-xx; PR #80 not merged yet), **Reviewer decision** (story author, not PO-approved), **Engineering recommendation**, **Pending PO approval**, or **Developer contract with <story>**. Cross-story items cite the register ID (XD-nn).
 
 ## Clarifications
 
-Only decisions that are actually approved are recorded here.
+### Session 2026-12-07 (sources and review decisions)
 
-### Session 2026-12-07 (recorded from sources, no new decisions taken)
-
-- D-05 (tier b, WW-107, PR #80 `product-decisions-i4.md`), decided text: "Each vehicle has an optional `currentHub`. While it is in use or in transit, a vehicle has no current hub. A hub's capacity counts only the vehicles whose current hub is that hub. Vehicles not yet placed at a hub may stay at the operator's location. A vehicle's current hub (where it is) is distinct from the organization it is allocated to."
-  - Wording difference, flagged: the earlier proposal said "Unallocated vehicles have no organization and may sit at an operator hub". The decided text speaks of the "operator's location", not an operator hub, and does not say whether an unallocated vehicle may have a current hub. See RQ-04.
-- D-07 (tier b): discarded as a product question because BR23, checked on allocation and relocation as well as on capacity changes, with the D-05 counting, guarantees a free place in the organization for a returning vehicle.
-- D-13 (tier b, WW-107 earlier description): "FR-O2 is an explicit guideline requirement (Must), so WW-105 is part of the MVP. Only the semantics in D-05 need a decision."
-- ADR 0011 (tier a): capacity is a hard limit; the operator sets physical capacity, the client sets its rule of use within it; BR23 blocking part and warning part with A = 0.75; the enforcing module is chosen by F12.
-- Margin default A = 0.75 (tier a, product-baseline Table 3.1 "Hub margin (BR23)", scope Organisation, warning only).
+- **D-05** (PO decision recorded in WW-107, PR #80 not merged yet): "Each vehicle has an optional `currentHub`. While it is in use or in transit, a vehicle has no current hub. A hub's capacity counts only the vehicles whose current hub is that hub. Vehicles not yet placed at a hub may stay at the operator's location. A vehicle's current hub (where it is) is distinct from the organization it is allocated to."
+- **D-07** (PO decision, discarded as covered by BR23): a returning vehicle always has a free place because BR23 holds and in-use vehicles occupy no place. Depends on BR23 being checked on allocation and on relocation; the Google Doc BR23 text names only capacity changes → external sync pending (PR #80). XD-01.
+- **BR23** (Official requirement, XD-01): `F` = allocated vehicles, `C` = sum of effective capacities, `A` = margin (default 0.75, per organization). `C < F` → refuse; `C ≥ F` and `A × C < F` → accept with warning; `A × C ≥ F` → accept silently. Exact arithmetic.
+- **Count `F`** (Official requirement, XD-02): every vehicle with `organization_id` = the organization, whatever its state or `active` flag, including RETIRED vehicles while still allocated.
+- **Physical vs effective capacity** (Official requirement; default is a Reviewer decision; XD-03): effective = client rule capacity when set, otherwise physical; never above physical.
+- **`currentHub`** (PO decision D-05; relocation detail is a Reviewer decision pending a WW-33 Jira rewording; XD-13): set when parked, null in trip, in relocation transit or at the operator's location.
+- **F12** (Engineering recommendation): the `organization` module owns hubs, capacities and the rule; `fleet` owns vehicles, allocation and `currentHub` and supplies counts through a port declared in `organization.api` (option A, [research.md R1](research.md)).
 
 ## User Scenarios & Testing *(mandatory)*
 
-Each acceptance scenario below keeps the meaning of one Jira acceptance criterion (AC1–AC6). No acceptance criterion was added.
+Each acceptance scenario keeps the meaning of one Jira acceptance criterion (AC1–AC6). No acceptance criterion was added or reworded.
 
 ### User Story 1 — Register a hub for a client organization (Priority: P1)
 
-Inês, the fleet manager (operator), registers a hub for a client organization with a name, a location and a physical capacity, so that the client's employees can later search, book and return vehicles there.
+Inês, the fleet manager (operator), registers a hub for a client organization with a name, a readable location, its coordinates and a physical capacity, so that the client's employees can later search, book and return vehicles there.
 
-**Why this priority**: Search (WW-29), booking (WW-30) and returns (WW-88) cannot work without real hub records (Jira WW-105 description; FR-O2 Must, D-13).
+**Why this priority**: search (WW-29), booking (WW-30) and returns (WW-88) cannot work without real hub records (Jira WW-105; FR-O2 Must, D-13).
 
-**Independent Test**: as an operator, register a hub for organization A; as a client manager of A the hub is listed; as a client manager of B it is not.
+**Independent Test**: as an operator, register a hub for organization A; a client manager of A sees it; a client manager of B does not.
 
 **Acceptance Scenarios**:
 
 1. *(AC1)* **Given** an operator and a client organization A, **When** the operator registers a hub with a name, a location, a capacity of at least 1 and organization A, **Then** the hub is stored and is visible to organization A only (and to operator roles, ADR 0016).
-2. *(AC4)* **Given** an operator, **When** they submit a hub with invalid input (for example a missing name, a capacity of 0, or an unknown organization), **Then** each invalid field is reported and nothing is stored.
+2. *(AC4)* **Given** an operator, **When** they submit a hub with invalid input (for example a missing name, a capacity of 0, coordinates out of range, or an unknown organization), **Then** each invalid field is reported and nothing is stored.
 
 ---
 
@@ -58,7 +55,7 @@ Inês, the fleet manager (operator), registers a hub for a client organization w
 
 Inês places vehicles at hubs. A full hub refuses another vehicle, even when two placements race for the last place.
 
-**Why this priority**: BR11 is a hard limit (ADR 0011); the whole return flow (WW-88) relies on it.
+**Why this priority**: BR11 is a hard limit (ADR 0011); returns (WW-88) and relocation (WW-33) rely on it.
 
 **Independent Test**: a hub with capacity 5 holding 5 vehicles refuses a sixth placement; two concurrent placements into the last place produce exactly one success.
 
@@ -71,19 +68,19 @@ Inês places vehicles at hubs. A full hub refuses another vehicle, even when two
 
 ### User Story 3 — The organization's hubs can always hold its whole fleet, with a margin (Priority: P1)
 
-A capacity change that would leave the organization's hubs unable to hold all its allocated vehicles is refused; a change that leaves less than a 25 percent margin is saved with a warning. The same check is the one allocation (WW-13), relocation (WW-33), client rule capacity (WW-23) and returns (WW-88) reuse.
+A change that would leave the organization's hubs unable to hold all its allocated vehicles is refused; a change that leaves less than a 25 percent margin is saved with a warning. WW-105 implements this check once; allocation (WW-13) and client rule capacity (WW-23) call it.
 
-**Why this priority**: BR23 is what guarantees a returning user always finds a place (D-07, ADR 0011 consequences).
+**Why this priority**: BR23 is what guarantees a returning user always finds a place (D-07, ADR 0011).
 
-**Independent Test**: with 60 allocated vehicles, capacity changes giving 80, 79, 60 and 59 total effective places produce accepted, accepted with warning, accepted with warning, refused.
+**Independent Test**: with 60 allocated vehicles, capacity changes giving 80, 79, 70, 60 and 59 total effective places produce accepted, warning, warning, warning, refused.
 
 **Acceptance Scenarios**:
 
-1. *(AC3, refusal)* **Given** an organization whose hubs would end up with fewer effective places than its allocated vehicles after a capacity change, vehicle allocation or relocation (for example a capacity change leaving 59 places for 60 vehicles, or a 61st vehicle allocated against 60 places), **When** the change is requested, **Then** it is refused and nothing changes (BR23 blocking part, ADR 0011).
-2. *(AC3, warning)* **Given** an organization with 60 allocated vehicles, **When** a capacity change leaves the sum at 70, **Then** the change is saved and the response carries a margin warning (0.75 × 70 = 52.5 < 60).
+1. *(AC3, refusal)* **Given** an organization whose hubs would end up with fewer effective places than its allocated vehicles after a capacity change or a vehicle allocation (for example a capacity change leaving 59 places for 60 vehicles, or a 61st vehicle allocated against 60 places), **When** the change is requested, **Then** it is refused and nothing changes.
+2. *(AC3, warning)* **Given** an organization with 60 allocated vehicles, **When** a capacity change leaves the sum at 70, **Then** the change is saved and the response carries the warning `HUB_MARGIN_LOW` (0.75 × 70 = 52.5 < 60).
 3. *(AC3, no warning)* **Given** an organization with 60 allocated vehicles, **When** a capacity change leaves the sum at 80, **Then** the change is saved without a warning (0.75 × 80 = 60 ≥ 60).
 
-Note: in this story AC3 is exercised directly through hub capacity changes and through the shared check. Allocation (WW-13) and relocation (WW-33) are operations owned by those stories; they call the check published here (see [contracts/capacity-check.md](contracts/capacity-check.md)) and verify AC3 for their own operation. A same-organization relocation does not change either side of BR23 (see FR-012), so it only needs the per-hub limit of BR11 at the destination.
+Note on the AC3 operations (XD-01): capacity changes and hub registration are WW-105 operations and are tested here. Allocation is WW-13's operation; it calls the check published here and tests AC3 for itself. A relocation between hubs of the same organization changes neither `F` nor `C`, so for relocation the only capacity check is BR11 at the destination (WW-33).
 
 ---
 
@@ -103,112 +100,118 @@ Note: in this story AC3 is exercised directly through hub capacity changes and t
 
 The synthetic staging/demo seed (WW-77) has four real hubs instead of four hub labels, and the demo vehicles allocated to client organizations are placed at their organization's hubs and active, so booking can be demonstrated before WW-91 delivers the activation operation.
 
-**Why this priority**: required by the Jira design note and by the ownership matrix ("Seed: 4 real hubs, demo vehicles placed and active" → all stories). It is not an acceptance criterion; it has no Jira AC and therefore no acceptance scenario of its own. It is verified by the seed integration test (see [test-strategy.md](test-strategy.md)).
+**Why this priority**: required by the Jira design note. It has no Jira AC and therefore no acceptance scenario of its own; it is verified by the seed tests (see [test-strategy.md](test-strategy.md)).
 
 ### Edge Cases
 
-- **Boundaries of BR23 with 60 allocated vehicles (A = 0.75):** 80 places → no warning; 79 → warning (59.25 < 60); 60 → warning, accepted (hard part 60 ≥ 60); 59 → refused. The margin is compared in exact arithmetic (4 × allocated ≤ 3 × sum), never with floating point.
-- **Per-hub boundary (BR11):** capacity 5 with 4 vehicles → the fifth is accepted; with 5 → the sixth is refused.
-- **Capacity reduced below the vehicles currently at the hub:** under BR11 the hub would hold more than its capacity. Proposed: refused with its own reason, separate from BR23 (FR-007). Confirmation in RQ-08.
-- **Organization below BR23 before this story (bootstrap):** today Hospital da Ria and Universidade de Aveiro have allocated vehicles and no hubs. A literal reading of AC3 refuses the first hub (5 places < 48 vehicles). `[NEEDS CLARIFICATION: is a capacity increase that still leaves the sum below the allocated vehicles accepted (with a warning) or refused? See RQ-02.]`
-- **Vehicle in use or in transit:** it has no current hub and occupies no place (D-05). Placing an in-use vehicle is refused (FR-010).
-- **Vehicle allocated to organization A placed at a hub of organization B, or an unallocated vehicle placed at a client hub:** `[NEEDS CLARIFICATION: may a vehicle's current hub belong to an organization other than the one it is allocated to, and may an unallocated vehicle have a current hub? See RQ-04.]`
-- **Two capacity decreases on different hubs of the same organization at the same time:** each alone keeps BR23; together they break it. They must be serialized per organization (plan, lock order).
-- **A return racing a capacity decrease on the same hub:** the decrease sees the returned vehicle or the return sees the new capacity; never both missing (plan, lock order).
-- **Hub id from another organization, unknown id, malformed id:** all 404, indistinguishable (ADR 0016, existing vehicle pattern `VehicleService.java:45-52`).
-- **Telemetry reports a `hub_id` such as `hub-001`:** this is an observation from the simulator, not the vehicle's current hub. It never changes `currentHub` (review-questions.md, Notes).
-- **Retired or inactive vehicles in the BR23 count:** `[NEEDS CLARIFICATION: which allocated vehicles count for BR23? See RQ-05.]`
+- **BR23 boundaries, 60 allocated, A = 0.75:** 80 → accepted; 79 → warning (59.25 < 60); 70 → warning; 60 → warning (hard part met exactly); 59 → refused. Compared in exact arithmetic, never floating point (XD-01).
+- **BR11 per hub:** capacity 5 with 4 vehicles → the fifth is accepted; with 5 → the sixth is refused.
+- **Capacity lowered below the vehicles at the hub:** refused, `HUB_CAPACITY_BELOW_OCCUPANCY` (Official requirement BR11; XD-03). Example: capacity 20, 15 vehicles parked, request 10 → refused; the operator relocates vehicles first (WW-33).
+- **Physical capacity lowered below an explicit client rule capacity:** refused; the client rule is never edited silently (XD-03). Example: physical 20, rule 15, request physical 12 → refused. Raising physical to 25 leaves the rule at 15.
+- **Organization already below BR23 when WW-105 ships (XD-04, Pending PO approval):** literal BR23 applies until the PO decides, so a hub registration that still leaves `C < F` is refused. Data actually affected today: only databases loaded with the opt-in synthetic seed profile `synthetic-inventory-100` (Hospital da Ria 48 vehicles, Universidade de Aveiro 29, no hubs). Migrations V1–V8 allocate no vehicle and no product operation allocates vehicles yet (WW-13 not shipped). See [review-questions.md](review-questions.md) RQ-02.
+- **Vehicle in a trip, in relocation transit, or at the operator's location:** no current hub, occupies no place (D-05, XD-13). It still counts in `F`.
+- **Vehicle of organization A placed at a hub of organization B, or an unallocated vehicle placed at any hub:** refused. Only vehicles allocated to an organization may be at its hubs (XD-13; Reviewer decision derived from BR10/BR17/BR23).
+- **Two capacity decreases on different hubs of one organization at the same time:** each alone keeps BR23, together they break it; serialized on the organization row (XD-17).
+- **A return racing a capacity decrease on the same hub:** serialized on the hub row; never a hub above capacity.
+- **Hub id from another organization, unknown id, malformed id:** all 404, indistinguishable (XD-14).
+- **Telemetry reports a `hub_id` such as `hub-001`:** an observation from the simulator; never changes `currentHub` (Engineering recommendation, XD-13).
+- **Retired vehicle still allocated:** counts in `F` and, if it still has a current hub, occupies its place until WW-91/PO decide otherwise (XD-02, XD-12).
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-Each requirement cites its source and, where relevant, the decision tier.
-
 **Hubs**
 
-- **FR-001**: An operator MUST be able to register a hub with a name, a location, a physical capacity of at least 1 and the client organization it belongs to. *Source: Jira AC1; FR-O2; UC8; N1; ADR 0011 (operator sets physical capacity).*
-  - The format of the location `[NEEDS CLARIFICATION: free-text address or coordinates? Maps are out of scope. See RQ-06.]`
-  - Name uniqueness `[NEEDS CLARIFICATION: must a hub name be unique within its organization? See RQ-06.]`
-  - Upper bound of capacity `[NEEDS CLARIFICATION: is there a maximum physical capacity? Table 3.1 has no hub capacity row. See RQ-06.]`
-- **FR-002**: A hub MUST be visible only to users of its organization and to operator roles; any other caller MUST get "not found" with no data, also by id. *Source: Jira AC5; BR17; ADR 0002, ADR 0016.*
-- **FR-003**: Invalid registration or capacity-change input MUST return field errors and store nothing. *Source: Jira AC4; ADR 0016 (422 `VALIDATION_FAILED` with `fields`).*
-- **FR-004**: An operator MUST be able to change a hub's physical capacity; the change is subject to FR-007 and FR-008. *Source: Jira AC3 ("a capacity change"); ADR 0011.*
-- **FR-005**: A hub's **effective capacity** is the client's rule of use for that hub, which never exceeds the physical capacity. *Source: ADR 0011; BR23; Product Spec §3.1 Figure 3.1a text.* The client's rule capacity is set in WW-23 (out of scope here). `[NEEDS CLARIFICATION: until a client sets a rule (WW-23), what is the effective capacity: the physical capacity, or no usable places? And is BR11's per-hub hard limit the physical or the effective capacity? See RQ-03.]`
+- **FR-001**: An operator MUST be able to register a hub with a name, a readable location, latitude and longitude, a physical capacity of at least 1 and the client organization it belongs to. *Official requirement: Jira AC1; FR-O2; UC8; N1; ADR 0011 (operator sets physical capacity).* Coordinates are mandatory as a *Developer contract with WW-88* (nearest hub with space, BR24), not a PO requirement.
+  - Name: required, trimmed, unique within its organization case-insensitively; the same name may exist in another organization. *Engineering recommendation.*
+  - Location: free text (address or description), required. *Engineering recommendation.* No maps, no geocoding.
+  - Coordinates: latitude −90 to 90, longitude −180 to 180, decimal degrees. *Engineering recommendation.*
+  - Capacity: integer ≥ 1 (Official requirement, AC1); no product maximum, only the technical bound of a 32-bit integer. *Engineering recommendation.*
+- **FR-002**: A hub MUST be visible only to users of its organization and to operator roles; any other caller MUST get "not found" with no data, also by id. *Official requirement: Jira AC5; BR17; ADR 0016; XD-14, XD-16.*
+- **FR-003**: Invalid registration or capacity-change input MUST return field errors (422 `VALIDATION_FAILED` with `fields`) and store nothing. *Official requirement: Jira AC4; ADR 0016; XD-14.*
+- **FR-004**: An operator MUST be able to change a hub's physical capacity; the change is subject to FR-007, FR-007a and FR-008. *Official requirement: Jira AC3; ADR 0011.*
+- **FR-005**: A hub's effective capacity is the client's rule capacity when one is set (WW-23), otherwise the physical capacity; it never exceeds the physical capacity. *Official requirement: ADR 0011, BR11, BR23, Figure 3.1a; default "effective = physical until a rule exists" is a Reviewer decision (XD-03).*
 
 **Capacity (BR11, BR23)**
 
-- **FR-006**: A vehicle MUST NOT be placed at a hub whose number of vehicles currently there (vehicles whose current hub is that hub) has reached its capacity; the hub keeps its count. *Source: Jira AC2; BR11; D-05 (tier b); the capacity used is subject to RQ-03.*
-- **FR-007**: A capacity change MUST be refused if it would leave a hub with fewer places than the vehicles currently at it. *Source: BR11 ("never holds more vehicles than its capacity"). Recorded as derived; confirmation in RQ-08.*
-- **FR-008**: A capacity change, vehicle allocation or relocation MUST be refused if, for the organization concerned, the sum of the effective capacities of its hubs would become lower than the number of vehicles allocated to it. *Source: Jira AC3; BR23 blocking part; ADR 0011 (validation on allocation, relocation and capacity changes); D-07 (tier b).* Which vehicles count `[NEEDS CLARIFICATION: RQ-05]`; behaviour of increases while already below `[NEEDS CLARIFICATION: RQ-02]`.
-- **FR-009**: A change accepted under FR-008 that leaves A × (sum of effective capacities) < allocated vehicles, with A = 0.75 by default, MUST be saved and return a margin warning. *Source: Jira AC3; BR23 warning part; Table 3.1 "Hub margin (BR23) A = 0.75, Organisation; warning only".* Who configures A per organization `[NEEDS CLARIFICATION: RQ-07]`.
-- **FR-010**: Placing a vehicle at a hub (initial placement from the operator's location) MUST be possible only for a vehicle that has no current hub and is not in use; moving a vehicle that already has a current hub is relocation (WW-33). *Source: Jira description ("place vehicles at them"), AC2/AC6 need a placement; D-05 (tier b); UC8 "Vehicle with an active trip cannot be relocated".* Which states are allowed `[NEEDS CLARIFICATION: RQ-09]`.
-- **FR-011**: When two operations race for the last place at a hub, at most one MUST succeed. *Source: Jira AC6; BR11 ("Concurrent returns to last place: at most one accepted"); Product Spec §3.2.4 ("Capacity must be checked atomically").*
-- **FR-012**: The capacity check (FR-006 to FR-009) MUST be implemented once and offered to the stories that move vehicles or change capacity: allocation (WW-13), relocation (WW-33), client rule capacity (WW-23) and returns (WW-88). A same-organization relocation changes neither the sum of capacities nor the allocated count, so for it only FR-006 at the destination applies. *Source: Jira design ("The BR23 margin check is implemented once here; WW-23 reuses it"); ownership matrix; ADR 0011; D-07 (tier b).*
-- **FR-013**: The capacity check MUST stay correct under concurrency across allocation, relocation, effective-capacity changes and returns, including same-organization placement. *Source: PR #80 review point 3 (tier c, open).* This story provides the mechanism (lock order and transactional contract, [plan.md](plan.md)); the return behaviour at a second full hub is WW-88's and is not decided here.
+- **FR-006**: A vehicle MUST NOT be given a hub as current hub when the vehicles currently there have reached the hub's **effective** capacity. *Official requirement: Jira AC2; BR11; D-05; XD-03 (BR11 uses the current effective capacity).*
+- **FR-007**: A capacity change MUST be refused if the new effective capacity would be lower than the vehicles currently at the hub (`HUB_CAPACITY_BELOW_OCCUPANCY`). *Official requirement: BR11; XD-03.*
+- **FR-007a**: A physical capacity change MUST be refused if it would fall below an explicit client rule capacity; raising physical capacity never changes an explicit rule. *Reviewer decision, XD-03.*
+- **FR-008**: A hub registration, capacity change (physical or rule) or vehicle allocation MUST be refused if, for the organization concerned, `C < F` after the change. *Official requirement: Jira AC3; BR23; ADR 0011; XD-01.* Applied literally, also to an organization already below BR23, until XD-04 is decided (Pending PO approval).
+- **FR-009**: A change accepted under FR-008 that leaves `A × C < F` MUST be saved and return the warning `HUB_MARGIN_LOW`. `A` is stored per organization, default 0.75, with no write path in this story. *Official requirement: BR23, Table 3.1; storage per organization is a Reviewer decision; XD-01, XD-14.*
+- **FR-010**: Initial placement MUST move a vehicle from the operator's location to a hub of the organization it is allocated to. It is accepted only when the vehicle is allocated, has no current hub, is not in a trip (`IN_USE`) and is not in relocation transit. Moving a vehicle between hubs is relocation (WW-33); placing after a trip is the return (WW-88). *Reviewer decision (report D-WW105-11), XD-13; the relocation-transit guard is a Developer contract with WW-33.*
+- **FR-011**: When two operations race for the last place at a hub, at most one MUST succeed. *Official requirement: Jira AC6; BR11; Product Spec §3.2.4 ("checked atomically").*
+- **FR-012**: BR11 and BR23 MUST be implemented once, in `organization`, and exposed through `organization.api.HubCapacity` ([contracts/capacity-check.md](contracts/capacity-check.md)). WW-13, WW-23, WW-33, WW-87 and WW-88 call it and never re-implement it. *Official requirement: Jira design ("implemented once here"); Engineering recommendation F12 option A; XD-01.*
+- **FR-013**: Every capacity-contract method MUST run in the caller's transaction (`Propagation.MANDATORY`), under the caller's tenant scope bound before the transaction began, acquiring locks in the global order of XD-17. *Engineering recommendation; Developer contract with WW-13, WW-23, WW-33, WW-87, WW-88; XD-16, XD-17.*
 
-**Current hub (D-05)**
+**Allocated-vehicle count (XD-02)**
 
-- **FR-014**: Each vehicle MUST have an optional current hub; a vehicle in use or in transit MUST have none; a hub's count MUST include only the vehicles whose current hub is that hub. *Source: D-05 (tier b); Jira description.*
-- **FR-015**: A vehicle's current hub MUST be kept distinct from the organization it is allocated to. *Source: D-05 (tier b).* Whether they may differ `[NEEDS CLARIFICATION: RQ-04]`.
-- **FR-016**: Other modules MUST be able to read, for each hub: id, organization, effective capacity and current count. *Source: Jira design ("Publish the organization.api hub query … on day 1"); ownership matrix.*
+- **FR-014**: There MUST be one count of allocated vehicles, `F` = every vehicle with `organization_id` = the organization, whatever its lifecycle state or `active` flag. Fleet provides it through the `HubOccupancy` port; WW-13 (BR23), WW-23 (quota ceiling, BR2) and WW-105 use the same count. *Official requirement (BR23 "allocated"); single owner is an Engineering recommendation; XD-02.* Whether retirement deallocates is Pending PO approval (XD-12); this story creates no retirement operation.
+
+**Current hub (D-05, XD-13)**
+
+- **FR-015**: Each vehicle MUST have an optional current hub. Parked (also reserved but parked) → the hub. In a trip, in relocation transit, or at the operator's location → none. A hub's occupancy MUST count only vehicles whose current hub is that hub, never by `AVAILABLE` or `active`. *PO decision D-05; XD-13.*
+- **FR-016**: A vehicle's current hub, when set, MUST belong to the organization the vehicle is allocated to; an unallocated vehicle MUST have no current hub. *Reviewer decision (report D-WW105-08), XD-13; enforced in the database (data-model).*
+- **FR-017**: Telemetry MUST NOT change `currentHub`. *Engineering recommendation, XD-13.*
+- **FR-018**: Other modules MUST be able to read, for each hub: id, organization, name, coordinates, effective capacity and current count. *Official requirement: Jira design (id, organization, effective capacity, current count); name and coordinates are a Developer contract with WW-29/WW-88.*
 
 **Seed**
 
-- **FR-017**: The synthetic seed MUST create four real hubs (replacing the hub attributes) and place the demo vehicles allocated to client organizations at hubs of their organization, active, respecting FR-006 and FR-008 without a margin warning. Synthetic data only. *Source: Jira design; Product Spec §4.2 benchmark (4 hubs); ADR 0017; ownership matrix.* Activation as a product operation is WW-91; the seed only sets the flag for demo data (RQ-11). The transition for databases already seeded by WW-77 `[NEEDS CLARIFICATION: RQ-10, engineering]`.
+- **FR-019**: A new synthetic seed profile MUST create four real hubs and place the demo vehicles allocated to client organizations at hubs of their organization, active, satisfying BR11 and BR23 without a margin warning. Synthetic data only. Hubs are created before vehicles are placed. *Official requirement: Jira design; Product Spec §4.2 (4 hubs); ADR 0017. New profile on a fresh or explicitly reset database is an Engineering recommendation (report D-WW105-20).* Activation uses a seed-only internal path, never an HTTP operation (Reviewer decision, report D-WW105-21).
 
 **User interface**
 
-- **FR-018**: The operator hub page (list, register, change capacity) MUST show field errors, refusals and the margin warning in text, and pass axe checks with no critical or serious findings. *Source: Jira "Tests and Xray" ("Playwright hub page with axe"); QA Manual §3.4 (WCAG 2.2 AA target).*
+- **FR-020**: The operator hub page (list, register, change capacity) MUST show field errors, refusals and the margin warning in text, and pass axe checks with no critical or serious findings. *Official requirement: Jira "Playwright hub page with axe"; QA Manual (WCAG 2.2 AA).*
 
 ### Key Entities
 
-- **Hub**: a physical place of one client organization. Name, location, physical capacity (set by the operator), effective capacity (the client's rule within it, WW-23), organization. Count of vehicles currently there is derived from vehicles, not stored by the user.
+- **Hub**: a physical place of one client organization. Name, readable location, latitude, longitude, physical capacity (operator), rule capacity (nullable, set by WW-23), organization. Occupancy is derived from vehicles, never stored.
 - **Vehicle (existing, fleet)**: gains an optional current hub (D-05). Its organization is the allocation (V1 `organization_id`), independent of where it is.
-- **Organization (existing)**: owns hubs; the BR23 aggregate is computed per organization; carries the margin parameter A (default 0.75; storage open, RQ-07).
-- **Capacity decision**: the outcome of the shared check: accepted, accepted with margin warning, refused (hub full, below occupancy, below allocated fleet), not found.
+- **Organization (existing)**: owns hubs; BR23 is computed per organization; carries the margin `A` (default 0.75).
+- **Capacity decision**: outcome of the shared check: accepted, accepted with `HUB_MARGIN_LOW`, or refused (`HUB_FULL`, `HUB_CAPACITY_BELOW_OCCUPANCY`, `HUB_CAPACITY_BELOW_RULE`, `HUB_CAPACITY_BELOW_FLEET`), or not found.
 
 ## Success Criteria *(mandatory)*
 
-### Measurable Outcomes
-
-- **SC-001**: The 5/6 per-hub boundary and the 80/79/60/59 aggregate boundaries (60 allocated vehicles, A = 0.75) give exactly the outcomes in User Stories 2 and 3.
+- **SC-001**: The 5/6 per-hub boundary and the 80/79/70/60/59 aggregate boundaries (60 allocated, A = 0.75) give exactly the outcomes in User Stories 2 and 3.
 - **SC-002**: In repeated concurrent attempts on the last free place of a hub (proposed: 50 runs of 2 concurrent placements, plus one run of 20), the hub never holds more vehicles than its capacity and exactly one attempt per free place succeeds.
-- **SC-003**: Concurrent capacity decreases on different hubs of one organization never leave the sum of effective capacities below the allocated vehicles.
+- **SC-003**: Concurrent capacity decreases on different hubs of one organization never leave `C < F`.
 - **SC-004**: In a two-organization test, no read, list, placement or capacity change by organization B returns, reveals or changes a hub of organization A.
-- **SC-005**: A clean synthetic load produces 4 hubs, every client-allocated demo vehicle placed and active, no hub over capacity and no organization below BR23 or its margin.
+- **SC-005**: A clean load of the new seed profile produces 4 hubs, every client-allocated demo vehicle placed and active, no hub over capacity and no organization below BR23 or its margin.
 - **SC-006**: The operator hub page has no critical or serious axe findings.
+
+These are planned targets; no test has run.
 
 ## Out of scope / owned by other stories
 
-- Client rule capacity per hub (WW-23); it reuses the check published here.
-- Returns at a hub, the full-hub extension and the nearest hub with space (WW-88; BR10, BR24, D-06). The behaviour at a second full hub (PR #80 review point 3) is WW-88's.
-- Relocation between hubs and the relocation ticket (WW-33, relying on WW-116 for tickets).
-- Organization creation and allocation of vehicles (WW-13).
-- Vehicle activation, deactivation and retirement as product operations (WW-91).
+- Client rule capacity per hub and its UI (WW-23); it calls the check published here.
+- Returns, the full-hub extension and the nearest hub with space (WW-88; BR10, BR24, D-06). Trip start clearing `currentHub` (WW-87).
+- Relocation between hubs and the relocation ticket (WW-33, tickets from WW-116).
+- Organization creation and vehicle allocation (WW-13).
+- Vehicle activation, deactivation and retirement as product operations (WW-91; XD-12).
+- Exceptional overflow capacity for returns (XD-05, Pending PO approval; not implemented).
 - Search by hub (WW-29) and booking (WW-30).
-- Maps.
-- Editing a hub's name or location and deleting a hub: not in the acceptance criteria (RQ-14).
+- Maps, geocoding, geofencing.
+- Editing a hub's name or location and deleting a hub (no AC; RQ-14).
+- A write path for the margin `A`.
 
 ## Dependencies
 
-**Provided by this story (contracts, "proposed, to be published day 1"):**
+**Provided by this story (contracts to publish on day 1):**
 
-- `organization.api` hub query: id, organization, effective capacity, current count ([contracts/organization-api-hubs.md](contracts/organization-api-hubs.md)). Consumers: WW-23, WW-13, WW-33, WW-29, WW-30, WW-88.
-- BR11/BR23 capacity check, one reusable operation ([contracts/capacity-check.md](contracts/capacity-check.md)). Consumers: WW-13 (allocation), WW-33 (relocation), WW-23 (client rule capacity), WW-88 (return).
-- Vehicle current hub semantics and placement operations in `fleet.api` ([contracts/vehicle-current-hub.md](contracts/vehicle-current-hub.md)). Consumers: WW-33, WW-13, WW-88, WW-91. To agree with WW-87 (not in the ownership matrix): trip start must clear the current hub.
-- REST API for hubs and placement ([contracts/hubs-rest-api.md](contracts/hubs-rest-api.md)).
-- Seed with 4 real hubs and active placed demo vehicles. Consumers: all, notably WW-29, WW-30, WW-91.
+- `organization.api` hub query ([contracts/organization-api-hubs.md](contracts/organization-api-hubs.md)). Consumers: WW-13, WW-23, WW-29, WW-30, WW-33, WW-88.
+- `organization.api.HubCapacity` and the `HubOccupancy` count port ([contracts/capacity-check.md](contracts/capacity-check.md)). Consumers: WW-13, WW-23, WW-33, WW-87, WW-88.
+- `fleet.api` current-hub primitives and initial placement ([contracts/vehicle-current-hub.md](contracts/vehicle-current-hub.md)). Consumers: WW-33, WW-87, WW-88, WW-91, WW-29/WW-30.
+- REST API for hubs and initial placement ([contracts/hubs-rest-api.md](contracts/hubs-rest-api.md)).
+- Seed with 4 real hubs and active placed demo vehicles.
 
 **Consumed:**
 
-- Tenant scope and row-level security (`TenantContext`, `TenantTransactionManager`, V7 pattern), existing on main (WW-25, ADR 0016).
-- `fleet.api.FleetApi` (existing). PR #84 (WW-116, open) also changes `FleetApi` and takes migration V9: pending dependency for merge order, not for content.
-- Client rule capacity per hub: owned by WW-23, which plugs into the effective capacity defined here. Not needed for WW-105 to work if RQ-03 is answered "physical until a rule exists".
-- Jira blocking: WW-107 blocks WW-105 (decisions). WW-105 blocks WW-23, WW-29, WW-30, WW-33, WW-88.
+- Tenant scope and row-level security (`TenantContext`, `TenantTransactionManager`, V7 pattern), on main (ADR 0016).
+- `fleet.api.FleetApi` (existing). PR #84 (WW-116, open) also changes `FleetApi` and adds a migration: merge-order dependency only.
+- Jira: WW-107 blocks WW-105. WW-105 blocks WW-13, WW-23, WW-29, WW-30, WW-33, WW-88 (XD-20 order).
 
 ## Assumptions
 
-- Operator roles are `FLEET_MANAGER` (cross-organization scope, `TenantContextFilter.java:38`); "operator" in the ACs means `FLEET_MANAGER`. `ADMIN` grants no business permission (`Role.java`). Which roles may read hubs: RQ-12.
-- Hubs are only for client organizations (Jira: "hubs of each client organization"). The operator's own location is not a hub (D-05 decided text).
-- No product default is guessed for the open points above; they stay marked.
+- "Operator" in the ACs means `FLEET_MANAGER` (cross-organization scope, `TenantContextFilter.java:38`). `ADMIN` has no business permission (XD-15).
+- Hubs belong only to client organizations. The operator's location is not a hub (D-05).

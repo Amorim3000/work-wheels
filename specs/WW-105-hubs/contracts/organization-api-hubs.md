@@ -1,56 +1,55 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved.
 
 # Contract: `organization.api` hub query
 
-**Owner (producer):** WW-105. **Status:** proposed, to be published day 1 (an interface and its read implementation merged first, before the rest of WW-105, so WW-23, WW-29 and WW-30 can build against it).
-**Consumers:** WW-23, WW-13, WW-33, WW-29, WW-30, WW-88. Consumers cite this file ("per WW-105 plan") and do not redefine it.
-**Sources:** Jira WW-105 design ("Publish the `organization.api` hub query (id, organization, effective capacity, current count) on day 1"); Spec Table 4.4 (organization owns hubs); ADR 0001 (modules expose only `api`); ADR 0016 (tenant scope); D-05 (tier b, counting).
+**Producer:** WW-105. Interface and read implementation merged first (day 1) so WW-23, WW-29 and WW-30 can build against it.
+**Consumers:** WW-13, WW-23, WW-29, WW-30, WW-33, WW-88. They cite this file and do not redefine it.
+**Sources:** Jira WW-105 design ("Publish the `organization.api` hub query (id, organization, effective capacity, current count) on day 1") — Official requirement; Spec Table 4.4; ADR 0001; ADR 0016; D-05 (PO decision recorded in WW-107, PR #80 not merged yet); XD-03, XD-13, XD-16.
 
-## Shape (Java, package `pt.ua.workwheels.organization.api`)
+## Shape (package `pt.ua.workwheels.organization.api`)
 
 ```java
 public interface Hubs {
-    /** Hubs visible in the caller's tenant scope, ordered by name. Operator scope: all, or one organization. */
+    /** Hubs visible in the caller's scope, ordered by name then id. Operator scope: all, or one organization. */
     List<HubView> list(UUID organizationIdOrNull);
 
-    /** Empty when the hub does not exist or is outside the caller's scope (indistinguishable, ADR 0016). */
+    /** Empty when the hub does not exist or is outside the caller's scope (indistinguishable). */
     Optional<HubView> find(UUID hubId);
 }
 
 public record HubView(
         UUID id,
         UUID organizationId,
-        String name,              // proposed addition: consumers (WW-29 search, WW-88 "nearest hub") need a label
-        int effectiveCapacity,    // ADR 0011: client rule within physical capacity; interim value open (RQ-03)
-        int currentCount) {       // D-05: vehicles whose current hub is this hub
+        String name,
+        BigDecimal latitude,
+        BigDecimal longitude,
+        int effectiveCapacity,
+        int currentCount) {
     public int freePlaces() { return Math.max(0, effectiveCapacity - currentCount); }
 }
 ```
 
-The four fields named in Jira (id, organization, effective capacity, current count) are the contract. `name` and `freePlaces()` are proposed additions, pending review. Physical capacity and location are not in the cross-module view: only the hub REST API ([hubs-rest-api.md](hubs-rest-api.md)) shows them, to operators.
+| Field | Provenance |
+| --- | --- |
+| `id`, `organizationId`, `effectiveCapacity`, `currentCount` | Official requirement (Jira design) |
+| `name` | Engineering recommendation (label for WW-29 search and WW-88 messages) |
+| `latitude`, `longitude` | Developer contract with WW-88 (nearest hub with space, BR24) |
+| `freePlaces()` | Engineering recommendation |
+
+Physical capacity, rule capacity and location text are not in the cross-module view; the hub REST API shows them to operators, and WW-23 reads the rule through its own organization-internal code.
 
 ## Semantics
 
-- `currentCount` counts vehicles whose `currentHub` is this hub, in any lifecycle state (D-05). Vehicles in use or in transit have no current hub and are not counted.
-- `effectiveCapacity` = the client's rule capacity for the hub when WW-23 has set one, never above the physical capacity (ADR 0011). Without a rule: open, RQ-03.
-- **Consistency:** a plain read. The values may be stale as soon as they are returned. Consumers MUST NOT decide a placement or a capacity change from this view; they use the capacity check ([capacity-check.md](capacity-check.md)), which takes the locks.
-- **Tenant scope:** the caller's scope (`TenantContext`) applies through row-level security on `hub`. A client-scope caller sees only its organization's hubs; an operator or system scope sees all.
-- **Transactions:** `Propagation.REQUIRED`, read-only: joins the caller's transaction when there is one, otherwise opens a read-only one in the caller's bound scope.
-- **Ordering of `list`:** by name, then id (deterministic). "Nearest hub" ordering for WW-88 is WW-88's concern.
+- `currentCount`: vehicles whose `currentHub` is this hub, in any lifecycle state (D-05, XD-13). Vehicles in a trip or in relocation transit are not counted.
+- `effectiveCapacity`: `rule_capacity` when set (WW-23), otherwise `physical_capacity` (XD-03).
+- **Consistency:** a plain read; the values may be stale as soon as they are returned. Consumers MUST NOT decide a placement, a return or a capacity change from this view; they call [capacity-check.md](capacity-check.md), which takes the locks.
+- **Scope:** row-level security on `hub` applies the caller's scope. Client scope sees only its organization; operator or system scope sees all.
+- **Transactions:** `Propagation.REQUIRED`, read-only.
+- **Ordering:** by name, then id. "Nearest hub" ordering belongs to WW-88; proposal for WW-88 (not decided here): straight-line distance from the coordinates, ties broken by name then id.
 
-## How `currentCount` is obtained without reversing module dependencies
+## Counts without reversing module dependencies
 
-Table 4.4 lets `fleet` depend on `organization` and `organization` only on `iam`. The vehicle's current hub is stored by `fleet`. So `organization` reads the counts through an occupancy port it declares in `organization.api` and `fleet` implements (dependency inversion; the compile-time arrow stays fleet → organization.api):
-
-```java
-/** Declared by organization, implemented by fleet. Runs in the caller's transaction and scope. */
-public interface HubOccupancy {
-    Map<UUID, Integer> vehiclesAt(Collection<UUID> hubIds);   // D-05 counting
-    int vehiclesAllocatedTo(UUID organizationId);              // BR23 count; which vehicles count is open (RQ-05)
-}
-```
-
-This is the recommended F12 option (A in [research.md](../research.md)), pending review. If the team picks option C (a stored counter), `HubOccupancy` disappears and `currentCount` becomes a column, with the same `Hubs`/`HubView` shape for consumers.
+`currentCount` comes from the `HubOccupancy` port declared in `organization.api` and implemented by fleet ([capacity-check.md §4](capacity-check.md)). The compile-time arrow stays fleet → organization.api (F12 option A, Engineering recommendation).
 
 ## Errors
 
@@ -58,4 +57,4 @@ None for reads: absence is `Optional.empty()` or an empty list.
 
 ## Compatibility
 
-Additive. Adding fields to `HubView` later is allowed; removing or renaming one needs every consumer story's agreement.
+Additive. Adding fields later is allowed; removing or renaming one needs every consumer story's agreement.
