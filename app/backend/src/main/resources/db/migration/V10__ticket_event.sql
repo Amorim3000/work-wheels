@@ -22,7 +22,7 @@ CREATE TABLE ticket_event (
     CONSTRAINT ck_ticket_event_priority CHECK (priority IS NULL OR priority IN ('P1', 'P2', 'P3'))
 );
 
-CREATE INDEX ix_ticket_event_ticket ON ticket_event (ticket_id, occurred_at, ticket_version);
+-- A ticket's history is read in version order, which uq_ticket_event_version (ticket_id, ticket_version) already indexes.
 -- WW-90 (time to resolve) reads the RESOLVED rows by time.
 CREATE INDEX ix_ticket_event_type_time ON ticket_event (event_type, occurred_at);
 
@@ -37,13 +37,31 @@ CREATE TRIGGER ticket_event_no_change BEFORE UPDATE OR DELETE ON ticket_event
 
 -- W35-D4: tickets opened before this migration get their OPENED row from their creation time and author. Their priority and
 -- blocking flag are the initial ones only when the ticket never changed (version 0); earlier assignments had no recorded time
--- and are not invented. Done before row-level security is enabled on the new table, so it does not depend on a tenant scope.
+-- and are not invented. maintenance_ticket has FORCE row-level security, which also applies to a schema owner that is not a
+-- superuser: without a scope it would see no ticket and back-fill nothing, silently. So the migration takes the operator scope
+-- for this transaction only (set_config(..., true) ends with the migration's transaction), and a guard fails the migration if
+-- any ticket is still without its OPENED row. The insert runs before row-level security is enabled on ticket_event.
+SELECT set_config('app.cross_organization', 'on', true);
+
 INSERT INTO ticket_event (id, ticket_id, ticket_version, event_type, from_status, to_status, actor_subject, occurred_at,
                           assignee_subject, priority, blocking)
 SELECT gen_random_uuid(), t.id, 0, 'OPENED', NULL, 'OPEN', t.created_by, t.created_at, NULL,
        CASE WHEN t.version = 0 THEN t.priority END,
        CASE WHEN t.version = 0 THEN t.blocking END
 FROM maintenance_ticket t;
+
+DO $$
+DECLARE
+    missing bigint;
+BEGIN
+    SELECT count(*) INTO missing
+    FROM maintenance_ticket t
+    WHERE NOT EXISTS (SELECT 1 FROM ticket_event e WHERE e.ticket_id = t.id AND e.event_type = 'OPENED');
+    IF missing > 0 THEN
+        RAISE EXCEPTION 'V10 back-fill incomplete: % tickets have no OPENED history row', missing;
+    END IF;
+END;
+$$;
 
 -- ADR 0016: a history row follows its ticket. The EXISTS subquery is itself filtered by the maintenance_ticket policy (V9),
 -- like vehicle_attribute follows vehicle (V7).

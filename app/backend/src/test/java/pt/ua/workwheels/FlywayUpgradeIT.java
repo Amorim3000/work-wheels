@@ -33,8 +33,12 @@ class FlywayUpgradeIT {
     }
 
     private static Flyway flyway(String schema, String target) {
+        return flywayAs(POSTGRES.getUsername(), POSTGRES.getPassword(), schema, target);
+    }
+
+    private static Flyway flywayAs(String user, String password, String schema, String target) {
         return Flyway.configure()
-                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .dataSource(POSTGRES.getJdbcUrl(), user, password)
                 .schemas(schema)
                 .defaultSchema(schema)
                 .target(target)
@@ -77,9 +81,41 @@ class FlywayUpgradeIT {
     @Test
     void ww35UpgradeBackFillsTheOpeningOfExistingTicketsWithoutInventingChangedValues()
             throws Exception {
-        flyway("history", "9").migrate();
+        backFillUpgrade("history", POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
+
+    /**
+     * Review finding M1: FORCE row-level security applies to a schema owner that is not a
+     * superuser. The same upgrade, run by such an owner, must back-fill every ticket (or fail),
+     * never insert nothing silently.
+     */
+    @Test
+    void ww35TheBackFillAlsoWorksWhenTheMigrationRoleIsNotASuperuser() throws Exception {
+        String owner = "ww_owner";
+        String password = "ww-owner-test-only";
         sql(
-                "history",
+                "public",
+                "CREATE ROLE "
+                        + owner
+                        + " LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '"
+                        + password
+                        + "'; CREATE SCHEMA history_owner AUTHORIZATION "
+                        + owner);
+        assertThat(
+                        scalar(
+                                "public",
+                                "SELECT (rolsuper OR rolbypassrls)::text FROM pg_roles WHERE rolname = '"
+                                        + owner
+                                        + "'"))
+                .isEqualTo("false");
+
+        backFillUpgrade("history_owner", owner, password);
+    }
+
+    private void backFillUpgrade(String schema, String user, String password) throws Exception {
+        flywayAs(user, password, schema, "9").migrate();
+        sql(
+                schema,
                 """
                 INSERT INTO vehicle (id, identifier, type, state, version) VALUES
                   ('00000000-0000-0000-0000-0000000000a1', 'WW-HIST-1', 'ELECTRIC_BIKE', 'MAINTENANCE', 0);
@@ -92,13 +128,13 @@ class FlywayUpgradeIT {
                    '2026-12-01T14:00:00Z', 'ines.duarte', 2)\
                 """);
 
-        var result = flyway("history", "latest").migrate();
+        var result = flywayAs(user, password, schema, "latest").migrate();
 
         assertThat(result.success).isTrue();
         assertThat(result.migrationsExecuted).isEqualTo(1); // V10
         assertThat(
                         scalar(
-                                "history",
+                                schema,
                                 "SELECT string_agg(event_type || ':' || ticket_version || ':' || actor_subject || ':'"
                                         + " || coalesce(priority, '-') || ':' || coalesce(blocking::text, '-'), ',' ORDER BY occurred_at)"
                                         + " FROM ticket_event"))
