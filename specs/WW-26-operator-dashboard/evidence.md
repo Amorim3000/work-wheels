@@ -1,0 +1,31 @@
+# WW-26 evidence
+
+Local results on 2026-12-07, branch `WW-26-operator-fleet-dashboard`, head `49269ec` (after merging the WW-116 head `de0866e`). This file is added in a later documentation-only commit. No secrets, no Xray results. Sections marked **pending** have not been done and carry no result.
+
+## Automated results (local)
+- `make verify` exit 0 at `49269ec`: `spotless:check`, Prettier and `tsc --noEmit`, Ruff, one `mvn verify` with **393 unit and 216 integration/Cucumber tests, 0 failures**, 60 frontend tests, simulator and scripts tests, strict MkDocs build. (An earlier run at `7712c4a`, before the merge of the WW-116 update: 380 unit and 216 integration, 60 frontend, exit 0.)
+  - New suites inside that run: `FleetOverviewTest` 16, `ShortagePolicyTest` 18, `FleetDashboardServiceTest` 8, `TicketSummaryTest` 5, `ReportingArchitectureTest` 5, `DashboardApiIT` 19, `DashboardConcurrencyIT` 2, `DashboardActiveRuleIT` 1, `AcceptanceIT` 39 scenarios (31 before; 8 new in `features/reporting/fleet-dashboard.feature`), `dashboardFormat.test.ts` 13.
+  - Existing suites unchanged and green, among them `ArchitectureTest`, `MaintenanceArchitectureTest`, `TicketServiceTest` 42, `TicketPolicyTest` 11, `OpenApiIT`.
+- `make e2e` (run with `flock /tmp/ww-e2e.lock`) at `49269ec`: **77 of 77 passed**, including the 12 tests of `dashboard.spec.ts` (axe scan with no critical or serious violation, 375 px phone width, filters, shortage, ticket panel link, unavailable states, loading status, other roles) and the two new rows of the authorization matrix.
+  - The first run at `7712c4a` failed 3 of 77 (74 passed): the dashboard overflowed a 375 px screen by 58 px, and two tests looked up the filter selects by an exact label. Fixed in `37befae` (W26-F-10 in `doc/content/qa/ai-log.md`).
+- Negative control: changing the shortage rule from `available <= threshold` to `available < threshold` made `FleetOverviewTest` and `ShortagePolicyTest` fail (8 failures of 34); the rule was restored.
+- Concurrency: `DashboardConcurrencyIT` opens 12 blocking tickets at once while 4 threads read the dashboard; every read counts each vehicle once and the final read shows 0 available and 12 in maintenance. A second, deterministic test shows a state change in an open transaction is not counted and is counted after the commit. Whether reads really interleaved with the writes is not forced (W26-F-01).
+
+## Manual pass at http://localhost:3000 (T014) - pending
+Not done by the agent. To be recorded from what the person actually saw.
+
+| Persona | Check | Observed |
+|---|---|---|
+| ines.duarte (fleet manager) | Fleet Overview shows the dashboard (states, active flag, types, clients, tickets) instead of the demonstration panel | pending |
+| ines.duarte | Client filter: only that client's row; "Unallocated vehicles: Excluded by the client filter" | pending |
+| ines.duarte | A client without available vehicles shows the Shortage badge and a highlighted row | pending |
+| ines.duarte | "View the ticket list" opens the Maintenance section | pending |
+| marta.oliveira, carlos.mendes, rui.tavares | `/app/fleet` shows Access denied | pending |
+
+## Not done / for people
+- Xray: the import file for five Cucumber Tests (AT-US06-AC1 to AC5, requirement WW-26) is drafted outside the repository; the owner imports it and replaces each scenario's `@TEST_WW-41` with the key of its `@ACn` criterion. No Xray result exists and none is claimed. The Gherkin definitions in that file omit the feature's Background step ("I am signed in as a fleet manager").
+- Product Owner confirmation of decisions W26-D1 to W26-D12, in particular W26-D4 (flip `work-wheels.reporting.available-requires-active` to true when WW-91 lands) and W26-D9 (the ticket panel ignores the filters).
+- SLO5 (dashboard p95 under 800 ms at 25 users) is not measured.
+- `/api/v1/demo/fleet` is still served though no longer shown (W26-D8); removal is a separate clean-up.
+- `doc/content/requirements/product-specification.md` (Appendix A, FR-O5 "partial") and `doc/content/architecture/components.md` were not changed; their owners decide.
+- Independent review (coordinator) and human dispositions of W26-F-01 to W26-F-10; push, PR, merge and Jira transitions are for people.
