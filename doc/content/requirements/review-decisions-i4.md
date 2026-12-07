@@ -79,6 +79,7 @@ These need no PO approval. Items marked *Developer contract* need the named owne
 | WW-24 usage predicate | WW-24 reuses WW-30's quota-counting predicate through `booking.api` | Developer contract | WW-30 developer |
 | WW-105 hub coordinates | Hubs carry latitude/longitude for BR24 "nearest hub" | Developer contract | WW-88 developer |
 | WW-33 tickets | Relocation reuses WW-116 tickets and the WW-35 workflow | Developer contract | WW-116/WW-35 developers |
+| WW-117 `platformHealth` | WW-117 adds `platformHealth` (`UP`/`DOWN`/`UNKNOWN`) to its metrics response for fleet manager and admin; WW-86's health page reads it (WW-117 FR-015, WW86-D06) | Developer contract (same author, recorded for traceability) | — |
 
 ## Contradictions found and how they are handled
 
@@ -433,7 +434,7 @@ Each spec is on its own branch, not merged. The commit is the state the PO reads
 | WW-105 Hubs and capacity | [`WW-105-hubs`](https://github.com/Amorim3000/work-wheels/tree/WW-105-hubs/specs/WW-105-hubs) | [`576b8ce`](https://github.com/Amorim3000/work-wheels/commit/576b8ce143583ff372cbe2b8542d5ed65d93a5ae) | XD-04, XD-05, XD-13 (Jira AC4 exception) |
 | WW-23 Rules of use and quotas | [`WW-23-rules-of-use`](https://github.com/Amorim3000/work-wheels/tree/WW-23-rules-of-use/specs/WW-23-rules-of-use) | [`07a9b8f`](https://github.com/Amorim3000/work-wheels/commit/07a9b8fce1f48618b2547cb6b378b83a7d2b96c0) | XD-07, XD-09, XD-21, RQ-08 |
 | WW-22 Departments and members | [`WW-22-departments`](https://github.com/Amorim3000/work-wheels/tree/WW-22-departments/specs/WW-22-departments) | [`c454928`](https://github.com/Amorim3000/work-wheels/commit/c4549282c019a9ea62858bde3957f4c0dbefe6a8) | XD-15a, XD-15c; WW-86 `account` table; WW-23 migration (department quota) |
-| WW-117 Technical metrics | [`WW-117-technical-metrics`](https://github.com/Amorim3000/work-wheels/tree/WW-117-technical-metrics/specs/WW-117-technical-metrics) | [`c05200e`](https://github.com/Amorim3000/work-wheels/commit/c05200edba37181546ef2a69c35d4bda2544b203) | XD-18 (ADR 0008 amendment) |
+| WW-117 Technical metrics | [`WW-117-technical-metrics`](https://github.com/Amorim3000/work-wheels/tree/WW-117-technical-metrics/specs/WW-117-technical-metrics) | [`40c1a84`](https://github.com/Amorim3000/work-wheels/commit/40c1a84514329564829ec6093345c614191d3f45) | XD-18 (ADR 0008 amendment) |
 | WW-86 Account administration | [`WW-86-account-admin`](https://github.com/Amorim3000/work-wheels/tree/WW-86-account-admin/specs/WW-86-account-admin) | [`8d2e541`](https://github.com/Amorim3000/work-wheels/commit/8d2e5413abad71546a800b8b70443ec188005057) | XD-15a/b/d; WW-22 policy; WW-30/31/87 and WW-117 for later phases |
 | WW-91 Vehicle activation | [`WW-91-vehicle-activation`](https://github.com/Amorim3000/work-wheels/tree/WW-91-vehicle-activation/specs/WW-91-vehicle-activation) | [`8f891f2`](https://github.com/Amorim3000/work-wheels/commit/8f891f23c513667e7fbd56f8cf280ba3ca422687) | XD-11, XD-12; WW-30 reassignment |
 | WW-24 Department usage | [`WW-24-department-usage`](https://github.com/Amorim3000/work-wheels/tree/WW-24-department-usage/specs/WW-24-department-usage) | [`33d1035`](https://github.com/Amorim3000/work-wheels/commit/33d1035fc6f6ef1314547aeaf630f2072a0119b3) | XD-19, XD-22, PO-24-2..4; WW-30, then WW-87/WW-88 for phase 2 |
@@ -445,6 +446,6 @@ Each spec is on its own branch, not merged. The commit is the state the PO reads
 | Target | Owner | What |
 |---|---|---|
 | Product Specification (Google Doc) | PO | Accepted items: BR2 (XD-07), BR4/BR22 (XD-09), BR19 wording (XD-08), D-17 extension (XD-11), §3.3.1 (XD-12), D-10 extension (XD-15b), new last-Client-Manager rule (XD-15a), BR11/BR23/BR24 if XD-05 is accepted |
-| Jira | PO / story owners | WW-13 AC1–AC3/AC6, WW-33 AC2/AC3, WW-117 AC5 and new AC6, WW-23 AC3 (remove "Q10"), WW-86 AC4/AC6, WW-91 (D-12/D-17 no longer open), WW-37, link "WW-105 blocks WW-13"; Xray WW-15, WW-36, WW-48, WW-98, WW-119 scenario 8, WW-121 scenario 4 |
+| Jira | PO / story owners | WW-13 AC1–AC3/AC6, WW-33 AC2/AC3, WW-117 AC5 and new AC6, WW-23 AC3 (remove "Q10"), WW-86 AC4/AC6, WW-91 (D-12/D-17 no longer open), link "WW-105 blocks WW-13"; Xray WW-15, WW-36, WW-37, WW-48, WW-98, WW-119 scenario 8, WW-121 scenario 4 |
 | ADRs | Team | ADR 0008 amendment (XD-18), ADR 0014/0018 amendment (XD-15d), ADR 0011 only if XD-05 is accepted |
 | Specs | Francisco Correia | Move accepted items from "Pending PO approval" to "PO decision" in the nine specs |
