@@ -370,3 +370,26 @@ dl.facts dd {
     margin-bottom: 0.5rem;
   }
 }
+
+/* Ticket actions and history (WW-35): touch-sized, existing tokens only. */
+.ticket-actions {
+  margin-top: 0.75rem;
+}
+.ticket-actions button {
+  width: 100%;
+  min-height: 2.75rem;
+}
+.history h4 {
+  margin: 1rem 0 0.25rem;
+}
+.history ol {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.history li {
+  margin: 0.2rem 0;
+}
+.history time {
+  color: var(--muted);
+  font-size: 0.85rem;
+}

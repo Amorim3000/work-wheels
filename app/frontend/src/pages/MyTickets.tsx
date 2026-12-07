@@ -6,11 +6,16 @@ import {
   formatDeadline,
   formatTimeLeft,
   groupByHub,
+  historyLine,
   locationLabel,
   KIND_LABEL,
+  nextAction,
+  releaseMessage,
+  reloadsListAfter,
   STATUS_LABEL,
   ticketErrorMessage,
   type BatteryInfo,
+  type HistoryEntry,
 } from "./ticketFormat";
 
 interface MyTicket {
@@ -36,6 +41,12 @@ interface TicketDetail extends MyTicket {
   description: string;
   faults: Fault[];
   battery: BatteryInfo | null;
+  version: number;
+}
+interface StatusAnswer {
+  ticket: { status: string; version: number };
+  vehicleRelease: string | null;
+  vehicleActive: boolean | null;
 }
 
 /** WW-34: the technician's own tickets, most urgent first (the server orders), optionally grouped by hub. Phone first. */
@@ -44,6 +55,8 @@ export function MyTickets() {
   const [loadError, setLoadError] = useState(false);
   const [grouped, setGrouped] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
 
   const load = useCallback(() => {
     api<MyTicket[]>("/api/v1/technician/tickets")
@@ -55,9 +68,27 @@ export function MyTickets() {
   }, []);
   useEffect(load, [load]);
 
+  // WW-35: a resolved ticket leaves the list, so the outcome is announced above it and takes the focus.
+  const onResolved = useCallback(
+    (message: string) => {
+      setOpenId(null);
+      setNotice(message);
+      load();
+    },
+    [load],
+  );
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus();
+  }, [notice]);
+
   return (
     <section className="panel" aria-labelledby="my-tickets-heading">
       <h2 id="my-tickets-heading">My tickets</h2>
+      {notice && (
+        <p role="status" className="ok" tabIndex={-1} ref={noticeRef}>
+          {notice}
+        </p>
+      )}
       <Body
         tickets={tickets}
         loadError={loadError}
@@ -66,6 +97,7 @@ export function MyTickets() {
         openId={openId}
         setOpenId={setOpenId}
         onGone={load}
+        onResolved={onResolved}
       />
     </section>
   );
@@ -79,6 +111,7 @@ function Body({
   openId,
   setOpenId,
   onGone,
+  onResolved,
 }: {
   tickets: MyTicket[] | null;
   loadError: boolean;
@@ -87,6 +120,7 @@ function Body({
   openId: string | null;
   setOpenId: (id: string | null) => void;
   onGone: () => void;
+  onResolved: (message: string) => void;
 }) {
   if (loadError)
     return (
@@ -102,7 +136,7 @@ function Body({
     );
   if (tickets.length === 0) return <p className="empty">No tickets assigned to you</p>;
   const cards = (list: MyTicket[]) => (
-    <TicketCards tickets={list} openId={openId} setOpenId={setOpenId} onGone={onGone} />
+    <TicketCards tickets={list} openId={openId} setOpenId={setOpenId} onGone={onGone} onResolved={onResolved} />
   );
   return (
     <>
@@ -127,11 +161,13 @@ function TicketCards({
   openId,
   setOpenId,
   onGone,
+  onResolved,
 }: {
   tickets: MyTicket[];
   openId: string | null;
   setOpenId: (id: string | null) => void;
   onGone: () => void;
+  onResolved: (message: string) => void;
 }) {
   return (
     <ul className="ticket-cards" aria-label="Assigned tickets">
@@ -174,6 +210,7 @@ function TicketCards({
                   document.getElementById(`details-${t.id}`)?.focus();
                 }}
                 onGone={onGone}
+                onResolved={onResolved}
               />
             )}
           </li>
@@ -183,16 +220,30 @@ function TicketCards({
   );
 }
 
-function Detail({ id, onClose, onGone }: { id: string; onClose: () => void; onGone: () => void }) {
+function Detail({
+  id,
+  onClose,
+  onGone,
+  onResolved,
+}: {
+  id: string;
+  onClose: () => void;
+  onGone: () => void;
+  onResolved: (message: string) => void;
+}) {
   const [detail, setDetail] = useState<TicketDetail | null>(null);
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [reloads, setReloads] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     // A slow answer for a ticket that is no longer open must not fill this panel.
     let current = true;
     setDetail(null);
-    setError(null);
+    setHistory(null);
     api<TicketDetail>(`/api/v1/technician/tickets/${id}`)
       .then((d) => {
         if (current) setDetail(d);
@@ -204,10 +255,48 @@ function Detail({ id, onClose, onGone }: { id: string; onClose: () => void; onGo
         // A ticket that is no longer yours (reassigned) leaves the list on the next load.
         if (code === "TICKET_NOT_FOUND") onGone();
       });
+    // WW-35 AC5: the history is secondary; if it cannot be loaded the panel says so and stays usable.
+    api<HistoryEntry[]>(`/api/v1/technician/tickets/${id}/history`)
+      .then((h) => {
+        if (current) setHistory(h);
+      })
+      .catch(() => {
+        if (current) setHistory([]);
+      });
     return () => {
       current = false;
     };
-  }, [id, onGone]);
+  }, [id, onGone, reloads]);
+
+  // WW-35: start work or resolve. The button is disabled while the request runs, so a double tap sends one request; after a
+  // conflict the ticket and the list are reloaded so the next try uses the current version. No offline queue (D-11).
+  const change = async (status: "IN_PROGRESS" | "RESOLVED") => {
+    if (!detail || busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const answer = await api<StatusAnswer>(`/api/v1/technician/tickets/${id}/status`, {
+        method: "PUT",
+        body: { status, version: detail.version },
+      });
+      if (answer.ticket.status === "RESOLVED") {
+        onResolved(releaseMessage(answer.vehicleRelease, answer.vehicleActive));
+        return;
+      }
+      setNotice("Work started.");
+      setReloads((n) => n + 1);
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : undefined;
+      setError(ticketErrorMessage(code));
+      if (reloadsListAfter(code)) {
+        onGone();
+        if (code !== "TICKET_NOT_FOUND") setReloads((n) => n + 1);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // The panel opens inside the tapped card: move the reading position to it.
   useEffect(() => {
@@ -234,7 +323,14 @@ function Detail({ id, onClose, onGone }: { id: string; onClose: () => void; onGo
           Loading the ticket…
         </p>
       )}
+      {notice && (
+        <p role="status" className="ok">
+          {notice}
+        </p>
+      )}
       {detail && <DetailBody detail={detail} />}
+      {detail && <Actions detail={detail} busy={busy} onChange={change} />}
+      <History entries={history} />
     </section>
   );
 }
@@ -285,5 +381,52 @@ function DetailBody({ detail }: { detail: TicketDetail }) {
       <dt>Description</dt>
       <dd>{detail.description}</dd>
     </dl>
+  );
+}
+
+function Actions({
+  detail,
+  busy,
+  onChange,
+}: {
+  detail: TicketDetail;
+  busy: boolean;
+  onChange: (status: "IN_PROGRESS" | "RESOLVED") => void;
+}) {
+  const action = nextAction(detail.status);
+  if (!action) return null;
+  const vehicle = detail.vehicleIdentifier ?? "this vehicle";
+  return (
+    <div className="ticket-actions">
+      <button
+        type="button"
+        disabled={busy}
+        aria-label={`${action.label}: ${vehicle}`}
+        onClick={() => onChange(action.status)}
+      >
+        {busy ? "Saving…" : action.label}
+      </button>
+    </div>
+  );
+}
+
+function History({ entries }: { entries: HistoryEntry[] | null }) {
+  return (
+    <section className="history" aria-label="Ticket history">
+      <h4>History</h4>
+      {entries === null ? (
+        <p className="muted">Loading the history…</p>
+      ) : entries.length === 0 ? (
+        <p className="muted">No history available.</p>
+      ) : (
+        <ol>
+          {entries.map((e) => (
+            <li key={e.version}>
+              <time dateTime={e.occurredAt}>{formatDeadline(e.occurredAt)}</time> {historyLine(e)}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
