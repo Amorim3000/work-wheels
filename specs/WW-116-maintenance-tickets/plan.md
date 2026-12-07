@@ -61,4 +61,10 @@ One new module and one table; no new framework or UI library. `MaintenanceApi` i
 - Exceptions are `VehicleRetiredException` and `TicketVehicleNotFoundException` (not `VehicleNotTicketableException`); the category rule (D3) lives in `TicketService`, so the domain stays free of `telemetry.api`.
 - The technician picker lists `subject` and department: display names live in Authentik, not in the local database. Showing names needs a follow-up (cached name or an Authentik lookup).
 - Navigation went through three forms after the manual pass: a page behind a small link (hard to find), then a panel on the crowded Fleet page (too much on one screen), and finally a section navigation (Overview, Maintenance) under the Fleet title with the tickets on their own view at `/app/fleet/tickets`. The primary navigation still has one link per role.
-- The repair category options in the UI are a list of the six catalogue keys plus `UNKNOWN`; the backend validates them against the catalogue. A `GET` of the categories would remove that copy.
+- (Superseded 2026-12-06: the options now come from `GET /api/v1/tickets/categories`, which returns the catalogue keys, their severity and `UNKNOWN`; the UI keeps only the wording.) The repair category options in the UI were a list of the six catalogue keys plus `UNKNOWN`; the backend validates them against the catalogue. A `GET` of the categories would remove that copy.
+
+## Changes after the first push (2026-12-06)
+- **D8 escalation:** `Ticket.escalate` and `TicketService.open`: a stricter repeat raises the existing ticket (priority, blocking, deadline never later). The open response carries `outcome`.
+- **Technician scope and names:** `MembershipService.findOperatorMembersByRole` feeds the picker and the assignment check; `organization.api.PersonDirectory` (implemented over the Authentik admin API, best effort) supplies display names.
+- **Categories endpoint:** `GET /api/v1/tickets/categories` (fleet manager) from `telemetry.api.FaultCategories.categories()`.
+- **Near-deadline** is measured against the SLA window of the current priority, so a raised ticket is not judged by its original creation time.

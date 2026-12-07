@@ -69,13 +69,14 @@ As a fleet operator, I see open tickets with priority, deadline and time left, a
 - **SC-005:** Playwright: a fleet manager opens and assigns a ticket in the UI; employee and technician cannot reach the actions; the new endpoints are in the authorization matrix. FR-005/008.
 
 ## Decisions
-Recorded by the owner on 2026-12-06; the Product Owner confirms D1 and D2 (D2 mirrors WW-107 D-04, not yet merged).
-- **D1 (decided, provisional):** "Close to their deadline" = remaining time ≤ 25% of the SLA window, as one configuration property (`work-wheels.maintenance.near-deadline-fraction`, default 0.25) used by one function. Changing it is a config change only.
+Recorded by the owner on 2026-12-06. D1 (25%) was confirmed by the owner. D2 mirrors WW-107 D-04 (not yet merged) and is still to be confirmed by the Product Owner.
+- **D1 (decided, confirmed by the owner on 2026-12-06):** "Close to their deadline" = remaining time ≤ 25% of the SLA window, as one configuration property (`work-wheels.maintenance.near-deadline-fraction`, default 0.25) used by one function. Changing it is a config change only.
 - **D2 (decided):** follow WW-107 D-04: a blocking ticket on an in-use vehicle does not interrupt the trip; the block is applied after the return (see edge cases).
 - **D3 (decided):** categories come from `FaultCatalog` (see FR-010); documented in `telemetry-contract.md`, authority is the Product Specification.
 - **D4 (decided):** a ticket on a `RETIRED` vehicle is refused with 409.
 - **D5 (decided):** re-assigning an `ASSIGNED` ticket to another technician is allowed while the ticket is not `IN_PROGRESS`.
-- **D6 (decided):** a duplicate request returns the existing ticket with 200 (the creating request returns 201).
+- **D6 (decided):** a duplicate request returns the existing ticket with 200 (the creating request returns 201). The response carries `outcome`: `CREATED`, `EXISTING` or `ESCALATED`.
+- **D8 (chosen by the agent on the owner's instruction "pick whatever you see most fit", 2026-12-06):** a repeated request that is stricter than the existing ticket **raises** it instead of being ignored: the priority becomes the more urgent of the two, and the ticket becomes blocking if the request is blocking. Nothing is ever lowered. A raised priority gets the new priority's window counted from the moment of the request, but the deadline never moves later, and the near-deadline highlight is measured against the window of the current priority. Status, assignee and version history are kept, and a newly blocking ticket takes an available or reserved vehicle out of service (D2 still protects a vehicle in use). Reason: the rejected alternative (ignore) can leave a vehicle rentable although someone just reported it as blocking. To be confirmed by the Product Owner; reversing it is one method (`Ticket.escalate`).
 - **D7 (partly resolved 2026-12-06, owner action):** Xray. The umbrella Test WW-120 (manual) had to be split per criterion. The owner imported the atomic Tests; the agent drafted their text and never creates or edits Tests. As read by the owner from Jira, AT-US24-AC1 to AC6 are **WW-139 to WW-144** and the scenarios carry those `@TEST_<key>` tags. Still open: the manual UI Test (AT-US24-UI) key if it was created, and the first import left a duplicate set (WW-133 to WW-138, titled "WW-116 ACn"), which the owner deletes. WW-120 stays as the umbrella until the owner decides.
 
 ## Assumptions
