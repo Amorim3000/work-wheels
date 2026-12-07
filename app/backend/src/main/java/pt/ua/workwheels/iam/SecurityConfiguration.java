@@ -128,9 +128,8 @@ public class SecurityConfiguration {
                         "/api/v1/technician/tickets",
                         "/api/v1/technician/tickets/*")
                 .hasRole("TECHNICIAN")
-                // WW-35: start or resolve the caller's ticket (PUT: CORS allows only GET/POST/PUT)
-                // and
-                // read its history. Whose ticket it is, is decided by the subject, not the route.
+                // WW-35: start or resolve the caller's ticket (PUT is allowed by CORS) and read
+                // its history. Whose ticket it is, is decided by the subject, not by the route.
                 .requestMatchers(HttpMethod.PUT, "/api/v1/technician/tickets/*/status")
                 .hasRole("TECHNICIAN")
                 .requestMatchers(HttpMethod.GET, "/api/v1/technician/tickets/*/history")

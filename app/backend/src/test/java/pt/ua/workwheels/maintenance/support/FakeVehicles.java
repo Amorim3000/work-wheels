@@ -122,9 +122,22 @@ public class FakeVehicles implements FleetApi {
                 .map(v -> new VehicleRef(v.id(), v.identifier()));
     }
 
+    private final java.util.concurrent.atomic.AtomicInteger failingMarks =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * The next {@code n} calls of {@link #markUnderMaintenance} fail (fleet down, lock timeout).
+     */
+    public void failNextMarks(int n) {
+        failingMarks.set(n);
+    }
+
     @Override
     public void markUnderMaintenance(UUID vehicleId) {
         maintenanceCalls.add(vehicleId);
+        if (failingMarks.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+            throw new IllegalStateException("fleet unavailable (test)");
+        }
         VehicleSnapshot v = byId.get(vehicleId);
         if (v != null && !"RETIRED".equals(v.state())) {
             setState(vehicleId, "MAINTENANCE");

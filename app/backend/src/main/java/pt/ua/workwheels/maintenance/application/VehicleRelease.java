@@ -11,5 +11,11 @@ public enum VehicleRelease {
     /** Nothing to release: the vehicle is not in MAINTENANCE (retired, in use, available...). */
     NOT_IN_MAINTENANCE,
     /** A cosmetic ticket never blocked the vehicle, so resolving it does not release it. */
-    NOT_BLOCKING
+    NOT_BLOCKING,
+    /**
+     * The resolution is saved, but what happened to the vehicle afterwards could not be confirmed
+     * (the post-commit fault check, putting the vehicle back, or reading it failed). Someone should
+     * check the vehicle's state (review finding M2).
+     */
+    RELEASE_UNCERTAIN
 }

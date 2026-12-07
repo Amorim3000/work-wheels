@@ -115,7 +115,7 @@ class PostgresTicketRepository implements TicketRepository {
 
     @Override
     public List<TicketEvent> history(UUID ticketId) {
-        return events.findByTicketIdOrderByOccurredAtAscTicketVersionAsc(ticketId).stream()
+        return events.findByTicketIdOrderByTicketVersionAsc(ticketId).stream()
                 .map(PostgresTicketRepository::toDomain)
                 .toList();
     }

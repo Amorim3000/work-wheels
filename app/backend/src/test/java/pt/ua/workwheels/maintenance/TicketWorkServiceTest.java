@@ -450,9 +450,116 @@ class TicketWorkServiceTest {
         int afterResolve = tickets.allEvents().size();
         StatusChange again = service.changeStatus(ticket.id(), CARLOS, "RESOLVED", started);
         assertThat(again.recorded()).isNull();
-        assertThat(again.release()).as("a repeat does not decide the release again").isNull();
+        assertThat(again.release())
+                .as("review L7: a repeat describes the outcome instead of answering nothing")
+                .isEqualTo(VehicleRelease.RELEASED);
         assertThat(tickets.allEvents()).hasSize(afterResolve);
-        assertThat(fleet.releaseCalls()).containsExactly(vehicle);
+        assertThat(fleet.releaseCalls())
+                .as("a repeat does not run the release again")
+                .containsExactly(vehicle);
+    }
+
+    @Test
+    void reviewL7ARepeatedResolveReportsWhyTheVehicleIsStillInMaintenance() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket first = inProgress(vehicle, "BRAKES", true);
+        assigned(vehicle, "MOTOR", true, BRUNO); // a second blocker
+        long seen = first.version();
+        service.changeStatus(first.id(), CARLOS, "RESOLVED", seen);
+
+        StatusChange again = service.changeStatus(first.id(), CARLOS, "RESOLVED", seen);
+
+        assertThat(again.release()).isEqualTo(VehicleRelease.KEPT_BY_TICKET);
+        assertThat(fleet.state(vehicle)).isEqualTo("MAINTENANCE");
+    }
+
+    @Test
+    void reviewL7ARepeatedResolveOfACosmeticTicketSaysItDidNotBlock() {
+        UUID vehicle = fleet.add("AVAILABLE", null);
+        Ticket ticket = inProgress(vehicle, "COSMETIC", false);
+        service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        StatusChange again =
+                service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        assertThat(again.release()).isEqualTo(VehicleRelease.NOT_BLOCKING);
+    }
+
+    @Test
+    void reviewL7ARepeatedStartNeverReportsARelease() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = assigned(vehicle, "BRAKES", true, CARLOS);
+        service.changeStatus(ticket.id(), CARLOS, "IN_PROGRESS", ticket.version());
+
+        StatusChange again =
+                service.changeStatus(ticket.id(), CARLOS, "IN_PROGRESS", ticket.version());
+
+        assertThat(again.release()).isNull();
+    }
+
+    @Test
+    void reviewM2ARepeatedResolveSeesAFaultThatArrivedAfterTheReleaseAndPutsTheVehicleBack() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = inProgress(vehicle, "BRAKES", true);
+        service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+        assertThat(fleet.state(vehicle)).isEqualTo("AVAILABLE");
+        reports(vehicle, Duration.ofSeconds(1), "E10"); // a brake fault after the release
+
+        StatusChange again =
+                service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        assertThat(again.release()).isEqualTo(VehicleRelease.KEPT_BY_FAULT);
+        assertThat(fleet.state(vehicle)).isEqualTo("MAINTENANCE");
+        assertThat(fleet.maintenanceCalls()).containsExactly(vehicle);
+    }
+
+    @Test
+    void reviewM2AFailureAfterTheCommitDoesNotHideTheSavedResolutionItIsReportedAsUncertain() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = inProgress(vehicle, "BRAKES", true);
+        reports(vehicle, Duration.ofSeconds(5)); // inside the lock: no fault
+        reports(vehicle, Duration.ofSeconds(1), "E10"); // after the commit: a brake fault
+        fleet.failNextMarks(1); // and putting the vehicle back fails
+
+        StatusChange result =
+                service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        assertThat(result.ticket().status())
+                .as("the resolution was committed, so the answer is a success")
+                .isEqualTo(TicketStatus.RESOLVED);
+        assertThat(result.recorded().type()).isEqualTo(TicketEventType.RESOLVED);
+        assertThat(result.release()).isEqualTo(VehicleRelease.RELEASE_UNCERTAIN);
+        assertThat(tickets.findById(ticket.id()).orElseThrow().status())
+                .isEqualTo(TicketStatus.RESOLVED);
+    }
+
+    @Test
+    void reviewM2ATelemetryFailureAfterTheCommitIsAlsoReportedAsUncertain() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = inProgress(vehicle, "BRAKES", true);
+        int[] reads = {0};
+        LatestTelemetryQuery failingAfterCommit =
+                id -> {
+                    if (++reads[0] > 1) {
+                        throw new IllegalStateException("telemetry unavailable (test)");
+                    }
+                    return Optional.empty();
+                };
+        TicketWorkService withFailingTelemetry =
+                new TicketWorkService(
+                        tickets,
+                        fleet,
+                        failingAfterCommit,
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        STALE_AFTER,
+                        TicketWorkPolicy.defaults());
+
+        StatusChange result =
+                withFailingTelemetry.changeStatus(
+                        ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        assertThat(result.ticket().status()).isEqualTo(TicketStatus.RESOLVED);
+        assertThat(result.release()).isEqualTo(VehicleRelease.RELEASE_UNCERTAIN);
     }
 
     @Test

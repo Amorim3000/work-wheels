@@ -19,6 +19,8 @@ import pt.ua.workwheels.maintenance.adapter.persistence.TicketEntity;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventEntity;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventJpaRepository;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketJpaRepository;
+import pt.ua.workwheels.maintenance.domain.TicketEvent;
+import pt.ua.workwheels.maintenance.domain.TicketRepository;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.organization.api.TenantContext.Scope;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
@@ -40,6 +42,7 @@ class TicketEventTenantIsolationIT {
     @Autowired private VehicleJpaRepository vehicles;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private TransactionTemplate transaction;
+    @Autowired private TicketRepository ticketRepository;
 
     private UUID vehicle() {
         VehicleEntity v = new VehicleEntity();
@@ -114,7 +117,7 @@ class TicketEventTenantIsolationIT {
                 as(
                         ORG_A,
                         () ->
-                                events.findByTicketIdOrderByOccurredAtAscTicketVersionAsc(
+                                events.findByTicketIdOrderByTicketVersionAsc(
                                         seeded.get(1).getTicketId()));
 
         assertThat(visible)
@@ -178,5 +181,36 @@ class TicketEventTenantIsolationIT {
 
         assertThatThrownBy(() -> TenantContext.system(() -> events.saveAndFlush(duplicate)))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    /**
+     * Review finding L4: the order of the history is the order of the ticket's versions, which the
+     * database serialises; a clock that went back between two changes does not reorder it.
+     */
+    @Test
+    void ac5TheHistoryFollowsTheTicketVersionEvenWhenTheRecordedTimesDisagree() {
+        TicketEventEntity opening = seed().get(0);
+        TicketEventEntity assigned = opened(new TicketEntity());
+        assigned.setTicketId(opening.getTicketId());
+        assigned.setTicketVersion(1);
+        assigned.setEventType("ASSIGNED");
+        assigned.setFromStatus("OPEN");
+        assigned.setToStatus("ASSIGNED");
+        assigned.setAssigneeSubject("carlos.mendes");
+        assigned.setOccurredAt(opening.getOccurredAt().minusSeconds(3600)); // clock went back
+        TicketEventEntity started = opened(new TicketEntity());
+        started.setTicketId(opening.getTicketId());
+        started.setTicketVersion(2);
+        started.setEventType("IN_PROGRESS");
+        started.setFromStatus("ASSIGNED");
+        started.setToStatus("IN_PROGRESS");
+        started.setActorSubject("carlos.mendes");
+        started.setOccurredAt(opening.getOccurredAt().minusSeconds(1800));
+        TenantContext.system(() -> events.saveAllAndFlush(List.of(started, assigned)));
+
+        List<TicketEvent> history =
+                TenantContext.system(() -> ticketRepository.history(opening.getTicketId()));
+
+        assertThat(history).extracting(TicketEvent::ticketVersion).containsExactly(0L, 1L, 2L);
     }
 }

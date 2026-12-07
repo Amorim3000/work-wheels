@@ -26,7 +26,9 @@ public interface TicketRepository {
      */
     Ticket update(Ticket ticket, TicketChange change);
 
-    /** The history of a ticket, oldest first: by time, then by version. */
+    /**
+     * The history of a ticket in the order of its versions (the order the changes were committed).
+     */
     List<TicketEvent> history(UUID ticketId);
 
     /**

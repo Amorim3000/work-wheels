@@ -6,6 +6,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 import pt.ua.workwheels.maintenance.domain.FieldError;
@@ -31,9 +33,15 @@ import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
  * which every ticket insert and update of the vehicle also takes. A blocking ticket opened or
  * escalated at the same time is therefore either visible to the "no other blocker" check or written
  * after the release, and then blocks the released vehicle itself. Telemetry is not under that lock,
- * so the fault check is repeated after the commit.
+ * so the fault check is repeated after the commit (and again on a repeated resolve). The window
+ * that remains is an accepted risk awaiting the Product Owner (spec, W35-D8).
+ *
+ * <p>After the commit the ticket is resolved for good: a failure while re-checking or reading the
+ * vehicle is logged and answered as {@link VehicleRelease#RELEASE_UNCERTAIN}, never as an error
+ * that would make the technician believe nothing was saved (review finding M2).
  */
 public class TicketWorkService {
+    private static final Logger log = LoggerFactory.getLogger(TicketWorkService.class);
     private final TicketRepository tickets;
     private final FleetApi fleet;
     private final LatestTelemetryQuery telemetry;
@@ -104,16 +112,15 @@ public class TicketWorkService {
             throw lostRace;
         }
         VehicleRelease release = applied.release();
-        if (release == VehicleRelease.RELEASED && hasActiveBlockingFault(current.vehicleId())) {
+        if (release == VehicleRelease.RELEASED) {
             // A fault reported between the check and the commit: put it back, as telemetry would.
-            fleet.markUnderMaintenance(current.vehicleId());
-            release = VehicleRelease.KEPT_BY_FAULT;
+            release = recheckFault(current.vehicleId(), release);
         }
         return new StatusChange(
                 applied.ticket(),
                 TicketEvent.of(applied.ticket(), transition.change()),
                 release,
-                fleet.findById(current.vehicleId()).orElse(null));
+                vehicleOrNull(current.vehicleId()));
     }
 
     /** The history of the caller's ticket (W35-D9); not theirs is "not found". */
@@ -168,9 +175,74 @@ public class TicketWorkService {
                 .orElseThrow(TicketNotFoundException::new);
     }
 
+    /**
+     * A repeat (W35-D2, AC4) writes nothing and does not run the release again. A repeated resolve
+     * still says what happened to the vehicle, derived from the current state (review L7), and puts
+     * back a vehicle that a blocking fault reported since the release should keep (review M2).
+     */
     private StatusChange repeat(Ticket current) {
-        VehicleSnapshot vehicle = fleet.findById(current.vehicleId()).orElse(null);
-        return new StatusChange(current, null, null, vehicle);
+        VehicleRelease outcome = null;
+        if (current.status() == TicketStatus.RESOLVED) {
+            outcome = currentOutcome(current);
+        }
+        return new StatusChange(current, null, outcome, vehicleOrNull(current.vehicleId()));
+    }
+
+    private VehicleRelease currentOutcome(Ticket resolved) {
+        if (!resolved.blocking()) {
+            return VehicleRelease.NOT_BLOCKING;
+        }
+        try {
+            String state =
+                    fleet.findById(resolved.vehicleId()).map(VehicleSnapshot::state).orElse(null);
+            if ("AVAILABLE".equals(state)) {
+                return recheckFault(resolved.vehicleId(), VehicleRelease.RELEASED);
+            }
+            if (!"MAINTENANCE".equals(state)) {
+                return VehicleRelease.NOT_IN_MAINTENANCE;
+            }
+            if (tickets.existsUnresolvedBlocking(resolved.vehicleId())) {
+                return VehicleRelease.KEPT_BY_TICKET;
+            }
+            if (hasActiveBlockingFault(resolved.vehicleId())) {
+                return VehicleRelease.KEPT_BY_FAULT;
+            }
+            // In maintenance with no recorded reason: say so rather than guess.
+            return VehicleRelease.RELEASE_UNCERTAIN;
+        } catch (RuntimeException e) {
+            log.warn("Could not read the outcome of resolved ticket {}", resolved.id(), e);
+            return VehicleRelease.RELEASE_UNCERTAIN;
+        }
+    }
+
+    /**
+     * After the commit: a blocking fault now present puts the released vehicle back in maintenance.
+     * A failure here cannot undo the committed resolution, so it is logged and reported as {@link
+     * VehicleRelease#RELEASE_UNCERTAIN}.
+     */
+    private VehicleRelease recheckFault(UUID vehicleId, VehicleRelease released) {
+        try {
+            if (hasActiveBlockingFault(vehicleId)) {
+                fleet.markUnderMaintenance(vehicleId);
+                return VehicleRelease.KEPT_BY_FAULT;
+            }
+            return released;
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Released vehicle {} could not be re-checked for a blocking fault",
+                    vehicleId,
+                    e);
+            return VehicleRelease.RELEASE_UNCERTAIN;
+        }
+    }
+
+    private VehicleSnapshot vehicleOrNull(UUID vehicleId) {
+        try {
+            return fleet.findById(vehicleId).orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("Vehicle {} could not be read after a ticket change", vehicleId, e);
+            return null;
+        }
     }
 
     private static TicketStatus parseTarget(String status) {

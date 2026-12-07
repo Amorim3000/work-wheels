@@ -59,13 +59,17 @@ class TechnicianTicketController {
             throw new TicketValidationException(
                     List.of(new FieldError("version", "must be given")));
         }
+        if (request.version() < 0) {
+            throw new TicketValidationException(
+                    List.of(new FieldError("version", "must be zero or more")));
+        }
         return StatusChangeResponse.of(
                 work.changeStatus(
                         id, Identity.subject(authentication), request.status(), request.version()),
                 people);
     }
 
-    /** WW-35 AC5: every change of the caller's ticket, oldest first. */
+    /** WW-35 AC5: every change of the caller's ticket, in the order of its versions. */
     @GetMapping("/{id}/history")
     List<TicketEventResponse> history(@PathVariable UUID id, Authentication authentication) {
         return TicketEventResponse.of(

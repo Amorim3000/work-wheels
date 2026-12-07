@@ -25,14 +25,19 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventEntity;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventJpaRepository;
+import pt.ua.workwheels.maintenance.application.TicketWorkService;
+import pt.ua.workwheels.maintenance.domain.TicketRepository;
+import pt.ua.workwheels.maintenance.domain.TicketWorkPolicy;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.FleetTestConfiguration.VehicleFixtures;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.support.TestTokens;
+import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 
@@ -54,6 +59,9 @@ class TicketResolutionApiIT {
     @Autowired private VehicleFixtures vehicles;
     @Autowired private LatestTelemetryStore telemetry;
     @Autowired private TicketEventJpaRepository events;
+    @Autowired private TicketRepository ticketRepository;
+    @Autowired private FleetApi fleetApi;
+    @Autowired private LatestTelemetryQuery latestTelemetry;
 
     private final String fleet = TestTokens.fleetManager(); // ines.duarte
     private final String carlos = TestTokens.technician(); // carlos.mendes
@@ -135,9 +143,8 @@ class TicketResolutionApiIT {
     }
 
     private List<TicketEventEntity> rows(String ticketId) {
-        return TenantContext.system(() ->
-                events.findByTicketIdOrderByOccurredAtAscTicketVersionAsc(
-                        UUID.fromString(ticketId)));
+        return TenantContext.system(
+                () -> events.findByTicketIdOrderByTicketVersionAsc(UUID.fromString(ticketId)));
     }
 
     private String stateOf(Vehicle vehicle) {
@@ -336,6 +343,97 @@ class TicketResolutionApiIT {
         assertThat((String) JsonPath.read(badStatus.getContentAsString(), "$.code"))
                 .isEqualTo("VALIDATION_FAILED");
         assertThat(rows(id)).hasSize(2);
+    }
+
+    @Test
+    void reviewL7ANegativeVersionIsInvalidInputNotAConflictNorARepeat() throws Exception {
+        String id = assigned(vehicle(), "BRAKES", true, "carlos.mendes");
+        started(id);
+
+        MockHttpServletResponse change = status(id, carlos, "RESOLVED", -1);
+        MockHttpServletResponse repeat = status(id, carlos, "IN_PROGRESS", -1);
+
+        for (MockHttpServletResponse negative : List.of(change, repeat)) {
+            assertThat(negative.getStatus()).as(negative.getContentAsString()).isEqualTo(422);
+            assertThat((String) JsonPath.read(negative.getContentAsString(), "$.code"))
+                    .isEqualTo("VALIDATION_FAILED");
+        }
+        assertThat(rows(id)).hasSize(3);
+    }
+
+    @Test
+    void reviewL7ARetriedResolveStillSaysWhatHappenedToTheVehicle() throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "BRAKES", true, "carlos.mendes");
+        long afterStart = started(id);
+        assertThat(status(id, carlos, "RESOLVED", afterStart).getStatus()).isEqualTo(200);
+
+        MockHttpServletResponse retry = status(id, carlos, "RESOLVED", afterStart);
+
+        assertThat(retry.getStatus()).isEqualTo(200);
+        assertThat((Object) JsonPath.read(retry.getContentAsString(), "$.change")).isNull();
+        assertThat((String) JsonPath.read(retry.getContentAsString(), "$.vehicleRelease"))
+                .isEqualTo("RELEASED");
+        assertThat(stateOf(bike)).isEqualTo("AVAILABLE");
+    }
+
+    /**
+     * Review finding L6: the status change, its history row and the release are one transaction. A
+     * fleet that releases the vehicle and then fails must leave the ticket, the history and the
+     * vehicle exactly as they were.
+     */
+    @Test
+    void w35D8AFailureDuringTheReleaseRollsBackTheTicketTheHistoryRowAndTheVehicle()
+            throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "BRAKES", true, "carlos.mendes");
+        long afterStart = started(id);
+        FleetApi releasesThenFails =
+                (FleetApi)
+                        java.lang.reflect.Proxy.newProxyInstance(
+                                FleetApi.class.getClassLoader(),
+                                new Class<?>[] {FleetApi.class},
+                                (proxy, method, args) -> {
+                                    Object result;
+                                    try {
+                                        result = method.invoke(fleetApi, args);
+                                    } catch (java.lang.reflect.InvocationTargetException e) {
+                                        throw e.getCause();
+                                    }
+                                    if (method.getName().equals("releaseFromMaintenance")) {
+                                        throw new IllegalStateException(
+                                                "fleet failed after the release (test)");
+                                    }
+                                    return result;
+                                });
+        TicketWorkService failing =
+                new TicketWorkService(
+                        ticketRepository,
+                        releasesThenFails,
+                        latestTelemetry,
+                        java.time.Clock.systemUTC(),
+                        java.time.Duration.ofSeconds(50),
+                        TicketWorkPolicy.defaults());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        TenantContext.system(() ->
+                                failing.changeStatus(
+                                        UUID.fromString(id),
+                                        "carlos.mendes",
+                                        "RESOLVED",
+                                        afterStart)))
+                .hasMessageContaining("fleet failed after the release");
+
+        assertThat(stateOf(bike)).as("the release is rolled back").isEqualTo("MAINTENANCE");
+        assertThat(rows(id))
+                .extracting(TicketEventEntity::getEventType)
+                .as("no RESOLVED row")
+                .containsExactly("OPENED", "ASSIGNED", "IN_PROGRESS");
+        MockHttpServletResponse detail = send(get(MINE + "/" + id), carlos, null);
+        assertThat((String) JsonPath.read(detail.getContentAsString(), "$.status"))
+                .isEqualTo("IN_PROGRESS");
+        assertThat(((Number) JsonPath.read(detail.getContentAsString(), "$.version")).longValue())
+                .isEqualTo(afterStart);
     }
 
     @Test

@@ -70,9 +70,7 @@ public class InMemoryTicketRepository implements TicketRepository {
     public synchronized List<TicketEvent> history(UUID ticketId) {
         return events.stream()
                 .filter(e -> e.ticketId().equals(ticketId))
-                .sorted(
-                        Comparator.comparing(TicketEvent::occurredAt)
-                                .thenComparingLong(TicketEvent::ticketVersion))
+                .sorted(Comparator.comparingLong(TicketEvent::ticketVersion))
                 .toList();
     }
 
