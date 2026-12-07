@@ -3,9 +3,12 @@ import { api, ApiError } from "../api";
 import {
   assigneeLabel,
   categoryLabel,
+  formatDeadline,
   formatTimeLeft,
   KIND_LABEL,
   openOutcomeMessage,
+  rowName,
+  selectableVehicles,
   STATUS_LABEL,
   technicianLabel,
   ticketErrorMessage,
@@ -51,6 +54,8 @@ export function MaintenanceTickets() {
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesFailed, setCategoriesFailed] = useState(false);
+  const [vehiclesFailed, setVehiclesFailed] = useState(false);
+  const [techniciansFailed, setTechniciansFailed] = useState(false);
 
   const reload = useCallback(() => {
     api<Ticket[]>("/api/v1/tickets")
@@ -63,11 +68,17 @@ export function MaintenanceTickets() {
   useEffect(() => {
     reload();
     api<Vehicle[]>("/api/v1/vehicles")
-      .then(setVehicles)
-      .catch(() => setVehicles([]));
+      .then((list) => {
+        setVehicles(list);
+        setVehiclesFailed(false);
+      })
+      .catch(() => setVehiclesFailed(true));
     api<Technician[]>("/api/v1/technicians")
-      .then(setTechnicians)
-      .catch(() => setTechnicians([]));
+      .then((list) => {
+        setTechnicians(list);
+        setTechniciansFailed(false);
+      })
+      .catch(() => setTechniciansFailed(true));
     api<Category[]>("/api/v1/tickets/categories")
       .then((list) => {
         setCategories(list);
@@ -83,12 +94,19 @@ export function MaintenanceTickets() {
           vehicles={vehicles}
           categories={categories}
           categoriesFailed={categoriesFailed}
+          vehiclesFailed={vehiclesFailed}
           onChanged={reload}
         />
       </section>
       <section className="panel" aria-labelledby="ticket-list-heading">
         <h2 id="ticket-list-heading">Open tickets</h2>
-        <TicketList tickets={tickets} loadError={loadError} technicians={technicians} onChanged={reload} />
+        <TicketList
+          tickets={tickets}
+          loadError={loadError}
+          technicians={technicians}
+          techniciansFailed={techniciansFailed}
+          onChanged={reload}
+        />
       </section>
     </>
   );
@@ -98,11 +116,13 @@ function OpenTicketForm({
   vehicles,
   categories,
   categoriesFailed,
+  vehiclesFailed,
   onChanged,
 }: {
   vehicles: Vehicle[];
   categories: Category[];
   categoriesFailed: boolean;
+  vehiclesFailed: boolean;
   onChanged: () => void;
 }) {
   const [vehicleId, setVehicleId] = useState("");
@@ -151,13 +171,11 @@ function OpenTicketForm({
           Vehicle
           <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required>
             <option value="">Select a vehicle</option>
-            {vehicles
-              .filter((v) => v.state !== "RETIRED")
-              .map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.identifier}
-                </option>
-              ))}
+            {selectableVehicles(vehicles).map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.identifier}
+              </option>
+            ))}
           </select>
         </label>
         <label>
@@ -207,6 +225,11 @@ function OpenTicketForm({
         Description
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={2000} />
       </label>
+      {vehiclesFailed && (
+        <p role="alert" className="error">
+          The vehicles could not be loaded. Reload the page to try again.
+        </p>
+      )}
       {categoriesFailed && kind === "REPAIR" && (
         <p role="alert" className="error">
           The fault categories could not be loaded. Reload the page to try again.
@@ -226,11 +249,13 @@ function TicketList({
   tickets,
   loadError,
   technicians,
+  techniciansFailed,
   onChanged,
 }: {
   tickets: Ticket[] | null;
   loadError: boolean;
   technicians: Technician[];
+  techniciansFailed: boolean;
   onChanged: () => void;
 }) {
   if (loadError)
@@ -248,6 +273,11 @@ function TicketList({
   if (tickets.length === 0) return <p className="empty">No open tickets</p>;
   return (
     <div className="table-wrap">
+      {techniciansFailed && (
+        <p role="alert" className="error">
+          The technicians could not be loaded, so tickets cannot be assigned. Reload the page to try again.
+        </p>
+      )}
       <table aria-label="Open tickets">
         <thead>
           <tr>
@@ -255,6 +285,7 @@ function TicketList({
             <th scope="col">Priority</th>
             <th scope="col">Kind</th>
             <th scope="col">Status</th>
+            <th scope="col">Deadline</th>
             <th scope="col">Time left</th>
             <th scope="col">Assignee</th>
           </tr>
@@ -281,7 +312,7 @@ function TicketRow({
   const [technician, setTechnician] = useState("");
   const [error, setError] = useState<string | null>(null);
   const assignable = ticket.status === "OPEN" || ticket.status === "ASSIGNED";
-  const rowName = ticket.vehicleIdentifier ?? ticket.vehicleId;
+  const name = rowName(ticket.vehicleIdentifier ?? ticket.vehicleId, ticket.kind, ticket.faultCategory);
 
   async function assign() {
     setError(null);
@@ -305,8 +336,14 @@ function TicketRow({
           {ticket.blocking && <span className="badge blocking">Blocking</span>}
         </div>
       </td>
-      <td>{KIND_LABEL[ticket.kind] ?? ticket.kind}</td>
+      <td>
+        {KIND_LABEL[ticket.kind] ?? ticket.kind}
+        {ticket.kind === "REPAIR" && <div className="muted">{categoryLabel(ticket.faultCategory)}</div>}
+      </td>
       <td>{STATUS_LABEL[ticket.status] ?? ticket.status}</td>
+      <td className="nowrap">
+        <time dateTime={ticket.deadline}>{formatDeadline(ticket.deadline)}</time>
+      </td>
       <td data-testid="time-left" className="nowrap">
         {ticket.timeLeftSeconds === null ? "n/a" : formatTimeLeft(ticket.timeLeftSeconds)}
         {ticket.nearDeadline && (
@@ -320,7 +357,7 @@ function TicketRow({
         {assignable && (
           <div className="assign">
             <select
-              aria-label={`Technician for ${rowName}`}
+              aria-label={`Technician for ${name}`}
               value={technician}
               onChange={(e) => setTechnician(e.target.value)}
             >
@@ -334,7 +371,7 @@ function TicketRow({
             <button
               type="button"
               className="secondary"
-              aria-label={`Assign technician to ${rowName}`}
+              aria-label={`Assign technician to ${name}`}
               disabled={!technician}
               onClick={assign}
             >

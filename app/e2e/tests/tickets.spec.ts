@@ -41,7 +41,9 @@ test('a fleet manager opens a ticket, sees it in the list with its deadline, and
   await expect(row).toHaveCount(1);
   await expect(row.getByRole('cell', { name: 'P1' })).toBeVisible();
   await expect(row.getByRole('cell', { name: 'Open', exact: true })).toBeVisible();
+  await expect(row.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
   await expect(row.getByTestId('time-left')).toContainText(/3 h|4 h/);
+  await expect(row.getByRole('cell', { name: /Repair/ })).toContainText('Brakes');
 
   // The picker shows the display name from Authentik (or the subject when it cannot be read).
   // Every row names its vehicle, so a screen reader can tell the pickers apart.
@@ -116,6 +118,19 @@ test('when the fault categories cannot be loaded the form says so and cannot be 
   const form = panel(page).getByRole('form', { name: 'Open a ticket' });
   await expect(form.getByRole('alert').filter({ hasText: /categories could not be loaded/i })).toBeVisible();
   await expect(form.getByRole('button', { name: 'Open ticket' })).toBeDisabled();
+});
+
+test('when the technicians cannot be loaded the list says why assigning is unavailable', async ({ browser, page, request }) => {
+  const manager = await personaSession(browser, 'FLEET_MANAGER');
+  const identifier = unique();
+  const vehicleId = await registerVehicle(request, manager.token, identifier);
+  await request.post('/api/v1/tickets', { ...asBearer(manager.token),
+    data: { vehicleId, kind: 'REPAIR', priority: 'P2', blocking: false, faultCategory: 'MOTOR', description: 'Noise' } });
+  await page.route('**/api/v1/technicians', (r) => r.fulfill({ status: 500, json: { code: 'INTERNAL' } }));
+  await signInAs(page, 'FLEET_MANAGER');
+  await page.goto('/app/fleet/tickets');
+  await expect(panel(page).getByRole('alert').filter({ hasText: /technicians could not be loaded/i })).toBeVisible();
+  await manager.context.close();
 });
 
 test('an empty list says so instead of showing an empty table', async ({ page }) => {

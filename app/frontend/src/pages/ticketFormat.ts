@@ -79,3 +79,20 @@ export function openOutcomeMessage(outcome: string | undefined): string {
     return "This vehicle already had an open ticket for that fault category; it was raised to the stricter priority or blocking setting you chose.";
   return "Ticket opened.";
 }
+
+/** The deadline as a date and a time in the user's own time zone; an unreadable value is "n/a", never "Invalid Date". */
+export function formatDeadline(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "n/a";
+  return date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** A retired vehicle cannot have a ticket (the API answers VEHICLE_RETIRED), so it is not offered. */
+export function selectableVehicles<T extends { state: string }>(vehicles: T[]): T[] {
+  return vehicles.filter((v) => v.state !== "RETIRED");
+}
+
+/** Names a ticket row for assistive technology: a vehicle can have several open tickets, told apart by category (or kind). */
+export function rowName(vehicle: string, kind: string, category: string): string {
+  return `${vehicle}, ${kind === "REPAIR" ? categoryLabel(category) : (KIND_LABEL[kind] ?? kind)}`;
+}

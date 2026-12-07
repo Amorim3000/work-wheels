@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   assigneeLabel,
   categoryLabel,
+  formatDeadline,
   formatTimeLeft,
   openOutcomeMessage,
+  rowName,
+  selectableVehicles,
   technicianLabel,
   ticketErrorMessage,
 } from "./ticketFormat";
@@ -106,5 +109,39 @@ describe("assigneeLabel", () => {
   it("falls back to the subject when the technician is not in the loaded list", () => {
     expect(assigneeLabel("uuid-9", technicians)).toBe("uuid-9");
     expect(assigneeLabel("uuid-1", [])).toBe("uuid-1");
+  });
+});
+
+describe("formatDeadline", () => {
+  it("shows the date and the time of the deadline", () => {
+    const text = formatDeadline("2026-12-07T09:30:00Z");
+    expect(text).toMatch(/2026/);
+    expect(text).toMatch(/\d{2}:\d{2}/);
+  });
+
+  it("does not show an invalid date as a date", () => {
+    expect(formatDeadline("not a date")).toBe("n/a");
+  });
+});
+
+describe("selectableVehicles", () => {
+  it("never offers a retired vehicle, because the API refuses a ticket for it", () => {
+    const vehicles = [
+      { id: "1", identifier: "A", state: "AVAILABLE" },
+      { id: "2", identifier: "B", state: "RETIRED" },
+      { id: "3", identifier: "C", state: "MAINTENANCE" },
+    ];
+    expect(selectableVehicles(vehicles).map((v) => v.identifier)).toEqual(["A", "C"]);
+  });
+});
+
+describe("rowName", () => {
+  it("tells two tickets of the same vehicle apart by their fault category", () => {
+    expect(rowName("BIKE-1", "REPAIR", "BRAKES")).toBe("BIKE-1, Brakes");
+    expect(rowName("BIKE-1", "REPAIR", "MOTOR")).toBe("BIKE-1, Motor");
+  });
+
+  it("uses the kind for a relocation or a recovery, whose category is the kind itself", () => {
+    expect(rowName("BIKE-1", "RELOCATION", "RELOCATION")).toBe("BIKE-1, Relocation");
   });
 });
