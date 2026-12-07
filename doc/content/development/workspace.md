@@ -73,10 +73,11 @@ A worktree can be removed only when all of these hold:
 - its `HEAD` is on the remote (`git branch -r --contains HEAD` is not empty);
 - no session, editor or process uses it, and its Docker stack is stopped.
 
-Then:
+Then save the ignored local files (`git -C worktrees/<name> status --ignored` lists them; `git worktree remove` deletes them), stop the stack and remove the worktree:
 
 ```bash
-cp -p worktrees/<name>/app/.env backup/worktree-env/<name>.env   # if it has local config worth keeping
+mkdir -p backup/worktree-env/<name>
+cp -p worktrees/<name>/app/.env* backup/worktree-env/<name>/       # .env and .env.e2e hold generated secrets
 (cd worktrees/<name> && make down)                                # containers off; volumes stay
 git -C main worktree unlock worktrees/<name>                      # if it was locked
 git -C main worktree remove worktrees/<name>
