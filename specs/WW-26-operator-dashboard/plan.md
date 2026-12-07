@@ -1,6 +1,6 @@
 # Implementation Plan: WW-26 — Fleet operator dashboard
 
-**Branch:** `WW-26-operator-dashboard` (from the WW-116 head) | **Spec:** [spec.md](spec.md) | **Status:** Draft
+**Branch:** `WW-26-operator-fleet-dashboard` (from the WW-116 head) | **Spec:** [spec.md](spec.md) | **Status:** Draft
 
 ## Summary
 Add the first classes of the `reporting` module: a pure read model that counts vehicles by state, active flag, type and client with a shortage rule, and a ticket summary, served by two fleet-manager endpoints. The data comes from three new read-only interfaces in the `api` packages of `fleet`, `maintenance` and `organization`. The Fleet Overview's demonstration panel is replaced by the dashboard.

@@ -1,6 +1,6 @@
 # Feature Specification: WW-26 — Fleet operator dashboard
 
-**Feature branch:** `WW-26-operator-dashboard` (from the WW-116 head, because the ticket panel needs its tickets)
+**Feature branch:** `WW-26-operator-fleet-dashboard` (from the WW-116 head, because the ticket panel needs its tickets)
 **Created:** 2026-12-07 | **Status:** Draft for approval | **Reviewer:** to be named by the owner
 **Input:** [WW-26](https://work-wheels-tqs.atlassian.net/browse/WW-26): description and five acceptance criteria pasted by the product owner on 2026-12-07. Requirements: FR-O3 (lifecycle with activation, monitoring only here), FR-O5 (operator dashboard with fleet status and open tickets), gap N6, UC8, UC10, [ADR 0013](../../doc/content/architecture/decisions/0013-vehicle-availability-faults-and-maintenance.md) (active flag independent of state), [ADR 0016](../../doc/content/architecture/decisions/0016-api-conventions-and-tenant-isolation.md), [ADR 0001](../../doc/content/architecture/decisions/0001-modular-monolith.md) (`reporting` reads public module APIs only). Historical input: [US06](../../doc/content/requirements/user-stories/us06.md) (seven criteria; Jira owns the five below). MoSCoW Must, suggested estimate 3 (not agreed). Depends on WW-116 (tickets). Xray: umbrella Test [WW-41](https://work-wheels-tqs.atlassian.net/browse/WW-41), to be split per criterion (task T002).
 
