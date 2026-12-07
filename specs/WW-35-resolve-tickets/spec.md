@@ -70,7 +70,7 @@
 ## Success criteria
 - **SC-001:** Unit tests with a fixed `Clock` pin every transition, the repeat rule, both values of each setting, and the release conditions (BR18 in the names).
 - **SC-002:** Integration tests over HTTP and PostgreSQL: the two-blocker fixture, inactive and retired vehicles, an active fault, retry without a duplicate entry, the role matrix, history for technician and operator, row-level security of `ticket_event` with two organizations, append-only, and a concurrency test in which a blocking ticket is opened while another is resolved.
-- **SC-003:** Gherkin `features/maintenance/ticket-resolution.feature`, `@REQ_WW-35` on the feature and one `@TEST_WW-50` per scenario until the atomic Tests exist. Playwright at 390 x 844 with axe, and rows in the authorization matrix.
+- **SC-003:** Gherkin `features/maintenance/ticket-resolution.feature`, `@REQ_WW-35` on the feature and one `@TEST_` per scenario with the key of its criterion's Test (AT-US15-AC1 to AC5 = WW-159 to WW-163; umbrella WW-50). Playwright at 390 x 844 with axe, and rows in the authorization matrix.
 
 ## Edge cases
 - The ticket is reassigned while the technician has it open: the next change answers 404 and the screen reloads the list.

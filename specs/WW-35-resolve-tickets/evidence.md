@@ -20,6 +20,6 @@ Findings M1, M2, M3 and L1 to L8 of the independent Opus review are W35-F-10 to 
 ## Not done / for people
 - Dispositions of the self-review (W35-F-01 to W35-F-09) and of the independent review (W35-F-10 to W35-F-20) in `doc/content/qa/ai-log.md`, all pending.
 - Product Owner: the accepted telemetry risk (W35-D8, `product-decisions.md`) and the data-erasure limit of the append-only history (spec edge cases).
-- Xray: create the five atomic Tests from `WW-35-xray-gherkin-tests.csv` (session scratchpad), then replace `@TEST_WW-50` in the feature with their keys.
+- Xray: the five atomic Tests exist (AT-US15-AC1 to AC5 = WW-159 to WW-163) and the scenarios carry their keys. No Xray execution result exists and none is claimed.
 - Product Owner confirmation of decisions W35-D1 to W35-D11 (spec.md), in particular W35-D7 (battery is not a release condition, US15 AC7 vs BR18) and W35-D10 (who releases a vehicle kept by a fault).
 - No manual pass on a real phone has been done. Jira status, PR, review and merge are for people.

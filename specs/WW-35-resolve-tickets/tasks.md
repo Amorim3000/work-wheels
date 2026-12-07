@@ -6,4 +6,4 @@
 - [x] T004 Frontend: actions, messages and history in `MyTickets`, helpers.
 - [x] T005a `make verify` and `make e2e` green at the head (see evidence.md).
 - [ ] T005b Self-review recorded in `doc/content/qa/ai-log.md`; independent review by the coordinator.
-- [ ] T006 [HUMAN] Atomic Xray Tests created from the CSV; keys given; scenarios retagged; PR; review; merge. Agents do none of these.
+- [ ] T006 [HUMAN] Atomic Xray Tests created (AT-US15-AC1 to AC5 = WW-159 to WW-163) and scenarios retagged (done 2026-12-07); PR, review, merge remain with the humans.

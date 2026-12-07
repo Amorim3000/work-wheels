@@ -22,4 +22,4 @@
 - e2e: `ticket-resolution.spec.ts` (phone, axe), rows in `authorization.spec.ts`.
 
 ## Xray
-- Atomic Gherkin Tests per criterion (CSV in the session scratchpad, imported by the owner); scenarios carry `@TEST_WW-50` until the keys exist.
+- Atomic Gherkin Tests per criterion (CSV in the session scratchpad, imported by the owner); scenarios carry the keys WW-159 to WW-163 (AT-US15-AC1 to AC5).
