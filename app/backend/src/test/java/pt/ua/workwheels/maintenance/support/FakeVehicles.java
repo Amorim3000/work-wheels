@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 
@@ -15,6 +16,8 @@ public class FakeVehicles implements FleetApi {
     private final Map<UUID, VehicleSnapshot> byId = new ConcurrentHashMap<>();
     private final List<UUID> maintenanceCalls = new CopyOnWriteArrayList<>();
     private final List<UUID> unlessInUseCalls = new CopyOnWriteArrayList<>();
+    private final java.util.concurrent.atomic.AtomicInteger busy =
+            new java.util.concurrent.atomic.AtomicInteger();
 
     public UUID add(String state, UUID organizationId) {
         UUID id = UUID.randomUUID();
@@ -31,9 +34,17 @@ public class FakeVehicles implements FleetApi {
         return unlessInUseCalls;
     }
 
+    /** The next {@code n} guarded moves fail like a fleet whose retries ran out. */
+    public void failNextGuardedMoves(int n) {
+        busy.set(n);
+    }
+
     @Override
     public void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
         unlessInUseCalls.add(vehicleId);
+        if (busy.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+            throw new VehicleBusyException();
+        }
         FleetApi.super.markUnderMaintenanceUnlessInUse(vehicleId);
     }
 

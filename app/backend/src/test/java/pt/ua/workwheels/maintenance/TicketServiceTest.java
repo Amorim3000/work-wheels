@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.maintenance.application.OpenResult;
 import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
 import pt.ua.workwheels.maintenance.application.TicketService;
@@ -24,6 +25,7 @@ import pt.ua.workwheels.maintenance.domain.TicketStatus;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
 import pt.ua.workwheels.maintenance.domain.TicketVehicleNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketVersionConflictException;
+import pt.ua.workwheels.maintenance.domain.UnresolvedTicketExistsException;
 import pt.ua.workwheels.maintenance.domain.VehicleRetiredException;
 import pt.ua.workwheels.maintenance.support.FakeVehicles;
 import pt.ua.workwheels.maintenance.support.InMemoryTicketRepository;
@@ -540,5 +542,52 @@ class TicketServiceTest {
         assertThatThrownBy(() -> service.assign(ticket.id(), "client.tech", ticket.version()))
                 .isInstanceOf(NotATechnicianException.class);
         assertThat(tickets.findById(ticket.id()).orElseThrow().assigneeSubject()).isNull();
+    }
+
+    // --- the vehicle is busy: the ticket is saved, the request fails retryably (W116-F-10) ---
+
+    @Test
+    void whenTheVehicleCannotBeBlockedTheTicketStaysSavedAndARepeatRepairsTheBlock() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        fleet.failNextGuardedMoves(1);
+
+        assertThatThrownBy(() -> service.open(command(vehicle, "P1", true, "BRAKES")))
+                .isInstanceOf(VehicleBusyException.class);
+        assertThat(tickets.size()).as("the insert is already committed").isEqualTo(1);
+        assertThat(fleet.maintenanceCalls()).isEmpty();
+
+        OpenResult retry = service.open(command(vehicle, "P1", true, "BRAKES"));
+
+        assertThat(retry.created()).isFalse();
+        assertThat(tickets.size()).isEqualTo(1);
+        assertThat(fleet.maintenanceCalls()).containsExactly(vehicle);
+    }
+
+    // --- a lost race on the service path ---
+
+    @Test
+    void aLostRaceWhoseWinnerIsGoneIsReportedAsTheConflictNotAsAnotherTicket() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        InMemoryTicketRepository racing =
+                new InMemoryTicketRepository() {
+                    @Override
+                    public synchronized Ticket insert(Ticket ticket) {
+                        // The winner committed and was resolved before this request re-read it.
+                        throw new UnresolvedTicketExistsException();
+                    }
+                };
+        TicketService racingService =
+                new TicketService(
+                        racing,
+                        fleet,
+                        memberships,
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        SlaPolicy.defaults(),
+                        0.25);
+
+        assertThatThrownBy(() -> racingService.open(command(vehicle, "P1", true, "BRAKES")))
+                .isInstanceOf(UnresolvedTicketExistsException.class);
+        assertThat(racing.size()).isZero();
+        assertThat(fleet.maintenanceCalls()).isEmpty();
     }
 }

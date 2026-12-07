@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import pt.ua.workwheels.api.Problems;
+import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.maintenance.domain.NotATechnicianException;
 import pt.ua.workwheels.maintenance.domain.TicketNotAssignableException;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
@@ -77,6 +78,18 @@ class TicketExceptionHandler {
                 HttpStatus.CONFLICT,
                 "TICKET_CONFLICT",
                 "The ticket changed while it was being opened; retry");
+    }
+
+    /**
+     * The ticket is saved but the vehicle could not be blocked because it kept changing; the same
+     * request repeats the block (opening is idempotent).
+     */
+    @ExceptionHandler(VehicleBusyException.class)
+    ResponseEntity<ProblemDetail> vehicleBusy(VehicleBusyException e) {
+        return Problems.response(
+                HttpStatus.CONFLICT,
+                "VEHICLE_BUSY",
+                "The ticket was saved, but the vehicle was being changed by someone else; repeat the request to block it");
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

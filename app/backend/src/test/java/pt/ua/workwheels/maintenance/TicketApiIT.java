@@ -16,6 +16,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -637,5 +638,42 @@ class TicketApiIT {
         assertThat(send(get(TICKETS + "/categories"), TestTokens.employee(), null).getStatus())
                 .isEqualTo(403);
         assertThat(send(get(TICKETS + "/categories"), null, null).getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void sameAssignmentSentByManyAtOnceLeavesOneAssignmentAndNeverAServerError() throws Exception {
+        String ticketId = openOk(vehicle(unique()), "P1", true, "BRAKES");
+        String url = TICKETS + "/" + ticketId + "/assignee";
+        int requests = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(requests);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<MockHttpServletResponse>> futures = new ArrayList<>();
+            for (int i = 0; i < requests; i++) {
+                Callable<MockHttpServletResponse> task =
+                        () -> {
+                            start.await();
+                            return send(
+                                    put(url),
+                                    fleet,
+                                    "{\"technician\":\"carlos.mendes\",\"version\":0}");
+                        };
+                futures.add(pool.submit(task));
+            }
+            start.countDown();
+            for (Future<MockHttpServletResponse> future : futures) {
+                int status = future.get(30, TimeUnit.SECONDS).getStatus();
+                assertThat(status)
+                        .as("200, or 409 for a request that lost the version race")
+                        .isIn(200, 409);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        TicketEntity stored = row(ticketId);
+        assertThat(stored.getAssigneeSubject()).isEqualTo("carlos.mendes");
+        assertThat(stored.getStatus()).isEqualTo("ASSIGNED");
+        assertThat(stored.getVersion()).as("one assignment, no duplicate history").isEqualTo(1);
     }
 }

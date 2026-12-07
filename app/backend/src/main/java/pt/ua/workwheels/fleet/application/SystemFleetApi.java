@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
@@ -71,7 +72,7 @@ class SystemFleetApi implements FleetApi {
                 return;
             } catch (VehicleVersionConflictException conflict) {
                 if (n == MAINTENANCE_ATTEMPTS) {
-                    throw conflict;
+                    throw new VehicleBusyException();
                 }
             }
         }
