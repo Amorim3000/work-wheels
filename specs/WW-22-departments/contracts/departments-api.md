@@ -55,7 +55,7 @@ Request: `{ "departmentId": uuid, "roles": ["EMPLOYEE"] }`, `roles` without dupl
 | Subject not in the caller's organization | `404` | `MEMBER_NOT_FOUND` |
 | `departmentId` unknown or in another organization | `404` | `DEPARTMENT_NOT_FOUND` |
 | A role other than `EMPLOYEE` (`CLIENT_MANAGER`, `FLEET_MANAGER`, `TECHNICIAN`, `ADMIN`), or the caller's own subject | `403` | `ACCESS_DENIED` |
-| Would leave the person with no role in the organization | `409` | provisional, code to agree with WW-86 (Q14, Pending PO approval) |
+| Would leave the person with no role in the organization | `409 LAST_ROLE` | provisional; same code as WW-86 (Q14, Pending PO approval) |
 | Removing `EMPLOYEE` while the person has an active trip | `409` | `ACTIVE_TRIP` (DEC-10, Pending PO approval; active once WW-87 exists) |
 | Missing `departmentId`, malformed body, unknown role name | `422` | `VALIDATION_FAILED` |
 

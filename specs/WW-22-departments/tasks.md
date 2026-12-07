@@ -12,7 +12,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallelizable.
 
 - [ ] T001 Rebase on `main`; record which of WW-85, WW-86, WW-30 and PR #84 have merged; take the next free Flyway numbers for the migrations named in plan.md.
 - [ ] T002 Agree the XD-17 lock order (`account → membership`, `account → organization`, booking takes `account` FOR SHARE) with the WW-30 developer and WW-86; record the outcome in the PR.
-- [ ] T003 Agree with WW-86 the shared membership service signature, the `account` profile fields used by the member list (DEC-16) and the Q14 refusal code.
+- [ ] T003 Agree with WW-86 the shared membership service signature, the `account` profile fields used by the member list (DEC-16) and the Q14 refusal (`409 LAST_ROLE`, as in WW-86).
 
 ## Phase 2: Foundational
 
