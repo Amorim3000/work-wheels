@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, XD-22, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # Specification Quality Checklist: WW-24 — Department usage vs quota
 

@@ -1,8 +1,8 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, XD-22, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # WW-24 — Research
 
-Cross-story decisions this story depends on: XD-07 (quota, effective vs configured), XD-08 (BR19), XD-09 (booking snapshot of the department), XD-14 (HTTP codes), XD-16 (tenant isolation), XD-17 (lock order: reporting takes none), XD-19 (Recovered trips), XD-20 (order and migrations).
+Cross-story decisions this story depends on: XD-07 (quota, effective vs configured), XD-22 (quota interval vs actual trip times; PO-24-1), XD-08 (BR19), XD-09 (booking snapshot of the department), XD-14 (HTTP codes), XD-16 (tenant isolation), XD-17 (lock order: reporting takes none), XD-19 (Recovered trips), XD-20 (order and migrations).
 
 ## R1. Quota versus utilization
 
@@ -13,13 +13,13 @@ Cross-story decisions this story depends on: XD-07 (quota, effective vs configur
 ## R2. What counts as simultaneous
 
 - **Official:** half-open intervals, buffer excluded, adjacent intervals not simultaneous (BR2, BR22, ADR 0010, Spec §3.2.2). No-show and cancellation release quota (Table 3.8, D-10). Quota row lock (ADR 0003).
-- **Not defined in the sources:** early return, lateness, Overdue. Reviewer decision, Pending PO approval (PO-24-1): early completion frees at the actual end; lateness and Overdue do not extend the counted interval; accepted extensions use the new interval.
+- **Not defined in the sources:** early return, lateness, Overdue. Reviewer decision, Pending PO approval (PO-24-1; register XD-22, which binds WW-30's predicate): early completion frees at the actual end; lateness and Overdue do not extend the counted interval; accepted extensions use the new interval.
 - **Decision:** the predicate lives once, in WW-30. WW-24 calls it through `booking.api` (Developer contract with WW-30). Rejected: re-implementing it in reporting (two predicates drift; a manager would see "2 of 3" while booking refuses with `QUOTA_EXCEEDED`).
 - The panel is a snapshot at one instant. WW-30 checks the peak over the whole requested interval (XD-07). "Below quota" now does not mean a future booking will be accepted.
 
 ## R3. Effective quota
 
-- BR2 caps quota at the organization's allocated vehicles. XD-07: effective = min(configured, `F`); configured is kept when `F` drops. The panel compares with effective and shows configured when different (spec E4). There is no unconfigured state.
+- BR2 caps quota at the organization's allocated vehicles. XD-07: effective = min(configured, `F`); configured is kept when `F` drops. The panel compares with effective and shows configured when different (spec E4). There is no unconfigured state. Source: WW-23's `UseRulesApi.quotaOf(departmentId)` → `DepartmentQuota{configuredQuota, allocatedVehicles, effectiveQuota}` (WW-23 contract, commit f8bf3c0); WW-24 does not recompute the effective value.
 
 ## R4. BR19 attribution
 

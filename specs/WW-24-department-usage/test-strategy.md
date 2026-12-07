@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, XD-22, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # WW-24 — Test strategy
 
@@ -56,14 +56,13 @@ Feature: Department usage vs quota
 
 ## Shared fixture, current usage (`now` = 2026-12-07T10:00Z from an injected `Clock`; Lisbon = UTC in December; buffer 10 min)
 
-**Organization A**
+**Organization A** (`F` = 20 allocated vehicles, so every effective quota equals its configured value)
 
 | Department | Effective / configured quota | Bookings | Expected usage | Expected state |
 | --- | --- | --- | --- | --- |
 | A-Radiology | 3 / 3 | b1 09:00–11:00 in progress; b2 09:30–10:30 Confirmed, trip not started; b3 10:00–12:00 Confirmed (starts now); b4 08:00–10:00 completed (ends now, buffer to 10:10); b5 11:00–13:00 Confirmed (future) | 3 | FULL |
 | A-Pharmacy | 5 / 5 | b6 Cancelled 09:30–10:30; b7 Released no-show 09:40–10:40; b8 09:00–09:55 completed (inside its buffer) | 0 | BELOW |
 | A-Garden | 2 / 2 | no rows at all (literal AC4) | 0 | BELOW |
-| A-Lab | 4 / 5 (`F` = 4) | four bookings 09:30–10:30 in progress | 4 | FULL, configured 5 shown |
 | A-Logistics | 3, lowered from 5 | four bookings 09:30–10:30 in progress | 4 | OVER, 133.3 % |
 | A-General | 0 / 0 | none | 0 | NO_CAPACITY |
 | A-Late | 2 / 2 | b11 planned 08:00–09:50, still out at 10:00 (grace); b12 planned 07:00–08:00, Overdue; b13 planned 09:00–11:00, completed at 09:45 | 0 | BELOW |
@@ -73,7 +72,11 @@ Then E books b10 09:50–10:20 (Confirmed, inside the no-show window): A-Pharmac
 
 The A-Late rows depend on PO-24-1 (pending PO approval) and on WW-30 and WW-88 recording actual ends. They are tested only once WW-88 exists; if the PO changes PO-24-1, only their expected values change.
 
-**Organization B:** a department named "Radiology", quota 5, usage 4. A's manager never sees it; B's manager never sees A's rows.
+Vehicles held by A at 10:00 (hand count, including b10 and vehicles still inside their buffer): Radiology 4 (b1, b2, b3, b4 until 10:10), Pharmacy 2 (b8 until 10:05, b10), Logistics 4, Late 2 (b11, b12), Transfer 1 (b9) = 13 ≤ 20.
+
+**Organization C** (spec E4, `F` = 4, dropped from 6; the two removed vehicles were idle): C-Laboratory, configured 5, effective 4; four bookings 09:30–10:30 in progress → usage 4, FULL, configured 5 shown. 4 vehicles in use ≤ 4.
+
+**Organization B** (`F` = 10): a department named "Radiology", quota 5, usage 4. A's manager never sees it; B's manager never sees A's rows.
 
 ## Shared fixture, historical (period November 2026 = `[2026-11-01T00:00Z, 2026-12-01T00:00Z)`)
 

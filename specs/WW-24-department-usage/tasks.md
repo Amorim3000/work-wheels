@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, XD-22, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # Tasks: WW-24 — Department usage vs quota
 
@@ -12,7 +12,7 @@ Format: `[ID] [P?] [Phase] Description`
 
 - [ ] T001 PO (Afonso Amorim) approves or changes PO-24-1 to PO-24-4 and XD-19; outcomes recorded in review-questions.md and spec Clarifications.
 - [ ] T002 Agree with the WW-30 developer (Afonso Amorim): a `booking.api` read of quota usage per department at an instant, using the BR2 enforcement predicate, attributed by the stored department.
-- [ ] T003 Agree with the WW-23 owner: the quota read exposes configured and effective quota (or configured plus `F`) (XD-07).
+- [ ] T003 Confirm with the WW-23 owner that WW-23's `UseRulesApi.quotaOf(departmentId)` → `DepartmentQuota{configuredQuota, allocatedVehicles, effectiveQuota}` (WW-23 contract, commit f8bf3c0) is the quota read WW-24 uses (XD-07).
 - [ ] T004 Agree with the WW-88 owner: a `booking.api` read of Completed trips overlapping a period, with actual start/end and booking department.
 - [ ] T005 QA splits umbrella WW-39 into per-criterion Tests, adds AC4 and rewords case 4 (I-1, I-2). Jira is changed only by humans through the team process.
 
@@ -62,4 +62,4 @@ Implementation:
 
 ## Order
 
-Phase 0 can start now. Phase 1 after WW-22, WW-23, WW-30 (XD-20). Phase 2 after WW-87/WW-88. Phase 1 does not depend on Phase 2. Intermediate PRs are allowed; the story is done only when all five ACs are verified.
+Phase 0 can start now. Phase 1 after WW-22, WW-23, WW-30 (XD-20). Phase 2 after WW-87 and WW-88. Phase 1 does not depend on Phase 2. Intermediate PRs are allowed; the story is done only when all five ACs are verified.

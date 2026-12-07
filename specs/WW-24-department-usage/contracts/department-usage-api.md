@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, XD-22, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # Contract (provided by WW-24): department usage read endpoint
 
@@ -17,7 +17,7 @@ Proposed, pending review (Engineering recommendation). This is the only contract
 
 When both are omitted, the period is the last full calendar month. The UI resolves every preset (Last 7 days, Last 30 days, This month, Last month, Custom) into `from`/`to`; a custom end date chosen inclusively in the UI is sent as the next day. There is **no organization parameter**; unknown parameters such as `organizationId` are ignored.
 
-**200 response** (`application/json`), example for spec E1, E3, E4, E5, E6:
+**200 response** (`application/json`), example for organization A (`F` = 20) with spec E1, E3, E5, E6:
 
 ```json
 {
@@ -27,7 +27,6 @@ When both are omitted, the period is the last full calendar month. The UI resolv
     "departments": [
       { "departmentId": "uuid", "name": "Radiology",  "usage": 3, "effectiveQuota": 3, "configuredQuota": 3, "percentage": 100.0, "state": "FULL" },
       { "departmentId": "uuid", "name": "Logistics",  "usage": 4, "effectiveQuota": 3, "configuredQuota": 3, "percentage": 133.3, "state": "OVER" },
-      { "departmentId": "uuid", "name": "Laboratory", "usage": 4, "effectiveQuota": 4, "configuredQuota": 5, "percentage": 100.0, "state": "FULL" },
       { "departmentId": "uuid", "name": "General",    "usage": 0, "effectiveQuota": 0, "configuredQuota": 0, "percentage": null,  "state": "NO_CAPACITY" }
     ]
   },
@@ -42,6 +41,7 @@ When both are omitted, the period is the last full calendar month. The UI resolv
 }
 ```
 
+- Spec E4 belongs to organization C (`F` = 4); its manager's `current.departments` holds `{ "name": "Laboratory", "usage": 4, "effectiveQuota": 4, "configuredQuota": 5, "percentage": 100.0, "state": "FULL" }`.
 - `state` ∈ `BELOW`, `FULL`, `OVER`, `NO_CAPACITY`. `percentage` is `null` only when `effectiveQuota` is 0.
 - When a section's source cannot be read: `{ "available": false }` with no numbers, never 0. The other section is still returned.
 - Departments ordered by name; every department appears in both sections (0 when nothing happened). Not paginated (SLO population has 6 departments).

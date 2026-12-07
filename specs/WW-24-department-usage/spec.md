@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07 (initial quota consequence), XD-08 (BR19 wording fix), XD-19 (Recovered trips), PO-24-1 (shared counting predicate), PO-24-2 (historical measure and trip-count convention), PO-24-3 (periods and time zone), PO-24-4 (panel states); developer contracts with WW-30, WW-23, WW-22, WW-88.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07 (initial quota consequence), XD-08 (BR19 wording fix), XD-19 (Recovered trips), XD-22 (quota interval vs actual trip times, with PO-24-1), PO-24-1 (shared counting predicate), PO-24-2 (historical measure and trip-count convention), PO-24-3 (periods and time zone), PO-24-4 (panel states); developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # Feature Specification: WW-24 — Department usage vs quota
 
@@ -19,7 +19,7 @@ The view is read-only and lives in the `reporting` module. It is not WW-90's fle
 The story stays one story, delivered in two phases:
 
 - **Phase 1, current quota usage** (AC1, AC3, AC4, AC5): needs WW-22 (departments), WW-23 (quota) and WW-30 (bookings and the shared counting predicate).
-- **Phase 2, historical usage** (AC2): also needs WW-88 (completed trips with actual start and end).
+- **Phase 2, historical usage** (AC2): also needs WW-87 and WW-88 (trips with actual start and end).
 
 Implementation cannot start yet: none of the data it reads exists on `main`, and the counting predicate must first be agreed with the WW-30 owner. The review answered every open product question with a reviewer decision; the ones that add product behaviour still need PO approval and are listed in [review-questions.md](review-questions.md).
 
@@ -31,7 +31,7 @@ Each line states its provenance. "Pending PO approval" means the spec is written
 
 - **Quota is simultaneous bookings, not vehicles on the road.** Official requirement (BR2, Spec §3.2.3). Half-open `[start, end)`, turnaround buffer excluded (BR2, BR22, ADR 0010). XD-07.
 - **Current usage counts with WW-30's BR2 predicate, read through `booking.api`; WW-24 never copies booking logic.** Engineering recommendation; Developer contract with WW-30 (Afonso Amorim, as WW-30 developer). If WW-30's enforced predicate ends up different from the list below, WW-24 follows WW-30 and this spec is corrected.
-- **What that predicate counts** (PO-24-1). Pending PO approval (Afonso Amorim, as PO), because the Product Specification does not define the early-return and late-return cases:
+- **What that predicate counts** (PO-24-1, register XD-22). Pending PO approval (Afonso Amorim, as PO), because the Product Specification does not define the early-return and late-return cases:
   - a Confirmed booking counts while its planned interval contains the instant, even before the trip starts;
   - cancelled bookings and no-shows released after 15 minutes free the quota (Official requirement: Table 3.8, D-10);
   - a trip completed before its planned end frees the quota at its actual end;
@@ -69,7 +69,7 @@ Rui, a client manager, opens the department usage page and sees, for each depart
 
 Rui picks a period (by default last month) and sees, for each department, the vehicle-hours used and the number of completed trips. The page states the exact period and keeps these figures apart from current quota usage.
 
-**Why this priority:** it needs completed trips (WW-88).
+**Why this priority:** it needs completed trips (WW-87 and WW-88).
 
 **Independent test:** same fixture plus completed trips inside, outside and across the period boundaries, one Recovered trip, one trip by a transferred employee and one trip of the other organization. Compare each department's figures with hand-calculated values.
 
@@ -95,9 +95,9 @@ Result: **3 / 3, 100 %, Full quota.**
 
 **E3. Quota lowered.** Quota 5 with usage 4, then lowered to 3: **4 / 3, 133.3 %, Over quota.** The four bookings stay valid (BR2). The bar is full; the number is not capped at 100 %.
 
-**E4. Effective vs configured quota (XD-07).** Configured quota 5; the organization's allocated vehicles drop from 6 to 4. Effective quota is 4. With 4 simultaneous bookings the row shows **4 / 4, 100 %, Full quota (configured 5)**. When `F` rises back to 6, the row returns to 4 / 5 with no action from anyone.
+**E4. Effective vs configured quota (XD-07).** Its own small organization C, with one department, Laboratory, so that every other example keeps quota ≤ `F` (XD-07). Configured quota 5; organization C's allocated vehicles drop from 6 to 4 (the two vehicles removed were idle). Effective quota is 4. With 4 simultaneous bookings the row shows **4 / 4, 100 %, Full quota (configured 5)**. When `F` rises back to 6, the row returns to 4 / 5 with no action from anyone.
 
-**E5. Quota 0.** A new organization's General department starts with quota 0 while `F = 0` (XD-07). With no bookings: **0 / 0, No capacity**, no percentage. If the quota is lowered to 0 while 2 bookings are still running: **2 / 0, Over quota**, no percentage.
+**E5. Quota 0.** A new organization's General department starts with quota 0 while `F = 0` (XD-07), and keeps it when vehicles are allocated later, because quota is never raised automatically (WW-23 FR-003). In organization A (`F` = 20) General is therefore still 0 / 0. With no bookings: **0 / 0, No capacity**, no percentage. If the quota is lowered to 0 while 2 bookings are still running: **2 / 0, Over quota**, no percentage.
 
 **E6. Historical usage, November 2026, Radiology.**
 
@@ -119,13 +119,12 @@ Result: **4.5 vehicle-hours, 3 completed trips.** December gets the remaining 0.
 ### Text mock of the panel
 
 ```text
-Department usage — Hospital São João                         as of 07 Dec 2026, 10:00
+Department usage — Hospital São João (organization A, 20 allocated vehicles)   as of 07 Dec 2026, 10:00
 
 CURRENT QUOTA USAGE  (simultaneous bookings right now)
   Department     Usage / Quota                      State
   Radiology      3 / 3   [##########] 100 %         (!) Full quota
   Logistics      4 / 3   [##########] 133.3 %       (!!) Over quota (quota lowered)
-  Laboratory     4 / 4   [##########] 100 %         (!) Full quota (configured 5)
   Pharmacy       1 / 5   [##--------]  20 %         Below quota
   Garden         0 / 2   [----------]   0 %         Below quota
   General        0 / 0   —                          No capacity
@@ -137,6 +136,9 @@ HISTORICAL USAGE  Period: [ Last month v ]  1 Nov 2026 – 30 Nov 2026 (Europe/L
   Garden         0.0                                0
   ...
   Recovered (unreturned) trips are not included.
+
+Department usage — organization C (4 allocated vehicles; spec E4)
+  Laboratory     4 / 4   [##########] 100 %         (!) Full quota (configured 5)
 
   If a source cannot be read, its section shows "Unavailable — try again later", never 0.
 ```
@@ -167,7 +169,7 @@ HISTORICAL USAGE  Period: [ Last month v ]  1 Nov 2026 – 30 Nov 2026 (Europe/L
 | --- | --- | --- |
 | FR-001 | The system MUST show, for each department of the caller's organization, its current quota usage and its effective quota, and its configured quota when different. | Official requirement (Jira AC1; FR-C2; UC10). Effective/configured: Reviewer decision, XD-07 |
 | FR-002 | Current quota usage MUST be the number of the department's bookings that consume quota at one instant `asOf`, computed by WW-30's BR2 counting predicate through `booking.api`. WW-24 MUST NOT re-implement it. | Official requirement (BR2; ADR 0003, 0010; Spec §3.2.2–3.2.3). Reuse: Engineering recommendation; Developer contract with WW-30 |
-| FR-003 | The shared predicate counts: Confirmed bookings whose planned interval contains `asOf` (also before trip start), in-progress trips within their planned or extended interval; it does not count cancelled bookings, released no-shows, trips after their actual end, or any time after the planned end of a late or Overdue trip. The turnaround buffer never counts. | BR2, BR21, BR22, BR26 (Official requirement) + early/late cases: Pending PO approval (PO-24-1); Developer contract with WW-30 |
+| FR-003 | The shared predicate counts: Confirmed bookings whose planned interval contains `asOf` (also before trip start), in-progress trips within their planned or extended interval; it does not count cancelled bookings, released no-shows, trips after their actual end, or any time after the planned end of a late or Overdue trip. The turnaround buffer never counts. | BR2, BR21, BR22, BR26 (Official requirement) + early/late cases: Pending PO approval (PO-24-1; XD-22, Pending PO approval, Developer contract with WW-30) |
 | FR-004 | Both current and historical usage MUST be attributed to the department stored on the booking at acceptance, never to the employee's current department. | Official requirement (BR19; Spec §3.1; WW-22 AC3; XD-08) |
 | FR-005 | Each department MUST show one state: Below quota (usage < effective quota), Full quota (usage = effective quota > 0), Over quota (usage > effective quota), No capacity (effective quota = 0 and usage = 0). Full and Over MUST be highlighted with text and an icon, never colour alone. | Full highlight: Official requirement (Jira AC3; WCAG 2.2 AA 1.4.1 per QA Manual). Over, No capacity: Reviewer decision, Pending PO approval (PO-24-4) |
 | FR-006 | A department with no bookings MUST show 0 together with its quota. | Official requirement (Jira AC4) |
@@ -214,7 +216,7 @@ Shapes are defined by the producer story. This spec cites them and does not rede
 | Contract | Direction | Owner | Status | Needed for |
 | --- | --- | --- | --- | --- |
 | Departments of the caller's organization (id, name) in `organization.api`, tenant-scoped, with RLS on `department` | consumed | WW-22 (RLS per XD-16) | Not built. `department` table exists (`V3__identity.sql`) without RLS (V7 covers only vehicle tables) | Phase 1, 2 |
-| Department quota read, **configured and effective** (XD-07) | consumed | WW-23 | Proposed in WW-23 `contracts/organization-api-rules-and-quota.md` as a single read-only quota; effective value still to agree (Developer contract with WW-23) | Phase 1 |
+| Department quota read, **configured and effective** (XD-07) | consumed | WW-23 | Published in WW-23 `contracts/organization-api-rules-and-quota.md` (commit f8bf3c0): `UseRulesApi.quotaOf(departmentId)` → `DepartmentQuota{configuredQuota, allocatedVehicles, effectiveQuota}`, read-only, no lock. Not built (Developer contract with WW-23) | Phase 1 |
 | Quota usage per department at an instant, with the BR2 enforcement predicate | consumed | WW-30 (Afonso Amorim) | Not built; to agree (Developer contract with WW-30) | Phase 1 |
 | Booking stores `department_id` at acceptance (BR19) | consumed | WW-30, with WW-22 for the transfer | Not built (XD-08, XD-09) | Phase 1, 2 |
 | Completed trips overlapping a period: actual start, actual end, booking department, final status | consumed | WW-88 (in the booking module owned by WW-30) | Not built; to agree (Developer contract with WW-88) | Phase 2 |

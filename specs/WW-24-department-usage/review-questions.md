@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-08, XD-19, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-08, XD-19, XD-22, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # WW-24 — Open decisions and inconsistencies
 
@@ -236,7 +236,7 @@ Each needs **Afonso Amorim as PO**. None is approved yet.
 
 | ID | Question for the PO | Reviewer proposal | Concrete example |
 | --- | --- | --- | --- |
-| PO-24-1 | When does a booking stop consuming quota if the trip ends early or late? | Early completion frees at the actual end; lateness, grace, full-hub allowance and Overdue do not extend the counted interval; accepted extensions use the new interval. Also binds WW-30's predicate. | Booking 09:00–11:00 returned 09:45 → free from 09:45. Booking ending 09:50 still out at 10:00 → not counted at 10:00. |
+| PO-24-1 (XD-22) | When does a booking stop consuming quota if the trip ends early or late? | Early completion frees at the actual end; lateness, grace, full-hub allowance and Overdue do not extend the counted interval; accepted extensions use the new interval. Also binds WW-30's predicate. | Booking 09:00–11:00 returned 09:45 → free from 09:45. Booking ending 09:50 still out at 10:00 → not counted at 10:00. |
 | PO-24-2 | What is a department's historical usage? | Vehicle-hours from actual times, clipped to the period, plus completed trips counted once in the period of their actual end; no percentage. | Radiology, November 2026: 4.5 h, 3 trips; a trip 30 Nov 23:30 – 1 Dec 00:30 gives 0.5 h to each month and counts as a December trip. |
 | PO-24-3 | Which calendar and default period? | Europe/Lisbon; presets Last 7 days, Last 30 days, This month, Last month (default), Custom; max one year. | "Last month" on 7 Dec 2026 = 1–30 Nov 2026. |
 | PO-24-4 | How are states named? | Below quota, Full quota, Over quota, No capacity, Unavailable. | 4 / 3 → "Over quota (quota lowered)", 133.3 %. |
@@ -274,5 +274,6 @@ Other decisions that changed between the original report (`WW-24-relatorio-origi
 
 - **Unconfigured quota:** report §5 keeps a conditional "not configured" state; register XD-07 and the coordinator say there is none. Spec follows the register.
 - **Effective quota:** report says "quota"; XD-07 requires the effective quota, with configured shown when different. Spec follows the register. WW-23's proposed contract has a single read-only quota for reporting, so exposing effective (or `F`) is a **Developer contract with WW-23**.
+  - Outcome (2026-12-07, after independent review): WW-23 now publishes WW-23's `UseRulesApi.quotaOf(departmentId)` → `DepartmentQuota{configuredQuota, allocatedVehicles, effectiveQuota}` (WW-23 contract, commit f8bf3c0). WW-24 cites it and uses `effectiveQuota` as given; the reporting-side `min(configured, F)` fallback and its risk row were removed. T003 is now a confirmation. Status: Developer contract with WW-23, agreed in the WW-23 contract text, not yet built.
 - **HTTP codes:** spec follows XD-14 (401, 403, 422 `VALIDATION_FAILED` only for bad periods; no 404/409 on this endpoint).
 

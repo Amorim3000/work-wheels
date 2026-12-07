@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, XD-22, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # Implementation Plan: WW-24 — Department usage vs quota
 
@@ -11,7 +11,7 @@ A read-only view in the `reporting` module: one GET endpoint and one page in the
 Delivered in two phases of one story (reviewer decision, Q4):
 
 - **Phase 1, current quota usage:** AC1, AC3, AC4, AC5. Needs WW-22, WW-23, WW-30.
-- **Phase 2, historical usage:** AC2. Also needs WW-87/WW-88.
+- **Phase 2, historical usage:** AC2. Also needs WW-87 and WW-88.
 
 Intermediate PRs are allowed; the story is done only when all five ACs are implemented and verified.
 
@@ -61,7 +61,7 @@ app/e2e/tests/department-usage.spec.ts
 
 - **`asOf`:** one instant per request, from an injected `Clock`.
 - **Quota usage (Phase 1):** one call to the WW-30 `booking.api` read that returns, for the organization's departments at `asOf`, the count under the BR2 enforcement predicate (FR-002, FR-003). WW-24 adds no condition of its own.
-- **Quota (Phase 1):** WW-23's read returns configured and effective quota (XD-07). If WW-23 publishes only configured quota plus `F`, the effective value is computed as `min(configured, F)` in `reporting/domain`, and that choice is recorded with the WW-23 owner.
+- **Quota (Phase 1):** WW-23's `UseRulesApi.quotaOf(departmentId)` → `DepartmentQuota{configuredQuota, allocatedVehicles, effectiveQuota}` (WW-23 contract, commit f8bf3c0) returns configured and effective quota (XD-07). WW-24 uses `effectiveQuota` as given and never recomputes it.
 - **State and percentage:** pure functions in `reporting/domain` (FR-005, FR-007).
 - **Historical (Phase 2):** the WW-88 read returns Completed trips of the organization with `actualStart < periodEnd` and `actualEnd > periodStart`, each with actual start/end and booking department. `reporting/domain` clips in whole seconds, sums per department, and counts trips with `periodStart <= actualEnd < periodEnd` (FR-008, FR-009).
 - **Period:** `from`/`to` are Lisbon calendar dates; converted with `ZoneId.of("Europe/Lisbon")` at start of day, so DST days are 23 or 25 hours (spec E8).
@@ -93,7 +93,6 @@ app/e2e/tests/department-usage.spec.ts
 | --- | --- |
 | View and enforcement count differently | One predicate in WW-30, consumed by WW-24 (developer contract). Cross-check test: book to the quota, view shows Full; the next booking for an equivalent interval that passes every other check is refused with `QUOTA_EXCEEDED`. |
 | PO rejects PO-24-1 (early/late return) | Only WW-30's predicate changes; WW-24's code does not. Fixture rows b11–b13 change expected values. |
-| WW-23 exposes only configured quota | Compute effective in reporting from `F` (above), agreed with WW-23. |
 | Two "utilization" figures | WW-24 never uses the word; labels are `Current quota usage`, `Historical usage`, `Vehicle-hours`, `Completed trips`. |
 | Cross-tenant leak through `department` (no RLS yet) | Two-tenant API test as `workwheels_app`; WW-22 owns the policy. |
 | BR19 read from the membership | Transfer rows in the fixture fail if the membership is used. |
