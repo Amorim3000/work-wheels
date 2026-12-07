@@ -66,7 +66,8 @@ test('a technician starts work and resolves the only blocker: the vehicle is ava
 
   await detail.getByRole('button', { name: `Resolve: ${identifier}` }).click();
   const notice = panel(tech.page).getByRole('status').filter({ hasText: 'Ticket resolved.' });
-  await expect(notice).toHaveText('Ticket resolved. The vehicle is available again.');
+  // A newly registered vehicle is inactive (ADR 0013): it is released but stays inactive, and the screen says so.
+  await expect(notice).toHaveText('Ticket resolved. The vehicle is available again but inactive, so it is not offered.');
   await expect(notice).toBeFocused();
   // A resolved ticket leaves the technician's list.
   await expect(panel(tech.page).getByRole('button', { name: new RegExp(`Details for ${identifier}`) })).toHaveCount(0);
@@ -122,8 +123,11 @@ test('a stale screen is refused with a clear message and reloaded, and the histo
   const before = await (await request.get(`/api/v1/tickets/${id}/history`, asBearer(manager.token))).json();
 
   await detail.getByRole('button', { name: `Start work: ${identifier}` }).click();
-  await expect(detail.getByRole('alert')).toContainText('cannot make that change from its current status');
+  // The screen's version is stale, so the server answers TICKET_VERSION_CONFLICT before judging the transition; the
+  // ticket is reloaded in place and now shows that it is resolved, with no action left.
+  await expect(detail.getByRole('alert')).toContainText('Someone else changed this ticket');
   await expect(detail.getByText('Resolved').first()).toBeVisible();
+  await expect(detail.getByRole('button', { name: new RegExp(`(Start work|Resolve): ${identifier}`) })).toHaveCount(0);
   const after = await (await request.get(`/api/v1/tickets/${id}/history`, asBearer(manager.token))).json();
   expect(after).toEqual(before);
   await manager.context.close();
