@@ -34,5 +34,5 @@
 ## Notes
 
 - Every decision carries a provenance label (Official requirement, PO decision, Reviewer decision, Engineering recommendation, Pending PO approval, Developer contract). Outcomes per question: [review-questions.md](../review-questions.md). `/speckit-clarify` was skipped (interactive) by instruction.
-- Developer contracts still to agree: WW-13, WW-23, WW-33 (relocation-transit marker), WW-87, WW-88 (coordinates), WW-91.
+- Developer contracts still to agree: WW-13, WW-23, WW-87, WW-88 (coordinates), WW-91. WW-33 is agreed (coordinator resolution 2026-12-07): relocation methods on `fleet.api.VehicleHubs` and the `relocating_to_hub_id` transit marker.
 - The constitution check in [plan.md](../plan.md) passes for the design; the pre-existing organization → fleet import is fixed by moving the seed loader (XD-16).

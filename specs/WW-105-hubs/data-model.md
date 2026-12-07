@@ -31,10 +31,11 @@ One forward-only Flyway migration, named by purpose: **"hubs and vehicle current
 | `current_hub_id` | new, uuid NULL. NULL = in a trip, in relocation transit, or at the operator's location | PO decision D-05, XD-13 |
 
 - Index `ix_vehicle_current_hub (current_hub_id)`.
-- `FOREIGN KEY (current_hub_id, organization_id) REFERENCES hub (id, organization_id)` and `CHECK (current_hub_id IS NULL OR organization_id IS NOT NULL)` (MATCH SIMPLE skips the FK when `organization_id` is NULL, hence the CHECK). Reviewer decision (same-organization invariant), enforced as Engineering recommendation.
+- `FOREIGN KEY (current_hub_id, organization_id) REFERENCES hub (id, organization_id)` and `CHECK (current_hub_id IS NULL OR organization_id IS NOT NULL)` (MATCH SIMPLE skips the FK when `organization_id` is NULL, hence the CHECK). Reviewer decision derived from D-05 (same-organization invariant; listed for PO confirmation in the WW-153 page, not PO-approved), enforced as Engineering recommendation.
 - Consequence for WW-13: changing a vehicle's allocation requires it to have no current hub first.
 - Domain record `Vehicle` gains `UUID currentHubId`; `edit` and `allocatedTo` carry it unchanged.
-- Existing rows: `current_hub_id` NULL after migration. The relocation-transit marker (if WW-33 agrees on `relocating_to_hub_id`) is added by WW-33's migration, not here ([contracts/vehicle-current-hub.md §3](contracts/vehicle-current-hub.md)).
+- Existing rows: `current_hub_id` NULL after migration.
+- Relocation-transit marker `relocating_to_hub_id` (uuid NULL, set by WW-33 `startRelocation`, cleared by `completeRelocation`): decided, Developer contract WW-105↔WW-33 (coordinator resolution 2026-12-07). WW-33's migration adds the column, not this story; WW-105 only reads it to refuse initial placement ([contracts/vehicle-current-hub.md §3](contracts/vehicle-current-hub.md)).
 
 ## Organization (existing) — change
 

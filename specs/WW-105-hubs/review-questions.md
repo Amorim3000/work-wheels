@@ -69,6 +69,8 @@ Each section was an open decision when drafted. Recommendations in the original 
 - **Provenance:** Reviewer decision derived from BR10/BR17/BR23 and D-05 (report D-WW105-08); XD-13 ("only vehicles allocated to the org may be at its hubs").
 - **Status:** Decided by reviewer; consistent with the D-05 decided text, so no PO question remains. Not blocking.
 
+**Coordinator note (2026-12-07):** correction to the status above. The same-organization rule is a **Reviewer decision derived from D-05**, not a PO-approved rule. It is listed for PO confirmation in the WW-153 page under the XD-13/D-05 context. Not blocking; the composite FK stays the planned enforcement unless the PO says otherwise.
+
 ## RQ-05 Which vehicles count as "allocated" for BR23
 
 - **Context and source:** BR23 "number of vehicles allocated to the organization"; lifecycle includes RETIRED and the independent `active` flag (ADR 0013).
@@ -145,6 +147,8 @@ Each section was an open decision when drafted. Recommendations in the original 
 - **Decision:** option (1). WW-105 owns initial placement only (operator's location → hub). Hub-to-hub moves are WW-33; trip start WW-87; return WW-88. The single `placeAtHub` is replaced by operation-specific methods sharing internal primitives ([contracts/vehicle-current-hub.md](contracts/vehicle-current-hub.md)). Initial placement refuses IN_USE and vehicles in relocation transit; the transit marker is a Developer contract with WW-33.
 - **Provenance:** Reviewer decision (report D-WW105-11), XD-13.
 - **Status:** Decided by reviewer; the transit marker blocks only the guard in initial placement until agreed with WW-33.
+
+**Coordinator note (2026-12-07):** the transit marker is **decided** (coordinator resolution, Developer contract WW-105↔WW-33): `vehicle.relocating_to_hub_id`, set by `startRelocation(vehicleId, expectedOriginHubId, destinationHubId)`, checked and cleared by `completeRelocation(vehicleId, destinationHubId)`, both on `fleet.api.VehicleHubs`; WW-33's migration adds the column. Initial placement refuses a vehicle with the marker set. No longer an open point. The relocation methods are not idempotent on their own; idempotency belongs to the WW-33 ticket status.
 
 ## RQ-10 Seed transition for databases already seeded by WW-77
 
