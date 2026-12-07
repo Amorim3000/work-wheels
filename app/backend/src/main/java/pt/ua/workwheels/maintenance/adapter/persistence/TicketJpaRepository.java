@@ -23,6 +23,10 @@ public interface TicketJpaRepository extends JpaRepository<TicketEntity, UUID> {
     List<TicketEntity> findAllUnresolved();
 
     @Query(
+            "select t from TicketEntity t where t.assigneeSubject = :subject and t.status <> 'RESOLVED'")
+    List<TicketEntity> findUnresolvedAssignedTo(@Param("subject") String subject);
+
+    @Query(
             "select count(t) > 0 from TicketEntity t where t.vehicleId = :vehicleId and t.blocking = true and t.status <> 'RESOLVED'")
     boolean existsUnresolvedBlocking(@Param("vehicleId") UUID vehicleId);
 }

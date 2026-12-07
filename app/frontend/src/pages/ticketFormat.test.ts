@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   assigneeLabel,
   blockingDefault,
+  batteryReading,
   categoryLabel,
   formatDeadline,
+  formatAge,
   formatTimeLeft,
+  groupByHub,
+  hubLabel,
   openOutcomeMessage,
   reloadsListAfter,
   rowName,
@@ -180,5 +184,73 @@ describe("reloadsListAfter", () => {
   it("does not reload for an input error or an unknown code", () => {
     expect(reloadsListAfter("VALIDATION_FAILED")).toBe(false);
     expect(reloadsListAfter(undefined)).toBe(false);
+  });
+});
+
+// WW-34: the technician's list and detail. The server orders; the screen only groups, labels and words freshness (BR5).
+describe("formatAge", () => {
+  it("words the age of a reading in seconds, minutes, hours and days", () => {
+    expect(formatAge(0)).toBe("just now");
+    expect(formatAge(12)).toBe("12 s ago");
+    expect(formatAge(59)).toBe("59 s ago");
+    expect(formatAge(60)).toBe("1 min ago");
+    expect(formatAge(12 * 60 + 30)).toBe("12 min ago");
+    expect(formatAge(3600)).toBe("1 h ago");
+    expect(formatAge(5 * 3600 + 20 * 60)).toBe("5 h 20 min ago");
+    expect(formatAge(2 * 86400 + 3600)).toBe("2 days ago");
+  });
+
+  it("never shows a negative age (a clock skew reads as just now)", () => {
+    expect(formatAge(-5)).toBe("just now");
+  });
+});
+
+describe("batteryReading", () => {
+  it("says unknown when the vehicle never reported", () => {
+    expect(batteryReading(null)).toEqual({ text: "Battery unknown", stale: false });
+  });
+
+  it("shows a fresh reading with its age and no warning", () => {
+    expect(batteryReading({ percent: 58, observedAt: "2026-12-07T09:00:00Z", ageSeconds: 12, stale: false })).toEqual({
+      text: "58% (12 s ago)",
+      stale: false,
+    });
+  });
+
+  it("flags a stale reading, keeps the last value and gives its age so it is never read as current (BR5)", () => {
+    expect(batteryReading({ percent: 31, observedAt: "2026-12-07T08:48:00Z", ageSeconds: 720, stale: true })).toEqual({
+      text: "31%, last reading 12 min ago",
+      stale: true,
+    });
+  });
+});
+
+describe("hubLabel", () => {
+  it("names the hub, or says it is unknown for a vehicle that never reported", () => {
+    expect(hubLabel("HUB-AVEIRO")).toBe("HUB-AVEIRO");
+    expect(hubLabel(null)).toBe("Unknown hub");
+    expect(hubLabel("")).toBe("Unknown hub");
+  });
+});
+
+describe("groupByHub", () => {
+  const t = (id: string, hub: string | null) => ({ id, hub });
+
+  it("groups by hub, keeps the server order inside a group and orders groups by their most urgent ticket", () => {
+    const groups = groupByHub([t("1", "B"), t("2", "A"), t("3", "B"), t("4", "A"), t("5", null)]);
+    expect(groups.map((g) => g.hub)).toEqual(["B", "A", null]);
+    expect(groups[0].tickets.map((x) => x.id)).toEqual(["1", "3"]);
+    expect(groups[1].tickets.map((x) => x.id)).toEqual(["2", "4"]);
+    expect(groups[2].tickets.map((x) => x.id)).toEqual(["5"]);
+  });
+
+  it("puts the tickets of unknown hub together in one group", () => {
+    const groups = groupByHub([t("1", null), t("2", ""), t("3", "A")]);
+    expect(groups.map((g) => g.hub)).toEqual([null, "A"]);
+    expect(groups[0].tickets.map((x) => x.id)).toEqual(["1", "2"]);
+  });
+
+  it("returns nothing for an empty list", () => {
+    expect(groupByHub([])).toEqual([]);
   });
 });

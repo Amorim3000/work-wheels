@@ -1,0 +1,14 @@
+# WW-34 evidence
+
+Measured on 2026-12-07 at the head of branch `WW-34-technician-tickets` (stacked on WW-116). No Xray result exists and none is claimed; the Xray Tests of the criteria are not created yet (scenarios carry the umbrella `@TEST_WW-49`).
+
+- `make verify` exit 0: `spotless:check`, Prettier, `tsc --noEmit`, Ruff, one `mvn verify` with **346 unit and 208 integration/Cucumber tests, 0 failures**, 56 frontend tests, strict MkDocs build.
+- `make e2e`: **69 of 69 passed**, including 5 new tests in `technician-tickets.spec.ts` on a 390 x 844 viewport (own tickets and order, detail, grouping by hub, API refusals, axe scan) and the new row of the authorization matrix. The first axe scan found a real defect (`label-content-name-mismatch`: the "Details" button's accessible name did not contain its visible text); fixed by naming it "Details for <vehicle>, <priority>".
+- New automated tests: `TicketOrderTest` (4, incl. 40 tickets in 25 shuffles), `TechnicianTicketServiceTest` (14, incl. BR5 boundary: exactly the limit is fresh, one second over is stale), `TechnicianTicketApiIT` (13, role matrix, 404 identical for another technician's, unassigned and unknown ids, `?technician=` ignored), Cucumber `technician-tickets.feature` (9 scenarios and examples), vitest (9 new).
+- The staleness limit is a configuration value (`work-wheels.maintenance.telemetry-stale-after`, default `PT50S`), not a business rule decided here.
+
+## Not done / for people
+- Independent AI review of this branch is not recorded yet.
+- Xray: create the five atomic Tests from `WW-34-xray-gherkin-tests.csv` (session scratchpad), then replace `@TEST_WW-49` in the feature with their keys.
+- Product Owner confirmation of decisions W34-D1 to W34-D6 (spec.md).
+- No manual pass on a real phone has been done.

@@ -112,3 +112,48 @@ export function blockingDefault(
   const known = categories.find((c) => c.category === category);
   return known ? known.blocking : categories.length > 0;
 }
+
+/** "just now", "12 s ago", "12 min ago", "5 h 20 min ago", "2 days ago": how old a telemetry reading is. */
+export function formatAge(seconds: number): string {
+  if (seconds < 1) return "just now";
+  if (seconds < 60) return `${Math.floor(seconds)} s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 === 0 ? `${hours} h ago` : `${hours} h ${minutes % 60} min ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+export interface BatteryInfo {
+  percent: number;
+  observedAt: string;
+  ageSeconds: number;
+  stale: boolean;
+}
+
+/** BR5: a reading is always shown with its age; a stale one is flagged and says "last reading", never as current. */
+export function batteryReading(battery: BatteryInfo | null): { text: string; stale: boolean } {
+  if (!battery) return { text: "Battery unknown", stale: false };
+  const age = formatAge(battery.ageSeconds);
+  return battery.stale
+    ? { text: `${battery.percent}%, last reading ${age}`, stale: true }
+    : { text: `${battery.percent}% (${age})`, stale: false };
+}
+
+/** The hub of the latest telemetry; a vehicle that never reported has none. */
+export function hubLabel(hub: string | null): string {
+  return hub ? hub : "Unknown hub";
+}
+
+/** Groups a list that the server already ordered by urgency: groups appear in the order of their first (most urgent) ticket. */
+export function groupByHub<T extends { hub: string | null }>(tickets: T[]): { hub: string | null; tickets: T[] }[] {
+  const groups = new Map<string | null, T[]>();
+  for (const ticket of tickets) {
+    const key = ticket.hub ? ticket.hub : null;
+    const group = groups.get(key);
+    if (group) group.push(ticket);
+    else groups.set(key, [ticket]);
+  }
+  return [...groups.entries()].map(([hub, list]) => ({ hub, tickets: list }));
+}

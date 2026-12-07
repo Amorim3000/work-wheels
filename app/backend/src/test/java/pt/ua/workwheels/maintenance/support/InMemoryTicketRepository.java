@@ -76,6 +76,14 @@ public class InMemoryTicketRepository implements TicketRepository {
     }
 
     @Override
+    public synchronized List<Ticket> findUnresolvedAssignedTo(String subject) {
+        return rows.stream()
+                .filter(Ticket::isUnresolved)
+                .filter(t -> subject.equals(t.assigneeSubject()))
+                .toList();
+    }
+
+    @Override
     public synchronized boolean existsUnresolvedBlocking(UUID vehicleId) {
         return rows.stream()
                 .anyMatch(t -> t.vehicleId().equals(vehicleId) && t.isUnresolvedBlocking());
