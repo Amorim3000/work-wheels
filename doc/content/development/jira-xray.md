@@ -42,7 +42,7 @@ Write issues so that a new issue looks like the existing ones and so that an age
 
 - **Title:** what the user can do, in a few words ("Book a vehicle", "End a trip at a hub").
 - **Description:** one or two sentences on what we are building and why.
-- **Acceptance criteria:** a short bullet list of concrete, checkable behaviour with real numbers ("120 min accepted, 121 refused").
+- **Acceptance criteria:** a short bullet list in Given/When/Then, with real numbers and edge cases ("Given a 120 min booking, when it is confirmed, then it is accepted; 121 min is refused").
 - **Depends on:** a line with issue keys.
 - **Out of scope:** only when it avoids confusion.
 
