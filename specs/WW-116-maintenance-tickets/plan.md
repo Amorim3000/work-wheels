@@ -31,7 +31,7 @@ Columns: `id uuid PK`, `vehicle_id uuid FK`, `organization_id uuid NULL`, `kind`
 - `ArchitectureTest`-style rules for the new module (domain purity; other modules use only `maintenance.api`).
 
 ### Blocking effect and in-use vehicles (D2, WW-107 D-04)
-On open with `blocking=true`: `RETIRED` → 409; `IN_USE` → ticket created, vehicle left as is (trip continues; WW-88 asks `hasUnresolvedBlockingTicket` at trip end); `AVAILABLE`/`RESERVED` → `fleet.markUnderMaintenance`. The existing telemetry path still moves an in-use vehicle at once; that conflict is for WW-28 and is not changed here.
+On open with `blocking=true`: `RETIRED` → 409; otherwise the ticket is created and `fleet.markUnderMaintenanceUnlessInUse` decides on the real state at the moment of the move: `IN_USE` is left as is (trip continues; WW-88 asks `hasUnresolvedBlockingTicket` at trip end), `AVAILABLE`/`RESERVED` go to maintenance, others are untouched. The existing telemetry path still moves an in-use vehicle at once; that conflict is for WW-28 and is not changed here.
 
 ### Atomicity
 `SystemFleetApi` runs in its own system transaction, so ticket insert and vehicle update are separate. Open is idempotent: if the ticket exists, return it and re-apply the block (`markUnderMaintenance` is idempotent), so a failure between the two steps is repaired by a retry.
