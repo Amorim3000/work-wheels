@@ -82,14 +82,15 @@ The reverse order (Authentik first) is rejected: an active-trip refusal or local
 - If WW-22 extends RLS to `membership`/`organization` (XD-16), the step-2 read and the last-CM check run under the same organization scope; the account table itself has no tenant column and no RLS.
 - Tests use real PostgreSQL with an application user without BYPASSRLS (XD-16).
 
-**Bounded system-scope reads (XD-16; coordinator decision 2026-12-07; the same list is in WW-22 research R6 and WW-86 research R4).** `ADMIN` has no tenant scope, so once `organization`, `department`, `membership` and `invitation` have RLS these reads would see nothing. Each is a bounded, read-only `TenantContext.system(...)` read, opened after the route and role check and before any transaction; never inside a running transaction and never instead of authorization. Exactly these three:
+**Bounded system-scope reads (XD-16; coordinator decision 2026-12-07; the same list is in WW-22 research R6 and WW-86 research R4).** `ADMIN` has no tenant scope, so once `organization`, `department`, `membership` and `invitation` have RLS these reads would see nothing. Each is a bounded, read-only `TenantContext.system(...)` read, opened after the route and role check and before any transaction; never inside a running transaction and never instead of authorization. Exactly these four:
 1. WW-86 platform-wide account and invitation list (`GET /api/v1/admin/accounts`, ADMIN).
 2. Target lookup for an ADMIN or FLEET_MANAGER role change (`PUT /api/v1/admin/accounts/{subject}/roles`): the target's account status, memberships and client organization. The write transaction then runs under the target's organization scope.
 3. ADMIN `GET /api/v1/organizations` (`iam/SecurityConfiguration.java:136`).
+4. Target lookup for account deactivation (WW-86, ADMIN): the target's account status, memberships and client organization, read before the scoped transaction (added by the coordinator, 2026-12-07).
 
 Separately, the identity lookups that run before any role or tenant is known (authentication membership lookup in `ProvisionedJwtConverter`, `TenantContextFilter` scope resolution, invitation binding and ADMIN provisioning reads) use the same bounded system scope. WW-22's regression IT (WW-22 T006) covers all of them.
 
-*Open point for the coordinator (2026-12-07):* deactivation step 2 (R3) also reads the target's client organization from `membership` as ADMIN, before the scoped transaction. It is not one of the three reads above; under RLS it needs the same bounded system-scope read or another source for the organization. Not decided here.
+*Open point for the coordinator (2026-12-07):* deactivation step 2 (R3) also reads the target's client organization from `membership` as ADMIN, before the scoped transaction. It is not one of the three reads above; under RLS it needs the same bounded system-scope read or another source for the organization. Not decided here. **Resolved by the coordinator (2026-12-07):** it is read 4 in the list above.
 
 ## R5. Module placement and dependencies
 
