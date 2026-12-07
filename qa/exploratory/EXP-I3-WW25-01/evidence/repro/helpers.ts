@@ -1,7 +1,11 @@
 import { Page, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { execFileSync } from 'child_process';
-const PW = readFileSync('/tmp/claude-1000/s/611697570640/scratchpad/.pw', 'utf8').trim();
+// Parametrised after the recorded run (paths were machine-specific); logic unchanged.
+// WW_DEMO_PASSWORD: demo password of the stack (app/.env); WW_CHECKOUT: checkout that started the stack; WW_COMPOSE_PROJECT: its Compose project.
+const PW = process.env.WW_DEMO_PASSWORD ?? readFileSync(process.env.WW_DEMO_PASSWORD_FILE ?? '', 'utf8').trim();
+const CHECKOUT = process.env.WW_CHECKOUT ?? process.cwd();
+const PROJECT = process.env.WW_COMPOSE_PROJECT ?? 'ww-qa79';
 export const HOSPITAL = 'c5a995de-49f9-4541-9e48-57186f68e851';
 export async function signIn(page: Page, user: string) {
   await page.goto('/');
@@ -12,9 +16,9 @@ export async function signIn(page: Page, user: string) {
   await expect(page.getByTestId('who')).toBeVisible({ timeout: 30_000 });
 }
 export function sql(q: string): string {
-  return execFileSync('docker', ['compose', '-p', 'ww-qa79', '-f', 'app/compose.yml', '--env-file', 'app/.env',
+  return execFileSync('docker', ['compose', '-p', PROJECT, '-f', 'app/compose.yml', '--env-file', 'app/.env',
     'exec', '-T', 'db', 'psql', '-U', 'workwheels', '-d', 'workwheels', '-v', 'ON_ERROR_STOP=1', '-At', '-c', "SET app.cross_organization = 'on'; " + q],
-    { cwd: '/home/souofrancisco/Development/University/work-wheels/ww-qa-pr79', encoding: 'utf8' }).trim().split('\n').filter(l => l !== 'SET').join('\n');
+    { cwd: CHECKOUT, encoding: 'utf8' }).trim().split('\n').filter(l => l !== 'SET').join('\n');
 }
 export function cleanup() {
   sql("DELETE FROM vehicle_attribute WHERE vehicle_id IN (SELECT id FROM vehicle WHERE identifier LIKE 'QA79R-%'); DELETE FROM vehicle WHERE identifier LIKE 'QA79R-%';");
