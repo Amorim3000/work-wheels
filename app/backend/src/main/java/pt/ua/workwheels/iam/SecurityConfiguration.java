@@ -140,7 +140,11 @@ public class SecurityConfiguration {
                         "/api/v1/tickets/categories",
                         "/api/v1/technicians")
                 .hasRole("FLEET_MANAGER")
-                .requestMatchers(HttpMethod.HEAD, "/api/v1/tickets", "/api/v1/technicians")
+                .requestMatchers(
+                        HttpMethod.HEAD,
+                        "/api/v1/tickets",
+                        "/api/v1/tickets/categories",
+                        "/api/v1/technicians")
                 .hasRole("FLEET_MANAGER")
                 // Who may invite whom is decided by InvitationService; the route gate only keeps
                 // other roles out.

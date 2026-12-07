@@ -14,7 +14,25 @@ import org.junit.jupiter.api.Test;
 /** Display names come from Authentik and are best effort: a failure never breaks the caller. */
 class AuthentikPersonDirectoryTest {
     private final AuthentikClient authentik = mock(AuthentikClient.class);
-    private final AuthentikPersonDirectory directory = new AuthentikPersonDirectory(authentik);
+    private final java.util.concurrent.atomic.AtomicReference<java.time.Instant> now =
+            new java.util.concurrent.atomic.AtomicReference<>(
+                    java.time.Instant.parse("2026-12-07T09:00:00Z"));
+    private final java.time.Clock clock =
+            new java.time.Clock() {
+                public java.time.ZoneId getZone() {
+                    return java.time.ZoneOffset.UTC;
+                }
+
+                public java.time.Clock withZone(java.time.ZoneId zone) {
+                    return this;
+                }
+
+                public java.time.Instant instant() {
+                    return now.get();
+                }
+            };
+    private final AuthentikPersonDirectory directory =
+            new AuthentikPersonDirectory(authentik, clock);
 
     @Test
     void returnsTheNameOfEachKnownSubjectAndOmitsTheOthers() {
@@ -40,5 +58,29 @@ class AuthentikPersonDirectoryTest {
         directory.displayNames(List.of("a"));
 
         verify(authentik, times(1)).displayName("a");
+    }
+
+    @Test
+    void aFailureIsNotAskedAgainStraightAwayButIsRetriedAfterAWhile() {
+        given(authentik.displayName("a")).willThrow(new IllegalStateException("down"));
+
+        directory.displayNames(List.of("a"));
+        directory.displayNames(List.of("a"));
+        verify(authentik, times(1)).displayName("a");
+
+        now.set(now.get().plusSeconds(120));
+        org.mockito.Mockito.doReturn(Optional.of("Ana")).when(authentik).displayName("a");
+
+        assertThat(directory.displayNames(List.of("a"))).containsEntry("a", "Ana");
+    }
+
+    @Test
+    void anUnknownSubjectIsNotAskedAgainStraightAway() {
+        given(authentik.displayName("ghost")).willReturn(Optional.empty());
+
+        directory.displayNames(List.of("ghost"));
+        directory.displayNames(List.of("ghost"));
+
+        verify(authentik, times(1)).displayName("ghost");
     }
 }

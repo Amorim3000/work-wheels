@@ -24,6 +24,12 @@ public class InMemoryMemberships implements MembershipService {
     public static final String FLEET_AND_CLIENT_MANAGER = "dual.manager";
 
     /**
+     * A technician of a client organization: the system never creates one today, but the picker and
+     * the assignment must refuse it anyway.
+     */
+    public static final String CLIENT_TECHNICIAN = "client.technician";
+
+    /**
      * A client manager of Hospital da Ria who is also an employee there: the two memberships carry
      * different departments.
      */
@@ -76,6 +82,15 @@ public class InMemoryMemberships implements MembershipService {
                                     OPERATIONS,
                                     "Work Wheels",
                                     "Field Service")),
+                    CLIENT_TECHNICIAN,
+                    List.of(
+                            new Membership(
+                                    CLIENT_TECHNICIAN,
+                                    Role.TECHNICIAN,
+                                    HOSPITAL_DA_RIA,
+                                    FACILITIES,
+                                    "Hospital da Ria",
+                                    "Mobility & Facilities")),
                     FLEET_AND_CLIENT_MANAGER,
                     List.of(
                             new Membership(

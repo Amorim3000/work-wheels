@@ -590,4 +590,59 @@ class TicketServiceTest {
         assertThat(racing.size()).isZero();
         assertThat(fleet.maintenanceCalls()).isEmpty();
     }
+
+    // --- an escalation that cannot be stored must not look like a success ---
+
+    @Test
+    void anEscalationThatKeepsLosingTheVersionRaceIsAConflictNotASilentSuccess() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        service.open(command(vehicle, "P3", false, "BRAKES"));
+        InMemoryTicketRepository contended =
+                new InMemoryTicketRepository() {
+                    @Override
+                    public synchronized Ticket update(Ticket ticket) {
+                        throw new TicketVersionConflictException(ticket.version() + 1);
+                    }
+                };
+        Ticket stored = tickets.findUnresolved(vehicle, "BRAKES").orElseThrow();
+        contended.insert(stored);
+        TicketService contendedService =
+                new TicketService(
+                        contended,
+                        fleet,
+                        memberships,
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        SlaPolicy.defaults(),
+                        0.25);
+
+        assertThatThrownBy(() -> contendedService.open(command(vehicle, "P1", true, "BRAKES")))
+                .isInstanceOf(TicketVersionConflictException.class);
+        assertThat(fleet.maintenanceCalls()).as("the vehicle was not blocked").isEmpty();
+    }
+
+    @Test
+    void anEscalationWhoseTicketWasResolvedMeanwhileIsARetryableConflict() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        service.open(command(vehicle, "P3", false, "BRAKES"));
+        InMemoryTicketRepository resolving =
+                new InMemoryTicketRepository() {
+                    @Override
+                    public synchronized Ticket update(Ticket ticket) {
+                        super.update(resolved(ticket));
+                        throw new TicketVersionConflictException(ticket.version() + 1);
+                    }
+                };
+        resolving.insert(tickets.findUnresolved(vehicle, "BRAKES").orElseThrow());
+        TicketService racing =
+                new TicketService(
+                        resolving,
+                        fleet,
+                        memberships,
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        SlaPolicy.defaults(),
+                        0.25);
+
+        assertThatThrownBy(() -> racing.open(command(vehicle, "P1", true, "BRAKES")))
+                .isInstanceOf(UnresolvedTicketExistsException.class);
+    }
 }

@@ -64,6 +64,9 @@ class AuthentikClientTest {
                     } else if (path.contains("uuid=sub-known")) {
                         json =
                                 "{\"results\":[{\"uuid\":\"sub-known\",\"name\":\"Ana Known\",\"username\":\"known\"}]}";
+                    } else if (path.contains("uuid=sub-ignored-filter")) {
+                        json =
+                                "{\"results\":[{\"uuid\":\"someone-else\",\"name\":\"Wrong Person\",\"username\":\"wrong\"}]}";
                     } else if (path.contains("uuid=sub-nameless")) {
                         json =
                                 "{\"results\":[{\"uuid\":\"sub-nameless\",\"name\":\" \",\"username\":\"nameless\"}]}";
@@ -182,5 +185,10 @@ class AuthentikClientTest {
     void displayNameFallsBackToTheUsernameWhenTheNameIsBlankAndIsEmptyForAnUnknownUser() {
         assertThat(client.displayName("sub-nameless")).contains("nameless");
         assertThat(client.displayName("sub-missing")).isEmpty();
+    }
+
+    @Test
+    void displayNameIgnoresAnAnswerForAnotherUserSoAnIgnoredFilterNeverGivesTheWrongName() {
+        assertThat(client.displayName("sub-ignored-filter")).isEmpty();
     }
 }

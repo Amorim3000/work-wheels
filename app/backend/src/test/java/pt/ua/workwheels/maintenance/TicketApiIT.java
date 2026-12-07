@@ -2,6 +2,7 @@ package pt.ua.workwheels.maintenance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -464,7 +465,7 @@ class TicketApiIT {
         List<String> subjects = JsonPath.read(response.getContentAsString(), "$[*].subject");
         assertThat(subjects)
                 .contains("carlos.mendes")
-                .doesNotContain("marta.oliveira", "ines.duarte");
+                .doesNotContain("marta.oliveira", "ines.duarte", "client.technician");
         List<String> names =
                 JsonPath.read(
                         response.getContentAsString(), "$[?(@.subject=='carlos.mendes')].name");
@@ -675,5 +676,29 @@ class TicketApiIT {
         assertThat(stored.getAssigneeSubject()).isEqualTo("carlos.mendes");
         assertThat(stored.getStatus()).isEqualTo("ASSIGNED");
         assertThat(stored.getVersion()).as("one assignment, no duplicate history").isEqualTo(1);
+    }
+
+    @Test
+    void aTechnicianOfAClientOrganizationIsRefusedAndTheTicketIsUnchanged() throws Exception {
+        String ticketId = openOk(vehicle(unique()), "P2", false, "COSMETIC_BODY");
+
+        MockHttpServletResponse response =
+                send(
+                        put(TICKETS + "/" + ticketId + "/assignee"),
+                        fleet,
+                        "{\"technician\":\"client.technician\",\"version\":0}");
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(code(response)).isEqualTo("NOT_A_TECHNICIAN");
+        assertThat(row(ticketId).getStatus()).isEqualTo("OPEN");
+        assertThat(row(ticketId).getAssigneeSubject()).isNull();
+    }
+
+    @Test
+    void headOfTheCategoriesRouteIsAllowedForAFleetManagerLikeTheOtherTicketRoutes()
+            throws Exception {
+        assertThat(send(head(TICKETS + "/categories"), fleet, null).getStatus()).isEqualTo(200);
+        assertThat(send(head(TICKETS + "/categories"), TestTokens.employee(), null).getStatus())
+                .isEqualTo(403);
     }
 }

@@ -204,29 +204,31 @@ public class TicketService {
     /**
      * D8: the stored ticket is returned; when the repeated request is stricter (a more urgent
      * priority, or blocking where the ticket is not) the ticket is first raised to it. A concurrent
-     * assignment changes the version, so the update is retried on the fresh ticket.
+     * change of the ticket (for example an assignment) changes its version, so the update is
+     * retried on the fresh ticket. If it still cannot be stored, or the ticket was resolved
+     * meanwhile, the request fails with a retryable conflict: it must never be answered as a
+     * success that dropped the stricter request.
      */
     private OpenResult existing(Ticket stored, Ticket asked, VehicleSnapshot vehicle) {
         Ticket current = stored;
-        boolean escalated = false;
         for (int attempt = 0; attempt < ESCALATION_ATTEMPTS; attempt++) {
             Ticket raised =
                     current.escalate(asked.priority(), asked.blocking(), clock.instant(), sla);
             if (raised == current) {
-                break;
+                applyBlock(current, vehicle);
+                return new OpenResult(current, false, false);
             }
             try {
-                current = tickets.update(raised);
-                escalated = true;
-                break;
+                Ticket saved = tickets.update(raised);
+                applyBlock(saved, vehicle);
+                return new OpenResult(saved, false, true);
             } catch (TicketVersionConflictException conflict) {
                 current =
                         tickets.findUnresolved(asked.vehicleId(), asked.faultCategory())
-                                .orElse(current);
+                                .orElseThrow(UnresolvedTicketExistsException::new);
             }
         }
-        applyBlock(current, vehicle);
-        return new OpenResult(current, false, escalated);
+        throw new TicketVersionConflictException(current.version());
     }
 
     /**

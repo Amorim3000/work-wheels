@@ -161,6 +161,9 @@ public class AuthentikClient {
                         .body(Map.class);
         return ((List<Map<String, Object>>) page.get("results"))
                 .stream()
+                        // Only the user that was asked for: an answer for anyone else (for example
+                        // a filter that the server ignored) must never give another person's name.
+                        .filter(user -> uuid.equals(user.get("uuid")))
                         .findFirst()
                         .map(user -> {
                             Object name = user.get("name");
