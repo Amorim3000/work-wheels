@@ -1,30 +1,49 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-06 (AC rewording, PO); optional guard needs developer agreement.
 
-# Contract (owned by WW-13): organization creation and vehicle allocation — REST
+# Contract (owned by WW-13): vehicle allocation to a client organization — REST
 
-Proposed, pending review. The shape depends on RQ-1; both variants are given. Errors follow ADR 0016 (RFC 9457 Problem Details with `code`, `api/Problems.java`). Gate: `FLEET_MANAGER` only (other roles 403 before the handler, as today for `POST /api/v1/organizations`, SecurityConfiguration.java:134-135).
+Staged flow (XD-06, Reviewer decision). Errors follow ADR 0016 (RFC 9457 Problem Details with top-level `code`) and XD-14. Handler in fleet's web adapter; gate `FLEET_MANAGER` only.
 
-## Variant A (RQ-1 option A — recommended): create, then allocate
+## `POST /api/v1/organizations` — unchanged (existing)
 
-### `POST /api/v1/organizations` — unchanged
-Request `{ "name": string }` (`@NotBlank`, ≤ 120). Response 201 `{ id, name, kind: "CLIENT", defaultDepartmentId }`. Errors: 400 `INVALID_REQUEST`, 409 `ORGANIZATION_EXISTS`.
+Request `{ "name": string }` (`@NotBlank`, ≤ 120). Response 201 `{ id, name, kind: "CLIENT", defaultDepartmentId }`. Errors as today: 400 `INVALID_REQUEST`, 409 `ORGANIZATION_EXISTS`. (The 400 differs from XD-14's 422 `VALIDATION_FAILED`; not changed by WW-13, escalated.)
 
-### `POST /api/v1/organizations/{id}/allocations` — new
-Request `{ "vehicleCount": integer }` (bounds: RQ-2; proposed ≥ 1).
+## `POST /api/v1/organizations/{id}/vehicle-allocations` — new
+
+Request:
+
+```json
+{ "vehicleCount": 10, "expectedAllocatedCount": 50 }
+```
+
+- `vehicleCount`: required whole number, 1 ≤ n ≤ 10 000 (upper bound only guards arithmetic; the real limits are supply and BR23). Engineering recommendation.
+- `expectedAllocatedCount`: optional whole number ≥ 0; the F the operator saw (double-submit guard, Engineering recommendation pending developer agreement). The UI always sends it.
 
 | Outcome | Status | Body |
 | --- | --- | --- |
-| Allocated | 201 | `{ organizationId, allocatedVehicleIds: [uuid…], allocatedCount, capacityWarning: boolean }` — `capacityWarning` carries the BR23 margin warning from WW-105 |
-| Not enough unallocated vehicles | 409 | Problem `code: "INSUFFICIENT_VEHICLES"`, extension `available: integer` |
-| BR23 would be broken | 409 | Problem with the refusal code defined by WW-105 (cited, not defined here) |
-| Unknown or non-client organization | 404 | Problem `code: "ORGANIZATION_NOT_FOUND"` |
-| Invalid body | 400 | `INVALID_REQUEST` |
+| Allocated | 200 | `{ "organizationId", "allocatedVehicleIds": [uuid…], "allocatedCount": 10, "allocatedVehiclesTotal": 60, "warnings": [] }` |
+| Allocated below the margin | 200 | as above with `"warnings": [{ "code": "HUB_MARGIN_LOW", "detail": "61 vehicles for 80 places; margin 0.75 recommends at most 60" }]` |
+| BR23 would be broken | 409 | Problem `code: "HUB_CAPACITY_BELOW_FLEET"` (WW-105 code), extensions `sumEffectiveCapacity`, `allocatedVehicles`, `requested` |
+| Not enough eligible vehicles | 409 | Problem `code: "INSUFFICIENT_VEHICLES"`, extension `available` |
+| Allocated count changed since the form was shown | 409 | Problem `code: "ALLOCATION_CHANGED"`, extension `allocatedVehicles` (optional guard) |
+| Unknown organization, or the operator organization | 404 | Problem `code: "ORGANIZATION_NOT_FOUND"` |
+| Invalid body | 422 | Problem `code: "VALIDATION_FAILED"`, `fields` |
+| Not authenticated / role not `FLEET_MANAGER` | 401 / 403 | — |
 
-## Variant B (RQ-1 option B): one request
+Order of checks: validation → organization exists → BR23 (`admitAllocation`, locks the organization) → optional guard → vehicle supply. When both BR23 and supply would fail, the answer is `HUB_CAPACITY_BELOW_FLEET`.
 
-`POST /api/v1/organizations` request `{ name, vehicleCount, hubs: [ …per WW-105 hub contract… ] }`; same outcomes as above, and on any refusal no organization is created (WW-15).
+Examples (C = sum of effective capacities, F = allocated before):
+
+| C | F | vehicleCount | Eligible | Result |
+| --- | --- | --- | --- | --- |
+| 80 | 50 | 10 | 20 | 200, F = 60, no warning |
+| 80 | 50 | 11 | 20 | 200, F = 61, `HUB_MARGIN_LOW` |
+| 80 | 50 | 31 | 40 | 409 `HUB_CAPACITY_BELOW_FLEET` |
+| 0 | 0 | 1 | 20 | 409 `HUB_CAPACITY_BELOW_FLEET` (new organization without hubs) |
+| 80 | 0 | 3 | 2 | 409 `INSUFFICIENT_VEHICLES`, `available: 2` |
 
 ## Not part of this contract
 
-- First client administrator: existing `POST /api/v1/invitations` with `role: "CLIENT_MANAGER", organizationId` (WW-85). If RQ-4 option B is chosen, `administrator: { email, name }` is added to the creation request and errors 409 `IDENTITY_EXISTS` / `INVITATION_PENDING`, 502 `IDENTITY_PROVIDER_UNAVAILABLE` / `MAIL_UNAVAILABLE` (existing codes) become possible outcomes.
-- `GET /api/v1/organizations` is unchanged; allocation counts are not added to the ADMIN view (RQ-6).
+- First client administrator: existing `POST /api/v1/invitations` with `role: "CLIENT_MANAGER", organizationId` (WW-85), as a separate step (Reviewer decision, RQ-4). Its errors (409 `IDENTITY_EXISTS` / `INVITATION_PENDING`, 502 `IDENTITY_PROVIDER_UNAVAILABLE` / `MAIL_UNAVAILABLE`) never affect the organization or its allocation.
+- `GET /api/v1/organizations` is unchanged; allocation data is not added to the `ADMIN` view (Reviewer decision, RQ-6).
+- Deallocation and reading the allocated count: not provided (the count is WW-105's).

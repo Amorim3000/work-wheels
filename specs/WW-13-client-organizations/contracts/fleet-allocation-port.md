@@ -1,28 +1,51 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-01/XD-02/XD-17 (WW-105 developer contract).
 
-# Contract (owned by WW-13, to agree with the fleet owner): `fleet.api` allocation port
+# Contract: fleet allocation operation and the WW-105 capacity contract it consumes
 
-Proposed, pending review. Added to `pt.ua.workwheels.fleet.api.FleetApi` (fleet/api/FleetApi.java). PR #84 (WW-116) also changes `FleetApi`; agree merge order.
+**Change on 2026-12-07 (Engineering recommendation):** the earlier proposal added `allocateUnallocated(organizationId, count)` and `countAllocated(organizationId)` to `fleet.api.FleetApi`, called by an organization orchestrator. Both are **withdrawn**:
+- organization calling `fleet.api` reverses Table 4.4 (organization may depend only on iam) and, with WW-105's `HubOccupancy` implemented by fleet, creates a package cycle;
+- the allocated count has one owner, WW-105's `HubOccupancy.vehiclesAllocatedTo` (XD-02); a second counter in WW-13 is removed.
+
+## What WW-13 adds (fleet-internal, no new `fleet.api` method)
 
 ```java
-/** Allocates exactly {@code count} eligible unallocated vehicles to {@code organizationId}, or none.
- *  Must be called inside the caller's transaction, which must have begun in operator scope. */
-AllocationResult allocateUnallocated(UUID organizationId, int count);
-
-/** Vehicles currently allocated to the organization (input to the BR23 check, if WW-105 needs it). */
-long countAllocated(UUID organizationId);
+// pt.ua.workwheels.fleet.application
+@Transactional  // begins in the caller's operator scope (XD-16)
+AllocationResult allocate(UUID organizationId, int count, Integer expectedAllocatedCount);
 
 sealed interface AllocationResult {
-    record Allocated(List<UUID> vehicleIds) implements AllocationResult {}
-    record Shortage(int available) implements AllocationResult {}
+    record Allocated(List<UUID> vehicleIds, int allocatedVehiclesTotal, List<Warning> warnings) implements AllocationResult {}
 }
+// Refusals are exceptions mapped to Problem Details: OrganizationNotFound (404),
+// CapacityBelowFleet (409 HUB_CAPACITY_BELOW_FLEET), InsufficientVehicles(available) (409),
+// AllocationChanged(current) (409, optional guard).
 ```
 
-**Semantics**
-- Eligible = `organization_id IS NULL` and the RQ-3 rule (not decided).
-- All-or-nothing: `Shortage` means no row changed.
-- Never changes state, active flag or current hub; increments each allocated vehicle's version.
-- Concurrency: two callers never receive the same vehicle (row locks, conditional update).
-- Not idempotent by design: a retried request allocates again; the caller's transaction boundary prevents partial results.
+Semantics:
+- Eligible = `organization_id IS NULL` and state `AVAILABLE`, any `active` flag (Reviewer decision, RQ-3).
+- All or nothing; no partial result.
+- Changes only `organization_id` and `version`; never state, `active` or `current_hub_id`.
+- Vehicles picked and locked in ascending id after the organization lock (XD-17).
+- Not idempotent: see plan.md, "Retries".
 
-**Consumers:** WW-13's organization orchestrator only. Not for relocation (WW-33 owns moving a vehicle between organizations or hubs).
+## What WW-13 consumes (Developer contract with WW-105)
+
+From WW-105's capacity contract (`organization.api`, draft in the WW-105 spec):
+
+```java
+CapacityDecision admitAllocation(UUID organizationId, int additionalVehicles);
+// CapacityDecision(outcome, sumEffectiveCapacity, allocatedVehicles)
+// outcome: ACCEPTED | ACCEPTED_WITH_MARGIN_WARNING | BELOW_ALLOCATED_FLEET | ...
+```
+
+WW-13 relies on these properties; they must hold in the published version:
+
+1. `Propagation.MANDATORY`: runs inside WW-13's transaction; called before any vehicle lock.
+2. Locks the organization row (`SELECT … FOR UPDATE`) before reading F and C, so concurrent allocations and capacity changes of one organization serialize (XD-17).
+3. F = `HubOccupancy.vehiclesAllocatedTo(organizationId)`, counting every vehicle with that organization whatever its state or `active` flag (XD-02).
+4. Rule per XD-01 with exact arithmetic: C < F + k → `BELOW_ALLOCATED_FLEET`; 4 × (F + k) > 3 × C (A = 0.75) → `ACCEPTED_WITH_MARGIN_WARNING`; else `ACCEPTED`. The margin A is per organization (default 0.75); WW-13 does not read it.
+5. The decision is not a reservation: WW-13 writes its update in the same transaction before commit.
+6. Mapping to HTTP (XD-14): `BELOW_ALLOCATED_FLEET` → `409 HUB_CAPACITY_BELOW_FLEET`; `ACCEPTED_WITH_MARGIN_WARNING` → warning `HUB_MARGIN_LOW` in the 200 body.
+7. `CapacityDecision.allocatedVehicles` is F **before** the addition (not F + k). WW-13's optional double-submit guard compares it with `expectedAllocatedCount`. WW-105's contract does not state this yet; to confirm.
+
+Until WW-105 publishes this interface on main, WW-13 implementation is blocked; no stub in production code.

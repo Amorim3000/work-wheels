@@ -1,34 +1,34 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-06, XD-07, XD-04 (PO); XD-01/XD-02/XD-17 (WW-105 developer contract).
 
 # Specification Quality Checklist: WW-13 — Create client organizations and allocate vehicles
 
-**Purpose:** validate spec.md before planning. **Created:** 2026-12-07. **Feature:** [spec.md](../spec.md)
+**Purpose:** validate spec.md before planning. **Created:** 2026-12-07. **Re-checked:** 2026-12-07 after the review consolidation. **Feature:** [spec.md](../spec.md)
 
 ## Content Quality
 
-- [ ] No implementation details (languages, frameworks, APIs) — *partly fails:* the spec cites existing code paths and role names (`FLEET_MANAGER`, `organization_id`) as evidence of current behaviour; requirements themselves are behavioural.
+- [ ] No implementation details — *partly fails by design:* the spec cites existing code paths, role names and error codes as evidence and as contract; requirements are behavioural.
 - [x] Focused on user value and business needs
-- [x] Written for non-technical stakeholders (with code references only as evidence)
+- [x] Written for non-technical stakeholders (staged flow table, worked numbers)
 - [x] All mandatory sections completed
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain — **fails:** RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6 markers are deliberate (no guessed product behaviour).
-- [ ] Requirements are testable and unambiguous — *fails for FR-002, FR-003, FR-004, FR-007, FR-008* until RQ-1/2/3/4 are answered; the others pass.
-- [x] Success criteria are measurable
-- [x] Success criteria are technology-agnostic
-- [x] All acceptance scenarios are defined (one per Jira AC)
-- [x] Edge cases are identified
-- [x] Scope is clearly bounded (Out of scope section with story keys)
-- [x] Dependencies and assumptions identified
+- [x] No [NEEDS CLARIFICATION] markers remain — the review questions have outcomes; what still needs approval is labelled "Pending PO approval" or "Developer contract".
+- [x] Requirements are testable and unambiguous (numeric examples for BR23, shortage, eligibility, concurrency)
+- [x] Success criteria are measurable and technology-agnostic
+- [x] All acceptance scenarios are defined (each Jira AC, staged wording beside the official text)
+- [x] Edge cases are identified (including XD-04 seeded organizations and the XD-07 quota consequence)
+- [x] Scope is clearly bounded
+- [x] Dependencies and assumptions identified (WW-105 contract, XD lock order)
+- [x] Every decision carries one provenance label
 
 ## Feature Readiness
 
-- [ ] All functional requirements have clear acceptance criteria — blocked by RQ-1 (AC1 cannot pass under BR23 as written).
+- [ ] Acceptance criteria approved — **fails:** AC1, AC2, AC3, AC6 staged wording is Pending PO approval (XD-06).
+- [ ] Consumed contracts available — **fails:** WW-105's `HubCapacity` / `HubOccupancy` not on main (developer contract).
 - [x] User scenarios cover primary flows
-- [ ] Feature meets measurable outcomes defined in Success Criteria — cannot be assessed before RQ-1.
-- [x] No implementation details leak into the requirements table (contracts and locking live in plan.md)
+- [x] No implementation details leak into the requirements table beyond the contract codes
 
 ## Notes
 
-Gate result: **not ready for implementation**. The failing items are caused by open product decisions, recorded in review-questions.md, and are not resolved here by design.
+Gate result: **not ready for implementation**. Blockers: PO approval of the staged AC wording (XD-06) and WW-105's capacity contract on main. XD-07 (General quota) does not block WW-13's implementation (option a needs no code; option b adds a small contract with WW-23).
