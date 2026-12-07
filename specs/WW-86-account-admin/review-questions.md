@@ -1,8 +1,12 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: see `spec.md` status line.
+>
+> This file is history. The original questions and texts are kept unchanged; each has an "Outcome (2026-12-07)" block added after the review. New questions Q12–Q19 come from the review report §9.
 
 # Review questions: WW-86 — Account administration
 
 Each section is one open decision. The recommendations are only recommendations. Nothing here is decided.
+
+*(2026-12-07: the sentence above described the first draft. The outcomes below record what the review decided and with which provenance; see `spec.md` → Decisions.)*
 
 | # | Topic | Blocking | Who decides |
 | --- | --- | --- | --- |
@@ -18,6 +22,31 @@ Each section is one open decision. The recommendations are only recommendations.
 | Q10 | AC4 "every account operation" vs manager invitations | Non-blocking | PO |
 | Q11 | Notifying people about cancelled bookings | Non-blocking | PO |
 
+
+### Status after the review (2026-12-07)
+
+| # | Status | Blocking | Owner |
+| --- | --- | --- | --- |
+| Q1 | Decided by reviewer (WW86-E05) | No | — |
+| Q2 | Decided by reviewer (WW86-D02) | No | — |
+| Q3 | Decided by reviewer (WW86-D01); ADR 0014 amendment pending | Role-gate change only | Team |
+| Q4 | Decided by reviewer, pending PO approval (WW86-D03, XD-15) | FR-017 only | PO |
+| Q5 | Engineering decision (WW86-E06) | No | — |
+| Q6 | Engineering decision; contract with WW-85 not agreed | Xray split | Afonso + Francisco |
+| Q7 | Engineering decision; contracts not agreed (XD-17) | Bookings part of AC2 | Afonso (WW-30 developer) + Francisco |
+| Q8 | Decided by reviewer (WW86-D02); endpoint contract with WW-22 | Role change endpoint | WW-22 + WW-86 |
+| Q9 | Decided by reviewer (WW86-D05); AC6 refinement note for PO | No | PO |
+| Q10 | Decided by reviewer; AC4 wording to PO | No | PO |
+| Q11 | Decided by reviewer (WW86-E08) | No | — |
+| Q12 | Open | Role-gate change | Team (architecture) |
+| Q13 | Open | Authentik call only | Francisco, after PR #96 |
+| Q14 | Closed by register: Pending PO approval (D-WW22-02, XD-15) | FR-018/FR-024 only | PO |
+| Q15 | Open | No | PO |
+| Q16 | Open | US1 list only | Afonso (WW-85) + Francisco |
+| Q17 | Open (developer contracts) | Bookings part of AC2, WW86-D04 | Afonso + Francisco |
+| Q18 | Closed by register (XD-18, WW-117 RQ7/RQ10) | No | — |
+| Q19 | Open (approvals list) | Spec approval | PO, team |
+
 ---
 
 ## Q1. What the admin list shows
@@ -31,6 +60,8 @@ Each section is one open decision. The recommendations are only recommendations.
 **Recommendation.** Option 2, with e-mail, name, role(s), organization and status only; expired shown as "expired" so the admin can re-invite. Justification: one place to act, no extra data.
 **Blocking.** Implementation of AC1. **Who.** PO.
 
+**Outcome (2026-12-07).** Decision: one list of invitations and accounts (option 2), statuses Active, Pending, Expired, Deactivated, Deactivated — synchronization pending; a pending invitation is never shown as an account; identity, organization, roles and status only; search; no per-row Authentik call (WW86-E05, FR-001–003). Provenance: Reviewer decision. Evidence: report §7. Status: **Decided by reviewer.** The origin of name and e-mail is split out as Q16.
+
 ## Q2. Which accounts the admin may deactivate or change
 
 **Context.** Today the admin may only invite Fleet Managers and Client Managers (`InvitationService.java:307-310`); employees are invited by client managers, technicians by fleet managers. AC2/AC3 do not say whose account the admin administers. Not covered: own account, last admin, other admins, pending invitations.
@@ -41,6 +72,8 @@ Each section is one open decision. The recommendations are only recommendations.
 3. Any account, including admins, with "not self" and "not the last admin" guards.
 **Recommendation.** Option 1 plus "not self". ADMIN accounts stay managed in Authentik, matching ADR 0014 (ADMIN only through the Authentik group). Withdrawing a pending invitation is a separate small action (revoke), not deactivation.
 **Blocking.** The spec (AC2, AC3). **Who.** PO.
+
+**Outcome (2026-12-07).** Decision: only ADMIN deactivates, and only non-ADMIN accounts other than their own; ADMIN accounts are administered in Authentik by the platform operator; no invitation-revocation action in this story (WW86-D02, WW86-E08, FR-010). Provenance: Reviewer decision (XD-15). Evidence: report §2 WW86-D02, §7. Status: **Decided by reviewer.** The last-Client-Manager guard is D-WW22-02 (see Q14).
 
 ## Q3. Role change "applies from the next request"
 
@@ -53,6 +86,8 @@ Each section is one open decision. The recommendations are only recommendations.
 **Recommendation.** Option 1, limited to non-ADMIN roles, with the admin route the only writer of memberships besides invitation binding, and Authentik groups synced for consistency. It meets the AC literally and matches the ADR 0018 wording. Role change = replace the role set for one organization; ADMIN not changeable here (Authentik group only).
 **Blocking.** The spec. **Who.** Team (engineering + security review) for the rule; PO for the semantics.
 
+**Outcome (2026-12-07).** Decision: option 1, as WW86-D01: local memberships are the authority for business roles on every request and both paths; ADMIN stays separate (Authentik group plus local membership), never changed by the product; a role change sets the actor-manageable roles and leaves others untouched. Options 2 and 3 are superseded. Provenance: Reviewer decision (XD-15). Evidence: report §2 WW86-D01; `ProvisionedJwtConverter.java:44-67`; ADR 0018 §5 wording. Status: **Decided by reviewer; ADR 0014 amendment pending team approval** (text in `research.md` R2), blocking the role-gate change only. ADMIN revocation is split out as Q12.
+
 ## Q4. A booking inside its start window when the account is deactivated
 
 **Context.** D-10 (tier b): cancel "future bookings"; block on "active trip". D-15 (tier b): a trip can start from booking start until start + 15 min; the vehicle is reserved when the window opens. A booking in that window is neither clearly future nor an active trip.
@@ -62,6 +97,8 @@ Each section is one open decision. The recommendations are only recommendations.
 3. Block only until the no-show release (start + 15 min), then cancel.
 **Recommendation.** Option 1: the person will not be able to start the trip once deactivated (no authority), so blocking would only delay; cancelling frees the vehicle sooner. Requires the trip-start lock (Q7) so a start in the same instant cannot slip through.
 **Blocking.** Implementation of AC2. **Who.** PO.
+
+**Outcome (2026-12-07).** Decision: option 1, as WW86-D03: a booking in its open start window without a trip is cancelled immediately, free, releasing vehicle and quota; the system does not wait for the no-show (example: 14:00 booking, deactivation 14:07, no-show 14:15). Provenance: Pending PO approval (extends D-10; XD-15). Evidence: report §2 WW86-D03. Status: **Decided by reviewer, pending PO approval**; blocks merging FR-017 tests, not the rest of AC2. PO question: "When an account is deactivated during a booking's 15-minute start window and no trip has started, may the booking be cancelled immediately and free of charge, like a future booking?"
 
 ## Q5. Duplicate invitations and deactivated e-mails
 
@@ -73,6 +110,8 @@ Each section is one open decision. The recommendations are only recommendations.
 **Recommendation.** Option 1 now; record reactivation as a possible later story. The reason codes already exist and the UI shows them.
 **Blocking.** Non-blocking. **Who.** PO.
 
+**Outcome (2026-12-07).** Decision: option 1, keep `IDENTITY_EXISTS` / `INVITATION_PENDING` (WW86-E06); reactivation out of scope (WW86-E08). Provenance: Engineering recommendation. Evidence: `InvitationService.java:173-175, 195-197`. Status: **Engineering decision.** AC5 wording is narrower than the code (inconsistency 3, non-blocking). Whether a deactivated person's e-mail may ever be reused is Q15.
+
 ## Q6. Split with WW-85 (In Progress, Afonso)
 
 **Context.** WW-85 AC "A deactivated account can't sign in" and the 401/403/CSRF/tenant matrix. WW-86 AC2 repeats the first; AC4 is a 403 matrix. The login check already exists for a user disabled in Authentik (`login.spec.ts:35-39`). No Jira link WW-86 → WW-85 although the text says "Depends on: WW-85".
@@ -82,6 +121,8 @@ Each section is one open decision. The recommendations are only recommendations.
 3. Shared Xray Test linked to both stories.
 **Recommendation.** Option 1. Clear owner per behaviour; no duplicated test; WW-85 keeps the seeded-inactive check. Add the missing Jira link.
 **Blocking.** Non-blocking for the spec; needed before QA splits WW-93/WW-92. **Who.** Team.
+
+**Outcome (2026-12-07).** Decision: option 1: WW-85 owns sign-in refusal for any disabled identity and the generic matrix; WW-86 owns the deactivation operation and its end-to-end proof (deactivate → sign-in refused, old session and token get nothing). Account creation at provisioning and profile data are a developer contract with WW-85. Provenance: Engineering recommendation; Developer contract with WW-85 (Afonso). Status: **Engineering decision; contract not agreed yet** (non-blocking for the spec; needed before the Xray split). The missing Jira link is reported, not edited.
 
 ## Q7. Consumed booking/trip contract; ordering with the identity provider
 
@@ -98,6 +139,8 @@ Each section is one open decision. The recommendations are only recommendations.
 **Recommendation.** Option 1. The exact operation shape is for the booking owner to define; WW-86 only states its needs (contracts/admin-accounts.md).
 **Blocking.** Implementation of AC2 (bookings part). **Who.** Team (Afonso as booking owner, Francisco).
 
+**Outcome (2026-12-07).** Decision: option 1, refined as WW86-E02 (local transaction; Authentik after commit; persistent, automatic, idempotent reconciliation; never reactivate to compensate) and WW86-E03 (lock order account → membership → organization → booking, XD-17). Tenant scope set before the transaction, narrowed to the target's organization (WW86-E04, XD-16). Provenance: Engineering recommendation; Developer contract with the WW-30/31/87/88 owner. Evidence: report §4, §6; XD-17; ADR 0020 / P-4 for pending deposits. Status: **Engineering decision; developer contracts not agreed — blocking the bookings part of AC2.** Owner: Afonso (as WW-30 developer) and Francisco. See Q17.
+
 ## Q8. Split with WW-22 (client managers set employee roles)
 
 **Context.** WW-22 AC2: "Setting an employee's department and roles gives them exactly those permissions (no implied hierarchy)"; WW-22 is out of scope for "platform account administration (WW-86)". WW-86 AC3: admin changes roles. ADR 0014: roles are separate; admin grants no business authority.
@@ -107,6 +150,8 @@ Each section is one open decision. The recommendations are only recommendations.
 3. Only WW-22 changes roles; WW-86 AC3 reduced to deactivation.
 **Recommendation.** Option 1. It follows who provisions whom today (`InvitationService.authorize`), keeps the admin away from business structure (ADR 0014) and avoids two implementations of the same rule.
 **Blocking.** Implementation of AC3. **Who.** PO + team.
+
+**Outcome (2026-12-07).** Decision: the WW86-D02 matrix (= WW-22 D-WW22-01): ADMIN → FLEET_MANAGER, CLIENT_MANAGER; FLEET_MANAGER → CLIENT_MANAGER, TECHNICIAN; CLIENT_MANAGER → EMPLOYEE in own organization; one shared membership policy and operation. This differs from the first-draft recommendation (option 1 gave client managers wider powers); the register prevails. Provenance: Reviewer decision (XD-15); endpoint ownership is a Developer contract with WW-22. Status: **Decided by reviewer; endpoint contract with WW-22 pending** (recommendation: one endpoint, `PUT /api/v1/memberships/{subject}`).
 
 ## Q9. AC6 platform health: confirmation pending
 
@@ -118,6 +163,8 @@ Each section is one open decision. The recommendations are only recommendations.
 **Recommendation.** Option 2: WW-117 already covers it; WW-86 stays focused. If kept, option 1 with status only.
 **Blocking.** AC6 only. **Who.** PO.
 
+**Outcome (2026-12-07).** Decision: keep AC6; WW-86 integrates the WW-117 health and metrics panel in the admin area without duplicating queries, endpoints or components (WW86-D05). The first-draft recommendation (drop AC6) is superseded. Provenance: Reviewer decision (XD-18; WW-117 RQ7/RQ10). Status: **Decided by reviewer; AC6's own "to be confirmed at refinement" note is still for the PO** (non-blocking for other ACs). The integration contract is not open (see Q18).
+
 ## Q10. AC4 "every account operation" and manager invitations
 
 **Context.** AC4: "Non-admins get 403 on every account operation". Fleet and client managers may invite today, as ADR 0014 requires ("by invitation from the client manager").
@@ -125,12 +172,16 @@ Each section is one open decision. The recommendations are only recommendations.
 **Recommendation.** Option 1; reword AC4 slightly at refinement.
 **Blocking.** Non-blocking. **Who.** PO.
 
+**Outcome (2026-12-07).** Decision: option 1: "every account operation" = the platform-administration operations (list, deactivation, health page); manager invitation and employee-management flows keep their permissions (WW86-D02, FR-032). Provenance: Reviewer decision (XD-15). Status: **Decided by reviewer; AC4 wording clarification to propose to the PO** (non-blocking).
+
 ## Q11. Notifications
 
 **Context.** D-10 and the ACs say nothing about telling the person or their client manager that bookings were cancelled.
 **Alternatives.** None in MVP; e-mail to the person; notice to the client manager.
 **Recommendation.** None in MVP; the admin response shows the number cancelled.
 **Blocking.** Non-blocking. **Who.** PO.
+
+**Outcome (2026-12-07).** Decision: no notifications in this story; the admin sees the number of cancelled bookings (WW86-E08). Provenance: Reviewer decision. Evidence: report §7. Status: **Decided by reviewer.**
 
 ---
 
@@ -149,6 +200,21 @@ Each section is one open decision. The recommendations are only recommendations.
 11. **Overlap WW-22 / WW-86** on role changes (Q8).
 12. **Service-account permissions.** ADR 0018 consequences and the blueprint give `ww-backend` no permission to change users; WW-86 implementation details require disabling the Authentik user.
 13. **Code comment.** `ProvisioningController` calls itself "Minimal provisioning surface for WW-25"; `InvitationService` imports `organization.web.Conflict` (application depends on web). Minor, not WW-86 scope.
+
+**Outcome (2026-12-07) for the inconsistencies above.**
+1. Still true; the ADR 0014 amendment proposal (research R2) includes fixing `authentication.md:3`. Reported, not edited.
+2. Addressed by WW86-D01 and the amendment proposal (pending team approval).
+3. Kept as a non-blocking wording difference (Q5 outcome).
+4. Resolved by WW86-D02 (Q10 outcome); AC4 wording to the PO.
+5. Still true; consistent with the WW86-D02 matrix. Reported only.
+6. Still true; recorded in `traceability.md`; QA owns WW-93.
+7. Still true; Jira not edited.
+8. Still true; priority is a PO/backlog matter. Reported only.
+9. Resolved: WW-30, WW-31, WW-87 and WW-88 are all consumed (contracts table in `spec.md`).
+10. Resolved by Q6 outcome.
+11. Resolved by WW86-D02 and the shared policy (Q8 outcome).
+12. Still true; Q13 tracks the minimal permission.
+13. Out of scope; unchanged.
 
 ## Cross-story review (2026-12-07)
 
@@ -178,3 +244,65 @@ Recorded after all nine I4 specs were drafted. These are coherence notes. None i
   WW-22 Q9/Q13 raise this. Recommendation: one team decision recorded against ADR 0016 before the first of these stories merges.
 - C11: **WW-117 scope.** The panel is platform-wide (no tenant labels, AC5 and ADR 0008), while UC10, US21 and N6 call technical metrics tenant-scoped (WW-117 RQ1). WW-86 AC6 reuses the same response.
 - C5b: **Two endpoints for one function.** WW-22 proposes `PUT /api/v1/memberships/{subject}` with `roles[]`, and WW-86 proposes `PUT /api/v1/admin/accounts/{subject}/roles`. Besides the policy in C5, decide whether there is one endpoint with role-based authorization or two, and which story owns it. Recommendation: one membership endpoint owned by WW-22, with WW-86 adding the admin's authorization rules to it.
+
+**Outcome (2026-12-07) for the cross-story notes.**
+- C3: superseded by the register's global lock order XD-17 (`account → membership → organization → department → ticket → booking → trip → vehicle → hub`). Engineering recommendation; developer contract with WW-30/31/87/88. The relocation row is now "ticket".
+- C5: resolved by WW86-D02 = D-WW22-01 (XD-15): the client manager grants only EMPLOYEE; FLEET_MANAGER grants CLIENT_MANAGER and TECHNICIAN; ADMIN grants FLEET_MANAGER and CLIENT_MANAGER. Reviewer decision.
+- C7: WW-86's items in the package are now listed in `contracts/admin-accounts.md` → Consumed. Still to agree (Q17).
+- C9: resolved by XD-14 (422 only for `VALIDATION_FAILED`; 404 for other tenants; 409 for state-dependent refusals). Applied in the contracts.
+- C11: WW-117 scope is handled in WW-117 (XD-18: ADR 0008 amendment and AC5 rewording pending there). WW-86 shows the platform view only.
+- C5b: one shared policy and operation; endpoint ownership is a developer contract with WW-22 (recommendation: one endpoint). See Q8 outcome.
+
+---
+
+## Questions added by the review (2026-12-07, from report §9)
+
+## Q12. Effective revocation of an externally assigned ADMIN
+
+**Context.** ADMIN comes from the Authentik `work-wheels-admin` group. `ProvisionedJwtConverter.java:59-65` re-creates the local ADMIN membership on every request where the token claims the group and the membership is missing. A browser session keeps its sign-in ID token (no refresh), so after the operator removes the group in Authentik, an open session still claims it; deleting the local membership is undone on that session's next request.
+**Why it matters.** WW86-D01 asks that no stale claim or automatic provisioning restore revoked privileges.
+**Alternatives.** (A) Auto-provision ADMIN only when the subject has no account yet (first provisioning); afterwards ADMIN changes are a documented operator procedure (remove group **and** local membership); ADMIN requires both. (B) Keep auto-provisioning but only from tokens issued after the last revocation (store a revocation time). (C) Keep today's behaviour and require sign-out of all sessions on revocation (no session registry exists).
+**Recommendation.** A: smallest change, no new state, and deletion sticks. The account-status check runs first in every case.
+**Outcome (2026-12-07).** Status: **Open, blocking only the role-gate change** (Phase 2). Owner: team (architecture), with the ADR 0014 amendment. Provenance of the recommendation: Engineering recommendation.
+
+## Q13. Minimal permissions of the Authentik service account
+
+**Context.** Disabling a user needs a permission the `ww-backend` role does not have (`app/authentik/blueprints/work-wheels.yaml:38-50`). Documentation points to `authentik_core.change_user`; whether it can be narrowed (object-level) and whether names changed in 2026.11 is **not empirically validated**. PR #96 (2026.11) is open.
+**Recommendation.** Add only the permission needed to set `is_active`, verified on the Authentik version on `main` when implementing; no group-management permission (WW86-D01 makes groups informational for business roles).
+**Outcome (2026-12-07).** Status: **Open, blocking only the Authentik call (T043).** Owner: Francisco, after PR #96 is merged or closed. Engineering recommendation.
+
+## Q14. Last Client Manager protection
+
+**Context.** Listed as open in report §9.
+**Outcome (2026-12-07).** **Closed by the register, not re-asked.** Decision D-WW22-02, taken by the story author in WW-22: an operational organization (one that currently has at least one active CLIENT_MANAGER) never loses its last active CLIENT_MANAGER, by role change or deactivation: `409 LAST_CLIENT_MANAGER`, serialized per organization. Provenance: **Pending PO approval** (new rule, not in the Product Specification; XD-15). Applied in FR-018, FR-024. The report and the register differ here (open vs decided); the register prevails.
+
+## Q15. Reuse of a deactivated person's e-mail
+
+**Context.** `IDENTITY_EXISTS` refuses any e-mail that has an Authentik user, active or not, so a deactivated person cannot be re-invited with the same e-mail. Reactivation is out of scope (WW86-E08).
+**Alternatives.** (A) Keep: no reuse; a returning person needs a new e-mail or a future reactivation story. (B) Allow re-invitation, creating a new identity (needs deleting or renaming the old Authentik user; loses the link to history).
+**Recommendation.** A for the MVP.
+**Outcome (2026-12-07).** Status: **Open, non-blocking.** Owner: PO (only if a real case appears). Engineering recommendation.
+
+## Q16. Origin and update of profile data (name, e-mail) for the admin list
+
+**Context.** No local table holds a person's name or e-mail; only invitations store an e-mail. Calling Authentik per row would be N+1 (report §7).
+**Alternatives.** (A) Store `email` and `display_name` on the `account` row at provisioning from token claims, updated at sign-in when they differ; backfill e-mail from accepted invitations; seeded identities fill on their next sign-in. (B) One bulk Authentik user list per page, matched by UUID.
+**Recommendation.** A: one query per page, no Authentik dependency for listing.
+**Outcome (2026-12-07).** Status: **Open, blocking only the US1 list (T031).** Owner: Afonso (WW-85, provisioning and profile) with Francisco. Developer contract with WW-85.
+
+## Q17. Concrete contracts and the shared lock order
+
+**Context.** WW-86 needs operations from WW-30, WW-31, WW-87 and WW-88 (listed in `contracts/admin-accounts.md`) and the account row `FOR SHARE` in booking creation and trip start. XD-17 proposes the global order; no spec may claim it deadlock-free.
+**Outcome (2026-12-07).** Lock order: **Engineering recommendation (XD-17)**, adopted here. Operation shapes: **Developer contract with the WW-30/31/87/88 owner, not agreed.** Status: **Open, blocking the bookings part of AC2 and WW86-D04.** Owner: Afonso (as WW-30 developer) and Francisco. WW-86 states needs, not signatures.
+
+## Q18. WW-117 integration contract
+
+**Context.** Listed as open in report §9.
+**Outcome (2026-12-07).** **Closed by the register (XD-18), not open.** WW-117 RQ7/RQ10 define the panel and its permissions; WW-86 embeds it for ADMIN (platform view) without duplicating queries, endpoints or components (WW86-D05). The ADR 0008 amendment and AC5 rewording are WW-117's pending items, not WW-86's. The report and the register differ here; the register prevails.
+
+## Q19. Approvals still needed before implementation
+
+**Outcome (2026-12-07).** Status: **Open, blocking spec approval.**
+- PO: WW86-D03, WW86-D04 (XD-15, XD-10), D-WW22-02 and its "operational organization" reading (XD-15), only-role refusal (WW-22 Q14), AC6 confirmation at refinement, AC4 wording; D-10 itself becomes official when PR #80 merges.
+- Team (architecture): ADR 0014 amendment for WW86-D01 (text in `research.md` R2) and Q12.
+- Developer contracts: WW-30/31/87/88 (Q17), WW-22 (shared policy and endpoint), WW-85 (provisioning, Q16).

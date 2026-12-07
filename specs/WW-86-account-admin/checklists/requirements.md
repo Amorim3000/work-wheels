@@ -1,37 +1,38 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: see `spec.md` status line.
 
 # Specification Quality Checklist: WW-86 — Account administration
 
 **Purpose:** Validate specification completeness and quality before planning
-**Created:** 2026-12-07
+**Created:** 2026-12-07 | **Updated:** 2026-12-07 (review consolidated)
 **Feature:** [spec.md](../spec.md)
 
 ## Content Quality
 
-- [ ] No implementation details (languages, frameworks, APIs) — **Fails partly:** the spec's "What exists today" table cites code paths, on purpose, to separate existing from remaining work. Requirements themselves avoid implementation.
+- [ ] No implementation details (languages, frameworks, APIs) — **Fails partly, on purpose:** "What exists today" cites code paths to separate existing from remaining work. Requirements avoid implementation.
 - [x] Focused on user value and business needs
-- [x] Written for non-technical stakeholders (scope paragraph and user stories; technical detail is in plan/research)
+- [x] Written for non-technical stakeholders (scope paragraph, decisions table, user stories)
 - [x] All mandatory sections completed
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain — **Fails:** markers kept on purpose for Q1–Q5, Q7–Q9 (see review-questions.md).
-- [ ] Requirements are testable and unambiguous — **Fails** for FR-002, FR-003, FR-017, FR-018, FR-023, FR-032, FR-050 until decided; others pass.
+- [x] No [NEEDS CLARIFICATION] markers remain (open points are in `review-questions.md` Q12–Q19 with owners)
+- [ ] Requirements are testable and unambiguous — **Pass in text; approval pending** for FR-017, FR-018, FR-023, FR-024 (Pending PO approval) and FR-011/FR-020 (ADR 0014 amendment)
+- [x] Every decision carries exactly one provenance label
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic
-- [x] All acceptance scenarios are defined (one per Jira AC, AC2 split in three)
+- [x] All acceptance scenarios are defined (one per Jira AC; extensions marked as pending approval)
 - [x] Edge cases are identified
 - [x] Scope is clearly bounded (out-of-scope list with owners)
-- [x] Dependencies and assumptions identified
+- [x] Dependencies and assumptions identified (developer contracts listed)
 
 ## Feature Readiness
 
-- [ ] All functional requirements have clear acceptance criteria — **Fails** for the marked FRs.
+- [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
-- [ ] Feature meets measurable outcomes defined in Success Criteria — **Not assessable**: nothing implemented; SC-004 and SC-005 depend on Q3 and Q7.
-- [ ] No implementation details leak into specification — see first item.
+- [ ] Feature meets measurable outcomes defined in Success Criteria — **Not assessable**: nothing implemented, no test executed
+- [ ] No implementation details leak into specification — see first item
 
 ## Notes
 
-- Not ready for implementation. Planning was done as instructed with open decisions recorded; the constitution check fails on principle 3 until Q3 and Q9 are decided.
-- Spec Kit clarify was skipped by instruction; decisions go to the PO/team through review-questions.md.
+- Not ready for implementation: pending PO approvals (XD-15, XD-10), ADR 0014 amendment (team), developer contracts with WW-30/31/87/88, WW-22, WW-85.
+- Authentik behaviour is documented from code and docs, not empirically validated on 2026.11 (PR #96 open).
