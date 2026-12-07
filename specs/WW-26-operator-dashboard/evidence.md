@@ -30,7 +30,7 @@ Not done by the agent. To be recorded from what the person actually saw.
 | marta.oliveira, carlos.mendes, rui.tavares | `/app/fleet` shows Access denied | pending |
 
 ## Not done / for people
-- Xray: the import file for five Cucumber Tests (AT-US06-AC1 to AC5, requirement WW-26) is drafted outside the repository; the owner imports it and replaces each scenario's `@TEST_WW-41` with the key of its `@ACn` criterion. No Xray result exists and none is claimed. The Gherkin definitions in that file omit the feature's Background step ("I am signed in as a fleet manager").
+- Xray: the five atomic Tests exist (AT-US06-AC1 to AC5 = WW-154 to WW-158) and the scenarios carry their keys; the umbrella WW-41 stays linked to the story. No Xray result exists and none is claimed. Their Gherkin definitions omit the feature's Background step ("I am signed in as a fleet manager").
 - Product Owner confirmation of decisions W26-D1 to W26-D12, in particular W26-D4 (flip `work-wheels.reporting.available-requires-active` to true when WW-91 lands) and W26-D9 (the ticket panel ignores the filters).
 - SLO5 (dashboard p95 under 800 ms at 25 users) is not measured.
 - `/api/v1/demo/fleet` is still served though no longer shown (W26-D8); removal is a separate clean-up.
