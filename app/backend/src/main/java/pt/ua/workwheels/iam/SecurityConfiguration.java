@@ -146,6 +146,13 @@ public class SecurityConfiguration {
                         "/api/v1/tickets/categories",
                         "/api/v1/technicians")
                 .hasRole("FLEET_MANAGER")
+                // WW-26 operator dashboard: read-only, fleet manager only (W26-D7); HEAD too.
+                .requestMatchers(
+                        HttpMethod.GET, "/api/v1/dashboard/fleet", "/api/v1/dashboard/tickets")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(
+                        HttpMethod.HEAD, "/api/v1/dashboard/fleet", "/api/v1/dashboard/tickets")
+                .hasRole("FLEET_MANAGER")
                 // Who may invite whom is decided by InvitationService; the route gate only keeps
                 // other roles out.
                 .requestMatchers(HttpMethod.POST, "/api/v1/invitations")
