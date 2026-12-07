@@ -49,6 +49,10 @@ class TelemetryServiceTest {
                     maintenanceCalls.add(vehicleId);
                 }
 
+                public boolean releaseFromMaintenance(UUID vehicleId) {
+                    throw new AssertionError("telemetry must never release a vehicle");
+                }
+
                 public VehicleRef registerIfAbsent(
                         String identifier,
                         String type,

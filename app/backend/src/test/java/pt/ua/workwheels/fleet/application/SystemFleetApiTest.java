@@ -1,10 +1,12 @@
 package pt.ua.workwheels.fleet.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -47,5 +49,19 @@ class SystemFleetApiTest {
 
         assertThatThrownBy(() -> fleet.markUnderMaintenance(id))
                 .isInstanceOf(VehicleBusyException.class);
+    }
+
+    @Test
+    void theReleaseIsOneAttemptBecauseTheRowIsLockedAndAConflictIsReportedAsBusy() {
+        when(vehicles.releaseFromMaintenance(id)).thenReturn(true);
+        assertThat(fleet.releaseFromMaintenance(id)).isTrue();
+        verify(vehicles, times(1)).releaseFromMaintenance(id);
+
+        UUID other = UUID.randomUUID();
+        when(vehicles.releaseFromMaintenance(other))
+                .thenThrow(new VehicleVersionConflictException());
+        assertThatThrownBy(() -> fleet.releaseFromMaintenance(other))
+                .isInstanceOf(VehicleBusyException.class);
+        verify(vehicles, times(1)).releaseFromMaintenance(other);
     }
 }

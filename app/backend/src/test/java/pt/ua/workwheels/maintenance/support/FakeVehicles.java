@@ -11,12 +11,17 @@ import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 
-/** Deterministic stand-in for the fleet module: records the maintenance calls it receives. */
+/**
+ * Deterministic stand-in for the fleet module: records the maintenance calls it receives and keeps
+ * the state the real fleet would (markUnderMaintenance moves every state but RETIRED; the release
+ * moves only MAINTENANCE to AVAILABLE and never touches the active flag).
+ */
 public class FakeVehicles implements FleetApi {
     private final Map<UUID, VehicleSnapshot> byId = new ConcurrentHashMap<>();
     private final Map<UUID, String> stale = new ConcurrentHashMap<>();
     private final List<UUID> maintenanceCalls = new CopyOnWriteArrayList<>();
     private final List<UUID> unlessInUseCalls = new CopyOnWriteArrayList<>();
+    private final List<UUID> releaseCalls = new CopyOnWriteArrayList<>();
     private final java.util.concurrent.atomic.AtomicInteger busy =
             new java.util.concurrent.atomic.AtomicInteger();
 
@@ -24,6 +29,42 @@ public class FakeVehicles implements FleetApi {
         UUID id = UUID.randomUUID();
         byId.put(id, new VehicleSnapshot(id, "FAKE-" + id, state, true, organizationId));
         return id;
+    }
+
+    /** A vehicle with this state and active flag. */
+    public UUID add(String state, boolean active) {
+        UUID id = add(state, (UUID) null);
+        setActive(id, active);
+        return id;
+    }
+
+    public void setState(UUID vehicleId, String state) {
+        byId.computeIfPresent(
+                vehicleId,
+                (id, v) ->
+                        new VehicleSnapshot(
+                                id, v.identifier(), state, v.active(), v.organizationId()));
+    }
+
+    public void setActive(UUID vehicleId, boolean active) {
+        byId.computeIfPresent(
+                vehicleId,
+                (id, v) ->
+                        new VehicleSnapshot(
+                                id, v.identifier(), v.state(), active, v.organizationId()));
+    }
+
+    /** The real current state, without the stale reads of {@link #staleOnce}. */
+    public String state(UUID vehicleId) {
+        return byId.get(vehicleId).state();
+    }
+
+    public boolean active(UUID vehicleId) {
+        return byId.get(vehicleId).active();
+    }
+
+    public List<UUID> releaseCalls() {
+        return releaseCalls;
     }
 
     public List<UUID> maintenanceCalls() {
@@ -84,6 +125,24 @@ public class FakeVehicles implements FleetApi {
     @Override
     public void markUnderMaintenance(UUID vehicleId) {
         maintenanceCalls.add(vehicleId);
+        VehicleSnapshot v = byId.get(vehicleId);
+        if (v != null && !"RETIRED".equals(v.state())) {
+            setState(vehicleId, "MAINTENANCE");
+        }
+    }
+
+    @Override
+    public boolean releaseFromMaintenance(UUID vehicleId) {
+        releaseCalls.add(vehicleId);
+        VehicleSnapshot v = byId.get(vehicleId);
+        if (v == null) {
+            throw new IllegalArgumentException("unknown vehicle " + vehicleId);
+        }
+        if (!"MAINTENANCE".equals(v.state())) {
+            return false;
+        }
+        setState(vehicleId, "AVAILABLE");
+        return true;
     }
 
     @Override

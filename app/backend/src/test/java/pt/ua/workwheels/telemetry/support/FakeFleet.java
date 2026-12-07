@@ -11,8 +11,8 @@ import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 
 /**
- * Deterministic stand-in for the fleet module. FleetApi has no way to leave MAINTENANCE, which is
- * the contract under test.
+ * Deterministic stand-in for the fleet module. Telemetry never takes a vehicle out of MAINTENANCE,
+ * which is the contract under test: the release that WW-35 added to FleetApi fails the test here.
  */
 public class FakeFleet implements FleetApi {
     private final Map<String, VehicleRef> byIdentifier = new ConcurrentHashMap<>();
@@ -48,6 +48,11 @@ public class FakeFleet implements FleetApi {
     @Override
     public void markUnderMaintenance(UUID vehicleId) {
         maintenanceCalls.add(vehicleId);
+    }
+
+    @Override
+    public boolean releaseFromMaintenance(UUID vehicleId) {
+        throw new AssertionError("telemetry must never release a vehicle from maintenance");
     }
 
     @Override
