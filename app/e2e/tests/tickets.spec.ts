@@ -43,7 +43,7 @@ test('a fleet manager opens a ticket, sees it in the list with its deadline, and
   await expect(row.getByRole('cell', { name: 'Open', exact: true })).toBeVisible();
   await expect(row.getByTestId('time-left')).toContainText(/3 h|4 h/);
 
-  // Display names live in Authentik, not in the local database, so the picker lists the department and the subject.
+  // The picker shows the display name from Authentik (or the subject when it cannot be read).
   await row.getByLabel('Technician').selectOption({ index: 1 });
   await row.getByRole('button', { name: 'Assign' }).click();
   await expect(row.getByRole('cell', { name: 'Assigned' })).toBeVisible();
@@ -68,6 +68,29 @@ test('a second ticket for the same vehicle and category shows the existing ticke
 
   await expect(panel(page).getByRole('status').filter({ hasText: 'already has an open ticket' })).toBeVisible();
   await expect(panel(page).getByRole('table', { name: 'Open tickets' }).getByRole('row').filter({ hasText: identifier })).toHaveCount(1);
+  await manager.context.close();
+});
+
+test('a stricter second request raises the existing ticket instead of adding one', async ({ browser, page, request }) => {
+  const manager = await personaSession(browser, 'FLEET_MANAGER');
+  const identifier = unique();
+  const vehicleId = await registerVehicle(request, manager.token, identifier);
+  await signInAs(page, 'FLEET_MANAGER');
+  await page.goto('/app/fleet/tickets');
+
+  await openTicket(page, vehicleId, { priority: 'P3', category: 'BRAKES', blocking: false, description: 'Brakes feel soft' });
+  await expect(panel(page).getByRole('status').filter({ hasText: 'Ticket opened' })).toBeVisible();
+  const row = panel(page).getByRole('table', { name: 'Open tickets' }).getByRole('row').filter({ hasText: identifier });
+  await expect(row.getByRole('cell', { name: 'P3' })).toBeVisible();
+
+  await openTicket(page, vehicleId, { priority: 'P1', category: 'BRAKES', blocking: true, description: 'Brakes failed completely' });
+
+  await expect(panel(page).getByRole('status').filter({ hasText: 'raised' })).toBeVisible();
+  await expect(row).toHaveCount(1);
+  await expect(row.getByRole('cell', { name: 'P1' })).toBeVisible();
+  await expect(row.getByText('Blocking')).toBeVisible();
+  const vehicles = await (await request.get('/api/v1/vehicles', asBearer(manager.token))).json();
+  expect(vehicles.find((v: { identifier: string }) => v.identifier === identifier).state).toBe('MAINTENANCE');
   await manager.context.close();
 });
 

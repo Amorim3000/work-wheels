@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
-import { formatTimeLeft, KIND_LABEL, REPAIR_CATEGORIES, STATUS_LABEL, ticketErrorMessage } from "./ticketFormat";
+import {
+  categoryLabel,
+  formatTimeLeft,
+  KIND_LABEL,
+  openOutcomeMessage,
+  STATUS_LABEL,
+  technicianLabel,
+  ticketErrorMessage,
+} from "./ticketFormat";
 
 interface Ticket {
   id: string;
@@ -17,6 +25,7 @@ interface Ticket {
   timeLeftSeconds: number | null;
   nearDeadline: boolean | null;
   version: number;
+  outcome?: string;
 }
 interface Vehicle {
   id: string;
@@ -25,10 +34,13 @@ interface Vehicle {
 }
 interface Technician {
   subject: string;
+  name: string | null;
   department: string | null;
 }
-
-const technicianLabel = (t: Technician) => (t.department ? `${t.department}: ${t.subject}` : t.subject);
+interface Category {
+  category: string;
+  blocking: boolean;
+}
 
 /** Operator view of WW-116 (the Maintenance section of the Fleet area): open a ticket and see the unresolved ones, most urgent first, with the time left. */
 export function MaintenanceTickets() {
@@ -36,6 +48,7 @@ export function MaintenanceTickets() {
   const [loadError, setLoadError] = useState(false);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
 
   const reload = useCallback(() => {
     api<Ticket[]>("/api/v1/tickets")
@@ -53,12 +66,15 @@ export function MaintenanceTickets() {
     api<Technician[]>("/api/v1/technicians")
       .then(setTechnicians)
       .catch(() => setTechnicians([]));
+    api<Category[]>("/api/v1/tickets/categories")
+      .then(setCategories)
+      .catch(() => setCategories([]));
   }, [reload]);
 
   return (
     <>
       <section className="panel">
-        <OpenTicketForm vehicles={vehicles} existing={tickets ?? []} onChanged={reload} />
+        <OpenTicketForm vehicles={vehicles} categories={categories} onChanged={reload} />
       </section>
       <section className="panel" aria-labelledby="ticket-list-heading">
         <h2 id="ticket-list-heading">Open tickets</h2>
@@ -70,17 +86,17 @@ export function MaintenanceTickets() {
 
 function OpenTicketForm({
   vehicles,
-  existing,
+  categories,
   onChanged,
 }: {
   vehicles: Vehicle[];
-  existing: Ticket[];
+  categories: Category[];
   onChanged: () => void;
 }) {
   const [vehicleId, setVehicleId] = useState("");
   const [kind, setKind] = useState("REPAIR");
   const [priority, setPriority] = useState("P2");
-  const [category, setCategory] = useState("BRAKES");
+  const [category, setCategory] = useState("");
   const [blocking, setBlocking] = useState(false);
   const [description, setDescription] = useState("");
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
@@ -100,18 +116,12 @@ function OpenTicketForm({
           kind,
           priority,
           blocking,
-          faultCategory: kind === "REPAIR" ? category : kind,
+          faultCategory: kind === "REPAIR" ? category || categories[0]?.category : kind,
           description,
         },
       });
-      const alreadyKnown = existing.some((t) => t.id === ticket.id);
-      setMessage({
-        text: alreadyKnown
-          ? "This vehicle already has an open ticket for that fault category; the existing ticket is shown."
-          : "Ticket opened.",
-        failed: false,
-      });
-      if (!alreadyKnown) setDescription("");
+      setMessage({ text: openOutcomeMessage(ticket.outcome), failed: false });
+      if (ticket.outcome !== "EXISTING") setDescription("");
       onChanged();
     } catch (e) {
       setMessage({ text: ticketErrorMessage(e instanceof ApiError ? e.code : undefined), failed: true });
@@ -156,10 +166,10 @@ function OpenTicketForm({
         {kind === "REPAIR" && (
           <label>
             Fault category
-            <select value={category} onChange={(e) => setCategory(e.target.value)}>
-              {REPAIR_CATEGORIES.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.label}
+            <select value={category || categories[0]?.category || ""} onChange={(e) => setCategory(e.target.value)}>
+              {categories.map((c) => (
+                <option key={c.category} value={c.category}>
+                  {categoryLabel(c.category)}
                 </option>
               ))}
             </select>

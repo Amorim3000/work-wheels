@@ -41,16 +41,29 @@ export const STATUS_LABEL: Record<string, string> = {
 
 export const KIND_LABEL: Record<string, string> = { REPAIR: "Repair", RELOCATION: "Relocation", RECOVERY: "Recovery" };
 
-/**
- * Fault categories of the approved telemetry catalogue (doc/content/architecture/telemetry-contract.md), as option keys for a
- * repair ticket. The backend validates them against the catalogue itself; this list only feeds the select.
- */
-export const REPAIR_CATEGORIES: { key: string; label: string }[] = [
-  { key: "BRAKES", label: "Brakes" },
-  { key: "BATTERY", label: "Battery" },
-  { key: "MOTOR", label: "Motor" },
-  { key: "SAFETY", label: "Safety" },
-  { key: "COSMETIC_BODY", label: "Cosmetic: paint or body" },
-  { key: "COSMETIC_SADDLE", label: "Cosmetic: saddle, grip or accessories" },
-  { key: "UNKNOWN", label: "Unknown" },
-];
+const CATEGORY_LABEL: Record<string, string> = {
+  COSMETIC_BODY: "Cosmetic: paint or body",
+  COSMETIC_SADDLE: "Cosmetic: saddle, grip or accessories",
+};
+
+/** Wording for a fault category key sent by the backend (GET /api/v1/tickets/categories); an unlisted key is humanised, so a new catalogue entry still appears. */
+export function categoryLabel(key: string): string {
+  if (CATEGORY_LABEL[key]) return CATEGORY_LABEL[key];
+  const words = key.toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The picker shows the display name from Authentik; the department follows it, and the subject is the fallback when the name is unknown. */
+export function technicianLabel(t: { subject: string; name: string | null; department: string | null }): string {
+  if (t.name) return t.department ? `${t.name} (${t.department})` : t.name;
+  return t.department ? `${t.department}: ${t.subject}` : t.subject;
+}
+
+/** The server says what the request did (outcome); the screen does not guess it from the list it happens to have loaded. */
+export function openOutcomeMessage(outcome: string | undefined): string {
+  if (outcome === "EXISTING")
+    return "This vehicle already has an open ticket for that fault category; the existing ticket is shown.";
+  if (outcome === "ESCALATED")
+    return "This vehicle already had an open ticket for that fault category; it was raised to the stricter priority or blocking setting you chose.";
+  return "Ticket opened.";
+}

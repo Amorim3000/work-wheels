@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatTimeLeft, ticketErrorMessage } from "./ticketFormat";
+import { categoryLabel, formatTimeLeft, openOutcomeMessage, technicianLabel, ticketErrorMessage } from "./ticketFormat";
 
 // WW-116 helpers behind the operator list (FR-010): the server sends timeLeftSeconds; the screen only formats it.
 describe("formatTimeLeft", () => {
@@ -47,5 +47,42 @@ describe("ticketErrorMessage", () => {
   it("falls back to a generic message for an unknown code and never leaks the raw code", () => {
     expect(ticketErrorMessage("SOMETHING_NEW")).toBe("The request could not be completed. Try again.");
     expect(ticketErrorMessage(undefined)).toBe("The request could not be completed. Try again.");
+  });
+});
+
+describe("categoryLabel", () => {
+  it("words the catalogue keys the way the form shows them", () => {
+    expect(categoryLabel("BRAKES")).toBe("Brakes");
+    expect(categoryLabel("COSMETIC_BODY")).toBe("Cosmetic: paint or body");
+    expect(categoryLabel("COSMETIC_SADDLE")).toBe("Cosmetic: saddle, grip or accessories");
+    expect(categoryLabel("UNKNOWN")).toBe("Unknown");
+  });
+
+  it("makes a readable label for a key the screen has never heard of, so a new catalogue entry still shows up", () => {
+    expect(categoryLabel("WHEEL_BEARING")).toBe("Wheel bearing");
+  });
+});
+
+describe("technicianLabel", () => {
+  it("shows the name with the department, and the subject only when there is no name", () => {
+    expect(technicianLabel({ subject: "s-1", name: "Carlos Mendes", department: "Field Service" })).toBe(
+      "Carlos Mendes (Field Service)",
+    );
+    expect(technicianLabel({ subject: "s-1", name: "Carlos Mendes", department: null })).toBe("Carlos Mendes");
+    expect(technicianLabel({ subject: "s-1", name: null, department: "Field Service" })).toBe("Field Service: s-1");
+    expect(technicianLabel({ subject: "s-1", name: null, department: null })).toBe("s-1");
+  });
+});
+
+describe("openOutcomeMessage", () => {
+  it("says what the server did, from its outcome and not from the list on screen", () => {
+    expect(openOutcomeMessage("CREATED")).toMatch(/opened/i);
+    expect(openOutcomeMessage("EXISTING")).toMatch(/already has an open ticket/i);
+    expect(openOutcomeMessage("ESCALATED")).toMatch(/raised/i);
+  });
+
+  it("treats a missing or new outcome as an opened ticket without claiming a duplicate", () => {
+    expect(openOutcomeMessage(undefined)).toBe("Ticket opened.");
+    expect(openOutcomeMessage("SOMETHING_NEW")).toBe("Ticket opened.");
   });
 });
