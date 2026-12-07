@@ -50,7 +50,7 @@ app/backend/src/main/java/pt/ua/workwheels/organization/
 │   ├── RuleChange.java            # technical domain now; product limits after RQ-01..04
 │   └── Eligibility.java           # catalogue minus restrictions
 ├── UseRulesService.java           # implements UseRulesApi, JdbcClient, @Transactional
-├── HubRuleCapacityService.java    # physical bound, then WW-105 HubCapacity.changeCapacity
+├── HubRuleCapacityService.java    # physical bound, then WW-105 HubCapacity.changeRuleCapacity
 └── web/RulesController.java       # contracts/rules-http-api.md
 app/backend/src/main/resources/db/migration/V<next free at rebase>__rules_of_use.sql
 app/frontend/src/pages/ClientRules.tsx (or inside Areas.tsx ClientArea, following the existing pattern)
@@ -64,14 +64,14 @@ Rationale: the module is flat today; a small `domain` package for the pure rules
 
 ## Migrations (XD-20)
 
-One migration named by purpose, `rules_of_use`, taking **the next free Flyway number at rebase time**. Order: after WW-105's hub migration (it adds a column to `hub`) and after WW-22's department RLS migration if that lands first (no hard dependency).
+One migration named by purpose, `rules_of_use`, taking **the next free Flyway number at rebase time**. Order: after WW-105's hub migration (which adds `hub.rule_capacity`; this migration does not touch `hub`) and after WW-22's department RLS migration if that lands first (no hard dependency).
 
 - `use_rules` table (one row per client organization) with RLS (`ENABLE` + `FORCE` + policy like `vehicle_tenant`); backfill a defaults row for every existing `CLIENT` organization.
 - `department.quota` integer NOT NULL, `CHECK (quota >= 0)`; backfill = F of the department's organization at migration time (Engineering recommendation, XD-07).
 - `department_vehicle_type_restriction` table with `organization_id` and RLS (deny-list).
-- `hub.rule_capacity` integer NULL, `CHECK (rule_capacity >= 0)` on WW-105's table (XD-03; Developer contract with WW-105, which may instead add the column in its own migration).
+- Not here: `hub.rule_capacity` is added by WW-105's migration; WW-23 only writes it through `changeRuleCapacity` (XD-03; Developer contract with WW-105, coordinator resolution 2026-12-07).
 
-Code changes outside the migration: `Organizations.createClient` (lines 22-38) inserts the defaults `use_rules` row and creates General with quota = F (0 for a new organization; XD-07) in the same transaction (contract with WW-13); WW-22's department creation sets quota = F in its transaction (contract with WW-22).
+Code changes outside the migration: WW-23 owns the quota column and the initial-value rule (quota = F at creation, `QuotaPolicy`). WW-23 edits `Organizations.createClient` (lines 22-38) to insert the defaults `use_rules` row and create General with quota = F (0 for a new organization; XD-07) in the same transaction (contract with WW-13). WW-22's department creation calls the same rule in its own transaction (Developer contract with WW-22); WW-23 does not edit WW-22's code.
 
 ## Tenant isolation (RLS) and the two-tenant test
 
@@ -88,7 +88,7 @@ Global order: `account → membership → organization → department → ticket
 | --- | --- |
 | Change quota (WW-23) | organization `FOR SHARE` (stabilizes F against WW-13's allocation, which takes organization `FOR UPDATE`) → department `FOR UPDATE` → read F → validate → update |
 | Booking quota lock (WW-30 calls `lockQuota`) | department `FOR UPDATE` (WW-30 takes account `FOR SHARE` before it and vehicle after it) |
-| Change rule capacity (WW-23) | organization `FOR UPDATE` → hub `FOR UPDATE`, inside WW-105's `HubCapacity.changeCapacity` (`Propagation.MANDATORY`) |
+| Change rule capacity (WW-23) | organization `FOR UPDATE` → hub `FOR UPDATE`, inside WW-105's `HubCapacity.changeRuleCapacity` (`Propagation.MANDATORY`) |
 | Change rules (WW-23) | `use_rules` row, optimistic `version`; no lock needed by bookings |
 | Change restrictions (WW-23) | department `FOR UPDATE` (serializes two editors of the same department) |
 

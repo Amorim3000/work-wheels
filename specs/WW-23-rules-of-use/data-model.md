@@ -2,7 +2,7 @@
 
 # Data model: WW-23 (Engineering recommendation unless labelled)
 
-Migration `rules_of_use`: **next free Flyway number at rebase time** (XD-20); runs after WW-105's hub migration because it adds `hub.rule_capacity`.
+Migration `rules_of_use`: **next free Flyway number at rebase time** (XD-20); runs after WW-105's hub migration. It does **not** touch the `hub` table: `hub.rule_capacity` is added by WW-105's migration and WW-23 only writes it (Developer contract with WW-105, coordinator resolution 2026-12-07).
 
 ## `use_rules` (new, organization module)
 
@@ -45,13 +45,13 @@ Migration `rules_of_use`: **next free Flyway number at rebase time** (XD-20); ru
 - A row means "this department may not use this type". No rows = every catalogue type allowed. All types restricted = none allowed (Reviewer decision, pending PO approval, RQ-08).
 - RLS as above.
 
-## `hub.rule_capacity` (column on WW-105's `hub` table; XD-03)
+## `hub.rule_capacity` (column added by WW-105's migration, written by WW-23; XD-03)
 
 | Column | Type | Rule |
 | --- | --- | --- |
-| `rule_capacity` | integer NULL | `CHECK (rule_capacity >= 0)`; NULL = effective capacity is physical; ≤ physical, ≥ occupancy and BR23 enforced through WW-105's capacity contract under organization → hub locks |
+| `rule_capacity` | integer NULL | defined by WW-105: `CHECK (rule_capacity >= 0 AND rule_capacity <= physical_capacity)`; NULL = effective capacity is physical; ≥ occupancy and BR23 enforced by WW-105's `HubCapacity.changeRuleCapacity(hubId, newRuleCapacityOrNull)` under organization → hub locks |
 
-- Developer contract with WW-105: who adds the column (here or in WW-105's own migration) is agreed on day 1; WW-105 refuses lowering physical below an explicit rule capacity (XD-03).
+- Developer contract with WW-105 (coordinator resolution 2026-12-07): WW-105's migration adds the column; WW-23 writes it only through `changeRuleCapacity`, which writes the value itself. WW-105 refuses lowering physical below an explicit rule capacity (XD-03).
 
 ## Relationships
 

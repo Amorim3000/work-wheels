@@ -17,8 +17,9 @@ Engineering choices are **Engineering recommendations** unless labelled otherwis
 - **Alternatives:** append-only versions table — more code, no consumer needs it; key-value table per parameter — weak typing.
 
 ## R3 — Defaults
-- **Decision:** one `RuleDefaults` class in `organization.api` holding the Table 3.1 Organisation-scope defaults (120 min, 20 %, 10 min, 15 min, €10, 30 days, 10 min grace, €2 per 15 min, overdue factor 2, A = 3/4 as an exact ratio), with a unit test that reads `doc/content/requirements/product-baseline.md` and fails if they differ. The migration backfill uses the same numbers; the test also reads a fresh organization's row.
-- **Why `api`:** consumers in other modules (WW-29 horizon, WW-105 margin, WW-118 overtime) must read the same values and cannot reach `organization.domain`.
+- **Decision:** one `RuleDefaults` class in `organization.api` holding the Table 3.1 Organisation-scope defaults (120 min, 20 %, 10 min, 15 min, €10, 30 days, 10 min grace, €2 per 15 min, overdue factor 2, default A = 0.75), with a unit test that reads `doc/content/requirements/product-baseline.md` and fails if they differ. The migration backfill uses the same numbers; the test also reads a fresh organization's row.
+- **Why `api`:** consumers in other modules (WW-29 horizon, WW-118 overtime) must read the same values and cannot reach `organization.domain`.
+- **Margin A:** the value in use is WW-105's `organization.hub_margin` (per organization, default 0.75); `RuleDefaults` holds only the 0.75 default (coordinator decision 2026-12-07).
 - **Not here:** staleness, SLA targets and the full-hub allowance (technical or contractual parameters; their owner stories keep them).
 
 ## R4 — Eligibility representation
@@ -26,7 +27,7 @@ Engineering choices are **Engineering recommendations** unless labelled otherwis
 - **Type validation:** against the shared `VehicleType` enum (R8); no DB CHECK listing the values, so adding a type needs no migration and is allowed by default.
 
 ## R5 — Hub rule capacity and BR23
-- **Decision:** nullable `rule_capacity` on WW-105's `hub` table (XD-03). `HubRuleCapacityService`: refuse rule > physical (`409 RULE_CAPACITY_ABOVE_PHYSICAL`); compute new effective = rule ?? physical; call WW-105's `HubCapacity.changeCapacity(hubId, newEffective)` (name as drafted in WW-105) inside one transaction; map its outcomes: below occupancy → `409 HUB_CAPACITY_BELOW_OCCUPANCY`, below fleet → `409 HUB_CAPACITY_BELOW_FLEET`, margin → saved with `HUB_MARGIN_LOW`; write `rule_capacity` before commit.
+- **Decision:** nullable `rule_capacity` on WW-105's `hub` table, added by WW-105's migration (XD-03; coordinator resolution 2026-12-07). `HubRuleCapacityService`: refuse rule > physical (`409 RULE_CAPACITY_ABOVE_PHYSICAL`; WW-105's contract has no outcome for this, only a DB CHECK, so WW-23 keeps the pre-check); then call WW-105's `HubCapacity.changeRuleCapacity(hubId, newRuleCapacityOrNull)` inside one transaction. That method locks organization → hub, checks occupancy and BR23, and writes the value itself. Map its outcomes: `BELOW_HUB_OCCUPANCY` → `409 HUB_CAPACITY_BELOW_OCCUPANCY`, `BELOW_ALLOCATED_FLEET` → `409 HUB_CAPACITY_BELOW_FLEET`, `ACCEPTED_WITH_MARGIN_WARNING` → saved with warning `HUB_MARGIN_LOW`, `HUB_NOT_FOUND` → 404 (WW-105 contracts/capacity-check.md §3, §8; Developer contract with WW-105).
 - **Rationale:** effective capacity is computed by WW-105's hub query in the same module; one table avoids a join and a second RLS policy; BR11/BR23 exist once (XD-01).
 
 ## R6 — Allocated vehicle count (F)

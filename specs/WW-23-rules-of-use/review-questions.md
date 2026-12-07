@@ -141,6 +141,7 @@ Outcome summary (2026-12-07)
 - **Blocking:** non-blocking for WW-23's ACs. **Decides:** PO.
 
 - **Outcome (2026-12-07).** **Decided by reviewer** (scope), Engineering recommendation for placement. All Table 3.1 Organisation-scope values keep their official defaults, are not editable here, and come from one `RuleDefaults` class in `organization.api` read by WW-29, WW-105, WW-118 (no duplicated constants). Staleness, SLA targets and the full-hub allowance are technical or contractual, not client rules, and stay with their owner stories. Margin A has no configuring story (C12): default 0.75 used as an exact ratio 3/4. Non-blocking.
+- **Coordinator correction (2026-12-07, after independent review).** Margin A is not read from `RuleDefaults`: its source is WW-105's `organization.hub_margin` (per organization, default 0.75, no write path in I4; Reviewer decision D-WW105-06). `RuleDefaults` holds only the 0.75 default; WW-29 and WW-118 remain its consumers.
 
 ## RQ-10 — When a booking takes its rule values
 
@@ -267,6 +268,7 @@ Outcome (2026-12-07) of the cross-story notes
 - C6: confirmed by XD-16 (WW-22 owns RLS on organization, department, membership).
 - C7: the WW-23 items (snapshot, `lockQuota`) are now XD-09 and XD-17 developer contracts with the WW-30 owner.
 - C12: RQ-09 outcome: margin A stays the official 0.75 default from `RuleDefaults`; no configuring story in I4.
+  - Coordinator correction (2026-12-07): the value in use is WW-105's `organization.hub_margin` (per organization, default 0.75); `RuleDefaults` holds only the default. Still no configuring story in I4.
 
 ## Differences between the WW-23 review report and the register (2026-12-07)
 
