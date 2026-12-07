@@ -17,7 +17,7 @@ Engineering findings behind plan.md, and the decision register for this story. P
 | W13-05 | All or nothing; on shortage show the eligible count; organizations and hubs untouched. | Official requirement | Jira AC2, AC5; RQ-5 |
 | W13-06 | Eligible = `organization_id IS NULL` and state `AVAILABLE`, any `active` flag. | Reviewer decision | RQ-3; ADR 0013 |
 | W13-07 | Deterministic automatic pick (ascending id); no manual pick, no per-type quotas, no optimisation. | Reviewer decision | RQ-8 |
-| W13-08 | Allocation changes only the organization (and version); `currentHub`, state and `active` kept. | PO decision D-05 (WW-107, PR #80 not merged yet) | XD-13; ADR 0013 |
+| W13-08 | Allocation changes only the organization (and version); `currentHub`, state and `active` kept. | Reviewer decision, consistent with D-05 (WW-107, PR #80 not merged yet) and ADR 0013 | XD-13 |
 | W13-09 | First client administrator = `CLIENT_MANAGER`, invited through the existing flow, separate step, no Authentik/SMTP in the allocation transaction. | Reviewer decision | RQ-4; XD-15 |
 | W13-10 | `ADMIN` keeps the read-only organization metadata list; no creation, allocation or business data. | Reviewer decision | RQ-6; ADR 0014; XD-15 |
 | W13-11 | Organization name validation unchanged (case-sensitive unique). | Reviewer decision | RQ-7 |

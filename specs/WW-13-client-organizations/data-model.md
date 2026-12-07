@@ -19,7 +19,7 @@ The organization row is the lock that serializes BR23 per organization. It is ta
 
 | Column | Use in WW-13 |
 | --- | --- |
-| organization_id (nullable, no FK) | NULL = unallocated. Allocation sets it from NULL to the client organization; never from one organization to another (that is relocation, WW-33). |
+| organization_id (nullable, no FK) | NULL = unallocated. Allocation sets it from NULL to the client organization; never from one organization to another (inter-organization moves are a later increment, ADR 0017; WW-33 relocates only within one organization). |
 | state | Read for eligibility: only `AVAILABLE` is eligible (Reviewer decision, RQ-3). Never changed. |
 | active | Not part of eligibility; never changed (ADR 0013; activation is WW-91). |
 | version | Incremented by allocation (risk R2). |

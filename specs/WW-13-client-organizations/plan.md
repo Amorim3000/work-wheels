@@ -58,7 +58,7 @@ One transaction, begun in operator scope:
 6. **Update:** `UPDATE vehicle SET organization_id = :org, version = version + 1 WHERE id = ANY(:ids) AND organization_id IS NULL AND state = 'AVAILABLE'`; row count must equal k, else roll back (defensive; the locks make it unreachable). State, `active` and `current_hub_id` are not touched.
 7. **Commit** and return the ids, the new F and the warnings.
 
-Locks: organization (by WW-105) → vehicles ascending id. No hub lock (allocation does not change any hub's occupancy). This matches XD-17 and WW-105's capacity contract ("`admitAllocation` locks the organization; a caller that already holds a vehicle lock must lock the organization first").
+Locks: organization (by WW-105) → vehicles ascending id. No hub lock (allocation does not change any hub's occupancy). This matches XD-17 and WW-105's capacity contract (`contracts/capacity-check.md` §5: "A caller holding a vehicle lock must never then ask for the organization lock").
 
 What it serializes:
 - two allocations to the **same** organization: on the organization row (scenario 11);

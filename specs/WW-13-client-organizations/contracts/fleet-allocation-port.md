@@ -46,6 +46,6 @@ WW-13 relies on these properties; they must hold in the published version:
 4. Rule per XD-01 with exact arithmetic: C < F + k → `BELOW_ALLOCATED_FLEET`; 4 × (F + k) > 3 × C (A = 0.75) → `ACCEPTED_WITH_MARGIN_WARNING`; else `ACCEPTED`. The margin A is per organization (default 0.75); WW-13 does not read it.
 5. The decision is not a reservation: WW-13 writes its update in the same transaction before commit.
 6. Mapping to HTTP (XD-14): `BELOW_ALLOCATED_FLEET` → `409 HUB_CAPACITY_BELOW_FLEET`; `ACCEPTED_WITH_MARGIN_WARNING` → warning `HUB_MARGIN_LOW` in the 200 body.
-7. `CapacityDecision.allocatedVehicles` is F **before** the addition (not F + k). WW-13's optional double-submit guard compares it with `expectedAllocatedCount`. WW-105's contract does not state this yet; to confirm.
+7. `CapacityDecision.allocatedVehicles` is F **before** the addition (not F + k). WW-13's optional double-submit guard compares it with `expectedAllocatedCount`. Confirmed: WW-105 states it in `contracts/capacity-check.md` §4 (WW-105 commit 4f4e0d3).
 
 Until WW-105 publishes this interface on main, WW-13 implementation is blocked; no stub in production code.
