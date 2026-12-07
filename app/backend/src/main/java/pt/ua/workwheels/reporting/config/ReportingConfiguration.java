@@ -4,6 +4,9 @@ import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetInventoryQuery;
 import pt.ua.workwheels.maintenance.api.TicketSummaryQuery;
 import pt.ua.workwheels.organization.api.ClientDirectory;
@@ -26,7 +29,13 @@ class ReportingConfiguration {
             ClientDirectory clients,
             TicketSummaryQuery tickets,
             ShortagePolicy policy,
-            Clock clock) {
-        return new FleetDashboardService(inventory, clients, tickets, policy, clock);
+            Clock clock,
+            PlatformTransactionManager transactions) {
+        // One snapshot per answer (Jira AC5): REPEATABLE READ takes it at the first statement, and
+        // the transaction manager binds the caller's tenant scope when the transaction begins.
+        TransactionTemplate snapshot = new TransactionTemplate(transactions);
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return new FleetDashboardService(inventory, clients, tickets, policy, clock, snapshot);
     }
 }

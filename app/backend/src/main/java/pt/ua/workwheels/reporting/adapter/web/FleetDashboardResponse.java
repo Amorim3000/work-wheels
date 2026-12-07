@@ -8,8 +8,9 @@ import pt.ua.workwheels.reporting.domain.ClientCount;
 import pt.ua.workwheels.reporting.domain.FleetOverview;
 
 /**
- * Lists (not maps) so the order of states and types is part of the contract. {@code unallocated}
- * and {@code otherOrganizations} are null when a client filter excludes them (not 0).
+ * Lists (not maps) so the order of states and types is part of the contract. {@code
+ * shortageThreshold} lets the screen word the shortage (W26-D3). {@code unallocated} and {@code
+ * otherOrganizations} are null when a client filter excludes them (not 0).
  */
 record FleetDashboardResponse(
         Instant generatedAt,
@@ -23,6 +24,7 @@ record FleetDashboardResponse(
         Long unallocated,
         Long otherOrganizations,
         long shortages,
+        int shortageThreshold,
         List<ClientOption> clientOptions,
         List<String> typeOptions) {
     record Filter(UUID clientId, String type) {}
@@ -53,6 +55,7 @@ record FleetDashboardResponse(
                 o.unallocated(),
                 o.otherOrganizations(),
                 o.shortages(),
+                dashboard.shortageThreshold(),
                 dashboard.clientOptions().stream()
                         .map(c -> new ClientOption(c.id(), c.name()))
                         .toList(),

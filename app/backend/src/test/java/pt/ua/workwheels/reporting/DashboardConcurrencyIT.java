@@ -224,4 +224,104 @@ class DashboardConcurrencyIT {
             other.shutdownNow();
         }
     }
+
+    /** A vehicle in a state, allocated to the client; returns its identifier. */
+    private String vehicleIn(String client, String state) throws Exception {
+        String identifier = availableVehicle(client);
+        if (!"AVAILABLE".equals(state)) {
+            vehicles.setState(identifier, state);
+        }
+        return identifier;
+    }
+
+    /**
+     * Review finding W26-F-13: a check that a multi-statement read could fail. One writer swaps the
+     * states of two vehicles inside one transaction, over and over, so at every committed point the
+     * client has exactly 3 available, 3 in maintenance, 2 reserved and 2 in use. A read made of
+     * several statements (per state, per client, or clients then vehicles) can see one half of a
+     * swap and count 4 and 2; a one-snapshot read never does.
+     */
+    @Test
+    void ac5EveryReadMatchesACommittedStateWhileStatesAreSwappedInTransactions() throws Exception {
+        String client = client();
+        List<String> available = new ArrayList<>();
+        List<String> maintenance = new ArrayList<>();
+        List<String> reserved = new ArrayList<>();
+        List<String> inUse = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            available.add(vehicleIn(client, "AVAILABLE"));
+            maintenance.add(vehicleIn(client, "MAINTENANCE"));
+        }
+        for (int i = 0; i < 2; i++) {
+            reserved.add(vehicleIn(client, "RESERVED"));
+            inUse.add(vehicleIn(client, "IN_USE"));
+        }
+        Map<String, Integer> expected =
+                Map.of("AVAILABLE", 3, "RESERVED", 2, "IN_USE", 2, "MAINTENANCE", 3, "RETIRED", 0);
+
+        AtomicBoolean writing = new AtomicBoolean(true);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            Future<Integer> writer =
+                    pool.submit(() -> {
+                        int swaps = 0;
+                        try {
+                            for (int n = 0; n < 60; n++) {
+                                int k = n % 3;
+                                List<String> a = n % 2 == 0 ? available : reserved;
+                                List<String> b = n % 2 == 0 ? maintenance : inUse;
+                                String first = a.get(k % a.size());
+                                String second = b.get(k % b.size());
+                                TenantContext.system(() ->
+                                        transaction.execute(status -> {
+                                            VehicleEntity x =
+                                                    vehicleRows
+                                                            .findByIdentifier(first)
+                                                            .orElseThrow();
+                                            VehicleEntity y =
+                                                    vehicleRows
+                                                            .findByIdentifier(second)
+                                                            .orElseThrow();
+                                            String state = x.getState();
+                                            x.setState(y.getState());
+                                            vehicleRows.saveAndFlush(x);
+                                            y.setState(state);
+                                            vehicleRows.saveAndFlush(y);
+                                            return null;
+                                        }));
+                                a.set(k % a.size(), second);
+                                b.set(k % b.size(), first);
+                                swaps++;
+                            }
+                        } finally {
+                            writing.set(false);
+                        }
+                        return swaps;
+                    });
+            List<Future<List<Map<String, Integer>>>> readers = new ArrayList<>();
+            for (int r = 0; r < 3; r++) {
+                readers.add(
+                        pool.submit(() -> {
+                            List<Map<String, Integer>> seen = new ArrayList<>();
+                            do {
+                                seen.add(DashboardApiIT.byState(read(client)));
+                            } while (writing.get());
+                            return seen;
+                        }));
+            }
+            assertThat(writer.get(60, TimeUnit.SECONDS)).isEqualTo(60);
+            int reads = 0;
+            for (Future<List<Map<String, Integer>>> reader : readers) {
+                for (Map<String, Integer> counts : reader.get(60, TimeUnit.SECONDS)) {
+                    reads++;
+                    assertThat(counts)
+                            .as("read %d", reads)
+                            .containsExactlyInAnyOrderEntriesOf(expected);
+                }
+            }
+            assertThat(reads).isPositive();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }

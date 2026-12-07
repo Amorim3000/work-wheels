@@ -38,6 +38,7 @@ const stubbedFleet = {
   unallocated: 1,
   otherOrganizations: 0,
   shortages: 1,
+  shortageThreshold: 0,
   clientOptions: [{ id: HOSPITAL, name: 'Hospital da Ria' }, { id: CAMPUS, name: 'Universidade de Aveiro' }],
   typeOptions: ['ELECTRIC_BIKE', 'CARGO_BIKE'],
 };

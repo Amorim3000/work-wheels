@@ -316,6 +316,9 @@ label.check input {
 .panel.dashboard select {
   min-width: 0;
 }
+.panel.dashboard p[role="status"]:empty {
+  margin: 0;
+}
 tr.shortage {
   background: #fdeceb;
 }

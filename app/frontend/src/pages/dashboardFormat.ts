@@ -42,10 +42,21 @@ export function dashboardPath(filter: DashboardFilter): string {
   return `/api/v1/dashboard/fleet${text ? `?${text}` : ""}`;
 }
 
-/** W26-D3 in words; the default threshold is "no available vehicle". */
-export function shortageSummary(shortages: number): string {
-  if (shortages === 0) return "Every client has at least one available vehicle.";
-  return shortages === 1 ? "1 client has no available vehicle." : `${shortages} clients have no available vehicle.`;
+/**
+ * W26-D3 in words, from the answer: the configured threshold (0 means "no available vehicle") and whether a type filter
+ * applies, because under a type filter a client may still have available vehicles of other types.
+ */
+export function shortageSummary(shortages: number, threshold: number, typeFiltered: boolean): string {
+  const suffix = typeFiltered ? " of this type" : "";
+  const vehicles = (n: number) => (n === 1 ? "vehicle" : "vehicles");
+  if (shortages === 0)
+    return threshold === 0
+      ? `Every client has at least one available vehicle${suffix}.`
+      : `Every client has more than ${threshold} available ${vehicles(threshold)}${suffix}.`;
+  const subject = shortages === 1 ? "1 client has" : `${shortages} clients have`;
+  return threshold === 0
+    ? `${subject} no available vehicle${suffix}.`
+    : `${subject} at most ${threshold} available ${vehicles(threshold)}${suffix}.`;
 }
 
 const MESSAGES: Record<string, string> = {

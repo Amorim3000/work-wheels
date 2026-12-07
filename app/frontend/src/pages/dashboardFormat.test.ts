@@ -67,14 +67,27 @@ describe("dashboardPath", () => {
   });
 });
 
-describe("shortageSummary (W26-D3)", () => {
-  it("says when no client is short", () => {
-    expect(shortageSummary(0)).toBe("Every client has at least one available vehicle.");
+describe("shortageSummary (W26-D3, worded from the answer)", () => {
+  it("says when no client is short, with the default threshold 0", () => {
+    expect(shortageSummary(0, 0, false)).toBe("Every client has at least one available vehicle.");
   });
 
-  it("uses singular and plural", () => {
-    expect(shortageSummary(1)).toBe("1 client has no available vehicle.");
-    expect(shortageSummary(3)).toBe("3 clients have no available vehicle.");
+  it("uses singular and plural with the default threshold 0", () => {
+    expect(shortageSummary(1, 0, false)).toBe("1 client has no available vehicle.");
+    expect(shortageSummary(3, 0, false)).toBe("3 clients have no available vehicle.");
+  });
+
+  it("words a configured threshold instead of claiming none are available", () => {
+    expect(shortageSummary(2, 1, false)).toBe("2 clients have at most 1 available vehicle.");
+    expect(shortageSummary(1, 3, false)).toBe("1 client has at most 3 available vehicles.");
+    expect(shortageSummary(0, 1, false)).toBe("Every client has more than 1 available vehicle.");
+    expect(shortageSummary(0, 2, false)).toBe("Every client has more than 2 available vehicles.");
+  });
+
+  it("says the count is of the filtered type, since a client may still have vehicles of other types", () => {
+    expect(shortageSummary(1, 0, true)).toBe("1 client has no available vehicle of this type.");
+    expect(shortageSummary(0, 0, true)).toBe("Every client has at least one available vehicle of this type.");
+    expect(shortageSummary(2, 1, true)).toBe("2 clients have at most 1 available vehicle of this type.");
   });
 });
 

@@ -24,6 +24,7 @@ interface FleetCounts {
   unallocated: number | null;
   otherOrganizations: number | null;
   shortages: number;
+  shortageThreshold: number;
   clientOptions: { id: string; name: string }[];
   typeOptions: string[];
 }
@@ -114,11 +115,10 @@ export function FleetDashboard({ ticketsLink }: { ticketsLink: ReactNode }) {
             </select>
           </label>
         </form>
-        {fleet.loading && (
-          <p role="status" className="muted">
-            Loading the fleet counts…
-          </p>
-        )}
+        {/* Always mounted, only its text changes, so screen readers announce it (W26-F-14). */}
+        <p role="status" className="muted">
+          {fleet.loading ? "Loading the fleet counts…" : ""}
+        </p>
         {fleet.error && (
           <p role="alert" className="error">
             {dashboardErrorMessage(fleet.error)}
@@ -169,7 +169,9 @@ export function FleetDashboard({ ticketsLink }: { ticketsLink: ReactNode }) {
         {fleet.error && <p className="muted">Unavailable: the fleet counts could not be read.</p>}
         {counts && (
           <>
-            <p className={counts.shortages > 0 ? "error" : "ok"}>{shortageSummary(counts.shortages)}</p>
+            <p className={counts.shortages > 0 ? "error" : "ok"}>
+              {shortageSummary(counts.shortages, counts.shortageThreshold, counts.filter.type !== null)}
+            </p>
             <div className="table-wrap">
               <table aria-label="Vehicles by client">
                 <thead>
@@ -228,11 +230,10 @@ export function FleetDashboard({ ticketsLink }: { ticketsLink: ReactNode }) {
       <section className="panel dashboard" aria-labelledby="ticket-panel-heading">
         <h2 id="ticket-panel-heading">Maintenance tickets</h2>
         <p className="muted hint-inline">All clients and vehicle types; the filters above do not apply here.</p>
-        {tickets.loading && (
-          <p role="status" className="muted">
-            Loading the ticket counts…
-          </p>
-        )}
+        {/* Always mounted, only its text changes, so screen readers announce it (W26-F-14). */}
+        <p role="status" className="muted">
+          {tickets.loading ? "Loading the ticket counts…" : ""}
+        </p>
         {tickets.error && (
           <p role="alert" className="error">
             The ticket counts are unavailable right now.

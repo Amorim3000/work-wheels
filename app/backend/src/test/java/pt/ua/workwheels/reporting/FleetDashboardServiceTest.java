@@ -8,8 +8,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 import pt.ua.workwheels.fleet.api.FleetInventory;
 import pt.ua.workwheels.fleet.api.FleetInventoryQuery;
 import pt.ua.workwheels.fleet.api.InventoryVehicle;
@@ -31,8 +34,29 @@ class FleetDashboardServiceTest {
     private static final UUID UNIVERSITY = UUID.randomUUID();
 
     private final AtomicInteger inventoryReads = new AtomicInteger();
+    private final AtomicInteger transactions = new AtomicInteger();
+    private final AtomicBoolean inTransaction = new AtomicBoolean();
+
+    /** Records that the work runs inside it, so the reads can check they share it. */
+    private final TransactionOperations transaction =
+            new TransactionOperations() {
+                @Override
+                public <T> T execute(TransactionCallback<T> action) {
+                    transactions.incrementAndGet();
+                    inTransaction.set(true);
+                    try {
+                        return action.doInTransaction(null);
+                    } finally {
+                        inTransaction.set(false);
+                    }
+                }
+            };
+
+    private final java.util.List<Boolean> readsInTransaction =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
     private final FleetInventoryQuery inventory =
             () -> {
+                readsInTransaction.add(inTransaction.get());
                 inventoryReads.incrementAndGet();
                 return new FleetInventory(
                         List.of("AVAILABLE", "RESERVED", "IN_USE", "MAINTENANCE", "RETIRED"),
@@ -54,15 +78,17 @@ class FleetDashboardServiceTest {
                                         UUID.randomUUID(), "CARGO_BIKE", "AVAILABLE", true, null)));
             };
     private final ClientDirectory clients =
-            () ->
-                    List.of(
-                            new ClientOrganization(HOSPITAL, "Hospital da Ria"),
-                            new ClientOrganization(UNIVERSITY, "Universidade de Aveiro"));
+            () -> {
+                readsInTransaction.add(inTransaction.get());
+                return List.of(
+                        new ClientOrganization(HOSPITAL, "Hospital da Ria"),
+                        new ClientOrganization(UNIVERSITY, "Universidade de Aveiro"));
+            };
     private final TicketSummaryQuery tickets = () -> new TicketSummary(7, 3, 2);
 
     private FleetDashboardService service(ShortagePolicy policy) {
         return new FleetDashboardService(
-                inventory, clients, tickets, policy, Clock.fixed(NOW, ZoneOffset.UTC));
+                inventory, clients, tickets, policy, Clock.fixed(NOW, ZoneOffset.UTC), transaction);
     }
 
     private final FleetDashboardService service = service(ShortagePolicy.defaults());
@@ -86,6 +112,21 @@ class FleetDashboardServiceTest {
         service.overview(HOSPITAL, "ELECTRIC_BIKE");
 
         assertThat(inventoryReads).hasValue(1);
+    }
+
+    @Test
+    void ac5TheClientsAndTheVehiclesAreReadInOneTransactionSoOneAnswerIsOneSnapshot() {
+        service.overview(HOSPITAL, null);
+
+        assertThat(transactions).hasValue(1);
+        assertThat(readsInTransaction).hasSize(2).containsOnly(true);
+    }
+
+    @Test
+    void w26D3TheAnswerCarriesTheConfiguredThresholdSoTheScreenCanWordIt() {
+        assertThat(service.overview(null, null).shortageThreshold()).isZero();
+        assertThat(service(new ShortagePolicy(2, false)).overview(null, null).shortageThreshold())
+                .isEqualTo(2);
     }
 
     @Test

@@ -159,6 +159,7 @@ class DashboardApiIT {
                         Map.entry("MAINTENANCE", 1),
                         Map.entry("RETIRED", 1));
         assertThat(number(json, "$.total")).isEqualTo(5);
+        assertThat(number(json, "$.shortageThreshold")).as("W26-D3 default").isZero();
         assertThat(number(json, "$.active")).isEqualTo(2);
         assertThat(number(json, "$.inactive")).isEqualTo(3);
         List<Map<String, Object>> types = JsonPath.read(json, "$.byType");
