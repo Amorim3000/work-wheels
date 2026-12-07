@@ -41,6 +41,6 @@
 ## Phase 4 — Validation and handoff
 - [ ] T016 Manual pass at http://localhost:3000 as `ines.duarte`, `marta.oliveira`, `carlos.mendes`; record observations in `evidence.md`.
 - [ ] T017 `make verify` at the exact head; independent AI review; findings and human dispositions in `doc/content/qa/ai-log.md`. **Milestone 3.**
-  - Progress (2026-12-06): `make verify` passed (exit 0, 328 unit + 186 integration after the review fixes, D8 and the PR review). Independent reviews done and recorded in `ai-log.md` section 10 (25 findings in six rounds: the first review, the PR #84 human review and three read-only Opus 5.5 passes; all have a code, test or documentation answer, dispositions pending). Still open: human dispositions and the manual pass.
+  - Progress (2026-12-06): `make verify` passed (exit 0, 341 unit + 186 integration after the review fixes, D8 and the PR review). Independent reviews done and recorded in `ai-log.md` section 10 (25 findings in six rounds: the first review, the PR #84 human review and three read-only Opus 5.5 passes; all have a code, test or documentation answer, dispositions pending). Still open: human dispositions and the manual pass.
 - [ ] T018 Commit (`feat(WW-116): ...`), push, PR from the template noting the temporary dompurify commit; CI green on the head SHA. **Milestone 4:** owner sets *In Review* and requests a reviewer.
 - [ ] T019 [HUMAN] Review, merge, Xray import and readback, product-owner acceptance. Agents do none of these.

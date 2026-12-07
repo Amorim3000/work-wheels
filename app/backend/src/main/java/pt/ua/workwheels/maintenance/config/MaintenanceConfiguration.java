@@ -27,6 +27,12 @@ class MaintenanceConfiguration {
             SlaPolicy sla,
             MaintenanceProperties properties) {
         return new TicketService(
-                tickets, fleet, memberships, clock, sla, properties.nearDeadlineFraction());
+                tickets,
+                fleet,
+                memberships,
+                clock,
+                sla,
+                properties.nearDeadlineFraction(),
+                properties.ticketPolicy());
     }
 }
