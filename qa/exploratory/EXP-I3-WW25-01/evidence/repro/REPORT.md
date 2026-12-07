@@ -1,7 +1,7 @@
 # EXP-I3-WW25-01 — Independent defect reproduction (PR #79, cec487f)
 
 Reproducer: independent agent (did not take part in the exploration). Fresh fixtures per test (`beforeEach` cleanup + insert, `afterAll` cleanup; only `QA79R-*` rows touched, all deleted at the end). Stack `ww-qa79`, http://localhost:3040, Playwright Test 1.65.1, Chromium headless.
-Run: `npx playwright test --repeat-each=2` from this directory (log `run.log`, machine results `results.json`). Traces start after sign-in, so no trace contains the password (checked: 0 matches in all 14 `trace.zip`, 0 files under `repro/`). Traces do contain the session cookie of the demo users.
+Run: `npx playwright test --repeat-each=2` from this directory. To re-run elsewhere, set `WW_DEMO_PASSWORD` (or `WW_DEMO_PASSWORD_FILE`), `WW_CHECKOUT` (the checkout that ran `make up`) and optionally `WW_COMPOSE_PROJECT`. These variables replaced machine-specific paths after the recorded run; the test logic is unchanged (log `run.log`, machine results `results.json`). Traces start after sign-in, so no trace contains the password (checked: 0 matches in all 14 `trace.zip`, 0 files under `repro/`). Traces do contain the session cookie of the demo users.
 
 | Finding | Verdict | Probe result (runs) |
 |---|---|---|
