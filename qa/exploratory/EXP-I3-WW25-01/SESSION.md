@@ -7,7 +7,7 @@
 | Target | [PR #79](https://github.com/Amorim3000/work-wheels/pull/79), head `cec487f1a7b31c3e484d3bd9c738b1f7a3085f87`, still the head when this sheet was written |
 | QA owner | Francisco Correia. Approved the charter, limits, evidence location and Jira permissions on 2026-12-07 |
 | Tester | Claude Code, model Claude Opus 5.5 (`claude-opus-5-5`), directed by QA. Independent subagents did the test design and the reproduction |
-| Status | Executed. Findings await **human disposition** (PO/QA). No approval, merge or acceptance follows from this sheet |
+| Status | Executed. QA dispositions recorded on 2026-12-07 (below); F2 awaits the PO. No approval, merge or acceptance follows from this sheet |
 
 ## Summary
 
@@ -45,6 +45,18 @@ There are also low-severity observations, not reproduced separately:
 - API boundary rules not re-run: the backend suites own them.
 - The native Playwright planner and generator were not run.
 - The main-thread token use was not measured.
+
+## QA dispositions (Francisco Correia, QA, 2026-12-07)
+
+Recorded as given by QA after reading this sheet. The terms follow QA Manual §3.2: human decision, then resolution status.
+
+| Finding | QA decision | Resolution status | What happens next |
+|---|---|---|---|
+| F1 | **Accepted as a bug.** A failed read must not be presented as zero organizations. It must be fixed before PR #79 is approved. | Open (author) | Fix in PR #79; revalidate with [REVALIDATION.md](REVALIDATION.md). A Jira Bug has been drafted and is waiting for QA coordination before it is published. |
+| F2 | **Proposal to the PO, through the author.** Keep the operational state and the `active` flag clearly separate. For example, rename "Offered to clients" to "Activation status" with Active/Inactive. Do not anticipate WW-91 (activation). | Pending (PO decision) | Raised on PR #79 for Afonso and the PO. Not a bug unless the PO decides otherwise. |
+| F3 | **Accepted as a UX problem.** Proposal: block switching editors while a save is in flight, or another simple fix that prevents losing unsaved input without warning. | Open (author) | The author decides the fix in PR #79 and may justify an alternative. Revalidate with REVALIDATION.md. |
+| Q4 | **Pending verification in Xray** (WW-132 membership in WW-100, native WW-152 setup). | Open (QA, manual Xray) | Manual steps in the Xray section below. |
+| L1–L4 | Not separately decided; low-severity observations for the author. | — | Listed in the PR #79 review summary. |
 
 **Recommendation for PR #79.** Nothing we saw corrupts data or leaks across tenants. The specified acceptance criteria held wherever we exercised them. F1 is a small, visible fault in a screen this PR introduced: a failed read shown as a valid zero. We recommend that the author fix it, or justify it, before approval. F2 and F3 need a PO decision; they need no code change unless the PO asks for one. A human reviewer decides. **WW-25 acceptance is a separate step (D07):** it still needs the integrated `main` revision's Xray results read back per Test and associated with WW-100, then the PO/QA decision.
 
