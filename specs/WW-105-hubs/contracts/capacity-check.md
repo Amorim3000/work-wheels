@@ -85,6 +85,8 @@ public interface HubCapacity {
     CapacityDecision changeRuleCapacity(UUID hubId, Integer newRuleCapacityOrNull);
 }
 
+// allocatedVehicles = F read under the lock, BEFORE the change being admitted (for admitAllocation:
+// the count without additionalVehicles). Callers never add or subtract it again.
 public record CapacityDecision(Outcome outcome, int sumEffectiveCapacity, int allocatedVehicles) {
     public enum Outcome {
         ACCEPTED,
