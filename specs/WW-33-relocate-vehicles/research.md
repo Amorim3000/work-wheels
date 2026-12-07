@@ -12,7 +12,7 @@ Engineering research. Product decisions and their history are in [review-questio
 
 ## R2. Steps and transactions — Engineering recommendation (XD-13, XD-17)
 
-- **Decision:** three local transactions (create, start, complete), each atomic. Start and complete run inside the WW-35 transition transaction and call `FleetApi.startRelocation` / `completeRelocation`, which join it. Lock order ticket → vehicle → hub.
+- **Decision:** three local transactions (create, start, complete), each atomic. Start and complete run inside the WW-35 transition transaction and call `VehicleHubs.startRelocation` / `completeRelocation` (WW-105's `fleet.api` interface), which join it. Lock order ticket → vehicle → hub.
 - **Rejected:** one long transaction from start to completion (spans physical driving time); optimistic retry only (does not protect hub occupancy against concurrent returns); DB trigger for occupancy (puts BR11 outside WW-105); saga or messaging (no need in a modular monolith).
 
 ## R3. Idempotency — Engineering recommendation

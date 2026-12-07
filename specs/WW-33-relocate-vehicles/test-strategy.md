@@ -11,8 +11,8 @@ AC2/AC3 rows test the **proposed** wording (Pending PO approval); if the PO reje
 | Jira AC | Unit (`make test`) | Integration, real PostgreSQL (`make integration`) | Cucumber API | Playwright + axe (`make e2e`) |
 | --- | --- | --- | --- | --- |
 | AC1 create and assign | route validation; create with fakes (states, organization, origin, Q6) | ticket + route in one transaction; RLS on route table | create, assign via WW-116; 403 for client roles | create and assign; axe |
-| AC2 stays at origin until start | — | OPEN/ASSIGNED: `current_hub` = origin, counts unchanged; start: `current_hub` null and origin −1 in one commit; start refused with unfinished booking | read vehicle/hub before and after start | vehicle shown "in transit" |
-| AC3 atomic completion with capacity | code mapping | completion sets destination and +1 in one commit; full → `HUB_FULL`, ticket IN_PROGRESS, retry succeeds; **N completions into last place → exactly 1**; vs return to last place; vs capacity reduction | complete; full hub and retry | complete; refusal message |
+| AC2 stays at origin until start | — | OPEN/ASSIGNED: `current_hub` = origin, counts unchanged; start: `current_hub` null, `relocating_to_hub_id` = destination and origin −1 in one commit; start refused with unfinished booking | read vehicle/hub before and after start | vehicle shown "in transit" |
+| AC3 atomic completion with capacity | code mapping | completion sets destination, clears `relocating_to_hub_id` and +1 in one commit; full → `HUB_FULL`, ticket IN_PROGRESS, retry succeeds; **N completions into last place → exactly 1**; vs return to last place; vs capacity reduction | complete; full hub and retry | complete; refusal message |
 | AC4 active trip | refusal for `IN_USE`, `RESERVED`, `MAINTENANCE`, `RETIRED` | creation refused for `IN_USE`; **start vs trip start race → exactly one wins** | `VEHICLE_IN_TRIP`, `VEHICLE_NOT_RELOCATABLE` | — |
 | AC5 twice | — | **N concurrent completions (and starts) → one effect, one history entry**; repeat returns 200 with current state | repeat completion | — |
 
@@ -43,7 +43,7 @@ Independent transactions, synchronized start (latch), real PostgreSQL, assertion
 ## Ownership of tests
 
 - **Owned by WW-33:** all rows above except where noted.
-- **Owned by consumer stories (integration):** WW-30 — booking never assigns a vehicle in transit (race with relocation start); WW-87 — trip start refused for a vehicle not at the booking's hub; WW-88 — return vs relocation completion on the last place (WW-33 keeps its own side); WW-90 — relocation tickets excluded from repair KPIs; WW-105 — BR11/BR23 rule itself (C14).
+- **Owned by consumer stories (integration):** WW-30 — booking never assigns a vehicle in transit (race with relocation start); WW-87 — trip start refused for a vehicle not at the booking's hub; WW-88 — return vs relocation completion on the last place (WW-33 keeps its own side); WW-90 — relocation tickets excluded from repair KPIs; WW-105 — BR11/BR23 rule itself (C14); WW-105 — initial placement refuses a vehicle with `relocating_to_hub_id` set (`VEHICLE_NOT_PLACEABLE`).
 
 ## Test data
 

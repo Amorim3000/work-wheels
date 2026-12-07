@@ -12,14 +12,14 @@
 ## Phase 0: Gate (no code)
 
 - [ ] T001 Record the PO answer on the AC2/AC3 rewording (XD-13) and on Q2, Q4, Q5 in spec.md Clarifications with provenance; adjust FR-007/FR-008/FR-011/FR-005 if rejected.
-- [ ] T002 Agree with WW-105: `startRelocation`/`completeRelocation` on its primitives, capacity code `HUB_FULL`, `Propagation.MANDATORY`, lock order (XD-13, XD-17).
+- [ ] T002 Agree with WW-105: capacity code `HUB_FULL`, `Propagation.MANDATORY`, lock order (XD-13, XD-17). Already decided (coordinator resolution 2026-12-07): `startRelocation`/`completeRelocation` on `fleet.api.VehicleHubs` over its primitives, the `relocating_to_hub_id` marker, outcome-to-code mapping.
 - [ ] T003 Agree with WW-116 (Nuno Costa): relocation tickets non-blocking; generic endpoint refuses kind `RELOCATION`; Q6 behaviour. Re-read PR #84 at its merged commit.
 - [ ] T004 Agree with WW-35 (Nuno Costa): kind-specific effect hook on start/resolve inside the transition transaction; history reuse.
 - [ ] T005 Agree with WW-30 (Afonso Amorim, as WW-30 developer) and WW-87: "unfinished booking for vehicle" query; candidates and trip start require the vehicle at the booking's hub under the vehicle lock. Agree with WW-90: exclude relocation tickets from repair KPIs.
 
 ## Phase 1: Foundational
 
-- [ ] T006 Migration "relocation route" (next free number at rebase, XD-20): table, checks, FKs, RLS ENABLE + FORCE.
+- [ ] T006 Migration "relocation route" (next free number at rebase, XD-20): route side table, checks, FKs, RLS ENABLE + FORCE; vehicle column `relocating_to_hub_id` (uuid NULL, FK → hub; transit marker, Developer contract with WW-105).
 - [ ] T007 [P] Extend `FlywayUpgradeIT` for the new migration.
 - [ ] T008 [P] Two-tenant RLS IT for `relocation_route` (write first) `maintenance/RelocationTenantIsolationIT.java`.
 - [ ] T009 `findByIdForUpdate` on the vehicle, only if WW-105/WW-30 have not added it.
@@ -39,10 +39,10 @@
 - [ ] T017 [P] [US3] Concurrency IT (write first): same completion N times → one effect, one history entry; same for start.
 - [ ] T018 [P] [US4] Concurrency IT (write first): start vs trip start (`IN_USE`) on one vehicle → exactly one wins.
 - [ ] T019 [P] [US2] IT: start vs booking creation on one vehicle → never a booking on a vehicle in transit (needs WW-30; until then a stub of the booking query).
-- [ ] T020 [P] [US2] IT: OPEN/ASSIGNED keeps the vehicle at origin; start clears `currentHub` and origin count −1 in one commit.
-- [ ] T021 [P] [US3] IT: destination full → `HUB_FULL`, ticket stays IN_PROGRESS, `currentHub` null; retry after a place frees succeeds.
+- [ ] T020 [P] [US2] IT: OPEN/ASSIGNED keeps the vehicle at origin; start clears `currentHub`, sets `relocating_to_hub_id` = destination and origin count −1 in one commit.
+- [ ] T021 [P] [US3] IT: destination full → `HUB_FULL`, ticket stays IN_PROGRESS, `currentHub` null, marker kept; retry after a place frees succeeds and clears `relocating_to_hub_id`.
 - [ ] T022 [P] [US3] IT: completion vs destination capacity reduction → occupancy never above effective capacity.
-- [ ] T023 [US2][US3] `FleetApi.startRelocation`/`completeRelocation` per [contracts/fleet-relocation-port.md](contracts/fleet-relocation-port.md).
+- [ ] T023 [US2][US3] `VehicleHubs.startRelocation`/`completeRelocation` (WW-105's `fleet.api` interface) per [contracts/fleet-relocation-port.md](contracts/fleet-relocation-port.md).
 - [ ] T024 [US2][US3] `RelocationService` start/complete effects called by WW-35 for kind `RELOCATION`: ticket lock, idempotent return, booking query, fleet call.
 - [ ] T025 [P] [US2][US3] Cucumber scenarios for AC2, AC3, AC5.
 - [ ] T026 [P] Architecture test: maintenance → `fleet.api`/`booking.api`/`organization.api` only; fleet does not import maintenance or booking.

@@ -44,9 +44,9 @@ app/backend/src/main/java/pt/ua/workwheels/
 │   ├── application/RelocationService.java    # create (ticket + route, one tx); start/complete effects called by WW-35 for kind RELOCATION
 │   ├── adapter/persistence/…RelocationRoute…  # side table
 │   └── adapter/web/RelocationController.java # POST /api/v1/relocations, GET route
-├── fleet/api/FleetApi.java                    # + startRelocation, completeRelocation (contracts/fleet-relocation-port.md)
+├── fleet/api/VehicleHubs.java                 # WW-105's interface; + startRelocation, completeRelocation (contracts/fleet-relocation-port.md)
 └── iam/SecurityConfiguration.java             # + /api/v1/relocations gates
-app/backend/src/main/resources/db/migration/V<next free at rebase>__relocation_route.sql
+app/backend/src/main/resources/db/migration/V<next free at rebase>__relocation_route.sql   # route side table + vehicle.relocating_to_hub_id
 app/frontend/src/pages/Tickets.tsx             # route fields on the WW-116 page; start/complete buttons come from WW-35
 ```
 
@@ -54,7 +54,7 @@ Fleet owns the vehicle row and `currentHub`; maintenance owns ticket and route a
 
 ## Data and migration
 
-See [data-model.md](data-model.md). One side table keyed by `ticket_id`. Migration named by purpose ("relocation route"), taking the next free Flyway number at rebase time (XD-20): V9 is taken by PR #84 and WW-105 takes another.
+See [data-model.md](data-model.md). Migration list: relocation route side table (keyed by `ticket_id`) + vehicle column `relocating_to_hub_id` (transit marker, Developer contract with WW-105). One migration named by purpose ("relocation route"), taking the next free Flyway number at rebase time (XD-20): V9 is taken by PR #84 and WW-105 takes another.
 
 ## RLS and two-tenant isolation (XD-16)
 
@@ -69,8 +69,8 @@ Lock order for all steps: **ticket → vehicle → hub** (the `maintenance_ticke
 | Step | Transaction | Locks | Checks | Effect |
 | --- | --- | --- | --- | --- |
 | Create | `RelocationService.create` | none (insert); WW-116 uniqueness index | FR-004, FR-005, `VEHICLE_IN_TRIP`, FR-014 (read only; start re-checks) | ticket OPEN + route |
-| Start | WW-35 start transaction | ticket → vehicle | ticket ASSIGNED and caller = assignee (WW-35); vehicle `AVAILABLE`, current hub = origin, no unfinished booking (read under the vehicle lock) | ticket IN_PROGRESS, `currentHub` = null; no hub lock needed to leave |
-| Complete | WW-35 resolve transaction | ticket → vehicle → hub | ticket IN_PROGRESS; vehicle not `IN_USE`; destination in vehicle's organization; BR11 via WW-105 (`Propagation.MANDATORY`) | ticket RESOLVED, `currentHub` = destination |
+| Start | WW-35 start transaction | ticket → vehicle | ticket ASSIGNED and caller = assignee (WW-35); vehicle `AVAILABLE`, current hub = origin, no unfinished booking (read under the vehicle lock) | ticket IN_PROGRESS, `currentHub` = null, `relocating_to_hub_id` = destination; no hub lock needed to leave |
+| Complete | WW-35 resolve transaction | ticket → vehicle → hub | ticket IN_PROGRESS; vehicle not `IN_USE`; marker = destination; destination in vehicle's organization; BR11 via WW-105 (`Propagation.MANDATORY`) | ticket RESOLVED, `currentHub` = destination, marker cleared |
 
 - **Bookings without a booking lock.** Booking creation locks the vehicle (ADR 0003). Start reads unfinished bookings after taking the vehicle lock, so a booking committed first is seen and the start is refused; a booking waiting on the lock sees `currentHub = null` afterwards and must not take the vehicle (WW-30 contract: candidates checked at the booking's hub under the vehicle lock). No booking rows are locked, which keeps the order of XD-17.
 - **Idempotency** by ticket status under the ticket lock: start on IN_PROGRESS and complete on RESOLVED return the current state, no history entry (WW-35 AC4).
@@ -89,7 +89,7 @@ Lock order for all steps: **ticket → vehicle → hub** (the `maintenance_ticke
 | PR #84 or WW-35 change before merge | Plan drifts | Re-read at merge; tasks name behaviours, not lines |
 | WW-105 capacity contract late | Completion cannot be built | Implementation blocked until WW-105 plan approved |
 | WW-30 not available in I4 | FR-008/FR-009 cannot be integrated | Until bookings exist there are none to check; integrated acceptance of WW-33 not declared before the WW-30 contracts exist |
-| PO rejects the AC2/AC3 rewording | Q1 returns to "no transit phase" | Only the start effect changes (no `currentHub` clear); data model unchanged |
+| PO rejects the AC2/AC3 rewording | Q1 returns to "no transit phase" | Only the start effect changes (no `currentHub` clear); the transit marker `relocating_to_hub_id` becomes unnecessary and is dropped from the migration (and WW-105's guard with it) |
 | No pessimistic vehicle lock yet (I8) | ADR 0003 not implemented | The first story that needs it (likely WW-105 placement) adds `findByIdForUpdate`; one shared implementation |
 | Vehicle stays "in transit" while physically at a full destination (Q4) | B is physically one over its counted occupancy until retry | Accepted by reviewer; shown to the PO with the AC3 rewording |
 
