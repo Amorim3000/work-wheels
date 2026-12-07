@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
+import pt.ua.workwheels.maintenance.domain.StaleReading;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketOrder;
@@ -31,6 +32,7 @@ public class TechnicianTicketService {
     private final LatestTelemetryQuery telemetry;
     private final Clock clock;
     private final Duration staleAfter;
+    private final StaleReading staleReading;
 
     public TechnicianTicketService(
             TicketRepository tickets,
@@ -38,6 +40,17 @@ public class TechnicianTicketService {
             LatestTelemetryQuery telemetry,
             Clock clock,
             Duration staleAfter) {
+        this(tickets, fleet, telemetry, clock, staleAfter, StaleReading.SHOW_FLAGGED);
+    }
+
+    public TechnicianTicketService(
+            TicketRepository tickets,
+            FleetApi fleet,
+            LatestTelemetryQuery telemetry,
+            Clock clock,
+            Duration staleAfter,
+            StaleReading staleReading) {
+        this.staleReading = staleReading;
         this.tickets = tickets;
         this.fleet = fleet;
         this.telemetry = telemetry;
@@ -56,13 +69,14 @@ public class TechnicianTicketService {
                 .map(t -> {
                     Optional<LatestTelemetry> latest =
                             reports.computeIfAbsent(t.vehicleId(), telemetry::findByVehicleId);
-                    Duration age = latest.map(l -> ageOf(l, now)).orElse(null);
+                    Optional<LatestTelemetry> usable = usable(latest, now);
+                    Duration age = usable.map(l -> ageOf(l, now)).orElse(null);
                     return new TechnicianTicketView(
                             t,
                             vehicles.computeIfAbsent(t.vehicleId(), fleet::findById)
                                     .map(VehicleSnapshot::identifier)
                                     .orElse(null),
-                            latest.map(LatestTelemetry::hubId).orElse(null),
+                            usable.map(LatestTelemetry::hubId).orElse(null),
                             age,
                             isStale(age),
                             Duration.between(now, t.deadline()));
@@ -84,12 +98,13 @@ public class TechnicianTicketService {
         Optional<LatestTelemetry> latest = telemetry.findByVehicleId(ticket.vehicleId());
         List<TechnicianTicketDetail.Fault> faults =
                 latest.map(l -> faults(l.faultCodes())).orElse(List.of());
-        TechnicianTicketDetail.Battery battery = latest.map(l -> battery(l, now)).orElse(null);
-        Duration age = latest.map(l -> ageOf(l, now)).orElse(null);
+        Optional<LatestTelemetry> usable = usable(latest, now);
+        TechnicianTicketDetail.Battery battery = usable.map(l -> battery(l, now)).orElse(null);
+        Duration age = usable.map(l -> ageOf(l, now)).orElse(null);
         return new TechnicianTicketDetail(
                 ticket,
                 identifier,
-                latest.map(LatestTelemetry::hubId).orElse(null),
+                usable.map(LatestTelemetry::hubId).orElse(null),
                 age,
                 isStale(age),
                 faults,
@@ -118,6 +133,15 @@ public class TechnicianTicketService {
         Duration byServer = Duration.between(latest.receivedAt(), now);
         Duration age = byDevice.compareTo(byServer) >= 0 ? byDevice : byServer;
         return age.isNegative() ? Duration.ZERO : age;
+    }
+
+    /**
+     * D4: in {@code UNKNOWN} mode a stale reading is treated as if the vehicle had not reported.
+     */
+    private Optional<LatestTelemetry> usable(Optional<LatestTelemetry> latest, Instant now) {
+        return staleReading == StaleReading.UNKNOWN
+                ? latest.filter(l -> !isStale(ageOf(l, now)))
+                : latest;
     }
 
     private boolean isStale(Duration age) {

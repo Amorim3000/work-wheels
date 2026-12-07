@@ -71,6 +71,7 @@ As a fleet operator, I see open tickets with priority, deadline and time left, a
 ## Decisions
 Recorded by the owner on 2026-12-06. D1 (25%) was confirmed by the owner. D2 mirrors WW-107 D-04 (not yet merged) and is still to be confirmed by the Product Owner.
 - **D1 (decided, confirmed by the owner on 2026-12-06):** "Close to their deadline" = remaining time ≤ 25% of the SLA window, as one configuration property (`work-wheels.maintenance.near-deadline-fraction`, default 0.25) used by one function. Changing it is a config change only.
+- **Settings:** D2, D8 and the severity of a blocking category (W116-F-23) are configuration settings with these defaults, so the Product Owner can change them without code: see [open product decisions as settings](../../doc/content/development/product-decisions.md). Each alternative is tested (`TicketPolicyTest`).
 - **D2 (decided):** follow WW-107 D-04: a blocking ticket on an in-use vehicle does not interrupt the trip; the block is applied after the return (see edge cases).
 - **D3 (decided):** categories come from `FaultCatalog` (see FR-010); documented in `telemetry-contract.md`, authority is the Product Specification.
 - **D4 (decided):** a ticket on a `RETIRED` vehicle is refused with 409.
