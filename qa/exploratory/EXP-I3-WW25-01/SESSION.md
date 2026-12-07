@@ -7,6 +7,7 @@
 | Target | [PR #79](https://github.com/Amorim3000/work-wheels/pull/79), head `cec487f1a7b31c3e484d3bd9c738b1f7a3085f87`, still the head when this sheet was written |
 | QA owner | Francisco Correia. Approved the charter, limits, evidence location and Jira permissions on 2026-12-07 |
 | Tester | Claude Code, model Claude Opus 5.5 (`claude-opus-5-5`), directed by QA. Independent subagents did the test design and the reproduction |
+| Provenance | Evidence was first committed on branch `WW-151-exp-i3-ww25-01` (`613f406`…`d02cc15`, PR #97). On QA's decision it was cherry-picked with `-x` into PR #79, so the validation lives with the change it validates; PR #97 was closed as superseded. The tested commit is still `cec487f` |
 | Status | Executed. QA dispositions recorded on 2026-12-07 (below); F2 awaits the PO. No approval, merge or acceptance follows from this sheet |
 
 ## Summary
