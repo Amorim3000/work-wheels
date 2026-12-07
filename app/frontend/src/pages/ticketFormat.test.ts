@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   assigneeLabel,
+  blockingDefault,
   categoryLabel,
   formatDeadline,
   formatTimeLeft,
   openOutcomeMessage,
+  reloadsListAfter,
   rowName,
   selectableVehicles,
   technicianLabel,
@@ -143,5 +145,40 @@ describe("rowName", () => {
 
   it("uses the kind for a relocation or a recovery, whose category is the kind itself", () => {
     expect(rowName("BIKE-1", "RELOCATION", "RELOCATION")).toBe("BIKE-1, Relocation");
+  });
+});
+
+describe("blockingDefault", () => {
+  const categories = [
+    { category: "BRAKES", blocking: true },
+    { category: "COSMETIC_BODY", blocking: false },
+    { category: "UNKNOWN", blocking: true },
+  ];
+
+  it("pre-checks Blocking for a category that blocks the vehicle, so a brakes or unknown fault is not left rentable by default", () => {
+    expect(blockingDefault("REPAIR", "BRAKES", categories)).toBe(true);
+    expect(blockingDefault("REPAIR", "UNKNOWN", categories)).toBe(true);
+  });
+
+  it("leaves Blocking unchecked for a cosmetic category and for a relocation or a recovery", () => {
+    expect(blockingDefault("REPAIR", "COSMETIC_BODY", categories)).toBe(false);
+    expect(blockingDefault("RELOCATION", "RELOCATION", categories)).toBe(false);
+  });
+
+  it("fails safe: a category the screen does not know blocks", () => {
+    expect(blockingDefault("REPAIR", "WHEEL_BEARING", categories)).toBe(true);
+    expect(blockingDefault("REPAIR", "", [])).toBe(false);
+  });
+});
+
+describe("reloadsListAfter", () => {
+  it("reloads the list after an error that means the row on screen is out of date or the ticket is saved", () => {
+    for (const code of ["TICKET_VERSION_CONFLICT", "TICKET_NOT_ASSIGNABLE", "TICKET_NOT_FOUND", "VEHICLE_BUSY"])
+      expect(reloadsListAfter(code)).toBe(true);
+  });
+
+  it("does not reload for an input error or an unknown code", () => {
+    expect(reloadsListAfter("VALIDATION_FAILED")).toBe(false);
+    expect(reloadsListAfter(undefined)).toBe(false);
   });
 });

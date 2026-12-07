@@ -671,8 +671,8 @@ class TicketApiIT {
             for (Future<MockHttpServletResponse> future : futures) {
                 int status = future.get(30, TimeUnit.SECONDS).getStatus();
                 assertThat(status)
-                        .as("200, or 409 for a request that lost the version race")
-                        .isIn(200, 409);
+                        .as("an identical assignment is idempotent, never a conflict")
+                        .isEqualTo(200);
             }
         } finally {
             pool.shutdownNow();

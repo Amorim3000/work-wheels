@@ -124,8 +124,9 @@ test('when the technicians cannot be loaded the list says why assigning is unava
   const manager = await personaSession(browser, 'FLEET_MANAGER');
   const identifier = unique();
   const vehicleId = await registerVehicle(request, manager.token, identifier);
-  await request.post('/api/v1/tickets', { ...asBearer(manager.token),
+  const created = await request.post('/api/v1/tickets', { ...asBearer(manager.token),
     data: { vehicleId, kind: 'REPAIR', priority: 'P2', blocking: false, faultCategory: 'MOTOR', description: 'Noise' } });
+  expect(created.status(), await created.text()).toBe(201);
   await page.route('**/api/v1/technicians', (r) => r.fulfill({ status: 500, json: { code: 'INTERNAL' } }));
   await signInAs(page, 'FLEET_MANAGER');
   await page.goto('/app/fleet/tickets');

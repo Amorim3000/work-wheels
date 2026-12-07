@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import {
   assigneeLabel,
+  blockingDefault,
   categoryLabel,
   formatDeadline,
   formatTimeLeft,
   KIND_LABEL,
   openOutcomeMessage,
+  reloadsListAfter,
   rowName,
   selectableVehicles,
   STATUS_LABEL,
@@ -129,17 +131,24 @@ function OpenTicketForm({
   const [kind, setKind] = useState("REPAIR");
   const [priority, setPriority] = useState("P2");
   const [category, setCategory] = useState("");
-  const [blocking, setBlocking] = useState(false);
+  const [blockingChoice, setBlockingChoice] = useState<boolean | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [description, setDescription] = useState("");
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
 
+  const effectiveCategory = category || categories[0]?.category || "";
+  // The category suggests Blocking; once the operator has chosen, their choice stays.
+  const blocking = blockingChoice ?? blockingDefault(kind, effectiveCategory, categories);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (submitting) return;
     setMessage(null);
     if (!description.trim()) {
       setMessage({ text: "Description is required.", failed: true });
       return;
     }
+    setSubmitting(true);
     try {
       const ticket = await api<Ticket>("/api/v1/tickets", {
         method: "POST",
@@ -148,7 +157,7 @@ function OpenTicketForm({
           kind,
           priority,
           blocking,
-          faultCategory: kind === "REPAIR" ? category || categories[0]?.category : kind,
+          faultCategory: kind === "REPAIR" ? effectiveCategory : kind,
           description,
         },
       });
@@ -159,7 +168,9 @@ function OpenTicketForm({
       const code = e instanceof ApiError ? e.code : undefined;
       setMessage({ text: ticketErrorMessage(code), failed: true });
       // The ticket is stored even when the vehicle could not be blocked, so the list must show it.
-      if (code === "VEHICLE_BUSY") onChanged();
+      if (reloadsListAfter(code)) onChanged();
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -213,7 +224,7 @@ function OpenTicketForm({
         <input
           type="checkbox"
           checked={blocking}
-          onChange={(e) => setBlocking(e.target.checked)}
+          onChange={(e) => setBlockingChoice(e.target.checked)}
           aria-describedby="blocking-hint"
         />
         Blocking
@@ -240,7 +251,7 @@ function OpenTicketForm({
           {message.text}
         </p>
       )}
-      <button disabled={kind === "REPAIR" && categories.length === 0}>Open ticket</button>
+      <button disabled={submitting || (kind === "REPAIR" && categories.length === 0)}>Open ticket</button>
     </form>
   );
 }
@@ -311,11 +322,14 @@ function TicketRow({
 }) {
   const [technician, setTechnician] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
   const assignable = ticket.status === "OPEN" || ticket.status === "ASSIGNED";
   const name = rowName(ticket.vehicleIdentifier ?? ticket.vehicleId, ticket.kind, ticket.faultCategory);
 
   async function assign() {
+    if (assigning) return;
     setError(null);
+    setAssigning(true);
     try {
       await api(`/api/v1/tickets/${ticket.id}/assignee`, {
         method: "PUT",
@@ -323,7 +337,12 @@ function TicketRow({
       });
       onChanged();
     } catch (e) {
-      setError(ticketErrorMessage(e instanceof ApiError ? e.code : undefined));
+      const code = e instanceof ApiError ? e.code : undefined;
+      setError(ticketErrorMessage(code));
+      // The row holds the version it was loaded with: reload so the next try is not refused again.
+      if (reloadsListAfter(code)) onChanged();
+    } finally {
+      setAssigning(false);
     }
   }
 
@@ -372,7 +391,7 @@ function TicketRow({
               type="button"
               className="secondary"
               aria-label={`Assign technician to ${name}`}
-              disabled={!technician}
+              disabled={!technician || assigning}
               onClick={assign}
             >
               Assign

@@ -202,6 +202,8 @@ function SectionLink({ to, current, children }: { to: string; current: boolean; 
       href={to}
       aria-current={current ? "page" : undefined}
       onClick={(e) => {
+        // Ctrl/Cmd/Shift/Alt-click and middle-click keep the browser's own behaviour (new tab or window).
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
         window.history.pushState({}, "", to);
         window.dispatchEvent(new PopStateEvent("popstate"));

@@ -96,3 +96,19 @@ export function selectableVehicles<T extends { state: string }>(vehicles: T[]): 
 export function rowName(vehicle: string, kind: string, category: string): string {
   return `${vehicle}, ${kind === "REPAIR" ? categoryLabel(category) : (KIND_LABEL[kind] ?? kind)}`;
 }
+
+/** Errors after which the list on screen is out of date (a changed, resolved or missing ticket) or the ticket was saved anyway. */
+export function reloadsListAfter(code: string | undefined): boolean {
+  return ["TICKET_VERSION_CONFLICT", "TICKET_NOT_ASSIGNABLE", "TICKET_NOT_FOUND", "VEHICLE_BUSY"].includes(code ?? "");
+}
+
+/** Blocking starts checked for a category that blocks the vehicle (ADR 0013); an unlisted category blocks (fail-safe); the operator can still change it. */
+export function blockingDefault(
+  kind: string,
+  category: string,
+  categories: { category: string; blocking: boolean }[],
+): boolean {
+  if (kind !== "REPAIR" || !category) return false;
+  const known = categories.find((c) => c.category === category);
+  return known ? known.blocking : categories.length > 0;
+}

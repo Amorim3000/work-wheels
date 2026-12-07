@@ -93,4 +93,20 @@ class AuthentikPersonDirectoryTest {
 
         verify(authentik, times(1)).displayName(anyString());
     }
+
+    @Test
+    void anUnreachableAuthentikIsNotAskedAboutAnySubjectInTheNextMinuteNotJustTheOneThatFailed() {
+        given(authentik.displayName(anyString())).willThrow(new IllegalStateException("down"));
+
+        directory.displayNames(List.of("a", "b", "c"));
+        directory.displayNames(List.of("b"));
+        directory.displayNames(List.of("c"));
+
+        verify(authentik, times(1)).displayName(anyString());
+
+        now.set(now.get().plusSeconds(120));
+        org.mockito.Mockito.doReturn(Optional.of("Bea")).when(authentik).displayName("b");
+
+        assertThat(directory.displayNames(List.of("b"))).containsEntry("b", "Bea");
+    }
 }

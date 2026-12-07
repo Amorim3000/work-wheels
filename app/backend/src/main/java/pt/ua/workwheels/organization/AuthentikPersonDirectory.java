@@ -26,6 +26,7 @@ class AuthentikPersonDirectory implements PersonDirectory {
     private final Clock clock;
     private final Map<String, String> known = new ConcurrentHashMap<>();
     private final Map<String, Instant> missingUntil = new ConcurrentHashMap<>();
+    private volatile Instant unreachableUntil = Instant.MIN;
 
     AuthentikPersonDirectory(AuthentikClient authentik, Clock clock) {
         this.authentik = authentik;
@@ -35,7 +36,7 @@ class AuthentikPersonDirectory implements PersonDirectory {
     @Override
     public Map<String, String> displayNames(Collection<String> subjects) {
         Map<String, String> names = new LinkedHashMap<>();
-        boolean unreachable = false;
+        boolean unreachable = clock.instant().isBefore(unreachableUntil);
         for (String subject : subjects) {
             String name = known.get(subject);
             if (name == null && !unreachable && !recentlyMissing(subject)) {
@@ -45,6 +46,7 @@ class AuthentikPersonDirectory implements PersonDirectory {
                     // One timeout per call is enough: the others are not asked while it is down.
                     LOG.warn("Could not read the display name of a member: {}", e.getMessage());
                     unreachable = true;
+                    unreachableUntil = clock.instant().plus(RETRY_AFTER);
                 }
                 if (name == null) {
                     missingUntil.put(subject, clock.instant().plus(RETRY_AFTER));
