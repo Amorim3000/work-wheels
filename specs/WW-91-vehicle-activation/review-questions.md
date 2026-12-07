@@ -74,9 +74,10 @@ Cross-cutting IDs used: XD-02, XD-09, XD-10, XD-11, XD-12, XD-13, XD-14, XD-15, 
 
 **Outcome (2026-12-07).**
 - **Decision:** the reassignment lives in the booking module as one operation reused by WW-91, WW-28 and WW-32. WW-91 keeps functional responsibility (behaviour, acceptance tests, end-to-end test); the implementation inside booking is coordinated with Afonso as WW-30 developer. Fleet → Booking only through `VehicleWithdrawn` after commit, with persistent recovery; the vehicle lock is never held while locking bookings.
-- **Provenance:** Reviewer decision (placement, report §5 C4) + Developer contract with WW-30 (Afonso, developer role) for who writes which part and the C4 shape. XD-11, XD-17.
+- **Provenance (placement in booking, WW-91 functional ownership):** Reviewer decision (report §5 C4; XD-11).
+- **Provenance (who writes which part, C4 shape):** Developer contract with WW-30 (Afonso, developer role). XD-17 for locks.
 - **Evidence:** Table 4.4; ADR 0003; review report §4–§5; register XD-11.
-- **Status:** Open, **blocking AC3 implementation**, owner Afonso (WW-30 developer) with the WW-91 author. No WW-30 branch exists on `origin` (checked 2026-12-07), so C4 has not been validated against booking code.
+- **Status:** Decided by reviewer, pending PO approval (placement); Open, **blocking AC3 implementation**, owner Afonso (WW-30 developer) with the WW-91 author (contract). No WW-30 branch exists on `origin` (checked 2026-12-07), so C4 has not been validated against booking code.
 
 
 ## Q2 Is D-17 "equivalent vehicle" decided?
@@ -141,7 +142,7 @@ BR20 allows swaps "until the trip starts". D-10 (tier b) cancels bookings free w
 - **Provenance:** Reviewer decision → **Pending PO approval** (extends D-17). XD-11.
 - **Evidence:** review report §2, §4; BR9, BR20, BR21.
 - **Status:** Decided by reviewer, pending PO approval. Not blocking the fleet side; blocks marking AC3 part 2 as accepted.
-- **Question for the PO:** "When a vehicle is deactivated or retired and no equivalent vehicle exists, may the booking stay confirmed with a warning and a new attempt at trip start?" Example: Marta booked a van for Friday 10:00–12:00 at Hub Norte; on Wednesday the van is deactivated and the only other van at Hub Norte is booked 09:00–11:00. Marta's booking stays confirmed, she sees "Your vehicle was withdrawn; we will try to find another at start" in My Bookings; on Friday at 10:00 the other van has returned, so she gets it; if not, her start is refused and the booking is released at 10:15 without a fee.
+- **Question for the PO:** "When a vehicle is deactivated or retired and no equivalent vehicle exists, may the booking stay confirmed with a warning and a new attempt at trip start?" Example: Marta booked a van for Friday 10:00–12:00 at Hub Norte. On Wednesday her van is deactivated; the only other van of Hub Norte is in Maintenance, so there is no candidate. Marta's booking stays confirmed and she sees "Your vehicle was withdrawn; we will try to find another before your trip" in My Bookings. On Thursday the other van is repaired and free on Friday 10:00–12:00, so at the window opening on Friday the swap succeeds and the warning disappears. If it were still in Maintenance, her start would be refused and the booking released at 10:15 without a fee.
 
 
 ## Q4 The in-app notice: channel, storage and owner
@@ -169,9 +170,10 @@ No source defines where the notice appears, whether it persists, whether it is m
 
 **Outcome (2026-12-07).**
 - **Decision:** option 1. The warning is carried by the booking and shown in My Bookings; no notification module. "No candidate" and a technical failure are distinct: a technical failure never produces the warning, the booking stays unhandled for recovery. A reactivation of the original vehicle makes the warning stale: the warning should be derived from current state (booking still on a non-offerable vehicle), not stored as a permanent message.
-- **Provenance:** what the user sees: part of P3/A, **Pending PO approval** (XD-11). Storage and ownership: Developer contract with WW-30 (Afonso, developer role).
+- **Provenance (what the user sees):** Pending PO approval (part of P3/A, XD-11).
+- **Provenance (storage and ownership):** Developer contract with WW-30 (Afonso, developer role).
 - **Evidence:** review report §4; ADR 0013; ADR 0017.
-- **Status:** Decided by reviewer, pending PO approval and developer contract. Not blocking the fleet side.
+- **Status:** Decided by reviewer, pending PO approval; Open (developer contract, not blocking the fleet side, owner Afonso as WW-30 developer).
 
 
 ## Q5 Which bookings are "future"
@@ -198,7 +200,7 @@ No source defines where the notice appears, whether it persists, whether it is m
 - **Decision (P2/A):** bookings in scope are Confirmed, trip not started and not expired, including those whose start window is already open. Expiry = start deadline min(start + no-show, end) (XD-09). A booking starting exactly now is in scope.
 - **Provenance:** Reviewer decision (P2/A); D-15 is a PO decision recorded in WW-107, PR #80 not merged yet; deadline from XD-09 (reviewer decision, WW-87 contract).
 - **Evidence:** BR20 "until the trip starts"; D-15; review report §2, §4.
-- **Status:** Decided by reviewer. Not blocking.
+- **Status:** Decided by reviewer, pending PO approval (non-blocking).
 
 
 ## Q6 Deactivating a Reserved or In use vehicle
@@ -226,7 +228,7 @@ No source defines where the notice appears, whether it persists, whether it is m
 - **Decision:** In use → refused with the current state, nothing scheduled, the trip is never interrupted (P1/B). Reserved → allowed; its open-window booking is reassigned while the trip has not started (P2/A). Available and Maintenance → allowed.
 - **Provenance:** Reviewer decision (P1/B, P2/A), XD-11.
 - **Evidence:** review report §2–§3.
-- **Status:** Decided by reviewer. Not blocking. Note: this differs from this question's original recommendation (option 1 allowed In use).
+- **Status:** Decided by reviewer, pending PO approval (non-blocking). Note: this differs from this question's original recommendation (option 1 allowed In use).
 
 
 ## Q7 Retiring a Reserved vehicle; retiring with future bookings
@@ -252,7 +254,7 @@ No source defines where the notice appears, whether it persists, whether it is m
 - **Decision:** retire only from Available or Maintenance; Reserved and In use are refused with the current state (option 1). Bookings not yet started on a retired vehicle are reassigned like deactivation; with no candidate, P3/A applies. Retirement does not deallocate the vehicle nor clear its `currentHub` until the PO decides XD-12.
 - **Provenance:** guard: Official requirement (Figure 3.3, AC4). Reassignment on retirement: Official requirement (Jira intro "withdrawing") plus P3/A extension → **Pending PO approval** (XD-11). Deallocation: **Pending PO approval** (XD-12).
 - **Evidence:** both Figure 3.3 versions; review report §2–§3; register XD-12.
-- **Status:** Guard and reassignment resolved; P3/A and XD-12 pending PO. Not blocking the fleet side.
+- **Status:** Resolved by source (guard, reassignment on retirement); Decided by reviewer, pending PO approval (P3/A on retirement; XD-12). Not blocking the fleet side.
 
 
 ## Q8 Active flag of a retired vehicle
@@ -269,9 +271,9 @@ No source defines where the notice appears, whether it persists, whether it is m
 
 **Outcome (2026-12-07).**
 - **Decision:** option 1. Retire sets RETIRED and `active=false` in one atomic change with one history entry. Side effect: a retired vehicle is never a reassignment candidate (D-17 "active").
-- **Provenance:** Reviewer decision; XD-12 fixes "nothing else" until the PO decides on deallocation.
+- **Provenance:** Reviewer decision (XD-12 fixes "nothing else" until the PO decides on deallocation).
 - **Evidence:** review report §3; ADR 0013 KPIs over active time.
-- **Status:** Decided by reviewer. Not blocking.
+- **Status:** Decided by reviewer, pending PO approval (non-blocking).
 
 
 ## Q9 "Retired is final" versus the existing silent no-op
@@ -294,7 +296,7 @@ No source defines where the notice appears, whether it persists, whether it is m
 - **Decision:** option 1. Explicit operations on a Retired vehicle are refused with the current state; old telemetry messages that would change nothing may still be ignored silently. Document it in the `FleetApi` javadoc at implementation.
 - **Provenance:** Reviewer decision.
 - **Evidence:** review report §3; `Vehicle.java:114-121`; PR #84 Decision D4.
-- **Status:** Decided by reviewer. Not blocking.
+- **Status:** Decided by reviewer, pending PO approval (non-blocking).
 
 
 ## Q10 Repeated activate or deactivate
@@ -309,7 +311,7 @@ No source. **Alternatives:**
 - **Decision:** option 1. Repeated activate/deactivate with a valid version → 200 with the current vehicle, no history entry, no signal, version unchanged. A stale version is still `409 VEHICLE_VERSION_CONFLICT`. A Retired vehicle is always refused, even when the flag already matches.
 - **Provenance:** Reviewer decision; XD-14 (idempotent repeat → 200).
 - **Evidence:** review report §3.
-- **Status:** Decided by reviewer. Not blocking.
+- **Status:** Decided by reviewer, pending PO approval (non-blocking).
 
 
 ## Q11 History details
@@ -337,7 +339,7 @@ No source. **Alternatives:**
   - ordering by the vehicle version after the change; REGISTER/BASELINE counted apart from transitions in SC-003; C3 supports half-open periods and the last known entry before a period.
 - **Provenance:** (a)–(c) and ordering: Reviewer decision. (d): Developer contract with WW-13 and WW-90. (e): Engineering recommendation. (f): Developer contract with WW-105.
 - **Evidence:** review report §6; ADR 0013.
-- **Status:** Decided; (d) and (f) open as developer contracts, **blocking the WW-90 integration**, not the WW-91 history table.
+- **Status:** Decided by reviewer, pending PO approval ((a)–(c), ordering); Engineering decision ((e)); Open, blocking the WW-90 integration only, owners WW-90/WW-13 ((d)) and WW-105 ((f)).
 
 
 ## Q12 Are operator screens in scope?
@@ -358,7 +360,7 @@ No source. **Alternatives:**
 - **Decision:** option 2. Extend PR #79's Vehicles page (no separate page): "Offered to clients" becomes "Activation status", separate from the operational state column; per-state actions; confirmation for retire; conflict messages with the current state.
 - **Provenance:** Reviewer decision.
 - **Evidence:** review report §7.
-- **Status:** Decided by reviewer. UI tasks blocked until PR #79 merges (still open on 2026-12-07).
+- **Status:** Decided by reviewer, pending PO approval. UI tasks blocked until PR #79 merges (still open on 2026-12-07).
 
 
 ## Q13 How the withdrawn signal crosses to booking, and its reliability
@@ -384,9 +386,10 @@ No source. **Alternatives:**
 
 **Outcome (2026-12-07).**
 - **Decision:** option 1 with persistent recovery. Fleet publishes `VehicleWithdrawn` after commit (tx 1 locks the vehicle only). Booking handles it in its own transaction (tx 2: booking → vehicles in ascending id, XD-17), binding the event's organization before the transaction starts (XD-16). Recovery: a booking-side sweep finds Confirmed, not-started bookings on vehicles that are not offerable and not yet handled, so the persisted vehicle state is the durable record; no outbox table and no Kafka unless the WW-30 owner prefers an outbox. The handler re-checks under lock, so duplicate or stale events are no-ops. Add the ArchUnit rule "fleet must not depend on booking, maintenance, billing, reporting or telemetry".
-- **Provenance:** Engineering recommendation; Developer contract with WW-30 (Afonso, developer role) and WW-28. XD-11, XD-17.
+- **Provenance (mechanism):** Engineering recommendation (XD-11, XD-17).
+- **Provenance (booking handler and sweep):** Developer contract with WW-30 (Afonso, developer role) and WW-28.
 - **Evidence:** Table 4.4; review report §5.
-- **Status:** Engineering decision, pending the developer contract. Blocks AC3 implementation only.
+- **Status:** Engineering decision (mechanism); Open, blocking AC3 implementation only, owner Afonso as WW-30 developer (booking-side contract).
 
 
 ## Q14 Timing of reassignment after a blocking fault during a trip (mention only)
@@ -418,7 +421,7 @@ D-04 (tier b) says the trip continues and future bookings are reassigned "where 
 - **Decision:** lifecycle operations for `FLEET_MANAGER` only; 403 for every other role including ADMIN and TECHNICIAN. AC6 part 2 read as: organization-scoped users get 404 on organization-scoped reads of another organization's vehicles and no rows of its history; reassignment stays within the booking's organization.
 - **Provenance:** Reviewer decision (XD-15; ADMIN has no business permissions); HTTP mapping XD-14.
 - **Evidence:** review report §7; `TenantContextFilter.java:37-38`.
-- **Status:** Decided by reviewer. Not blocking.
+- **Status:** Decided by reviewer, pending PO approval (non-blocking).
 
 
 ---
@@ -494,5 +497,7 @@ The register wins for cross-cutting items. Differences found while consolidating
 ## New items raised during consolidation (2026-12-07)
 
 - **N1 Reactivation with kept bookings.** If a deactivated vehicle is reactivated while some of its bookings carry the no-candidate warning, the warning should disappear. Proposal: derive the warning from current state (booking still on a non-offerable vehicle). Developer contract with WW-30. Non-blocking.
+- **N3 P4/A question for the PO (XD-09).** "When a booking is reassigned, should vehicle-type eligibility be the one accepted when the booking was confirmed, even if the department's deny-list changed since?" Example: Ana (Research) books an SUV for Monday. On Friday the Client Manager adds SUVs to Research's deny-list. On Saturday the SUV is deactivated. Under P4/A her booking moves to another SUV at the same hub, because SUVs were allowed when she booked; without P4/A it could only move to an allowed type, and with none it would be kept with a warning. Pending PO approval as a BR4 clarification; also needs the WW-30/WW-23 snapshot (developer contract).
+- **N4 Kept booking on a withdrawn vehicle at window opening.** See spec FR-005: swap first; otherwise a deactivated vehicle becomes Reserved while inactive and a Retired vehicle never changes state; the trip never starts on it. Developer contract with WW-87 and WW-30. Escalated to the coordinator because XD-11/XD-12 do not say it.
 - **N2 Capacity neutrality.** Deactivation and retirement never free hub capacity nor change `F` (XD-02, XD-12, XD-13). Example for the PO (XD-12): Hub Norte has capacity 10 and 10 parked vehicles; an operator retires one; the hub still counts 10 occupied places until the vehicle is physically removed and (if the PO approves XD-12) deallocated. Official requirement as read through the register; no question for WW-91.
 

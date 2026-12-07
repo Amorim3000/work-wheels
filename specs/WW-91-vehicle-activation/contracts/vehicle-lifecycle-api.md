@@ -32,7 +32,7 @@ Retirement does not deallocate the vehicle nor clear its hub (XD-12, Pending PO 
 | 401 | (security) | No session or token | — |
 | 403 | (security) | Any role other than `FLEET_MANAGER`, including ADMIN and TECHNICIAN (AC6, XD-15) | — |
 | 404 | `VEHICLE_NOT_FOUND` | Unknown or malformed id; for an organization-scoped caller, also another organization's vehicle (ADR 0016) | — |
-| 409 | `VEHICLE_LIFECYCLE_CONFLICT` (new) | The current state forbids the operation: retired (any operation); retire while Reserved or In use; deactivate while In use (P1/B) | `currentState`, `active` (AC4: "the error shows the current state") |
+| 409 | `VEHICLE_LIFECYCLE_CONFLICT` (new) | The current state forbids the operation: retired (any operation); retire while Reserved or In use; deactivate an active vehicle In use (P1/B; an already inactive one gets the no-op 200) | `currentState`, `active` (AC4: "the error shows the current state") |
 | 409 | `VEHICLE_VERSION_CONFLICT` | Stale `version` or a concurrent change | — |
 | 422 | `VALIDATION_FAILED` | Missing `version` | `fields` |
 

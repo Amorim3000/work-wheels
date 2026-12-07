@@ -136,7 +136,7 @@ Every change of operational state or of the active flag is recorded with its tim
 | Maintenance | allowed, stays Maintenance (AC2) | allowed | allowed |
 | Retired | refused | refused | refused |
 
-Provenance: Official requirement (Figure 3.3, AC2, AC4, §3.3.1) except the cells marked P1/B and P2/A (Reviewer decision). The flag is independent of the operational state. Full 30-cell table: [data-model.md](data-model.md).
+Provenance: Official requirement (Figure 3.3, AC2, AC4, §3.3.1) except the cells marked P1/B and P2/A (Reviewer decision). The flag is independent of the operational state. A repeat that changes nothing is a 200 no-op before any state guard (Q10). Full 30-cell table: [data-model.md](data-model.md).
 
 ### Functional requirements
 
@@ -157,7 +157,8 @@ Lifecycle operations (provided by WW-91):
 
   *Sources:* Jira AC3 and Design note; ADR 0013; ADR 0010; BR20; XD-11. Retirement in scope: Jira intro "withdrawing a vehicle moves its future bookings" (Official requirement) plus P3/A applied to retirement (*Pending PO approval*). Where it runs: *Developer contract with WW-30 (Afonso)*, C4.
 - **FR-005** When the move succeeds, no notification is sent. When no equivalent vehicle exists for a booking, its owner MUST be notified in the app. *Official requirement:* Jira AC3; ADR 0013.
-  - *Proposed (P3/A, Reviewer decision, Pending PO approval, XD-11):* the booking stays Confirmed on the withdrawn vehicle; a persistent warning is attached to the booking and shown in My Bookings; the swap is tried again at trip start through the same reassignment logic (WW-87). If no swap is possible at start, the start is refused (the vehicle is not offerable), and the booking is released at the no-show deadline with no fee (BR21). The user may cancel free of charge before (BR9).
+  - *Proposed (P3/A, Pending PO approval, XD-11):* the booking stays Confirmed on the withdrawn vehicle; a persistent warning is attached to the booking and shown in My Bookings; the swap is tried again when the window opens and at trip start, through the same reassignment logic (WW-87). The user may cancel free of charge before (BR9).
+  - *While the booking waits (window open, no swap yet):* on a deactivated vehicle, WW-87's normal edge applies and the vehicle becomes Reserved while still inactive; on a Retired vehicle the state never changes (Retired is terminal). In both cases the trip cannot start on that vehicle: the start is refused and the booking is released at the no-show deadline with no fee (BR21). *Developer contract with WW-87 and WW-30.*
   - The warning is owned and stored by the booking module, not a new notification module (*Developer contract with WW-30*).
   - "No candidate" and a technical failure are different outcomes. A technical failure leaves the booking unhandled, so recovery (FR-018) processes it again; it never produces the user warning.
 - **FR-006** The system MUST let an operator retire a vehicle in Available or Maintenance. Retirement atomically sets the state to Retired and the active flag to false, in one change with one history entry. Retired is terminal. *Official requirement:* Jira AC4; §3.3.1; N8; Figure 3.3. *Reviewer decision:* `active=false` (Q8).
@@ -202,7 +203,7 @@ Consumed (enforced by other stories, cited here, not built here):
 
 - **FR-C1** "Inactive vehicles are never offered" is enforced by availability search and booking (WW-29, WW-30), which filter `active = true`.
 - **FR-C2** Setting Reserved and In use is WW-87 (In use only after the deposit hold is accepted, D-16). Blocking faults putting the vehicle in Maintenance are WW-28 and WW-32; a blocking fault during a trip keeps the trip active and the vehicle goes to Maintenance after the return (D-04). Restoring to Available is WW-35, and it never changes the active flag. They are not built here, but their state changes are recorded by FR-010.
-- **FR-C3** When an open-window booking is reassigned, the old vehicle goes Reserved → Available and the new one Available → Reserved in the booking's transaction. These are WW-87's transitions reached through `fleet.api` and recorded by FR-010. *Developer contract with WW-30 and WW-87.*
+- **FR-C3** When an open-window booking is reassigned, the old vehicle goes Reserved → Available and the new one Available → Reserved in the booking's transaction. These are WW-87's transitions reached through `fleet.api` and recorded by FR-010. WW-87's window-open edge must try the swap first, and must never move a Retired vehicle to Reserved. *Developer contract with WW-30 and WW-87.*
 - **FR-C4** The trip-start swap (WW-87) reuses the same reassignment logic for one booking. *Developer contract with WW-87 and WW-30.*
 
 ### Key entities
@@ -269,22 +270,24 @@ Consumed (enforced by other stories, cited here, not built here):
 
 | Id | Decision | Provenance | Source |
 | --- | --- | --- | --- |
-| D-12 | New and pre-V5 vehicles start inactive; activation, state and allocation are independent; unknown fault codes block; V5 is not repeated | Official requirement (on main) and PO decision (confirmed 2026-12-01) | `po-divergences.md:7`, `vehicle-contract.md:66`, ADR 0013, WW-107 comment 2026-12-01 |
+| D-12 | New and pre-V5 vehicles start inactive; activation, state and allocation are independent; unknown fault codes block; V5 is not repeated | Official requirement | `po-divergences.md:7`, `vehicle-contract.md:66`, ADR 0013, WW-107 comment 2026-12-01 |
 | D-17 | Equivalent vehicle: same organization, hub and type, allowed for the department, active and not in maintenance; ranked as in BR20 | PO decision recorded in WW-107, PR #80 not merged yet | Earlier WW-107 description; PO comment 2026-12-01 |
 | D-15 | Start window from booking start to start + no-show; vehicle Reserved when it opens | PO decision recorded in WW-107, PR #80 not merged yet | WW-107 |
 | D-04, D-16 | Fault during trip: trip continues, Maintenance after return; trip active only after deposit hold accepted | PO decision recorded in WW-107, PR #80 not merged yet | `product-decisions-i4.md` |
 | P1/B | Deactivating In use is refused; nothing scheduled; trip not interrupted | Reviewer decision | Review 2026-12-07 |
 | P2/A | Deactivating Reserved is allowed; open-window booking reassigned while trip not started | Reviewer decision | Review 2026-12-07 |
-| P3/A | No candidate: keep booking, persistent warning in My Bookings, retry at trip start; also for retirement | Pending PO approval (extends D-17) | Review 2026-12-07; XD-11 |
-| P4/A | Preserve type eligibility accepted at confirmation | Pending PO approval (BR4 clarification) | Review 2026-12-07; XD-09 |
+| P3/A | No candidate: keep booking, persistent warning in My Bookings, retry at window open and trip start; also for retirement | Pending PO approval | Review 2026-12-07; XD-11 |
+| P4/A | Preserve type eligibility accepted at confirmation | Pending PO approval | Review 2026-12-07; XD-09 |
 | P5/A | Only vehicles currently at the hub are candidates | Reviewer decision | Review 2026-12-07; XD-11 |
 | Q8 | Retire sets RETIRED + active=false atomically | Reviewer decision | Review 2026-12-07; XD-12 |
-| XD-12 | Retirement does not deallocate nor clear `currentHub` until the PO decides | Pending PO approval (for the proposal); current behaviour fixed by the register | XD-12 |
+| XD-12 (now) | Retirement does not deallocate nor clear `currentHub` | Reviewer decision (interim, fixed by the register) | XD-12 |
+| XD-12 (proposal) | Retirement also deallocates and clears `currentHub` after the operator confirms the vehicle physically left | Pending PO approval | XD-12 |
 | Q9 | Explicit operations on Retired refused; silent telemetry no-ops kept | Reviewer decision | Review 2026-12-07 |
 | Q10 | Repeats are idempotent (200, no history, no signal) | Reviewer decision | Review 2026-12-07; XD-14 |
 | Q11 | History fields, REGISTER/BASELINE, SYSTEM actor, version ordering | Reviewer decision | Review 2026-12-07 |
 | Q12 | Extend PR #79 Vehicles page; "Activation status" column | Reviewer decision | Review 2026-12-07 |
-| Q13 | After-commit `VehicleWithdrawn` + persistent recovery; vehicle lock never held while locking bookings | Engineering recommendation; Developer contract with WW-30 | XD-11, XD-17 |
+| Q13 (mechanism) | After-commit `VehicleWithdrawn` + persistent recovery; vehicle lock never held while locking bookings | Engineering recommendation | XD-11, XD-17 |
+| Q13 (booking handling) | Booking handler, recovery sweep and warning storage | Developer contract with WW-30 (Afonso) | XD-11 |
 | Q15 | `FLEET_MANAGER` only | Reviewer decision | XD-15 |
 | C4 | Reassignment in booking, one operation for WW-91/28/32 | Developer contract with WW-30 (Afonso) | XD-11 |
 

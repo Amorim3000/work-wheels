@@ -23,7 +23,7 @@ Check order for every operation: validation → retired → stale version → no
 | AVAILABLE | true | no-op, 200 (Q10) | → active=false; C2 `DEACTIVATED` | → RETIRED, active=false; C2 `RETIRED` |
 | RESERVED | false | → active=true | no-op, 200 (Q10) | **refused**, `currentState=RESERVED` |
 | RESERVED | true | no-op, 200 (Q10) | → active=false; C2 `DEACTIVATED` (P2/A) | **refused**, `currentState=RESERVED` |
-| IN_USE | false | → active=true, stays IN_USE | **refused** (P1/B) | **refused** (AC4) |
+| IN_USE | false | → active=true, stays IN_USE | no-op, 200 (Q10; check order: the no-op comes before the state guard) | **refused** (AC4) |
 | IN_USE | true | no-op, 200 (Q10) | **refused**, `currentState=IN_USE` (P1/B) | **refused**, `currentState=IN_USE` (AC4) |
 | MAINTENANCE | false | → active=true, **stays MAINTENANCE** (AC2) | no-op, 200 (Q10) | → RETIRED, active=false; C2 `RETIRED` |
 | MAINTENANCE | true | no-op, 200 (Q10) | → active=false, stays MAINTENANCE; C2 `DEACTIVATED` | → RETIRED, active=false; C2 `RETIRED` |
@@ -31,7 +31,8 @@ Check order for every operation: validation → retired → stale version → no
 | RETIRED | true | unreachable after this story (retire always clears the flag); if met in old data, treated as RETIRED: every operation refused | | |
 
 Notes:
-- IN_USE + inactive is reachable only if a vehicle was deactivated before its trip started and the trip then started on it, which FR-012 and the trip-start check (WW-87) forbid. It stays in the table so the decision-table test covers it.
+- IN_USE + inactive should be unreachable: a trip never starts on an inactive vehicle (FR-012, WW-87 trip-start check). It stays in the table so the decision-table test covers it.
+- RESERVED + inactive is reachable: a kept booking (P3/A) on a deactivated vehicle whose window opens without a successful swap (FR-005).
 - Retire is the only WW-91 operation that changes `state`.
 - C2 is published after commit for every effective deactivation and retirement, never for a no-op or a refusal.
 
