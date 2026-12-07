@@ -57,7 +57,7 @@ As a fleet operator, I see how many vehicles are in each lifecycle state, and se
 ## Success criteria
 - **SC-001:** Unit tests of the pure read model with a fixture containing every state (names carry FR-O3/FR-O5 and the criterion).
 - **SC-002:** Integration tests over HTTP with real PostgreSQL: fixture with every state, two client organizations and unallocated vehicles, filters, shortage, ticket counts, the role matrix, and a concurrency test (US5).
-- **SC-003:** Cucumber feature `features/reporting/fleet-dashboard.feature` tagged `@REQ_WW-26`, one scenario group per criterion, each scenario tagged `@TEST_WW-41` until the atomic Tests exist.
+- **SC-003:** Cucumber feature `features/reporting/fleet-dashboard.feature` tagged `@REQ_WW-26`, one scenario group per criterion, each scenario tagged `@TEST_WW-154` to `@TEST_WW-158` (AT-US06-AC1 to AC5; umbrella WW-41) since the atomic Tests exist.
 - **SC-004:** ArchUnit rules for `reporting` pass; `make verify` exits 0.
 - **SC-005:** Playwright: dashboard visible to the fleet manager, filters, shortage, ticket panel link, unavailable states, axe scan, phone width; endpoints in the authorization matrix.
 

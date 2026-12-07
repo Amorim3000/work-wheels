@@ -5,8 +5,8 @@ Feature: Fleet operator dashboard (US06)
   So that shortages and SLA risks are visible early
 
   # Contract: GET /api/v1/dashboard/fleet and /api/v1/dashboard/tickets (specs/WW-26-operator-dashboard/spec.md). Every
-  # scenario carries @TEST_WW-41, the umbrella Xray Test of WW-26, until the atomic Tests AT-US06-AC1 to AC5 exist; the
-  # owner then replaces each tag with the key of its criterion (the @ACn tag says which). Exact counts are taken inside
+  # scenario carries the @TEST_ key of the Xray Test of its criterion: AT-US06-AC1 to AC5 = WW-154 to WW-158 (the umbrella
+  # Test WW-41 stays linked to the story; the @ACn tag says which criterion). Exact counts are taken inside
   # client organizations created by the scenario, because the database is shared by every test of the run. A vehicle is
   # put in a lifecycle state, active flag or organization by writing the row through the repository: activation (WW-91),
   # allocation (US01) and bookings do not exist yet. The ticket panel's link and the "unavailable" wording are checked by
@@ -15,7 +15,7 @@ Feature: Fleet operator dashboard (US06)
   Background:
     Given I am signed in as a fleet manager
 
-  @TEST_WW-41 @AC1
+  @TEST_WW-154 @AC1
   Scenario: Each vehicle is counted once, in one lifecycle state, and the active flag is shown apart
     Given a client organization "Hospital"
     And these vehicles:
@@ -39,7 +39,7 @@ Feature: Fleet operator dashboard (US06)
     And the dashboard shows 3 active and 3 inactive vehicles
     And the dashboard shows 4 "ELECTRIC_BIKE" and 2 "CARGO_BIKE" vehicles
 
-  @TEST_WW-41 @AC1
+  @TEST_WW-154 @AC1
   Scenario: Across the whole fleet the state counts and the active counts each add up to the total
     Given a client organization "Clinic"
     And these vehicles:
@@ -51,7 +51,7 @@ Feature: Fleet operator dashboard (US06)
     And every lifecycle state is listed and the state counts add up to the total
     And the active and inactive counts add up to the total
 
-  @TEST_WW-41 @AC2
+  @TEST_WW-155 @AC2
   Scenario: A client filter counts only that client's vehicles and excludes unallocated ones
     Given a client organization "North"
     And a client organization "South"
@@ -67,7 +67,7 @@ Feature: Fleet operator dashboard (US06)
     And the dashboard lists only client "North"
     And unallocated vehicles are reported as excluded, not as 0
 
-  @TEST_WW-41 @AC2
+  @TEST_WW-155 @AC2
   Scenario: A type filter counts only vehicles of that type
     Given a client organization "East"
     And these vehicles:
@@ -86,7 +86,7 @@ Feature: Fleet operator dashboard (US06)
       | MAINTENANCE | 0     |
       | RETIRED     | 0     |
 
-  @TEST_WW-41 @AC2
+  @TEST_WW-155 @AC2
   Scenario: Without a client filter unallocated vehicles are counted in their own group
     Given I have read the fleet dashboard
     And these vehicles:
@@ -98,7 +98,7 @@ Feature: Fleet operator dashboard (US06)
     And the unallocated count is 2 higher than before
     And the total is 2 higher than before
 
-  @TEST_WW-41 @AC3
+  @TEST_WW-156 @AC3
   Scenario: A client with no available vehicle is highlighted as a shortage
     Given a client organization "Short"
     And a client organization "Served"
@@ -116,7 +116,7 @@ Feature: Fleet operator dashboard (US06)
     And client "Empty" is highlighted as a shortage with 0 available vehicles
     And client "Served" is not highlighted as a shortage
 
-  @TEST_WW-41 @AC4
+  @TEST_WW-157 @AC4
   Scenario: The ticket panel counts open, unassigned and near-deadline tickets
     Given I have read the ticket panel
     And a registered vehicle with identifier "WW-DSH-0061", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
@@ -132,7 +132,7 @@ Feature: Fleet operator dashboard (US06)
     Then the response status is 200
     And the ticket panel shows 3 more open, 2 more unassigned and 1 more near-deadline tickets than before
 
-  @TEST_WW-41 @AC5
+  @TEST_WW-158 @AC5
   Scenario: Counts reflect the committed state while vehicles change concurrently
     Given a client organization "Busy"
     And these vehicles:

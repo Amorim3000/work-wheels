@@ -4,13 +4,13 @@
 
 ## Phase 0 — Agreement
 - [x] T001 Spec written from the Jira text pasted by the owner on 2026-12-07 (five criteria), with decisions W26-D1 to W26-D12, each in one property or one named function.
-- [ ] T002 [HUMAN + draft] Split the umbrella Xray Test WW-41 into one Test per criterion. The agent drafted the import file (five Cucumber Tests, AT-US06-AC1 to AC5, requirement WW-26); the owner imports it, gives the keys, and the scenarios' `@TEST_WW-41` tags are then replaced by the key of their `@ACn` criterion.
+- [x] T002 [HUMAN + draft] Split the umbrella Xray Test WW-41 into one Test per criterion. The agent drafted the import file (five Cucumber Tests, AT-US06-AC1 to AC5, requirement WW-26); the owner imports it, gives the keys, and the scenarios' `@TEST_WW-41` tags are then replaced by the key of their `@ACn` criterion.
 - [ ] T003 Reviewer approves spec and plan; Product Owner confirms or changes the decisions (in particular W26-D4, W26-D9).
 
 ## Phase 1 — Tests first
 - [x] T004 [P] Unit tests: `FleetOverviewTest` (fixture with every state), `ShortagePolicyTest`, `FleetDashboardServiceTest`, `TicketSummaryTest`, `ReportingArchitectureTest`.
 - [x] T005 [P] Integration tests: `DashboardApiIT` (every state, two clients, unallocated, filters, shortage, ticket counts, role matrix incl. HEAD, filter errors), `DashboardConcurrencyIT` (concurrent changes; states swapped in transactions; uncommitted change not counted), `DashboardSnapshotIT` (one snapshot for the whole answer), `DashboardActiveRuleIT` (W26-D4 flipped by configuration).
-- [x] T006 [P] Cucumber `features/reporting/fleet-dashboard.feature` (`@REQ_WW-26`, every scenario `@TEST_WW-41` and `@ACn`) with `DashboardSteps`.
+- [x] T006 [P] Cucumber `features/reporting/fleet-dashboard.feature` (`@REQ_WW-26`, every scenario `@TEST_WW-154` to `@TEST_WW-158` and `@ACn`) with `DashboardSteps`.
 
 ## Phase 2 — Backend
 - [x] T007 `fleet.api.FleetInventoryQuery` (one JPQL projection, caller's tenant scope), `maintenance.api.TicketSummaryQuery` (shares the near-deadline function with the WW-116 list), `organization.api.ClientDirectory`.
