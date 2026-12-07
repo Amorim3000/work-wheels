@@ -1,64 +1,75 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-18.
 
 # Tasks: WW-117 — Technical metrics in the client backoffice
 
 **Input:** [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md), [contracts/](contracts/), [test-strategy.md](test-strategy.md).
-**Format:** `[ID] [P?] [Story] Description`. `[P]` = can run in parallel (different files). US1 = values for a period (AC1, AC3), US2 = unavailable (AC2), US3 = roles (AC4), US4 = no tenant labels (AC5).
-**Gate:** every implementation task is **blocked until the spec is approved**. Tasks that also wait for a specific decision name it. Tests come first where the QA Manual asks for TDD (rule logic).
+**Format:** `[ID] [P?] [Story] Description`. US1 = values for a period (AC1, AC3, proposed AC6), US2 = unavailable states (AC2, RQ11), US3 = roles and scope (AC4), US4 = labels (AC5).
+**Gate:** no implementation before the team accepts the 2026-12-07 Reviewer decisions. Tasks marked **[XD-18]** are blocked until the ADR 0008 amendment and AC5/AC6 are approved. Rule logic is test-first (QA Manual, selective TDD).
+**Estimate (proposed, not agreed):** 8 points with the organization scope, 5 if XD-18 is rejected (was "3, not yet agreed" in Jira). Breakdown: [research.md R15](research.md#r15-re-estimate-proposed-not-agreed).
 
-## Phase 0: Approval (not code)
+## Phase 0: Approvals (not code)
 
-- [ ] T001 PO/QA/team answer RQ1–RQ6 in [review-questions.md](review-questions.md); record the answers in the spec's Clarifications section with their tier; remove the matching `[NEEDS CLARIFICATION]` markers.
-- [ ] T002 QA splits WW-121 into per-criterion Tests from [traceability.md](traceability.md) and records the keys.
+- [ ] T001 Present XD-18 with the texts in research.md R14: ADR 0008 amendment (team/architecture), AC5 rewording and new AC6 (PO), Product Specification wording (PO), QA Manual §4.3 wording (QA owner). Record each outcome in review-questions.md.
+- [ ] T002 PO decides whether fleet managers and admins may select one organization (XD-18).
+- [ ] T003 Agree the developer contract with the fleet module owner: nullable `organizationId` on `fleet.api.VehicleRef`.
+- [ ] T004 QA splits WW-121 into per-criterion Tests from [traceability.md](traceability.md) (including the isolation scenario once AC6 is approved) and records the keys.
+- [ ] T005 Team agrees the estimate.
 
-## Phase 1: Setup (blocked until spec approved)
+## Phase 1: Setup
 
-- [ ] T003 Create package `app/backend/src/main/java/pt/ua/workwheels/reporting/{domain,application,adapter/prometheus,adapter/web,config}`.
-- [ ] T004 [P] Add ArchUnit rules for `reporting` (domain free of Spring; no access to other modules' internals) in `app/backend/src/test/java/.../ArchitectureTest.java`.
-- [ ] T005 [P] Add the test dependency chosen under RQ8 (WireMock, or none with `MockRestServiceServer`) in `app/backend/pom.xml`. Blocked by RQ8.
+- [ ] T006 Create package `reporting/{domain,application,adapter/prometheus,adapter/web,config}`.
+- [ ] T007 [P] ArchUnit rules for `reporting` (domain free of Spring; only `organization.api` from other modules).
+- [ ] T008 [P] Add WireMock (test scope) to `app/backend/pom.xml`.
+- [ ] T009 [P] Add a `make` target and a CI step running `promtool test rules` (image `prom/prometheus:v3.16.0`) on `app/monitoring/alerts.test.yml` and `app/monitoring/technical-metrics.test.yml`.
 
-## Phase 2: Foundational metrics (blocked until spec approved and RQ6)
+## Phase 2: Meters
 
-- [ ] T006 [P] Write failing unit tests for the lag timer in `TelemetryServiceTest`/`TelemetryMetricsTest`: APPLIED records post-upsert clock − `observed_at`; other outcomes record nothing; negative duration increments `telemetry.lag.invalid`.
-- [ ] T007 Implement `telemetry.lag` timer (histogram) and `telemetry.lag.invalid` counter in `telemetry/application/TelemetryMetrics.java`; record from `telemetry/application/TelemetryService.java` after `upsertIfNewer` returns APPLIED.
-- [ ] T008 [P] Enable `management.metrics.distribution.percentiles-histogram.http.server.requests` in `app/backend/src/main/resources/application.yml`; integration test asserts `http_server_requests_seconds_bucket` is exported.
-- [ ] T009 Extend the MQTT integration test to assert `telemetry_lag_seconds_count` grows with applied messages.
+- [ ] T010 [P] Failing unit tests for the lag timer: `APPLIED` records post-upsert clock − `observed_at`; other outcomes record nothing; negative duration increments `telemetry.lag.invalid` only; the clock is read after `upsertIfNewer` returns.
+- [ ] T011 Implement `telemetry.lag` and `telemetry.lag.invalid` in `TelemetryMetrics`; record from `TelemetryService`.
+- [ ] T012 [P] Enable SLO buckets for `http.server.requests` in `application.yml`; integration test asserts `http_server_requests_seconds_bucket` with the agreed `le` values is exported and carries no organization tag.
+- [ ] T013 [P] Coverage marker gauge; integration test asserts it is exported from startup.
+- [ ] T014 Failing tests then the API request timer (platform part): every `/api/v1/**` request except `/api/v1/status`, including 401/403; `server_error` true for 5xx and unhandled exceptions; no `organization` tag (T016 adds it after XD-18).
+- [ ] T015 Extend the MQTT integration test: `telemetry_lag_seconds_count` grows by the number of applied messages.
+- [ ] T016 **[XD-18]** Organization attribution on requests (request attribute from scope resolution) and on telemetry (`VehicleRef.organizationId`, after T003). Tests: client manager and employee of org A → `A`; fleet manager, technician, admin, unauthenticated → `none`; vehicle reallocated A → B: earlier samples stay on A, later on B; unallocated vehicle → `none`.
+- [ ] T017 **[XD-18]** Invariant test: per-organization counts plus `none` equal the platform count for the same window.
 
-**Checkpoint:** p95 latency and lag are computable from Prometheus.
+**Checkpoint:** every series in contracts/metrics-source-port.md exists on a real scrape; exact names confirmed and the contract updated if they differ.
 
-## Phase 3: US2 — Never show missing data as healthy (P1) (blocked until spec approved and RQ2)
+## Phase 3: US2 — Never show missing data as healthy
 
-- [ ] T010 [P] [US2] Write failing unit tests for `AvailabilityPolicy` with the boundary table in test-strategy.md (`m − 1`, `m`, fractional, empty, NaN, unreachable, real zero).
-- [ ] T011 [US2] Implement `MeasurementPeriod`, `MetricKind`, `TechnicalMetric`, `SourceReading`, `TechnicalMetricsSource`, `AvailabilityPolicy` in `reporting/domain/`.
-- [ ] T012 [US2] Write adapter integration tests against the fake Prometheus: down, slow beyond timeout, HTTP 500, `status:"error"`, empty vector, NaN, one query failing while others answer.
-- [ ] T013 [US2] Implement `reporting/adapter/prometheus/PrometheusMetricsSource.java` (RestClient, timeout, `Unreachable` on any failure) and `reporting/config/ReportingConfiguration.java` (`base-url` without default, `timeout`, `min-samples`).
+- [ ] T018 [P] [US2] Failing unit tests for `AvailabilityPolicy`: four states and their order; counts 99/100; coverage 0.89/0.90; fractional counts; empty, NaN, ±Inf, negative, ratio > 1; real zero.
+- [ ] T019 [US2] Implement the domain types and `AvailabilityPolicy`.
+- [ ] T020 [US2] WireMock adapter tests: connection refused, slow beyond 500 ms, HTTP 500, `status:"error"`, unparsable body, empty value vector, NaN, one query failing while others answer; empty count → 0 (organization without requests), empty API coverage → 0 (period before the release), empty telemetry coverage → 0 (MQTT disabled).
+- [ ] T021 [US2] Implement `PrometheusMetricsSource` and `ReportingConfiguration`; golden-string unit test: rendered queries equal those in `technical-metrics.test.yml`.
+- [ ] T022 [P] [US2] promtool `technical-metrics.test.yml`: p95, error rate, counts, coverage on deterministic series — two organizations plus `none`, a counter reset, real zero errors, a scrape gap of more than 10 %, a period before the marker existed, MQTT unsubscribed for part of the window.
 
-## Phase 4: US1 — Values for a period (P1) (blocked until spec approved, RQ3, RQ4, RQ5)
+## Phase 4: US1 — Values for a period and scope
 
-- [ ] T014 [P] [US1] Write failing unit tests for period validation in `TechnicalMetricsService` (injected `Clock`; bounds from RQ5).
-- [ ] T015 [US1] Write the integration test for AC3: fixture responses with hand-computed expected p95, rate and counts; the adapter must send exactly the PromQL in contracts/metrics-source-port.md.
-- [ ] T016 [US1] Implement `reporting/application/TechnicalMetricsService.java` and `reporting/adapter/web/TechnicalMetricsController.java` (`GET /api/v1/reporting/technical-metrics`, 422 Problem Details via `api/Problems`).
-- [ ] T017 [US1] Cucumber feature `app/backend/src/test/resources/features/reporting/technical-metrics.feature` with the AC1, AC2, AC3 scenarios, tagged `@REQ_WW-117`.
-- [ ] T018 [P] [US1] Frontend: Vitest tests then `app/frontend/src/pages/TechnicalMetricsPanel.tsx` (period control per RQ5, three values, counts, "unavailable" with reason, help text per RQ1/RQ3); API call in `app/frontend/src/api.ts`.
-- [ ] T019 [US1] Place the panel in `ClientArea`, `FleetArea` and `AdminArea` (`app/frontend/src/pages/Areas.tsx`).
-- [ ] T020 [US1] Set `WORK_WHEELS_REPORTING_PROMETHEUS_BASE_URL=http://prometheus:9090` for the backend in `app/compose.monitoring.yml` (configuration only, no new service).
+- [ ] T023 [P] [US1] Failing unit tests: preset parsing, default `PT1H`, `from`/`to` from an injected `Clock`, same `from`/`to` for every query.
+- [ ] T024 [US1] Implement `TechnicalMetricsService` (scope resolution, parallel reads under one deadline) and `TechnicalMetricsController`.
+- [ ] T025 [US1] Cucumber feature `features/reporting/technical-metrics.feature` (AC1, AC2, AC3, RQ11; AC6 once approved), `@REQ_WW-117`.
+- [ ] T026 [P] [US1] Frontend Vitest tests then `TechnicalMetricsPanel.tsx`: presets, scope label, three values, counts marked approximate, coverage, four states in plain words, ratio → percentage, help text; API call in `api.ts`.
+- [ ] T027 [US1] Place the panel in `ClientArea`, `FleetArea`, `AdminArea`.
+- [ ] T028 [US1] Set `WORK_WHEELS_REPORTING_PROMETHEUS_BASE_URL=http://prometheus:9090` for the backend in `app/compose.monitoring.yml` (configuration only).
 
-## Phase 5: US3 — Roles (P1) (blocked until spec approved; technician line waits for RQ7)
+## Phase 5: US3 — Roles and scope
 
-- [ ] T021 [US3] Security integration tests: 200 for client manager, fleet manager, admin; 403 for employee; 401 without session; technician per RQ7.
-- [ ] T022 [US3] Add the route rule in `iam/SecurityConfiguration.java`.
-- [ ] T023 [US3] Playwright `app/e2e/tests/technical-metrics.spec.ts`: allowed roles see the panel (values "unavailable" in E2E), employee sees no link and is refused, axe has no violations.
+- [ ] T029 [US3] Security integration tests: 200 for client manager, fleet manager, admin; 403 for employee and technician; 401 without session.
+- [ ] T030 [US3] **[XD-18]** Isolation tests with two organizations: client manager A gets scope A and only A's numbers; `organizationId=B` → 404 identical to unknown; client manager with zero or two organizations → 403; fleet manager and admin get platform; `organizationId` from fleet manager/admin → 422 until T002 decides.
+- [ ] T031 [US3] Route rule in `iam/SecurityConfiguration.java`.
+- [ ] T032 [US3] Playwright `technical-metrics.spec.ts`: allowed roles see the panel (values `SOURCE_UNAVAILABLE` in E2E), employee and technician see no link and are refused, axe has no violations.
 
-## Phase 6: US4 — No tenant labels (P1) (blocked until spec approved)
+## Phase 6: US4 — Labels
 
-- [ ] T024 [US4] Integration test: traffic and telemetry from two synthetic organizations, then scan every label value from `/actuator/prometheus` for organization ids, subjects, e-mails and vehicle identifiers.
+- [ ] T033 [US4] Label scan integration test after traffic from two organizations and several users: no names, departments, subjects, e-mails, tokens, vehicle or booking identifiers in any label; `organization` only on the two allowed meters with UUID or `none` (the second assertion only after XD-18; until then the test asserts no `organization` label at all).
+- [ ] T034 [US4] Cardinality check on a deployed stack: `prometheus_tsdb_head_series` and TSDB size before and after the release, recorded in the handoff.
 
 ## Phase 7: Polish
 
-- [ ] T025 Update docs at their owner: `doc/content/architecture/telemetry-contract.md` (lag metric), `doc/content/qa/slo-and-load.md` (server-side error-rate definition, if RQ3 changes it; QA owns), ADR 0008 implementation note. Docs are not in this spec package; they change in the implementation PR.
-- [ ] T026 Run `make verify` and `make e2e`; fill the handoff ([qa/handoff-contract.md](../../qa/handoff-contract.md)); run the deployed AC3/AC5 checks from [quickstart.md](quickstart.md) when an environment with the monitoring overlay is available.
+- [ ] T035 Docs at their owners, in the implementation PR: `telemetry-contract.md` (lag metric), `prometheus.yml:8` comment (after XD-18), ADR 0008 implementation note. `slo-and-load.md` is not changed (RQ3).
+- [ ] T036 Run `make test`, `make integration`, `make frontend-build`, `make verify`, `make e2e`, the promtool target; fill the handoff; run the deployed AC3 comparison from [quickstart.md](quickstart.md).
 
 ## Dependencies
 
-T001 → everything after Phase 0. T006 → T007; T008 and T007 → T015. T010 → T011 → T013 → T016. T012 → T013. T014 → T016. T016 → T017, T018 → T019. T021 → T022 → T023. T024 needs T007 and T008. T025, T026 last.
-Parallel after approval: T004, T005, T006, T008, T010, T014, T018 (tests and frontend scaffolding).
+T001–T005 before anything **[XD-18]**. T010 → T011; T012, T013, T014 → T022. T003 → T016 → T017. T018 → T019 → T021 → T024. T020 → T021. T023 → T024 → T025, T026 → T027. T029 → T031 → T032. T030 after T016 and T024. T033 after T011, T014 (and T016). T035, T036 last.
+Parallel after the gate: T007, T008, T009, T010, T012, T013, T018, T022, T023, T026.

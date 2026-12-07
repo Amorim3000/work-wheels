@@ -1,39 +1,38 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
-
 # Specification Quality Checklist: WW-117 — Technical metrics in the client backoffice
 
 **Purpose:** Check that the spec is complete and of good quality before planning.
-**Created:** 2026-12-07
+**Created:** 2026-12-07 | **Updated:** 2026-12-07 (review consolidation)
 **Feature:** [spec.md](../spec.md)
 
 Marked by the spec author. Reviewers own the final marks.
 
 ## Content quality
 
-- [ ] No implementation details (languages, frameworks, APIs). *Not met. The Jira ACs name Prometheus and PromQL (AC3, Table 4.5), so the spec names them too. Java, module and endpoint details are kept to plan.md and contracts/.*
+- [ ] No implementation details (languages, frameworks, APIs). *Not met. The Jira ACs name Prometheus and PromQL (AC3, Table 4.5), so the spec names them too. Java, module and endpoint details stay in plan.md and contracts/.*
 - [x] Focused on user value and business needs
 - [x] Written for non-technical stakeholders, apart from the Prometheus reference that comes from the AC
 - [x] All mandatory sections completed
 
 ## Requirement completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain. *Not met: RQ1 (tenant scope), RQ2 (minimum samples), RQ3 (error definition), RQ4 (latency scope), RQ5 (period bounds), RQ7 (technician), RQ9 (SLO5 budget) are open, as the instructions require.*
-- [ ] Requirements are testable and unambiguous. *FR-001, FR-002, FR-004, FR-006, FR-008 and FR-010 are testable only once their markers are resolved.*
+- [x] No [NEEDS CLARIFICATION] markers remain. *RQ1–RQ11 have Reviewer decisions (2026-12-07). They are not PO-approved.*
+- [ ] No unresolved contradiction with official requirements. *Not met: FR-010 (per-organization) contradicts ADR 0008, Jira AC5, the Product Specification data section and QA Manual §4.3 (XD-18). Proposed texts in research.md R14.*
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
-- [x] Success criteria are technology-agnostic. *SC-001 refers to "the documented Prometheus query", which comes from AC3.*
-- [x] All acceptance scenarios are defined (one per Jira AC; AC2 split into its two causes)
+- [x] Success criteria are technology-agnostic. *SC-001 refers to "the PromQL result", which comes from AC3.*
+- [x] All acceptance scenarios are defined (one per Jira AC; AC2 split by cause; proposed AC6 marked Pending)
 - [x] Edge cases are identified
-- [x] Scope is clearly bounded (out-of-scope section cites WW-90, WW-84, WW-27, WW-24, WW-86)
-- [x] Dependencies and assumptions identified
+- [x] Scope is clearly bounded (WW-90, WW-84, WW-28, WW-27, WW-24, WW-86)
+- [x] Dependencies and assumptions identified (including the fleet developer contract)
 
 ## Feature readiness
 
-- [ ] All functional requirements have clear acceptance criteria. *Blocked by the open markers above.*
+- [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
-- [ ] Feature meets measurable outcomes defined in Success Criteria. *Cannot be assessed before the decisions and the implementation.*
+- [ ] Feature meets measurable outcomes defined in Success Criteria. *Cannot be assessed before implementation.*
 - [x] No implementation details leak into specification beyond what the ACs name
 
 ## Notes
 
-- Gate result: **not ready for approval**. Seven markers remain (RQ1–RQ5, RQ7, RQ9); RQ1 blocks approval and RQ2–RQ5 block implementation (see review-questions.md). This is recorded, not resolved.
-- Spec Kit's default limit of 3 markers and "informed guesses" were deliberately not applied (I4 agent instructions).
+- Gate result: **not ready for approval** until XD-18 is approved (ADR 0008 amendment by the team, AC5 rewording and AC6 by the PO, Product Specification and QA Manual wording) and the PO decides organization selection for fleet managers and admins.
+- If XD-18 is rejected, the spec falls back to platform-only (research R13 option D); FR-010 and proposed AC6 are then removed and FR-012 holds as written.

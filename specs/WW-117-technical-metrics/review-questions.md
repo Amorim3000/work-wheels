@@ -1,8 +1,8 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-18 (ADR 0008 amendment, AC5 rewording and AC6, Product Specification and QA Manual wording), XD-18 organization selection for FLEET_MANAGER/ADMIN.
 
 # Review questions: WW-117 — Technical metrics
 
-Ten open points. Recommendations are recommendations only: nothing here is decided. "Blocks the spec" means the spec cannot be approved as is; "blocks implementation" means the spec can be approved with the marker, but the affected code cannot be finished.
+This file is history. The original ten questions and their text are kept as written on 2026-12-07 (first draft); each now has an **Outcome (2026-12-07)** block from the review consolidation, and RQ11 was added. Original text, kept: "Ten open points. Recommendations are recommendations only: nothing here is decided." "Blocks the spec" means the spec cannot be approved as is; "blocks implementation" means the spec can be approved with the marker, but the affected code cannot be finished.
 
 | ID | Topic | Blocking | Who decides |
 | --- | --- | --- | --- |
@@ -16,6 +16,22 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 | RQ8 | Test environment: WireMock and Prometheus in E2E | Blocks implementation (test tasks) | Engineering, team |
 | RQ9 | Does SLO5 apply to this endpoint; timeout budget | Non-blocking | QA |
 | RQ10 | WW-86 AC6 is still "to confirm at refinement" | Non-blocking for WW-117 | PO (in WW-86) |
+
+### Status after the 2026-12-07 review
+
+| ID | Outcome | Provenance | Status |
+| --- | --- | --- | --- |
+| RQ1 | Per-organization for client managers; platform for fleet managers and admins | Reviewer decision; XD-18 | Pending ADR 0008 amendment + AC5/AC6 — blocks spec approval |
+| RQ2 | Minimum 100 samples, configurable | Reviewer decision | Pending PO approval, not blocking |
+| RQ3 | 5xx only; k6 unchanged | Reviewer decision | Pending PO approval, not blocking |
+| RQ4 | One aggregated p95 per scope; per-route buckets kept | Reviewer decision | Pending PO approval, not blocking |
+| RQ5 | Presets 15 min / 1 h (default) / 24 h / 7 d | Reviewer decision | Pending PO approval, not blocking |
+| RQ6 | WW-117 adds the meters | Reviewer decision | Pending agreement of WW-84/WW-28 owners on names |
+| RQ7 | CLIENT_MANAGER, FLEET_MANAGER, ADMIN; EMPLOYEE, TECHNICIAN denied | Reviewer decision; XD-18 | Pending PO approval, not blocking |
+| RQ8 | WireMock + promtool + IT + Playwright/axe + deployed; no Prometheus in E2E | Reviewer decision | Pending PO approval, not blocking |
+| RQ9 | Endpoint p95 < 800 ms; 500 ms Prometheus budget | Reviewer decision | Pending PO approval; measure |
+| RQ10 | WW-86 reuses panel and contract | Reviewer decision; XD-18 | Resolved |
+| RQ11 | Coverage < 90 % → `INSUFFICIENT_COVERAGE` | Reviewer decision; measurement Engineering recommendation | Pending PO approval, not blocking |
 
 ---
 
@@ -34,6 +50,8 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 
 **Blocking?** Blocks the spec (FR-010). **Who decides:** PO.
 
+**Outcome (2026-12-07).** Decision: per-organization technical metrics, following UC10, US21 and N6; the original recommendation (platform-wide for everyone) is kept above as history and is reversed. A client manager sees only their own organization, determined server-side from the membership (never from a parameter); another organization → `404 ORGANIZATION_NOT_FOUND`; no single organization → 403. Fleet managers and admins see the platform view; per-organization selection for them is a proposal. Provenance: **Reviewer decision** (access rule per XD-18); isolation rule Official requirement (BR17, ADR 0016, XD-14, XD-16). Evidence: research R6, R7, R13; proposed texts R14. Status: **Decided by reviewer, pending approval — blocks spec approval**: ADR 0008 amendment (team/architecture), AC5 rewording and new AC6 (PO), Product Specification and QA Manual wording (PO, QA owner). Open, non-blocking for the platform part: PO decides whether FLEET_MANAGER/ADMIN may select one organization (XD-18). Owner: Francisco (story author) to present.
+
 ## RQ2. What is the minimum sample count for "too few samples"?
 
 **Context and source.** Jira AC2. Neither the Spec nor the QA Manual gives a number. QA §4.3 mentions only "calibrated minimum sample counts" for alerts and "missing or insufficient data is unknown, not healthy".
@@ -48,6 +66,8 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 **Recommendation.** Option 1, configurable (`work-wheels.reporting.min-samples`), and the same value the alert rules will use (WW-84), so the panel and alerts agree. I am not proposing a value: the QA Manual says it must be calibrated, and inventing one would be a guessed default.
 
 **Blocking?** Blocks implementation (policy tests need the boundary). **Who decides:** PO with QA.
+
+**Outcome (2026-12-07).** Decision: one minimum of 100 samples per metric, evaluated for the metric and scope, configurable (`work-wheels.reporting.min-samples`) and subject to calibration. Boundary tests 99/100. Provenance: **Reviewer decision**. Evidence: QA §4.3 "calibrated minimum sample counts". Status: Decided by reviewer, pending PO approval; not blocking implementation (configuration value).
 
 ## RQ3. Which responses count as errors?
 
@@ -64,6 +84,8 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 
 **Blocking?** Blocks implementation. **Who decides:** PO with QA.
 
+**Outcome (2026-12-07).** Decision: the panel's error rate counts only HTTP 5xx responses observed by the backend (unhandled exceptions included), divided by all requests of the same population and scope. The k6 definition in `slo-and-load.md` is **not** changed; the recommendation above to align k6 is withdrawn. Provenance: **Reviewer decision**. Evidence: research R4. Status: Decided by reviewer, pending PO approval; not blocking.
+
 ## RQ4. One API latency figure, or per route?
 
 **Context and source.** The Jira AC asks for "API p95 latency" (one figure). SLO1/2/5 are per endpoint (POST bookings, GET vehicles, dashboard/KPI). QA §4.3 says per route and method, and never average instance percentiles. Booking and dashboard endpoints do not exist yet (WW-30, WW-89/90).
@@ -78,6 +100,8 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 **Recommendation.** Option 3: ship the overall figure (AC), keep the contract additive so per-SLO figures can be added once the endpoints exist.
 
 **Blocking?** Blocks implementation (route filter). **Who decides:** PO with QA.
+
+**Outcome (2026-12-07).** Decision: one aggregated p95 for the selected scope over `/api/v1/**` except `/api/v1/status`; `http.server.requests` keeps per-route and per-method buckets for individual SLO evaluation (WW-84). The aggregated p95 does not prove any per-endpoint SLO; the SLOs are unchanged. Provenance: **Reviewer decision**; bucket choice Engineering recommendation (research R2). Evidence: review report §2 (RQ4); research R2, R5. Status: Decided by reviewer, pending PO approval; not blocking.
 
 ## RQ5. Which periods can be selected?
 
@@ -94,6 +118,8 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 
 **Blocking?** Blocks implementation (validation and UI). **Who decides:** PO; DevOps confirms retention.
 
+**Outcome (2026-12-07).** Decision: presets 15 minutes, 1 hour (default), 24 hours, 7 days, ending at the request time. The API takes `period`, not free `from`/`to`. Consequence shown to the PO: the 7-day preset equals retention (7 d / 1 GB) and will often read `INSUFFICIENT_COVERAGE`. Provenance: **Reviewer decision**. Evidence: research R1, R12. Status: Decided by reviewer, pending PO approval; not blocking.
+
 ## RQ6. Who adds the telemetry lag timer and the HTTP histogram buckets?
 
 **Context and source.** Neither exists (research R2, R3). ADR 0008 decides that lag is a Micrometer timer; no code implements it. WW-84 says "Metrics available to WW-117". WW-84 ties SLO3 to WW-28. QA §4.3 says "extend TelemetryMetrics".
@@ -109,6 +135,8 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 
 **Blocking?** Blocks implementation. **Who decides:** Team (Francisco owns WW-84 and WW-117; Nuno owns WW-28).
 
+**Outcome (2026-12-07).** Decision: option 1 — WW-117 adds the HTTP histogram buckets (SLO-aligned) and the telemetry lag timer (plus invalid counter and coverage marker); WW-84 and WW-28 reuse them. Provenance: **Reviewer decision**; meter design Engineering recommendation (contracts/metrics-source-port.md). Evidence: review report §2 (RQ6); research R2, R3. Status: Decided by reviewer, pending agreement of the WW-84/WW-28 owners (Developer contract with WW-84 and WW-28 owners for the meter names).
+
 ## RQ7. Can technicians see the panel?
 
 **Context and source.** Jira AC4 lists client managers, operators and admins as allowed, and employees as refused. Technicians are not mentioned. ADR 0014 lists operator and technician as separate roles, but `TenantContextFilter.java:37-40` groups them as operator scope.
@@ -120,6 +148,8 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 **Recommendation.** Refuse. The panel is for SLA and platform oversight, not field work. It can be added later without a contract change.
 
 **Blocking?** Non-blocking: the role rule is one line either way. **Who decides:** PO.
+
+**Outcome (2026-12-07).** Decision: access for CLIENT_MANAGER, FLEET_MANAGER and ADMIN; EMPLOYEE and TECHNICIAN refused by default deny. How scope works today is recorded in research R7: `TenantContextFilter` gives FLEET_MANAGER and TECHNICIAN `Scope.ALL`, CLIENT_MANAGER/EMPLOYEE one organization or nothing, ADMIN nothing; `VehicleController` already uses "FLEET_MANAGER → all, else client-manager membership, else 403". The endpoint reuses the `VehicleController` rule with ADMIN added to the platform view; `TenantContext` is not used as authorization (XD-16). Provenance: **Reviewer decision** (XD-18 access line). Status: Decided by reviewer, pending PO approval; not blocking.
 
 ## RQ8. Test environment: WireMock, and Prometheus in the E2E stack
 
@@ -134,6 +164,8 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 
 **Blocking?** Blocks the test tasks. **Who decides:** Engineering (dependency), team (infrastructure).
 
+**Outcome (2026-12-07).** Decision: WireMock in test scope for HTTP behaviour; real PromQL tests with promtool on deterministic series (WireMock does not prove PromQL); integration tests; Playwright and axe; deployed comparison. Prometheus is not added to the E2E stack. promtool is not run in CI today (research R11), so a CI step and make target are added. Provenance: **Reviewer decision**; CI step Engineering recommendation. Evidence: review report §2 (RQ8) and §5; research R8, R9, R11. Status: Decided by reviewer, pending PO approval; Engineering decision for the CI step; not blocking.
+
 ## RQ9. Does SLO5 apply to this endpoint?
 
 **Context and source.** SLO5: p95 of "user dashboard and KPI endpoints" < 800 ms. Whether a technical-metrics endpoint is a "KPI endpoint" is not stated.
@@ -144,6 +176,8 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 
 **Who decides:** QA.
 
+**Outcome (2026-12-07).** Decision: endpoint target p95 < 800 ms (treated as SLO5-like, the SLO itself unchanged); overall Prometheus budget 500 ms per request with queries in parallel, subject to measurement. Provenance: **Reviewer decision**. Evidence: review report §2 (RQ9); SLO5 (Product Specification Table 4.2). Status: Decided by reviewer, pending PO approval; QA confirms after measurement; not blocking.
+
 ## RQ10. WW-86 AC6 is "to confirm at refinement"
 
 **Context.** WW-86 says the platform-health criterion "was added on 29 Nov to cover FR-M3; confirm it at refinement". FR-M3 is a Should. WW-117's contract is role-agnostic either way.
@@ -151,6 +185,16 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 **Recommendation.** No change here. If WW-86 drops AC6, WW-117 AC4 still gives admins the panel.
 
 **Blocking?** Non-blocking for WW-117. **Who decides:** PO in WW-86.
+
+
+**Outcome (2026-12-07).** Decision: WW-86 reuses the same panel and contract. WW-117 owns collection, formulas, the API contract and the reusable panel; WW-86 places it in platform health. This is no longer an open question (XD-18). Provenance: **Reviewer decision** (WW86-D05 + RQ10). Evidence: review report §2 (RQ10); register XD-18. Status: Resolved by register XD-18 (no longer open); WW-86 spec cites contracts/technical-metrics-api.md.
+
+
+## RQ11. When is a metric "not collected enough" in the period? *(added 2026-12-07)*
+
+**Context and source.** Review report §2 and §4: when temporal coverage is below 90 %, show unavailable with reason `INSUFFICIENT_COVERAGE`; a healthy scrape does not prove that instrumentation added later existed earlier; quiet organizations must not look like collection failures.
+
+**Outcome (2026-12-07).** Decision: coverage below 90 % → `INSUFFICIENT_COVERAGE`. Measured from stored samples of an always-present instrumentation marker gauge (API) and, for telemetry, also of `telemetry_mqtt_subscribed`; identical for every organization because one scrape carries them all; a quiet organization has full coverage and lands in `INSUFFICIENT_SAMPLES`. State order: source unreachable → `INSUFFICIENT_COVERAGE` → `INSUFFICIENT_SAMPLES` → invalid value (`SOURCE_UNAVAILABLE`) → `AVAILABLE`. Provenance: **Reviewer decision** (90 %); measurement **Engineering recommendation**. Evidence: research R12; contracts/metrics-source-port.md. Limitation: assumes one backend instance. Status: Decided by reviewer, pending PO approval; not blocking.
 
 ---
 
@@ -174,3 +218,18 @@ Ten open points. Recommendations are recommendations only: nothing here is decid
 Recorded after all nine I4 specs were drafted. These are coherence notes. None is a decision; each needs review with the stories named.
 
 - C11: **WW-117 scope.** The panel is platform-wide (no tenant labels, AC5 and ADR 0008), while UC10, US21 and N6 call technical metrics tenant-scoped (WW-117 RQ1). WW-86 AC6 reuses the same response.
+
+**Outcome (2026-12-07) for C11.** Superseded: the panel is per organization for client managers (RQ1) and WW-86 reuses the same contract (RQ10). The conflict with AC5 and ADR 0008 is now XD-18, pending approval.
+
+**Outcome (2026-12-07) for inconsistencies 1, 5 and 12.** (1) Now XD-18; proposed texts in research R14. (5) Not resolved by changing k6: RQ3 keeps the two definitions apart and the panel says so. (12) Unchanged: client managers still cannot reach `/actuator/**`; WW-117 has its own endpoint.
+
+## Escalations and differences from the register (2026-12-07)
+
+Not decided here; for the coordinator.
+
+- **XD-18 is wider than ADR 0008 and AC5.** The same "no tenant data in labels" rule also appears in the Product Specification data section (`ps.txt:1007`), QA Manual §4.3 (security), the `prometheus.yml:8` comment and WW-121 scenario 4. Proposed texts for the first two are in research R14; they need PO and QA-owner approval as well.
+- **XD-20 says WW-117 is independent except for ADR 0008.** Per-organization telemetry lag needs an additive `organizationId` on `fleet.api.VehicleRef`: a developer contract with the fleet module owner. Small, but a dependency.
+- **Meaning of "organization" for request metrics is a product choice.** Requests are attributed to the caller's organization; operator actions on an organization's data count as `none`. Included in the XD-18 package for the PO.
+- **Scope of FLEET_MANAGER vs ADMIN.** The register gives both the platform view. ADMIN has no business permissions (XD-15) and no tenant scope in code; that argues against per-organization selection for ADMIN even if the PO allows it for FLEET_MANAGER.
+- **Shared membership policy (XD-15).** WW-117's scope resolution and the request attribute it needs should consume the shared membership policy of WW-22/WW-86 instead of copying the `VehicleController` logic: developer contract with the WW-22 and WW-86 owners.
+- **Re-estimate.** Jira "suggested 3, not agreed" no longer fits: proposed 8 with the organization scope, 5 if XD-18 is rejected (research R15).

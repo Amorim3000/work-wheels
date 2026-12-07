@@ -1,51 +1,62 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-18.
 
 # Data model: WW-117 — Technical metrics
 
-Nothing is persisted. No table, no Flyway migration, no tenant-owned record, so row-level security (ADR 0016, V7) and booking locks (ADR 0003) do not apply. All types are plain Java in `reporting.domain`, free of Spring (constitution principle 2).
+Nothing is persisted: no table and no Flyway migration (if review adds one, it takes the next free number at rebase time). The only PostgreSQL read is the caller's membership through `organization.api.MembershipService`, inside the request's existing tenant context; it adds no RLS policy. All types below are plain Java in `reporting.domain`, free of Spring. Provenance: Engineering recommendation unless noted.
 
 ## MeasurementPeriod (value object)
 
 | Field | Type | Rule |
 | --- | --- | --- |
-| `from` | `Instant` | required |
-| `to` | `Instant` | required, `from < to` |
+| `preset` | `PT15M` \| `PT1H` \| `PT24H` \| `P7D` | Reviewer decision RQ5; default `PT1H` |
+| `to` | `Instant` | request time from the injected `Clock`, truncated to seconds |
+| `from` | `Instant` | `to − preset` |
 
-Further bounds (maximum length, not in the future, not older than retention) are [NEEDS CLARIFICATION: RQ5]. Technical ceiling: Prometheus retention of 7 days / 1 GB (`app/compose.monitoring.yml:11-12`). The current time comes from an injected `Clock` (CONTRIBUTING).
+`rangeSeconds()` = `to − from` in whole seconds, used as `[Rs]` in every query of the request.
+
+## MetricsScope (value object)
+
+`Platform` or `Organization(UUID organizationId)`. Built only by the application service from the authenticated caller (research R7); never from request text except the optional, validated `organizationId` that must equal the caller's own organization (client manager) or, if XD-18 allows it, be chosen by a fleet manager or admin.
 
 ## MetricKind (enum)
 
-`API_LATENCY_P95` (unit ms), `ERROR_RATE` (unit ratio), `TELEMETRY_LAG_P95` (unit ms).
+`API_LATENCY_P95` (ms), `ERROR_RATE` (ratio), `TELEMETRY_LAG_P95` (ms).
 
 ## TechnicalMetric (value object)
 
-Two states only:
+| State | Carries |
+| --- | --- |
+| `AVAILABLE` | value (finite, ≥ 0; ratio ≤ 1), unit, `sampleCount` (≥ minimum), `coverage` (≥ minimum) |
+| `SOURCE_UNAVAILABLE` | unit only |
+| `INSUFFICIENT_COVERAGE` | unit, `sampleCount`, `coverage` |
+| `INSUFFICIENT_SAMPLES` | unit, `sampleCount`, `coverage` |
 
-- **Available**: `kind`, `value` (double, finite, ≥ 0), `sampleCount` (long ≥ minimum).
-- **Unavailable**: `kind`, `reason` (`SOURCE_UNAVAILABLE` | `INSUFFICIENT_SAMPLES`), `sampleCount` (long or absent).
-
-There is no way to build an "available" metric without a value and enough samples. No zero default exists.
+There is no way to build an `AVAILABLE` metric without a valid value, enough samples and enough coverage. No zero default exists.
 
 ## Availability policy (pure function)
 
 ```
-evaluate(kind, reading, minSamples):
-  Unreachable                                  -> Unavailable(SOURCE_UNAVAILABLE, no count)
-  Answered(value empty or not finite, count)   -> count < minSamples ? Unavailable(INSUFFICIENT_SAMPLES, floor(count))
-                                                                     : Unavailable(SOURCE_UNAVAILABLE, floor(count))
-  Answered(value, count) and floor(count) < minSamples -> Unavailable(INSUFFICIENT_SAMPLES, floor(count))
-  Answered(value, count)                       -> Available(value, floor(count))
+evaluate(kind, reading, minSamples = 100, minCoverage = 0.90):
+  Unreachable                                    -> SOURCE_UNAVAILABLE
+  Answered(value, count, coverage):
+    coverage < minCoverage                       -> INSUFFICIENT_COVERAGE(floor(count), coverage)
+    floor(count) < minSamples                    -> INSUFFICIENT_SAMPLES(floor(count), coverage)
+    value empty / NaN / ±Inf / < 0 / ratio > 1   -> SOURCE_UNAVAILABLE
+    otherwise                                    -> AVAILABLE(value, floor(count), coverage)
 ```
 
-`minSamples` is [NEEDS CLARIFICATION: RQ2]; it is a configuration value, never hard-coded. Whether one minimum applies to all three metrics is part of RQ2. A requested period with zero requests gives count 0, so the error rate is unavailable rather than 0 % (spec edge cases).
+An empty count or coverage result is 0 (contracts/metrics-source-port.md), so "never existed" reaches the coverage or sample rule, not `SOURCE_UNAVAILABLE`.
+
+Order of states (Engineering recommendation): source unavailable → coverage → samples → available. An invalid value with too few samples reports the sample problem, because an empty result with zero requests is the normal "no activity" case. `minSamples` (Reviewer decision RQ2) and `minCoverage` (Reviewer decision RQ11) are configuration, never hard-coded in the policy; boundary tests use 99/100 and 0.89/0.90.
 
 ## TechnicalMetricsReport (value object)
 
-`period`, `scope` (`PLATFORM`, pending RQ1), `apiLatencyP95`, `errorRate`, `telemetryLagP95`. Serialized as in [contracts/technical-metrics-api.md](contracts/technical-metrics-api.md).
+`period`, `scope`, `apiLatencyP95`, `errorRate`, `telemetryLagP95`. Serialized as in [contracts/technical-metrics-api.md](contracts/technical-metrics-api.md).
 
-## New meters (telemetry module, proposed, pending RQ6)
+## Meters (telemetry, reporting web filter, configuration)
 
-| Meter | Type | Recorded when | Tags |
-| --- | --- | --- | --- |
-| `telemetry.lag` | Timer, histogram on | message `APPLIED`, duration ≥ 0, measured after the upsert returned | common tags only |
-| `telemetry.lag.invalid` | Counter | message `APPLIED` with negative duration (device clock ahead) | common tags only |
+Defined in [contracts/metrics-source-port.md](contracts/metrics-source-port.md#meters-added-by-ww-117-reviewer-decision-rq6). The `organization` tag exists only if XD-18 is approved.
+
+## Fleet API change (Developer contract with the fleet module owner)
+
+`fleet.api.VehicleRef(UUID id, String identifier)` gains a nullable `UUID organizationId` (current allocation). Additive; existing callers keep working. Used only to tag `telemetry.lag`.

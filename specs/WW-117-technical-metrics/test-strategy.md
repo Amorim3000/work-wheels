@@ -1,62 +1,66 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-18.
 
 # Test strategy: WW-117 — Technical metrics
 
-These are test designs, not executed tests. The QA Manual (I3) asks for selective TDD: the availability policy and the lag measurement are rule logic, so their unit tests are written first. Tags: `@REQ_WW-117` on every scenario, and `@TEST_WW-<n>` once QA creates the per-criterion Tests (keys pending).
+**These are test designs, not executed tests.** Nothing here has run. The QA Manual asks for selective TDD: the availability policy, the lag measurement and the organization attribution are rule logic, so their tests are written first. Oracles are independent of the implementation: expected numbers are hand-computed from deterministic series. Tags: `@REQ_WW-117` on every scenario, `@TEST_WW-<n>` once QA creates the per-criterion Tests.
 
 ## Levels per acceptance criterion
 
-| AC | Unit (JUnit, no Spring) | Integration (Spring + fake Prometheus) | Cucumber (API) | Playwright + axe |
-| --- | --- | --- | --- | --- |
-| AC1 three values with sample counts | Policy: Available carries value + count; units ms/ratio | Adapter sends the exact PromQL from the contract and parses value + count; controller JSON shape | Fixture series → three values and counts in the response | Client manager sees three values with counts (values "unavailable" in E2E, see below) |
-| AC2 unavailable, never 0 or healthy | Policy: every input class → Unavailable with reason; no path yields value 0 for missing data | Fake down (connection refused), slow (beyond timeout), HTTP 500, `status:"error"`, empty vector, `NaN`; one metric down while others answer | Source down → all three `UNAVAILABLE`; below minimum → that metric only | Panel shows the word "unavailable", no 0, no green/healthy state |
-| AC3 values match PromQL | — | For a fixture with known buckets and counts, controller output equals the independently computed expected numbers (hand-calculated in the test, not by calling the adapter) | Same fixture through the HTTP API | — (deployed check in [quickstart.md](quickstart.md)) |
-| AC4 roles | — | Security slice: 200 for `CLIENT_MANAGER`, `FLEET_MANAGER`, `ADMIN`; 403 for `EMPLOYEE`; technician per RQ7; 401 without session | Same matrix with bearer tokens | Employee sees no panel link; direct URL refused |
-| AC5 no tenant/personal labels | Lag meters registered with only common tags | After requests from two synthetic organizations/users and applied telemetry for two vehicles, scrape `/actuator/prometheus` and assert no label value equals any organization id, user subject, e-mail or vehicle identifier used | — | — |
+| AC | Unit (JUnit, no Spring) | Real PromQL (promtool) | Integration (Spring, WireMock / Testcontainers) | Cucumber (API) | Playwright + axe |
+| --- | --- | --- | --- | --- | --- |
+| AC1 three values with counts | Policy: AVAILABLE carries value, count, coverage; s → ms | p95, error rate and counts on deterministic series | Controller JSON shape; adapter sends the contract's queries | Values and counts in the response | Panel shows three values with counts (unavailable in E2E) |
+| AC2 unavailable, never 0/healthy | Every input class → its state; order of states; 99/100; 0.89/0.90 | Coverage: gap > 10 %, period before the marker, MQTT unsubscribed | Down, slow (> 500 ms), HTTP 500, `status:"error"`, empty, NaN, partial failure | Source down → all `SOURCE_UNAVAILABLE`; below minimum → that metric only | The word "unavailable" with reason; no 0, no green state |
+| AC3 values match PromQL | Golden strings equal the promtool file | Expected values hand-computed | — | Same deterministic data through HTTP | — (deployed comparison, quickstart) |
+| AC4 roles and scope | Scope resolution: fleet manager/admin → platform; client manager → own org; none → 403 | — | 200 client manager, fleet manager, admin; 403 employee, technician; 401 | Same matrix with bearer tokens | Employee/technician see no link; direct URL refused |
+| Proposed AC6 isolation *(XD-18)* | — | Two organizations: org A query ignores org B samples | Client manager A sees only A; `organizationId=B` → 404 like unknown; zero/two orgs → 403 | Two-organization scenario | — |
+| AC5 labels | Meters registered with the allowed tags only | — | Label scan after two-organization traffic | — | — |
 
-Supporting tests outside a single AC:
-- **Lag timer (RQ6), unit, TDD:** with a fixed `Clock`, `APPLIED` records `now_after_upsert − observed_at`; `DUPLICATE`, `STALE`, `FUTURE`, `UNKNOWN_VEHICLE` record nothing; negative duration increments `telemetry.lag.invalid` and records no timer sample.
-- **Lag timer, integration:** existing MQTT Testcontainers test extended to assert `telemetry_lag_seconds_count` increases by the number of applied messages.
-- **HTTP buckets:** integration test asserts `http_server_requests_seconds_bucket` is exported.
-- **Architecture:** ArchUnit: `reporting.domain` free of Spring; `reporting` imports no other module's internals.
-- **Frontend unit (Vitest):** panel renders `UNAVAILABLE` as text with reason; never renders 0 when `value` is null; renders an error rate of 0 % when it is an available 0.
+## Supporting tests outside a single AC
+
+- **Lag timer (TDD):** fixed `Clock`; `APPLIED` records post-upsert time − `observed_at`; `DUPLICATE`, `STALE`, `FUTURE`, `UNKNOWN_VEHICLE` record nothing; negative → invalid counter only; MQTT Testcontainers test checks `telemetry_lag_seconds_count` grows by applied messages.
+- **Measurement point:** the clock is read after `upsertIfNewer` returns (test double records call order).
+- **Organization attribution *(XD-18)*:** client manager and employee of A → `A`; fleet manager, technician, admin, unauthenticated, ambiguous → `none`; vehicle reallocated A → B mid-window: earlier samples stay on A; unallocated → `none`.
+- **No double counting *(XD-18)*:** per-organization counts plus `none` equal the platform count (Prometheus-side in promtool, and on the real scrape in integration).
+- **HTTP buckets:** `http_server_requests_seconds_bucket` exported with the agreed `le` values and no organization label.
+- **Cardinality:** series count on the deployed stack before/after (T034); a recorded measurement, not a pass/fail gate until thresholds are agreed.
+- **Architecture:** ArchUnit for `reporting`.
+- **Frontend (Vitest):** four states in plain words; never 0 when `value` is null; an available 0 shows 0 %; ratio → percentage; counts marked approximate.
 
 ## Boundary values
 
 | Input | Cases |
 | --- | --- |
-| Sample count vs minimum `m` (RQ2) | `m − 1` → unavailable; `m` → available; fractional `m − 0.4` from `increase()` → floor → unavailable |
-| Error rate | 0 requests → unavailable (`INSUFFICIENT_SAMPLES`); `m` requests and no failure series ever created since start → available 0 (a real zero, via `or vector(0)`); all failures → 1.0 |
-| Period (RQ5) | `from == to` → 422; `from > to` → 422; missing parameter → 422; bounds at the approved limits ±1 s |
-| Lag duration | 0 → recorded; −1 ms → invalid counter; very large (hours) → recorded |
-| Prometheus timeout | answer just inside and just outside the deadline |
-| Counter reset inside the period | fixture with a reset; expected count uses `increase()` semantics |
+| Sample count (min 100) | 99 → `INSUFFICIENT_SAMPLES`; 100 → available; 99.6 from `increase()` → floor 99 → `INSUFFICIENT_SAMPLES` |
+| Coverage (min 0.90) | 0.89 → `INSUFFICIENT_COVERAGE`; 0.90 → passes |
+| Error rate | 0 requests → `INSUFFICIENT_SAMPLES`; ≥ 100 requests and no 5xx series ever created → available 0; all 5xx → 1.0 |
+| Period | each preset; missing → `PT1H`; unknown value → 422 |
+| Lag | 0 → recorded; −1 ms → invalid counter; hours → recorded (last bucket) |
+| Prometheus deadline | answer just inside and just outside 500 ms |
+| Counter reset in window | promtool series with a reset; expected count uses `increase()` semantics |
 
-## Two-tenant test
+## Two-organization tests
 
-There is no tenant-owned data in this story, so the usual two-tenant repository test does not apply. The tenant-safety test is the AC5 label scan with two synthetic organizations. AC4 also checks that a client manager of either organization gets the same platform-wide report (pending RQ1).
+Required now (they were "not applicable" in the first draft): isolation of the API answer, attribution of the meters, the no-double-counting invariant, the label scan. They use real PostgreSQL with the application user (no BYPASSRLS) for the membership lookup, and synthetic organizations, users and vehicles.
 
-## Concurrency
+## Ownership of tests
 
-Not applicable: read-only, no shared mutable state, no locking (ADR 0003 not involved). Parallel calls to the same endpoint are covered by load, not by a concurrency test.
-
-## Test data
-
-Synthetic only: fixture Prometheus JSON responses written by hand in `src/test/resources/reporting/prometheus/`; two synthetic organizations, users and vehicles from the existing test fixtures; no production data, no secrets.
+- **WW-117 owns:** everything above.
+- **Consumers own:** WW-86 — the admin platform-health page places the panel (an E2E check that the panel renders there); WW-84 — dashboards and alerts using the meters; WW-28 — the SLO3 run reading `telemetry.lag`.
 
 ## Which checks prove it
 
 | Check | Proves |
 | --- | --- |
-| `make test` | Unit: policy, period validation, lag timer, frontend-independent backend logic |
-| `make integration` | Adapter against fake Prometheus, controller, security matrix, label scan, MQTT lag IT, ArchUnit, Cucumber |
+| `make test` | Policy, period, scope resolution, lag timer, golden strings |
+| promtool target (new, CI) | PromQL values, counts, coverage, isolation in queries |
+| `make integration` | WireMock adapter, controller, security and isolation, attribution, label scan, MQTT lag IT, ArchUnit, Cucumber |
 | `make frontend-build` | Panel unit tests, typecheck, build |
-| `make e2e` | Role visibility, "unavailable" rendering, axe (WCAG 2.2 AA) |
+| `make e2e` | Role visibility, unavailable rendering, axe |
+| Deployed comparison (quickstart) | AC3 end to end: synthetic load → series → PromQL → API → panel, same period and organization |
 
 ## Not tested here, and why
 
-- Real values in Playwright: the E2E stack has no Prometheus (RQ8). AC1/AC3 are proven at integration level and by the deployed check in quickstart.md.
-- SLO attainment (p95 < 500/300/800 ms, lag < 5 s): this story displays metrics and does not verify SLOs; that is WW-84 (k6, simulator run).
+- Real values in Playwright: no Prometheus in E2E (RQ8).
+- SLO attainment: WW-84 (k6) and WW-28 (simulator). The aggregated p95 does not prove per-endpoint SLOs.
 - Grafana dashboards and alerts: WW-84.
-- Per-vehicle freshness or telemetry history: WW-27.
-- Client-side network failures in the error rate: invisible to the server (research R4).
+- Client-side network failures: invisible to the server.

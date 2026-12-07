@@ -1,68 +1,75 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-18 (organization scope; `organizationId` parameter for FLEET_MANAGER/ADMIN).
 
 # Contract: technical metrics API and panel (producer WW-117)
 
-**Owner:** WW-117. **Consumers:** the client, fleet and admin areas of the frontend; WW-86 AC6 (admin platform health) reuses it unchanged. Consumers cite this file; they do not redefine the shape.
-**Status of the shape:** proposed, pending review. Fields marked *(RQn)* depend on an open decision in [review-questions.md](../review-questions.md).
+**Owner:** WW-117 — collection, formulas, this contract and the reusable panel. **Consumers:** client, fleet and admin areas of the frontend; WW-86 platform health places the same panel unchanged (Reviewer decision RQ10, XD-18). Consumers cite this file; they do not redefine the shape.
 
 ## Endpoint
 
-`GET /api/v1/reporting/technical-metrics?from=<instant>&to=<instant>`
+`GET /api/v1/reporting/technical-metrics?period=<preset>[&organizationId=<uuid>]`
 
-- `from`, `to`: ISO-8601 instants with offset (`2026-12-07T10:00:00Z`). Both required. Allowed range and any presets *(RQ5)*.
-- Authentication: browser session (BFF, ADR 0014) or bearer token, like every `/api/v1` route.
-- Authorization: roles `CLIENT_MANAGER`, `FLEET_MANAGER`, `ADMIN`. `EMPLOYEE` gets 403. `TECHNICIAN` *(RQ7)*. The response is the same for every allowed role (no role-specific fields), so WW-86 can reuse it as is.
+- `period`: `PT15M`, `PT1H` (default when absent), `PT24H`, `P7D` (Reviewer decision RQ5). The server sets `to` = request time truncated to whole seconds and `from` = `to − period`; every query of the request uses that `from`/`to`.
+- `organizationId` (optional):
+  - `CLIENT_MANAGER`: may be omitted (own organization). Equal to their own organization → served. Any other value → `404 ORGANIZATION_NOT_FOUND`, the same answer as for an unknown organization (XD-14).
+  - `FLEET_MANAGER`, `ADMIN`: **Pending PO approval** (XD-18). Until approved, a request from these roles carrying the parameter gets `422 VALIDATION_FAILED`. If approved: a known organization → its figures; unknown → 404.
+  - If XD-18 is rejected, the parameter is removed and the endpoint is platform-only for every role.
+- Authentication: browser session (BFF, ADR 0014) or bearer token.
+- Authorization (Reviewer decision RQ7): `CLIENT_MANAGER`, `FLEET_MANAGER`, `ADMIN`. `EMPLOYEE`, `TECHNICIAN` → 403 (default deny).
+- Scope resolution (Engineering recommendation, same rule as `VehicleController.organizationScope`): `FLEET_MANAGER` or `ADMIN` → platform; otherwise the organization of the `CLIENT_MANAGER` membership, read server-side; none → 403. `TenantContext` is not used for this decision.
 - Read-only, no side effects, no CSRF token needed (GET).
 
 ## Response `200 application/json`
 
-The endpoint answers 200 whenever the request is valid and authorised, **including when the metrics source is down**: unavailability is data, reported per metric (Jira AC2).
+200 whenever the request is valid and authorised, **including when the metrics source is down**: unavailability is data, reported per metric (Jira AC2).
 
 ```json
 {
   "from": "2026-12-07T09:00:00Z",
   "to": "2026-12-07T10:00:00Z",
-  "scope": "PLATFORM",
-  "apiLatencyP95":   { "status": "AVAILABLE",   "value": 182.0, "unit": "ms",    "sampleCount": 5231, "reason": null },
-  "errorRate":       { "status": "AVAILABLE",   "value": 0.0042, "unit": "ratio", "sampleCount": 5231, "reason": null },
-  "telemetryLagP95": { "status": "UNAVAILABLE", "value": null,  "unit": "ms",    "sampleCount": 12,   "reason": "INSUFFICIENT_SAMPLES" }
+  "period": "PT1H",
+  "scope": { "type": "ORGANIZATION", "organizationId": "7f3c…" },
+  "apiLatencyP95":   { "status": "AVAILABLE",            "value": 182.0,  "unit": "ms",    "sampleCount": 2150, "sampleCountEstimated": true, "coverage": 0.98 },
+  "errorRate":       { "status": "AVAILABLE",            "value": 0.0014, "unit": "ratio", "sampleCount": 2150, "sampleCountEstimated": true, "coverage": 0.98 },
+  "telemetryLagP95": { "status": "INSUFFICIENT_SAMPLES", "value": null,   "unit": "ms",    "sampleCount": 42,   "sampleCountEstimated": true, "coverage": 0.97 }
 }
 ```
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `from`, `to` | instant | The period actually queried (echo of the request). |
-| `scope` | `"PLATFORM"` | What the values cover. Platform-wide is the only scope possible without tenant labels *(RQ1)*. |
-| `apiLatencyP95` | Metric | p95 of API request duration in the period. Route set: *(RQ4)*. `sampleCount` = number of API requests. |
-| `errorRate` | Metric | Technical failures ÷ API requests, as a ratio 0–1. `sampleCount` is the request count the rate is based on (AC1 "with the number of requests"). Which statuses count as failures: *(RQ3)*. |
-| `telemetryLagP95` | Metric | p95 of `observed_at` → committed latest-state update, for applied telemetry messages. `sampleCount` = applied messages measured. |
+| `from`, `to`, `period` | instant, instant, preset | The window actually queried. |
+| `scope` | `{type: "PLATFORM"}` or `{type: "ORGANIZATION", organizationId}` | What the values cover. Never an organization name. |
+| `apiLatencyP95` | Metric | p95 of `/api/v1/**` requests (except `/api/v1/status`) in the scope; `sampleCount` = requests. Does not prove any per-endpoint SLO. |
+| `errorRate` | Metric | 5xx ÷ requests of the same population, ratio 0–1; the frontend shows a percentage. `sampleCount` = requests. |
+| `telemetryLagP95` | Metric | p95 of `observed_at` → committed latest-state update for applied messages with valid duration; `sampleCount` = those messages. |
 
 **Metric object**
 
 | Field | Type | Rule |
 | --- | --- | --- |
-| `status` | `"AVAILABLE"` \| `"UNAVAILABLE"` | Never omitted. |
-| `value` | number \| null | `null` if and only if `status` is `UNAVAILABLE`. Never `0` as a stand-in for missing data. |
+| `status` | `AVAILABLE` \| `SOURCE_UNAVAILABLE` \| `INSUFFICIENT_COVERAGE` \| `INSUFFICIENT_SAMPLES` | Never omitted. First matching state in this order: source unreachable → `INSUFFICIENT_COVERAGE` (coverage < 0.90) → `INSUFFICIENT_SAMPLES` (floor(count) < 100) → `SOURCE_UNAVAILABLE` for an invalid value (empty, NaN, ±Inf, negative, ratio > 1) → `AVAILABLE`. Same policy as [data-model.md](../data-model.md). |
+| `value` | number \| null | Non-null only when `AVAILABLE`. Never `0` as a stand-in for missing data. ms values in milliseconds (converted from seconds); `errorRate` as a ratio. |
 | `unit` | `"ms"` \| `"ratio"` | Fixed per metric. |
-| `sampleCount` | integer \| null | Whole samples in the period (rounded down). `null` when the source did not answer; present (possibly below the minimum) when it answered. |
-| `reason` | `null` \| `"SOURCE_UNAVAILABLE"` \| `"INSUFFICIENT_SAMPLES"` | Set only when `UNAVAILABLE`. `SOURCE_UNAVAILABLE` = the source did not answer usably: connection refused, timeout, non-2xx, Prometheus `status:"error"`, or an empty/`NaN` value despite enough samples. `INSUFFICIENT_SAMPLES` = the source answered and the sample count is below the minimum *(RQ2)*, whatever the value (zero requests in the period lands here). |
+| `sampleCount` | integer \| null | `floor` of the `increase()` estimate; `null` when the source did not answer. |
+| `sampleCountEstimated` | boolean | `true`: counts come from `increase()` and are extrapolated estimates. |
+| `coverage` | number \| null | Fraction 0–1 of the period during which the metric was collected; `null` when the source did not answer. |
 
-Each metric is evaluated independently: one metric can be `UNAVAILABLE` while the others are `AVAILABLE`.
+Each metric is evaluated independently.
 
-## Errors (RFC 9457 Problem Details, ADR 0016)
+## Errors (RFC 9457 Problem Details with `code`, ADR 0016, XD-14)
 
 | Status | `code` | When |
 | --- | --- | --- |
 | 401 | `UNAUTHENTICATED` | No session or token. |
-| 403 | `ACCESS_DENIED` | Role not allowed (employee). |
-| 422 | `VALIDATION_FAILED` | `from`/`to` missing or not an instant, `from` ≥ `to`, or outside the allowed bounds *(RQ5)*; `fields: [{field, message}]`. |
+| 403 | `ACCESS_DENIED` | Role not allowed (employee, technician), or a client manager without exactly one organization. |
+| 404 | `ORGANIZATION_NOT_FOUND` | `organizationId` unknown or outside the caller's organization. |
+| 422 | `VALIDATION_FAILED` | `period` not one of the presets, `organizationId` not a UUID, or `organizationId` sent by a role not allowed to choose (until XD-18 decides); `fields: [{field, message}]`. |
 
 ## Panel (UI contract)
 
-- One reusable panel component shows the three metrics with their sample counts and the selected period. Placed in `/app/client`, `/app/fleet` and `/app/admin`; WW-86 places health status beside it on the admin page.
-- `UNAVAILABLE` is rendered as the word "unavailable" with the reason in plain words ("metrics source not reachable", "too few samples: N"); never as 0, a dash that could read as zero, a green state or "healthy".
-- No colour-only meaning; WCAG 2.2 AA (QA Manual, axe in Playwright).
-- Help text states that the error rate is server-side and does not include network failures seen by clients (research R4), and that values are platform-wide *(RQ1)*.
+- One reusable component shows the period selector (four presets, 1 h selected), the scope ("Your organization" or "Whole platform"), the three metrics with sample counts (marked approximate) and coverage. Placed in `/app/client`, `/app/fleet`, `/app/admin`; WW-86 places it in platform health.
+- Unavailable states are shown as the word "unavailable" plus the reason in plain words: "metrics source not reachable", "data collected for only N % of the period", "too few samples: N (minimum 100)". Never 0, never a dash that could read as zero, never a green or "healthy" state.
+- Error rate shown as a percentage. Help text: the error rate counts server errors (5xx) seen by the backend; network failures seen by clients are not included; the latency figure is an aggregate and does not show per-endpoint SLOs.
+- No colour-only meaning; WCAG 2.2 AA (axe in Playwright).
 
 ## Compatibility
 

@@ -1,4 +1,4 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-18 (ADR 0008 amendment, AC5/AC6, Product Specification and QA Manual wording; FLEET_MANAGER/ADMIN organization selection).
 
 # Implementation Plan: WW-117 — Technical metrics in the client backoffice
 
@@ -7,31 +7,28 @@
 
 ## Summary
 
-Add a read-only `reporting` module that asks Prometheus, over its HTTP API, for three aggregate figures over a period and turns each into "available with value and sample count" or "unavailable". Expose them on `GET /api/v1/reporting/technical-metrics` and show them in one React panel in the client, fleet and admin areas. Two metric pieces are missing on `main` and must exist first: HTTP histogram buckets (for p95) and the telemetry lag timer. All engineering choices below are **proposed, pending review**; product points are open (RQ1–RQ7, RQ9).
+Add the missing meters (SLO-bucketed HTTP histogram, an organization-tagged API request timer, an organization-tagged telemetry lag timer, a coverage marker) and a read-only `reporting` module that queries Prometheus over HTTP for one period and scope, then turns each reading into one of four states. Expose it on `GET /api/v1/reporting/technical-metrics` and show it in one React panel in the client, fleet and admin areas. Engineering choices are **Engineering recommendations**; product choices are **Reviewer decisions** (RQ1–RQ11); the organization dimension is **Pending** XD-18.
 
 ## Technical context
 
-- **Language/version:** Java 21, Spring Boot 4.2.0 (`app/backend/pom.xml:8`); React + TypeScript + Vite frontend.
-- **Primary dependencies already present:** Micrometer with `micrometer-registry-prometheus` (`pom.xml:43-44`); Spring `RestClient` (from `spring-boot-starter-webmvc`, `pom.xml:35`).
-- **Storage:** none for this story. Reads Prometheus v3.16.0 (`app/compose.monitoring.yml:8`), 15 s scrape (`app/monitoring/prometheus.yml:2`), 7 d / 1 GB retention.
-- **Existing metrics:** `http.server.requests` (Spring Boot, count/sum/max only, research R2); `telemetry.messages{result}` (`TelemetryMetrics.java:10-25`); `telemetry.mqtt.subscribed` (`TelemetryConfiguration.java:95-97`).
-- **Security:** `SecurityConfiguration.routes` (`iam/SecurityConfiguration.java:82-137`) with default deny; Problem Details through `api/Problems` (ADR 0016).
-- **Testing:** JUnit 5, Spring Boot test slices, Testcontainers, Cucumber (`app/backend/src/test/resources/features/`), ArchUnit (`ArchitectureTest`), Vitest, Playwright + axe (`app/e2e/tests/`).
-- **Performance:** SLO5 (p95 < 800 ms) may apply to this endpoint (RQ9); Prometheus timeout must stay inside that budget.
-- **Constraints:** no tenant labels, no new infrastructure without asking (Jira); domain free of Spring (AGENTS.md).
+- **Language/version:** Java 21, Spring Boot 4.2.0; React + TypeScript + Vite.
+- **Present:** Micrometer with `micrometer-registry-prometheus`; Spring `RestClient`; `MembershipService`; promtool usage in `app/monitoring/alerts.test.yml` (not run in CI today).
+- **Storage:** none. Reads Prometheus v3.16.0, 15 s scrape, 7 d / 1 GB retention, `mem_limit: 512m`.
+- **Security:** `SecurityConfiguration.routes` default deny; Problem Details through `api/Problems`.
+- **Testing:** JUnit 5, Spring Boot test slices, Testcontainers, Cucumber, ArchUnit, Vitest, Playwright + axe; WireMock (test scope, new); promtool (CI step, new).
+- **Performance:** endpoint p95 < 800 ms; Prometheus budget 500 ms (Reviewer decision RQ9, subject to measurement).
+- **Constraints:** no new runtime infrastructure; no Prometheus in E2E; domain free of Spring; no client text in PromQL.
 
 ## Constitution check
 
 | Principle | Assessment |
 | --- | --- |
-| 1. QA process: Gherkin ACs, unit tests for domain logic, integration tests for adapters | PASS (design): every AC has a Gherkin scenario ([traceability.md](traceability.md)); policy unit-tested; Prometheus adapter integration-tested against a fake. |
-| 2. Domain isolation | PASS (design): `reporting.domain` has no Spring; `reporting` reads no other module (Prometheus only), so no cross-module call; the telemetry change stays inside `telemetry.application`. ArchUnit rule added. |
-| 3. Feature scope | **OPEN:** RQ6 asks whether adding the lag timer and HTTP buckets belongs to this story. Recorded, not resolved. |
-| 4. Testing integrity | PASS (design): tests assert against independently written PromQL results and fixed fixtures, not the implementation's own queries. |
-| 5. Secrets and privacy | PASS (design): no credentials (Prometheus is unauthenticated inside the Compose network); synthetic fixtures; AC5 label test. |
-| Spec gate: no unresolved `[NEEDS CLARIFICATION]` | **FAIL, recorded:** RQ1–RQ5 and RQ7 remain open. Implementation tasks are blocked until the spec is approved. |
-
-Re-check after Phase 1 design: unchanged.
+| 1. QA process | PASS (design): every AC and proposed AC has a Gherkin scenario ([traceability.md](traceability.md)); policy unit-tested first; PromQL proved by promtool; adapter integration-tested with WireMock. |
+| 2. Domain isolation | PASS (design): `reporting.domain` has no Spring; `reporting` uses only `organization.api` (memberships) and Prometheus; the telemetry change stays in `telemetry.application`; the fleet change is additive in `fleet.api`. ArchUnit rules added. |
+| 3. Feature scope | PASS after RQ6 (Reviewer decision): WW-117 owns the meters it needs; WW-84/WW-28 reuse them. |
+| 4. Testing integrity | PASS (design): expected values are hand-computed from deterministic series, not produced by the implementation. |
+| 5. Secrets and privacy | **OPEN:** the `organization` label is tenant data and contradicts ADR 0008 and AC5 until XD-18 is approved. No personal data in labels; synthetic fixtures. |
+| Spec gate | **FAIL, recorded:** spec not approved until XD-18 approvals. Tasks touching the `organization` label are blocked; platform-only tasks can start once the team accepts the Reviewer decisions. |
 
 ## Project structure
 
@@ -45,52 +42,55 @@ specs/WW-117-technical-metrics/
 └── checklists/requirements.md
 ```
 
-### Source code (proposed, pending review)
+### Source code (Engineering recommendation)
 
 ```text
 app/backend/src/main/java/pt/ua/workwheels/reporting/
-├── domain/        MeasurementPeriod, MetricKind, TechnicalMetric, TechnicalMetricsReport,
+├── domain/        MeasurementPeriod, MetricsScope, MetricKind, TechnicalMetric, TechnicalMetricsReport,
 │                  AvailabilityPolicy, TechnicalMetricsSource (port), SourceReading
-├── application/   TechnicalMetricsService (validates period with Clock, calls port, applies policy)
+├── application/   TechnicalMetricsService (Clock, scope resolution via MembershipService, parallel reads, policy)
 ├── adapter/
 │   ├── prometheus/ PrometheusMetricsSource (RestClient, PromQL from contracts/metrics-source-port.md)
-│   └── web/        TechnicalMetricsController (GET /api/v1/reporting/technical-metrics)
-└── config/        ReportingConfiguration (@ConfigurationProperties work-wheels.reporting.*)
-app/backend/src/main/java/pt/ua/workwheels/telemetry/application/TelemetryMetrics.java   (+ lag timer, invalid counter; RQ6)
+│   └── web/        TechnicalMetricsController; API request metrics filter (workwheels.api.requests)
+└── config/        ReportingConfiguration (work-wheels.reporting.*), coverage marker gauge
+app/backend/src/main/java/pt/ua/workwheels/telemetry/application/TelemetryMetrics.java   (+ lag timer, invalid counter)
 app/backend/src/main/java/pt/ua/workwheels/telemetry/application/TelemetryService.java   (record lag after APPLIED)
-app/backend/src/main/java/pt/ua/workwheels/iam/SecurityConfiguration.java                (one route rule)
-app/backend/src/main/resources/application.yml   (percentiles-histogram for http.server.requests; reporting.* properties; RQ6)
+app/backend/src/main/java/pt/ua/workwheels/fleet/api/VehicleRef.java (+ nullable organizationId; developer contract)
+app/backend/src/main/java/pt/ua/workwheels/iam/ (request attribute with the resolved organization; one route rule)
+app/backend/src/main/resources/application.yml   (SLO buckets for http.server.requests; reporting.* properties)
 app/compose.monitoring.yml   (backend env WORK_WHEELS_REPORTING_PROMETHEUS_BASE_URL=http://prometheus:9090; config only)
-app/frontend/src/pages/TechnicalMetricsPanel.tsx  (+ test), used from Areas.tsx ClientArea, FleetArea, AdminArea
-app/backend/src/test/...   ArchitectureTest (+ reporting rules), unit, IT, Cucumber feature reporting/technical-metrics.feature
+app/monitoring/technical-metrics.test.yml (promtool) + CI step and make target running promtool on both test files
+app/frontend/src/pages/TechnicalMetricsPanel.tsx (+ test), used from Areas.tsx ClientArea, FleetArea, AdminArea
 app/e2e/tests/technical-metrics.spec.ts
 ```
 
-**Structure decision:** the same `domain / application / adapter / config` split as `telemetry` and `fleet`. `reporting` exposes no `api` package yet because no module calls it; WW-86 consumes the HTTP contract and the React panel, not Java. The module has no dependency on other modules, which matches components.md ("`reporting`: public module APIs only; read-only"). WW-90 and WW-24 will add their own read models to the same module later; this plan does not pre-build them.
+**Structure decision:** same `domain / application / adapter / config` split as `telemetry` and `fleet`. `reporting` exposes no Java `api` package; WW-86 consumes the HTTP contract and the React panel.
 
 ## Design notes
 
-- **Module boundary:** `reporting` reads Prometheus only. It never imports `telemetry` classes; the lag timer lives in `telemetry` and reaches `reporting` only through Prometheus.
-- **Tenancy and RLS:** no tenant-owned data is read or written, so there is no RLS policy and no two-tenant data test in the usual sense. The tenant-safety check is AC5: labels carry no tenant data. `ADMIN` has no tenant scope (`TenantContextFilter.java:37-40`), which is harmless because nothing touches PostgreSQL.
-- **Concurrency and locking (ADR 0003):** not applicable; read-only, no shared mutable state. The `RestClient` is thread-safe. No caching (proposed): every request queries Prometheus, so values cannot be stale; revisit only if SLO5 measurements require it.
-- **Timeouts:** one overall deadline per request so a slow Prometheus never blocks the page (value: RQ9). On timeout the metric is `SOURCE_UNAVAILABLE`.
-- **Configuration:** `work-wheels.reporting.prometheus.base-url` has no default; unset means "unavailable", which is the correct behaviour for local dev and the current E2E stack. `work-wheels.reporting.min-samples` has no default value in code; it must be set from the RQ2 decision.
-- **Lag timer (RQ6):** record only for `APPLIED`, read the clock after `upsertIfNewer` returns (the JDBC statement autocommits, research R3), count negative durations separately. No per-vehicle tag.
-- **HTTP buckets (RQ6):** `management.metrics.distribution.percentiles-histogram.http.server.requests: true`. Optionally bound them with `minimum-expected-value`/`maximum-expected-value` if series count matters.
-- **Migrations:** none. If review adds one anyway, it takes the next free Flyway version at merge time (V9 is taken by PR #84); never a hard-coded number.
+- **Scope and authorization (research R7):** route rule for `CLIENT_MANAGER`, `FLEET_MANAGER`, `ADMIN`. Scope as in `VehicleController.organizationScope`: fleet manager or admin → platform; otherwise the client-manager membership's organization; none → 403. Never `TenantContext.current()` as authorization (XD-16).
+- **API request timer (constraint, not class design):** it must see every `/api/v1/**` response including 401/403 from security, so it wraps the security chain. The organization is known only after authentication and the `TenantContext` binding is closed by the time the request ends, so the organization is passed through a request attribute set where the scope is resolved and read when the timer stops. Unhandled exceptions count as `server_error=true`.
+- **Telemetry lag:** in `TelemetryService`, on `APPLIED`, read the clock again right after `upsertIfNewer` returns (the statement autocommits, research R3), before the log line and `markUnderMaintenance`; negative → invalid counter. Organization from `VehicleRef.organizationId` (or `none`).
+- **No double counting:** one `organization` value per observation; platform = sum over all values.
+- **Coverage:** marker gauge registered in the same release as the meters (research R12).
+- **Concurrency (ADR 0003, XD-17):** not applicable; read-only, no locks. `RestClient` is thread-safe; queries run in parallel under one deadline. No cache.
+- **Configuration:** `prometheus.base-url` has no default (unset → `SOURCE_UNAVAILABLE`); `min-samples` 100, `min-coverage` 0.90, `timeout` 500 ms, `scrape-interval` 15 s.
+- **If XD-18 is rejected:** drop the `organization` tag, the scope resolution and the fleet contract; keep everything else (platform-only fallback).
+- **Migrations:** none.
 
 ## Risks
 
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
-| Product decisions RQ1–RQ5 stay open | Spec cannot be approved; queries and thresholds unknown | Blocked tasks marked; recommendations in review-questions.md |
-| Lag timer and buckets added by another story with different names | PromQL mismatch | RQ6 settles ownership; names fixed in contracts/metrics-source-port.md |
-| Bucket series grow with routes | Prometheus memory (512 MB limit) | Bounded buckets; recheck series count on the deployed stack |
-| E2E stack has no Prometheus | Playwright can only see "unavailable" | AC1/AC3 proven by IT + deployed check; adding Prometheus to E2E only after asking (RQ8) |
-| Server-side error rate differs from k6 | Two different "error rate" numbers | RQ3 fixes one definition; help text says network errors are excluded |
-| Platform-wide values shown to client managers | Possible product objection (UC10 says tenant-scoped) | RQ1; no tenant labels added without asking |
-| Period crosses a backend restart | Counter reset | `increase()` handles resets; IT covers it |
+| XD-18 not approved or approved late | Organization tasks blocked | Platform-only path is a strict subset; build it first |
+| Cardinality grows with organizations | Prometheus memory/disk | Separate small timer (option B), SLO buckets; measure `prometheus_tsdb_head_series` before/after (research R13) |
+| Cross-organization leak through the API | Tenant data exposure | Server-derived scope, 404 for other organizations, two-organization tests, no client text in PromQL |
+| PromQL correct in mocks but wrong in Prometheus | Wrong numbers | promtool tests on deterministic series; golden strings shared with the adapter |
+| Coverage formula assumes one instance | Over-count with two | Documented; capped at 1; revisit if scaled out |
+| 7-day preset mostly `INSUFFICIENT_COVERAGE` | Looks broken to users | Explained in panel text and to the PO |
+| E2E has no Prometheus | Playwright sees only unavailable | AC1/AC3 by promtool + IT + deployed comparison |
+| Aggregated p95 read as SLO compliance | Wrong conclusion | Help text; per-route evaluation stays with WW-84 |
 
 ## Complexity tracking
 
-No constitution violation needing justification. One new module (`reporting`) was already planned by ADR 0001; one new test dependency (WireMock) is proposed and can be avoided (RQ8).
+One new module (`reporting`, planned by ADR 0001). New test dependency WireMock (RQ8). New CI step running promtool (existing image). One additive field on `fleet.api.VehicleRef`. No new runtime infrastructure.
