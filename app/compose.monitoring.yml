@@ -5,7 +5,7 @@
 # Retention and memory are bounded; no tracing stack (no demonstrated need). Alert routing needs human-provisioned SMTP/recipient.
 services:
   prometheus:
-    image: prom/prometheus:v3.5.0
+    image: prom/prometheus:v3.16.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=7d
