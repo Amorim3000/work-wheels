@@ -173,6 +173,12 @@ class TechnicianTicketApiIT {
                 JsonPath.read(
                         response.getContentAsString(), "$[?(@.id=='" + withoutHub + "')].hub");
         assertThat(hubA).containsExactly("HUB-IT-" + atHub.identifier());
+        assertThat(
+                        (List<Boolean>)
+                                JsonPath.read(
+                                        response.getContentAsString(),
+                                        "$[?(@.id=='" + withHub + "')].locationStale"))
+                .containsExactly(false);
         assertThat(hubB).hasSize(1);
         assertThat(hubB.get(0)).isNull();
     }
@@ -217,6 +223,23 @@ class TechnicianTicketApiIT {
         assertThat((Boolean) JsonPath.read(body, "$.battery.stale")).isTrue();
         assertThat(((Number) JsonPath.read(body, "$.battery.ageSeconds")).longValue())
                 .isGreaterThanOrEqualTo(15 * 60L);
+    }
+
+    @Test
+    void br5TheHubOfAnOldReadingIsFlaggedStaleWithItsAgeInTheListAndTheDetail() throws Exception {
+        Vehicle v = vehicle();
+        reports(v, Instant.now().minusSeconds(3 * 24 * 3600), 33, "HUB-OLD");
+        String id = ticket(v, "P2", "MOTOR", "bruno.sousa");
+
+        String list = send(get(LIST), bruno, null).getContentAsString();
+        String detail = send(get(LIST + "/" + id), bruno, null).getContentAsString();
+
+        assertThat((List<Boolean>) JsonPath.read(list, "$[?(@.id=='" + id + "')].locationStale"))
+                .containsExactly(true);
+        assertThat((Boolean) JsonPath.read(detail, "$.locationStale")).isTrue();
+        assertThat((String) JsonPath.read(detail, "$.hub")).isEqualTo("HUB-OLD");
+        assertThat(((Number) JsonPath.read(detail, "$.locationAgeSeconds")).longValue())
+                .isGreaterThanOrEqualTo(3 * 24 * 3600L);
     }
 
     @Test

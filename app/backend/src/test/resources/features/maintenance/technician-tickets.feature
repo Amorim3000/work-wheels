@@ -7,7 +7,8 @@ Feature: Technician ticket list (US14)
   # Contract: REST resources /api/v1/technician/tickets (specs/WW-34-technician-tickets/spec.md). The Xray Tests of the
   # criteria do not exist yet: every scenario carries the umbrella @TEST_WW-49 until the owner creates one Test per
   # criterion from the generated CSV and gives the keys (the Xray import refuses untagged scenarios). The location of a
-  # vehicle is the hub of its latest telemetry (decision W34-D1). Another technician's ticket is a 404, the same answer as an
+  # vehicle is the hub of its latest telemetry (decision W34-D1), flagged stale when the reading is old (W34-D7). The @ACn tags
+  # follow the five criteria of the Jira issue, not the AC numbers of US14. Another technician's ticket is a 404, the same answer as an
   # unknown id (W34-D2). Fixed identifiers are unique to this file. Synthetic data only.
 
   Background:
@@ -55,6 +56,14 @@ Feature: Technician ticket list (US14)
     Then the ticket of vehicle "WW-TECH-0021" is at hub "HUB-AVEIRO"
     And the ticket of vehicle "WW-TECH-0022" is at hub "HUB-PORTO"
     And the ticket of vehicle "WW-TECH-0023" has an unknown hub
+
+  @TEST_WW-49 @AC3
+  Scenario: The hub of a stale reading is flagged as last seen, never shown as the current location
+    Given a registered vehicle with identifier "WW-TECH-0024", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
+    And vehicle "WW-TECH-0024" reported battery 70 percent at hub "HUB-PORTO" 900 seconds ago
+    And a ticket with priority "P2" and fault category "MOTOR" for vehicle "WW-TECH-0024" assigned to technician "carlos.mendes"
+    When I am signed in as technician "carlos.mendes" and list my tickets
+    Then the ticket of vehicle "WW-TECH-0024" is flagged as last seen at hub "HUB-PORTO" at least 900 seconds ago
 
   @TEST_WW-49 @AC4
   Scenario: The ticket detail shows vehicle, hub, fault, battery with its freshness, priority and deadline

@@ -1,5 +1,6 @@
 package pt.ua.workwheels.maintenance.adapter.web;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -17,6 +18,8 @@ record TechnicianTicketResponse(
         UUID vehicleId,
         String vehicleIdentifier,
         String hub,
+        boolean locationStale,
+        Long locationAgeSeconds,
         String kind,
         String priority,
         boolean blocking,
@@ -38,6 +41,8 @@ record TechnicianTicketResponse(
                 view.ticket(),
                 view.vehicleIdentifier(),
                 view.hubId(),
+                view.locationStale(),
+                view.locationAge(),
                 view.timeLeft().toSeconds(),
                 null,
                 null);
@@ -48,6 +53,8 @@ record TechnicianTicketResponse(
                 detail.ticket(),
                 detail.vehicleIdentifier(),
                 detail.hubId(),
+                detail.locationStale(),
+                detail.locationAge(),
                 detail.timeLeft().toSeconds(),
                 detail.faults().stream()
                         .map(f -> new FaultResponse(f.code(), f.category(), f.blocking()))
@@ -65,6 +72,8 @@ record TechnicianTicketResponse(
             Ticket t,
             String vehicleIdentifier,
             String hub,
+            boolean locationStale,
+            Duration locationAge,
             long timeLeftSeconds,
             List<FaultResponse> faults,
             BatteryResponse battery) {
@@ -73,6 +82,8 @@ record TechnicianTicketResponse(
                 t.vehicleId(),
                 vehicleIdentifier,
                 hub,
+                locationStale,
+                locationAge == null ? null : locationAge.toSeconds(),
                 t.kind().name(),
                 t.priority().name(),
                 t.blocking(),

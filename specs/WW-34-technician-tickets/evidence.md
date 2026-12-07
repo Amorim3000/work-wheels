@@ -8,7 +8,7 @@ Measured on 2026-12-07 at the head of branch `WW-34-technician-tickets` (stacked
 - The staleness limit is a configuration value (`work-wheels.maintenance.telemetry-stale-after`, default `PT50S`), not a business rule decided here.
 
 ## Not done / for people
-- Independent AI review of this branch is not recorded yet.
+- Independent Opus 5.5 review done (read-only); its findings and answers are rows W34-F-01 to W34-F-08 in `doc/content/qa/ai-log.md`. Counts below were measured after those fixes (see the next section).
 - Xray: create the five atomic Tests from `WW-34-xray-gherkin-tests.csv` (session scratchpad), then replace `@TEST_WW-49` in the feature with their keys.
 - Product Owner confirmation of decisions W34-D1 to W34-D6 (spec.md).
 - No manual pass on a real phone has been done.

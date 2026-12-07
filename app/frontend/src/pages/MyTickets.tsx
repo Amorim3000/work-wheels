@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import {
   batteryReading,
@@ -6,7 +6,7 @@ import {
   formatDeadline,
   formatTimeLeft,
   groupByHub,
-  hubLabel,
+  locationLabel,
   KIND_LABEL,
   STATUS_LABEL,
   ticketErrorMessage,
@@ -17,6 +17,8 @@ interface MyTicket {
   id: string;
   vehicleIdentifier: string | null;
   hub: string | null;
+  locationStale: boolean;
+  locationAgeSeconds: number | null;
   kind: string;
   priority: string;
   blocking: boolean;
@@ -63,8 +65,8 @@ export function MyTickets() {
         setGrouped={setGrouped}
         openId={openId}
         setOpenId={setOpenId}
+        onGone={load}
       />
-      {openId && <Detail id={openId} onClose={() => setOpenId(null)} onGone={load} />}
     </section>
   );
 }
@@ -76,13 +78,15 @@ function Body({
   setGrouped,
   openId,
   setOpenId,
+  onGone,
 }: {
   tickets: MyTicket[] | null;
   loadError: boolean;
   grouped: boolean;
   setGrouped: (value: boolean) => void;
   openId: string | null;
-  setOpenId: (id: string) => void;
+  setOpenId: (id: string | null) => void;
+  onGone: () => void;
 }) {
   if (loadError)
     return (
@@ -97,22 +101,23 @@ function Body({
       </p>
     );
   if (tickets.length === 0) return <p className="empty">No tickets assigned to you</p>;
+  const cards = (list: MyTicket[]) => (
+    <TicketCards tickets={list} openId={openId} setOpenId={setOpenId} onGone={onGone} />
+  );
   return (
     <>
       <label className="check">
         <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
         Group by hub
       </label>
-      {grouped ? (
-        groupByHub(tickets).map((group) => (
-          <section key={group.hub ?? "unknown"} aria-label={`Hub ${hubLabel(group.hub)}`}>
-            <h3>{hubLabel(group.hub)}</h3>
-            <TicketCards tickets={group.tickets} openId={openId} onOpen={setOpenId} />
-          </section>
-        ))
-      ) : (
-        <TicketCards tickets={tickets} openId={openId} onOpen={setOpenId} />
-      )}
+      {grouped
+        ? groupByHub(tickets).map((group) => (
+            <section key={group.hub ?? "unknown"} aria-label={`Hub ${group.hub ?? "unknown location"}`}>
+              <h3>{group.hub ?? "Unknown location"}</h3>
+              {cards(group.tickets)}
+            </section>
+          ))
+        : cards(tickets)}
     </>
   );
 }
@@ -120,16 +125,19 @@ function Body({
 function TicketCards({
   tickets,
   openId,
-  onOpen,
+  setOpenId,
+  onGone,
 }: {
   tickets: MyTicket[];
   openId: string | null;
-  onOpen: (id: string) => void;
+  setOpenId: (id: string | null) => void;
+  onGone: () => void;
 }) {
   return (
     <ul className="ticket-cards" aria-label="Assigned tickets">
       {tickets.map((t) => {
         const vehicle = t.vehicleIdentifier ?? "Unknown vehicle";
+        const open = openId === t.id;
         return (
           <li key={t.id} className={t.timeLeftSeconds < 0 ? "overdue" : undefined}>
             <div className="badges">
@@ -143,18 +151,31 @@ function TicketCards({
               {t.kind === "REPAIR" ? `: ${categoryLabel(t.faultCategory)}` : ""}
             </p>
             <p>
-              {hubLabel(t.hub)}. {formatTimeLeft(t.timeLeftSeconds)}
+              {locationLabel(t.hub, t.locationStale, t.locationAgeSeconds)}. {formatTimeLeft(t.timeLeftSeconds)}
               {t.timeLeftSeconds >= 0 ? " left" : ""}
             </p>
             <button
               type="button"
+              id={`details-${t.id}`}
               className="secondary"
               aria-label={`Details for ${vehicle}, ${t.priority}`}
-              aria-expanded={openId === t.id}
-              onClick={() => onOpen(t.id)}
+              aria-expanded={open}
+              aria-controls={open ? `detail-${t.id}` : undefined}
+              onClick={() => setOpenId(open ? null : t.id)}
             >
               Details
             </button>
+            {open && (
+              <Detail
+                id={t.id}
+                onClose={() => {
+                  setOpenId(null);
+                  // The card stays on screen, so keyboard and screen-reader users land back on their button.
+                  document.getElementById(`details-${t.id}`)?.focus();
+                }}
+                onGone={onGone}
+              />
+            )}
           </li>
         );
       })}
@@ -165,24 +186,40 @@ function TicketCards({
 function Detail({ id, onClose, onGone }: { id: string; onClose: () => void; onGone: () => void }) {
   const [detail, setDetail] = useState<TicketDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    // A slow answer for a ticket that is no longer open must not fill this panel.
+    let current = true;
     setDetail(null);
     setError(null);
     api<TicketDetail>(`/api/v1/technician/tickets/${id}`)
-      .then(setDetail)
+      .then((d) => {
+        if (current) setDetail(d);
+      })
       .catch((e) => {
+        if (!current) return;
         const code = e instanceof ApiError ? e.code : undefined;
         setError(ticketErrorMessage(code));
         // A ticket that is no longer yours (reassigned) leaves the list on the next load.
         if (code === "TICKET_NOT_FOUND") onGone();
       });
+    return () => {
+      current = false;
+    };
   }, [id, onGone]);
 
+  // The panel opens inside the tapped card: move the reading position to it.
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+
   return (
-    <section className="detail" aria-label="Ticket detail">
+    <section className="detail" id={`detail-${id}`} aria-labelledby={`detail-heading-${id}`}>
       <div className="detail-head">
-        <h3>Ticket detail</h3>
+        <h3 id={`detail-heading-${id}`} ref={heading} tabIndex={-1}>
+          Ticket detail
+        </h3>
         <button type="button" className="secondary" onClick={onClose}>
           Close
         </button>
@@ -209,7 +246,10 @@ function DetailBody({ detail }: { detail: TicketDetail }) {
       <dt>Vehicle</dt>
       <dd>{detail.vehicleIdentifier ?? "Unknown vehicle"}</dd>
       <dt>Location</dt>
-      <dd>{hubLabel(detail.hub)}</dd>
+      <dd>
+        {locationLabel(detail.hub, detail.locationStale, detail.locationAgeSeconds)}
+        {detail.locationStale && <span className="badge warn stale">Stale reading</span>}
+      </dd>
       <dt>Fault</dt>
       <dd>
         {KIND_LABEL[detail.kind] ?? detail.kind}

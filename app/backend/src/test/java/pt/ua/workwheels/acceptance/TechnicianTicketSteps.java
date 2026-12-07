@@ -180,6 +180,20 @@ public class TechnicianTicketSteps {
         assertThat(hubs).containsExactly(hub);
     }
 
+    @Then(
+            "the ticket of vehicle {string} is flagged as last seen at hub {string} at least {int} seconds ago")
+    public void staleHub(String identifier, String hub, int seconds) {
+        String filter = "$[?(@.vehicleIdentifier=='" + identifier + "')]";
+        assertThat((List<String>) JsonPath.read(api.last().body(), filter + ".hub"))
+                .containsExactly(hub);
+        assertThat((List<Boolean>) JsonPath.read(api.last().body(), filter + ".locationStale"))
+                .containsExactly(true);
+        List<Number> ages = JsonPath.read(api.last().body(), filter + ".locationAgeSeconds");
+        assertThat(ages)
+                .singleElement()
+                .satisfies(a -> assertThat(a.longValue()).isGreaterThanOrEqualTo(seconds));
+    }
+
     @Then("the ticket of vehicle {string} has an unknown hub")
     public void unknownHub(String identifier) {
         List<Object> hubs =

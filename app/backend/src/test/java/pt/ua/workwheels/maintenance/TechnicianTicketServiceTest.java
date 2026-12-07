@@ -64,6 +64,16 @@ class TechnicianTicketServiceTest {
 
     private void reports(
             UUID vehicle, int battery, String hub, Instant observedAt, String... faults) {
+        reportsReceivedAt(vehicle, battery, hub, observedAt, observedAt, faults);
+    }
+
+    private void reportsReceivedAt(
+            UUID vehicle,
+            int battery,
+            String hub,
+            Instant observedAt,
+            Instant receivedAt,
+            String... faults) {
         telemetry.put(
                 vehicle,
                 new LatestTelemetry(
@@ -74,7 +84,7 @@ class TechnicianTicketServiceTest {
                         false,
                         List.of(faults),
                         observedAt,
-                        observedAt));
+                        receivedAt));
     }
 
     // --- US1.1 / BR17: only my tickets ---
@@ -297,5 +307,75 @@ class TechnicianTicketServiceTest {
                 .isInstanceOf(TicketNotFoundException.class);
         assertThat(service.detail(mine.id(), CARLOS).ticket().id()).isEqualTo(mine.id());
         assertThat(Collections.unmodifiableList(service.list(BRUNO))).isEmpty();
+    }
+
+    // --- BR5 for the location and for a device clock that is wrong ---
+
+    @Test
+    void br5TheHubOfAStaleReadingIsFlaggedStaleWithItsAgeInTheListAndTheDetail() {
+        UUID fresh = fleet.add("MAINTENANCE", null);
+        UUID old = fleet.add("MAINTENANCE", null);
+        reports(fresh, 80, "HUB-AVEIRO", NOW.minusSeconds(10));
+        reports(old, 80, "HUB-PORTO", NOW.minus(Duration.ofDays(3)));
+        Ticket a = assigned(fresh, "P1", NOW, CARLOS);
+        Ticket b = assigned(old, "P2", NOW, CARLOS);
+
+        Map<UUID, TechnicianTicketView> byId = new HashMap<>();
+        service.list(CARLOS).forEach(v -> byId.put(v.ticket().id(), v));
+
+        assertThat(byId.get(a.id()).locationStale()).isFalse();
+        assertThat(byId.get(b.id()).locationStale()).isTrue();
+        assertThat(byId.get(b.id()).hubId())
+                .as("the last known hub, flagged")
+                .isEqualTo("HUB-PORTO");
+        assertThat(byId.get(b.id()).locationAge()).isEqualTo(Duration.ofDays(3));
+        assertThat(service.detail(b.id(), CARLOS).locationStale()).isTrue();
+        assertThat(service.detail(b.id(), CARLOS).locationAge()).isEqualTo(Duration.ofDays(3));
+        assertThat(service.detail(a.id(), CARLOS).locationStale()).isFalse();
+    }
+
+    @Test
+    void aVehicleThatNeverReportedHasNoLocationAgeAndIsNotFlaggedStale() {
+        Ticket ticket = assigned(fleet.add("MAINTENANCE", null), "P2", NOW, CARLOS);
+
+        TechnicianTicketView view = service.list(CARLOS).get(0);
+
+        assertThat(view.hubId()).isNull();
+        assertThat(view.locationAge()).isNull();
+        assertThat(view.locationStale()).isFalse();
+        assertThat(service.detail(ticket.id(), CARLOS).locationAge()).isNull();
+    }
+
+    @Test
+    void br5ADeviceClockThatRunsFastCannotMakeAnOldReadingLookFresh() {
+        // The device says it observed this 4 minutes in the future, but the server received it 3.5
+        // minutes ago.
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        reportsReceivedAt(
+                vehicle,
+                40,
+                "HUB-AVEIRO",
+                NOW.plus(Duration.ofMinutes(4)),
+                NOW.minus(Duration.ofSeconds(210)));
+        Ticket ticket = assigned(vehicle, "P1", NOW, CARLOS);
+
+        TechnicianTicketDetail detail = service.detail(ticket.id(), CARLOS);
+
+        assertThat(detail.battery().stale()).isTrue();
+        assertThat(detail.battery().age()).isEqualTo(Duration.ofSeconds(210));
+        assertThat(detail.locationStale()).isTrue();
+        assertThat(service.list(CARLOS).get(0).locationStale()).isTrue();
+    }
+
+    @Test
+    void br5ADeviceClockThatRunsSlowIsStillJudgedByWhenTheDeviceSaysItObserved() {
+        // Received just now, but observed 20 minutes ago (a buffered message): the reading is old.
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        reportsReceivedAt(vehicle, 40, "H", NOW.minus(Duration.ofMinutes(20)), NOW.minusSeconds(1));
+        Ticket ticket = assigned(vehicle, "P1", NOW, CARLOS);
+
+        assertThat(service.detail(ticket.id(), CARLOS).battery().stale()).isTrue();
+        assertThat(service.detail(ticket.id(), CARLOS).battery().age())
+                .isEqualTo(Duration.ofMinutes(20));
     }
 }

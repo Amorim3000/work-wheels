@@ -141,16 +141,20 @@ export function batteryReading(battery: BatteryInfo | null): { text: string; sta
     : { text: `${battery.percent}% (${age})`, stale: false };
 }
 
-/** The hub of the latest telemetry; a vehicle that never reported has none. */
-export function hubLabel(hub: string | null): string {
-  return hub ? hub : "Unknown hub";
+/** Where the vehicle is: the hub of a fresh reading; a stale one is only "last seen" with its age (BR5); no reading is unknown. */
+export function locationLabel(hub: string | null, stale: boolean, ageSeconds: number | null): string {
+  if (!hub) return "Unknown location";
+  return stale && ageSeconds !== null ? `Last seen at ${hub}, ${formatAge(ageSeconds)}` : hub;
 }
 
 /** Groups a list that the server already ordered by urgency: groups appear in the order of their first (most urgent) ticket. */
-export function groupByHub<T extends { hub: string | null }>(tickets: T[]): { hub: string | null; tickets: T[] }[] {
+export function groupByHub<T extends { hub: string | null; locationStale?: boolean }>(
+  tickets: T[],
+): { hub: string | null; tickets: T[] }[] {
   const groups = new Map<string | null, T[]>();
   for (const ticket of tickets) {
-    const key = ticket.hub ? ticket.hub : null;
+    // A hub that is only a stale reading is not where the vehicle is: it joins the unknown location.
+    const key = ticket.hub && !ticket.locationStale ? ticket.hub : null;
     const group = groups.get(key);
     if (group) group.push(ticket);
     else groups.set(key, [ticket]);

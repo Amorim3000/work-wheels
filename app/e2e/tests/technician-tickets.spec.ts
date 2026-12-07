@@ -71,11 +71,14 @@ test('the ticket detail shows vehicle, location, fault, battery, priority and th
   await panel(tech.page).getByRole('button', { name: new RegExp(`Details for ${identifier}`) }).click();
   const detail = panel(tech.page).getByRole('region', { name: 'Ticket detail' });
   await expect(detail.getByText(identifier)).toBeVisible();
+  // The detail opens inside the tapped card, so it is where the finger is on a phone, and it takes the focus.
+  await expect(panel(tech.page).getByRole('listitem').filter({ hasText: identifier }).getByRole('region', { name: 'Ticket detail' })).toBeVisible();
+  await expect(detail.getByRole('heading', { name: 'Ticket detail' })).toBeFocused();
   await expect(detail.getByText('Brakes').first()).toBeVisible();
   await expect(detail.getByText('P1')).toBeVisible();
   await expect(detail.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
   // A vehicle that has not reported shows unknown location and battery, never a made-up value.
-  await expect(detail.getByText('Unknown hub')).toBeVisible();
+  await expect(detail.getByText('Unknown location')).toBeVisible();
   await expect(detail.getByText('Battery unknown')).toBeVisible();
   await manager.context.close();
   await tech.context.close();
@@ -90,14 +93,14 @@ test('the list can be grouped by hub', async ({ browser, request }) => {
 
   await tech.page.goto('/app/technician');
   await panel(tech.page).getByLabel('Group by hub').check();
-  const group = panel(tech.page).getByRole('region', { name: 'Hub Unknown hub' });
-  await expect(group.getByRole('heading', { name: 'Unknown hub' })).toBeVisible();
+  const group = panel(tech.page).getByRole('region', { name: 'Hub unknown location' });
+  await expect(group.getByRole('heading', { name: 'Unknown location' })).toBeVisible();
   await expect(group).toContainText(identifier);
   await manager.context.close();
   await tech.context.close();
 });
 
-test('another technician\'s ticket answers 404 through the API and the technician route is closed to other roles', async ({ browser, request }) => {
+test('a ticket that is not the technician\'s answers 404 through the API and the technician route is closed to other roles (the case of another technician\'s ticket is covered by TechnicianTicketApiIT and the Cucumber feature, the demo stack has one technician)', async ({ browser, request }) => {
   const manager = await personaSession(browser, 'FLEET_MANAGER');
   const tech = await personaSession(browser, 'TECHNICIAN');
   const id = await assignedTicket(request, manager.token, await registerVehicle(request, manager.token, unique()), 'P2', 'MOTOR', null);

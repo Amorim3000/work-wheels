@@ -53,16 +53,20 @@ public class TechnicianTicketService {
         Map<UUID, Optional<VehicleSnapshot>> vehicles = new HashMap<>();
         Map<UUID, Optional<LatestTelemetry>> reports = new HashMap<>();
         return mine.stream()
-                .map(t ->
-                        new TechnicianTicketView(
-                                t,
-                                vehicles.computeIfAbsent(t.vehicleId(), fleet::findById)
-                                        .map(VehicleSnapshot::identifier)
-                                        .orElse(null),
-                                reports.computeIfAbsent(t.vehicleId(), telemetry::findByVehicleId)
-                                        .map(LatestTelemetry::hubId)
-                                        .orElse(null),
-                                Duration.between(now, t.deadline())))
+                .map(t -> {
+                    Optional<LatestTelemetry> latest =
+                            reports.computeIfAbsent(t.vehicleId(), telemetry::findByVehicleId);
+                    Duration age = latest.map(l -> ageOf(l, now)).orElse(null);
+                    return new TechnicianTicketView(
+                            t,
+                            vehicles.computeIfAbsent(t.vehicleId(), fleet::findById)
+                                    .map(VehicleSnapshot::identifier)
+                                    .orElse(null),
+                            latest.map(LatestTelemetry::hubId).orElse(null),
+                            age,
+                            isStale(age),
+                            Duration.between(now, t.deadline()));
+                })
                 .toList();
     }
 
@@ -81,10 +85,13 @@ public class TechnicianTicketService {
         List<TechnicianTicketDetail.Fault> faults =
                 latest.map(l -> faults(l.faultCodes())).orElse(List.of());
         TechnicianTicketDetail.Battery battery = latest.map(l -> battery(l, now)).orElse(null);
+        Duration age = latest.map(l -> ageOf(l, now)).orElse(null);
         return new TechnicianTicketDetail(
                 ticket,
                 identifier,
                 latest.map(LatestTelemetry::hubId).orElse(null),
+                age,
+                isStale(age),
                 faults,
                 battery,
                 Duration.between(now, ticket.deadline()));
@@ -102,10 +109,24 @@ public class TechnicianTicketService {
 
     /**
      * BR5: the age is always given; older than the limit means stale, equal to it is still fresh.
+     * The age is the worse of two clocks: the device's {@code observedAt} (a buffered message is
+     * old even if it was received just now) and the server's {@code receivedAt} (a device clock
+     * that runs fast cannot make an old reading look fresh). It is never negative.
      */
+    private static Duration ageOf(LatestTelemetry latest, Instant now) {
+        Duration byDevice = Duration.between(latest.observedAt(), now);
+        Duration byServer = Duration.between(latest.receivedAt(), now);
+        Duration age = byDevice.compareTo(byServer) >= 0 ? byDevice : byServer;
+        return age.isNegative() ? Duration.ZERO : age;
+    }
+
+    private boolean isStale(Duration age) {
+        return age != null && age.compareTo(staleAfter) > 0;
+    }
+
     private TechnicianTicketDetail.Battery battery(LatestTelemetry latest, Instant now) {
-        Duration age = Duration.between(latest.observedAt(), now);
+        Duration age = ageOf(latest, now);
         return new TechnicianTicketDetail.Battery(
-                latest.batteryPercent(), latest.observedAt(), age, age.compareTo(staleAfter) > 0);
+                latest.batteryPercent(), latest.observedAt(), age, isStale(age));
     }
 }

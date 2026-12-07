@@ -8,7 +8,7 @@ import {
   formatAge,
   formatTimeLeft,
   groupByHub,
-  hubLabel,
+  locationLabel,
   openOutcomeMessage,
   reloadsListAfter,
   rowName,
@@ -225,16 +225,24 @@ describe("batteryReading", () => {
   });
 });
 
-describe("hubLabel", () => {
-  it("names the hub, or says it is unknown for a vehicle that never reported", () => {
-    expect(hubLabel("HUB-AVEIRO")).toBe("HUB-AVEIRO");
-    expect(hubLabel(null)).toBe("Unknown hub");
-    expect(hubLabel("")).toBe("Unknown hub");
+describe("locationLabel", () => {
+  it("names the hub of a fresh reading", () => {
+    expect(locationLabel("HUB-AVEIRO", false, 12)).toBe("HUB-AVEIRO");
+  });
+
+  it("says unknown for a vehicle that never reported", () => {
+    expect(locationLabel(null, false, null)).toBe("Unknown location");
+    expect(locationLabel("", false, null)).toBe("Unknown location");
+  });
+
+  it("never shows the hub of a stale reading as the current location: it is last seen, with its age (BR5)", () => {
+    expect(locationLabel("HUB-PORTO", true, 3 * 86400)).toBe("Last seen at HUB-PORTO, 3 days ago");
+    expect(locationLabel("HUB-PORTO", true, 720)).toBe("Last seen at HUB-PORTO, 12 min ago");
   });
 });
 
 describe("groupByHub", () => {
-  const t = (id: string, hub: string | null) => ({ id, hub });
+  const t = (id: string, hub: string | null, locationStale = false) => ({ id, hub, locationStale });
 
   it("groups by hub, keeps the server order inside a group and orders groups by their most urgent ticket", () => {
     const groups = groupByHub([t("1", "B"), t("2", "A"), t("3", "B"), t("4", "A"), t("5", null)]);
@@ -248,6 +256,12 @@ describe("groupByHub", () => {
     const groups = groupByHub([t("1", null), t("2", ""), t("3", "A")]);
     expect(groups.map((g) => g.hub)).toEqual([null, "A"]);
     expect(groups[0].tickets.map((x) => x.id)).toEqual(["1", "2"]);
+  });
+
+  it("lists a ticket whose hub is only a stale reading under the unknown location, not under the old hub", () => {
+    const groups = groupByHub([t("1", "A"), t("2", "B", true), t("3", null)]);
+    expect(groups.map((g) => g.hub)).toEqual(["A", null]);
+    expect(groups[1].tickets.map((x) => x.id)).toEqual(["2", "3"]);
   });
 
   it("returns nothing for an empty list", () => {

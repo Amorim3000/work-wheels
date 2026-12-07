@@ -60,18 +60,19 @@ class TicketOrderTest {
 
     @Test
     void aTieOnPriorityAndDeadlineIsBrokenByCreationTimeThenById() {
-        // Same priority and same deadline (a raised ticket can share a deadline with another one),
-        // different creation time.
-        Ticket first = ticket("P1", T0);
-        Ticket second = sameDeadlineCreatedLater(first, Duration.ofMinutes(5));
-        Ticket third =
-                sameDeadlineCreatedLater(
-                        first, Duration.ofMinutes(5)); // same creation time as second
+        // Same priority and deadline, different creation time; ids are fixed so that the id order
+        // is the
+        // opposite of the creation order and the test cannot pass by chance.
+        UUID smallId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID mediumId = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        UUID largeId = UUID.fromString("00000000-0000-0000-0000-000000000003");
+        Ticket base = ticket("P1", T0);
+        Ticket earliest = withIdAndCreatedAt(base, largeId, T0);
+        Ticket middleA = withIdAndCreatedAt(base, mediumId, T0.plus(Duration.ofMinutes(5)));
+        Ticket middleB = withIdAndCreatedAt(base, smallId, T0.plus(Duration.ofMinutes(5)));
 
-        List<Ticket> sorted = sorted(third, second, first);
-
-        assertThat(sorted.get(0)).isEqualTo(first);
-        assertThat(sorted.get(1).id()).isLessThan(sorted.get(2).id());
+        assertThat(sorted(middleA, middleB, earliest)).containsExactly(earliest, middleB, middleA);
+        assertThat(sorted(earliest, middleA, middleB)).containsExactly(earliest, middleB, middleA);
     }
 
     @Test
@@ -96,11 +97,13 @@ class TicketOrderTest {
         return list;
     }
 
-    /** A ticket with the same priority and deadline as {@code base} but created {@code later}. */
-    private static Ticket sameDeadlineCreatedLater(Ticket base, Duration later) {
-        Instant created = base.createdAt().plus(later);
+    /**
+     * A ticket with the same priority and deadline as {@code base} but another id and creation
+     * time.
+     */
+    private static Ticket withIdAndCreatedAt(Ticket base, UUID id, Instant createdAt) {
         return new Ticket(
-                UUID.randomUUID(),
+                id,
                 base.vehicleId(),
                 base.organizationId(),
                 base.kind(),
@@ -110,7 +113,7 @@ class TicketOrderTest {
                 base.description(),
                 base.status(),
                 base.assigneeSubject(),
-                created,
+                createdAt,
                 base.deadline(),
                 base.createdBy(),
                 0L);
