@@ -1,9 +1,9 @@
 # Tasks: WW-35 — Start and resolve maintenance tickets
 
 - [ ] T001 Spec and plan agreed. **Milestone 1:** owner creates the Jira branch link and sets the issue to *Em Progresso* (a local branch `WW-35-update-and-resolve-maintenance-tickets` already exists, stacked on WW-34).
-- [ ] T002 Tests first: domain transitions, `TicketWorkServiceTest`, fleet release (`VehicleTest`, `FleetApiIT`), `TicketResolutionApiIT`, `TicketEventTenantIsolationIT`, feature + steps, vitest helpers, e2e and authorization rows.
-- [ ] T003 Backend: migration, domain, repository and lock, fleet release, service, controllers, routes, settings.
-- [ ] T004 Frontend: actions, messages and history in `MyTickets`, helpers.
-- [ ] T005a `make verify` and `make e2e` green at the head (see evidence.md).
+- [x] T002 Tests first: domain transitions, `TicketWorkServiceTest`, fleet release (`VehicleTest`, `FleetApiIT`), `TicketResolutionApiIT`, `TicketEventTenantIsolationIT`, feature + steps, vitest helpers, e2e and authorization rows.
+- [x] T003 Backend: migration, domain, repository and lock, fleet release, service, controllers, routes, settings.
+- [x] T004 Frontend: actions, messages and history in `MyTickets`, helpers.
+- [x] T005a `make verify` and `make e2e` green at the head (see evidence.md).
 - [ ] T005b Self-review recorded in `doc/content/qa/ai-log.md`; independent review by the coordinator.
 - [ ] T006 [HUMAN] Atomic Xray Tests created from the CSV; keys given; scenarios retagged; PR; review; merge. Agents do none of these.
