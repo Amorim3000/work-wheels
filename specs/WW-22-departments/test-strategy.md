@@ -8,8 +8,8 @@ Test designs, planned only: nothing here has run and no evidence exists. Oracles
 
 | AC | Unit | Integration (Testcontainers, real PostgreSQL, app role without BYPASSRLS) | Cucumber (API) | Playwright + axe |
 | --- | --- | --- | --- | --- |
-| AC1 create and list | name validation (trim, 1/120/121 characters) | `DepartmentsIT`: create, list ordered, duplicate name 409 (also "cardiology" vs "Cardiology"), concurrent duplicate creates: one 201, one 409 | create then list | create in Client area, see it listed; axe on the page |
-| AC2 explicit roles | `MembershipPolicyTest`: full table actor role × target role from XD-15 (CLIENT_MANAGER → EMPLOYEE only; ADMIN → FLEET_MANAGER, CLIENT_MANAGER; FLEET_MANAGER → CLIENT_MANAGER, TECHNICIAN; EMPLOYEE/TECHNICIAN → none); `ADMIN` never assignable; self-change refused | `PlacementIT`: rows after PUT equal the requested `EMPLOYEE` state; other roles untouched; all rows share the department; role removal and (after DEC-09) role addition visible on next request, session and bearer | set roles, then the employee calls routes of each role: allowed exactly for held roles | members panel |
+| AC1 create and list | name validation (trim, 1/120/121 characters) | `DepartmentsIT`: create (quota = F, DEC-20), list ordered, duplicate name 409 (also "cardiology" vs "Cardiology"), concurrent duplicate creates: one 201, one 409 | create then list | create in Client area, see it listed; axe on the page |
+| AC2 explicit roles | `MembershipPolicyTest`: full table actor role × target role from XD-15 (CLIENT_MANAGER → EMPLOYEE only; ADMIN → FLEET_MANAGER, CLIENT_MANAGER; FLEET_MANAGER → CLIENT_MANAGER, TECHNICIAN; EMPLOYEE/TECHNICIAN → none); `ADMIN` never assignable; self-change refused (`403 TARGET_NOT_ALLOWED`). WW-22 owns this full matrix test; WW-86 tests only its endpoint | `PlacementIT`: rows after PUT equal the requested `EMPLOYEE` state; other roles untouched; all rows share the department; role removal and (after DEC-09) role addition visible on next request, session and bearer | set roles, then the employee calls routes of each role: allowed exactly for held roles | members panel |
 | AC3 BR19 | domain rule test (TDD, RED kept): attribution = department at booking time, independent of later membership | `Br19TransferIT` against the real `booking` table from WW-30 (Q6) | scenario below | not needed |
 | AC4 no duplicate | — | same PUT twice: one row per role, second answer 200 with the same state; two concurrent PUTs (two transactions, synchronized start): one row per role, consistent department | repeated submission | — |
 | AC5 isolation | — | `OrganizationTenantIsolationIT` (two tenants, below) | foreign ids | manager B sees none of A |
@@ -17,7 +17,9 @@ Test designs, planned only: nothing here has run and no evidence exists. Oracles
 Regression: `ProvisioningIT`, `BrowserSessionTest`, `TenantContextFilterTest`, `TenantIsolationIT`, `ArchitectureTest`, `/api/v1/me` and invitation flows must stay green (RLS change, research R6).
 
 Not tied to one AC (planned, owned by WW-22):
-- `LastClientManagerIT` (DEC-08, pending PO approval): removing or deactivating the last active client manager → 409 `LAST_CLIENT_MANAGER`, nothing changed; two concurrent removals of the last two managers (independent transactions, synchronized start) → exactly one succeeds. Tested here through the shared service; WW-86 adds the scenarios through its endpoint and deactivation.
+- `LastClientManagerIT` (DEC-08, pending PO approval): removing the last active client manager through the shared service, and the guard called as deactivation calls it → 409 `LAST_CLIENT_MANAGER`, nothing changed; two concurrent removals of the last two managers (independent transactions, synchronized start) → exactly one succeeds. WW-86 tests only its own deactivation calling the guard.
+- Deactivated member (DEC-19): listed with `status: DEACTIVATED`; any placement → 409 `ACCOUNT_DEACTIVATED`, nothing changed.
+- `EMPLOYEE` removal (DEC-10, XD-15c, pending PO approval): future and open-window bookings cancelled free; trip in progress → 409 `ACTIVE_TRIP`, nothing changed (after WW-30/31/87).
 - Q14 refusal: removing a person's only role → 409, nothing changed (provisional).
 - RLS with and without tenant context: under no scope, unfiltered `SELECT` on each of the four tables returns no tenant row; app user has no BYPASSRLS.
 
@@ -107,6 +109,6 @@ Feature: Manage departments and employees (US02)
 - Charges per department: billing stories (WW-88/WW-118) own the consumer tests; this story only fixes the attribution rule.
 - Usage by stored department: WW-24 consumer tests.
 - Deactivation flow and the admin role endpoint: WW-86 (it reuses the shared service tested here).
-- Role-removal effects on bookings (DEC-10): integration tests once WW-30/WW-31 exist; owner to agree with WW-86.
+- Role-removal effects on bookings (DEC-10): owned by WW-22; integration tests once WW-30/WW-31/WW-87 exist.
 - Sign-in, 401, CSRF: WW-85.
 - k6: no SLO on these routes.

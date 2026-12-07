@@ -17,7 +17,7 @@ Marked by the authoring agent as a self-check; a reviewer must confirm. `[x]` = 
 
 ## Requirement Completeness
 
-- [x] No [NEEDS CLARIFICATION] markers remain — Q1–Q13 have outcomes (2026-12-07); remaining items are labelled Pending PO approval (DEC-05, DEC-08, DEC-10, Q14) or Developer contract, not markers.
+- [x] No [NEEDS CLARIFICATION] markers remain — Q1–Q13 have outcomes (2026-12-07); remaining items are labelled Pending PO approval (DEC-05, DEC-08, DEC-10 / XD-15c, Q14) or Developer contract, not markers.
 - [ ] Requirements are testable and unambiguous — testable, but FR-008 (role additions) depends on DEC-09 (ADR amendment) and FR-018 on PO approval of DEC-08.
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic

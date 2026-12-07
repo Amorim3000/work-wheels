@@ -2,6 +2,10 @@
 
 # Review questions: WW-22
 
+Recommendations below are recommendations, not decisions. Nothing here is approved.
+
+*(2026-12-07: the sentence above is the original introduction of the first draft, restored as history after the independent review. It no longer describes the current state: see the paragraph below and the Outcome blocks.)*
+
 This file is history. The original questions and recommendations are kept as written. Each has an "Outcome (2026-12-07)" block from the review consolidation (review report of 2026-12-07 and the cross-cutting register, which wins for cross-cutting items). "Decided by reviewer" is not PO approval.
 
 ## Q1. Who may grant which role: WW-22 (client manager) versus WW-86 (platform admin)
@@ -219,3 +223,18 @@ Recorded after all nine I4 specs were drafted. These are coherence notes. None i
 - Lock order: the report recommends "a common, stable lock on the account or affiliation"; the register fixes it as `account → membership` and `account → organization` (XD-17). The register is followed.
 - Last Client Manager: the report calls it "confirmed by the user"; the register labels it Pending PO approval (XD-15). The spec uses Pending PO approval.
 - Role-removal effects on bookings (WW86-D04, XD-10) are not in the WW-22 report; they apply here because the role-change service is shared. Recorded as Pending PO approval (DEC-10).
+
+## Independent review fixes (2026-12-07)
+
+Coordinator decisions applied after the independent review of the consolidated specs. Text above is kept as history; where it differs, this section and `spec.md` are current.
+
+- **Q1, C5b (fleet managers).** Fleet managers and admins change roles only through WW-86's `PUT /api/v1/admin/accounts/{subject}/roles`, which has its own route rule (ADMIN, FLEET_MANAGER); `MembershipPolicy` enforces the matrix. FR-017 and plan updated.
+- **Ownership (Q1, Q7, C5).** WW-22 builds `MembershipPolicy` and owns its full matrix test, the shared role-change service, the last-Client-Manager guard and the booking effects of removing `EMPLOYEE`. WW-86 builds the `account` table, the role gate and deactivation (which calls the guard). WW-22 depends on the `account` table. The same paragraph is in both specs. Provenance: Developer contract with WW-86 (coordinator decision).
+- **Shared refusal codes.** Written once in `contracts/departments-api.md`: `403 TARGET_NOT_ALLOWED` for any policy refusal including self-target (was `403 ACCESS_DENIED` in this file's earlier text), `404 MEMBER_NOT_FOUND`, `409 LAST_ROLE`, `409 LAST_CLIENT_MANAGER`, `409 ACCOUNT_DEACTIVATED`. WW-86 cites it.
+- **Q7 (DEC-08).** "Operational organization" = an organization with at least one active `CLIENT_MANAGER`; PO to confirm this reading.
+- **DEC-10 (role removal and bookings).** Owned by WW-22 only. Removing `EMPLOYEE` cancels bookings not yet started, future and in the open start window (same set as deactivation); a trip in progress gives `409 ACTIVE_TRIP`. Provenance: Pending PO approval (XD-15c).
+- **Q8 (deactivated members).** Shown in the member list as "Deactivated", read-only, memberships kept (DEC-19); changes refused with `409 ACCOUNT_DEACTIVATED`.
+- **Q9 (XD-14).** An unknown or foreign id is `404` whether in the path or the body; `departmentId` → `404 DEPARTMENT_NOT_FOUND` stays.
+- **Q10 (RLS).** Three bounded, read-only system-scope admin reads (WW-86 account list, ADMIN/FLEET_MANAGER role-change target lookup, ADMIN `GET /api/v1/organizations`), listed in research R6 identically to WW-86 research R4 and added to the T006 regression IT. Any backfilling migration sets `SET LOCAL app.cross_organization = 'on'` and asserts non-zero results.
+- **Department quota (new).** A new department gets quota = F through WW-23's initial-quota rule, under an organization `FOR SHARE` lock (DEC-20, FR-022, T013a). Department creation depends on WW-23's migration. Provenance: Developer contract with WW-23.
+- **Integration order.** WW-86 account migration → WW-22 (policy, service, guard, department quota after WW-23) → WW-86 endpoints and deactivation (plan.md).

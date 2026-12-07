@@ -23,7 +23,7 @@ Optional<UUID> bookingDepartmentOf(String subject);
 
 `bookingDepartmentOf` answers from the subject's `EMPLOYEE` membership; every row of a subject in the organization carries the same department (DEC-11), so the answer is unambiguous.
 
-Shared role-change service (Developer contract with WW-86, XD-15): one method used by WW-22 placement, WW-86 role administration and invitations, applying `MembershipPolicy`, the last-manager guard (DEC-08) and the role-removal effects (DEC-10). WW-86 deactivation calls the same last-manager guard.
+Shared role-change service (Developer contract with WW-86, XD-15), built by WW-22: one method used by WW-22 placement, WW-86 role administration and invitations, applying `MembershipPolicy`, the last-manager guard (DEC-08), the deactivated-target refusal (DEC-19) and the `EMPLOYEE`-removal effects (DEC-10). WW-86 deactivation calls the same last-manager guard. Refusal codes: [departments-api.md](departments-api.md#shared-role-operation-refusal-codes-defined-once-here-ww-86-cites-this).
 
 WW-23 owns the quota and its lockable row. If WW-23 stores the quota on the `department` row, the department row is the lock target of ADR 0003; this contract does not decide that.
 
@@ -45,4 +45,4 @@ Global lock order XD-17 (Engineering recommendation, to agree with the WW-30 own
 
 ## 3. Tenant scope
 
-All queries run in the caller's scope (`TenantContext`), set before the transaction starts. `organization`, `department`, `membership` and `invitation` get RLS (XD-16). Identity lookups made before a scope exists (authentication, `ProvisionedJwtConverter`, `TenantContextFilter`) use a bounded, transactional system scope, listed one by one; never a substitute for authorization.
+All queries run in the caller's scope (`TenantContext`), set before the transaction starts. `organization`, `department`, `membership` and `invitation` get RLS (XD-16). Identity lookups made before a scope exists (authentication, `ProvisionedJwtConverter`, `TenantContextFilter`) and the three admin reads use a bounded system scope, listed one by one in research R6; never a substitute for authorization.

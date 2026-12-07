@@ -51,7 +51,7 @@ Add department creation and listing, and declarative placement of an employee (d
 | --- | --- | --- |
 | 1. QA process: Gherkin ACs, unit tests for domain logic, integration tests for adapters | PASS (planned) | [test-strategy.md](test-strategy.md); AC3 integration test depends on the real WW-30 implementation; AC3 not claimed before it |
 | 2. Domain isolation | PASS | `MembershipPolicy` framework-free; consumers use `organization.api` only; ArchUnit unchanged |
-| 3. Scope: only requested features | PASS with pending approvals | Rename/delete/default change excluded; last-manager rule (DEC-08) and role-removal effects (DEC-10) pending PO approval; Q14 open |
+| 3. Scope: only requested features | PASS with pending approvals | Rename/delete/default change excluded; last-manager rule (DEC-08) and role-removal effects (DEC-10, XD-15c) pending PO approval; Q14 open |
 | 4. Testing integrity | PASS | Oracles from Jira AC and BR19, not from the implementation |
 | 5. Secrets and privacy | PASS | Synthetic data; member list shows name and e-mail to the client manager of the same organization only (DEC-16) |
 
@@ -89,7 +89,7 @@ app/backend/src/main/java/pt/ua/workwheels/
 ├── organization/domain/
 │   └── MembershipPolicy.java         # new, no Spring; the one actor x role matrix (XD-15), shared with WW-86 and InvitationService.authorize
 ├── organization/
-│   ├── Departments.java              # new, JdbcClient, implements DepartmentQuery
+│   ├── Departments.java              # new, JdbcClient, implements DepartmentQuery; creation: organization FOR SHARE, quota = F via WW-23's rule
 │   └── JdbcMembershipService.java    # + place(...), shared changeRoles(...) used by WW-86, bookingDepartmentOf, last-manager guard
 ├── organization/web/
 │   └── MembershipController.java     # new: /departments, /memberships
@@ -116,12 +116,25 @@ app/e2e/tests/departments.spec.ts
 1. Resolve the caller's organization from his `CLIENT_MANAGER` membership (explicit filter, also when he holds an operator role).
 2. Lock the subject's `account` row `FOR UPDATE` (WW-86 entity), then the subject's membership rows in that organization; none: `404 MEMBER_NOT_FOUND` (XD-17 order `account → membership`).
 3. Check `departmentId` belongs to the organization; else `404 DEPARTMENT_NOT_FOUND`.
-4. `MembershipPolicy` (shared with WW-86): the caller may manage only `EMPLOYEE`, never his own roles; any other role in the request: `403 ACCESS_DENIED`. Roles outside his authority are left as they are.
+4. `MembershipPolicy` (built here, shared with WW-86): the caller may manage only `EMPLOYEE`, never his own roles; any other role in the request or a self-target: `403 TARGET_NOT_ALLOWED` (shared code set, [contracts/departments-api.md](contracts/departments-api.md)). Roles outside his authority are left as they are. Deactivated target: `409 ACCOUNT_DEACTIVATED` (DEC-19).
 5. Add `EMPLOYEE` (`ON CONFLICT (subject, role) DO NOTHING`) or remove it; set `department_id` on all remaining rows of the subject. Removing the only role: refused per Q14 (provisional).
-6. Removing `EMPLOYEE` applies DEC-10 (Pending PO approval) through the WW-30/WW-31 cancellation operation, in the same transaction. Bookings do not exist on main before WW-30, so the call is wired when WW-30/WW-31 provide that operation (Developer contract).
+6. Removing `EMPLOYEE` applies DEC-10 (Pending PO approval, XD-15c): trip in progress → `409 ACTIVE_TRIP`; otherwise cancel the person's bookings not yet started (future and open start window), free, through the WW-30/WW-31 cancellation operation, in the same transaction. This is the only role removal that touches bookings. Bookings do not exist on main before WW-30, so the call is wired when WW-30/WW-31 provide that operation (Developer contract).
 7. Last-manager guard (shared with WW-86 role changes and deactivation): when the operation removes `CLIENT_MANAGER` or deactivates an account holding it, lock the organization row `FOR UPDATE` after the account (`account → organization`), count active client managers, refuse `409 LAST_CLIENT_MANAGER` if none would remain.
 
-The WW-86 endpoint `PUT /api/v1/admin/accounts/{subject}/roles` calls the same service with the admin or fleet manager as actor; it never changes departments.
+The WW-86 endpoint `PUT /api/v1/admin/accounts/{subject}/roles` calls the same service with the admin or fleet manager as actor; it never changes departments. It has its own route rule allowing ADMIN and FLEET_MANAGER (declared before WW-86's `/api/v1/admin/**` → ADMIN rule); `MembershipPolicy` then enforces the matrix (ADMIN → FLEET_MANAGER, CLIENT_MANAGER; FLEET_MANAGER → CLIENT_MANAGER, TECHNICIAN). Fleet managers change roles only through that endpoint; the routes of this story stay client-manager only.
+
+### Department creation and quota (DEC-20)
+
+`POST /api/v1/departments` in one transaction: lock the caller's organization row `FOR SHARE`, read F (allocated vehicles) under that lock through WW-23's initial-quota rule, insert the department with quota = F. Needs WW-23's migration (`department.quota NOT NULL`). Developer contract with WW-23.
+
+### Integration order (coordinator decision 2026-12-07; same text in WW-86 plan)
+
+1. WW-86 `account` migration.
+2. WW-22: `MembershipPolicy`, shared role-change service, last-Client-Manager guard, department quota (after WW-23's migration).
+3. WW-86: role-change endpoint, account list, deactivation.
+4. Later, separate phases (as WW-24): WW-86 T045 (needs WW-30/31/87 merged) and WW-86 Phase 8 health page (needs WW-117).
+
+WW-117 depends on fleet `VehicleRef.organizationId` and WW-22's `MembershipPolicy`.
 
 ### Role authority (DEC-09)
 
@@ -133,7 +146,7 @@ No booking code here. The organization side guarantees: placement never touches 
 
 ### Isolation (AC5)
 
-Three layers: route gate `CLIENT_MANAGER`; explicit organization filter from the caller's client-manager membership on every query; RLS on `organization`, `department`, `membership` and `invitation` (XD-16), same policy shape as V7. Reuse `TenantContext` and `TenantTransactionManager`; the scope exists before the transaction starts; `TenantContext.system(...)` only for the bounded identity lookups that run before the tenant is known (sign-in membership lookup, admin provisioning reads), each listed and justified in the PR, never as an authorization shortcut.
+Three layers: route gate `CLIENT_MANAGER`; explicit organization filter from the caller's client-manager membership on every query; RLS on `organization`, `department`, `membership` and `invitation` (XD-16), same policy shape as V7. Reuse `TenantContext` and `TenantTransactionManager`; the scope exists before the transaction starts; `TenantContext.system(...)` only for the bounded identity lookups that run before the tenant is known (sign-in membership lookup, admin provisioning reads) and the three admin reads listed in research R6, each listed and justified in the PR, never as an authorization shortcut.
 
 ### Concurrency (ADR 0003, XD-17)
 
@@ -144,7 +157,8 @@ Row locks only, no distributed or application locks: `account → membership` fo
 | Risk | Mitigation |
 | --- | --- |
 | RLS on the organization tables breaks sign-in, `/me`, admin invitations (reads before a scope exists) | Bounded system-scope lookups listed one by one; regression tests `ProvisioningIT`, `BrowserSessionTest`, `TenantContextFilterTest` must stay green |
-| `account` row (WW-86) not yet on main | Transfer and last-manager locks depend on it; sequence with WW-86 (XD-20) |
+| `account` row (WW-86) not yet on main | Transfer and last-manager locks depend on it; follow the integration order above (XD-20) |
+| `department.quota` (WW-23) not yet on main | Department creation waits for WW-23's migration (DEC-20) |
 | DEC-09 needs an ADR change and touches WW-85 code | Do not change role resolution before the ADR amendment is accepted |
 | `SecurityConfiguration`, `InvitationService` also changed by WW-85/WW-86 (both In Progress) | Small additive edits; rebase late; tell their owners |
 | AC3 cannot be fully proved before WW-30 exists | Q6; keep Xray Test blocked, do not claim AC3 |

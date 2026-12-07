@@ -24,7 +24,7 @@ Observations:
 
 ### Department
 
-No new column. Validation: name trimmed, 1-120 characters, unique in the organization ignoring case (DEC-14, Engineering recommendation): unique index on `(organization_id, lower(name))` replacing `uq_department_name`. Before creating the index, the migration checks existing rows for case-only duplicates (seed data has none known; verify at rebase).
+No new column from this story; the `quota` column (NOT NULL) is WW-23's, and a department created here starts at quota = F through WW-23's rule (DEC-20). Validation: name trimmed, 1-120 characters, unique in the organization ignoring case (DEC-14, Engineering recommendation): unique index on `(organization_id, lower(name))` replacing `uq_department_name`. Before creating the index, the migration checks existing rows for case-only duplicates (seed data has none known; verify at rebase).
 
 ### Membership
 
@@ -42,7 +42,8 @@ One row per subject, carrying active/inactive and the minimal profile (name, e-m
 
 - `department`, `membership`, `invitation`: `ENABLE` + `FORCE` + policy identical in shape to `vehicle_tenant` (`app.cross_organization = 'on'` or `organization_id = app.organization_id`). `membership` rows of `ADMIN` (no organization) are visible only in cross-organization scope.
 - `organization`: same shape on `id = app.organization_id`.
-- Identity lookups that run before a tenant exists use a bounded, transactional system scope (research R6). XD-16.
+- Identity lookups that run before a tenant exists, and the three admin reads, use a bounded system scope (research R6). XD-16.
+- Backfills: none of this story's migrations backfills data. Any migration that does (as WW-23's quota and WW-86's account backfills) sets `SET LOCAL app.cross_organization = 'on'` first, because V7 FORCEs RLS on the owner too and counts would read 0, and its FlywayUpgradeIT asserts non-zero results (coordinator decision 2026-12-07).
 
 ### Booking attribution (owned by WW-30, stated as a contract)
 
@@ -50,4 +51,4 @@ One row per subject, carrying active/inactive and the minimal profile (name, e-m
 
 ## State
 
-A membership has no lifecycle in this story. A placement changes `department_id` and adds or removes the `EMPLOYEE` row; it never creates or deletes the identity, never changes its organization, and never removes the person's only role (Q14, provisional). Account deactivation (WW-86) keeps memberships.
+A membership has no lifecycle in this story. A placement changes `department_id` and adds or removes the `EMPLOYEE` row; it never creates or deletes the identity, never changes its organization, and never removes the person's only role (Q14, provisional). Account deactivation (WW-86) keeps memberships; the member list shows the person as "Deactivated", read-only, from `account.status` (DEC-19).
