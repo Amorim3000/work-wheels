@@ -44,8 +44,9 @@ test('a fleet manager opens a ticket, sees it in the list with its deadline, and
   await expect(row.getByTestId('time-left')).toContainText(/3 h|4 h/);
 
   // The picker shows the display name from Authentik (or the subject when it cannot be read).
-  await row.getByLabel('Technician').selectOption({ index: 1 });
-  await row.getByRole('button', { name: 'Assign' }).click();
+  // Every row names its vehicle, so a screen reader can tell the pickers apart.
+  await row.getByLabel(`Technician for ${identifier}`).selectOption({ index: 1 });
+  await row.getByRole('button', { name: `Assign technician to ${identifier}` }).click();
   await expect(row.getByRole('cell', { name: 'Assigned' })).toBeVisible();
   await expect(row.locator('.assignee')).not.toBeEmpty();
 
@@ -106,6 +107,15 @@ test('invalid input is explained next to the field and nothing is created', asyn
   await expect(panel(page).getByRole('alert').filter({ hasText: /description/i })).toBeVisible();
   await expect(panel(page).getByRole('table', { name: 'Open tickets' }).getByRole('row').filter({ hasText: identifier })).toHaveCount(0);
   await manager.context.close();
+});
+
+test('when the fault categories cannot be loaded the form says so and cannot be submitted', async ({ page }) => {
+  await page.route('**/api/v1/tickets/categories', (r) => r.fulfill({ status: 500, json: { code: 'INTERNAL' } }));
+  await signInAs(page, 'FLEET_MANAGER');
+  await page.goto('/app/fleet/tickets');
+  const form = panel(page).getByRole('form', { name: 'Open a ticket' });
+  await expect(form.getByRole('alert').filter({ hasText: /categories could not be loaded/i })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Open ticket' })).toBeDisabled();
 });
 
 test('an empty list says so instead of showing an empty table', async ({ page }) => {

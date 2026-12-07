@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { categoryLabel, formatTimeLeft, openOutcomeMessage, technicianLabel, ticketErrorMessage } from "./ticketFormat";
+import {
+  assigneeLabel,
+  categoryLabel,
+  formatTimeLeft,
+  openOutcomeMessage,
+  technicianLabel,
+  ticketErrorMessage,
+} from "./ticketFormat";
 
 // WW-116 helpers behind the operator list (FR-010): the server sends timeLeftSeconds; the screen only formats it.
 describe("formatTimeLeft", () => {
@@ -38,6 +45,8 @@ describe("ticketErrorMessage", () => {
     ["TICKET_VERSION_CONFLICT", /changed|refresh|reload/i],
     ["TICKET_NOT_ASSIGNABLE", /in progress|resolved|cannot/i],
     ["TICKET_NOT_FOUND", /not found|no longer/i],
+    ["VEHICLE_BUSY", /saved.*repeat|repeat.*saved/i],
+    ["TICKET_CONFLICT", /changed|try again|retry/i],
   ])("explains %s in plain language", (code, pattern) => {
     const message = ticketErrorMessage(code);
     expect(message).toMatch(pattern);
@@ -84,5 +93,18 @@ describe("openOutcomeMessage", () => {
   it("treats a missing or new outcome as an opened ticket without claiming a duplicate", () => {
     expect(openOutcomeMessage(undefined)).toBe("Ticket opened.");
     expect(openOutcomeMessage("SOMETHING_NEW")).toBe("Ticket opened.");
+  });
+});
+
+describe("assigneeLabel", () => {
+  const technicians = [{ subject: "uuid-1", name: "Carlos Mendes", department: "Field Service" }];
+
+  it("shows the technician's name for a known subject, so the list does not show a bare identifier", () => {
+    expect(assigneeLabel("uuid-1", technicians)).toBe("Carlos Mendes (Field Service)");
+  });
+
+  it("falls back to the subject when the technician is not in the loaded list", () => {
+    expect(assigneeLabel("uuid-9", technicians)).toBe("uuid-9");
+    expect(assigneeLabel("uuid-1", [])).toBe("uuid-1");
   });
 });

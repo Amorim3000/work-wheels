@@ -25,6 +25,9 @@ const MESSAGES: Record<string, string> = {
   TICKET_VERSION_CONFLICT: "Someone else changed this ticket. Reload the list and try again.",
   TICKET_NOT_ASSIGNABLE: "A ticket that is in progress or resolved cannot be assigned.",
   TICKET_NOT_FOUND: "That ticket was not found. It may no longer be open.",
+  VEHICLE_BUSY:
+    "The ticket was saved, but the vehicle was being changed by someone else and could not be taken out of service. Repeat the request to block it.",
+  TICKET_CONFLICT: "The ticket changed while it was being opened. Try again.",
 };
 
 /** Plain-language text for a stable API error code; the raw code is never shown to the user. */
@@ -57,6 +60,15 @@ export function categoryLabel(key: string): string {
 export function technicianLabel(t: { subject: string; name: string | null; department: string | null }): string {
   if (t.name) return t.department ? `${t.name} (${t.department})` : t.name;
   return t.department ? `${t.department}: ${t.subject}` : t.subject;
+}
+
+/** The assignee as the list shows it: the technician's name when known, else the subject. */
+export function assigneeLabel(
+  subject: string,
+  technicians: { subject: string; name: string | null; department: string | null }[],
+): string {
+  const match = technicians.find((t) => t.subject === subject);
+  return match ? technicianLabel(match) : subject;
 }
 
 /** The server says what the request did (outcome); the screen does not guess it from the list it happens to have loaded. */

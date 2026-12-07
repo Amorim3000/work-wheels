@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import {
+  assigneeLabel,
   categoryLabel,
   formatTimeLeft,
   KIND_LABEL,
@@ -49,6 +50,7 @@ export function MaintenanceTickets() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [categoriesFailed, setCategoriesFailed] = useState(false);
 
   const reload = useCallback(() => {
     api<Ticket[]>("/api/v1/tickets")
@@ -67,14 +69,22 @@ export function MaintenanceTickets() {
       .then(setTechnicians)
       .catch(() => setTechnicians([]));
     api<Category[]>("/api/v1/tickets/categories")
-      .then(setCategories)
-      .catch(() => setCategories([]));
+      .then((list) => {
+        setCategories(list);
+        setCategoriesFailed(false);
+      })
+      .catch(() => setCategoriesFailed(true));
   }, [reload]);
 
   return (
     <>
       <section className="panel">
-        <OpenTicketForm vehicles={vehicles} categories={categories} onChanged={reload} />
+        <OpenTicketForm
+          vehicles={vehicles}
+          categories={categories}
+          categoriesFailed={categoriesFailed}
+          onChanged={reload}
+        />
       </section>
       <section className="panel" aria-labelledby="ticket-list-heading">
         <h2 id="ticket-list-heading">Open tickets</h2>
@@ -87,10 +97,12 @@ export function MaintenanceTickets() {
 function OpenTicketForm({
   vehicles,
   categories,
+  categoriesFailed,
   onChanged,
 }: {
   vehicles: Vehicle[];
   categories: Category[];
+  categoriesFailed: boolean;
   onChanged: () => void;
 }) {
   const [vehicleId, setVehicleId] = useState("");
@@ -124,7 +136,10 @@ function OpenTicketForm({
       if (ticket.outcome !== "EXISTING") setDescription("");
       onChanged();
     } catch (e) {
-      setMessage({ text: ticketErrorMessage(e instanceof ApiError ? e.code : undefined), failed: true });
+      const code = e instanceof ApiError ? e.code : undefined;
+      setMessage({ text: ticketErrorMessage(code), failed: true });
+      // The ticket is stored even when the vehicle could not be blocked, so the list must show it.
+      if (code === "VEHICLE_BUSY") onChanged();
     }
   }
 
@@ -192,12 +207,17 @@ function OpenTicketForm({
         Description
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={2000} />
       </label>
+      {categoriesFailed && kind === "REPAIR" && (
+        <p role="alert" className="error">
+          The fault categories could not be loaded. Reload the page to try again.
+        </p>
+      )}
       {message && (
         <p role={message.failed ? "alert" : "status"} className={message.failed ? "error" : "ok"}>
           {message.text}
         </p>
       )}
-      <button>Open ticket</button>
+      <button disabled={kind === "REPAIR" && categories.length === 0}>Open ticket</button>
     </form>
   );
 }
@@ -261,6 +281,7 @@ function TicketRow({
   const [technician, setTechnician] = useState("");
   const [error, setError] = useState<string | null>(null);
   const assignable = ticket.status === "OPEN" || ticket.status === "ASSIGNED";
+  const rowName = ticket.vehicleIdentifier ?? ticket.vehicleId;
 
   async function assign() {
     setError(null);
@@ -295,10 +316,14 @@ function TicketRow({
         )}
       </td>
       <td>
-        {ticket.assignee && <p className="assignee">{ticket.assignee}</p>}
+        {ticket.assignee && <p className="assignee">{assigneeLabel(ticket.assignee, technicians)}</p>}
         {assignable && (
           <div className="assign">
-            <select aria-label="Technician" value={technician} onChange={(e) => setTechnician(e.target.value)}>
+            <select
+              aria-label={`Technician for ${rowName}`}
+              value={technician}
+              onChange={(e) => setTechnician(e.target.value)}
+            >
               <option value="">Select a technician</option>
               {technicians.map((t) => (
                 <option key={t.subject} value={t.subject}>
@@ -306,7 +331,13 @@ function TicketRow({
                 </option>
               ))}
             </select>
-            <button type="button" className="secondary" disabled={!technician} onClick={assign}>
+            <button
+              type="button"
+              className="secondary"
+              aria-label={`Assign technician to ${rowName}`}
+              disabled={!technician}
+              onClick={assign}
+            >
               Assign
             </button>
           </div>
