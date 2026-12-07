@@ -8,7 +8,7 @@
 
 ## Phase 0 — Approval (not implementation)
 
-- [ ] T001 PO answers: RQ-01..RQ-04 limits; XD-07 General-at-0 consequence (option a or b); XD-09 type-eligibility preservation (BR4 clarification); RQ-08 deny-list and the Jira AC3 open-decision wording. Team sizes the story (RQ-16).
+- [ ] T001 PO answers: RQ-01..RQ-04 limits (XD-21); WW-153 confirmation of RQ-05, RQ-09; XD-07 General-at-0 consequence (option a or b); XD-09 type-eligibility preservation (BR4 clarification); RQ-08 deny-list and the Jira AC3 open-decision wording. Team sizes the story (RQ-16).
 - [ ] T002 Agree `contracts/organization-api-rules-and-quota.md` with the WW-30/WW-31/WW-87 owner (snapshot, `lockQuota`, effective quota), WW-29, WW-24, WW-105 (`changeRuleCapacity`, count port, `organization.hub_margin`; `hub.rule_capacity` is WW-105's column), WW-118; agree quota initialization with WW-22 and WW-13; agree the `VehicleType` move with the fleet owner. Record each agreement in the PR.
 
 ## Phase 1 — Day-1 contract (blocked until spec approved and T002)
@@ -20,9 +20,9 @@
 
 ## Phase 2 — Foundational schema (blocked until spec approved; after WW-105's hub migration)
 
-- [ ] T007 Integration test first: two-tenant RLS on `use_rules` and `department_vehicle_type_restriction`; defaults row exists for an existing and a newly created client organization; backfilled `department.quota` equals F (`app/backend/src/test/java/pt/ua/workwheels/organization/UseRulesIsolationIT.java`).
-- [ ] T008 Migration `V<next free at rebase>__rules_of_use.sql`: `use_rules` + RLS + backfill; `department.quota` NOT NULL + backfill F; `department_vehicle_type_restriction` + RLS. No `hub` change: `hub.rule_capacity` comes from WW-105's migration.
-- [ ] T009 WW-23 owns the `department.quota` column and the initial-value rule (quota = F at creation, in `QuotaPolicy`). WW-23 edits `Organizations.createClient` to insert the defaults row and create General with quota = F (0) in the same transaction. WW-22's department creation calls the same rule in its transaction (Developer contract with WW-22); WW-23 does not edit WW-22's code.
+- [ ] T007 Integration test first: two-tenant RLS on `use_rules` and `department_vehicle_type_restriction`; defaults row exists for an existing and a newly created client organization; backfilled `department.quota` equals F (`app/backend/src/test/java/pt/ua/workwheels/organization/UseRulesIsolationIT.java`). Add to `FlywayUpgradeIT`: with seeded vehicles before the migration, every backfilled quota equals its organization's F and is non-zero (catches a backfill that ran under RLS and counted 0).
+- [ ] T008 Migration `V<next free at rebase>__rules_of_use.sql`: `use_rules` + RLS + backfill; `department.quota` NOT NULL + backfill F under `SET LOCAL app.cross_organization = 'on'`; `department_vehicle_type_restriction` + RLS. No `hub` change: `hub.rule_capacity` comes from WW-105's migration.
+- [ ] T009 WW-23 owns the `department.quota` column and the initial-value rule (quota = F at creation, in `QuotaPolicy`). WW-23 edits `Organizations.createClient` to insert the defaults row and create General with quota = F (0) in the same transaction. WW-23 publishes the initial-quota rule; WW-22's department creation calls it in its transaction (WW-22 has its own FR/task; Developer contract with WW-22). T009 edits only `Organizations.createClient`, never WW-22 code. Dependency: WW-22's department creation needs WW-23's migration (the `department.quota` column).
 
 ## Phase 3 — US1 quota (P1) (blocked until spec approved; WW-105 count port available)
 
@@ -47,7 +47,7 @@
 ## Phase 6 — US4 hub rule capacity (P2) (blocked until spec approved; WW-105 merged)
 
 - [ ] T021 [US4] Integration tests: = physical saved, +1 refused; below occupancy refused; 0 on an empty hub; clear → effective = physical; §3.2.4 sums 80 / 79 / 70 / 60 / 59; added to WW-105's concurrency matrix (rule-capacity change vs placement and allocation).
-- [ ] T022 [US4] `HubRuleCapacityService`: refuse rule > physical (`409 RULE_CAPACITY_ABOVE_PHYSICAL`; WW-105's contract has no outcome for it, only a DB CHECK), then call WW-105's `HubCapacity.changeRuleCapacity(hubId, newRuleCapacityOrNull)` (locks organization → hub and writes the value); map `BELOW_HUB_OCCUPANCY` → 409 `HUB_CAPACITY_BELOW_OCCUPANCY`, `BELOW_ALLOCATED_FLEET` → 409 `HUB_CAPACITY_BELOW_FLEET`, `ACCEPTED_WITH_MARGIN_WARNING` → 200 with warning `HUB_MARGIN_LOW`, `HUB_NOT_FOUND` → 404.
+- [ ] T022 [US4] `HubRuleCapacityService`: call WW-105's `HubCapacity.changeRuleCapacity(hubId, newRuleCapacityOrNull)` (it locks organization → hub, checks rule ≤ physical, occupancy and BR23, and writes the value); no WW-23 pre-check. Map `RULE_ABOVE_PHYSICAL` → `409 RULE_CAPACITY_ABOVE_PHYSICAL`, `BELOW_HUB_OCCUPANCY` → `409 HUB_CAPACITY_BELOW_OCCUPANCY`, `BELOW_ALLOCATED_FLEET` → `409 HUB_CAPACITY_BELOW_FLEET`, `ACCEPTED_WITH_MARGIN_WARNING` → saved with warning `HUB_MARGIN_LOW`, `HUB_NOT_FOUND` → 404.
 
 ## Phase 7 — US5 access and HTTP
 

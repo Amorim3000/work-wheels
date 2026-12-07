@@ -31,12 +31,12 @@ Outcome summary (2026-12-07)
 
 | # | Outcome | Status |
 | --- | --- | --- |
-| RQ-01..RQ-04 | Official defaults kept; configuration limits not in any source | Open, blocking the limit validation only; Pending PO approval (PO) |
-| RQ-05 | €10 official default, not editable in WW-23 | Decided by reviewer, pending PO approval (scope) |
+| RQ-01..RQ-04 | Official defaults kept; configuration limits not in any source | Open, blocking the limit validation only; Pending PO approval (PO), XD-21 |
+| RQ-05 | €10 official default, not editable in WW-23 | Reviewer decision, listed for PO confirmation (WW-153) (corrected 2026-12-07) |
 | RQ-06 | Below occupancy refused; 0 only for an empty hub with BR23 true (XD-03) | Decided by reviewer |
 | RQ-07 | Configured vs effective quota, initial = F, 0 valid, 409 above F (XD-07, XD-14) | Decided by reviewer; General-at-0 consequence Pending PO approval |
-| RQ-08 | Per-department deny-list; Q10 is not an authority | Decided by reviewer, pending PO approval |
-| RQ-09 | Defaults centralized in one source, not editable | Decided by reviewer |
+| RQ-08 | Per-department deny-list; Q10 is not an authority | Reviewer decision, listed for PO confirmation (WW-153); Pending PO approval (changes Jira AC3) |
+| RQ-09 | Defaults centralized in one source, not editable | Reviewer decision, listed for PO confirmation (WW-153) (corrected 2026-12-07) |
 | RQ-10 | Snapshot at acceptance (XD-09) | Developer contract with WW-30/31/87; type-eligibility preservation Pending PO approval |
 | RQ-11 | No rule = physical; `hub.rule_capacity` (XD-03) | Decided by reviewer; Developer contract with WW-105 |
 | RQ-12 | Client manager only | Decided by reviewer |
@@ -59,6 +59,7 @@ Outcome summary (2026-12-07)
 - **Blocking:** blocks implementation of the maximum-duration field. **Decides:** PO.
 
 - **Outcome (2026-12-07).** Default 120 min stays (Official requirement, Table 3.1). Product limits: **Open, blocking the limit validation only** (defaults and the technical domain can ship). Provenance: Pending PO approval. Evidence: Table 3.1 has defaults and enforcement boundaries, not configuration ranges; the 15–480 example above is withdrawn as an invented number. Question for the PO: "What are the minimum and maximum maximum-duration a client may set (whole minutes)?" Owner: PO.
+- **Coordinator correction (2026-12-07, after independent review).** Cross-cutting ID: XD-21 (configuration limits, Pending PO approval).
 
 ## RQ-02 — Limits of the minimum battery
 
@@ -69,6 +70,7 @@ Outcome summary (2026-12-07)
 - **Blocking:** blocks implementation of that field. **Decides:** PO.
 
 - **Outcome (2026-12-07).** Default 20 % stays (Official requirement). Product limits: **Open, blocking the limit validation only**; Pending PO approval. The 10–50 % example above is withdrawn as invented. Technical domain until then: 0–100 % (Engineering recommendation). Question for the PO: "What range of minimum battery may a client set?" Owner: PO.
+- **Coordinator correction (2026-12-07, after independent review).** Cross-cutting ID: XD-21 (configuration limits, Pending PO approval).
 
 ## RQ-03 — Limits of the turnaround
 
@@ -79,6 +81,7 @@ Outcome summary (2026-12-07)
 - **Blocking:** blocks implementation. **Decides:** PO.
 
 - **Outcome (2026-12-07).** Default 10 min stays (Official requirement). Product limits: **Open, blocking the limit validation only**; Pending PO approval. Technical domain until then: ≥ 0 min (Engineering recommendation). Each booking keeps its own turnaround (XD-09). Question for the PO: "What range of turnaround may a client set, and is 0 allowed?" Owner: PO.
+- **Coordinator correction (2026-12-07, after independent review).** Cross-cutting ID: XD-21 (configuration limits, Pending PO approval).
 
 ## RQ-04 — Limits of the no-show
 
@@ -89,6 +92,7 @@ Outcome summary (2026-12-07)
 - **Blocking:** blocks implementation. **Decides:** PO.
 
 - **Outcome (2026-12-07).** Default 15 min stays (Official requirement). Product limits: **Open, blocking the limit validation only**; Pending PO approval. Technical domain until then: ≥ 1 min. Short bookings: the start deadline is min(start + no-show, end) (Reviewer decision, XD-09; WW-87 contract), so no cross-rule constraint and no artificial minimum duration is needed. Question for the PO: "What range of no-show may a client set?" Owner: PO.
+- **Coordinator correction (2026-12-07, after independent review).** Cross-cutting ID: XD-21 (configuration limits, Pending PO approval).
 
 ## RQ-05 — Deposit: limits, currency, precision, editability
 
@@ -99,6 +103,7 @@ Outcome summary (2026-12-07)
 - **Blocking:** blocks implementation of the deposit field (the default is publishable). **Decides:** PO.
 
 - **Outcome (2026-12-07).** **Decided by reviewer, pending PO approval** (scope only). Deposit stays at the official €10 (Official requirement, Table 3.1), stored once in `RuleDefaults`, published to WW-87, not editable in WW-23 (Reviewer decision). No `use_rules` column until a story makes it editable. Evidence: Jira AC2 names four parameters; the deposit appears only in the Design notes. Non-blocking.
+- **Coordinator correction (2026-12-07, after independent review).** Provenance: **Reviewer decision, listed for PO confirmation (WW-153)**.
 
 ## RQ-06 — Hub rule capacity: lower bound and current occupancy
 
@@ -131,6 +136,7 @@ Outcome summary (2026-12-07)
 - **Blocking:** blocks the spec for AC3. **Decides:** PO.
 
 - **Outcome (2026-12-07).** **Decided by reviewer, pending PO approval** (Jira AC3 lists the semantics as an open PO decision). Per department (Official requirement: FR-C1, N9, BR4, AC3). Deny-list: no rows = all known types allowed; every type restricted = no new bookings; a type added later is allowed until restricted; unknown types → 422. WW-29/WW-30 consume the resolved allowed set. Evidence: the official Product Specification has no question "Q10"; Appendix B historical item 10 is about vehicle faults and telemetry, so "Q10" is not an authority and is removed from spec.md. The `domain-model.mmd` placement of `eligibleVehicleTypes` on the organization's `UseRules` is wrong (I-3): proposed diagram fix, not done here. Accepted eligibility is preserved on existing bookings, also across transfers (XD-09, Pending PO approval as a BR4 clarification). Term: vehicle-type eligibility, not user/account eligibility (XD-10). Question for the PO: "Confirm per-department restrictions (deny-list) with all types allowed by default, and remove the Q10 reference from WW-23." Not blocking the design; blocks marking AC3 approved.
+- **Coordinator correction (2026-12-07, after independent review).** Provenance: **Reviewer decision, listed for PO confirmation (WW-153)**; and **Pending PO approval**, because it changes Jira AC3 (removal of the Q10 reference).
 
 ## RQ-09 — Other Organisation-scope parameters
 
@@ -141,6 +147,7 @@ Outcome summary (2026-12-07)
 - **Blocking:** non-blocking for WW-23's ACs. **Decides:** PO.
 
 - **Outcome (2026-12-07).** **Decided by reviewer** (scope), Engineering recommendation for placement. All Table 3.1 Organisation-scope values keep their official defaults, are not editable here, and come from one `RuleDefaults` class in `organization.api` read by WW-29, WW-105, WW-118 (no duplicated constants). Staleness, SLA targets and the full-hub allowance are technical or contractual, not client rules, and stay with their owner stories. Margin A has no configuring story (C12): default 0.75 used as an exact ratio 3/4. Non-blocking.
+- **Coordinator correction (2026-12-07, after independent review).** Provenance: **Reviewer decision, listed for PO confirmation (WW-153)**.
 - **Coordinator correction (2026-12-07, after independent review).** Margin A is not read from `RuleDefaults`: its source is WW-105's `organization.hub_margin` (per organization, default 0.75, no write path in I4; Reviewer decision D-WW105-06). `RuleDefaults` holds only the 0.75 default; WW-29 and WW-118 remain its consumers.
 
 ## RQ-10 — When a booking takes its rule values

@@ -18,7 +18,7 @@ Migration `rules_of_use`: **next free Flyway number at rebase time** (XD-20); ru
 | `updated_by` | varchar(64) | OIDC subject of the client manager |
 
 - Only technical-domain CHECKs now; product limits are added once RQ-01..RQ-04 are decided (Pending PO approval).
-- The deposit (€10) and the other Organisation-scope values are not columns: they come from `RuleDefaults` (not editable in this story; Reviewer decision, RQ-05/RQ-09). A later story that makes one editable adds its column.
+- The deposit (€10) and the other Organisation-scope values are not columns: they come from `RuleDefaults` (not editable in this story; Reviewer decision, listed for PO confirmation (WW-153), RQ-05/RQ-09). A later story that makes one editable adds its column.
 - Backfill: one row with defaults for every existing `organization.kind = 'CLIENT'`. `Organizations.createClient` inserts one for new organizations. The operator organization gets none (it does not book).
 - RLS: `ENABLE`, `FORCE`, policy as `vehicle_tenant` in V7 (XD-16).
 
@@ -30,7 +30,7 @@ Migration `rules_of_use`: **next free Flyway number at rebase time** (XD-20); ru
 
 - Effective quota = min(`quota`, F), computed on read, never stored (Reviewer decision, XD-07).
 - Initial value: F at department creation (Reviewer decision, XD-07). A new organization's General department therefore starts at 0 (consequence Pending PO approval, XD-07; see spec FR-003).
-- Backfill of existing rows: F of the department's organization at migration time (Engineering recommendation, XD-07), e.g. `UPDATE department d SET quota = (SELECT count(*) FROM vehicle v WHERE v.organization_id = d.organization_id)`, counting every allocated vehicle whatever its state (XD-02). The migration runs as owner, outside RLS.
+- Backfill of existing rows: F of the department's organization at migration time (Engineering recommendation, XD-07), e.g. `UPDATE department d SET quota = (SELECT count(*) FROM vehicle v WHERE v.organization_id = d.organization_id)`, counting every allocated vehicle whatever its state (XD-02). The backfill MUST first run `SET LOCAL app.cross_organization = 'on'`: V7 forces RLS on the table owner and Flyway runs as owner, so without it `count(*) FROM vehicle` is 0 and every quota is backfilled as 0. `FlywayUpgradeIT` asserts that backfilled quotas equal F (non-zero with seeded vehicles).
 - This is the row WW-30 locks (ADR 0003). RLS on `department`: WW-22 (XD-16).
 
 ## `department_vehicle_type_restriction` (new; deny-list)
@@ -42,14 +42,14 @@ Migration `rules_of_use`: **next free Flyway number at rebase time** (XD-20); ru
 | `vehicle_type` | varchar(32) NOT NULL | a value of the shared `VehicleType` catalogue, validated by the service (no CHECK list, so a new type needs no migration) |
 | PK | (`department_id`, `vehicle_type`) | |
 
-- A row means "this department may not use this type". No rows = every catalogue type allowed. All types restricted = none allowed (Reviewer decision, pending PO approval, RQ-08).
+- A row means "this department may not use this type". No rows = every catalogue type allowed. All types restricted = none allowed (Reviewer decision, listed for PO confirmation (WW-153); Pending PO approval because it changes Jira AC3 (removal of the Q10 reference), RQ-08).
 - RLS as above.
 
 ## `hub.rule_capacity` (column added by WW-105's migration, written by WW-23; XD-03)
 
 | Column | Type | Rule |
 | --- | --- | --- |
-| `rule_capacity` | integer NULL | defined by WW-105: `CHECK (rule_capacity >= 0 AND rule_capacity <= physical_capacity)`; NULL = effective capacity is physical; ≥ occupancy and BR23 enforced by WW-105's `HubCapacity.changeRuleCapacity(hubId, newRuleCapacityOrNull)` under organization → hub locks |
+| `rule_capacity` | integer NULL | defined by WW-105: `CHECK (rule_capacity >= 0 AND rule_capacity <= physical_capacity)`; NULL = effective capacity is physical; ≤ physical (`RULE_ABOVE_PHYSICAL`), ≥ occupancy and BR23 enforced by WW-105's `HubCapacity.changeRuleCapacity(hubId, newRuleCapacityOrNull)` under organization → hub locks |
 
 - Developer contract with WW-105 (coordinator resolution 2026-12-07): WW-105's migration adds the column; WW-23 writes it only through `changeRuleCapacity`, which writes the value itself. WW-105 refuses lowering physical below an explicit rule capacity (XD-03).
 

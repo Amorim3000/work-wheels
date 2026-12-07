@@ -33,7 +33,7 @@ Add to the existing `organization` module: per-organization rule values with Tab
 | 3. Feature scope | PASS | No enforcement; consumers' work stays in WW-29/WW-30/WW-31/WW-87. Only the four AC2 parameters are editable. |
 | 4. Testing integrity | PASS | Boundary tests derived from BR2/BR11/BR23/AC4 and the §3.2.4 example, not from the implementation. |
 | 5. Secrets and privacy | PASS | Synthetic organizations, departments and hubs only. |
-| Open product decisions | **FAIL (recorded)** | Pending PO approval: RQ-01..RQ-04 limits, XD-07 General-at-0 consequence, XD-09 eligibility preservation, RQ-08 deny-list. See review-questions.md. |
+| Open product decisions | **FAIL (recorded)** | Pending PO approval: RQ-01..RQ-04 limits (XD-21), XD-07 General-at-0 consequence, XD-09 eligibility preservation, RQ-08 deny-list. See review-questions.md. |
 
 ## Module placement
 
@@ -50,7 +50,7 @@ app/backend/src/main/java/pt/ua/workwheels/organization/
 │   ├── RuleChange.java            # technical domain now; product limits after RQ-01..04
 │   └── Eligibility.java           # catalogue minus restrictions
 ├── UseRulesService.java           # implements UseRulesApi, JdbcClient, @Transactional
-├── HubRuleCapacityService.java    # physical bound, then WW-105 HubCapacity.changeRuleCapacity
+├── HubRuleCapacityService.java    # calls WW-105 HubCapacity.changeRuleCapacity, maps outcomes to codes
 └── web/RulesController.java       # contracts/rules-http-api.md
 app/backend/src/main/resources/db/migration/V<next free at rebase>__rules_of_use.sql
 app/frontend/src/pages/ClientRules.tsx (or inside Areas.tsx ClientArea, following the existing pattern)
@@ -67,11 +67,11 @@ Rationale: the module is flat today; a small `domain` package for the pure rules
 One migration named by purpose, `rules_of_use`, taking **the next free Flyway number at rebase time**. Order: after WW-105's hub migration (which adds `hub.rule_capacity`; this migration does not touch `hub`) and after WW-22's department RLS migration if that lands first (no hard dependency).
 
 - `use_rules` table (one row per client organization) with RLS (`ENABLE` + `FORCE` + policy like `vehicle_tenant`); backfill a defaults row for every existing `CLIENT` organization.
-- `department.quota` integer NOT NULL, `CHECK (quota >= 0)`; backfill = F of the department's organization at migration time (Engineering recommendation, XD-07).
+- `department.quota` integer NOT NULL, `CHECK (quota >= 0)`; backfill = F of the department's organization at migration time (Engineering recommendation, XD-07). The backfill sets `SET LOCAL app.cross_organization = 'on'` first (V7 forces RLS on the owner; Flyway runs as owner; without it F reads as 0).
 - `department_vehicle_type_restriction` table with `organization_id` and RLS (deny-list).
 - Not here: `hub.rule_capacity` is added by WW-105's migration; WW-23 only writes it through `changeRuleCapacity` (XD-03; Developer contract with WW-105, coordinator resolution 2026-12-07).
 
-Code changes outside the migration: WW-23 owns the quota column and the initial-value rule (quota = F at creation, `QuotaPolicy`). WW-23 edits `Organizations.createClient` (lines 22-38) to insert the defaults `use_rules` row and create General with quota = F (0 for a new organization; XD-07) in the same transaction (contract with WW-13). WW-22's department creation calls the same rule in its own transaction (Developer contract with WW-22); WW-23 does not edit WW-22's code.
+Code changes outside the migration: WW-23 owns the quota column and the initial-value rule (quota = F at creation, `QuotaPolicy`). WW-23 edits `Organizations.createClient` (lines 22-38) to insert the defaults `use_rules` row and create General with quota = F (0 for a new organization; XD-07) in the same transaction (contract with WW-13). WW-23 publishes the initial-quota rule; WW-22's department creation calls it in its own transaction (WW-22's own FR/task; Developer contract with WW-22). WW-23 does not edit WW-22's code. Dependency: WW-22's department creation needs WW-23's migration (the `department.quota` column).
 
 ## Tenant isolation (RLS) and the two-tenant test
 

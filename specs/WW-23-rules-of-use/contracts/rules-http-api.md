@@ -17,7 +17,7 @@ Authorization: every read and write requires role `CLIENT_MANAGER` and a members
 | `PUT /api/v1/hubs/{id}/rule-capacity` | `{ruleCapacity}` (`null` clears the rule: effective = physical) | 200 `{ruleCapacity, effectiveCapacity, warnings: []}` or with `warnings: [{"code": "HUB_MARGIN_LOW", …}]` | 409 `RULE_CAPACITY_ABOVE_PHYSICAL`; 409 `HUB_CAPACITY_BELOW_OCCUPANCY`; 409 `HUB_CAPACITY_BELOW_FLEET`; 422 `VALIDATION_FAILED` (negative); 403; 404 |
 
 Notes
-- `QUOTA_ABOVE_ALLOCATION`, `RULE_CAPACITY_ABOVE_PHYSICAL` and `VERSION_CONFLICT` are WW-23 codes. `HUB_CAPACITY_BELOW_OCCUPANCY`, `HUB_CAPACITY_BELOW_FLEET` and the `HUB_MARGIN_LOW` warning are WW-105's codes (XD-01, XD-03), reused, not redefined. All are configuration refusals, distinct from the booking refusals of ADR 0003.
+- `QUOTA_ABOVE_ALLOCATION`, `RULE_CAPACITY_ABOVE_PHYSICAL` and `VERSION_CONFLICT` are WW-23 codes (`RULE_CAPACITY_ABOVE_PHYSICAL` maps WW-105's `changeRuleCapacity` outcome `RULE_ABOVE_PHYSICAL`; WW-23 does no pre-check). `HUB_CAPACITY_BELOW_OCCUPANCY`, `HUB_CAPACITY_BELOW_FLEET` and the `HUB_MARGIN_LOW` warning are WW-105's codes (XD-01, XD-03), reused, not redefined. All are configuration refusals, distinct from the booking refusals of ADR 0003.
 - Repeating a valid write with the same values returns 200 with the current state (XD-14).
 - A hub rule capacity read is part of WW-105's hub resource; no separate GET here.
 - OpenAPI is generated from the code (ADR 0016); examples use synthetic data only.
