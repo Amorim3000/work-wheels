@@ -299,3 +299,23 @@ label.check input {
     grid-template-columns: 1fr;
   }
 }
+
+/* Operator dashboard (WW-26): existing tokens only. */
+.panel h3 {
+  font-size: 0.95rem;
+  margin: 1.25rem 0 0.5rem;
+}
+.hint-inline {
+  margin: 0 0 0.75rem;
+}
+.refresh {
+  margin-top: 1rem;
+}
+tr.shortage {
+  background: #fdeceb;
+}
+th[scope="row"] {
+  text-transform: none;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
