@@ -664,7 +664,7 @@ QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
       67 |       expect.soft(ui.vehicles).toBe(db.vehicles);
       68 |       expect.soft(ui.available).toBe(db.available);
       69 |       expect.soft(ui.maintenance).toBe(db.maintenance);
-        at /tmp/claude-1000/s/611697570640/scratchpad/repro/f1-overview-source-failure.spec.ts:66:86
+        at evidence/repro/f1-overview-source-failure.spec.ts:66:86
 
     attachment #1: route-hits (text/plain) ─────────────────────────────────────────────────────────
     1
@@ -759,7 +759,7 @@ QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
       67 |       expect.soft(ui.vehicles).toBe(db.vehicles);
       68 |       expect.soft(ui.available).toBe(db.available);
       69 |       expect.soft(ui.maintenance).toBe(db.maintenance);
-        at /tmp/claude-1000/s/611697570640/scratchpad/repro/f1-overview-source-failure.spec.ts:66:86
+        at evidence/repro/f1-overview-source-failure.spec.ts:66:86
 
     attachment #1: route-hits (text/plain) ─────────────────────────────────────────────────────────
     1
@@ -854,7 +854,7 @@ QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
       67 |       expect.soft(ui.vehicles).toBe(db.vehicles);
       68 |       expect.soft(ui.available).toBe(db.available);
       69 |       expect.soft(ui.maintenance).toBe(db.maintenance);
-        at /tmp/claude-1000/s/611697570640/scratchpad/repro/f1-overview-source-failure.spec.ts:66:86
+        at evidence/repro/f1-overview-source-failure.spec.ts:66:86
 
     attachment #1: route-hits (text/plain) ─────────────────────────────────────────────────────────
     1
@@ -949,7 +949,7 @@ QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
       67 |       expect.soft(ui.vehicles).toBe(db.vehicles);
       68 |       expect.soft(ui.available).toBe(db.available);
       69 |       expect.soft(ui.maintenance).toBe(db.maintenance);
-        at /tmp/claude-1000/s/611697570640/scratchpad/repro/f1-overview-source-failure.spec.ts:66:86
+        at evidence/repro/f1-overview-source-failure.spec.ts:66:86
 
     attachment #1: route-hits (text/plain) ─────────────────────────────────────────────────────────
     1
@@ -1044,7 +1044,7 @@ QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
       49 |     else expect(rows['QA79R-M'].join(' | ')).not.toMatch(/\bYes\b/);
       50 |   });
       51 | }
-        at /tmp/claude-1000/s/611697570640/scratchpad/repro/f2-active-vs-state.spec.ts:48:117
+        at evidence/repro/f2-active-vs-state.spec.ts:48:117
 
     attachment #1: db-fixtures (text/plain) ────────────────────────────────────────────────────────
     QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
@@ -1121,7 +1121,7 @@ QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
       49 |     else expect(rows['QA79R-M'].join(' | ')).not.toMatch(/\bYes\b/);
       50 |   });
       51 | }
-        at /tmp/claude-1000/s/611697570640/scratchpad/repro/f2-active-vs-state.spec.ts:48:117
+        at evidence/repro/f2-active-vs-state.spec.ts:48:117
 
     attachment #1: db-fixtures (text/plain) ────────────────────────────────────────────────────────
     QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
@@ -1192,7 +1192,7 @@ QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
       49 |     else expect(rows['QA79R-M'].join(' | ')).not.toMatch(/\bYes\b/);
       50 |   });
       51 | }
-        at /tmp/claude-1000/s/611697570640/scratchpad/repro/f2-active-vs-state.spec.ts:48:117
+        at evidence/repro/f2-active-vs-state.spec.ts:48:117
 
     attachment #1: db-fixtures (text/plain) ────────────────────────────────────────────────────────
     QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
@@ -1269,7 +1269,7 @@ QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
       49 |     else expect(rows['QA79R-M'].join(' | ')).not.toMatch(/\bYes\b/);
       50 |   });
       51 | }
-        at /tmp/claude-1000/s/611697570640/scratchpad/repro/f2-active-vs-state.spec.ts:48:117
+        at evidence/repro/f2-active-vs-state.spec.ts:48:117
 
     attachment #1: db-fixtures (text/plain) ────────────────────────────────────────────────────────
     QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
