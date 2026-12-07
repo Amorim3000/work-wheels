@@ -13,7 +13,7 @@
   - Evidence (2026-12-06): `SlaPolicyTest`, `TicketTest`, `TicketServiceTest` written first and green (`make test`: 281 passed).
 - [x] T005 [P] [US1–US4] Feature `features/maintenance/ticket-opening.feature` with `@REQ_WW-116` and `@TEST_` tags; step glue reusing `ApiClient`; unimplemented scenarios marked `@wip` and reported skipped, never passed.
   - Evidence (2026-12-06): feature, `TicketSteps` and `Persona` additions; all 30 Cucumber scenarios pass in `AcceptanceIT`. Scenarios carry the `@TEST_` keys WW-139 to WW-144 (AC1 to AC6) since 2026-12-06 (D7).
-- [x] T006 [P] [US4] `TicketRlsIT` and `TicketTenantIsolationIT` with two organizations and the non-owner role; `MaintenanceArchitectureTest`; concurrent duplicate-open test (two simultaneous requests, one row).
+- [x] T006 [P] [US4] `TicketTenantIsolationIT` (row-level security and tenant isolation, replacing the planned `TicketRlsIT`) with two organizations and the non-owner role; `MaintenanceArchitectureTest`; concurrent duplicate-open test (two simultaneous requests, one row).
   - Evidence (2026-12-06): `TicketTenantIsolationIT` (10), `MaintenanceArchitectureTest` (5) and the concurrent duplicate in `TicketApiIT` (28) pass.
 
 ## Phase 2 — Backend
@@ -36,11 +36,11 @@
 - [x] T014 [US1–US3] `pages/Tickets.tsx` (form, list, assignment) as the Maintenance section of the Fleet area (`/app/fleet/tickets`, section navigation under the Fleet title); sub-path matching in `App.tsx`; `make frontend-build`.
   - Evidence (2026-12-06): `pages/Tickets.tsx`, sub-path routing in `App.tsx`, link in the Fleet area; `npm run build` passes.
 - [x] T015 [US4] Playwright `tickets.spec.ts` with axe check (add `@axe-core/playwright`, note it in the PR) and authorization-matrix entries; `make e2e`.
-  - Evidence (2026-12-06): `make e2e`: 63 passed, including the 11 new ticket tests with the axe scan and the authorization matrix entries. `@axe-core/playwright` added as a dev dependency in `app/e2e`; to be called out in the PR.
+  - Evidence (2026-12-06): `make e2e`: 64 passed, including the 12 ticket tests with the axe scan and the authorization matrix entries. `@axe-core/playwright` added as a dev dependency in `app/e2e`; to be called out in the PR.
 
 ## Phase 4 — Validation and handoff
 - [ ] T016 Manual pass at http://localhost:3000 as `ines.duarte`, `marta.oliveira`, `carlos.mendes`; record observations in `evidence.md`.
 - [ ] T017 `make verify` at the exact head; independent AI review; findings and human dispositions in `doc/content/qa/ai-log.md`. **Milestone 3.**
-  - Progress (2026-12-06): `make verify` passed (exit 0, 322 unit + 186 integration after the review fixes, D8 and the PR review). Independent review done and recorded in `ai-log.md` section 10 (9 findings, 5 fixed, 3 deferred or decided by a person, dispositions pending). Still open: human dispositions and the manual pass.
+  - Progress (2026-12-06): `make verify` passed (exit 0, 327 unit + 186 integration after the review fixes, D8 and the PR review). Independent reviews done and recorded in `ai-log.md` section 10 (20 findings in four rounds: the first review, the PR #84 human review and two read-only Opus 5.5 passes; all have a code, test or documentation answer, dispositions pending). Still open: human dispositions and the manual pass.
 - [ ] T018 Commit (`feat(WW-116): ...`), push, PR from the template noting the temporary dompurify commit; CI green on the head SHA. **Milestone 4:** owner sets *In Review* and requests a reviewer.
 - [ ] T019 [HUMAN] Review, merge, Xray import and readback, product-owner acceptance. Agents do none of these.
