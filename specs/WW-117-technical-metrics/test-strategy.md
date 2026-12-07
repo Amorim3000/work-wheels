@@ -23,7 +23,7 @@
 - **No double counting *(XD-18)*:** per-organization counts plus `none` equal the platform count (Prometheus-side in promtool, and on the real scrape in integration).
 - **HTTP buckets:** `http_server_requests_seconds_bucket` exported with the agreed `le` values and no organization label.
 - **Cardinality:** series count on the deployed stack before/after (T034); a recorded measurement, not a pass/fail gate until thresholds are agreed.
-- **Platform health (FR-015):** unit test of the mapping (`UP`, `DOWN`, `OUT_OF_SERVICE`, `UNKNOWN`, exception, timeout); integration: present for fleet manager and admin, absent for client manager, unchanged when Prometheus is down.
+- **Platform health (FR-015, TDD):** unit test of the mapping (`UP`, `DOWN`, `OUT_OF_SERVICE`, `UNKNOWN`, exception, timeout); integration: present for fleet manager and admin, absent for client manager, unchanged when Prometheus is down; Cucumber (API): the same role outline (traceability row FR-015). WW-86 owns only the admin-page E2E that shows it.
 - **Architecture:** ArchUnit for `reporting`.
 - **Frontend (Vitest):** four states in plain words; never 0 when `value` is null; an available 0 shows 0 %; ratio → percentage; counts marked approximate.
 
@@ -52,9 +52,9 @@ Required now (they were "not applicable" in the first draft): isolation of the A
 
 | Check | Proves |
 | --- | --- |
-| `make test` | Policy, period, scope resolution, lag timer, golden strings |
+| `make test` | Policy, period, scope resolution, lag timer, golden strings, `platformHealth` mapping |
 | promtool target (new, CI) | PromQL values, counts, coverage, isolation in queries |
-| `make integration` | WireMock adapter, controller, security and isolation, attribution, label scan, MQTT lag IT, ArchUnit, Cucumber |
+| `make integration` | WireMock adapter, controller, security and isolation, `platformHealth` presence by role, attribution, label scan, MQTT lag IT, ArchUnit, Cucumber |
 | `make frontend-build` | Panel unit tests, typecheck, build |
 | `make e2e` | Role visibility, unavailable rendering, axe |
 | Deployed comparison (quickstart) | AC3 end to end: synthetic load → series → PromQL → API → panel, same period and organization |

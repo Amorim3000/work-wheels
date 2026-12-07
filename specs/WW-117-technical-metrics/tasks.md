@@ -47,7 +47,7 @@
 
 - [ ] T023 [P] [US1] Failing unit tests: preset parsing, default `PT1H`, `from`/`to` from an injected `Clock`, same `from`/`to` for every query.
 - [ ] T024 [US1] Implement `TechnicalMetricsService` (scope resolution, parallel reads under one deadline) and `TechnicalMetricsController`.
-- [ ] T025 [US1] Cucumber feature `features/reporting/technical-metrics.feature` (AC1, AC2, AC3, RQ11; AC6 once approved), `@REQ_WW-117`.
+- [ ] T025 [US1] Cucumber feature `features/reporting/technical-metrics.feature` (AC1, AC2, AC3, RQ11, FR-015 `platformHealth` by role; AC6 once approved), `@REQ_WW-117`.
 - [ ] T026 [P] [US1] Frontend Vitest tests then `TechnicalMetricsPanel.tsx`: presets, scope label, three values, counts marked approximate, coverage, four states in plain words, ratio → percentage, help text; API call in `api.ts`.
 - [ ] T027 [US1] Place the panel in `ClientArea` and `FleetArea`. WW-86 alone places it in `AdminArea` and owns that E2E check.
 - [ ] T027a [US3] Tests first, then `platformHealth` (FR-015): present for FLEET_MANAGER and ADMIN, absent for CLIENT_MANAGER; mapping `UP` → `UP`, `DOWN`/`OUT_OF_SERVICE` → `DOWN`, other status, exception or timeout → `UNKNOWN`; unchanged when Prometheus is down. Developer contract with WW-86.
