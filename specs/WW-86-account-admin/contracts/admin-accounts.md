@@ -43,7 +43,7 @@ Frontend route only; it uses the WW-117 endpoint and component (XD-18) and the e
 
 ## Shared with WW-22 (Developer contract with WW-22)
 
-One membership policy and one role-change operation (WW86-D02 = D-WW22-01). Recommendation: one endpoint, `PUT /api/v1/memberships/{subject}` as drafted in WW-22, with the authorization rows below; final shape owned by whichever story lands first, agreed with the other.
+One membership policy and one role-change operation (WW86-D02 = D-WW22-01). Two external endpoints share that one operation (coordinator decision, following the WW-22 review): `PUT /api/v1/memberships/{subject}` (organization management, WW-22) and `PUT /api/v1/admin/accounts/{subject}/roles` (platform administration, WW-86). The admin endpoint takes roles only, never a `departmentId`, and never changes the identity's tenant. Both apply the authorization rows below through the same policy; removing a person's only role is refused with `409 LAST_ROLE` on both.
 
 | Actor | May set | Target scope |
 | --- | --- | --- |

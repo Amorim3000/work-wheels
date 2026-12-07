@@ -151,7 +151,7 @@ Each section is one open decision. The recommendations are only recommendations.
 **Recommendation.** Option 1. It follows who provisions whom today (`InvitationService.authorize`), keeps the admin away from business structure (ADR 0014) and avoids two implementations of the same rule.
 **Blocking.** Implementation of AC3. **Who.** PO + team.
 
-**Outcome (2026-12-07).** Decision: the WW86-D02 matrix (= WW-22 D-WW22-01): ADMIN → FLEET_MANAGER, CLIENT_MANAGER; FLEET_MANAGER → CLIENT_MANAGER, TECHNICIAN; CLIENT_MANAGER → EMPLOYEE in own organization; one shared membership policy and operation. This differs from the first-draft recommendation (option 1 gave client managers wider powers); the register prevails. Provenance: Reviewer decision (XD-15); endpoint ownership is a Developer contract with WW-22. Status: **Decided by reviewer; endpoint contract with WW-22 pending** (recommendation: one endpoint, `PUT /api/v1/memberships/{subject}`).
+**Outcome (2026-12-07).** Decision: the WW86-D02 matrix (= WW-22 D-WW22-01): ADMIN → FLEET_MANAGER, CLIENT_MANAGER; FLEET_MANAGER → CLIENT_MANAGER, TECHNICIAN; CLIENT_MANAGER → EMPLOYEE in own organization; one shared membership policy and operation. This differs from the first-draft recommendation (option 1 gave client managers wider powers); the register prevails. Provenance: Reviewer decision (XD-15); endpoint ownership is a Developer contract with WW-22. Status: **Decided by reviewer.** Endpoints (coordinator update): two endpoints, `PUT /api/v1/memberships/{subject}` (WW-22) and `PUT /api/v1/admin/accounts/{subject}/roles` (WW-86), over the one shared operation, as decided in the WW-22 review.
 
 ## Q9. AC6 platform health: confirmation pending
 
@@ -252,6 +252,7 @@ Recorded after all nine I4 specs were drafted. These are coherence notes. None i
 - C9: resolved by XD-14 (422 only for `VALIDATION_FAILED`; 404 for other tenants; 409 for state-dependent refusals). Applied in the contracts.
 - C11: WW-117 scope is handled in WW-117 (XD-18: ADR 0008 amendment and AC5 rewording pending there). WW-86 shows the platform view only.
 - C5b: one shared policy and operation; endpoint ownership is a developer contract with WW-22 (recommendation: one endpoint). See Q8 outcome.
+  - **Coordinator update (2026-12-07):** superseded. The WW-22 review decided two external endpoints (`/api/v1/memberships/{subject}` and `/api/v1/admin/accounts/{subject}/roles`) over one shared policy and operation; WW-86 follows it so the two specs agree. Engineering decision.
 
 ---
 

@@ -84,7 +84,7 @@ Lock order follows XD-17 (account → membership → organization → booking). 
 
 ## Role change (shared with WW-22)
 
-- One membership policy and one role-change operation in `organization` used by WW-22 (CLIENT_MANAGER → EMPLOYEE) and WW-86 (ADMIN → FM/CM, FLEET_MANAGER → CM/TECHNICIAN). Endpoint ownership is a developer contract with WW-22; recommendation: one endpoint (`PUT /api/v1/memberships/{subject}`, WW-22's draft) with WW-86 adding the ADMIN and FLEET_MANAGER rows. See [contracts/admin-accounts.md](contracts/admin-accounts.md).
+- One membership policy and one role-change operation in `organization` used by WW-22 (CLIENT_MANAGER → EMPLOYEE) and WW-86 (ADMIN → FM/CM, FLEET_MANAGER → CM/TECHNICIAN). Two endpoints share that operation: `PUT /api/v1/memberships/{subject}` (WW-22) and `PUT /api/v1/admin/accounts/{subject}/roles` (WW-86, roles only, no `departmentId`); coordinator decision following the WW-22 review. See [contracts/admin-accounts.md](contracts/admin-accounts.md).
 - The request sets the actor-manageable roles; roles outside the actor's authority are untouched; ADMIN never accepted; self refused; tenant unchanged.
 - In one transaction (account → memberships → organization → bookings): last Client Manager check; if EMPLOYEE (the booking role) is removed: active trip → 409, else cancel the person's bookings without trip (WW86-D04, Pending PO approval).
 - No Authentik group sync (WW86-D01 makes groups informational for business roles).
