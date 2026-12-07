@@ -1,8 +1,8 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved.
 
 # Contract (owned by WW-33): relocation REST resource
 
-Proposed, pending review. Conventions per ADR 0016 (`/api/v1`, problem responses, 404 for other organizations' resources). Consumed contracts are referenced, not redefined: ticket fields and assignment per WW-116 (PR #84); hub ids and the capacity refusal code per the WW-105 plan.
+Engineering recommendation (Q8); Developer contract with WW-116 and WW-35. Conventions per ADR 0016 and XD-14: RFC 9457 Problem Details with `code`; 401 unauthenticated; 403 role not allowed; 404 unknown or not visible; 409 state-dependent refusal; 422 only `VALIDATION_FAILED`. Ticket fields and assignment: WW-116 (PR #84). Transitions: WW-35.
 
 ## Create — `POST /api/v1/relocations`
 
@@ -13,43 +13,37 @@ Role: `FLEET_MANAGER`.
   "priority": "P1|P2|P3", "description": "text" }
 ```
 
-`priority` and `blocking` semantics: per Q7 (proposal: priority chosen by the operator, `blocking` not accepted and stored as `false`). The ticket is opened with kind `RELOCATION` and fault category `RELOCATION` (WW-116 D3).
+Opens a WW-116 ticket of kind `RELOCATION`, fault category `RELOCATION`, `blocking = false` (Q7, not accepted from the client), and stores the route, in one transaction. The generic `POST /api/v1/tickets` refuses kind `RELOCATION` (WW-116 contract).
 
-| Result | Status | Body |
+| Result | Status | Code |
 | --- | --- | --- |
-| Created | 201 | `Relocation` |
-| Identical unresolved relocation exists (same vehicle and route) | 200 | existing `Relocation` (Q6) |
-| Different unresolved relocation exists | 409 | `RELOCATION_ALREADY_OPEN` (Q6) |
-| Field errors | 400 | field list (WW-116 style) |
-| Origin = destination | 422 | `RELOCATION_SAME_HUB` |
-| Hub not in the vehicle's organization | 422 | `CROSS_ORGANIZATION` |
-| Origin ≠ vehicle's current hub | 422 | `ORIGIN_MISMATCH` (Q5) |
-| Vehicle in an active trip | 409 | `VEHICLE_IN_TRIP` (AC4) |
-| Vehicle state not relocatable | 409 | `VEHICLE_NOT_RELOCATABLE` (Q5/Q2) |
-| Destination full now (early, non-binding) | 409 | WW-105 capacity code (Q4) |
-| Client role | 403 | — |
-| Unknown vehicle or hub | 404 | — |
+| Created | 201 | — (`Relocation`) |
+| Same vehicle and route already unresolved | 200 | — (existing `Relocation`, Q6) |
+| Different route already unresolved for the vehicle | 409 | `RELOCATION_ALREADY_OPEN` |
+| Missing/invalid fields, origin = destination | 422 | `VALIDATION_FAILED` with `fields` |
+| Hub not of the vehicle's organization | 409 | `HUB_NOT_IN_VEHICLE_ORGANIZATION` |
+| Vehicle's current hub ≠ origin, or none | 409 | `ORIGIN_MISMATCH` |
+| Vehicle `IN_USE` | 409 | `VEHICLE_IN_TRIP` |
+| Vehicle `RESERVED`, `MAINTENANCE`, `RETIRED` | 409 | `VEHICLE_NOT_RELOCATABLE` |
+| Client or technician role | 403 | — |
+| Unknown vehicle or hub | 404 | `VEHICLE_NOT_FOUND` / `HUB_NOT_FOUND` |
+
+No capacity check at creation: BR11 binds only at completion, and no place is reserved (Q4).
 
 ## Read — `GET /api/v1/relocations/{ticketId}`
 
-Role: `FLEET_MANAGER`, `TECHNICIAN` (assigned). 404 when absent or not visible.
+Roles: `FLEET_MANAGER`; `TECHNICIAN` only for tickets assigned to them. 404 when absent or not visible.
 
-## Complete — `POST /api/v1/relocations/{ticketId}/completion`
+## Assign, start, complete
 
-Role: per Q3 (proposal: `FLEET_MANAGER` or the assigned `TECHNICIAN`). No body. Idempotent.
+- Assign: WW-116 `PUT /api/v1/tickets/{ticketId}/assignee`, unchanged.
+- Start and complete: the WW-35 transition endpoints (assigned technician only). For kind `RELOCATION` WW-35 calls WW-33's effects in the same transaction, which can add these refusals (nothing changes, ticket keeps its status):
 
-| Result | Status | Body |
+| Step | Status | Code |
 | --- | --- | --- |
-| Completed now | 200 | `Relocation` with `completedAt` |
-| Already completed (repeat or concurrent duplicate) | 200 | same `Relocation`, unchanged `completedAt` |
-| Destination full | 409 | WW-105 capacity code; nothing changed |
-| Vehicle in an active trip | 409 | `VEHICLE_IN_TRIP`; nothing changed |
-| Vehicle no longer at origin | 409 | `ORIGIN_MISMATCH`; nothing changed |
-| Not assigned technician | 403 | — |
-
-## Assignment
-
-Reuses WW-116 `PUT /api/v1/tickets/{ticketId}/assignee` unchanged.
+| Start | 409 | `VEHICLE_IN_TRIP`, `VEHICLE_NOT_RELOCATABLE`, `ORIGIN_MISMATCH`, `VEHICLE_HAS_BOOKINGS` |
+| Complete | 409 | `HUB_FULL`, `VEHICLE_IN_TRIP`, `HUB_NOT_IN_VEHICLE_ORGANIZATION` |
+| Repeat of a done step | 200 | current state, no new history entry |
 
 ## `Relocation` representation
 
@@ -57,6 +51,7 @@ Reuses WW-116 `PUT /api/v1/tickets/{ticketId}/assignee` unchanged.
 { "ticketId": "uuid", "vehicleId": "uuid", "vehicleIdentifier": "string",
   "originHubId": "uuid", "destinationHubId": "uuid",
   "ticketStatus": "OPEN|ASSIGNED|IN_PROGRESS|RESOLVED", "assignee": "string|null",
-  "priority": "P1|P2|P3", "deadline": "instant",
-  "createdAt": "instant", "completedAt": "instant|null", "completedBy": "string|null" }
+  "priority": "P1|P2|P3", "deadline": "instant", "createdAt": "instant" }
 ```
+
+Start/resolution times and actors come from the WW-35 ticket history.

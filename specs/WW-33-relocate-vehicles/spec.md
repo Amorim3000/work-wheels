@@ -1,26 +1,46 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: AC2/AC3 rewording (XD-13, PO), Q2, Q4 and Q5 (reviewer decisions, PO), D-07 BR23 wording sync (XD-01), developer contracts with WW-105, WW-116, WW-35, WW-30, WW-87, WW-90.
 
 # Feature Specification: WW-33 — Relocate vehicles between hubs
 
 **Feature branch:** `WW-33-relocate-vehicles`
-**Created:** 2026-12-07 | **Status:** Draft for review, not approved
-**Input:** Jira [WW-33](https://work-wheels-tqs.atlassian.net/browse/WW-33) (description updated 2026-12-01), umbrella Xray Test [WW-48](https://work-wheels-tqs.atlassian.net/browse/WW-48), [Product Specification](https://docs.google.com/document/d/18p4Uql2_2QI4oAJW3QtpVEb1s9XcJhCKSQe9QsCZ5wk/edit) (Drive revision 2026-11-30) §2.4 FR-O7/FR-O8, §2.6 UC8, §3.2.2, §3.2.4 BR11/BR23, §3.2.7 BR17, §3.3.3; ADR 0003, 0011, 0013, 0016, 0017; WW-107 decisions D-05 and D-14 (tier b, unmerged PR #80); WW-116 ticket model (open PR #84, not merged).
+**Created:** 2026-12-07 | **Review consolidated:** 2026-12-07 | **Status:** Draft, not approved
+**Input:** Jira [WW-33](https://work-wheels-tqs.atlassian.net/browse/WW-33) (description updated 2026-12-01), umbrella Xray Test [WW-48](https://work-wheels-tqs.atlassian.net/browse/WW-48), [Product Specification](https://docs.google.com/document/d/18p4Uql2_2QI4oAJW3QtpVEb1s9XcJhCKSQe9QsCZ5wk/edit) §2.4 FR-O7/FR-O8, §2.6 UC8, §3.2.2, §3.2.4 BR11/BR23, §3.2.7 BR17, §3.3.3; ADR 0003, 0010, 0011, 0013, 0016, 0017; WW-107 decisions D-05, D-07, D-14 (PO decisions recorded in WW-107, PR #80 not merged yet); WW-116 ticket model (open PR #84); WW-35 ticket workflow; cross-cutting register XD-01, XD-03, XD-11, XD-13, XD-14, XD-16, XD-17, XD-20.
 
-Operators create relocation tickets to move a vehicle between two hubs **of the same organization** and assign them to a technician, so vehicles are where demand is. Moving vehicles between organizations is a later, lowest-priority increment and is out of scope (ADR 0017, Jira WW-33 description).
+Operators create relocation tickets to move one vehicle between two hubs **of the same organization** and assign them to a technician, so vehicles are where demand is. Moving vehicles between organizations is a later, lowest-priority increment and is out of scope (ADR 0017, Jira WW-33 description).
 
-Decision tiers used below: **(a)** on main (approved); **(b)** decided by the PO in WW-107, recorded only in unmerged PR #80; **(c)** still open. Every open product decision stays marked `[NEEDS CLARIFICATION]` and is explained in [review-questions.md](review-questions.md).
+## How to read the labels
+
+Each decision carries exactly one provenance: **Official requirement** (Product Specification, accepted ADR, Jira AC), **PO decision** (WW-107, PR #80 not merged yet), **Reviewer decision** (story author during the review, not PO-approved), **Engineering recommendation**, **Pending PO approval**, or **Developer contract with <story/owner>**. History and reasons are in [review-questions.md](review-questions.md).
 
 ## Clarifications
 
-Only decisions that are actually approved are recorded here.
+### Session 2026-12-07 (review consolidation)
 
-- D-05 (tier b): "Each vehicle has an optional `currentHub`. While it is in use or in transit, a vehicle has no current hub. A hub's capacity counts only the vehicles whose current hub is that hub. Vehicles not yet placed at a hub may stay at the operator's location. A vehicle's current hub (where it is) is distinct from the organization it is allocated to."
-- D-14 (tier b): WW-33 stays in I4 (Jira description of 2026-12-01; see inconsistency I1 in review-questions.md).
-- ADR 0017 (tier a): moving vehicles between client organizations (FR-O7) has the lowest priority; it is not part of this story.
-- ADR 0011 (tier a): hub capacity validation happens on vehicle allocation, **relocation**, capacity changes and trip end; capacity is a hard limit.
-- ADR 0003 (tier a): booking and relocation both lock the vehicle row.
+- **Where the vehicle is during a relocation (Q1=B, XD-13).** OPEN or ASSIGNED: the vehicle stays at its origin hub. When the assigned technician starts the ticket (IN_PROGRESS) the vehicle is in transit and has no current hub. On completion its current hub becomes the destination, after the capacity check. *Reviewer decision, following PO decision D-05.* It contradicts Jira AC2/AC3 as written ("stays at its origin until the relocation is completed"); the proposed rewording below is **Pending PO approval**.
+- **Bookings and trips (Q2=A).** The technician cannot start a relocation while the vehicle has a booking that is not finished or cancelled; this story never cancels, changes or reassigns bookings. While in transit the vehicle is at no hub, so it cannot be booked or start a trip. *Reviewer decision, Pending PO approval.*
+- **Workflow (Q3).** Relocation reuses the WW-35 ticket workflow OPEN → ASSIGNED → IN_PROGRESS → RESOLVED. A fleet manager creates and assigns; only the assigned technician starts and completes. No second resolution path. *Reviewer decision; Official requirement §3.3.3 ("Repair, relocation and recovery share the ticket workflow"); Developer contract with WW-35 (Nuno Costa).*
+- **Destination full (Q4=A).** Completion is refused with `409 HUB_FULL`; the ticket stays IN_PROGRESS, the vehicle stays at no hub, and completion can be retried. No redirect, no cancellation, no place reserved in advance. *Reviewer decision, Pending PO approval (presented with the AC3 rewording).*
+- **Which vehicles (Q5=A).** A relocation can be created and started only for a vehicle that is `AVAILABLE` (active or inactive), allocated to the organization of both hubs, and whose current hub is the origin. `RESERVED`, `IN_USE`, `MAINTENANCE` and `RETIRED` are refused. The active flag is never changed. *Reviewer decision, Pending PO approval.*
+- **Repeated requests (Q6).** An identical request for a vehicle with an unresolved relocation returns the existing ticket; a different route is refused. *Reviewer decision; Developer contract with WW-116 (Nuno Costa).*
+- **Priority, SLA, blocking (Q7).** WW-116 priorities and SLA apply unchanged; a relocation ticket is never blocking (never puts the vehicle in `MAINTENANCE`); relocations are excluded from repair KPIs. *Reviewer decision, consistent with ADR 0013 (Official requirement); Developer contracts with WW-116 and WW-90.*
+- **Route storage (Q8).** The route lives in an extension of the WW-116 ticket; ticket statuses and history are not duplicated. *Engineering recommendation; Developer contract with WW-116.*
+- **Transactions and locks (Q9, XD-17).** Create, start and complete are each one atomic transaction; a failed step rolls back to the state before that step. Lock order ticket → vehicle → hub. Idempotency by ticket. *Engineering recommendation; Developer contract with WW-30/31/87/88 owners for the global order.*
+- **Capacity checks (XD-01, XD-03).** A same-organization relocation changes neither the allocated vehicles `F` nor the capacities `C`, so only BR11 (destination never above its **current** effective capacity) is checked, at completion, through the single WW-105 capacity check. *Official requirement (BR11, BR23, ADR 0011).* D-07 also says BR23 is checked "on relocation"; the Google Doc BR23 wording sync is already pending in PR #80 (D-07 external sync).
+- **History (Q10).** Reuse the WW-35 ticket history (actor, time, transitions); the route is part of the ticket. *Reviewer decision.*
+- D-14: WW-33 stays in I4. *PO decision recorded in WW-107, PR #80 not merged yet.*
+- ADR 0017: moving vehicles between client organizations (FR-O7) has the lowest priority; not in this story. *Official requirement.*
+- ADR 0003: booking and relocation lock the same vehicle row. *Official requirement.*
 
-No other product decision for this story is approved. In particular the meaning of "in transit" for a relocation is **not** decided (Q1).
+### Proposed rewording of Jira AC2 and AC3 (Pending PO approval, XD-13)
+
+Jira stays as written until the PO approves; Jira is not edited by this spec.
+
+| AC | Current Jira text | Proposed text |
+| --- | --- | --- |
+| AC2 | The vehicle stays at its origin until the relocation is completed. | The vehicle stays at its origin hub until the assigned technician starts the relocation. From the start until completion it is in transit and at no hub, so it can't be booked or start a trip. |
+| AC3 | Completing it moves the vehicle to the destination atomically, respecting the destination's capacity. | Completing it places the vehicle at the destination atomically, respecting the destination's capacity. If the destination is full, completion is refused, the relocation stays in progress and can be completed later. |
+
+Example for the PO: hub A has 10 places and 10 vehicles; hub B has 8 places and 7 vehicles. At 09:00 Carlos starts the relocation of bike 07: A now counts 9/10 (a returning user can take the freed place) and bike 07 shows "in transit". At 09:20 a return fills B (8/8). At 09:30 Carlos tries to complete: refused, hub B full; the ticket stays In progress. At 09:45 a vehicle leaves B; Carlos completes and B counts 8/8.
 
 ## User scenarios & testing
 
@@ -28,137 +48,133 @@ No other product decision for this story is approved. In particular the meaning 
 
 Inês (fleet operations manager) sees that hub A has idle vehicles and hub B has none. She opens a relocation ticket for one vehicle from hub A to hub B of the same organization and assigns it to Carlos (technician).
 
-**Why this priority:** without the ticket nothing else in the story exists; it reuses the WW-116 ticket workflow (Spec §3.3.3).
+**Why this priority:** without the ticket nothing else in the story exists; it reuses the WW-116 ticket model and the WW-35 workflow (§3.3.3).
 
-**Independent test:** with two hubs of one organization and an available vehicle at the first, create a relocation ticket and assign it; the ticket is stored with kind relocation, origin and destination, and is `Assigned` to the technician.
-
-**Acceptance scenarios:**
-
-1. *(Jira AC1)* **Given** a fleet manager, a vehicle at hub A and a hub B of the vehicle's organization, **When** she creates a relocation ticket (vehicle, origin hub A, destination hub B) and assigns it to a technician, **Then** the ticket is stored as a relocation ticket with that vehicle, origin and destination, and it is assigned to that technician.
-
-### User Story 2 — The vehicle stays at its origin until completion (Priority: P1)
-
-While the relocation has not been completed, the system keeps the vehicle at its origin hub.
-
-**Why this priority:** it is the invariant that makes completion the only moment the location changes, and it defines how hub counts behave in the meantime.
-
-**Independent test:** create (and assign) a relocation ticket; before completion, the vehicle's current hub is still the origin and the destination's count is unchanged.
+**Independent test:** with two hubs of one organization and an available vehicle at the first, create a relocation ticket and assign it; the ticket is stored with kind `RELOCATION`, origin and destination, and is `ASSIGNED` to the technician.
 
 **Acceptance scenarios:**
 
-1. *(Jira AC2)* **Given** a relocation ticket from hub A to hub B that has not been completed, **When** the vehicle's location is read, **Then** the vehicle's current hub is still hub A. [NEEDS CLARIFICATION: D-05 says a vehicle "in transit" has no current hub; it is not decided whether a relocation puts the vehicle "in transit" before completion (for example when the technician starts the ticket), which would make this scenario false between start and completion. See Q1.]
+1. *(Jira AC1)* **Given** a fleet manager, an available vehicle whose current hub is A and a hub B of the vehicle's organization, **When** she creates a relocation ticket (vehicle, origin A, destination B) and assigns it to a technician, **Then** the ticket is stored as a relocation ticket with that vehicle, origin and destination, and is assigned to that technician.
+2. *(Q6)* **Given** an unresolved relocation of the vehicle from A to B, **When** the same relocation is requested again, **Then** the existing ticket is returned and no second ticket is created; **When** a relocation from A to C is requested, **Then** it is refused with `RELOCATION_ALREADY_OPEN`.
+
+### User Story 2 — Where the vehicle is before and during the relocation (Priority: P1)
+
+**Why this priority:** it defines how hub counts behave, which drives BR11 for everyone else (returns, placements, capacity changes).
+
+**Independent test:** create and assign a relocation; the vehicle is still at A. Start it; the vehicle is at no hub and A counts one fewer.
+
+**Acceptance scenarios:**
+
+1. *(Jira AC2, unchanged part)* **Given** a relocation ticket from A to B that is OPEN or ASSIGNED, **When** the vehicle's location is read, **Then** its current hub is A and both hub counts are unchanged.
+2. *(Jira AC2 as proposed, Pending PO approval)* **Given** an ASSIGNED relocation from A to B and a vehicle without unfinished bookings, **When** the assigned technician starts it, **Then** in one transaction the ticket becomes IN_PROGRESS, the vehicle's current hub becomes empty, hub A counts one fewer and hub B is unchanged.
+3. *(Q2=A, Pending PO approval)* **Given** an ASSIGNED relocation and a confirmed booking assigned to the vehicle that has not ended, **When** the technician starts it, **Then** the start is refused with `VEHICLE_HAS_BOOKINGS`, the booking is untouched and nothing changes.
+4. *(Q2=A)* **Given** a vehicle in transit (relocation IN_PROGRESS), **When** a booking or trip start would use it, **Then** it is not a candidate because it is at no hub (Developer contract with WW-30 and WW-87).
+5. *(Q9)* **Given** a relocation already IN_PROGRESS, **When** the start is repeated, **Then** it returns the current state and changes nothing.
 
 ### User Story 3 — Complete the relocation atomically (Priority: P1)
 
-When the relocation is completed, the vehicle moves from origin to destination in one step, never exceeding the destination's capacity, and repeating the completion has no further effect.
+**Why this priority:** it is where capacity (BR11) must hold under concurrency.
 
-**Why this priority:** it is the only change of location and the place where capacity (BR11) and the aggregate invariant (BR23) must hold under concurrency.
-
-**Independent test:** complete a relocation into a hub with one free place; the vehicle's current hub becomes the destination, origin count drops by one and destination count rises by one in the same commit; completing again changes nothing.
+**Independent test:** complete a started relocation into a hub with one free place; the vehicle's current hub becomes B and B counts one more in the same commit; completing again changes nothing.
 
 **Acceptance scenarios:**
 
-1. *(Jira AC3)* **Given** a relocation ticket from hub A to hub B and hub B with a free place, **When** the relocation is completed, **Then** the vehicle's current hub changes from A to B atomically: hub A counts one vehicle fewer and hub B one more, with no state in which the vehicle is counted at both or neither.
-2. *(Jira AC3, capacity part)* **Given** a relocation ticket to hub B and hub B full (its count equals its effective capacity), **When** the relocation is completed, **Then** the completion is refused with a stable reason code and the vehicle's current hub is unchanged. [NEEDS CLARIFICATION: what happens to the ticket and to a vehicle that is physically at hub B after a refused completion is not decided. See Q4.]
-3. *(Jira AC5)* **Given** a relocation that has already been completed, **When** it is completed again (repeat, retry after a lost response, or two concurrent completions), **Then** the vehicle is moved at most once, hub counts change at most once, and the repeat returns the completed relocation without an error.
+1. *(Jira AC3)* **Given** a relocation IN_PROGRESS to B and B with a free place, **When** the assigned technician completes it, **Then** in one transaction the ticket becomes RESOLVED, the vehicle's current hub becomes B and B counts one more.
+2. *(Jira AC3 as proposed, Q4=A, Pending PO approval)* **Given** a relocation IN_PROGRESS to B and B full (count equals its current effective capacity), **When** it is completed, **Then** it is refused with `409 HUB_FULL`, the ticket stays IN_PROGRESS, the vehicle stays at no hub; **When** a place frees and completion is retried, **Then** it succeeds.
+3. *(Jira AC5)* **Given** a RESOLVED relocation, **When** completion is repeated (retry after a lost response, or concurrent duplicates), **Then** the vehicle is placed at most once, counts change at most once, no history entry is duplicated, and the repeat returns the resolved relocation without error.
+4. *(BR11)* **Given** B with one free place and two relocations in progress to B (or a relocation and a trip return to B), **When** both complete concurrently, **Then** exactly one succeeds and the other gets `HUB_FULL`.
 
 ### User Story 4 — A vehicle in an active trip cannot be relocated (Priority: P1)
 
-**Why this priority:** safety and booking integrity (UC8 "Vehicle with an active trip cannot be relocated", Spec scenario S6).
-
-**Independent test:** with a vehicle whose trip is in progress, try to create a relocation ticket and try to complete one; both are refused and nothing changes.
+**Why this priority:** UC8 "Vehicle with an active trip cannot be relocated"; scenario S6.
 
 **Acceptance scenarios:**
 
-1. *(Jira AC4)* **Given** a vehicle in an active trip, **When** a fleet manager requests its relocation, **Then** the request is refused with a stable reason code and no relocation ticket is created.
-2. *(Jira AC4, at completion)* **Given** an open relocation ticket whose vehicle has since started a trip, **When** the relocation is completed, **Then** completion is refused with the same reason code and the vehicle's current hub is unchanged. [NEEDS CLARIFICATION: whether a trip can start at all on a vehicle with an open relocation ticket depends on Q2.]
+1. *(Jira AC4)* **Given** a vehicle in an active trip (`IN_USE`), **When** a fleet manager requests its relocation, **Then** it is refused with `VEHICLE_IN_TRIP` and no ticket is created.
+2. *(Jira AC4, at start)* **Given** an ASSIGNED relocation whose vehicle has since started a trip, **When** the technician starts it, **Then** it is refused with `VEHICLE_IN_TRIP` and nothing changes. Trip start and relocation start serialize on the vehicle row lock; exactly one wins.
+3. *(Q5=A, Pending PO approval)* **Given** a vehicle that is `RESERVED`, `MAINTENANCE` or `RETIRED`, **When** a relocation is requested or started, **Then** it is refused with `VEHICLE_NOT_RELOCATABLE` and nothing changes.
 
 ### Edge cases
 
-- Origin equals destination: refused as invalid input (no movement is possible).
-- Destination hub belongs to another organization than the vehicle's allocation: refused; cross-organization relocation is out of scope (ADR 0017, Jira description). A client-scoped caller must not learn that another organization's hub exists (BR17, ADR 0016).
-- Origin hub is not the vehicle's current hub at creation. [NEEDS CLARIFICATION: Q5.]
-- Vehicle with no current hub (at the operator's location, D-05) or unallocated (no organization). [NEEDS CLARIFICATION: Q5. Placement of unplaced vehicles is WW-105/WW-13.]
-- Vehicle that is `Reserved`, in `Maintenance`, inactive or `Retired`. `Retired` is already refused by the WW-116 ticket opening (PR #84 `TicketService.open`). Others: [NEEDS CLARIFICATION: Q5 and Q2.]
-- A second relocation request for a vehicle that already has an unresolved relocation ticket: the WW-116 unique index (vehicle, fault category) returns the existing ticket, and a different destination would be silently ignored. [NEEDS CLARIFICATION: Q6.]
-- Two relocations completed concurrently into the last free place of a hub: at most one succeeds (BR11; PR #80 review point 3, tier c).
-- Relocation completion concurrent with a trip return to the same hub's last place (WW-88): at most one takes the place (BR11, ADR 0011).
-- Relocation completion concurrent with a trip start or booking on the same vehicle: serialized by the vehicle row lock (ADR 0003, Spec §3.2.2); whichever commits first decides the other's outcome.
-- Completion while the destination hub's effective capacity is being lowered (WW-105/WW-23): the capacity change and the completion must not both commit if together they break BR11 or BR23 (ADR 0011; tier c point 3).
-- Failure between moving the vehicle and recording the completion: a retry must finish the completion without moving the vehicle twice (AC5).
+- Origin equals destination: `422 VALIDATION_FAILED` (field `destinationHubId`).
+- A hub that is not of the vehicle's organization: refused (`409 HUB_NOT_IN_VEHICLE_ORGANIZATION`); for a caller who cannot see the hub or vehicle: `404` (XD-14, BR17).
+- Origin is not the vehicle's current hub, or the vehicle has no current hub or is unallocated: refused at creation and at start (`409 ORIGIN_MISMATCH`); placing vehicles at hubs is WW-105.
+- A fault reported while the vehicle is in transit (blocking ticket from WW-116 puts it in `MAINTENANCE`): completion does not require `AVAILABLE`; it places the vehicle at the destination (physical truth) and keeps its state, so the real blocker is not cleared. *Reviewer decision (report "points of attention").*
+- Vehicle deallocated or retired while in transit: not expected (WW-91 retirement keeps allocation and hub, XD-12); completion still requires the destination to be a hub of the vehicle's current organization, otherwise refused with `HUB_NOT_IN_VEHICLE_ORGANIZATION` and the ticket stays IN_PROGRESS. Open, non-blocking (review-questions Q11).
+- Completion concurrent with a lowering of B's capacity (WW-105/WW-23): both lock B's hub row; BR11 holds whichever commits first (XD-03, XD-17).
+- Failure inside a step: that step rolls back completely; the ticket keeps its previous status and the vehicle its previous hub (XD-13).
+- BR23 guarantees a free place somewhere in the organization, not at the chosen destination (XD-01); a full destination is therefore possible and handled by Q4.
 
 ## Requirements
 
 ### Functional requirements
 
-- **FR-001:** A fleet manager (operator role) can create a relocation ticket with a vehicle, an origin hub and a destination hub. Source: Jira AC1; FR-O8 (Should); UC8; Spec §3.3.3 "Repair, relocation and recovery share the ticket workflow".
-- **FR-002:** A relocation ticket is a WW-116 maintenance ticket of kind `RELOCATION` (consumed, not redefined); it has the ticket's status, deadline, assignee and tenant scope as defined by WW-116. Source: Spec §3.3.3; WW-116 AC1 (kind repair, relocation or recovery); ownership matrix (WW-116 owns tickets). The priority, SLA deadline and blocking flag that WW-116 requires for every ticket: [NEEDS CLARIFICATION: which apply to a relocation and with which values. See Q7.]
-- **FR-003:** A relocation ticket can be assigned to a technician through the WW-116 assignment (consumed). Source: Jira AC1; WW-116 AC3.
-- **FR-004:** Origin and destination must be different hubs, and both must belong to the organization the vehicle is allocated to. Source: Jira description ("between hubs of the same organization"); ADR 0017; BR17.
-- **FR-005:** Until the relocation is completed, the vehicle's current hub remains the origin hub, and the origin hub keeps counting it. Source: Jira AC2; D-05 (tier b). [NEEDS CLARIFICATION: interaction with D-05 "in transit has no current hub", Q1.]
-- **FR-006:** Completing a relocation changes the vehicle's current hub from origin to destination in one atomic operation: the origin count decreases and the destination count increases in the same commit. Source: Jira AC3; D-05 (tier b); ADR 0011; WW-119 scenario 8.
-- **FR-007:** Completion is refused, with nothing changed, when the destination hub has no free place under its effective capacity. Source: Jira AC3; BR11; ADR 0011 (validation on relocation); WW-105 capacity check (consumed).
-- **FR-008:** Completion respects the BR23 aggregate invariant through the single WW-105 check (consumed, not reimplemented). Source: ADR 0011, D-07 (tier b, discarded as a product question because BR23 is checked on relocation), ownership matrix. Note: a same-organization relocation changes neither the organization's allocated vehicles nor its hubs' effective capacities, so it cannot break BR23 by itself; the check is still required because ADR 0011 names relocation and because a concurrent capacity change must not interleave (tier c, PR #80 review point 3).
-- **FR-009:** A relocation request for a vehicle in an active trip is refused with a stable reason code and creates nothing; completion re-checks the same condition under the vehicle row lock and is refused if the vehicle is in an active trip. Source: Jira AC4; UC8; US13 summary; ADR 0003; Spec §3.2.2 ("Relocation locks the same vehicle").
-- **FR-010:** Completing the same relocation more than once (repeat, retry or concurrent) moves the vehicle at most once and returns the already-completed relocation. Source: Jira AC5; WW-48 scenario 6.
-- **FR-011:** Relocation completion and booking/trip operations on the same vehicle are serialized by the same vehicle row lock. Source: ADR 0003 ("Booking and relocation both lock the vehicle row"); Spec §3.2.2; Jira description.
-- **FR-012:** Only operator roles may create, assign or complete relocations; client roles (client manager, employee) are refused (403), and resources of another organization are not revealed (404). Source: BR17; ADR 0016; FR-O8 actor (operator); WW-116 role gate (`FLEET_MANAGER`). Which role completes: [NEEDS CLARIFICATION: Q3.]
-- **FR-013:** The completion step is: [NEEDS CLARIFICATION: whether completion is the WW-35 ticket resolution of a relocation ticket (technician marks it resolved) or a separate operator action owned here, and which ticket status results. See Q3.]
-- **FR-014:** Bookability of the vehicle while a relocation ticket is unresolved, and the effect of completion on future bookings already assigned to the vehicle at the origin hub: [NEEDS CLARIFICATION: Q2. Interacts with WW-30 booking and ADR 0013 maintenance state.]
-- **FR-015:** Every refusal returns a stable reason code and leaves vehicle, hub counts and ticket unchanged. Source: ADR 0003 (reason codes), ADR 0016 (API conventions), Spec §3.2.2 ("assert … stable refusal codes").
-- **FR-016:** Relocation data is tenant-owned and protected by the row-level-security safety net. Source: BR17; ADR 0016; V7 pattern.
+- **FR-001:** A fleet manager can create a relocation ticket with one vehicle, an origin hub and a destination hub. *Official requirement:* Jira AC1; FR-O8 (Should); UC8; §3.3.3.
+- **FR-002:** A relocation ticket is a WW-116 ticket of kind `RELOCATION` (consumed, not redefined) with status, deadline, priority and assignee as in WW-116; its route is stored with it. *Official requirement* (§3.3.3, WW-116 AC1); route storage *Engineering recommendation* (Q8); *Developer contract with WW-116.*
+- **FR-003:** Assignment uses the WW-116 assignment unchanged. *Official requirement:* Jira AC1; WW-116 AC3.
+- **FR-004:** Origin and destination are different hubs of the organization the vehicle is allocated to. *Official requirement:* Jira description; ADR 0017; BR17.
+- **FR-005:** Creation and start accept only a vehicle that is `AVAILABLE` (active or inactive) and whose current hub is the origin; `RESERVED`, `IN_USE`, `MAINTENANCE`, `RETIRED` are refused. The active flag is not changed. *Reviewer decision (Q5=A), Pending PO approval;* `IN_USE` part is *Official requirement* (Jira AC4, UC8).
+- **FR-006:** While the ticket is OPEN or ASSIGNED the vehicle's current hub stays the origin. *Official requirement* (Jira AC2) *and Reviewer decision* (Q1=B, XD-13).
+- **FR-007:** Start (ASSIGNED → IN_PROGRESS, by the assigned technician) clears the vehicle's current hub in the same transaction, under the vehicle lock, after re-checking FR-005 and FR-008. *Reviewer decision (Q1=B) following PO decision D-05; contradicts Jira AC2 as written → Pending PO approval.*
+- **FR-008:** Start is refused with `VEHICLE_HAS_BOOKINGS` while a confirmed booking assigned to the vehicle has not ended; no booking is cancelled, changed or reassigned by this story. *Reviewer decision (Q2=A), Pending PO approval; Developer contract with WW-30 (Afonso Amorim, as WW-30 developer) for the query.*
+- **FR-009:** A vehicle in transit is not a candidate for bookings or trip starts, because candidates must be at the booking's hub. *Reviewer decision (Q2=A); consistent with XD-11 "only vehicles currently at the hub"; Developer contract with WW-30 and WW-87.*
+- **FR-010:** Completion (IN_PROGRESS → RESOLVED, by the assigned technician) sets the vehicle's current hub to the destination in one transaction, after the BR11 check on the destination's current effective capacity through the single WW-105 capacity check. *Official requirement:* Jira AC3, BR11, ADR 0011, D-05; XD-01, XD-03.
+- **FR-011:** Destination full → `409 HUB_FULL`; ticket stays IN_PROGRESS, vehicle stays at no hub; retry allowed. *Reviewer decision (Q4=A), Pending PO approval.*
+- **FR-012:** Completion keeps the vehicle's lifecycle state (a blocker raised in transit stays). It is refused with `VEHICLE_IN_TRIP` if the vehicle is `IN_USE` (defensive; cannot happen if FR-009 holds). *Reviewer decision; Official requirement for AC4.*
+- **FR-013:** Repeating start or completion (retry, concurrent duplicates) returns the current state and has no further effect, including no duplicated history. *Official requirement:* Jira AC5; WW-35 AC4.
+- **FR-014:** Creation of a relocation for a vehicle with an unresolved relocation: identical route returns the existing ticket (200); different route → `409 RELOCATION_ALREADY_OPEN`. *Reviewer decision (Q6); Developer contract with WW-116.*
+- **FR-015:** A relocation ticket is never blocking and never moves the vehicle to `MAINTENANCE`; WW-116 priority and SLA apply. *Reviewer decision (Q7), consistent with ADR 0013.*
+- **FR-016:** Only `FLEET_MANAGER` creates and assigns; only the assigned `TECHNICIAN` starts and completes (WW-35 rule "changes by someone else are refused"). Client roles get 403; resources the caller may not see return 404. *Reviewer decision (Q3); Official requirement BR17/ADR 0016; XD-14.*
+- **FR-017:** Every refusal returns a stable code (RFC 9457 Problem Details, XD-14) and leaves ticket, vehicle and hub counts unchanged. *Official requirement:* ADR 0016; ADR 0003.
+- **FR-018:** Relocation data is tenant-owned with RLS (ENABLE + FORCE) like `vehicle` and the WW-116 ticket. *Official requirement:* BR17, ADR 0016; XD-16.
+- **FR-019:** Every transition is recorded in the WW-35 ticket history (actor, time, transition). *Reviewer decision (Q10); Developer contract with WW-35.*
 
 ### Key entities
 
-- **Relocation ticket:** a WW-116 maintenance ticket of kind `RELOCATION` (owner WW-116) plus its route: vehicle, origin hub, destination hub, and completion (when and by whom, once). The route and completion are what this story adds.
-- **Vehicle** (owner fleet; `currentHub` added by WW-105 per D-05): optional current hub, lifecycle state, active flag, allocated organization.
-- **Hub** (owner organization, WW-105): organization, physical capacity, effective capacity, current count.
-- **Trip** (owner booking, WW-87/WW-88, not yet existing): "active trip" = a trip `InProgress` or `Overdue` (Spec §3.3.2). Exposed to fleet as the vehicle state `IN_USE` (WW-87 adds the transition on `FleetApi`).
+- **Relocation ticket:** WW-116 ticket of kind `RELOCATION` (owner WW-116) plus its route (origin hub, destination hub), owned by this story. Status and history are the ticket's (WW-35).
+- **Vehicle** (owner fleet; `currentHub` added by WW-105, D-05): optional current hub, lifecycle state, active flag, allocated organization.
+- **Hub** (owner organization, WW-105): physical and effective capacity (XD-03); occupancy = vehicles whose current hub is the hub (XD-13).
+- **Booking / trip** (owner booking, WW-30/WW-87/WW-88): an active trip appears in fleet as `IN_USE`.
 
 ## Success criteria
 
-- **SC-001:** In an integration test against real PostgreSQL, completing a relocation leaves origin count −1 and destination count +1 in the same transaction, and no intermediate committed state is observable (AC3).
-- **SC-002:** With N concurrent completions (independent transactions, synchronized start) targeting a hub with one free place, exactly one succeeds; the hub count never exceeds its effective capacity; every other attempt returns the capacity reason code (AC3, BR11).
-- **SC-003:** With N concurrent completions of the same relocation, the vehicle is moved exactly once and every call returns the completed relocation (AC5).
-- **SC-004:** A relocation request or completion for a vehicle in an active trip is refused with the stable reason code in 100% of runs, including when the trip start and the completion race (AC4).
-- **SC-005:** The two-tenant test shows that client roles of organization A and B cannot create, read or complete relocations, and an operator cannot relocate an A vehicle to a B hub (BR17).
-- **SC-006:** Before completion, reading the vehicle returns the origin as current hub (AC2), pending Q1.
+- **SC-001:** Start and completion each change ticket status, `currentHub` and the affected hub count in one commit; no intermediate committed state is observable.
+- **SC-002:** N concurrent completions into a hub with one free place: exactly one succeeds; the hub count never exceeds its effective capacity; the others get `HUB_FULL`.
+- **SC-003:** N concurrent completions (or starts) of the same relocation: one effect, one history entry, all calls return the current state.
+- **SC-004:** Relocation start racing a trip start or a booking on the same vehicle: exactly one wins; never a booking or trip on a vehicle in transit.
+- **SC-005:** Two-tenant test: client roles of A and B cannot create, read, start or complete relocations; an operator cannot route an A vehicle to a B hub.
 
 ## Out of scope / owned by other stories
 
-- Moving vehicles **between organizations** (FR-O7 second half): later lowest-priority increment, ADR 0017. Allocation of vehicles to organizations: WW-13.
-- Hubs, capacities, `currentHub`, the BR11/BR23 check, the hub lock (F12) and the seed: **WW-105**.
-- Ticket model, opening, assignment, SLA, operator ticket list, RLS on tickets: **WW-116** (PR #84, open).
-- Technician's own task list (WW-48 scenario 2 "their task list includes it"): **WW-34**. Ticket status changes `InProgress`/`Resolved`: **WW-35**.
-- Trip start (`IN_USE`), trip end and returns: **WW-87**, **WW-88**. Booking and its vehicle lock, reassignment of future bookings: **WW-30** (with WW-91 proposing the reassignment operation).
-- Business KPIs (relocation tickets must not count toward mean time to repair, which counts fault tickets only, ADR 0013): **WW-90**.
-- Rebalancing suggestions or automatic relocation: not requested anywhere.
-- Relocating several vehicles in one ticket: Jira AC1 names one vehicle; see inconsistency I3.
+- Moving vehicles **between organizations** (FR-O7): ADR 0017, later increment. Allocation: WW-13.
+- Hubs, capacities, `currentHub`, initial placement, the BR11/BR23 check: **WW-105** (XD-01, XD-13).
+- Ticket model, opening, assignment, SLA, operator list, RLS on tickets: **WW-116** (PR #84).
+- Ticket transitions IN_PROGRESS/RESOLVED, their actor rule and history: **WW-35**; technician task list: **WW-34**.
+- Trip start/end: **WW-87**/**WW-88**; bookings and reassignment: **WW-30** (XD-11). This story never reassigns bookings.
+- Repair KPIs: **WW-90** (must exclude relocation tickets).
+- Changing the destination of an unresolved relocation, cancelling a relocation, several vehicles per ticket, rebalancing suggestions: not requested.
 
 ## Dependencies
 
-**Consumed (cite the owner; shapes are not redefined here):**
+**Consumed:**
 
-| Contract | Owner | Status on 2026-12-07 |
-| --- | --- | --- |
-| `organization.api` hub query (id, organization, effective capacity, current count) | WW-105 | Not on main; "publish on day 1" |
-| BR11/BR23 capacity check, implemented once, enforced atomically under the hub lock (F12) | WW-105 | Not on main; F12 open (tier c) |
-| Vehicle `currentHub` stored by fleet (D-05) | WW-105 | Not on main; `vehicle` table has no hub column (V1, V5) |
-| Ticket model with kind `RELOCATION`, open, assign, unresolved-uniqueness, RLS, `FleetApi.findById`/`VehicleSnapshot`, migration V9 | WW-116 | Open PR #84 (head `de0866e`), review "ready to approve once the docs are updated"; may change before merge |
-| Vehicle `IN_USE` transition on `FleetApi` (active trip signal) | WW-87 | Not started |
-| Ticket transitions `InProgress`/`Resolved` | WW-35 | Not started (only if Q3 makes completion = resolution) |
-| `booking.api` reassignment of future bookings | WW-30 (WW-91 proposes, "to agree") | Not started (only if Q2 requires it) |
-| Booking's vehicle row lock (ADR 0003) | WW-30 | Not started; fleet uses optimistic `@Version` only today |
+| Contract | Owner | Status on 2026-12-07 | Provenance |
+| --- | --- | --- | --- |
+| Hub data, `currentHub`, the one capacity check (BR11) with hub lock, `Propagation.MANDATORY` | WW-105 | Spec in review; not on main | Developer contract with WW-105 |
+| Ticket model, kind `RELOCATION`, open, assign, unresolved uniqueness, RLS, migration V9 | WW-116 (Nuno Costa) | Open PR #84 (head `de0866e`) | Developer contract with WW-116 |
+| Transitions IN_PROGRESS/RESOLVED, assigned-technician rule, history; kind-specific effect hook for `RELOCATION` | WW-35 (Nuno Costa) | In progress | Developer contract with WW-35 |
+| "Vehicle has an unfinished booking" query; candidates only at the booking's hub; vehicle row lock (ADR 0003) | WW-30 (Afonso Amorim, WW-30 developer) | Not started | Developer contract with WW-30 |
+| Trip start requires the vehicle at the booking's hub; `IN_USE` transition | WW-87 | Not started | Developer contract with WW-87 |
+| Exclude relocation tickets from repair KPIs | WW-90 | Not started | Developer contract with WW-90 |
 
-**Provided (owned by this story):**
+**Provided:**
 
 | Contract | Consumers | Shape |
 | --- | --- | --- |
-| Relocation REST resource (create, read, complete) | Operator UI (ticket page of WW-116), WW-34 list (reads the route) | [contracts/relocation-api.md](contracts/relocation-api.md), proposed |
-| `FleetApi` operation that moves a vehicle's current hub for a relocation, atomically and idempotently | maintenance module (this story) | [contracts/fleet-relocation-port.md](contracts/fleet-relocation-port.md), proposed |
-| Relocation reason codes | UI, Cucumber, QA | In the REST contract |
+| Create relocation (REST) and read route | Operator UI, WW-34 | [contracts/relocation-api.md](contracts/relocation-api.md) |
+| Relocation effects on start and completion, called by the WW-35 transitions for kind `RELOCATION` | WW-35 | [contracts/fleet-relocation-port.md](contracts/fleet-relocation-port.md) |
 
 ## Assumptions
 
-- WW-105 and WW-116 merge before WW-33 implementation starts; until then implementation is blocked (Jira links: WW-105 and WW-116 block WW-33).
-- Synthetic data only (constitution principle 5).
+- WW-105, WW-116 and WW-35 are merged before WW-33 implementation (Jira: WW-105 and WW-116 block WW-33; WW-35 is an added functional dependency). Booking-related checks (FR-008, FR-009) need WW-30; until it exists there are no bookings, and WW-33 integrated acceptance is not declared before those contracts exist.
+- Synthetic data only.

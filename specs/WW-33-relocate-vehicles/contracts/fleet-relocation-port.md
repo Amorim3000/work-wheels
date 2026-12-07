@@ -1,23 +1,33 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved.
 
-# Contract (owned by WW-33): fleet operation that moves a vehicle for a relocation
+# Contract (owned by WW-33): fleet operations for a relocation
 
-Proposed, pending review. Added to `pt.ua.workwheels.fleet.api.FleetApi` (which exists on main and is extended by PR #84). The vehicle's `currentHub` attribute and the capacity check are **WW-105** contracts; this operation only uses them.
+Engineering recommendation; Developer contract with WW-105 (it owns `currentHub` and the capacity check) and WW-35 (it calls these from its transitions). Added to `pt.ua.workwheels.fleet.api.FleetApi`. These are operation-specific methods built on WW-105's internal primitives (vehicle row lock, the one capacity check); they replace the earlier idea of a generic `relocate` or of reusing `placeAtHub`/`leaveHub` (XD-13, cross-story note C2).
 
 ```java
 /**
- * Moves the vehicle's current hub from origin to destination for a relocation (WW-33).
- * Must run inside the caller's transaction. Locks the vehicle row (ADR 0003) and then lets the
- * WW-105 capacity operation lock and check the destination hub (BR11, BR23, F12).
- * Nothing changes when it throws.
+ * Relocation start (WW-33): the vehicle leaves its origin and is in transit (currentHub = null).
+ * Joins the caller's transaction (Propagation.MANDATORY). Locks the vehicle row (ADR 0003).
+ * No hub lock: leaving a hub cannot break BR11.
  *
- * @throws RelocationRefusedException with a reason code: VEHICLE_IN_TRIP, VEHICLE_NOT_RELOCATABLE,
- *     ORIGIN_MISMATCH, CROSS_ORGANIZATION, or the WW-105 capacity code
+ * @throws RelocationRefusedException VEHICLE_IN_TRIP, VEHICLE_NOT_RELOCATABLE, ORIGIN_MISMATCH
  */
-void relocate(UUID vehicleId, UUID expectedOriginHubId, UUID destinationHubId);
+void startRelocation(UUID vehicleId, UUID expectedOriginHubId);
+
+/**
+ * Relocation completion (WW-33): places the in-transit vehicle at the destination.
+ * Joins the caller's transaction (Propagation.MANDATORY). Locks the vehicle row, then the
+ * WW-105 capacity check locks the destination hub and checks BR11 against its current
+ * effective capacity. Keeps the vehicle's lifecycle state. Nothing changes when it throws.
+ *
+ * @throws RelocationRefusedException VEHICLE_IN_TRIP, HUB_NOT_IN_VEHICLE_ORGANIZATION,
+ *     or HUB_FULL (WW-105 code)
+ */
+void completeRelocation(UUID vehicleId, UUID destinationHubId);
 ```
 
-- **Not idempotent on its own** (the caller's relocation row is the idempotency key, see research R3); a second call after a successful move fails with `ORIGIN_MISMATCH`, which the caller never reaches because it checks `completed_at` first under its own lock.
-- **Transaction:** joins the caller's transaction (propagation `REQUIRED`). Unlike `SystemFleetApi`'s current calls, it does not open its own tenant scope; it runs under the caller's (operator) scope.
-- **Lock order:** vehicle, then hub (see plan.md).
-- A read companion for creation-time validation: `VehicleSnapshot` from PR #84 extended with `currentHubId` — **that field belongs to WW-105** (it owns `currentHub`); WW-33 only reads it.
+- **Callers:** only `maintenance.application.RelocationService`, from the WW-35 start/resolve transactions, after locking the ticket row (order ticket → vehicle → hub, XD-17).
+- **Not idempotent alone:** idempotency is on the ticket status (research R3); the caller never calls them twice for one transition.
+- **BR23:** not checked; relocation changes neither `F` nor `C` (XD-01).
+- **Tenant scope:** runs under the caller's operator scope set before the transaction; never switches to `TenantContext.system(...)` inside it (XD-16).
+- **Read companion:** `VehicleSnapshot` (PR #84) with `currentHubId` — that field is WW-105's; WW-33 only reads it.

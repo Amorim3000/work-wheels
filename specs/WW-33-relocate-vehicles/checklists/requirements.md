@@ -1,38 +1,38 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved.
 
 # Specification Quality Checklist: WW-33 — Relocate vehicles between hubs
 
 **Purpose:** Validate specification completeness and quality before planning
-**Created:** 2026-12-07
+**Created:** 2026-12-07 | **Updated:** 2026-12-07 (review consolidation)
 **Feature:** [spec.md](../spec.md)
 
-Marked honestly by the spec author; a reviewer must confirm.
+Marked by the spec author; a reviewer must confirm.
 
 ## Content quality
 
-- [x] No implementation details in spec.md (they are in plan.md; spec names only consumed contracts by owner)
+- [x] No implementation details in spec.md (contract names only in Dependencies)
 - [x] Focused on user value and business needs
-- [x] Written for non-technical stakeholders (scenarios and FRs in domain language; some contract names in Dependencies)
+- [x] Written for non-technical stakeholders, with a worked example for the PO
 - [x] All mandatory sections completed
 
 ## Requirement completeness
 
-- [ ] No `[NEEDS CLARIFICATION]` markers remain — **fails**: markers for Q1, Q2, Q3, Q4, Q5, Q6, Q7 remain by design (open product decisions).
-- [ ] Requirements are testable and unambiguous — **fails** for FR-005, FR-013, FR-014 and US3 scenario 2 until Q1–Q4 are decided; the rest are testable.
-- [x] Success criteria are measurable
-- [x] Success criteria are technology-agnostic (they refer to committed state and counts, not frameworks; "real PostgreSQL" in SC-001/002 is the approved test platform of ADR 0003)
-- [x] All acceptance scenarios are defined (one per Jira AC, plus refusal variants of AC3/AC4 kept within the AC's meaning)
-- [x] Edge cases are identified
-- [x] Scope is clearly bounded (out-of-scope list with owner keys)
+- [x] No `[NEEDS CLARIFICATION]` markers remain: Q1–Q10 have a decision with provenance.
+- [ ] Requirements approved — **fails**: AC2/AC3 rewording, Q2, Q4, Q5 are Pending PO approval; developer contracts with WW-105, WW-116, WW-35, WW-30, WW-87, WW-90 not yet agreed.
+- [x] Requirements are testable and unambiguous (under the proposed wording)
+- [x] Success criteria are measurable and technology-agnostic
+- [x] Acceptance scenarios defined (one or more per Jira AC; proposed-wording scenarios marked)
+- [x] Edge cases identified (fault in transit, full destination, concurrent capacity change)
+- [x] Scope clearly bounded
 - [x] Dependencies and assumptions identified
 
 ## Feature readiness
 
-- [ ] All functional requirements have clear acceptance criteria — **fails** for FR-013/FR-014 (open).
+- [x] All functional requirements have acceptance scenarios
 - [x] User scenarios cover primary flows
-- [ ] Feature meets measurable outcomes defined in Success Criteria — not assessable before implementation.
-- [x] No implementation details leak into specification
+- [ ] Feature meets measurable outcomes — not assessable before implementation
+- [x] No implementation details leak into the specification
 
 ## Notes
 
-- The gate fails because of open product decisions; per the instructions it is recorded, not resolved. Planning proceeded with every dependent choice labelled.
+- Gate for implementation fails on PO approval and developer contracts, not on open product questions.
