@@ -58,6 +58,11 @@ updates:
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 3
+    # A PostgreSQL major cannot start on an existing data volume (pg_upgrade or dump/restore) and must match the
+    # Testcontainers image and TimescaleDB support (ADR 0005); bump by hand with a migration plan (#54, #75, #100).
+    ignore:
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
