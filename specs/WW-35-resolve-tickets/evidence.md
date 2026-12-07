@@ -8,8 +8,18 @@ Measured on 2026-12-07 on branch `WW-35-update-and-resolve-maintenance-tickets` 
 - The concurrency test `TicketResolutionApiIT.w35D8...` was checked against a mutation: with the advisory lock statement disabled locally it failed in round 0 (vehicle AVAILABLE with an unresolved blocking ticket); with the lock it passes. The mutation was reverted and never committed.
 - `FlywayUpgradeIT` pins the number of migrations; it now expects V10 (10 on a clean database, V5 to V10 on the upgrade path). This follows the new migration; no assertion was removed.
 
+## Independent review round (2026-12-07)
+Findings M1, M2, M3 and L1 to L8 of the independent Opus review are W35-F-10 to W35-F-20 in `doc/content/qa/ai-log.md`. All are pending; none is approved. Commits: `fb48962`, `c7ab289`, `421f79d`, `7a469a7` and this evidence commit.
+
+- `make verify` exit 0 at `7a469a7` (the last commit before this evidence file; this commit changes only this file): `spotless:check`, Prettier, `tsc --noEmit`, Ruff, one `mvn verify` with **430 unit and 245 integration/Cucumber tests, 0 failures**, 70 frontend tests, strict MkDocs build. The `ERROR` lines in its log are expected output of tests that provoke failures (the V5 collision migration, duplicate identifiers).
+- `flock /tmp/ww-e2e.lock make e2e` at `421f79d` (the last code commit; later commits change only documents): **76 of 76 passed**, including the new focus assertions in `ticket-resolution.spec.ts`.
+- New or changed tests: `FlywayUpgradeIT` (+1: upgrade as a `NOSUPERUSER NOBYPASSRLS` owner), `TicketWorkServiceTest` (+6: `RELEASE_UNCERTAIN` after a fleet or a telemetry failure, the fault re-check on a repeat, the outcome of a repeated resolve; one assertion changed from `release` null to the derived `RELEASED`, as review L7 asked), `TicketEventTenantIsolationIT` (+1: order by version), `TicketResolutionApiIT` (+3: negative version, outcome of a retried resolve, rollback when the release fails), `ArchitectureTest` (+5 rules), vitest (+3), Playwright (focus assertions in two existing tests).
+- Mutation checks, reverted and never committed: without the `set_config` line in V10 the non-superuser upgrade test failed; with the work of `withVehicleLock` run outside the transaction the rollback test failed; with the old order (`occurred_at`, then version) the order test failed.
+- Not as asked: a negative version answers **422** `VALIDATION_FAILED`, not 400, because the project answers every validation error with 422 (`TicketExceptionHandler`). M3 (telemetry window) is documented, not fixed: the fix changes the telemetry module.
+
 ## Not done / for people
-- Independent review (the coordinator); the author's own findings are W35-F-01 to W35-F-09 in `doc/content/qa/ai-log.md`, all pending.
+- Dispositions of the self-review (W35-F-01 to W35-F-09) and of the independent review (W35-F-10 to W35-F-20) in `doc/content/qa/ai-log.md`, all pending.
+- Product Owner: the accepted telemetry risk (W35-D8, `product-decisions.md`) and the data-erasure limit of the append-only history (spec edge cases).
 - Xray: create the five atomic Tests from `WW-35-xray-gherkin-tests.csv` (session scratchpad), then replace `@TEST_WW-50` in the feature with their keys.
 - Product Owner confirmation of decisions W35-D1 to W35-D11 (spec.md), in particular W35-D7 (battery is not a release condition, US15 AC7 vs BR18) and W35-D10 (who releases a vehicle kept by a fault).
 - No manual pass on a real phone has been done. Jira status, PR, review and merge are for people.
