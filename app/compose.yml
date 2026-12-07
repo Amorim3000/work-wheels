@@ -34,7 +34,7 @@ services:
       timeout: 3s
       retries: 20
   authentik-server:
-    image: ghcr.io/goauthentik/server:2026.8.7
+    image: ghcr.io/goauthentik/server:2026.11.0
     command: server
     environment:
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?Copy .env.example to .env and set AUTHENTIK_SECRET_KEY}
@@ -44,6 +44,8 @@ services:
       AUTHENTIK_POSTGRESQL__USER: authentik
       AUTHENTIK_POSTGRESQL__PASSWORD: ${AUTHENTIK_POSTGRES_PASSWORD:?Copy .env.example to .env and set AUTHENTIK_POSTGRES_PASSWORD}
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+      # Required since 2026.11; same public URL as the OIDC issuer (OIDC_ISSUER_URI below).
+      AUTHENTIK_WEB__BASE_URL: ${WW_PUBLIC_URL:-http://localhost:3000}
       AUTHENTIK_EMAIL__HOST: mailpit
       AUTHENTIK_EMAIL__PORT: "1025"
       AUTHENTIK_EMAIL__USE_TLS: "false"
@@ -64,7 +66,7 @@ services:
       retries: 30
       start_period: 30s
   authentik-worker:
-    image: ghcr.io/goauthentik/server:2026.8.7
+    image: ghcr.io/goauthentik/server:2026.11.0
     command: worker
     environment:
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?Copy .env.example to .env and set AUTHENTIK_SECRET_KEY}
@@ -73,6 +75,8 @@ services:
       AUTHENTIK_POSTGRESQL__USER: authentik
       AUTHENTIK_POSTGRESQL__PASSWORD: ${AUTHENTIK_POSTGRES_PASSWORD:?Copy .env.example to .env and set AUTHENTIK_POSTGRES_PASSWORD}
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+      # Required since 2026.11; same public URL as the OIDC issuer (OIDC_ISSUER_URI below).
+      AUTHENTIK_WEB__BASE_URL: ${WW_PUBLIC_URL:-http://localhost:3000}
       AUTHENTIK_EMAIL__HOST: mailpit
       AUTHENTIK_EMAIL__PORT: "1025"
       AUTHENTIK_EMAIL__USE_TLS: "false"
@@ -107,7 +111,7 @@ services:
       retries: 10
   authentik-ready:
     # One-shot: healthy is not enough, the blueprint (provider + flows) must be applied before anything logs in.
-    image: ghcr.io/goauthentik/server:2026.8.7
+    image: ghcr.io/goauthentik/server:2026.11.0
     entrypoint: ["python", "/ready.py"]
     environment:
       AUTHENTIK_URL: http://authentik-server:9000
