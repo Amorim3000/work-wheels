@@ -15,7 +15,7 @@ One forward-only Flyway migration, named by purpose: **"hubs and vehicle current
 | `latitude` | numeric(8,6) NOT NULL, CHECK −90..90 | | Developer contract with WW-88 |
 | `longitude` | numeric(9,6) NOT NULL, CHECK −180..180 | | Developer contract with WW-88 |
 | `physical_capacity` | integer NOT NULL, `CHECK (physical_capacity >= 1)` | set by Fleet Manager | Official requirement (AC1, ADR 0011) |
-| `rule_capacity` | integer NULL, `CHECK (rule_capacity >= 0 AND rule_capacity <= physical_capacity)` | set by Client Manager in WW-23; no write path in WW-105 | XD-03; column added here so effective capacity has one definition from day 1 (Developer contract with WW-23) |
+| `rule_capacity` | integer NULL, `CHECK (rule_capacity IS NULL OR (rule_capacity >= 0 AND rule_capacity <= physical_capacity))` (database backstop for `RULE_ABOVE_PHYSICAL`, coordinator decision 2026-12-07) | set by Client Manager in WW-23; no write path in WW-105 | XD-03; column added here so effective capacity has one definition from day 1 (Developer contract with WW-23) |
 | `version` | bigint NOT NULL | optimistic lock | Engineering recommendation |
 | `created_at` | timestamptz NOT NULL DEFAULT now() | | V3 pattern |
 

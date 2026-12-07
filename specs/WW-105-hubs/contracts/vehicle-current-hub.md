@@ -29,22 +29,21 @@ The earlier single `placeAtHub` (which refused IN_USE yet was "used by trip end"
 
 Internal primitives (fleet application, package-private, not in `api`):
 
-- `assignHub(lockedVehicle, hubId)`: requires `currentHub` null and the vehicle allocated; checks the hub belongs to the vehicle's organization; calls `HubCapacity.admitVehicle` (hub lock, BR11); on acceptance writes `current_hub_id`. It returns an outcome (placed, hub full, hub not found, hub of another organization, not placeable); it never chooses the public error code.
+- `assignHub(lockedVehicle, hubId)`: requires `currentHub` null and the vehicle allocated; does the same-organization check (the hub belongs to the vehicle's organization) here, once, for every operation; calls `HubCapacity.admitVehicle` (hub lock, BR11); on acceptance writes `current_hub_id`. It returns an outcome (placed, hub full, hub not found, hub of another organization, not placeable); it never chooses the public error code.
 - `clearHub(lockedVehicle)`: sets `current_hub_id` null. No capacity check.
 
 Public operations (each locks the vehicle row first, then uses a primitive):
 
 | Method | Owner of the business rule | Preconditions (besides the primitive's) | Repeat |
 | --- | --- | --- | --- |
-| `placeFromOperatorLocation(vehicleId, hubId)` | WW-105 | state not `IN_USE`; `relocating_to_hub_id` null (not in relocation transit) | already at `hubId` → `PLACED`, no change |
+| `placeFromOperatorLocation(vehicleId, hubId)` | WW-105 | state not `IN_USE`; `relocating_to_hub_id` null (not in relocation transit; guard added by WW-33, §3) | already at `hubId` → `PLACED`, no change |
 | `leaveHubForTrip(vehicleId)` | WW-87 | caller (booking) has validated the trip start | already null → no-op |
 | `parkAtReturn(vehicleId, hubId)` | WW-88 | caller has validated the trip end; hub of the vehicle's organization (BR10) | already at `hubId` → `PLACED` |
-| `startRelocation(UUID vehicleId, UUID expectedOriginHubId, UUID destinationHubId)` | WW-33 | `currentHub = expectedOriginHubId`; marker null. Effect: `clearHub`, then `relocating_to_hub_id = destinationHubId` | not idempotent: the WW-33 ticket status decides whether a call is a repeat |
-| `completeRelocation(UUID vehicleId, UUID destinationHubId)` | WW-33 | `relocating_to_hub_id = destinationHubId`. Effect: `assignHub` (BR11 at the destination), then clear the marker | not idempotent: the WW-33 ticket status decides whether a call is a repeat |
+| `startRelocation`, `completeRelocation` | WW-33 | defined only in WW-33 `contracts/fleet-relocation-port.md`, the single contract for their signatures, return and exception types and idempotency; not redefined here. They use `clearHub` and `assignHub` | see WW-33 |
 
 WW-105 implements the primitives and `placeFromOperatorLocation`. WW-87, WW-88 and WW-33 add their methods to `VehicleHubs` on top of the primitives in their own stories (Developer contract with each). Lifecycle state changes (IN_USE → AVAILABLE, etc.) stay with the calling story and WW-91.
 
-**Error codes (Developer contract with WW-33, coordinator resolution 2026-12-07):** the shared primitive returns an outcome and each operation maps it to its own code. Initial placement maps a hub of another organization (and every other refusal listed below) to `VEHICLE_NOT_PLACEABLE`; WW-33 maps the same outcome to `HUB_NOT_IN_VEHICLE_ORGANIZATION`.
+**Error codes (Developer contract with WW-33, coordinator resolution 2026-12-07):** the shared primitive returns an outcome (the same-organization check included) and each operation maps it to its own code. Initial placement maps a hub of another organization (and every other refusal listed below) to `VEHICLE_NOT_PLACEABLE`; WW-33 maps the same outcome to `HUB_NOT_IN_VEHICLE_ORGANIZATION`.
 
 ```java
 public record VehiclePlacement(UUID vehicleId, UUID organizationId, UUID currentHubId /* nullable */) {}

@@ -20,13 +20,13 @@
 
 | Method and path | Success | Refusals |
 | --- | --- | --- |
-| `POST /api/v1/hubs` | 201, hub body, `warnings` | 422 `VALIDATION_FAILED` (incl. unknown or non-client `organizationId`, see note); 409 `HUB_NAME_TAKEN`; 409 `HUB_CAPACITY_BELOW_FLEET` (literal BR23 while XD-04 is pending) |
+| `POST /api/v1/hubs` | 201, hub body, `warnings` | 422 `VALIDATION_FAILED`; 404 `ORGANIZATION_NOT_FOUND` (unknown or non-client `organizationId`, see note); 409 `HUB_NAME_TAKEN`; 409 `HUB_CAPACITY_BELOW_FLEET` (literal BR23 while XD-04 is pending) |
 | `GET /api/v1/hubs?organizationId=` | 200, list | — (client roles: parameter ignored unless it matches their organization, then empty list) |
-| `GET /api/v1/hubs/{id}` | 200 | 404 `NOT_FOUND` |
-| `PUT /api/v1/hubs/{id}/capacity` body `{physicalCapacity, version}` | 200, hub body, `warnings` | 422; 404; 409 `HUB_CAPACITY_BELOW_OCCUPANCY`, `HUB_CAPACITY_BELOW_RULE`, `HUB_CAPACITY_BELOW_FLEET`, `VERSION_CONFLICT` |
-| `PUT /api/v1/vehicles/{id}/current-hub` body `{hubId}` (initial placement) | 200, `{vehicleId, currentHubId}`; repeat with same hub → 200 unchanged | 404 vehicle or hub; 409 `HUB_FULL`, `VEHICLE_NOT_PLACEABLE` |
+| `GET /api/v1/hubs/{id}` | 200 | 404 `HUB_NOT_FOUND` |
+| `PUT /api/v1/hubs/{id}/capacity` body `{physicalCapacity, version}` | 200, hub body, `warnings` | 422; 404 `HUB_NOT_FOUND`; 409 `HUB_CAPACITY_BELOW_OCCUPANCY`, `HUB_CAPACITY_BELOW_RULE`, `HUB_CAPACITY_BELOW_FLEET`, `VERSION_CONFLICT` |
+| `PUT /api/v1/vehicles/{id}/current-hub` body `{hubId}` (initial placement) | 200, `{vehicleId, currentHubId}`; repeat with same hub → 200 unchanged | 404 vehicle or `HUB_NOT_FOUND`; 409 `HUB_FULL`, `VEHICLE_NOT_PLACEABLE` |
 
-Note on unknown `organizationId` in the registration body: AC4 lists it as invalid input with field errors, so it is a 422 field error (`fields.organizationId`), not a 404. Only `FLEET_MANAGER` can register, and that role sees all organizations, so no tenant existence leaks. (Engineering recommendation consistent with AC4 and XD-14.)
+Note on unknown `organizationId` in the registration body: XD-14 (changed 2026-12-07, coordinator decision) has one rule: an unknown or foreign id is **404**, whether in the path or the body, so existence is never revealed. An unknown or non-client `organizationId` gives `404 ORGANIZATION_NOT_FOUND` and stores nothing. This replaces the earlier 422 field error. Jira AC4 lists "an unknown organization" among invalid input with field errors; it is kept as written and the difference is recorded in [review-questions.md](../review-questions.md).
 
 ## Bodies
 
@@ -54,7 +54,7 @@ Note on unknown `organizationId` in the registration body: AC4 lists it as inval
 | `organizationId` | an existing CLIENT organization | Official requirement (Jira: hubs of client organizations) |
 | `version` | optimistic lock on capacity change | Engineering recommendation |
 
-Duplicate name → `409 HUB_NAME_TAKEN` (depends on existing data; same convention as `VEHICLE_IDENTIFIER_TAKEN` in the code and duplicate departments in WW-22, XD-14). An unknown `organizationId` in the body stays a 422 field error (input that references nothing). A 404 for another organization's hub has the same body as for a random id (except `instance`).
+Duplicate name → `409 HUB_NAME_TAKEN` (depends on existing data; same convention as `VEHICLE_IDENTIFIER_TAKEN` in the code and duplicate departments in WW-22, XD-14). An unknown `organizationId` in the body is `404 ORGANIZATION_NOT_FOUND` (XD-14, one rule for path and body). A 404 for another organization's hub has the same body as for a random id (except `instance`).
 
 ## Not provided
 

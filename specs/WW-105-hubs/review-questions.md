@@ -330,3 +330,13 @@ The register wins; recorded here so the history is visible.
 | XD-12 (PO-03) | Does retirement deallocate the vehicle and clear its hub (history kept), after physical removal is confirmed? | Retired vehicle parked at a hub of 20: until decided it keeps its place and counts in `F` |
 | XD-13 (WW-33 Jira) | Reword WW-33 AC2/AC3 to "the vehicle leaves the origin when the technician starts and reaches the destination at completion" | Destination full at completion → ticket stays IN_PROGRESS, vehicle at no hub, retry |
 | XD-01 / D-07 sync | Align the Google Doc BR23 text with ADR 0011 (allocation and relocation, not only capacity changes) | — |
+
+## Coordinator decisions, batch A2 (2026-12-07)
+
+Added after the consolidation; earlier text above is kept as history.
+
+- **Rule capacity above physical.** New outcome `RULE_ABOVE_PHYSICAL` in `CapacityDecision.Outcome`, checked inside `changeRuleCapacity` under the organization → hub lock, mapped to `409 RULE_CAPACITY_ABOVE_PHYSICAL`; database CHECK `rule_capacity IS NULL OR rule_capacity <= physical_capacity` in WW-105's migration. WW-23 drops its own pre-check. A physical decrease below the rule stays `409 HUB_CAPACITY_BELOW_RULE` (refuse, never clamp). Provenance: coordinator decision (Engineering), XD-03.
+- **XD-14 changed: unknown or foreign id is 404 in path and body.** `POST /hubs` with an unknown or non-client `organizationId` now gives `404 ORGANIZATION_NOT_FOUND` instead of the 422 field error described in the REST contract note and in traceability. Difference with Jira AC4: AC4 lists "an unknown organization" among invalid input whose fields are reported. AC4 is kept as written; "nothing is stored" still holds. The response code differs from the AC's "field reported" wording; QA/PO to confirm when the Test for AC4 is written. Provenance: register XD-14 (coordinator decision).
+- **Unknown hub code** is `HUB_NOT_FOUND`, not `NOT_FOUND`.
+- **Relocation methods** are defined only in WW-33 `contracts/fleet-relocation-port.md`; the WW-105 contract cites it. The same-organization check lives in `assignHub` and each operation maps its outcome.
+- **Margin A:** `organization.hub_margin` (default 0.75) is the single source; WW-23 `RuleDefaults` only provides the default.

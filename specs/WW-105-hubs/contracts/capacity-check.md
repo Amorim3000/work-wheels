@@ -18,7 +18,7 @@
 | Effective capacity | `rule_capacity` when not null, otherwise `physical_capacity` | Official requirement; default when null is a Reviewer decision (XD-03) |
 | `C` | sum of effective capacities of the organization's hubs | Official requirement (BR23) |
 | Occupancy of a hub | count of vehicles with `current_hub_id` = hub. Never filtered by state or `active` | PO decision D-05, XD-13 |
-| `A` | `organization.hub_margin`, default 0.75, no write path in WW-105 | Official requirement (Table 3.1); per-organization storage is a Reviewer decision |
+| `A` | `organization.hub_margin`, default 0.75, no write path in WW-105. The single source of A: every consumer reads it here; WW-23 `RuleDefaults` only provides the default value, never a second A | Official requirement (Table 3.1); per-organization storage is a Reviewer decision |
 
 BR11 and BR23 always use the **current** effective capacity, never a value copied into a booking (XD-03).
 
@@ -52,7 +52,7 @@ Per hub: effective 5, occupancy 4 → admit; occupancy 5 → HUB_FULL.
 | --- | --- | --- | --- |
 | Register hub | WW-105 | `C` up | BR23 on the final state (see §6, XD-04) |
 | Change physical capacity | WW-105 | effective may change | not below occupancy; not below explicit rule; BR23 |
-| Change rule capacity (set, change, clear) | WW-23 | effective changes | rule ≤ physical; not below occupancy; BR23. Effective 0 is allowed only when the hub is empty and BR23 holds |
+| Change rule capacity (set, change, clear) | WW-23 | effective changes | rule ≤ physical (`RULE_ABOVE_PHYSICAL`, checked inside `changeRuleCapacity` under the organization → hub lock; WW-23 does no pre-check); not below occupancy; BR23. Effective 0 is allowed only when the hub is empty and BR23 holds |
 | Allocate N vehicles | WW-13 | `F` up by N | BR23 with `F + N` (all-or-nothing) |
 | Initial placement | WW-105 | occupancy +1 | BR11 at the hub |
 | Trip start | WW-87 | occupancy −1 | none |
@@ -81,7 +81,7 @@ public interface HubCapacity {
     /** WW-105. Locks organization then hub; occupancy, explicit rule, BR23. */
     CapacityDecision changePhysicalCapacity(UUID hubId, int newPhysicalCapacity);
 
-    /** WW-23. null clears the rule (effective = physical). Locks organization then hub. */
+    /** WW-23. null clears the rule (effective = physical). Locks organization then hub; refuses a rule above physical (RULE_ABOVE_PHYSICAL). */
     CapacityDecision changeRuleCapacity(UUID hubId, Integer newRuleCapacityOrNull);
 }
 
@@ -94,6 +94,7 @@ public record CapacityDecision(Outcome outcome, int sumEffectiveCapacity, int al
         HUB_FULL,                       // BR11
         BELOW_HUB_OCCUPANCY,            // BR11 on a capacity decrease
         BELOW_RULE_CAPACITY,            // physical below explicit client rule (XD-03)
+        RULE_ABOVE_PHYSICAL,            // changeRuleCapacity: rule above physical, checked under the organization → hub lock
         BELOW_ALLOCATED_FLEET,          // BR23 blocking part
         HUB_NOT_FOUND                   // unknown or outside scope
     }
@@ -153,8 +154,9 @@ While BR23 holds, a returning vehicle has a place: it is in use, so it occupies 
 | HUB_FULL | 409 | `HUB_FULL` |
 | BELOW_HUB_OCCUPANCY | 409 | `HUB_CAPACITY_BELOW_OCCUPANCY` |
 | BELOW_RULE_CAPACITY | 409 | `HUB_CAPACITY_BELOW_RULE` (Engineering recommendation; new code) |
+| RULE_ABOVE_PHYSICAL | 409 | `RULE_CAPACITY_ABOVE_PHYSICAL` (coordinator decision 2026-12-07; WW-23 maps it) |
 | BELOW_ALLOCATED_FLEET | 409 | `HUB_CAPACITY_BELOW_FLEET` |
-| HUB_NOT_FOUND | 404 | `NOT_FOUND`, same body as any unknown id |
+| HUB_NOT_FOUND | 404 | `HUB_NOT_FOUND`, same body for an unknown hub and a hub outside the caller's scope |
 | ACCEPTED_WITH_MARGIN_WARNING | 200 / 201 | `"warnings": [{"code": "HUB_MARGIN_LOW", "detail": "…"}]` |
 
 ## 9. Not in this contract

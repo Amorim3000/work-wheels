@@ -11,7 +11,7 @@ These are planned test designs following the QA Manual (selective TDD, independe
 | AC1 register, visible to its organization only | `HubTest` (valid hub) | `HubRepository` round trip; RLS read by org A/B | register then list as A and B | register on hub page | — |
 | AC2 capacity 5 refuses the 6th | `CapacityRuleTest` 5/4, 5/5 | `VehiclePlacementIT` persisted count stays 5 | place 6th → 409 `HUB_FULL` | — | — |
 | AC3 BR23 refusal and margin warning | `CapacityRuleTest` 80/79/70/60/59 | `HubCapacityIT`, `HubCapacityConcurrencyIT` | capacity change → 200, 200+warning, 409 | warning and refusal shown | — |
-| AC4 invalid input, nothing saved | `HubTest` field errors | row count unchanged | 422 `VALIDATION_FAILED` with `fields` | field errors announced | — |
+| AC4 invalid input, nothing saved | `HubTest` field errors | row count unchanged | 422 `VALIDATION_FAILED` with `fields`; unknown `organizationId` → 404 `ORGANIZATION_NOT_FOUND` (XD-14), nothing stored | field errors announced | — |
 | AC5 other organization, even by id | — | `HubTenantIsolationIT` (no scope, scope A, scope B, operator) | 404 for read/list/place/change | — | — |
 | AC6 last place race | — | `VehiclePlacementConcurrencyIT` | (no; concurrency is proven at IT level) | — | not needed |
 
@@ -24,6 +24,7 @@ k6 is not used: no SLO targets hubs (SLO2 is WW-29's search). SLO4-style concurr
 - Capacity ≥ 1 (AC1): 0 refused, 1 accepted. No product upper bound (RQ-06 outcome); a value above the 32-bit integer range is a 422 field error.
 - Capacity decrease to exactly the vehicles at the hub → accepted (BR11); one below → refused (`HUB_CAPACITY_BELOW_OCCUPANCY`).
 - Physical 20 with rule 15: physical → 15 accepted; → 14 refused (`HUB_CAPACITY_BELOW_RULE`); → 25 accepted, rule stays 15 (XD-03).
+- Rule capacity vs physical 20 (`CapacityRuleTest` and `HubCapacityIT` on `changeRuleCapacity`): rule 20 accepted; rule 21 → `RULE_ABOVE_PHYSICAL`, nothing stored. The DB CHECK `rule_capacity <= physical_capacity` refuses a direct write of 21. The WW-23 endpoint test (`409 RULE_CAPACITY_ABOVE_PHYSICAL`) is WW-23's.
 - `F` counts every allocated vehicle: fixture with AVAILABLE, RESERVED, IN_USE, MAINTENANCE, inactive and RETIRED vehicles all allocated → `F` = their total (XD-02).
 - Literal BR23 (XD-04 pending): 48 allocated, no hubs, register one hub of 30 → refused; nothing stored.
 - Coordinates: latitude −90/90 accepted, −90.000001/90.000001 refused; longitude −180/180 accepted, beyond refused.
