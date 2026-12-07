@@ -57,7 +57,7 @@
 ## Phase 5: User Story 2 — initial placement and the per-hub limit (P1)
 
 - [ ] T021 [P] [US2] Unit test `fleet/domain/VehicleTest.java`: `assignHub` refused when already at a hub or unallocated; `edit`/`allocatedTo` keep `currentHubId` (RED)
-- [ ] T022 [US2] Integration test `fleet/VehiclePlacementIT.java`: 6th vehicle on a capacity-5 hub refused, hub stays at 5 (AC2); IN_USE, other-organization hub and relocation-transit vehicle (`relocating_to_hub_id` set) → `VEHICLE_NOT_PLACEABLE`; repeat with same hub → unchanged (RED)
+- [ ] T022 [US2] Integration test `fleet/VehiclePlacementIT.java`: 6th vehicle on a capacity-5 hub refused, hub stays at 5 (AC2); IN_USE and other-organization hub → `VEHICLE_NOT_PLACEABLE` (the relocation-transit case is tested by WW-33, which adds the column and guard); repeat with same hub → unchanged (RED)
 - [ ] T023 [US2] Concurrency test `fleet/VehiclePlacementConcurrencyIT.java`: 2 concurrent placements on the last place × 50 runs, plus 20 at once; exactly one success per free place; I1 on persisted rows (AC6) (RED)
 - [ ] T024 [US2] Implement `Vehicle.currentHubId`, shared primitives and `placeFromOperatorLocation` in `fleet/application/VehiclePlacementService.java`; `PUT /api/v1/vehicles/{id}/current-hub`
 - [ ] T025 [US2] Cucumber AC2, AC6 in `features/organization/hub-capacity.feature`

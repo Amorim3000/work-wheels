@@ -35,7 +35,7 @@ One forward-only Flyway migration, named by purpose: **"hubs and vehicle current
 - Consequence for WW-13: changing a vehicle's allocation requires it to have no current hub first.
 - Domain record `Vehicle` gains `UUID currentHubId`; `edit` and `allocatedTo` carry it unchanged.
 - Existing rows: `current_hub_id` NULL after migration.
-- Relocation-transit marker `relocating_to_hub_id` (uuid NULL, set by WW-33 `startRelocation`, cleared by `completeRelocation`): decided, Developer contract WW-105↔WW-33 (coordinator resolution 2026-12-07). WW-33's migration adds the column, not this story; WW-105 only reads it to refuse initial placement ([contracts/vehicle-current-hub.md §3](contracts/vehicle-current-hub.md)).
+- Relocation-transit marker `relocating_to_hub_id` (uuid NULL, set by WW-33 `startRelocation`, cleared by `completeRelocation`): decided, Developer contract WW-105↔WW-33 (coordinator resolution 2026-12-07). WW-33's migration adds the column and WW-33 adds the initial-placement guard that reads it (merge order: before WW-33 no vehicle can be in transit) ([contracts/vehicle-current-hub.md §3](contracts/vehicle-current-hub.md)).
 
 ## Organization (existing) — change
 

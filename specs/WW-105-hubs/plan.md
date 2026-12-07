@@ -60,7 +60,7 @@ Add a `hub` table and hub use cases to the `organization` module, a `current_hub
 
 **Gates (2026-12-07):**
 - Not blocking WW-105 implementation: XD-04 (literal BR23 applies until the PO decides; data affected is only the opt-in synthetic seed, which the new profile replaces), XD-05 (not implemented), XD-12 (WW-105 builds no retirement).
-- Relocation-transit marker: decided (`vehicle.relocating_to_hub_id`, added by WW-33's migration; Developer contract WW-105↔WW-33, coordinator resolution 2026-12-07). Not a gate. Merge order: the guard in `placeFromOperatorLocation` reads the column, so it lands with or after WW-33's migration, or WW-105 tests it against the column once present.
+- Relocation-transit marker: decided (`vehicle.relocating_to_hub_id`, added by WW-33's migration; Developer contract WW-105↔WW-33, coordinator resolution 2026-12-07). Not a gate. Merge order (coordinator, 2026-12-07): WW-33 adds the column **and** the transit guard in `placeFromOperatorLocation` with its test. Before WW-33 lands no vehicle can be in transit, so WW-105 ships without the guard.
 - Engineering review needed before merge: F12 option A, the lock order (XD-17), the seed transition (RQ-10).
 - Spec approval itself (team + PO for the Pending items).
 
@@ -124,7 +124,7 @@ One migration named "hubs and vehicle current hub", numbered with the **next fre
 | Package cycle organization ↔ fleet | move the seed loader; ArchUnit rule |
 | PR #84 conflicts in `FleetApi` and migration numbering | rebase after #84; next free version at merge |
 | Open product answers (XD-04, XD-05, XD-12) change the rule late | `CapacityRule` is one pure function with a boundary table; answers change one place |
-| `placeFromOperatorLocation` used on a vehicle in relocation transit | guard on `relocating_to_hub_id` (decided with WW-33, 2026-12-07); if the PO rejects the WW-33 AC2/AC3 rewording, the marker and guard are dropped |
+| `placeFromOperatorLocation` used on a vehicle in relocation transit | guard on `relocating_to_hub_id`, added by WW-33 with the column (decided 2026-12-07); if the PO rejects the WW-33 AC2/AC3 rewording, the marker and guard are dropped |
 | Composite FK across modules | documented trade-off (R3); fallback application-only check |
 | PR #84 maintenance retries copied into capacity operations | capacity operations validate and write in one transaction, no retry loop inside |
 

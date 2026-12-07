@@ -58,7 +58,7 @@ For `placeFromOperatorLocation`, `VEHICLE_NOT_PLACEABLE` covers: not allocated, 
 
 ## 3. Relocation-transit marker (decided)
 
-Both "in relocation transit" and "at the operator's location" have `currentHub = null`, and fleet cannot read maintenance tickets (Table 4.4). **Decided** (Developer contract WW-105↔WW-33, coordinator resolution 2026-12-07): `vehicle.relocating_to_hub_id` (uuid, nullable). `startRelocation` sets it to the destination; `completeRelocation` checks it equals the destination and clears it. WW-33's migration adds the column; WW-105 only reads it: initial placement refuses a vehicle whose marker is set (`VEHICLE_NOT_PLACEABLE`).
+Both "in relocation transit" and "at the operator's location" have `currentHub = null`, and fleet cannot read maintenance tickets (Table 4.4). **Decided** (Developer contract WW-105↔WW-33, coordinator resolution 2026-12-07): `vehicle.relocating_to_hub_id` (uuid, nullable). `startRelocation` sets it to the destination; `completeRelocation` checks it equals the destination and clears it. WW-33's migration adds the column, and WW-33 adds the guard in WW-105's `placeFromOperatorLocation` that refuses a vehicle whose marker is set (`VEHICLE_NOT_PLACEABLE`), with its test. Before WW-33 lands no vehicle can be in transit, so WW-105 ships without it.
 
 The marker exists only because the vehicle leaves the origin at start (XD-13, WW-33 AC2/AC3 rewording Pending PO approval). If the PO rejects that rewording, the marker is unnecessary and this section is revisited.
 
