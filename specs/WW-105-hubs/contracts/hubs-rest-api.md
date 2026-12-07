@@ -20,7 +20,7 @@
 
 | Method and path | Success | Refusals |
 | --- | --- | --- |
-| `POST /api/v1/hubs` | 201, hub body, `warnings` | 422 `VALIDATION_FAILED` (incl. unknown or non-client `organizationId`, see note); 409 `HUB_CAPACITY_BELOW_FLEET` (literal BR23 while XD-04 is pending) |
+| `POST /api/v1/hubs` | 201, hub body, `warnings` | 422 `VALIDATION_FAILED` (incl. unknown or non-client `organizationId`, see note); 409 `HUB_NAME_TAKEN`; 409 `HUB_CAPACITY_BELOW_FLEET` (literal BR23 while XD-04 is pending) |
 | `GET /api/v1/hubs?organizationId=` | 200, list | — (client roles: parameter ignored unless it matches their organization, then empty list) |
 | `GET /api/v1/hubs/{id}` | 200 | 404 `NOT_FOUND` |
 | `PUT /api/v1/hubs/{id}/capacity` body `{physicalCapacity, version}` | 200, hub body, `warnings` | 422; 404; 409 `HUB_CAPACITY_BELOW_OCCUPANCY`, `HUB_CAPACITY_BELOW_RULE`, `HUB_CAPACITY_BELOW_FLEET`, `VERSION_CONFLICT` |
@@ -54,7 +54,7 @@ Note on unknown `organizationId` in the registration body: AC4 lists it as inval
 | `organizationId` | an existing CLIENT organization | Official requirement (Jira: hubs of client organizations) |
 | `version` | optimistic lock on capacity change | Engineering recommendation |
 
-Duplicate name → 422 field error on `name` (input conflict, not state of another resource). A 404 for another organization's hub has the same body as for a random id (except `instance`).
+Duplicate name → `409 HUB_NAME_TAKEN` (depends on existing data; same convention as `VEHICLE_IDENTIFIER_TAKEN` in the code and duplicate departments in WW-22, XD-14). An unknown `organizationId` in the body stays a 422 field error (input that references nothing). A 404 for another organization's hub has the same body as for a random id (except `instance`).
 
 ## Not provided
 
