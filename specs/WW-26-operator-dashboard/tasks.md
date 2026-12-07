@@ -9,7 +9,7 @@
 
 ## Phase 1 — Tests first
 - [x] T004 [P] Unit tests: `FleetOverviewTest` (fixture with every state), `ShortagePolicyTest`, `FleetDashboardServiceTest`, `TicketSummaryTest`, `ReportingArchitectureTest`.
-- [x] T005 [P] Integration tests: `DashboardApiIT` (every state, two clients, unallocated, filters, shortage, ticket counts, role matrix incl. HEAD, filter errors), `DashboardConcurrencyIT` (concurrent changes; uncommitted change not counted), `DashboardActiveRuleIT` (W26-D4 flipped by configuration).
+- [x] T005 [P] Integration tests: `DashboardApiIT` (every state, two clients, unallocated, filters, shortage, ticket counts, role matrix incl. HEAD, filter errors), `DashboardConcurrencyIT` (concurrent changes; states swapped in transactions; uncommitted change not counted), `DashboardSnapshotIT` (one snapshot for the whole answer), `DashboardActiveRuleIT` (W26-D4 flipped by configuration).
 - [x] T006 [P] Cucumber `features/reporting/fleet-dashboard.feature` (`@REQ_WW-26`, every scenario `@TEST_WW-41` and `@ACn`) with `DashboardSteps`.
 
 ## Phase 2 — Backend
@@ -25,5 +25,5 @@
 ## Phase 4 — Validation and handoff
 - [x] T013 `make verify` and `make e2e` at the head (results in [evidence.md](evidence.md)).
 - [ ] T014 Manual pass at http://localhost:3000 as `ines.duarte` (person).
-- [ ] T015 Independent review (coordinator) and human dispositions of the findings in `doc/content/qa/ai-log.md` section 11.
+- [ ] T015 Independent review (coordinator: done, 5 low findings W26-F-11 to F-15, all fixed) and human dispositions of the findings in `doc/content/qa/ai-log.md` section 11.
 - [ ] T016 [HUMAN] Push, PR, review, merge, Xray import, Jira transitions. Agents do none of these.
