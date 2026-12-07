@@ -1,0 +1,33 @@
+> Status: Draft for review, not approved. Prepared 2026-12-07.
+
+# Traceability: WW-23
+
+**These are test designs, not executed tests.** No Xray execution exists for WW-23. Per-criterion Tests are proposed titles only, to be created by QA; their keys are "pending". Tags follow the QA Manual: `@REQ_WW-23 @TEST_<key>`.
+
+Umbrella Xray Test: [WW-38](https://work-wheels-tqs.atlassian.net/browse/WW-38) "AT-US03 — Department quota validation and concurrent booking" (To Do, not executed, no `split-per-ac` label).
+
+| Jira AC | FR / BR / UC | Proposed Gherkin scenario | Umbrella case (WW-38) | Proposed per-criterion Test (to be created by QA) | Tags |
+| --- | --- | --- | --- | --- | --- |
+| AC1 quota ≤ allocated, higher refused | FR-001..003; BR2; FR-C2; UC9 | Given an organization with 3 allocated vehicles, When the client manager saves quota 3 for "Administration", Then it is stored; When they save 4, Then it is refused with `QUOTA_ABOVE_ALLOCATION` and the quota stays 3 | cases 1, 2 (+ refinement "independent quota boundary") | AT-US03-AC1 — Quota equal to allocated vehicles saved; allocated + 1 refused | `@REQ_WW-23 @TEST_pending` |
+| AC2 rules within limits; new bookings only | FR-005..009, FR-016; BR3, BR4, BR21, BR22; FR-C1; ADR 0010 | Given a new organization, Then its rules are 120 / 20 / 10 / 15 and deposit €10; When the client manager sets maximum duration to a value within its limits, Then the rules query returns it with a new version; When outside its limits, Then refused per field `[limits pending RQ-01..05]` | case 5 (partly) | AT-US03-AC2 — Defaults, change within limits, out-of-limit refused; rules version increases | `@REQ_WW-23 @TEST_pending` |
+| AC3 type not allowed never seen or given | FR-010..012; BR4; FR-C1; N9 | Given "Administration" may not use CARGO_BIKE, When eligibility is read for it, Then CARGO_BIKE is not in the set `[empty-configuration meaning pending RQ-08]` | refinement "eligibility" | AT-US03-AC3 — Department eligibility stored and published | `@REQ_WW-23 @TEST_pending` |
+| AC4 hub limit vs physical, fleet and margin | FR-013..015; BR11, BR23; ADR 0011 | Given a hub with physical capacity 5, When rule capacity 6 is set, Then refused; Given 60 allocated vehicles, When rule capacities sum to 80 / 70 / 59, Then saved / saved with margin warning / refused | refinement "capacity rules" | AT-US03-AC4 — Rule capacity above physical refused; BR23 refusal and margin warning | `@REQ_WW-23 @TEST_pending` |
+| AC5 lower quota keeps bookings, blocks new | FR-004; BR2; UC9 | Given "Administration" has 3 simultaneous bookings and quota 3, When the quota is set to 1, Then it is saved and the 3 bookings are unchanged | case 5 | AT-US03-AC5 — Quota lowered below use is saved; existing bookings untouched | `@REQ_WW-23 @TEST_pending` |
+| AC6 only the organization's client manager | FR-017, FR-018; BR17; ADR 0016 | Given organizations A and B, When a client manager of B, an employee, a technician, a fleet manager or an admin changes A's rules, Then refused and nothing changes; B's manager gets no data | — (not in WW-38) | AT-US03-AC6 — Only the organization's client manager can change rules; two-tenant isolation | `@REQ_WW-23 @TEST_pending` |
+
+## Parts of an AC that only another story can prove
+
+| AC part | Proven by | Existing Test |
+| --- | --- | --- |
+| AC2 "new values only apply to new bookings" (existing booking unaffected) | WW-30 (snapshot), WW-87 (values at start) | none yet; RQ-10 first |
+| AC3 "members never see or get that type" | WW-29 (search), WW-30 (booking) | WW-44 (umbrella), [WW-113](https://work-wheels-tqs.atlassian.net/browse/WW-113) AT-US10-AC6 |
+| AC5 "blocks new ones until use drops" | WW-30 | [WW-110](https://work-wheels-tqs.atlassian.net/browse/WW-110) AT-US10-AC3 |
+
+## Conflicts between WW-38 and the story's scope
+
+- **Case 3** "booking duration exceeding the configured maximum … refused" is booking enforcement: WW-30, covered by [WW-109](https://work-wheels-tqs.atlassian.net/browse/WW-109) (AT-US10-AC2). Not testable in WW-23.
+- **Case 4** "simultaneous bookings for the last quota slot … only one succeeds" is [WW-112](https://work-wheels-tqs.atlassian.net/browse/WW-112) (AT-US10-AC5), as the WW-23 Design says. Not in WW-23.
+- **Case 5** "existing bookings remain and new bookings obey the new rules": WW-23 covers the save and the untouched bookings (AC5) and the published new values (AC2); "new bookings obey" is WW-30 (WW-110, WW-109).
+- **Coverage refinement** "turnaround buffer excluded from quota" is WW-30 (BR1/BR2 counting; WW-110/WW-111).
+- **Title** "… and concurrent booking" no longer matches the story; AC6 (authorization) has no umbrella case.
+- QA decides how to split WW-38; this table only proposes. Historical Test content should be preserved (jira-xray.md).
