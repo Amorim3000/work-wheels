@@ -48,7 +48,11 @@ public interface UseRulesApi {
      */
     Set<VehicleType> eligibleTypes(UUID departmentId);
 
-    /** Read-only quota, for reporting (WW-24). No lock. */
+    /**
+     * Read-only quota, for reporting (WW-24). No lock. Always returns BOTH configuredQuota and
+     * effectiveQuota = min(configured, F), plus F, never a single quota value (XD-07): WW-24 shows
+     * usage against the effective quota and the configured one when they differ.
+     */
     Optional<DepartmentQuota> quotaOf(UUID departmentId);
 
     /**
