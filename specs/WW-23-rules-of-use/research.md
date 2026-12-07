@@ -1,38 +1,44 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: see [spec.md](spec.md) status line.
 
 # Research: WW-23
 
-Engineering choices are proposed, pending review. Product questions are in [review-questions.md](review-questions.md) and are not answered here.
+Engineering choices are **Engineering recommendations** unless labelled otherwise. Product questions and their outcomes are in [review-questions.md](review-questions.md). Cross-cutting ids (XD-nn) refer to the register of 2026-12-07; this story depends on XD-01, XD-02, XD-03, XD-07, XD-09, XD-10, XD-14, XD-16, XD-17, XD-20.
 
-## R1 — Where the quota lives and how WW-30 locks it
-- **Decision (proposed):** a `quota` column on `department`; `UseRulesApi.lockQuota(departmentId)` runs `SELECT … FOR UPDATE` with `Propagation.MANDATORY`.
-- **Rationale:** ADR 0003 names "the department row"; one module owns the row (Jira Design "that row stays in this module"); `MANDATORY` makes it impossible to call the lock outside the booking transaction (the lock would be released at once).
-- **Alternatives:** separate `department_quota` table (needs its own RLS; same lock semantics) — kept as RQ-15 option 2; advisory locks (`pg_advisory_xact_lock`) — rejected: not tied to the row, easy to forget.
+## R1 — Where the quota lives, how it is validated and how WW-30 locks it
+- **Decision:** a `quota` column (configured quota, NOT NULL, ≥ 0) on `department`. Effective quota = min(configured, F), computed on read, never stored (XD-07). `UseRulesApi.lockQuota(departmentId)` runs `SELECT … FOR UPDATE` on the department row with `Propagation.MANDATORY` and returns configured, F and effective.
+- **Quota change:** organization `FOR SHARE` → department `FOR UPDATE` → F via WW-105's count port → refuse with `409 QUOTA_ABOVE_ALLOCATION` if configured > F → update (XD-17, XD-14). The share lock on organization serializes against WW-13 allocation/deallocation, which update the organization row first.
+- **Booking path:** `lockQuota` does not lock the organization (XD-17 booking order is account → department → vehicle). A deallocation committing in parallel can make the booking use the F it read; that equals the serial order "booking, then deallocation", which BR2 allows. Accepted.
+- **Rationale:** ADR 0003 names "the department row"; one module owns the row; `MANDATORY` makes it impossible to call the lock outside the booking transaction.
+- **Alternatives:** separate `department_quota` table (needs its own RLS; same lock semantics) — rejected, adds a table for one column; advisory locks — rejected, not tied to the row; storing the effective quota — rejected, would need rewriting on every allocation change.
 
 ## R2 — Rules storage and snapshot
-- **Decision (proposed):** one `use_rules` row per organization with a `version` counter; no history table. Consumers copy values into the booking (RQ-10).
-- **Rationale:** AC2 needs only "new values for new bookings"; a copy in the booking is the simplest correct snapshot and survives later changes. History would only be needed if bookings stored a version id (RQ-10 option 3).
-- **Alternatives:** append-only versions table — more code, only useful with RQ-10 option 3; key-value table per parameter — weak typing, harder validation.
+- **Decision:** one `use_rules` row per organization with a `version` counter; no history table. WW-30 copies the accepted conditions into the booking at acceptance (XD-09: department, vehicle type, maximum duration, minimum battery, turnaround, no-show, deposit; rules version as information only).
+- **Rationale:** Jira AC2 "new values only apply to new bookings" is met by a copy in the booking; history would only be needed if bookings stored a version id and read it later.
+- **Alternatives:** append-only versions table — more code, no consumer needs it; key-value table per parameter — weak typing.
 
 ## R3 — Defaults
-- **Decision (proposed):** one `RuleDefaults` class in `organization.domain` holding the Table 3.1 values, with a unit test that reads `doc/content/requirements/product-baseline.md` and fails if they differ. The migration backfill uses the same numbers (SQL cannot import Java; the test covers the migration by reading a fresh organization's row).
-- **Rationale:** Jira "Defaults from product-baseline.md; never hard-code other values".
+- **Decision:** one `RuleDefaults` class in `organization.api` holding the Table 3.1 Organisation-scope defaults (120 min, 20 %, 10 min, 15 min, €10, 30 days, 10 min grace, €2 per 15 min, overdue factor 2, A = 3/4 as an exact ratio), with a unit test that reads `doc/content/requirements/product-baseline.md` and fails if they differ. The migration backfill uses the same numbers; the test also reads a fresh organization's row.
+- **Why `api`:** consumers in other modules (WW-29 horizon, WW-105 margin, WW-118 overtime) must read the same values and cannot reach `organization.domain`.
+- **Not here:** staleness, SLA targets and the full-hub allowance (technical or contractual parameters; their owner stories keep them).
 
 ## R4 — Eligibility representation
-- **Decision (proposed):** rows `(department_id, vehicle_type)`; meaning (allow or deny) set by RQ-08. `eligibleTypes` returns the resolved set so consumers do not depend on the meaning.
-- **Type codes:** strings matching `fleet.domain.VehicleType` names, checked by a DB constraint and a parity test (RQ-13 option 3).
+- **Decision:** deny-list rows `(department_id, vehicle_type)` in `department_vehicle_type_restriction`. `eligibleTypes(departmentId)` returns catalogue minus restrictions, so consumers never interpret rows.
+- **Type validation:** against the shared `VehicleType` enum (R8); no DB CHECK listing the values, so adding a type needs no migration and is allowed by default.
 
 ## R5 — Hub rule capacity and BR23
-- **Decision (proposed):** nullable `rule_capacity` on WW-105's `hub` table (RQ-11 storage a). WW-23's service validates `rule_capacity ≤ physical_capacity`, then calls WW-105's BR23 check inside WW-105's lock (F12) and saves, returning the warning if any.
-- **Rationale:** effective capacity is computed by WW-105's hub query in the same module; one table avoids a join and a second RLS policy.
-- **Dependency:** shape of the BR23 check and its result per WW-105 plan.
+- **Decision:** nullable `rule_capacity` on WW-105's `hub` table (XD-03). `HubRuleCapacityService`: refuse rule > physical (`409 RULE_CAPACITY_ABOVE_PHYSICAL`); compute new effective = rule ?? physical; call WW-105's `HubCapacity.changeCapacity(hubId, newEffective)` (name as drafted in WW-105) inside one transaction; map its outcomes: below occupancy → `409 HUB_CAPACITY_BELOW_OCCUPANCY`, below fleet → `409 HUB_CAPACITY_BELOW_FLEET`, margin → saved with `HUB_MARGIN_LOW`; write `rule_capacity` before commit.
+- **Rationale:** effective capacity is computed by WW-105's hub query in the same module; one table avoids a join and a second RLS policy; BR11/BR23 exist once (XD-01).
 
-## R6 — Allocated vehicle count (BR2 bound)
-- **Decision:** consume whatever WW-105 chooses for BR23 (RQ-14). Not designed here.
+## R6 — Allocated vehicle count (F)
+- **Decision:** consume WW-105's count port (XD-02). Every vehicle with `organization_id` = the organization counts, whatever its state or `active` flag.
 
 ## R7 — HTTP shape and errors
-- **Decision (proposed):** sub-resources under the existing `/api/v1/organizations` and new `/api/v1/departments/{id}`, `/api/v1/hubs/{id}` paths; 422 for rule violations (as the fleet API does for validation); 409 only for stale `version` (existing `Conflict` → 409 convention). See contracts/rules-http-api.md.
+- **Decision:** sub-resources under `/api/v1/organizations/{orgId}`, `/api/v1/departments/{id}` and `/api/v1/hubs/{id}`. Codes per XD-14: 422 `VALIDATION_FAILED` only for malformed or out-of-domain input; 409 for refusals that depend on current state (`QUOTA_ABOVE_ALLOCATION`, `RULE_CAPACITY_ABOVE_PHYSICAL`, `HUB_CAPACITY_BELOW_OCCUPANCY`, `HUB_CAPACITY_BELOW_FLEET`, `VERSION_CONFLICT`); 404 for unknown or other-tenant ids. See contracts/rules-http-api.md.
 
-## R8 — Frontend
-- **Decision (proposed):** one "Rules of use" page in the client area with three forms (rules, department quotas and types, hub rule capacities), reusing the existing page and form style in `Areas.tsx`; warnings shown as a status message (`role="status"`) and errors linked to fields (WCAG 2.2 AA).
+## R8 — Vehicle-type catalogue across modules
+- **Decision:** move `VehicleType` from `fleet.domain` to `organization.api` (Developer contract with the fleet owner). Table 4.4 allows fleet → organization; organization needs no fleet import; existing ArchUnit rules already allow it.
+- **Alternatives:** strings in organization plus a parity test against fleet's enum (two catalogues; rejected, duplication); organization → `fleet.api` (reverses Table 4.4; rejected); shared-kernel package (acceptable fallback).
+
+## R9 — Frontend
+- **Decision:** one "Rules of use" page in the client area with three forms (rules, department quotas and restrictions, hub rule capacities), reusing the existing page and form style in `Areas.tsx`; warnings shown as a status message (`role="status"`), errors linked to fields (WCAG 2.2 AA). The quota form shows configured and effective quota when they differ.
 - **Tooling gap:** axe is adopted by ADR 0017 but no axe package is in `app/e2e/package.json` yet; adding it is a test-tooling task here unless another story lands it first.

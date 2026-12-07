@@ -1,22 +1,23 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: see [spec.md](../spec.md) status line.
 
-# Contract: HTTP API for the client manager (proposed)
+# Contract: HTTP API for the client manager (Engineering recommendation)
 
-**Producer:** WW-23. **Consumer:** the backoffice frontend (client-manager area). Proposed, pending review. Conventions from ADR 0016 and its WW-25 addendum: `/api/v1`, RFC 9457 Problem Details with `code`, validation 422 `VALIDATION_FAILED` with `fields` (as in `fleet/adapter/web/VehicleExceptionHandler.java:28-29`), another organization's resource answers 404 with no data.
+**Producer:** WW-23. **Consumer:** the backoffice frontend (client-manager area). Conventions from ADR 0016, its WW-25 addendum and XD-14: `/api/v1`, RFC 9457 Problem Details with top-level `code`; 401 unauthenticated; 403 role lacks permission; 404 unknown **or outside the caller's tenant** (no data); 409 state-dependent business refusal; 422 `VALIDATION_FAILED` with `fields` only for malformed or out-of-domain input (as in `fleet/adapter/web/VehicleExceptionHandler.java:28-29`). Warnings on success go in `"warnings": [{"code": …, "detail": …}]`.
 
-Authorization: every write requires role `CLIENT_MANAGER` and a membership in the resource's organization (AC6). Route gates are added to `iam/SecurityConfiguration.java` beside the existing ones (lines 132-137). Reads: client manager of the organization (RQ-12 may widen this).
+Authorization: every read and write requires role `CLIENT_MANAGER` and a membership in the resource's organization (Jira AC6; reads restricted by Reviewer decision, RQ-12). ADMIN has no business permissions. Route gates are added to `iam/SecurityConfiguration.java` beside the existing ones (lines 132-137).
 
 | Method and path | Body | Success | Refusals |
 | --- | --- | --- | --- |
-| `GET /api/v1/organizations/{orgId}/rules` | — | 200 `{maxDurationMinutes, minBatteryPercent, turnaroundMinutes, noShowMinutes, depositAmountCents, depositCurrency, version}` | 404 other organization |
-| `PUT /api/v1/organizations/{orgId}/rules` | `{maxDurationMinutes, minBatteryPercent, turnaroundMinutes, noShowMinutes, version}` (+ deposit if RQ-05 allows) | 200 new rules | 422 `VALIDATION_FAILED` per field out of limits `[NEEDS CLARIFICATION: limits RQ-01..RQ-05]`; 409 `VERSION_CONFLICT` stale version; 403/404 |
-| `GET /api/v1/departments/{id}/quota` | — | 200 `{departmentId, quota}` | 404 |
-| `PUT /api/v1/departments/{id}/quota` | `{quota}` | 200 | 422 `QUOTA_ABOVE_ALLOCATION` (detail names the allocated count); 422 `VALIDATION_FAILED` (lower bound, RQ-07); 403/404 |
-| `GET /api/v1/departments/{id}/vehicle-types` | — | 200 `{types: [..]}` (resolved per RQ-08) | 404 |
-| `PUT /api/v1/departments/{id}/vehicle-types` | `{types: [..]}` (allow- or deny-list per RQ-08) | 200 | 422 `VALIDATION_FAILED` unknown type; 403/404 |
-| `PUT /api/v1/hubs/{id}/rule-capacity` | `{ruleCapacity}` | 200 `{ruleCapacity, warnings: []}` or `{…, warnings: [{"code": "HUB_MARGIN_LOW", …}]}` (BR23 warning, code and shape owned by WW-105 `contracts/hubs-rest-api.md`) | 422 `RULE_CAPACITY_ABOVE_PHYSICAL`; 422 code from the WW-105 BR23 check for "fewer places than allocated vehicles" (code per WW-105 plan); RQ-06 case; 403/404 |
+| `GET /api/v1/organizations/{orgId}/rules` | — | 200 `{maxDurationMinutes, minBatteryPercent, turnaroundMinutes, noShowMinutes, depositAmountCents, depositCurrency, version}` | 403; 404 |
+| `PUT /api/v1/organizations/{orgId}/rules` | `{maxDurationMinutes, minBatteryPercent, turnaroundMinutes, noShowMinutes, version}` | 200 new rules | 422 `VALIDATION_FAILED` per field (technical domain now; product limits Pending PO approval, RQ-01..RQ-04); 409 `VERSION_CONFLICT`; 403; 404 |
+| `GET /api/v1/departments/{id}/quota` | — | 200 `{departmentId, configuredQuota, allocatedVehicles, effectiveQuota}` | 403; 404 |
+| `PUT /api/v1/departments/{id}/quota` | `{quota}` | 200 same shape as GET | 409 `QUOTA_ABOVE_ALLOCATION` (detail names the allocated count); 422 `VALIDATION_FAILED` (negative, not an integer); 403; 404 |
+| `GET /api/v1/departments/{id}/vehicle-types` | — | 200 `{restricted: [..], allowed: [..]}` | 403; 404 |
+| `PUT /api/v1/departments/{id}/vehicle-types` | `{restricted: [..]}` (deny-list; `[]` = all allowed) | 200 same shape as GET | 422 `VALIDATION_FAILED` unknown type; 403; 404 |
+| `PUT /api/v1/hubs/{id}/rule-capacity` | `{ruleCapacity}` (`null` clears the rule: effective = physical) | 200 `{ruleCapacity, effectiveCapacity, warnings: []}` or with `warnings: [{"code": "HUB_MARGIN_LOW", …}]` | 409 `RULE_CAPACITY_ABOVE_PHYSICAL`; 409 `HUB_CAPACITY_BELOW_OCCUPANCY`; 409 `HUB_CAPACITY_BELOW_FLEET`; 422 `VALIDATION_FAILED` (negative); 403; 404 |
 
 Notes
-- Codes `QUOTA_ABOVE_ALLOCATION`, `RULE_CAPACITY_ABOVE_PHYSICAL`, `VERSION_CONFLICT` are proposed names (the margin warning is WW-105's `HUB_MARGIN_LOW`, reused, not redefined). They are configuration refusals, distinct from the booking refusals of ADR 0003.
-- A hub rule capacity read is part of WW-105's hub resource (per WW-105 plan); no separate GET here.
+- `QUOTA_ABOVE_ALLOCATION`, `RULE_CAPACITY_ABOVE_PHYSICAL` and `VERSION_CONFLICT` are WW-23 codes. `HUB_CAPACITY_BELOW_OCCUPANCY`, `HUB_CAPACITY_BELOW_FLEET` and the `HUB_MARGIN_LOW` warning are WW-105's codes (XD-01, XD-03), reused, not redefined. All are configuration refusals, distinct from the booking refusals of ADR 0003.
+- Repeating a valid write with the same values returns 200 with the current state (XD-14).
+- A hub rule capacity read is part of WW-105's hub resource; no separate GET here.
 - OpenAPI is generated from the code (ADR 0016); examples use synthetic data only.

@@ -1,70 +1,73 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: see [spec.md](spec.md) status line.
 
-# Data model: WW-23 (proposed, pending review)
+# Data model: WW-23 (Engineering recommendation unless labelled)
 
-Migration: **next free Flyway version at merge time (V9 is taken by PR #84)**; must run after WW-105's hub migration if `hub.rule_capacity` is added there (RQ-11).
+Migration `rules_of_use`: **next free Flyway number at rebase time** (XD-20); runs after WW-105's hub migration because it adds `hub.rule_capacity`.
 
 ## `use_rules` (new, organization module)
 
 | Column | Type | Rule |
 | --- | --- | --- |
 | `organization_id` | uuid PK, FK `organization(id)` | one row per CLIENT organization |
-| `max_duration_minutes` | integer NOT NULL | default 120 (BR3); limits RQ-01 |
-| `min_battery_percent` | integer NOT NULL | default 20 (BR4); limits RQ-02 |
-| `turnaround_minutes` | integer NOT NULL | default 10 (BR22); limits RQ-03 |
-| `no_show_minutes` | integer NOT NULL | default 15 (BR21); limits RQ-04 |
-| `deposit_amount_cents` | integer NOT NULL | default 1000 (BR12); RQ-05 |
-| `deposit_currency` | char(3) NOT NULL | 'EUR' |
+| `max_duration_minutes` | integer NOT NULL | default 120 (BR3); `CHECK (> 0)`; product limits RQ-01 |
+| `min_battery_percent` | integer NOT NULL | default 20 (BR4); `CHECK (BETWEEN 0 AND 100)`; product limits RQ-02 |
+| `turnaround_minutes` | integer NOT NULL | default 10 (BR22); `CHECK (>= 0)`; product limits RQ-03 |
+| `no_show_minutes` | integer NOT NULL | default 15 (BR21); `CHECK (> 0)`; product limits RQ-04 |
 | `version` | bigint NOT NULL | +1 on each change; optimistic check |
 | `updated_at` | timestamptz NOT NULL | |
 | `updated_by` | varchar(64) | OIDC subject of the client manager |
 
-- Only physical sanity CHECKs (`> 0`, percent `BETWEEN 0 AND 100`) are proposed now; product limits are added once RQ-01..RQ-05 are decided.
-- Backfill: one row with defaults for every existing `organization.kind = 'CLIENT'`. `Organizations.createClient` inserts one for new organizations. The operator organization gets none (it does not book) — confirm with WW-30.
-- RLS: `ENABLE`, `FORCE`, policy as `vehicle_tenant` in V7.
+- Only technical-domain CHECKs now; product limits are added once RQ-01..RQ-04 are decided (Pending PO approval).
+- The deposit (€10) and the other Organisation-scope values are not columns: they come from `RuleDefaults` (not editable in this story; Reviewer decision, RQ-05/RQ-09). A later story that makes one editable adds its column.
+- Backfill: one row with defaults for every existing `organization.kind = 'CLIENT'`. `Organizations.createClient` inserts one for new organizations. The operator organization gets none (it does not book).
+- RLS: `ENABLE`, `FORCE`, policy as `vehicle_tenant` in V7 (XD-16).
 
-## `department.quota` (new column on WW-22's table)
+## `department.quota` (new column on the `department` table)
 
 | Column | Type | Rule |
 | --- | --- | --- |
-| `quota` | integer, nullability per RQ-07 | `CHECK (quota >= 0)`; upper bound (≤ allocated vehicles, BR2) is checked by the service because it depends on another table |
+| `quota` | integer NOT NULL | configured quota; `CHECK (quota >= 0)`; the upper bound (≤ F at the moment of change, BR2) is checked by the service because F lives in fleet |
 
-- This is the row WW-30 locks (ADR 0003).
-- RLS on `department`: WW-22 decision (RQ-15).
+- Effective quota = min(`quota`, F), computed on read, never stored (Reviewer decision, XD-07).
+- Initial value: F at department creation (Reviewer decision, XD-07). A new organization's General department therefore starts at 0 (consequence Pending PO approval, XD-07; see spec FR-003).
+- Backfill of existing rows: F of the department's organization at migration time (Engineering recommendation, XD-07), e.g. `UPDATE department d SET quota = (SELECT count(*) FROM vehicle v WHERE v.organization_id = d.organization_id)`, counting every allocated vehicle whatever its state (XD-02). The migration runs as owner, outside RLS.
+- This is the row WW-30 locks (ADR 0003). RLS on `department`: WW-22 (XD-16).
 
-## `department_vehicle_type` (new)
+## `department_vehicle_type_restriction` (new; deny-list)
 
 | Column | Type | Rule |
 | --- | --- | --- |
 | `department_id` | uuid FK `department(id)` ON DELETE CASCADE | |
 | `organization_id` | uuid NOT NULL FK `organization(id)` | for RLS; must equal the department's organization |
-| `vehicle_type` | varchar(32) NOT NULL | `CHECK (vehicle_type IN ('ELECTRIC_BIKE','CARGO_BIKE'))`, parity-tested against `VehicleType` (RQ-13) |
+| `vehicle_type` | varchar(32) NOT NULL | a value of the shared `VehicleType` catalogue, validated by the service (no CHECK list, so a new type needs no migration) |
 | PK | (`department_id`, `vehicle_type`) | |
 
-- Meaning of a row (allowed or forbidden) and of no rows: RQ-08.
+- A row means "this department may not use this type". No rows = every catalogue type allowed. All types restricted = none allowed (Reviewer decision, pending PO approval, RQ-08).
 - RLS as above.
 
-## `hub.rule_capacity` (column on WW-105's table, if RQ-11 option a)
+## `hub.rule_capacity` (column on WW-105's `hub` table; XD-03)
 
 | Column | Type | Rule |
 | --- | --- | --- |
-| `rule_capacity` | integer NULL | `CHECK (rule_capacity >= 0)`; `≤ physical_capacity` enforced by the service under WW-105's lock; NULL meaning per RQ-11 |
+| `rule_capacity` | integer NULL | `CHECK (rule_capacity >= 0)`; NULL = effective capacity is physical; ≤ physical, ≥ occupancy and BR23 enforced through WW-105's capacity contract under organization → hub locks |
+
+- Developer contract with WW-105: who adds the column (here or in WW-105's own migration) is agreed on day 1; WW-105 refuses lowering physical below an explicit rule capacity (XD-03).
 
 ## Relationships
 
 ```text
-organization 1 ── 1 use_rules
-organization 1 ── * department ── quota (lockable row)
-department   1 ── * department_vehicle_type
+organization 1 ── 0..1 use_rules           (one per CLIENT organization)
+organization 1 ── * department ── quota     (lockable row)
+department   1 ── * department_vehicle_type_restriction
 organization 1 ── * hub (WW-105) ── rule_capacity
-organization 0..1 ── * vehicle (allocation, fleet)  → allocated count (RQ-14)
+organization 1 ── * vehicle (allocation, fleet)  → F through WW-105's count port (XD-02)
 ```
 
-## State and validation summary
+## State and validation summary (codes per XD-14)
 
 | Change | Valid when | Otherwise |
 | --- | --- | --- |
-| Quota | lower bound (RQ-07) ≤ q ≤ allocated vehicles | 422 `QUOTA_ABOVE_ALLOCATION` / `VALIDATION_FAILED`; unchanged |
-| Rules | each value within its limits (RQ-01..05), `version` current | 422 per field / 409; unchanged |
-| Eligibility | every type known | 422; unchanged |
-| Rule capacity | ≤ physical; RQ-06 case; BR23 blocking passes | 422; unchanged. BR23 warning → saved + warning |
+| Quota | whole number, 0 ≤ q ≤ F at the moment of change | 422 `VALIDATION_FAILED` (negative / not a number); 409 `QUOTA_ABOVE_ALLOCATION`; unchanged |
+| Rules | each value in its technical domain (product limits after RQ-01..04); `version` current | 422 `VALIDATION_FAILED` per field; 409 `VERSION_CONFLICT`; unchanged |
+| Restrictions | every type in the catalogue | 422 `VALIDATION_FAILED`; unchanged |
+| Rule capacity | ≥ 0; ≤ physical; ≥ occupancy; BR23 blocking passes | 422 `VALIDATION_FAILED`; 409 `RULE_CAPACITY_ABOVE_PHYSICAL` / `HUB_CAPACITY_BELOW_OCCUPANCY` / `HUB_CAPACITY_BELOW_FLEET`; unchanged. BR23 margin → saved + `HUB_MARGIN_LOW` warning |
