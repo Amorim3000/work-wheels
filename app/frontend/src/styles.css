@@ -311,6 +311,11 @@ label.check input {
 .refresh {
   margin-top: 1rem;
 }
+/* A grid item keeps its content's minimum width (a long client name, the table), which overflowed a phone screen. */
+.panel.dashboard,
+.panel.dashboard select {
+  min-width: 0;
+}
 tr.shortage {
   background: #fdeceb;
 }

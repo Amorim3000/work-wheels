@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAs } from './support/app';
 
+// A select inside its label is named by the label and the selected option ("Client All clients"), hence the /^Client/ names.
 // WW-26 UI contract (specs/WW-26-operator-dashboard/spec.md): the Overview of the Fleet area is the operator dashboard. The e2e
 // database is shared by parallel tests, so real-stack tests check relations that hold in any one answer (the states add up to
 // the total) and exact wording is checked with a stubbed answer. Exact counts are covered by DashboardApiIT and the Cucumber
@@ -66,7 +67,7 @@ test('a client filter counts only that client and says unallocated vehicles are 
   await expect(table.getByRole('rowheader', { name: 'Unallocated' })).toBeVisible();
 
   const filtered = page.waitForResponse((r) => r.url().includes('/api/v1/dashboard/fleet?clientId='));
-  await main(page).getByLabel('Client', { exact: true }).selectOption({ label: 'Hospital da Ria' });
+  await main(page).getByRole('combobox', { name: /^Client/ }).selectOption({ label: 'Hospital da Ria' });
   expect((await filtered).status()).toBe(200);
 
   await expect(table.getByRole('rowheader')).toHaveText(['Hospital da Ria']);
@@ -79,10 +80,10 @@ test('a client filter counts only that client and says unallocated vehicles are 
 test('a type filter is sent to the server and the other type counts zero', async ({ page }) => {
   await signInAs(page, 'FLEET_MANAGER');
   await page.goto('/app/fleet');
-  await expect(main(page).getByLabel('Vehicle type', { exact: true }).locator('option', { hasText: 'Cargo bike' })).toHaveCount(1);
+  await expect(main(page).getByRole('combobox', { name: /^Vehicle type/ }).locator('option', { hasText: 'Cargo bike' })).toHaveCount(1);
 
   const filtered = page.waitForResponse((r) => r.url().includes('/api/v1/dashboard/fleet?type=CARGO_BIKE'));
-  await main(page).getByLabel('Vehicle type', { exact: true }).selectOption({ label: 'Cargo bike' });
+  await main(page).getByRole('combobox', { name: /^Vehicle type/ }).selectOption({ label: 'Cargo bike' });
   expect((await filtered).status()).toBe(200);
 
   await expect(main(page).locator('dl[aria-label="Vehicles by type"] > div', { hasText: 'Electric bike' }).locator('dd')).toHaveText('0');
@@ -181,7 +182,7 @@ test('on a phone the dashboard fits the screen width', async ({ page }) => {
   await expect(main(page).locator('dl[aria-label="Ticket counts"]')).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  await expect(main(page).getByLabel('Client', { exact: true })).toBeInViewport({ ratio: 0.5 });
+  await expect(main(page).getByRole('combobox', { name: /^Client/ })).toBeInViewport({ ratio: 0.5 });
 });
 
 test('other roles cannot reach the dashboard', async ({ browser }) => {

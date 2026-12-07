@@ -88,7 +88,7 @@ export function FleetDashboard({ ticketsLink }: { ticketsLink: ReactNode }) {
 
   return (
     <>
-      <section className="panel" aria-labelledby="fleet-status-heading">
+      <section className="panel dashboard" aria-labelledby="fleet-status-heading">
         <h2 id="fleet-status-heading">Fleet status</h2>
         <form className="form-grid" aria-label="Dashboard filters" onSubmit={(e) => e.preventDefault()}>
           <label>
@@ -164,7 +164,7 @@ export function FleetDashboard({ ticketsLink }: { ticketsLink: ReactNode }) {
         </div>
       </section>
 
-      <section className="panel" aria-labelledby="clients-heading">
+      <section className="panel dashboard" aria-labelledby="clients-heading">
         <h2 id="clients-heading">Vehicles by client</h2>
         {fleet.error && <p className="muted">Unavailable: the fleet counts could not be read.</p>}
         {counts && (
@@ -225,7 +225,7 @@ export function FleetDashboard({ ticketsLink }: { ticketsLink: ReactNode }) {
         )}
       </section>
 
-      <section className="panel" aria-labelledby="ticket-panel-heading">
+      <section className="panel dashboard" aria-labelledby="ticket-panel-heading">
         <h2 id="ticket-panel-heading">Maintenance tickets</h2>
         <p className="muted hint-inline">All clients and vehicle types; the filters above do not apply here.</p>
         {tickets.loading && (
