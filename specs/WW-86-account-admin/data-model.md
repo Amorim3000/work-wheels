@@ -25,9 +25,10 @@ Engineering recommendation (WW86-E01, WW86-E02). Migration: **one migration name
 | `idp_last_error` | varchar NULL | short code only, no secrets |
 | `version` | bigint NOT NULL | optimistic check where useful |
 
-- **Creation:** backfill from distinct `membership.subject` (`ACTIVE`, `NONE`); later rows created by invitation binding and ADMIN provisioning in the same transaction as the membership (contract with WW-85).
+- **Creation:** backfill from distinct `membership.subject` (`ACTIVE`, `NONE`). The backfill runs with `SET LOCAL app.cross_organization = 'on'` inside the migration (V7 FORCEs RLS on the owner as well; without it the counts read 0 once `membership` has RLS), and its FlywayUpgradeIT asserts a non-zero number of backfilled rows (coordinator decision 2026-12-07); later rows created by invitation binding and ADMIN provisioning in the same transaction as the membership (contract with WW-85).
 - **Status belongs to the account**, not to memberships. Memberships, bookings, trips and charges are never deleted (BR19, audit).
-- **Gate:** `findBySubject` returns nothing for a `DEACTIVATED` account; `bindInvitation` and `provisionAdmin` do nothing for it; the role gate checks the account first.
+- **Gate:** `findBySubject` is the authority lookup (role gate, `TenantContextFilter`, `/api/v1/me`) and returns nothing for a `DEACTIVATED` account; `bindInvitation` and `provisionAdmin` do nothing for it; the role gate checks the account first.
+- **Management reads see deactivated people (coordinator decision 2026-12-07):** the WW-22 member list, the role-change target lookup and the admin list read memberships together with `account.status`, not through `findBySubject`. A deactivated member stays listed, marked "Deactivated", read-only (memberships kept); the shared role-change service refuses changes to them with `409 ACCOUNT_DEACTIVATED`, not `404`.
 - **No RLS:** no tenant column; read by the role gate and the admin routes only (XD-16 covers tenant tables).
 - **Lock row:** `account` is the first row in the XD-17 order; deactivation and role changes take it `FOR UPDATE`, booking creation and trip start `FOR SHARE`.
 

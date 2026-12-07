@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-15 (WW86-D03, WW86-D04, last Client Manager D-WW22-02), XD-10, XD-17 developer contracts (WW-30/31/87/88), XD-18 (WW-117 ADR 0008 approval), ADR 0014 amendment for WW86-D01 (team), AC6 confirmation at refinement (PO), D-10 (PR #80 not merged).
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-15 (WW86-D03, last Client Manager D-WW22-02), XD-10, XD-17 developer contracts (WW-30/31/87/88), XD-18 (WW-117 ADR 0008 approval), ADR 0014 amendment for WW86-D01 (team), AC6 confirmation at refinement (PO), D-10 (PR #80 not merged), developer contracts with WW-22 (ownership, role-change endpoint) and WW-117 (`platformHealth`).
 
 # Feature Specification: WW-86 — Account administration
 
@@ -14,16 +14,16 @@ Invitations and provisioning already exist on `main` (WW-25). This story adds wh
 
 | Capability | Where | State |
 | --- | --- | --- |
-| Admin invites Fleet Manager / Client Manager (with organization) | `organization/web/ProvisioningController.java:55-68`, `organization/InvitationService.java:302-310` | Exists |
-| Invitation row with status `PENDING` / `ACCEPTED` / `REVOKED`, 72 h validity | `V3__identity.sql` (table `invitation`), `InvitationService.java:138,180-194` | Exists; **no read endpoint**, so "shows as pending" is not visible anywhere |
-| Refusal when the e-mail already has an Authentik user (`IDENTITY_EXISTS`) or a pending invitation (`INVITATION_PENDING`) | `InvitationService.java:173-175, 195-197`; messages in `app/frontend/src/pages/Areas.tsx:80-87` | Exists, broader than AC5 (see WW86-E06) |
+| Admin invites Fleet Manager / Client Manager (with organization) | `organization/web/ProvisioningController.java:55-68`, `organization/InvitationService.java:194-229` (`authorize`) | Exists |
+| Invitation row with status `PENDING` / `ACCEPTED` / `REVOKED`, 72 h validity | `V3__identity.sql` (table `invitation`), `InvitationService.java:30` (`VALIDITY`), `:125-140` (expired invitations revoked on re-invite) | Exists; **no read endpoint**, so "shows as pending" is not visible anywhere |
+| Refusal when the e-mail already has an Authentik user (`IDENTITY_EXISTS`) or a pending invitation (`INVITATION_PENDING`) | `InvitationService.java:66` (`IDENTITY_EXISTS`), `:88` (`INVITATION_PENDING`); messages in `app/frontend/src/pages/Areas.tsx:80-87` | Exists, broader than AC5 (see WW86-E06) |
 | Roles re-resolved on every request on both paths | `iam/ProvisionedSessionFilter.java` (session: re-runs the converter on the **ID token stored at sign-in**), `iam/ProvisionedJwtConverter.java:44-51` (bearer) | Exists. Authorities = Authentik claims **∩** local memberships, so a **removed** role applies from the next request; an **added** role does not (the stored token does not claim it) |
 | Automatic provisioning inside the role gate | `ProvisionedJwtConverter.java:53-67`: no membership → bind invitation from the `ww_invite` claim; Authentik admin-group claim without an ADMIN membership → `provisionAdmin` inserts one | Exists. Runs on every request, with no account-status check; a stale admin claim re-creates a deleted ADMIN membership (see Q12) |
-| `/api/v1/me` refuses an identity without memberships | `api/MeController.java:162-166` | Exists. It does not know about account status; with the membership filter of WW86-E01 it refuses a deactivated account too (not a demonstrated vulnerability today: deactivation does not exist yet) |
+| `/api/v1/me` refuses an identity without memberships | `api/MeController.java:27-28` | Exists. It does not know about account status; with the membership filter of WW86-E01 it refuses a deactivated account too (not a demonstrated vulnerability today: deactivation does not exist yet) |
 | A deactivated Authentik user cannot sign in | `app/e2e/tests/login.spec.ts:35-39` (seeded `ex.employee`, `is_active: false`) | Exists on Authentik 2026.8 for a user seeded inactive; **no operation** deactivates one |
 | Backend can disable an Authentik user | `organization/AuthentikClient.java` (invitations and user look-ups only); service-account role `app/authentik/blueprints/work-wheels.yaml:38-50` has no `change_user` | **Missing** |
 | Role change, account status, account list | — | **Missing** |
-| Admin health view | `/actuator/**` allowed to ADMIN (`iam/SecurityConfiguration.java:106-107`); no UI | Partial; metrics panel is WW-117 |
+| Admin health view | `/actuator/**` allowed to ADMIN and FLEET_MANAGER (`iam/SecurityConfiguration.java:106-107`); `/actuator/health` public (`:86`). The browser cannot reach either: nginx proxies only `/api/v1/` (`app/frontend/nginx.conf:16,29`) and the deployment moves actuator to the private management port 8081 (`app/compose.deploy.yml:27-28`); no UI | Partial; the health status for the UI comes from WW-117's `platformHealth` field (WW86-D06); metrics panel is WW-117 |
 
 ## Decisions
 
@@ -35,8 +35,10 @@ Each decision has exactly one provenance label (register definitions). "Reviewer
 | WW86-D01 | Local memberships are the authority for business roles, checked on every request on the session and bearer paths; Authentik keeps identity, credentials, authentication and tokens. ADMIN stays a separate privileged assignment (Authentik admin group plus local ADMIN membership), never through invitations or role-change endpoints | Reviewer decision; needs an ADR 0014 amendment approved by the team (proposal in [research.md](research.md) R2) | Report §2 WW86-D01; XD-15; Jira AC3 |
 | WW86-D02 | Administration matrix: ADMIN → FLEET_MANAGER, CLIENT_MANAGER; FLEET_MANAGER → CLIENT_MANAGER, TECHNICIAN; CLIENT_MANAGER → EMPLOYEE in own organization only; EMPLOYEE, TECHNICIAN → none. Only ADMIN deactivates accounts, and only non-ADMIN accounts. Nobody assigns ADMIN through the product; no self-assignment; a role change never changes the account's tenant; roles outside the actor's authority stay untouched. One membership policy and service shared with WW-22 | Reviewer decision (= WW-22 D-WW22-01) | Report §2 WW86-D02; XD-15; ADR 0014; ADR 0018 §5 |
 | WW86-D03 | Deactivation also cancels, free of charge, bookings whose start window is already open but that have no trip yet | Pending PO approval (extends D-10) | Report §2 WW86-D03; XD-15 |
-| WW86-D04 | A role change that removes the capacity to use existing future bookings cancels them free of charge; if the role is needed for an active trip, the change is refused. Changes that do not affect booking eligibility cancel nothing | Pending PO approval (extends D-10) | Report §2 WW86-D04; XD-10; XD-15 |
+| WW86-D04 | *(2026-12-07, coordinator: moved to WW-22.)* Booking effects of a role removal belong to WW-22 only: `EMPLOYEE` is the only role whose removal touches bookings, and only a client manager can remove it (WW-22 DEC-10, XD-15c). ADMIN and FLEET_MANAGER never remove `EMPLOYEE` through WW-86, so no WW-86 role change cancels bookings | n/a here (WW-22 owns; Pending PO approval there) | XD-15; WW-22 DEC-10 |
 | WW86-D05 | WW-86 integrates the WW-117 health and technical-metrics panel in the admin area; WW-117 owns collection, formulas and the reusable panel | Reviewer decision (AC6 itself still "to be confirmed at refinement" by the PO) | Report §2 WW86-D05; XD-18; WW-117 RQ7/RQ10 |
+| WW86-D06 | The admin health page shows the health status from the `platformHealth` field (`UP` / `DOWN` / `UNKNOWN`) that WW-117 adds to its technical-metrics response for FLEET_MANAGER and ADMIN, computed server-side from the backend's own health indicator. The browser never calls `/actuator/health` (not reachable, see "What exists today") | Developer contract with WW-117 (same author; coordinator decision 2026-12-07) | XD-18; `app/frontend/nginx.conf:16,29`; `app/compose.deploy.yml:27-28` |
+| WW86-D07 | Ownership of the shared role-change work: see Dependencies (WW-22 builds the policy, the shared service and the last-Client-Manager guard; WW-86 builds the `account` table, the role gate and deactivation; FLEET_MANAGER uses WW-86's `PUT /api/v1/admin/accounts/{subject}/roles`) | Developer contract with WW-22 (coordinator decision 2026-12-07) | XD-15, XD-17 |
 | D-WW22-02 | An operational organization never loses its last active CLIENT_MANAGER, by role change (WW-22/WW-86) or by deactivation (WW-86): `409 LAST_CLIENT_MANAGER`, serialized per organization. "Operational organization" = one that currently has at least one active CLIENT_MANAGER (new organizations with none stay valid, XD-06); PO to confirm this reading | Pending PO approval (new rule, decided by the story author in WW-22; not re-asked) | XD-15 |
 | ADR 0016 am. | An account belongs to at most one client organization | Official requirement (ADR 0016 amendment 2026-11-27, PO decision) | ADR 0016 |
 | WW86-E01 | A local `account` per Authentik `sub`, created at provisioning, backfilled for existing identities; active/deactivated is a property of the account, not of each membership; memberships kept on deactivation | Engineering recommendation | Report §3; [data-model.md](data-model.md) |
@@ -45,7 +47,7 @@ Each decision has exactly one provenance label (register definitions). "Reviewer
 | WW86-E04 | Tenant scope for the cancellation is set **before** the transaction opens, narrowed to the deactivated person's organization; ADMIN never gets a business scope | Engineering recommendation | XD-16; ADR 0016 |
 | WW86-E05 | Admin list statuses: Active, Pending, Expired, Deactivated, Deactivated — synchronization pending; a pending invitation is never shown as an account | Reviewer decision | Report §7 |
 | WW86-E06 | Duplicate invitations keep the existing refusals (`IDENTITY_EXISTS`, `INVITATION_PENDING`), which cover AC5 and more | Engineering recommendation (AC5 wording difference recorded, Q5) | Jira AC5; code |
-| WW86-E07 | HTTP codes: 401 / 403 / 404 (unknown or outside tenant) / 409 business refusal / 422 `VALIDATION_FAILED` only | Official requirement (ADR 0016) + Engineering recommendation | XD-14 |
+| WW86-E07 | HTTP codes: 401 / 403 / 404 (unknown or outside tenant, whether the id is in the path or the body) / 409 business refusal / 422 `VALIDATION_FAILED` only | Official requirement (ADR 0016) + Engineering recommendation | XD-14 |
 | WW86-E08 | No notifications, no reactivation, no invitation revocation action in this story | Reviewer decision | Report §7 |
 
 Earlier clarifications still valid:
@@ -85,8 +87,8 @@ The admin changes what a person may do; the change must take effect without wait
 **Independent test:** with a signed-in session and a bearer token for the same user, add and remove a role; the next request on each path is authorized with the new role set.
 
 1. **Given** a signed-in user, **When** the admin changes their role, **Then** the change applies from the user's next request. *(Jira AC3; WW86-D01)*
-2. **Given** an employee with future bookings and no active trip, **When** the EMPLOYEE role is removed, **Then** those bookings are cancelled free of charge. **Given** the same person in an active trip, **Then** the change is refused with `ACTIVE_TRIP` and nothing changes. *(WW86-D04, Pending PO approval)*
-3. **Given** a change that keeps the person able to book (e.g. adding CLIENT_MANAGER to an employee), **Then** no booking is cancelled. *(WW86-D04)*
+2. *(Removed 2026-12-07: booking effects of removing `EMPLOYEE` are WW-22's, DEC-10; ADMIN and FLEET_MANAGER cannot remove `EMPLOYEE`.)*
+3. **Given** a change by an admin or fleet manager (e.g. adding CLIENT_MANAGER to an employee), **Then** no booking is cancelled, because these actors never manage `EMPLOYEE`. *(WW86-D02)*
 
 ### US4 — Platform administration is admin-only (Priority: P1) — Jira AC4
 
@@ -103,7 +105,7 @@ The admin changes what a person may do; the change must take effect without wait
 
 Jira: "29 Nov: added a platform-health criterion to cover FR-M3 (to be confirmed at refinement)." WW86-D05 keeps it; the refinement confirmation is still the PO's.
 
-1. **Given** an admin, **When** they open platform health, **Then** they see the health status and the technical metrics panel from WW-117. *(Jira AC6; WW86-D05)*
+1. **Given** an admin, **When** they open platform health, **Then** they see the health status (the `platformHealth` value of the WW-117 response; `DOWN` and `UNKNOWN` are never shown as healthy) and the technical metrics panel from WW-117. *(Jira AC6; WW86-D05, WW86-D06)*
 
 ### Edge cases
 
@@ -148,16 +150,16 @@ Each requirement cites its source and the decision it depends on.
 - **FR-020:** A role change MUST apply from the user's next request, on both the browser session and the bearer path, without new sign-in or token expiry. *Source: Jira AC3; FR-M2; WW86-D01.*
 - **FR-021:** Who may assign or remove which role follows the WW86-D02 matrix, applied by one membership policy shared with WW-22. No role change grants or removes ADMIN; no actor changes their own roles; roles outside the actor's authority stay untouched. *Source: WW86-D02; ADR 0014.*
 - **FR-022:** A role change MUST NOT change the account's tenant: client roles are assigned only inside the account's existing client organization; operator roles belong to the operator organization. *Source: WW86-D02; ADR 0016 amendment.*
-- **FR-023:** A role change that removes the capacity to use existing future bookings MUST cancel them free of charge in the same transaction; if the removed role is needed for an active trip, the change MUST be refused with no effect. *Source: WW86-D04 — Pending PO approval.*
+- **FR-023:** *(2026-12-07: not applicable to WW-86. The booking effects of removing `EMPLOYEE` are owned by WW-22, DEC-10, Pending PO approval (XD-15c); ADMIN and FLEET_MANAGER never remove `EMPLOYEE`.)* Original text, kept as history: A role change that removes the capacity to use existing future bookings MUST cancel them free of charge in the same transaction; if the removed role is needed for an active trip, the change MUST be refused with no effect. *Source: WW86-D04 — Pending PO approval.*
 - **FR-024:** Removing CLIENT_MANAGER from the last active Client Manager of an operational organization MUST be refused (`409 LAST_CLIENT_MANAGER`). *Source: D-WW22-02 — Pending PO approval.*
 - **FR-025:** Role changes on a deactivated account MUST be refused (`409 ACCOUNT_DEACTIVATED`). *Source: Engineering recommendation.*
 - **FR-026:** Removing a person's only role through role management MUST be refused (`409 LAST_ROLE`, provisional); a person leaves the organization through WW-86 deactivation. *Source: XD-15 — Pending PO approval (WW-22 Q14).* Consequence for WW86-D04: its cancellation applies when the booking role is removed and another role remains.
 
 **Authorization (AC4)**
 
-- **FR-030:** The platform-administration operations (account list, deactivation, platform health page) MUST return 403 to any caller without ADMIN, and 401 without credentials. *Source: Jira AC4; ADR 0014.*
+- **FR-030:** The platform-administration operations (account list, deactivation, platform health page) MUST return 403 to any caller without ADMIN, and 401 without credentials. The role-change endpoint `PUT /api/v1/admin/accounts/{subject}/roles` has its own route rule allowing ADMIN and FLEET_MANAGER; the shared MembershipPolicy then lets FLEET_MANAGER change only its rows (CLIENT_MANAGER, TECHNICIAN) and answers 403 for anything else; every other role gets 403 at the route. *Source: Jira AC4; ADR 0014; WW86-D02; coordinator decision 2026-12-07.*
 - **FR-031:** ADMIN alone MUST NOT grant any fleet or business permission, nor a tenant scope. *Source: Jira AC4; ADR 0014; XD-16.*
-- **FR-032:** "Every account operation" in AC4 means the platform-administration operations above. The existing manager flows (Fleet Manager and Client Manager invitations, WW-22 employee management) keep their permissions per WW86-D02. *Source: WW86-D02; ADR 0014. AC4 wording clarification: Q10.*
+- **FR-032:** *(Reviewer decision, listed for PO confirmation (WW-153).)* "Every account operation" in AC4 means the platform-administration operations above. The existing manager flows (Fleet Manager and Client Manager invitations, WW-22 employee management) keep their permissions per WW86-D02. *Source: WW86-D02; ADR 0014. AC4 wording clarification: Q10.*
 
 **Duplicate invitation (AC5)**
 
@@ -165,8 +167,8 @@ Each requirement cites its source and the decision it depends on.
 
 **Platform health (AC6)**
 
-- **FR-050:** The admin MUST be able to see the platform health status and the WW-117 technical metrics panel (platform view) in the admin area. *Source: Jira AC6; FR-M3; WW86-D05.*
-- **FR-051:** WW-86 reuses the WW-117 endpoint, queries and component; it adds no metric, query, endpoint or infrastructure, and ADMIN gets no business data through it. *Source: WW86-D05; XD-18.*
+- **FR-050:** The admin MUST be able to see the platform health status (`platformHealth`: `UP`, `DOWN` or `UNKNOWN`; `DOWN` and `UNKNOWN` never shown as healthy) and the WW-117 technical metrics panel (platform view) in the admin area. *Source: Jira AC6; FR-M3; WW86-D05, WW86-D06.*
+- **FR-051:** WW-86 reuses the WW-117 endpoint, queries and component; it adds no metric, query, endpoint or infrastructure, and ADMIN gets no business data through it. The health status is read from WW-117's `platformHealth` field; the browser never calls `/actuator/health`. *Source: WW86-D05, WW86-D06; XD-18.*
 
 ### Key entities
 
@@ -189,8 +191,9 @@ Each requirement cites its source and the decision it depends on.
 
 | Direction | Contract | Owner | State |
 | --- | --- | --- | --- |
-| Provided | Admin account API: list, deactivate (see `contracts/admin-accounts.md`) | WW-86 | Proposed |
-| Shared | Membership policy and role-change operation (matrix, last Client Manager, tenant unchanged, WW86-D04 effects) | WW-22 + WW-86 | Developer contract with WW-22 |
+| Provided | Admin account API: list, deactivate, `PUT /api/v1/admin/accounts/{subject}/roles` for ADMIN and FLEET_MANAGER (see `contracts/admin-accounts.md`) | WW-86 | Proposed |
+| Provided | `account` table (lock target of WW-22 placement, role changes and the last-Client-Manager guard) | WW-86 | Developer contract with WW-22 |
+| Consumed | MembershipPolicy, shared role-change service (matrix, tenant unchanged, refusal codes, `EMPLOYEE`-removal effects) and last-Client-Manager guard | WW-22 | Developer contract with WW-22 |
 | Consumed | Account status, provisioning creates the account, minimal profile data | WW-85 (Afonso) | Developer contract with WW-85 |
 | Consumed | Cancel a person's bookings without trip, free, idempotent, in the caller's transaction | WW-30 / WW-31 (Afonso, as WW-30 developer) | Developer contract, not agreed |
 | Consumed | Booking creation checks the account is active under `FOR SHARE` on the account row | WW-30 | Developer contract, not agreed |
@@ -198,8 +201,10 @@ Each requirement cites its source and the decision it depends on.
 | Consumed | Definition of "trip ended" (returned or closed) | WW-88 | Developer contract, not agreed |
 | Consumed | Cancelled bookings excluded from usage, attribution per BR19 | WW-24 | Developer contract (information) |
 | Consumed | Quota is simultaneous use (no counter) | WW-23 / WW-30 | Agreed in XD-07 |
-| Consumed | Health and technical-metrics panel | WW-117 | Agreed (XD-18, WW-117 RQ7/RQ10); ADR 0008 approval pending in WW-117 |
+| Consumed | Health and technical-metrics panel, and the `platformHealth` field of the metrics response | WW-117 | Agreed (XD-18, WW-117 RQ7/RQ10); `platformHealth`: Developer contract with WW-117 (WW86-D06); ADR 0008 approval pending in WW-117 |
 | Consumed | Authentik admin API: disable a user | Authentik (version per PR #96) | Permission missing; behaviour not empirically validated |
+
+**Ownership of the shared role-change work (coordinator decision 2026-12-07; Developer contract between WW-22 and WW-86; the same text is in both specs).** WW-22 builds `MembershipPolicy` (and owns its full matrix test), the shared role-change service, the last-Client-Manager guard and the booking effects of removing `EMPLOYEE` (the only role whose removal touches bookings; only a client manager can remove it under the matrix). WW-86 builds the `account` table, the role-gate change (local memberships as the authority for business roles; automatic ADMIN provisioning only on first provisioning, when the subject has no `account` row yet) and account deactivation, which calls the WW-22 guard. WW-22 depends on WW-86's `account` table: it is the first lock of placement, role changes and the guard (XD-17). Fleet managers and admins change roles through WW-86's `PUT /api/v1/admin/accounts/{subject}/roles`, which has its own route rule (ADMIN, FLEET_MANAGER) and calls the shared service. The refusal codes of the shared operation are written once in WW-22 `contracts/departments-api.md`. Each story tests only what it builds: WW-22 the policy matrix (every row), the service, the guard and the `EMPLOYEE`-removal effects; WW-86 its endpoint (route rule ADMIN + FLEET_MANAGER, body, codes passed through), the role gate and deactivation, including its call to the guard.
 
 ## Success criteria
 
@@ -208,9 +213,9 @@ Each requirement cites its source and the decision it depends on.
 - **SC-003:** For a deactivated account with N future bookings (N = 0, 1, several) and M bookings in their open start window, exactly N + M bookings are cancelled with no charge, even when the deactivation is retried. *(AC2, D-10, WW86-D03)*
 - **SC-004:** In concurrent runs of deactivation against trip start (and against booking creation) for the same person, no run ends with a deactivated account and an active trip or a new booking. *(AC2, D-10)*
 - **SC-005:** After a role is added or removed, the very next request of that user is authorized according to the new role set on both the cookie and bearer paths. *(AC3)*
-- **SC-006:** Each platform-administration operation returns 403 for each of the four non-admin roles and 401 without credentials; an admin-only identity gets 403 on every fleet and business endpoint; every actor/target pair of the WW86-D02 matrix gives the expected allow/deny. *(AC4)*
+- **SC-006:** Each platform-administration operation returns 403 for each of the four non-admin roles and 401 without credentials (on the role-change endpoint FLEET_MANAGER gets 200 for its own rows and 403 for every other role); an admin-only identity gets 403 on every fleet and business endpoint; every actor/target pair of the WW86-D02 matrix gives the expected allow/deny. *(AC4)*
 - **SC-007:** A duplicate invitation is refused with a stable code and a message, and no Authentik invitation or e-mail is created. *(AC5)*
-- **SC-008:** The admin sees health status and the WW-117 panel; an unavailable source reads "unavailable", never healthy. *(AC6)*
+- **SC-008:** The admin sees the health status from `platformHealth` and the WW-117 panel; `DOWN` and `UNKNOWN` are never shown as healthy, and an unavailable metrics source reads "unavailable", never healthy. *(AC6)*
 - **SC-009:** When Authentik fails after a local deactivation, the account stays deactivated, shows "synchronization pending", and becomes synchronized after Authentik recovers, without admin action, also across a backend restart. *(FR-012)*
 
 ## Assumptions

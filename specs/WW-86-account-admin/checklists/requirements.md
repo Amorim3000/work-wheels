@@ -16,7 +16,7 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain (open points are in `review-questions.md` Q12–Q19 with owners)
-- [ ] Requirements are testable and unambiguous — **Pass in text; approval pending** for FR-017, FR-018, FR-023, FR-024 (Pending PO approval) and FR-011/FR-020 (ADR 0014 amendment)
+- [ ] Requirements are testable and unambiguous — **Pass in text; approval pending** for FR-017, FR-018, FR-024 (Pending PO approval; FR-023 moved to WW-22 on 2026-12-07) and FR-011/FR-020 (ADR 0014 amendment)
 - [x] Every decision carries exactly one provenance label
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic

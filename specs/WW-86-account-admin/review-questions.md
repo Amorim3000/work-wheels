@@ -307,3 +307,18 @@ Recorded after all nine I4 specs were drafted. These are coherence notes. None i
 - PO: WW86-D03, WW86-D04 (XD-15, XD-10), D-WW22-02 and its "operational organization" reading (XD-15), only-role refusal (WW-22 Q14), AC6 confirmation at refinement, AC4 wording; D-10 itself becomes official when PR #80 merges.
 - Team (architecture): ADR 0014 amendment for WW86-D01 (text in `research.md` R2) and Q12.
 - Developer contracts: WW-30/31/87/88 (Q17), WW-22 (shared policy and endpoint), WW-85 (provisioning, Q16).
+
+## Independent review fixes (2026-12-07)
+
+Coordinator decisions applied after the independent review of the consolidated specs. Earlier text above is kept as history; where it differs, this section and `spec.md` are current.
+
+- **Q8 (WW-22 / WW-86 split).** Ownership is now fixed: WW-22 builds `MembershipPolicy` (with its full matrix test), the shared role-change service, the last-Client-Manager guard and the booking effects of removing `EMPLOYEE`; WW-86 builds the `account` table, the role gate and deactivation (which calls the guard), and `PUT /api/v1/admin/accounts/{subject}/roles`. That endpoint has its own route rule (ADMIN, FLEET_MANAGER); fleet managers use it. Body `{ "roles": [...] }`, response `{ subject, roles }`; refusal codes are the shared set defined in WW-22 `contracts/departments-api.md` (`403 TARGET_NOT_ALLOWED`, `404 MEMBER_NOT_FOUND`, `409 LAST_ROLE`, `409 LAST_CLIENT_MANAGER`, `409 ACCOUNT_DEACTIVATED`). The phrase "built once, by whichever story lands first" in the original Q8 text is superseded. Provenance: Developer contract with WW-22 (coordinator decision). Status: Decided; contract to confirm with the WW-22 owner.
+- **WW86-D04 / FR-023 / T061.** Moved to WW-22 (DEC-10, Pending PO approval, XD-15c): only a client manager can remove `EMPLOYEE`, so no WW-86 role change cancels bookings or returns `ACTIVE_TRIP`.
+- **Q9 and Q18 (platform health).** The browser cannot reach `/actuator/health` (`app/frontend/nginx.conf:16,29`; `app/compose.deploy.yml:27-28`). The health page shows the `platformHealth` field (`UP` / `DOWN` / `UNKNOWN`) that WW-117 adds to its metrics response for FLEET_MANAGER and ADMIN (WW86-D06). WW-86 alone places the panel in the admin area and owns that E2E check. Provenance: Developer contract with WW-117 (same author). Status: Decided; AC6 refinement note still for the PO.
+- **Q10 (AC4 wording, FR-032).** Label: Reviewer decision, listed for PO confirmation (WW-153).
+- **Q12 (ADMIN).** Automatic ADMIN provisioning from the group claim happens only on first provisioning (no `account` row yet). Revoking an ADMIN stays open as written in Q12.
+- **Q7 (deactivation order).** The active-trip check is a plain read with no lock; safe because deactivation holds the account row `FOR UPDATE` and trip start takes it `FOR SHARE` (XD-17). research R3, plan.
+- **RLS reads.** Three bounded, read-only system-scope reads for ADMIN/FLEET_MANAGER (account list, role-change target lookup, ADMIN `GET /api/v1/organizations`), listed identically in research R4 and WW-22 research R6. Open for the coordinator: the deactivation target's organization read (research R4 note).
+- **Deactivated members.** `findBySubject` stays the authority lookup and returns nothing for them; management reads include them with their status (data-model).
+- **Migration.** The `account` backfill runs with `SET LOCAL app.cross_organization = 'on'` and its FlywayUpgradeIT asserts non-zero rows.
+- **Code citations** in spec and research re-checked against `origin/main` cf86b0f (`InvitationService.java` is 267 lines; earlier line numbers were wrong).

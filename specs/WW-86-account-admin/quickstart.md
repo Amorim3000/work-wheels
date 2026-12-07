@@ -7,7 +7,7 @@ Nothing here modifies state outside a local test stack. Run in the task worktree
 ## Read before running
 
 1. `spec.md` (Decisions table with provenance), `review-questions.md` (what is still pending), `traceability.md` (scenario → test).
-2. Check which Pending PO approvals (WW86-D03, WW86-D04, D-WW22-02) and the ADR 0014 amendment were approved before judging the related scenarios.
+2. Check which Pending PO approvals (WW86-D03, D-WW22-02) and the ADR 0014 amendment were approved before judging the related scenarios.
 
 ## Checks (as defined in CONTRIBUTING.md)
 
