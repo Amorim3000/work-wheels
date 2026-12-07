@@ -163,7 +163,7 @@ Each entry has the same fields: stories, question, current requirement and sourc
 - **Alternatives:** keep the official model (BR24 handles full hubs).
 - **Rationale and consequences:** reverses an accepted ADR and touches BR11, BR23, BR24 and three stories.
 - **Recommendation:** reject for I4; revisit after the MVP if returns to full hubs turn out frequent.
-- **Impact:** if accepted: Product Specification BR11/BR24, ADR superseding part of ADR 0011, WW-105/WW-88/WW-23 AC and tests.
+- **Impact:** if accepted: Product Specification BR11/BR23/BR24, ADR superseding part of ADR 0011, WW-105/WW-88/WW-23 AC and tests.
 - **Approver:** PO (+ team for the ADR). **Status:** Pending PO approval.
 
 ### XD-06 Organization setup in separate steps
@@ -285,7 +285,7 @@ Each entry has the same fields: stories, question, current requirement and sourc
 - 403 codes: `ACCESS_DENIED` (role not allowed on the route), `TARGET_NOT_ALLOWED` (the membership policy refuses that role change, including on oneself). Duplicates of existing data are 409 (`HUB_NAME_TAKEN`, like `VEHICLE_IDENTIFIER_TAKEN`). Other 409 codes: `HUB_CAPACITY_BELOW_RULE`, `RULE_CAPACITY_ABOVE_PHYSICAL`, `LAST_ROLE`, `ACCOUNT_DEACTIVATED`, `VEHICLE_HAS_BOOKINGS`, `RELOCATION_ALREADY_OPEN`, `INSUFFICIENT_VEHICLES`, `ALLOCATION_CHANGED`, `DEPARTMENT_EXISTS`, `VEHICLE_NOT_PLACEABLE`, `ORIGIN_MISMATCH`, `HUB_NOT_IN_VEHICLE_ORGANIZATION`, `VEHICLE_NOT_RELOCATABLE`, `VEHICLE_IN_TRIP`, `VEHICLE_LIFECYCLE_CONFLICT`. A vehicle in a trip gets a code per operation (`VEHICLE_IN_TRIP` in relocation, `VEHICLE_LIFECYCLE_CONFLICT` with `currentState` in activation, `VEHICLE_NOT_PLACEABLE` in placement); this is accepted.
 - Allocation adds vehicles, so repeating it is not idempotent: WW-13 proposes an optional `expectedAllocatedCount` guard (409 `ALLOCATION_CHANGED`).
 - Known gap: the existing `POST /api/v1/organizations` answers 400 `INVALID_REQUEST`, not 422. These specs do not migrate existing endpoints; the team decides whether to.
-- Apart from that gap, this matches the existing code (`VehicleExceptionHandler`). **Status:** Engineering; all developers.
+- The 401/403/404/409/422 split matches `VehicleExceptionHandler`, which also has codes outside this list (400 `MALFORMED_REQUEST` for an unreadable body, 409 `VEHICLE_NOT_EDITABLE`, 409 `VEHICLE_TYPE_LOCKED`); the list covers only the codes these nine specs add. **Status:** Engineering; all developers.
 
 ### XD-15a An organization never loses its last Client Manager
 
@@ -390,7 +390,7 @@ Locks are always taken in this order (rows of one type by ascending id), and an 
 
 ### XD-20 Migrations and integration order
 
-- **Migrations:** `main` has migrations V1 to V8; PR #84 adds V9. The specs name migrations by purpose and take the next free number at rebase time. Every migration that backfills data runs `SET LOCAL app.cross_organization = 'on'`: V7 forces RLS on the table owner too, so without it the backfill reads no rows (for example every quota would be 0). Its upgrade test checks the backfilled values.
+- **Migrations:** `main` has migrations V1 to V8; PR #84 adds V9. The specs name migrations by purpose and take the next free number at rebase time. Every new migration that backfills data by reading a table with forced RLS (today `vehicle` and `vehicle_attribute`, V7; after WW-22 also `organization`, `department`, `membership`, `invitation`) runs `SET LOCAL app.cross_organization = 'on'`: V7 forces RLS on the table owner too, so without it the read returns no rows (for example every WW-23 quota would be 0). V8 needed no such setting because `department` has no RLS yet. Its upgrade test checks the backfilled values.
 - **Code added by one story into another's operation:** WW-33 adds the relocation-transit guard to WW-105's initial placement (with its column); WW-91 adds the vehicle-history write to WW-13's allocation (it owns the history table).
 - **Integration order:**
   1. WW-105 (capacity contract, hub table, vehicle count).
@@ -444,7 +444,7 @@ Each spec is on its own branch, not merged. The commit is the state the PO reads
 
 | Target | Owner | What |
 |---|---|---|
-| Product Specification (Google Doc) | PO | Accepted items: BR2 (XD-07), BR4/BR22 (XD-09), BR19 wording (XD-08), D-17 extension (XD-11), §3.3.1 (XD-12), D-10 extension (XD-15b), new last-Client-Manager rule (XD-15a), BR11/BR24 if XD-05 is accepted |
+| Product Specification (Google Doc) | PO | Accepted items: BR2 (XD-07), BR4/BR22 (XD-09), BR19 wording (XD-08), D-17 extension (XD-11), §3.3.1 (XD-12), D-10 extension (XD-15b), new last-Client-Manager rule (XD-15a), BR11/BR23/BR24 if XD-05 is accepted |
 | Jira | PO / story owners | WW-13 AC1–AC3/AC6, WW-33 AC2/AC3, WW-117 AC5 and new AC6, WW-23 AC3 (remove "Q10"), WW-86 AC4/AC6, WW-91 (D-12/D-17 no longer open), WW-37, link "WW-105 blocks WW-13"; Xray WW-15, WW-36, WW-48, WW-98, WW-119 scenario 8, WW-121 scenario 4 |
 | ADRs | Team | ADR 0008 amendment (XD-18), ADR 0014/0018 amendment (XD-15d), ADR 0011 only if XD-05 is accepted |
 | Specs | Francisco Correia | Move accepted items from "Pending PO approval" to "PO decision" in the nine specs |
