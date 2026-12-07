@@ -20,6 +20,7 @@
 ## Phase 1: Foundational
 
 - [ ] T006 Migration "relocation route" (next free number at rebase, XD-20): route side table, checks, FKs, RLS ENABLE + FORCE; vehicle column `relocating_to_hub_id` (uuid NULL, FK → hub; transit marker, Developer contract with WW-105).
+- [ ] T006a Guard in WW-105's `VehicleHubs.placeFromOperatorLocation`: refuse a vehicle with `relocating_to_hub_id` set (`VEHICLE_NOT_PLACEABLE`), plus its IT (RED first). WW-33 owns it because it adds the column (coordinator, 2026-12-07); before WW-33 no vehicle can be in transit.
 - [ ] T007 [P] Extend `FlywayUpgradeIT` for the new migration.
 - [ ] T008 [P] Two-tenant RLS IT for `relocation_route` (write first) `maintenance/RelocationTenantIsolationIT.java`.
 - [ ] T009 `findByIdForUpdate` on the vehicle, only if WW-105/WW-30 have not added it.

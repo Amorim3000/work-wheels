@@ -43,7 +43,7 @@ Independent transactions, synchronized start (latch), real PostgreSQL, assertion
 ## Ownership of tests
 
 - **Owned by WW-33:** all rows above except where noted.
-- **Owned by consumer stories (integration):** WW-30 — booking never assigns a vehicle in transit (race with relocation start); WW-87 — trip start refused for a vehicle not at the booking's hub; WW-88 — return vs relocation completion on the last place (WW-33 keeps its own side); WW-90 — relocation tickets excluded from repair KPIs; WW-105 — BR11/BR23 rule itself (C14); WW-105 — initial placement refuses a vehicle with `relocating_to_hub_id` set (`VEHICLE_NOT_PLACEABLE`).
+- **Owned by consumer stories (integration):** WW-30 — booking never assigns a vehicle in transit (race with relocation start); WW-87 — trip start refused for a vehicle not at the booking's hub; WW-88 — return vs relocation completion on the last place (WW-33 keeps its own side); WW-90 — relocation tickets excluded from repair KPIs; WW-105 — BR11/BR23 rule itself (C14). Initial placement refusing a vehicle with `relocating_to_hub_id` set (`VEHICLE_NOT_PLACEABLE`) is **owned by WW-33** (T006a), because WW-33 adds the column and the guard.
 
 ## Test data
 
