@@ -1,6 +1,6 @@
 # Feature Specification: WW-35 — Start and resolve maintenance tickets
 
-**Feature branch:** `WW-35-resolve-tickets` (stacked on `WW-34-technician-tickets`, which contains WW-116; WW-35 depends on WW-34)
+**Feature branch:** `WW-35-update-and-resolve-maintenance-tickets` (stacked on `WW-34-Technician-ticket-list`, which contains WW-116; WW-35 depends on WW-34)
 **Created:** 2026-12-07 | **Status:** Draft for approval | **Reviewer:** Nuno Costa
 **Input:** [WW-35](https://work-wheels-tqs.atlassian.net/browse/WW-35) acceptance criteria as pasted by the owner on 2026-12-07; [US15](../../doc/content/requirements/user-stories/us15.md); the [product baseline](../../doc/content/requirements/product-baseline.md) (BR17, BR18; ADR 0013, ADR 0016); decision D-11 (no offline support), which supersedes US15 AC3 and the offline part of AC6. Feeds the KPI story WW-90 (time to resolve). Xray: umbrella Test [WW-50](https://work-wheels-tqs.atlassian.net/browse/WW-50), to be split per criterion.
 

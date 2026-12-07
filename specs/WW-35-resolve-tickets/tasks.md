@@ -1,6 +1,6 @@
 # Tasks: WW-35 — Start and resolve maintenance tickets
 
-- [ ] T001 Spec and plan agreed. **Milestone 1:** owner creates the Jira branch link and sets the issue to *Em Progresso* (a local branch `WW-35-resolve-tickets` already exists, stacked on WW-34).
+- [ ] T001 Spec and plan agreed. **Milestone 1:** owner creates the Jira branch link and sets the issue to *Em Progresso* (a local branch `WW-35-update-and-resolve-maintenance-tickets` already exists, stacked on WW-34).
 - [ ] T002 Tests first: domain transitions, `TicketWorkServiceTest`, fleet release (`VehicleTest`, `FleetApiIT`), `TicketResolutionApiIT`, `TicketEventTenantIsolationIT`, feature + steps, vitest helpers, e2e and authorization rows.
 - [ ] T003 Backend: migration, domain, repository and lock, fleet release, service, controllers, routes, settings.
 - [ ] T004 Frontend: actions, messages and history in `MyTickets`, helpers.
