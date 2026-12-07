@@ -58,8 +58,10 @@ test('a technician starts work and resolves the only blocker: the vehicle is ava
 
   const detail = await openDetail(tech.page, identifier);
   await detail.getByRole('button', { name: `Start work: ${identifier}` }).click();
-  await expect(detail.getByText('Work started.')).toBeVisible();
+  // Review L2: the outcome takes the focus, and the reload keeps the panel (and the next action) mounted.
+  await expect(detail.getByRole('status').filter({ hasText: 'Work started.' })).toBeFocused();
   await expect(detail.getByText('In progress')).toBeVisible();
+  await expect(detail.getByRole('button', { name: `Resolve: ${identifier}` })).toBeVisible();
   const history = detail.getByRole('region', { name: 'Ticket history' });
   await expect(history.getByRole('listitem')).toHaveCount(3);
   await expect(history.getByRole('listitem').last()).toContainText('Work started by');
@@ -126,6 +128,8 @@ test('a stale screen is refused with a clear message and reloaded, and the histo
   // The screen's version is stale, so the server answers TICKET_VERSION_CONFLICT before judging the transition; the
   // ticket is reloaded in place and now shows that it is resolved, with no action left.
   await expect(detail.getByRole('alert')).toContainText('Someone else changed this ticket');
+  await expect(detail.getByRole('alert')).not.toContainText('list');
+  await expect(detail.getByRole('alert')).toBeFocused();
   await expect(detail.getByText('Resolved').first()).toBeVisible();
   await expect(detail.getByRole('button', { name: new RegExp(`(Start work|Resolve): ${identifier}`) })).toHaveCount(0);
   const after = await (await request.get(`/api/v1/tickets/${id}/history`, asBearer(manager.token))).json();

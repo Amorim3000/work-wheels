@@ -65,6 +65,23 @@ describe("ticketErrorMessage", () => {
     expect(message).not.toContain(code);
   });
 
+  // Review L3: on the technician's screen the ticket reloads in place (there is no list to reload), and a VEHICLE_BUSY
+  // during a status change rolls the whole change back, so nothing was saved.
+  it("words a technician's conflict without sending them to a list, and a busy vehicle as nothing saved", () => {
+    const conflict = ticketErrorMessage("TICKET_VERSION_CONFLICT", "technician");
+    expect(conflict).toMatch(/Someone else changed this ticket/);
+    expect(conflict).not.toMatch(/list/i);
+    const busy = ticketErrorMessage("VEHICLE_BUSY", "technician");
+    expect(busy).toMatch(/not saved|nothing was saved/i);
+    expect(busy).not.toMatch(/ticket was saved/i);
+    expect(busy).toMatch(/try again/i);
+  });
+
+  it("keeps the operator wording when no audience is given, and falls back to it for other codes", () => {
+    expect(ticketErrorMessage("VEHICLE_BUSY")).toMatch(/saved.*repeat/i);
+    expect(ticketErrorMessage("TICKET_NOT_FOUND", "technician")).toBe(ticketErrorMessage("TICKET_NOT_FOUND"));
+  });
+
   it("falls back to a generic message for an unknown code and never leaks the raw code", () => {
     expect(ticketErrorMessage("SOMETHING_NEW")).toBe("The request could not be completed. Try again.");
     expect(ticketErrorMessage(undefined)).toBe("The request could not be completed. Try again.");
@@ -294,6 +311,13 @@ describe("releaseMessage", () => {
     expect(releaseMessage("KEPT_BY_TICKET", true)).toContain("another blocking ticket");
     expect(releaseMessage("KEPT_BY_FAULT", true)).toContain("blocking fault");
     expect(releaseMessage("NOT_IN_MAINTENANCE", true)).toContain("state is unchanged");
+  });
+
+  it("says when the resolution is saved but the vehicle's state could not be confirmed (review M2)", () => {
+    const message = releaseMessage("RELEASE_UNCERTAIN", true);
+    expect(message).toMatch(/^Ticket resolved\./);
+    expect(message).toMatch(/could not be confirmed/);
+    expect(message).not.toContain("RELEASE_UNCERTAIN");
   });
 
   it("never claims a release it was not told about", () => {

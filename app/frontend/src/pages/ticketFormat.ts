@@ -32,9 +32,19 @@ const MESSAGES: Record<string, string> = {
     "This ticket cannot make that change from its current status. The ticket has been reloaded.",
 };
 
+/**
+ * WW-35 (review L3): the technician's screen has no list to reload (the ticket reloads in place), and a VEHICLE_BUSY
+ * during a status change rolls the whole change back, so nothing was saved.
+ */
+const TECHNICIAN_MESSAGES: Record<string, string> = {
+  TICKET_VERSION_CONFLICT: "Someone else changed this ticket. It has been reloaded: check it and try again.",
+  VEHICLE_BUSY: "Nothing was saved: the vehicle was being changed by someone else. Try again.",
+};
+
 /** Plain-language text for a stable API error code; the raw code is never shown to the user. */
-export function ticketErrorMessage(code: string | undefined): string {
-  return (code && MESSAGES[code]) || GENERIC;
+export function ticketErrorMessage(code: string | undefined, audience: "operator" | "technician" = "operator"): string {
+  if (!code) return GENERIC;
+  return (audience === "technician" && TECHNICIAN_MESSAGES[code]) || MESSAGES[code] || GENERIC;
 }
 
 export const STATUS_LABEL: Record<string, string> = {
@@ -190,6 +200,8 @@ export function releaseMessage(release: string | null | undefined, vehicleActive
       return "Ticket resolved. The vehicle stays in maintenance: it still reports a blocking fault.";
     case "NOT_IN_MAINTENANCE":
       return "Ticket resolved. The vehicle was not in maintenance, so its state is unchanged.";
+    case "RELEASE_UNCERTAIN":
+      return "Ticket resolved. The vehicle's state could not be confirmed: check it before it is used, or tell the operator.";
     default:
       return "Ticket resolved.";
   }

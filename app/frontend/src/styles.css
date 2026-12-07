@@ -393,3 +393,9 @@ dl.facts dd {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* WW-35: an action button stays focusable while its request runs (review L2), so it is marked aria-disabled. */
+.ticket-actions button[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: progress;
+}

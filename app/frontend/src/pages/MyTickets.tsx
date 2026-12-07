@@ -238,12 +238,19 @@ function Detail({
   const [busy, setBusy] = useState(false);
   const [reloads, setReloads] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  const outcome = useRef<HTMLParagraphElement>(null);
+  const failure = useRef<HTMLParagraphElement>(null);
+
+  // A different ticket starts empty; a reload of the same ticket keeps it on screen (and the focused button mounted) until
+  // the new answer arrives (review L2).
+  useEffect(() => {
+    setDetail(null);
+    setHistory(null);
+  }, [id]);
 
   useEffect(() => {
     // A slow answer for a ticket that is no longer open must not fill this panel.
     let current = true;
-    setDetail(null);
-    setHistory(null);
     api<TicketDetail>(`/api/v1/technician/tickets/${id}`)
       .then((d) => {
         if (current) setDetail(d);
@@ -251,7 +258,7 @@ function Detail({
       .catch((e) => {
         if (!current) return;
         const code = e instanceof ApiError ? e.code : undefined;
-        setError(ticketErrorMessage(code));
+        setError(ticketErrorMessage(code, "technician"));
         // A ticket that is no longer yours (reassigned) leaves the list on the next load.
         if (code === "TICKET_NOT_FOUND") onGone();
       });
@@ -268,7 +275,8 @@ function Detail({
     };
   }, [id, onGone, reloads]);
 
-  // WW-35: start work or resolve. The button is disabled while the request runs, so a double tap sends one request; after a
+  // WW-35: start work or resolve. While the request runs the button is aria-disabled and change() ignores taps (a
+  // disabled button would drop the keyboard focus), so a double tap sends one request; after a
   // conflict the ticket is reloaded so the next try uses the current version. No offline queue (D-11).
   const change = async (status: "IN_PROGRESS" | "RESOLVED") => {
     if (!detail || busy) return;
@@ -288,7 +296,7 @@ function Detail({
       setReloads((n) => n + 1);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
-      setError(ticketErrorMessage(code));
+      setError(ticketErrorMessage(code, "technician"));
       // A ticket that is no longer yours leaves the list; any other conflict reloads this ticket in place (it keeps its
       // message on screen, even when the ticket was resolved elsewhere) so the next try uses the current version.
       if (code === "TICKET_NOT_FOUND") onGone();
@@ -303,6 +311,16 @@ function Detail({
     heading.current?.focus();
   }, []);
 
+  // After a status change the outcome (or the refusal) takes the focus, so it is read out and the keyboard position is not
+  // lost while the ticket reloads (review L2).
+  useEffect(() => {
+    if (notice) outcome.current?.focus();
+  }, [notice]);
+  useEffect(() => {
+    if (error && detail) failure.current?.focus();
+    // Only a new message moves the focus, not the reload that follows it.
+  }, [error]);
+
   return (
     <section className="detail" id={`detail-${id}`} aria-labelledby={`detail-heading-${id}`}>
       <div className="detail-head">
@@ -314,7 +332,7 @@ function Detail({
         </button>
       </div>
       {error && (
-        <p role="alert" className="error">
+        <p role="alert" className="error" tabIndex={-1} ref={failure}>
           {error}
         </p>
       )}
@@ -324,7 +342,7 @@ function Detail({
         </p>
       )}
       {notice && (
-        <p role="status" className="ok">
+        <p role="status" className="ok" tabIndex={-1} ref={outcome}>
           {notice}
         </p>
       )}
@@ -400,8 +418,8 @@ function Actions({
     <div className="ticket-actions">
       <button
         type="button"
-        disabled={busy}
-        aria-label={`${action.label}: ${vehicle}`}
+        aria-disabled={busy}
+        aria-label={`${busy ? "Saving…" : action.label}: ${vehicle}`}
         onClick={() => onChange(action.status)}
       >
         {busy ? "Saving…" : action.label}
