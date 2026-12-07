@@ -269,7 +269,7 @@ function Detail({
   }, [id, onGone, reloads]);
 
   // WW-35: start work or resolve. The button is disabled while the request runs, so a double tap sends one request; after a
-  // conflict the ticket and the list are reloaded so the next try uses the current version. No offline queue (D-11).
+  // conflict the ticket is reloaded so the next try uses the current version. No offline queue (D-11).
   const change = async (status: "IN_PROGRESS" | "RESOLVED") => {
     if (!detail || busy) return;
     setBusy(true);
@@ -289,10 +289,10 @@ function Detail({
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
       setError(ticketErrorMessage(code));
-      if (reloadsListAfter(code)) {
-        onGone();
-        if (code !== "TICKET_NOT_FOUND") setReloads((n) => n + 1);
-      }
+      // A ticket that is no longer yours leaves the list; any other conflict reloads this ticket in place (it keeps its
+      // message on screen, even when the ticket was resolved elsewhere) so the next try uses the current version.
+      if (code === "TICKET_NOT_FOUND") onGone();
+      else if (reloadsListAfter(code)) setReloads((n) => n + 1);
     } finally {
       setBusy(false);
     }
