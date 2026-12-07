@@ -1,8 +1,8 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-15 (D-WW22-02, DEC-09 ADR amendment, WW86-D04), XD-08 wording fix, Q14.
 
 # Review questions: WW-22
 
-Recommendations below are recommendations, not decisions. Nothing here is approved.
+This file is history. The original questions and recommendations are kept as written. Each has an "Outcome (2026-12-07)" block from the review consolidation (review report of 2026-12-07 and the cross-cutting register, which wins for cross-cutting items). "Decided by reviewer" is not PO approval.
 
 ## Q1. Who may grant which role: WW-22 (client manager) versus WW-86 (platform admin)
 
@@ -19,6 +19,8 @@ Recommendations below are recommendations, not decisions. Nothing here is approv
 
 **Blocking?** Blocks implementation (AC2); the spec can proceed with the marker. **Who decides:** PO (who grants what), team (shared `RoleGrantPolicy` between WW-22 and WW-86).
 
+**Outcome (2026-12-07).** Decision: alternative A. A client manager manages only `EMPLOYEE`, only in his own organization (D-WW22-01). Shared matrix with WW-86 (WW86-D02): ADMIN → FLEET_MANAGER, CLIENT_MANAGER; FLEET_MANAGER → CLIENT_MANAGER, TECHNICIAN; CLIENT_MANAGER → EMPLOYEE in own org; nobody assigns ADMIN through the product; no self-assignment; a role change never changes the tenant; roles outside the actor's authority stay untouched; ADMIN has no business permissions. One shared membership policy and service. Endpoints stay separate (see C5b outcome). Provenance: Reviewer decision (XD-15), confirmed by the story author. Evidence: FR-C3, FR-M2, ADR 0014, `InvitationService.authorize()`. Status: Decided by reviewer; it extends the PO-accepted invitation matrix to role changes, so it is listed for PO confirmation in the consolidated PO document, not blocking implementation.
+
 ## Q2. What "duplicate active membership" means, and DB constraint versus service check
 
 **Context.** Jira AC4. The schema has no active/inactive state; PK `(subject, role)` already prevents duplicates (`V6`). "Active" will exist only after WW-86 deactivation (D-10, tier b).
@@ -34,6 +36,8 @@ Recommendations below are recommendations, not decisions. Nothing here is approv
 
 **Blocking?** Non-blocking for the spec; blocks the AC4 oracle wording. **Who decides:** team; PO only if a repeat must be an error.
 
+**Outcome (2026-12-07).** Decision: alternative A. Keep PK `(subject, role)` as the guard; the `PUT` is declarative and idempotent (repeat → `200` with current state). The earlier note that WW-86 "turns the PK into a partial unique index over active rows" is withdrawn: WW-86 puts active/inactive on an `account` entity and keeps the PK. Provenance: Engineering recommendation. Evidence: V6; WW-86 review §3. Status: Engineering decision. Difference recorded: this file's original text assumed a future PK change; the review report says it is not needed.
+
 ## Q4. Which department is "the employee's department" when a person holds several roles
 
 **Context.** Spec §3.1: "The Department–Membership association describes employee affiliation; other roles need not belong to an employee department." As built, every role row has its own `department_id`; nothing keeps them equal.
@@ -46,6 +50,8 @@ Recommendations below are recommendations, not decisions. Nothing here is approv
 
 **Blocking?** Blocks the WW-30 contract and implementation. **Who decides:** PO (who may book), team (storage).
 
+**Outcome (2026-12-07).** Decision: alternative A. One employee affiliation per person per organization, written to all of that person's membership rows in the organization; no `member` table. Only explicitly assigned roles grant permissions; booking is an `EMPLOYEE` permission (ADR 0014, no implied roles), so `bookingDepartmentOf` is empty for a subject without `EMPLOYEE`. Roles without employee activity need no artificial department. Provenance: Engineering recommendation (storage), meaning from Product Specification §3.1 and ADR 0014. Status: Resolved by source (who may book) and Engineering decision (storage).
+
 ## Q5. Ordering of a move and a concurrent booking
 
 **Context.** BR19 says bookings made after the move use the new department; ADR 0003 locks the department row in booking.
@@ -53,6 +59,8 @@ Recommendations below are recommendations, not decisions. Nothing here is approv
 **Alternatives.** A: booking reads membership `FOR SHARE`, placement `FOR UPDATE` (serialized, small cost). B: no extra lock, accept that a booking racing a move may use the old department.
 
 **Recommendation.** A; agree with the WW-30 owner (Afonso). **Blocking?** Blocks implementation of the WW-30 side only. **Who decides:** engineering (WW-22 and WW-30 owners).
+
+**Outcome (2026-12-07).** Decision: serialize through one stable lock per person, not through the membership rows alone (rows can be added or removed by a role change). Global order XD-17: transfer and role change lock `account → membership`; WW-30 booking creation takes `account` FOR SHARE, then `department`, then `vehicle`. A booking racing a transfer is attributed wholly to the old or the new department in commit order. No distributed lock. Provenance: Developer contract with WW-30 (Afonso Amorim as WW-30 developer) and WW-86 (owner of the `account` row), XD-17. Difference recorded: the original recommendation (booking reads membership FOR SHARE) is replaced by the `account` row lock from the register. Status: Open, blocking for implementation of the transfer lock until WW-86's `account` table exists and WW-30 accepts the order.
 
 ## Q6. BR19 transfer test before booking exists
 
@@ -67,6 +75,8 @@ Recommendations below are recommendations, not decisions. Nothing here is approv
 
 **Blocking?** Blocks AC3 acceptance, not the spec. **Who decides:** PO (can WW-22 close with AC3 pending?), QA.
 
+**Outcome (2026-12-07).** Decision: alternative A. WW-22 tests the affiliation rule (unit, TDD) and that a placement touches no booking; the BR19 integration test runs against the real WW-30 implementation. No test-only booking table. WW-22 may be implemented before WW-30 but AC3 is not declared verified before that integration evidence exists. Provenance: Reviewer decision (XD-08 for the rule). Status: Decided; AC3 acceptance blocked by WW-30 (owner: WW-30 developer). Whether WW-22 may close with AC3 pending is a PO acceptance question (PO role of Afonso Amorim).
+
 ## Q7. Removing or demoting the last client manager
 
 **Context.** Not covered by any source. With Q1-B, or a manager editing his own roles, an organization can lose its only manager.
@@ -74,6 +84,8 @@ Recommendations below are recommendations, not decisions. Nothing here is approv
 **Alternatives.** A: refuse (409 `LAST_CLIENT_MANAGER`). B: allow; the fleet manager or admin re-invites. C: forbid any change to one's own roles (covers the common case only).
 
 **Recommendation.** C plus A. **Blocking?** Non-blocking for the ACs; blocks the edge case. **Who decides:** PO.
+
+**Outcome (2026-12-07).** Decision: D-WW22-02. An organization that has an active client manager can never lose its last one, by role change (WW-22, WW-86) or deactivation (WW-86); `409 LAST_CLIENT_MANAGER`, no partial effect, serialized (`account → organization`, XD-17). An admin or fleet manager names another client manager first. Self-change is already excluded by D-WW22-01. Provenance: Reviewer decision, new rule not in the Product Specification → Pending PO approval (XD-15). Status: Decided by reviewer, pending PO approval; not an open question.
 
 ## Q8. Which identity fields the member list shows
 
@@ -83,11 +95,15 @@ Recommendations below are recommendations, not decisions. Nothing here is approv
 
 **Recommendation.** A for now (data minimization; no change to WW-85). **Blocking?** Blocks the UI list usability, not the API. **Who decides:** team; PO if names are required.
 
+**Outcome (2026-12-07).** Decision: show name and e-mail; the OIDC subject is the identifier, never the main visible label. Reuse the profile data that WW-86/WW-85 keep on the local account (captured at provisioning), not a per-member Authentik call and not a copy per membership row. Provenance: Developer contract with WW-86 (account/profile) and WW-85 (capture at sign-in). Difference recorded: original recommendation A (e-mail from the invitation only) is replaced. Status: Open, non-blocking for the API; blocks the members list UI until the profile source exists.
+
 ## Q9. 404 or 403 for another organization's id
 
 **Context.** ADR 0016 does not state a status; its addendum only records a no-existence-leak test with 404 bodies. The vehicle contract (H14) and WW-30's description say 404; WW-85 AC says "refused without revealing that they exist". The provisioning path answers 403 for another organization's department (`InvitationService.java:221-224`).
 
 **Recommendation.** 404 with a not-found code, same body as a missing id; 403 only for a missing role. Consider aligning the invitation path later (not in this story). **Blocking?** Non-blocking. **Who decides:** team.
+
+**Outcome (2026-12-07).** Decision: `404` for unknown or other-organization resources (same body), `403` only for a missing role. Provenance: Engineering recommendation (XD-14). Status: Engineering decision. Aligning the invitation path (403 today) is not part of this story.
 
 ## Q10. Row-level security on `department` and `membership`
 
@@ -97,17 +113,25 @@ Recommendations below are recommendations, not decisions. Nothing here is approv
 
 **Recommendation.** B if the team accepts the system-scope wrapping in the identity path; else A. **Blocking?** Blocks implementation. **Who decides:** engineering, with the WW-85 owner (shared code).
 
+**Outcome (2026-12-07).** Decision: alternative B, extended. RLS (ENABLE + FORCE + tenant policy, as V7) on `organization`, `department`, `membership` and `invitation`, coordinated by WW-22; WW-23 and WW-24 consume it. Reuse `TenantContext` and `TenantTransactionManager`; the scope is set before the transaction starts. `TenantContext.system(...)` is never a substitute for authorization; identity lookups that run before the tenant is known are bounded, justified one by one and transactional. A person with an operator role and `CLIENT_MANAGER` stays limited to his client organization for client-manager operations (explicit filter). Tests use real PostgreSQL with an app user without BYPASSRLS. Provenance: Official requirement (BR17, ADR 0016) for the safety net; Engineering recommendation for the shape (XD-16). Status: Engineering decision; Developer contract with WW-85 (shared identity code), not blocking the spec.
+
 ## Q11. Department name rules
 
 Existing constraint is case-sensitive, 120 characters. Recommend case-insensitive uniqueness, trimmed. Non-blocking. PO/team.
+
+**Outcome (2026-12-07).** Decision: trim, 1–120 characters, unique per organization ignoring case. Provenance: Engineering recommendation. Status: Engineering decision.
 
 ## Q12. Operator read access to client departments
 
 BR17 allows operator roles to cross organizations; no AC asks for it. WW-13 (organization creation) may want it. Recommend: not in WW-22. Non-blocking. PO.
 
+**Outcome (2026-12-07).** Decision: no operator query or management of client departments in this story. Provenance: Reviewer decision. Status: Decided; can be added by a later story if WW-13 needs it.
+
 ## Q13. Validation error status for the new routes
 
 ADR 0016 addendum: validation failures are `422 VALIDATION_FAILED`; the provisioning handler returns `400 INVALID_REQUEST` (`ProvisioningExceptionHandler.java:41-49`). Recommend 422 for new routes, per the ADR. Non-blocking. Team.
+
+**Outcome (2026-12-07).** Decision: `422 VALIDATION_FAILED` for the new routes. Provenance: Official requirement (ADR 0016 addendum), XD-14. Status: Resolved by source.
 
 ## Inconsistencies found (reported, not resolved)
 
@@ -124,6 +148,23 @@ ADR 0016 addendum: validation failures are `422 VALIDATION_FAILED`; the provisio
 11. Validation status: ADR 0016 addendum (422 `VALIDATION_FAILED`) versus provisioning handler (400 `INVALID_REQUEST`).
 12. Spec §3.1 says other roles need not belong to an employee department, but every membership row carries a department and invitations always set one (`InvitationService` targets).
 13. CONTRIBUTING.md says "the seven approved ADRs"; the index has ADR 0001-0018.
+
+**Outcome (2026-12-07) for the inconsistencies.**
+
+1. and 2. Old US02 / WW-37 text ("one current role", "a single role", "quota usage is recalculated"): keep the Jira AC and BR19 as written; propose a wording fix of WW-37 and the repo US02 to the PO, together with Appendix B historical item 7 ("Quota transfer on a department change per BR19"), which contradicts the BR19 catalogue and §3.1. Provenance: Pending PO approval (XD-08). Status: Decided by reviewer, pending PO approval; not blocking.
+3. Jira comment about API paths: informational; no action in the spec.
+4. ADR 0007/0009 "the user's department": read as the booking's stored department (BR19 prevails). Provenance: Official requirement (BR19). Status: Resolved by source; an ADR wording note is for the team, not this story.
+5. WW-86 lists BR19: BR19 transfer semantics stay with WW-22 (rule) and WW-30 (storage); WW-86 only must not break them. Status: Resolved (XD-08).
+6. Missing RLS on organization tables: WW-22 coordinates the extension (Q10 outcome, XD-16). Status: Engineering decision.
+7. 404 vs 403: Q9 outcome (XD-14). Status: Engineering decision.
+8. "Active" membership: active/inactive is on WW-86's `account`; the PK stays (Q2 outcome).
+9. One client organization per account not enforced in the database: unchanged; placement never changes the organization (DEC-07). Residual risk stays recorded in ADR 0016.
+10. Missing Jira links (WW-85, WW-86, WW-30): to be added by the story author; never edited by agents. Status: Open, non-blocking, owner story author.
+11. 422 vs 400: Q13 outcome.
+12. Department on every role row: one affiliation per person, written to all rows; non-employee roles need no artificial department (Q4 outcome).
+13. CONTRIBUTING.md ADR count: outside this story.
+14. (new) Role resolution: `ProvisionedJwtConverter.authorities` intersects the Authentik claims with local memberships, and `ProvisionedSessionFilter` reuses the session's original claims. Removing a role takes effect on the next request; adding one does not. FR-008 therefore depends on XD-15 (local memberships as the role authority), which needs an ADR 0014/0018 amendment or a new ADR and coordination with WW-85 and WW-86. Status: Decided by reviewer (WW86-D01 = XD-15); ADR change pending team approval; blocking for the "added role works on the next request" part of AC2.
+15. (new) WW-22 and WW-86 drafts proposed incompatible role policies and WW-86 accepted `departmentId` on its role endpoint: resolved by the shared policy (Q1 outcome) and by WW-86 not changing departments (C5b outcome).
 
 ## Cross-story review (2026-12-07)
 
@@ -153,3 +194,28 @@ Recorded after all nine I4 specs were drafted. These are coherence notes. None i
   - 404 vs 403 for another organization's id.
   WW-22 Q9/Q13 raise this. Recommendation: one team decision recorded against ADR 0016 before the first of these stories merges.
 - C5b: **Two endpoints for one function.** WW-22 proposes `PUT /api/v1/memberships/{subject}` with `roles[]`, and WW-86 proposes `PUT /api/v1/admin/accounts/{subject}/roles`. Besides the policy in C5, decide whether there is one endpoint with role-based authorization or two, and which story owns it. Recommendation: one membership endpoint owned by WW-22, with WW-86 adding the admin's authorization rules to it.
+
+**Outcome (2026-12-07) for the cross-story notes.**
+
+- C3: replaced by the register's global lock order XD-17: `account → membership → organization → department → ticket → booking → trip → vehicle → hub`. WW-22: transfer and role change `account → membership`; last-Client-Manager check `account → organization`. Provenance: Engineering recommendation; Developer contract with WW-30/31/87/88 owners and WW-86. Status: Open as a contract, blocking the transfer-lock implementation until WW-86's `account` table exists. No spec claims deadlock freedom.
+- C5: resolved by D-WW22-01 = WW86-D02 (Q1 outcome). Provenance: Reviewer decision (XD-15).
+- C5b: decision changed from the original recommendation. Two external endpoints, one shared policy and service: `PUT /api/v1/memberships/{subject}` (WW-22, organization management: `EMPLOYEE` and department) and `PUT /api/v1/admin/accounts/{subject}/roles` (WW-86, platform administration: roles only, no `departmentId`), plus the existing `POST /api/v1/invitations`. Each modifies only the roles the actor may manage. Provenance: Reviewer decision (review report §7). Status: Developer contract with WW-86.
+- C6: WW-22 owns the RLS extension to `organization`, `department`, `membership`, `invitation` (XD-16). Status: Engineering decision; WW-23 and WW-24 consume.
+- C7: WW-22's item (booking stores `department_id` at acceptance, never changes it) stays, with the lock changed: booking takes `account` FOR SHARE, not membership (XD-17). Snapshot contents are XD-09 (WW-30 owner). Status: Developer contract with WW-30 (Afonso Amorim as WW-30 developer).
+- C9: resolved by XD-14 (Q9 and Q13 outcomes).
+
+## Q14. Removing an employee's only role (new, 2026-12-07)
+
+**Context.** With D-WW22-01 a client manager can remove `EMPLOYEE`. If that is the person's only role in the organization, no membership row remains: the person loses all access and their organization link, which looks like deactivation but without WW-86's rules (D-10 cancellation, preserved history). The review report asks not to confuse role removal, transfer and deactivation.
+
+**Alternatives.** A: refuse (`409`, code to be agreed with WW-86) and point to WW-86 deactivation. B: allow; the person becomes an identity without organization and can be re-invited; future bookings follow WW86-D04.
+
+**Recommendation.** A, so leaving an organization always goes through one audited path (WW-86).
+
+**Outcome (2026-12-07).** Provenance: Pending PO approval (new behaviour). Until decided, the contract refuses it (alternative A) and records it as provisional. Status: Open, non-blocking for the other ACs; owner PO (Afonso Amorim, PO role), with WW-86.
+
+## Differences between the review report and the register (2026-12-07)
+
+- Lock order: the report recommends "a common, stable lock on the account or affiliation"; the register fixes it as `account → membership` and `account → organization` (XD-17). The register is followed.
+- Last Client Manager: the report calls it "confirmed by the user"; the register labels it Pending PO approval (XD-15). The spec uses Pending PO approval.
+- Role-removal effects on bookings (WW86-D04, XD-10) are not in the WW-22 report; they apply here because the role-change service is shared. Recorded as Pending PO approval (DEC-10).

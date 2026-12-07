@@ -1,4 +1,4 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-15, XD-08, Q14.
 
 # Specification Quality Checklist: WW-22 — Manage departments and employees
 
@@ -17,8 +17,8 @@ Marked by the authoring agent as a self-check; a reviewer must confirm. `[x]` = 
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain — open: Q1, Q2, Q4, Q7, Q9, Q11, Q12 (intended: no guessed defaults).
-- [ ] Requirements are testable and unambiguous — FR-006, FR-010, FR-012 depend on open decisions.
+- [x] No [NEEDS CLARIFICATION] markers remain — Q1–Q13 have outcomes (2026-12-07); remaining items are labelled Pending PO approval (DEC-05, DEC-08, DEC-10, Q14) or Developer contract, not markers.
+- [ ] Requirements are testable and unambiguous — testable, but FR-008 (role additions) depends on DEC-09 (ADR amendment) and FR-018 on PO approval of DEC-08.
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic
 - [x] All acceptance scenarios are defined (one per Jira AC)
@@ -30,9 +30,9 @@ Marked by the authoring agent as a self-check; a reviewer must confirm. `[x]` = 
 
 - [ ] All functional requirements have clear acceptance criteria — FR-014 (RLS) and FR-017 are verified by tests, not by a Jira AC.
 - [x] User scenarios cover primary flows
-- [ ] Feature meets measurable outcomes defined in Success Criteria — not assessable before implementation; SC-003 needs WW-30.
+- [ ] Feature meets measurable outcomes defined in Success Criteria — not assessable before implementation; SC-003 needs WW-30; SC-006 needs DEC-08 approval.
 - [ ] No implementation details leak into specification — see the first item.
 
 ## Notes
 
-- Gate fails on open decisions; recorded and not resolved, as instructed. Clarify (`/speckit-clarify`) was skipped (interactive).
+- Review consolidated 2026-12-07 from the review report and the cross-cutting register. Gate still fails on pending PO approvals and developer contracts; the spec is not approved.
