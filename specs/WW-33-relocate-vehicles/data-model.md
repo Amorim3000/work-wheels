@@ -33,6 +33,12 @@ OPEN ──assign (WW-116)──▶ ASSIGNED ──start (technician)──▶ I
 start on IN_PROGRESS / complete on RESOLVED ──▶ no effect, returns current state
 ```
 
+## Added to `vehicle` (fleet module, WW-33 migration)
+
+| Column | Type | Meaning | Source |
+|---|---|---|---|
+| `relocating_to_hub_id` | uuid NULL, FK → hub | set when the technician starts a relocation, cleared on completion; lets fleet refuse initial placement of a vehicle in transit | XD-13, developer contract with WW-105 |
+
 ## Consumed
 
 - **Vehicle** (fleet; `current_hub` by WW-105): `id`, `organization_id`, `state`, `active`, `current_hub` (nullable, D-05).
