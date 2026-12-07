@@ -11,6 +11,13 @@ Local results on 2026-12-07, branch `WW-26-operator-fleet-dashboard`, head `4926
 - Negative control: changing the shortage rule from `available <= threshold` to `available < threshold` made `FleetOverviewTest` and `ShortagePolicyTest` fail (8 failures of 34); the rule was restored.
 - Concurrency: `DashboardConcurrencyIT` opens 12 blocking tickets at once while 4 threads read the dashboard; every read counts each vehicle once and the final read shows 0 available and 12 in maintenance. A second, deterministic test shows a state change in an open transaction is not counted and is counted after the commit. Whether reads really interleaved with the writes is not forced (W26-F-01).
 
+## After the independent review (W26-F-11 to W26-F-15), head `4b240a7`
+- `make verify` exit 0 at `4b240a7`: **395 unit and 218 integration/Cucumber tests, 0 failures**, **62 frontend tests**. Changed or new suites: `FleetDashboardServiceTest` 10 (was 8), `DashboardConcurrencyIT` 3 (was 2), `DashboardSnapshotIT` 1 (new), `DashboardApiIT` 19, `AcceptanceIT` 39, `dashboardFormat.test.ts` 15 (was 13).
+- The new `shortageSummary` vitest cases failed (2 of 15) before the wording change and passed after it.
+- Negative control for W26-F-12: with `overview()` given no transaction (`TransactionOperations.withoutTransaction()`), `DashboardSnapshotIT` failed (1 failure: the vehicle allocated between the two reads was counted under "other organizations"); the configuration was restored and the test passes.
+- `DashboardConcurrencyIT` now also swaps the states of two vehicles inside one transaction 60 times while 3 readers read; every read showed exactly 3 available, 3 in maintenance, 2 reserved, 2 in use.
+- `make e2e` (run with `flock /tmp/ww-e2e.lock`) at `4b240a7`: **77 of 77 passed**, including the loading-status test with the always-mounted status element.
+
 ## Manual pass at http://localhost:3000 (T014) - pending
 Not done by the agent. To be recorded from what the person actually saw.
 
