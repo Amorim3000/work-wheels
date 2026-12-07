@@ -52,7 +52,7 @@ Engineering findings behind plan.md, and the decision register for this story. P
 
 ## R4 — BR23 coupling (XD-01, XD-02, F12 option A)
 
-- WW-105 publishes `organization.api.HubCapacity.admitAllocation(organizationId, additionalVehicles)` returning `CapacityDecision(outcome, sumEffectiveCapacity, allocatedVehicles)`; it is `Propagation.MANDATORY`, locks the organization row, counts F through `HubOccupancy.vehiclesAllocatedTo` (implemented by fleet) and applies the exact-ratio rule (warning when 4 × (F + k) > 3 × C, refusal when C < F + k).
+- WW-105 publishes `organization.api.HubCapacity.admitAllocation(organizationId, additionalVehicles)` returning `CapacityDecision(outcome, sumEffectiveCapacity, allocatedVehicles)`; it is `Propagation.MANDATORY`, locks the organization row, counts F through `HubOccupancy.vehiclesAllocatedTo` (implemented by fleet) and applies the BR23 rule with margin A from `organization.hub_margin` (rule as stated in WW-105 `contracts/capacity-check.md`; not restated here).
 - WW-13 calls it **before** updating vehicles, so the count is F (before) + k: no double counting.
 - F counts every allocated vehicle whatever its state or `active` flag (XD-02); WW-13 does not define which vehicles count.
 - Worked numbers (oracle for WW-13's tests, derived from XD-01): C = 80, F = 50: +10 → 60 silent; +11 → 61 warning; +30 → 80 warning; +31 → 81 refused. C = 0 (new organization): +1 refused.

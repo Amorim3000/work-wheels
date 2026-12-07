@@ -58,6 +58,8 @@ One transaction, begun in operator scope:
 6. **Update:** `UPDATE vehicle SET organization_id = :org, version = version + 1 WHERE id = ANY(:ids) AND organization_id IS NULL AND state = 'AVAILABLE'`; row count must equal k, else roll back (defensive; the locks make it unreachable). State, `active` and `current_hub_id` are not touched.
 7. **Commit** and return the ids, the new F and the warnings.
 
+Allocation history: WW-91 adds a history write (cause `ALLOCATED`, organization at change time) inside this transaction when it lands; Developer contract with WW-91, nothing built by WW-13.
+
 Locks: organization (by WW-105) → vehicles ascending id. No hub lock (allocation does not change any hub's occupancy). This matches XD-17 and WW-105's capacity contract (`contracts/capacity-check.md` §5: "A caller holding a vehicle lock must never then ask for the organization lock").
 
 What it serializes:

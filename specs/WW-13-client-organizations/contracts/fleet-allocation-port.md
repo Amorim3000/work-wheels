@@ -43,7 +43,7 @@ WW-13 relies on these properties; they must hold in the published version:
 1. `Propagation.MANDATORY`: runs inside WW-13's transaction; called before any vehicle lock.
 2. Locks the organization row (`SELECT … FOR UPDATE`) before reading F and C, so concurrent allocations and capacity changes of one organization serialize (XD-17).
 3. F = `HubOccupancy.vehiclesAllocatedTo(organizationId)`, counting every vehicle with that organization whatever its state or `active` flag (XD-02).
-4. Rule per XD-01 with exact arithmetic: C < F + k → `BELOW_ALLOCATED_FLEET`; 4 × (F + k) > 3 × C (A = 0.75) → `ACCEPTED_WITH_MARGIN_WARNING`; else `ACCEPTED`. The margin A is per organization (default 0.75); WW-13 does not read it.
+4. The rule, its arithmetic and its outcomes are WW-105's: WW-13 uses the `CapacityDecision` returned by `admitAllocation` (WW-105 `contracts/capacity-check.md` §2 and §4) and does not restate or re-implement BR23. The margin A is read by WW-105 from `organization.hub_margin` (default 0.75, the single source of A); WW-13 does not read it.
 5. The decision is not a reservation: WW-13 writes its update in the same transaction before commit.
 6. Mapping to HTTP (XD-14): `BELOW_ALLOCATED_FLEET` → `409 HUB_CAPACITY_BELOW_FLEET`; `ACCEPTED_WITH_MARGIN_WARNING` → warning `HUB_MARGIN_LOW` in the 200 body.
 7. `CapacityDecision.allocatedVehicles` is F **before** the addition (not F + k). WW-13's optional double-submit guard compares it with `expectedAllocatedCount`. Confirmed: WW-105 states it in `contracts/capacity-check.md` §4 (WW-105 commit 4f4e0d3).

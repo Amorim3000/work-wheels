@@ -221,3 +221,10 @@ Recorded as required by the brief; the register wins for cross-cutting items.
 - **Note (not an escalation) — vehicle pick under contention:** the plain `ORDER BY id LIMIT k FOR UPDATE` form is expected not to give false shortages; concurrency test 5 checks it, and a single re-pick is added only if the test shows otherwise.
 - **E3 — XD-07 option (b)** would make WW-13 lock and write a department (WW-23's quota column) inside the allocation transaction. Lock order organization → department → vehicle is consistent with XD-17, but the "Allocate N vehicles" row of XD-17 lists only organization → vehicles; the register would need updating if the PO picks (b).
 
+
+## Coordinator decisions, batch A2 (2026-12-07)
+
+Added after the consolidation; earlier text above is kept as history.
+
+- **BR23 formula not restated.** WW-13 cites WW-105's `CapacityDecision` (`admitAllocation`) and margin A from `organization.hub_margin` instead of writing the formula; the arithmetic note in "Differences between the review report and the register" above stays as history. Test oracles in test-strategy.md keep their own worked numbers (independent oracles).
+- **Allocation history:** Developer contract with WW-91. WW-91 owns the vehicle-history table and adds the history write into WW-13's allocation (cause `ALLOCATED`, organization at change time). Nothing to build in WW-13.
