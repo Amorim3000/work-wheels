@@ -111,6 +111,14 @@ public class TicketSteps {
         assertThat(Duration.between(created, deadline)).isEqualTo(Duration.ofHours(hours));
     }
 
+    @Then("the ticket deadline is within {int} hours from now")
+    public void deadlineWithinFromNow(int hours) {
+        Instant deadline = Instant.parse(JsonPath.read(api.last().body(), "$.deadline"));
+        assertThat(deadline)
+                .isAfter(Instant.now().plus(Duration.ofHours(hours)).minusSeconds(120))
+                .isBefore(Instant.now().plus(Duration.ofHours(hours)).plusSeconds(5));
+    }
+
     @Then("the ticket is assigned to {string}")
     public void assignedTo(String technician) {
         assertThat((String) JsonPath.read(api.last().body(), "$.assignee")).isEqualTo(technician);

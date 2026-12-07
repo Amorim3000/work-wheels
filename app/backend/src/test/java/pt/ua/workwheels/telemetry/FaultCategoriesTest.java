@@ -6,6 +6,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import pt.ua.workwheels.telemetry.api.CategorySeverity;
 import pt.ua.workwheels.telemetry.api.FaultCategories;
 import pt.ua.workwheels.telemetry.api.FaultCategory;
 import pt.ua.workwheels.telemetry.domain.FaultCatalog;
@@ -93,5 +94,30 @@ class FaultCategoriesTest {
     void aMissingCodeIsUnknownAndBlocksInsteadOfFailingWithANullPointer() {
         assertThat(FaultCategories.forCode(null).category()).isEqualTo("UNKNOWN");
         assertThat(FaultCategories.forCode(null).blocking()).isTrue();
+    }
+
+    @Test
+    void categoriesListsEachKeyOnceInCatalogueOrderWithItsSeverityAndEndsWithUnknown() {
+        assertThat(FaultCategories.categories())
+                .extracting(CategorySeverity::category)
+                .containsExactly(
+                        "BRAKES",
+                        "BATTERY",
+                        "MOTOR",
+                        "SAFETY",
+                        "COSMETIC_BODY",
+                        "COSMETIC_SADDLE",
+                        "UNKNOWN");
+        assertThat(FaultCategories.categories())
+                .filteredOn(c -> !c.blocking())
+                .extracting(CategorySeverity::category)
+                .containsExactly("COSMETIC_BODY", "COSMETIC_SADDLE");
+    }
+
+    @Test
+    void everyKeyOfTheCategoriesListIsAcceptedAsAKnownCategory() {
+        assertThat(FaultCategories.categories())
+                .allSatisfy(
+                        c -> assertThat(FaultCategories.isKnownCategory(c.category())).isTrue());
     }
 }

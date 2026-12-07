@@ -19,6 +19,8 @@ import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
 import pt.ua.workwheels.maintenance.application.TicketService;
 import pt.ua.workwheels.maintenance.domain.FieldError;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
+import pt.ua.workwheels.telemetry.api.CategorySeverity;
+import pt.ua.workwheels.telemetry.api.FaultCategories;
 
 /** The role gate (fleet manager only) lives in SecurityConfiguration. */
 @RestController
@@ -30,7 +32,11 @@ class TicketController {
         this.tickets = tickets;
     }
 
-    /** 201 for a new ticket; 200 with the existing ticket when one is already unresolved (BR6). */
+    /**
+     * 201 for a new ticket; 200 with the existing ticket when one is already unresolved (BR6),
+     * raised to the stricter priority or blocking flag of this request (D8). {@code outcome} tells
+     * which of the three happened.
+     */
     @PostMapping
     ResponseEntity<TicketResponse> open(
             @RequestBody TicketRequest request, Authentication authentication) {
@@ -54,11 +60,24 @@ class TicketController {
                                 request.faultCategory(),
                                 request.description(),
                                 Identity.subject(authentication)));
-        TicketResponse body = TicketResponse.of(result.ticket());
+        TicketResponse body = TicketResponse.of(result.ticket()).withOutcome(outcomeOf(result));
         URI location = URI.create("/api/v1/tickets/" + body.id());
         return result.created()
                 ? ResponseEntity.created(location).body(body)
                 : ResponseEntity.ok().location(location).body(body);
+    }
+
+    private static String outcomeOf(OpenResult result) {
+        if (result.created()) {
+            return "CREATED";
+        }
+        return result.escalated() ? "ESCALATED" : "EXISTING";
+    }
+
+    /** The fault categories a repair ticket may use, from the telemetry catalogue. */
+    @GetMapping("/categories")
+    List<CategorySeverity> categories() {
+        return FaultCategories.categories();
     }
 
     @GetMapping

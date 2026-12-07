@@ -464,6 +464,20 @@ class TicketApiIT {
         assertThat(subjects)
                 .contains("carlos.mendes")
                 .doesNotContain("marta.oliveira", "ines.duarte");
+        List<String> names =
+                JsonPath.read(
+                        response.getContentAsString(), "$[?(@.subject=='carlos.mendes')].name");
+        assertThat(names).containsExactly("Carlos Mendes");
+    }
+
+    @Test
+    void aTechnicianWithoutAResolvableNameIsStillListedWithANullName() throws Exception {
+        MockHttpServletResponse response = send(get("/api/v1/technicians"), fleet, null);
+
+        List<Object> names =
+                JsonPath.read(response.getContentAsString(), "$[?(@.subject=='bruno.sousa')].name");
+        assertThat(names).hasSize(1);
+        assertThat(names.get(0)).isNull();
     }
 
     // --- US3: the operator list ---
@@ -550,5 +564,78 @@ class TicketApiIT {
                                 .getStatus())
                 .isEqualTo(401);
         assertThat(send(get("/api/v1/technicians"), null, null).getStatus()).isEqualTo(401);
+    }
+
+    // --- D8: a repeated request that is stricter raises the existing ticket ---
+
+    @Test
+    void d8OutcomeNamesWhatTheRequestDid() throws Exception {
+        String vehicleId = vehicle(unique());
+
+        MockHttpServletResponse first = open(fleet, vehicleId, "P1", true, "BRAKES");
+        MockHttpServletResponse same = open(fleet, vehicleId, "P1", true, "BRAKES");
+        MockHttpServletResponse weaker = open(fleet, vehicleId, "P3", false, "BRAKES");
+
+        assertThat((String) JsonPath.read(first.getContentAsString(), "$.outcome"))
+                .isEqualTo("CREATED");
+        assertThat((String) JsonPath.read(same.getContentAsString(), "$.outcome"))
+                .isEqualTo("EXISTING");
+        assertThat((String) JsonPath.read(weaker.getContentAsString(), "$.outcome"))
+                .isEqualTo("EXISTING");
+    }
+
+    @Test
+    void d8ABlockingMoreUrgentRepeatRaisesTheTicketAndTakesTheVehicleOutOfService()
+            throws Exception {
+        String identifier = unique();
+        String vehicleId = vehicle(identifier);
+        MockHttpServletResponse first = open(fleet, vehicleId, "P3", false, "BRAKES");
+        assertThat(vehicles.stored(identifier).getState()).isEqualTo("AVAILABLE");
+
+        MockHttpServletResponse second = open(fleet, vehicleId, "P1", true, "BRAKES");
+
+        assertThat(second.getStatus()).isEqualTo(200);
+        String id = JsonPath.read(first.getContentAsString(), "$.id");
+        assertThat((String) JsonPath.read(second.getContentAsString(), "$.id")).isEqualTo(id);
+        assertThat((String) JsonPath.read(second.getContentAsString(), "$.outcome"))
+                .isEqualTo("ESCALATED");
+        assertThat((String) JsonPath.read(second.getContentAsString(), "$.priority"))
+                .isEqualTo("P1");
+        assertThat((Boolean) JsonPath.read(second.getContentAsString(), "$.blocking")).isTrue();
+        TicketEntity stored = row(id);
+        assertThat(stored.getPriority()).isEqualTo("P1");
+        assertThat(stored.isBlocking()).isTrue();
+        assertThat(stored.getVersion()).isEqualTo(1);
+        assertThat(stored.getDeadline())
+                .isBetween(
+                        stored.getCreatedAt().plus(Duration.ofHours(3)),
+                        Instant.now().plus(Duration.ofHours(4)));
+        assertThat(count(vehicleId)).isEqualTo(1);
+        assertThat(vehicles.stored(identifier).getState()).isEqualTo("MAINTENANCE");
+    }
+
+    @Test
+    void theCategoriesEndpointListsTheCatalogueKeysWithTheirSeverityAndUnknown() throws Exception {
+        MockHttpServletResponse response = send(get(TICKETS + "/categories"), fleet, null);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        List<String> keys = JsonPath.read(response.getContentAsString(), "$[*].category");
+        assertThat(keys)
+                .containsExactly(
+                        "BRAKES",
+                        "BATTERY",
+                        "MOTOR",
+                        "SAFETY",
+                        "COSMETIC_BODY",
+                        "COSMETIC_SADDLE",
+                        "UNKNOWN");
+        List<Boolean> blocking =
+                JsonPath.read(
+                        response.getContentAsString(),
+                        "$[?(@.category=='COSMETIC_BODY')].blocking");
+        assertThat(blocking).containsExactly(false);
+        assertThat(send(get(TICKETS + "/categories"), TestTokens.employee(), null).getStatus())
+                .isEqualTo(403);
+        assertThat(send(get(TICKETS + "/categories"), null, null).getStatus()).isEqualTo(401);
     }
 }

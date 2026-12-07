@@ -38,6 +38,7 @@ import pt.ua.workwheels.telemetry.api.FaultCategories;
  * different modules and transactions).
  */
 public class TicketService {
+    private static final int ESCALATION_ATTEMPTS = 3;
     private static final Set<String> BLOCKABLE_STATES = Set.of("AVAILABLE", "RESERVED");
 
     private final TicketRepository tickets;
@@ -75,24 +76,25 @@ public class TicketService {
         Optional<Ticket> existing =
                 tickets.findUnresolved(candidate.vehicleId(), candidate.faultCategory());
         if (existing.isPresent()) {
-            return existing(existing.get(), vehicle);
+            return existing(existing.get(), candidate, vehicle);
         }
         try {
             Ticket stored = tickets.insert(candidate);
             applyBlock(stored, vehicle);
-            return new OpenResult(stored, true);
+            return new OpenResult(stored, true, false);
         } catch (UnresolvedTicketExistsException lostRace) {
             Ticket winner =
                     tickets.findUnresolved(candidate.vehicleId(), candidate.faultCategory())
                             .orElseThrow(() -> lostRace);
-            return existing(winner, vehicle);
+            return existing(winner, candidate, vehicle);
         }
     }
 
     /**
-     * The technician must hold the TECHNICIAN role. The version makes concurrent edits visible; a
-     * retry of an assignment that already took effect (same technician) is answered with the
-     * current ticket instead of a conflict, so a lost response can be repeated safely.
+     * The technician must hold the TECHNICIAN role in the operator organization. The version makes
+     * concurrent edits visible; a retry of an assignment that already took effect (same technician)
+     * is answered with the current ticket instead of a conflict, so a lost response can be repeated
+     * safely.
      */
     public Ticket assign(UUID ticketId, String technician, long expectedVersion) {
         if (technician == null || technician.isBlank()) {
@@ -107,7 +109,8 @@ public class TicketService {
             }
             throw new TicketVersionConflictException(current.version());
         }
-        if (memberships.findBySubjectAndRole(technician, Role.TECHNICIAN).isEmpty()) {
+        if (memberships.findOperatorMembersByRole(Role.TECHNICIAN).stream()
+                .noneMatch(m -> technician.equals(m.subject()))) {
             throw new NotATechnicianException();
         }
         Ticket assigned = current.assignTo(technician);
@@ -133,10 +136,15 @@ public class TicketService {
                                                     .map(VehicleSnapshot::identifier)
                                                     .orElse(null));
                     Duration timeLeft = Duration.between(now, t.deadline());
+                    // The window of the current priority, so a raised ticket is measured by its new
+                    // window.
                     boolean near =
                             t.status() == TicketStatus.OPEN
                                     && SlaPolicy.isNearDeadline(
-                                            t.createdAt(), t.deadline(), now, nearDeadlineFraction);
+                                            t.deadline().minus(sla.window(t.priority())),
+                                            t.deadline(),
+                                            now,
+                                            nearDeadlineFraction);
                     return new TicketView(t, identifier, timeLeft, near);
                 })
                 .toList();
@@ -193,9 +201,32 @@ public class TicketService {
                 : category.equals(command.kind());
     }
 
-    private OpenResult existing(Ticket ticket, VehicleSnapshot vehicle) {
-        applyBlock(ticket, vehicle);
-        return new OpenResult(ticket, false);
+    /**
+     * D8: the stored ticket is returned; when the repeated request is stricter (a more urgent
+     * priority, or blocking where the ticket is not) the ticket is first raised to it. A concurrent
+     * assignment changes the version, so the update is retried on the fresh ticket.
+     */
+    private OpenResult existing(Ticket stored, Ticket asked, VehicleSnapshot vehicle) {
+        Ticket current = stored;
+        boolean escalated = false;
+        for (int attempt = 0; attempt < ESCALATION_ATTEMPTS; attempt++) {
+            Ticket raised =
+                    current.escalate(asked.priority(), asked.blocking(), clock.instant(), sla);
+            if (raised == current) {
+                break;
+            }
+            try {
+                current = tickets.update(raised);
+                escalated = true;
+                break;
+            } catch (TicketVersionConflictException conflict) {
+                current =
+                        tickets.findUnresolved(asked.vehicleId(), asked.faultCategory())
+                                .orElse(current);
+            }
+        }
+        applyBlock(current, vehicle);
+        return new OpenResult(current, false, escalated);
     }
 
     /**

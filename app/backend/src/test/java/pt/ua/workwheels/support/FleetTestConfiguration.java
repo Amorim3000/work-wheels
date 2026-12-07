@@ -9,6 +9,7 @@ import pt.ua.workwheels.fleet.adapter.persistence.VehicleEntity;
 import pt.ua.workwheels.fleet.adapter.persistence.VehicleJpaRepository;
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
+import pt.ua.workwheels.organization.api.PersonDirectory;
 import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.organization.api.TenantContext;
 
@@ -82,10 +83,25 @@ public class FleetTestConfiguration {
             }
 
             @Override
+            public List<Membership> findOperatorMembersByRole(Role role) {
+                return local.findOperatorMembersByRole(role);
+            }
+
+            @Override
             public Membership requireMembership(String subject, UUID organizationId) {
                 return local.requireMembership(subject, organizationId);
             }
         };
+    }
+
+    /** Names for the demonstration technicians; Authentik is not part of the integration tests. */
+    @Bean
+    @Primary
+    PersonDirectory personDirectory() {
+        return subjects ->
+                subjects.stream()
+                        .filter("carlos.mendes"::equals)
+                        .collect(java.util.stream.Collectors.toMap(s -> s, s -> "Carlos Mendes"));
     }
 
     @Bean

@@ -123,6 +123,13 @@ public class InMemoryMemberships implements MembershipService {
     }
 
     @Override
+    public List<Membership> findOperatorMembersByRole(Role role) {
+        return findByRole(role).stream()
+                .filter(m -> WORK_WHEELS.equals(m.organizationId()))
+                .toList();
+    }
+
+    @Override
     public Membership requireMembership(String subject, UUID organizationId) {
         List<Membership> held = findBySubject(subject);
         if (held.isEmpty()) {

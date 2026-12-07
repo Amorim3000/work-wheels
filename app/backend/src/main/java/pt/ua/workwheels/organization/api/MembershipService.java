@@ -22,6 +22,14 @@ public interface MembershipService {
         return List.of();
     }
 
+    /**
+     * Like {@link #findByRole} but only members of the operator organization: technicians work for
+     * the operator, so a technician of a client organization is never offered or accepted.
+     */
+    default List<Membership> findOperatorMembersByRole(Role role) {
+        return List.of();
+    }
+
     default Optional<Membership> findBySubjectAndRole(String subject, Role role) {
         return findBySubject(subject).stream().filter(m -> m.role() == role).findFirst();
     }

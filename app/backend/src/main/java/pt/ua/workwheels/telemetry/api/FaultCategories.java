@@ -1,6 +1,8 @@
 package pt.ua.workwheels.telemetry.api;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import pt.ua.workwheels.telemetry.domain.FaultCatalog;
@@ -20,6 +22,21 @@ public final class FaultCategories {
     public static List<FaultCategory> all() {
         return FaultCatalog.entries().stream()
                 .map(e -> new FaultCategory(e.code(), e.category(), e.blocking()))
+                .toList();
+    }
+
+    /**
+     * Each category key once, in catalogue order, with its severity, followed by {@code UNKNOWN}
+     * (which blocks). Lets a screen offer the same options the backend accepts.
+     */
+    public static List<CategorySeverity> categories() {
+        Map<String, Boolean> byKey = new LinkedHashMap<>();
+        for (FaultCatalog.Entry e : FaultCatalog.entries()) {
+            byKey.putIfAbsent(e.category(), e.blocking());
+        }
+        byKey.putIfAbsent(FaultCatalog.UNKNOWN_CATEGORY, true);
+        return byKey.entrySet().stream()
+                .map(e -> new CategorySeverity(e.getKey(), e.getValue()))
                 .toList();
     }
 

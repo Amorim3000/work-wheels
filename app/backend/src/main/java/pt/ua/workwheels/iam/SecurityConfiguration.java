@@ -134,7 +134,11 @@ public class SecurityConfiguration {
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/tickets/*/assignee")
                 .hasRole("FLEET_MANAGER")
-                .requestMatchers(HttpMethod.GET, "/api/v1/tickets", "/api/v1/technicians")
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/v1/tickets",
+                        "/api/v1/tickets/categories",
+                        "/api/v1/technicians")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/tickets", "/api/v1/technicians")
                 .hasRole("FLEET_MANAGER")

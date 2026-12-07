@@ -21,12 +21,16 @@ public record SlaPolicy(Duration p1, Duration p2, Duration p3) {
     }
 
     public Instant deadline(Priority priority, Instant createdAt) {
-        return createdAt.plus(
-                switch (priority) {
-                    case P1 -> p1;
-                    case P2 -> p2;
-                    case P3 -> p3;
-                });
+        return createdAt.plus(window(priority));
+    }
+
+    /** The SLA window of a priority. */
+    public Duration window(Priority priority) {
+        return switch (priority) {
+            case P1 -> p1;
+            case P2 -> p2;
+            case P3 -> p3;
+        };
     }
 
     /**

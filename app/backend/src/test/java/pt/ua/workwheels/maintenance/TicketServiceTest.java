@@ -15,6 +15,7 @@ import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
 import pt.ua.workwheels.maintenance.application.TicketService;
 import pt.ua.workwheels.maintenance.application.TicketView;
 import pt.ua.workwheels.maintenance.domain.NotATechnicianException;
+import pt.ua.workwheels.maintenance.domain.Priority;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketNotAssignableException;
@@ -45,7 +46,7 @@ class TicketServiceTest {
                 @Override
                 public List<Membership> findBySubject(String subject) {
                     return switch (subject) {
-                        case "carlos.mendes", "other.tech" ->
+                        case "carlos.mendes", "other.tech", "client.tech" ->
                                 List.of(
                                         new Membership(
                                                 subject, Role.TECHNICIAN, null, null, null, null));
@@ -60,6 +61,15 @@ class TicketServiceTest {
                                                 null));
                         default -> List.of();
                     };
+                }
+
+                @Override
+                public List<Membership> findOperatorMembersByRole(Role role) {
+                    return role == Role.TECHNICIAN
+                            ? List.of(
+                                    findBySubject("carlos.mendes").get(0),
+                                    findBySubject("other.tech").get(0))
+                            : List.of();
                 }
 
                 @Override
@@ -447,5 +457,88 @@ class TicketServiceTest {
 
         assertThat(fleet.unlessInUseCalls()).containsExactly(free);
         assertThat(fleet.maintenanceCalls()).containsExactly(free);
+    }
+
+    // --- escalation by a repeated request (D8) ---
+
+    @Test
+    void d8ABlockingRepeatOfANonBlockingTicketEscalatesItAndTakesTheVehicleOutOfService() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        Ticket first = service.open(command(vehicle, "P3", false, "BRAKES")).ticket();
+        assertThat(fleet.maintenanceCalls()).isEmpty();
+
+        OpenResult second = service.open(command(vehicle, "P1", true, "BRAKES"));
+
+        assertThat(second.created()).isFalse();
+        assertThat(second.escalated()).isTrue();
+        assertThat(second.ticket().id()).isEqualTo(first.id());
+        assertThat(second.ticket().priority()).isEqualTo(Priority.P1);
+        assertThat(second.ticket().blocking()).isTrue();
+        assertThat(second.ticket().deadline()).isEqualTo(NOW.plus(Duration.ofHours(4)));
+        assertThat(second.ticket().version()).isEqualTo(first.version() + 1);
+        assertThat(tickets.size()).isEqualTo(1);
+        assertThat(tickets.findById(first.id()).orElseThrow().priority()).isEqualTo(Priority.P1);
+        assertThat(fleet.maintenanceCalls()).containsExactly(vehicle);
+    }
+
+    @Test
+    void d8AWeakerRepeatIsNotEscalationAndWritesNothing() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        Ticket first = service.open(command(vehicle, "P1", true, "BRAKES")).ticket();
+
+        OpenResult second = service.open(command(vehicle, "P3", false, "BRAKES"));
+
+        assertThat(second.escalated()).isFalse();
+        assertThat(second.ticket()).isEqualTo(first);
+        assertThat(second.ticket().version()).isEqualTo(first.version());
+    }
+
+    @Test
+    void d8AnEscalatedAssignedTicketKeepsItsTechnician() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        Ticket first = service.open(command(vehicle, "P3", false, "MOTOR")).ticket();
+        service.assign(first.id(), "carlos.mendes", first.version());
+
+        OpenResult again = service.open(command(vehicle, "P2", true, "MOTOR"));
+
+        assertThat(again.escalated()).isTrue();
+        assertThat(again.ticket().status()).isEqualTo(TicketStatus.ASSIGNED);
+        assertThat(again.ticket().assigneeSubject()).isEqualTo("carlos.mendes");
+    }
+
+    @Test
+    void d8AnEscalationOnAVehicleInUseStillLeavesTheTripAlone() {
+        UUID vehicle = fleet.add("IN_USE", ORGANIZATION);
+        service.open(command(vehicle, "P3", false, "BRAKES"));
+
+        OpenResult again = service.open(command(vehicle, "P1", true, "BRAKES"));
+
+        assertThat(again.escalated()).isTrue();
+        assertThat(fleet.maintenanceCalls()).isEmpty();
+    }
+
+    @Test
+    void d8AnEscalatedTicketIsNearItsDeadlineByTheWindowOfItsNewPriority() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        service.open(command(vehicle, "P3", false, "BRAKES"));
+        TicketService later = serviceAt(NOW.plus(Duration.ofHours(30)));
+
+        later.open(command(vehicle, "P1", true, "BRAKES"));
+
+        // 4 h are left of a 4 h window: not near. Measured from the original creation it would be 4
+        // of 34 h.
+        assertThat(later.listUnresolved().get(0).nearDeadline()).isFalse();
+    }
+
+    // --- technician scope ---
+
+    @Test
+    void aTechnicianOutsideTheOperatorOrganizationCannotBeAssigned() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        Ticket ticket = service.open(command(vehicle, "P2", false, "BRAKES")).ticket();
+
+        assertThatThrownBy(() -> service.assign(ticket.id(), "client.tech", ticket.version()))
+                .isInstanceOf(NotATechnicianException.class);
+        assertThat(tickets.findById(ticket.id()).orElseThrow().assigneeSubject()).isNull();
     }
 }

@@ -7,7 +7,8 @@ import pt.ua.workwheels.maintenance.domain.Ticket;
 
 /**
  * {@code timeLeftSeconds}, {@code nearDeadline} and {@code vehicleIdentifier} are filled for the
- * operator list; they are null in the answers to open and assign.
+ * operator list; they are null in the answers to open and assign. {@code outcome} is set only in
+ * the answer to open.
  */
 record TicketResponse(
         UUID id,
@@ -24,7 +25,28 @@ record TicketResponse(
         Instant deadline,
         Long timeLeftSeconds,
         Boolean nearDeadline,
-        long version) {
+        long version,
+        String outcome) {
+    TicketResponse withOutcome(String outcome) {
+        return new TicketResponse(
+                id,
+                vehicleId,
+                vehicleIdentifier,
+                kind,
+                priority,
+                blocking,
+                faultCategory,
+                description,
+                status,
+                assignee,
+                createdAt,
+                deadline,
+                timeLeftSeconds,
+                nearDeadline,
+                version,
+                outcome);
+    }
+
     static TicketResponse of(Ticket t) {
         return new TicketResponse(
                 t.id(),
@@ -41,7 +63,8 @@ record TicketResponse(
                 t.deadline(),
                 null,
                 null,
-                t.version());
+                t.version(),
+                null);
     }
 
     static TicketResponse of(TicketView view) {
@@ -61,6 +84,7 @@ record TicketResponse(
                 t.deadline(),
                 view.timeLeft().toSeconds(),
                 view.nearDeadline(),
-                t.version());
+                t.version(),
+                null);
     }
 }

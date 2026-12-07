@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -254,5 +255,84 @@ class TicketTest {
         assertThat(inState(TicketStatus.OPEN, null).isUnresolvedBlocking()).isTrue();
         assertThat(inState(TicketStatus.RESOLVED, null).isUnresolvedBlocking()).isFalse();
         assertThat(open("REPAIR", "P3", false).isUnresolvedBlocking()).isFalse();
+    }
+
+    // --- escalation by a repeated request (D8) ---
+
+    private static final Instant LATER = NOW.plus(Duration.ofHours(2));
+
+    @Test
+    void d8AStricterPriorityRaisesTheTicketAndRestartsTheWindowOfTheNewPriority() {
+        Ticket p3 = open("REPAIR", "P3", false); // deadline NOW + 72 h
+
+        Ticket escalated = p3.escalate(Priority.P1, false, LATER, SlaPolicy.defaults());
+
+        assertThat(escalated.priority()).isEqualTo(Priority.P1);
+        assertThat(escalated.deadline()).isEqualTo(LATER.plus(Duration.ofHours(4)));
+        assertThat(escalated.blocking()).isFalse();
+    }
+
+    @Test
+    void d8ABlockingRequestMakesANonBlockingTicketBlockingAndKeepsItsDeadline() {
+        Ticket cosmetic = open("REPAIR", "P2", false);
+
+        Ticket escalated = cosmetic.escalate(Priority.P2, true, LATER, SlaPolicy.defaults());
+
+        assertThat(escalated.blocking()).isTrue();
+        assertThat(escalated.priority()).isEqualTo(Priority.P2);
+        assertThat(escalated.deadline()).isEqualTo(cosmetic.deadline());
+    }
+
+    @Test
+    void d8BothAtOnceRaisesPriorityAndBlocking() {
+        Ticket escalated =
+                open("REPAIR", "P3", false)
+                        .escalate(Priority.P1, true, LATER, SlaPolicy.defaults());
+
+        assertThat(escalated.priority()).isEqualTo(Priority.P1);
+        assertThat(escalated.blocking()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "P1,true,P1,true",
+        "P1,true,P2,false",
+        "P1,true,P3,true",
+        "P2,false,P2,false",
+        "P2,true,P3,false"
+    })
+    void d8ARequestThatIsNotStricterChangesNothingAndNeverLowersAnything(
+            String have, boolean haveBlocking, String ask, boolean askBlocking) {
+        Ticket ticket = open("REPAIR", have, haveBlocking);
+
+        Ticket result =
+                ticket.escalate(Priority.valueOf(ask), askBlocking, LATER, SlaPolicy.defaults());
+
+        assertThat(result).isEqualTo(ticket);
+    }
+
+    @Test
+    void d8EscalationNeverMovesADeadlineLater() {
+        // A P2 ticket created 23 h ago is due in 1 h; a new P1 window of 4 h would be later.
+        Instant now = NOW.plus(Duration.ofHours(23));
+        Ticket p2 = open("REPAIR", "P2", true);
+
+        Ticket escalated = p2.escalate(Priority.P1, true, now, SlaPolicy.defaults());
+
+        assertThat(escalated.priority()).isEqualTo(Priority.P1);
+        assertThat(escalated.deadline()).isEqualTo(p2.deadline());
+    }
+
+    @Test
+    void d8EscalationKeepsIdentityStatusAssigneeAndVersion() {
+        Ticket assigned = open("REPAIR", "P3", false).assignTo("carlos.mendes");
+
+        Ticket escalated = assigned.escalate(Priority.P1, true, LATER, SlaPolicy.defaults());
+
+        assertThat(escalated.id()).isEqualTo(assigned.id());
+        assertThat(escalated.status()).isEqualTo(TicketStatus.ASSIGNED);
+        assertThat(escalated.assigneeSubject()).isEqualTo("carlos.mendes");
+        assertThat(escalated.version()).isEqualTo(assigned.version());
+        assertThat(escalated.description()).isEqualTo(assigned.description());
     }
 }

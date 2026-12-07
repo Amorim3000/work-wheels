@@ -36,6 +36,15 @@ public class JdbcMembershipService implements MembershipService {
             WHERE m.role = ?
             ORDER BY d.name, m.subject\
             """;
+    private static final String SELECT_OPERATOR_BY_ROLE =
+            """
+            SELECT m.subject, m.role, m.organization_id, m.department_id, o.name AS organization_name, d.name AS department_name
+            FROM membership m
+            JOIN organization o ON o.id = m.organization_id AND o.kind = 'OPERATOR'
+            LEFT JOIN department d ON d.id = m.department_id
+            WHERE m.role = ?
+            ORDER BY d.name, m.subject\
+            """;
     private final JdbcClient jdbc;
     private final Clock clock;
 
@@ -62,6 +71,21 @@ public class JdbcMembershipService implements MembershipService {
     @Override
     public List<Membership> findByRole(Role role) {
         return jdbc.sql(SELECT_BY_ROLE)
+                .param(role.name())
+                .query((rs, n) ->
+                        new Membership(
+                                rs.getString("subject"),
+                                Role.valueOf(rs.getString("role")),
+                                rs.getObject("organization_id", UUID.class),
+                                rs.getObject("department_id", UUID.class),
+                                rs.getString("organization_name"),
+                                rs.getString("department_name")))
+                .list();
+    }
+
+    @Override
+    public List<Membership> findOperatorMembersByRole(Role role) {
+        return jdbc.sql(SELECT_OPERATOR_BY_ROLE)
                 .param(role.name())
                 .query((rs, n) ->
                         new Membership(

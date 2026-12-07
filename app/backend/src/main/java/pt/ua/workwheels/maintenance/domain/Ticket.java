@@ -103,6 +103,43 @@ public record Ticket(
                 version);
     }
 
+    /**
+     * Decision D8: a repeated request for the same vehicle and fault category never creates a
+     * second ticket, but it may make the existing one stricter. The priority becomes the more
+     * urgent of the two and the blocking flag the stronger; nothing is ever lowered. A raised
+     * priority takes the new priority's window counted from {@code now}, but the deadline never
+     * moves later. Status, assignee and version are kept. Returns this ticket when the request is
+     * not stricter.
+     */
+    public Ticket escalate(
+            Priority askedPriority, boolean askedBlocking, Instant now, SlaPolicy sla) {
+        Priority newPriority = askedPriority.compareTo(priority) < 0 ? askedPriority : priority;
+        boolean newBlocking = blocking || askedBlocking;
+        if (newPriority == priority && newBlocking == blocking) {
+            return this;
+        }
+        Instant newDeadline = deadline;
+        if (newPriority != priority) {
+            Instant fromNow = sla.deadline(newPriority, now);
+            newDeadline = fromNow.isBefore(deadline) ? fromNow : deadline;
+        }
+        return new Ticket(
+                id,
+                vehicleId,
+                organizationId,
+                kind,
+                newPriority,
+                newBlocking,
+                faultCategory,
+                description,
+                status,
+                assigneeSubject,
+                createdAt,
+                newDeadline,
+                createdBy,
+                version);
+    }
+
     public boolean isUnresolved() {
         return status != TicketStatus.RESOLVED;
     }

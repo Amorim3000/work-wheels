@@ -61,6 +61,12 @@ class AuthentikClientTest {
                     } else if (exchange.getRequestMethod().equals("DELETE")) {
                         status = deleteStatus.get();
                         json = "";
+                    } else if (path.contains("uuid=sub-known")) {
+                        json =
+                                "{\"results\":[{\"uuid\":\"sub-known\",\"name\":\"Ana Known\",\"username\":\"known\"}]}";
+                    } else if (path.contains("uuid=sub-nameless")) {
+                        json =
+                                "{\"results\":[{\"uuid\":\"sub-nameless\",\"name\":\" \",\"username\":\"nameless\"}]}";
                     } else if (path.contains("email=known@example.test")
                             || path.contains("username=known")) {
                         json = "{\"results\":[{\"uuid\":\"sub-known\"}]}";
@@ -162,5 +168,19 @@ class AuthentikClientTest {
     void userUuidReturnsTheImmutableSubjectOrNothing() {
         assertThat(client.userUuid("known")).isEqualTo(Optional.of("sub-known"));
         assertThat(client.userUuid("nobody")).isEmpty();
+    }
+
+    @Test
+    void displayNameReadsTheNameOfTheUserWithThatUuid() {
+        assertThat(client.displayName("sub-known")).contains("Ana Known");
+        assertThat(requests)
+                .containsExactly(
+                        "GET /api/v3/core/users/?uuid=sub-known auth=Bearer service-token");
+    }
+
+    @Test
+    void displayNameFallsBackToTheUsernameWhenTheNameIsBlankAndIsEmptyForAnUnknownUser() {
+        assertThat(client.displayName("sub-nameless")).contains("nameless");
+        assertThat(client.displayName("sub-missing")).isEmpty();
     }
 }

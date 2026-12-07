@@ -96,6 +96,18 @@ Feature: Open and assign maintenance tickets (US24)
     And vehicle "WW-TKT-0011" has 1 tickets
 
   @TEST_WW-142 @AC4
+  Scenario: A repeated request that is more urgent and blocking raises the existing ticket instead of creating another
+    Given a registered vehicle with identifier "WW-TKT-0021", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
+    And an open ticket with priority "P3", fault category "BRAKES" and blocking "false" for vehicle "WW-TKT-0021"
+    When I open a "REPAIR" ticket with priority "P1", fault category "BRAKES" and blocking "true" for vehicle "WW-TKT-0021"
+    Then the response status is 200
+    And the response is the ticket opened first
+    And the ticket priority is "P1"
+    And the ticket deadline is within 4 hours from now
+    And the stored vehicle "WW-TKT-0021" has state "MAINTENANCE"
+    And vehicle "WW-TKT-0021" has 1 tickets
+
+  @TEST_WW-142 @AC4
   Scenario: A different fault category on the same vehicle is a separate ticket
     Given a registered vehicle with identifier "WW-TKT-0012", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     And an open ticket with priority "P1", fault category "BRAKES" and blocking "true" for vehicle "WW-TKT-0012"

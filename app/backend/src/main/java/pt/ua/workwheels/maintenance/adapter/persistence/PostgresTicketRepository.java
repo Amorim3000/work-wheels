@@ -89,6 +89,9 @@ class PostgresTicketRepository implements TicketRepository {
     private static void copyMutable(Ticket ticket, TicketEntity entity) {
         entity.setStatus(ticket.status().name());
         entity.setAssigneeSubject(ticket.assigneeSubject());
+        entity.setPriority(ticket.priority().name());
+        entity.setBlocking(ticket.blocking());
+        entity.setDeadline(ticket.deadline());
     }
 
     private static Ticket toDomain(TicketEntity entity) {
