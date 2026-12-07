@@ -1,4 +1,4 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. This file is history: original questions are kept as written; each has an "Outcome (2026-12-07)" block.
 
 # WW-91 — Review questions and inconsistencies
 
@@ -25,6 +25,28 @@ Each section is one open decision. Recommendations are proposals for the decider
 | Q14 | Timing of reassignment after a blocking fault during a trip (D-04) | non-blocking for WW-91 | PO (PR #80 review point 4) |
 | Q15 | Who is an "operator"; what AC6 "other organizations" means for operators | non-blocking (recommendation available) | PO |
 
+**Status after the 2026-12-07 review** (details in each Outcome block):
+
+| # | Outcome | Provenance | Still blocking? |
+| --- | --- | --- | --- |
+| Q1 | Reassignment in booking; WW-91 owns behaviour and tests | Reviewer decision + Developer contract with WW-30 (Afonso) | Yes, AC3 implementation |
+| Q2 | D-17 decided | PO decision (WW-107, PR #80 not merged yet) | No; Jira sync pending |
+| Q3 | P3/A keep + warning + retry at start | Pending PO approval (XD-11) | AC3 part 2 acceptance only |
+| Q4 | Warning on the booking in My Bookings | Pending PO approval + Developer contract with WW-30 | AC3 part 2 acceptance only |
+| Q5 | Confirmed, not started, not expired, open windows included | Reviewer decision (P2/A) | No |
+| Q6 | In use refused (P1/B); Reserved allowed (P2/A) | Reviewer decision | No |
+| Q7 | Retire from Available/Maintenance only; reassign on retire | Official requirement + Pending PO approval (XD-11, XD-12) | No |
+| Q8 | RETIRED + active=false atomically | Reviewer decision | No |
+| Q9 | Explicit ops refused; telemetry no-op kept | Reviewer decision | No |
+| Q10 | Idempotent repeats | Reviewer decision | No |
+| Q11 | History fields, REGISTER/BASELINE | Reviewer decision; Developer contracts with WW-13, WW-90, WW-105 | WW-90 integration only |
+| Q12 | Extend PR #79 page | Reviewer decision | UI tasks, until PR #79 merges |
+| Q13 | After-commit event + persistent recovery | Engineering recommendation; Developer contract with WW-30 | AC3 implementation |
+| Q14 | Open, not WW-91's | PO (PR #80) | No |
+| Q15 | FLEET_MANAGER only | Reviewer decision (XD-15) | No |
+
+Cross-cutting IDs used: XD-02, XD-09, XD-10, XD-11, XD-12, XD-13, XD-14, XD-15, XD-16, XD-17, XD-20.
+
 ---
 
 ## Q1 Who builds the booking.api reassignment
@@ -50,6 +72,13 @@ Each section is one open decision. Recommendations are proposals for the decider
 
 **Blocking:** implementation of AC3. **Who decides:** the team, with Afonso.
 
+**Outcome (2026-12-07).**
+- **Decision:** the reassignment lives in the booking module as one operation reused by WW-91, WW-28 and WW-32. WW-91 keeps functional responsibility (behaviour, acceptance tests, end-to-end test); the implementation inside booking is coordinated with Afonso as WW-30 developer. Fleet → Booking only through `VehicleWithdrawn` after commit, with persistent recovery; the vehicle lock is never held while locking bookings.
+- **Provenance:** Reviewer decision (placement, report §5 C4) + Developer contract with WW-30 (Afonso, developer role) for who writes which part and the C4 shape. XD-11, XD-17.
+- **Evidence:** Table 4.4; ADR 0003; review report §4–§5; register XD-11.
+- **Status:** Open, **blocking AC3 implementation**, owner Afonso (WW-30 developer) with the WW-91 author. No WW-30 branch exists on `origin` (checked 2026-12-07), so C4 has not been validated against booking code.
+
+
 ## Q2 Is D-17 "equivalent vehicle" decided?
 
 **Context and source.**
@@ -72,6 +101,13 @@ Each section is one open decision. Recommendations are proposals for the decider
 Also ask the PO to update the WW-91 Jira text so it no longer lists D-17 as open.
 
 **Blocking:** implementation of AC3, until confirmed. The two refinements (free interval, battery) are non-blocking. The spec already uses D-17 as tier (b). **Who decides:** PO.
+
+**Outcome (2026-12-07).**
+- **Decision:** D-17 is decided: "same organization, hub and type, allowed for the department, active and not in maintenance; ranked as in BR20". Refinements: the candidate must be free for the whole interval including the turnaround buffer (BR1/BR22, already implied); no minimum battery for future bookings (BR4 checks it at start; D-02 at start); "hub" means currently at the hub (P5/A).
+- **Provenance:** PO decision recorded in WW-107, PR #80 not merged yet (D-17, confirmed by the PO comment of 2026-12-01). Refinements: Reviewer decision (battery, P5/A).
+- **Evidence:** earlier WW-107 description; PO comment 2026-12-01; `product-decisions-i4.md` line 23; review report §1.
+- **Status:** Resolved by source. The redundant blocker is removed. External sync: WW-91 Jira still lists D-12 and D-17 as open; the PO is asked to update it (we never edit Jira). Not blocking.
+
 
 ## Q3 Booking with no equivalent vehicle: what happens to it
 
@@ -100,6 +136,14 @@ BR20 allows swaps "until the trip starts". D-10 (tier b) cancels bookings free w
 
 **Blocking:** the spec (AC3). **Who decides:** PO.
 
+**Outcome (2026-12-07).**
+- **Decision (P3/A):** the booking stays Confirmed on the withdrawn vehicle with its id, interval, department and quota usage; a persistent warning is shown with it in My Bookings; the swap is retried at trip start (WW-87). If still no swap at start, the start is refused and the booking is released at the no-show deadline with no fee (BR21). The user can cancel free of charge before (BR9). Same policy for retirement.
+- **Provenance:** Reviewer decision → **Pending PO approval** (extends D-17). XD-11.
+- **Evidence:** review report §2, §4; BR9, BR20, BR21.
+- **Status:** Decided by reviewer, pending PO approval. Not blocking the fleet side; blocks marking AC3 part 2 as accepted.
+- **Question for the PO:** "When a vehicle is deactivated or retired and no equivalent vehicle exists, may the booking stay confirmed with a warning and a new attempt at trip start?" Example: Marta booked a van for Friday 10:00–12:00 at Hub Norte; on Wednesday the van is deactivated and the only other van at Hub Norte is booked 09:00–11:00. Marta's booking stays confirmed, she sees "Your vehicle was withdrawn; we will try to find another at start" in My Bookings; on Friday at 10:00 the other van has returned, so she gets it; if not, her start is refused and the booking is released at 10:15 without a fee.
+
+
 ## Q4 The in-app notice: channel, storage and owner
 
 **Context and source.** "The user is notified in the app" (Jira AC3, ADR 0013).
@@ -123,6 +167,13 @@ No source defines where the notice appears, whether it persists, whether it is m
 
 **Blocking:** the spec (AC3 part 2). **Who decides:** PO (what the user sees); team (owner module).
 
+**Outcome (2026-12-07).**
+- **Decision:** option 1. The warning is carried by the booking and shown in My Bookings; no notification module. "No candidate" and a technical failure are distinct: a technical failure never produces the warning, the booking stays unhandled for recovery. A reactivation of the original vehicle makes the warning stale: the warning should be derived from current state (booking still on a non-offerable vehicle), not stored as a permanent message.
+- **Provenance:** what the user sees: part of P3/A, **Pending PO approval** (XD-11). Storage and ownership: Developer contract with WW-30 (Afonso, developer role).
+- **Evidence:** review report §4; ADR 0013; ADR 0017.
+- **Status:** Decided by reviewer, pending PO approval and developer contract. Not blocking the fleet side.
+
+
 ## Q5 Which bookings are "future"
 
 **Context and source.**
@@ -142,6 +193,13 @@ No source defines where the notice appears, whether it persists, whether it is m
 **Recommendation (proposal).** Option 1, consistent with BR20.
 
 **Blocking:** the spec (AC3). **Who decides:** PO.
+
+**Outcome (2026-12-07).**
+- **Decision (P2/A):** bookings in scope are Confirmed, trip not started and not expired, including those whose start window is already open. Expiry = start deadline min(start + no-show, end) (XD-09). A booking starting exactly now is in scope.
+- **Provenance:** Reviewer decision (P2/A); D-15 is a PO decision recorded in WW-107, PR #80 not merged yet; deadline from XD-09 (reviewer decision, WW-87 contract).
+- **Evidence:** BR20 "until the trip starts"; D-15; review report §2, §4.
+- **Status:** Decided by reviewer. Not blocking.
+
 
 ## Q6 Deactivating a Reserved or In use vehicle
 
@@ -164,6 +222,13 @@ No source defines where the notice appears, whether it persists, whether it is m
 
 **Blocking:** the spec (FR-003). **Who decides:** PO.
 
+**Outcome (2026-12-07).**
+- **Decision:** In use → refused with the current state, nothing scheduled, the trip is never interrupted (P1/B). Reserved → allowed; its open-window booking is reassigned while the trip has not started (P2/A). Available and Maintenance → allowed.
+- **Provenance:** Reviewer decision (P1/B, P2/A), XD-11.
+- **Evidence:** review report §2–§3.
+- **Status:** Decided by reviewer. Not blocking. Note: this differs from this question's original recommendation (option 1 allowed In use).
+
+
 ## Q7 Retiring a Reserved vehicle; retiring with future bookings
 
 **Context and source.**
@@ -183,6 +248,13 @@ No source defines where the notice appears, whether it persists, whether it is m
 
 **Blocking:** the spec (FR-006). **Who decides:** PO.
 
+**Outcome (2026-12-07).**
+- **Decision:** retire only from Available or Maintenance; Reserved and In use are refused with the current state (option 1). Bookings not yet started on a retired vehicle are reassigned like deactivation; with no candidate, P3/A applies. Retirement does not deallocate the vehicle nor clear its `currentHub` until the PO decides XD-12.
+- **Provenance:** guard: Official requirement (Figure 3.3, AC4). Reassignment on retirement: Official requirement (Jira intro "withdrawing") plus P3/A extension → **Pending PO approval** (XD-11). Deallocation: **Pending PO approval** (XD-12).
+- **Evidence:** both Figure 3.3 versions; review report §2–§3; register XD-12.
+- **Status:** Guard and reassignment resolved; P3/A and XD-12 pending PO. Not blocking the fleet side.
+
+
 ## Q8 Active flag of a retired vehicle
 
 **Context and source.** ADR 0013 KPIs divide by "time active". A retired vehicle that stays `active=true` would still count as active time.
@@ -194,6 +266,13 @@ No source defines where the notice appears, whether it persists, whether it is m
 **Recommendation (proposal).** Option 1. It keeps one meaning of "active time" and needs no extra rule in WW-90. It records two changes (state and flag) in one history entry.
 
 **Blocking:** implementation. **Who decides:** PO with the WW-90 owner.
+
+**Outcome (2026-12-07).**
+- **Decision:** option 1. Retire sets RETIRED and `active=false` in one atomic change with one history entry. Side effect: a retired vehicle is never a reassignment candidate (D-17 "active").
+- **Provenance:** Reviewer decision; XD-12 fixes "nothing else" until the PO decides on deallocation.
+- **Evidence:** review report §3; ADR 0013 KPIs over active time.
+- **Status:** Decided by reviewer. Not blocking.
+
 
 ## Q9 "Retired is final" versus the existing silent no-op
 
@@ -211,6 +290,13 @@ No source defines where the notice appears, whether it persists, whether it is m
 
 **Blocking:** implementation. **Who decides:** team; PO confirms the reading.
 
+**Outcome (2026-12-07).**
+- **Decision:** option 1. Explicit operations on a Retired vehicle are refused with the current state; old telemetry messages that would change nothing may still be ignored silently. Document it in the `FleetApi` javadoc at implementation.
+- **Provenance:** Reviewer decision.
+- **Evidence:** review report §3; `Vehicle.java:114-121`; PR #84 Decision D4.
+- **Status:** Decided by reviewer. Not blocking.
+
+
 ## Q10 Repeated activate or deactivate
 
 No source. **Alternatives:**
@@ -218,6 +304,13 @@ No source. **Alternatives:**
 2. **Refusal:** 409 with the current state.
 
 **Recommendation (proposal).** Option 1. Safe to retry, and SC-003 stays exact (no entry without a change). **Non-blocking. Who decides:** team.
+
+**Outcome (2026-12-07).**
+- **Decision:** option 1. Repeated activate/deactivate with a valid version → 200 with the current vehicle, no history entry, no signal, version unchanged. A stale version is still `409 VEHICLE_VERSION_CONFLICT`. A Retired vehicle is always refused, even when the flag already matches.
+- **Provenance:** Reviewer decision; XD-14 (idempotent repeat → 200).
+- **Evidence:** review report §3.
+- **Status:** Decided by reviewer. Not blocking.
+
 
 ## Q11 History details
 
@@ -233,6 +326,20 @@ No source. **Alternatives:**
 
 **Blocking:** implementation of AC5 and the WW-90 contract. **Who decides:** team with the WW-90 owner; PO for (e).
 
+**Outcome (2026-12-07).**
+- **Decision:**
+  - (a) explicit `SYSTEM` actor plus a cause; OIDC subject only for USER;
+  - (b) a REGISTER entry at registration;
+  - (c) one BASELINE entry per pre-existing vehicle, no invented earlier history;
+  - (d) organization stored per entry; allocation history for per-organization KPIs is coordinated with WW-13 and WW-90;
+  - (e) readers: `fleet.api` only in this story;
+  - (f) seed vehicles get history through the same path or BASELINE rows;
+  - ordering by the vehicle version after the change; REGISTER/BASELINE counted apart from transitions in SC-003; C3 supports half-open periods and the last known entry before a period.
+- **Provenance:** (a)–(c) and ordering: Reviewer decision. (d): Developer contract with WW-13 and WW-90. (e): Engineering recommendation. (f): Developer contract with WW-105.
+- **Evidence:** review report §6; ADR 0013.
+- **Status:** Decided; (d) and (f) open as developer contracts, **blocking the WW-90 integration**, not the WW-91 history table.
+
+
 ## Q12 Are operator screens in scope?
 
 **Context.** Jira ACs describe behaviour, not screens.
@@ -246,6 +353,13 @@ No source. **Alternatives:**
 **Recommendation (proposal).** Option 2, after PR #79 merges. Without it, N8 is not usable by Inês in the demo.
 
 **Blocking:** UI tasks only. **Who decides:** PO / team.
+
+**Outcome (2026-12-07).**
+- **Decision:** option 2. Extend PR #79's Vehicles page (no separate page): "Offered to clients" becomes "Activation status", separate from the operational state column; per-state actions; confirmation for retire; conflict messages with the current state.
+- **Provenance:** Reviewer decision.
+- **Evidence:** review report §7.
+- **Status:** Decided by reviewer. UI tasks blocked until PR #79 merges (still open on 2026-12-07).
+
 
 ## Q13 How the withdrawn signal crosses to booking, and its reliability
 
@@ -268,9 +382,22 @@ No source. **Alternatives:**
 
 **Blocking:** implementation. **Who decides:** engineering, with the WW-30 and WW-28 owners.
 
+**Outcome (2026-12-07).**
+- **Decision:** option 1 with persistent recovery. Fleet publishes `VehicleWithdrawn` after commit (tx 1 locks the vehicle only). Booking handles it in its own transaction (tx 2: booking → vehicles in ascending id, XD-17), binding the event's organization before the transaction starts (XD-16). Recovery: a booking-side sweep finds Confirmed, not-started bookings on vehicles that are not offerable and not yet handled, so the persisted vehicle state is the durable record; no outbox table and no Kafka unless the WW-30 owner prefers an outbox. The handler re-checks under lock, so duplicate or stale events are no-ops. Add the ArchUnit rule "fleet must not depend on booking, maintenance, billing, reporting or telemetry".
+- **Provenance:** Engineering recommendation; Developer contract with WW-30 (Afonso, developer role) and WW-28. XD-11, XD-17.
+- **Evidence:** Table 4.4; review report §5.
+- **Status:** Engineering decision, pending the developer contract. Blocks AC3 implementation only.
+
+
 ## Q14 Timing of reassignment after a blocking fault during a trip (mention only)
 
 D-04 (tier b) says the trip continues and future bookings are reassigned "where possible" after the return. The user's PR #80 review (2026-12-07, point 4) leaves open *when* reassignment happens: at the fault, or at the return. This belongs to WW-28/WW-32. WW-91's contract only needs a trigger with a reason, which either timing can use. **Non-blocking for WW-91. Who decides:** PO, in PR #80.
+
+**Outcome (2026-12-07).**
+- **Decision:** none for WW-91. D-04 is included in the state machine (trip continues; Maintenance after the return; trip start only after deposit acceptance per D-16). The timing of reassignment after a fault during a trip stays with WW-28/WW-32.
+- **Provenance:** PO decision recorded in WW-107, PR #80 not merged yet (D-04, D-16); timing open.
+- **Status:** Open, non-blocking for WW-91; owner PO (PR #80 review point 4) with WW-28/WW-32.
+
 
 ## Q15 Who is an "operator", and AC6 for operators
 
@@ -287,30 +414,49 @@ D-04 (tier b) says the trip continues and future bookings are reassigned "where 
 
 **Non-blocking** (the tests can be written to this reading). **Who decides:** PO confirms.
 
+**Outcome (2026-12-07).**
+- **Decision:** lifecycle operations for `FLEET_MANAGER` only; 403 for every other role including ADMIN and TECHNICIAN. AC6 part 2 read as: organization-scoped users get 404 on organization-scoped reads of another organization's vehicles and no rows of its history; reassignment stays within the booking's organization.
+- **Provenance:** Reviewer decision (XD-15; ADMIN has no business permissions); HTTP mapping XD-14.
+- **Evidence:** review report §7; `TenantContextFilter.java:37-38`.
+- **Status:** Decided by reviewer. Not blocking.
+
+
 ---
 
 ## Inconsistencies found (reported, not resolved)
 
 1. **D-12 and D-17 status.** WW-91 Jira (updated 2026-11-29) lists D-12 and D-17 as open. The PO's WW-107 comment of 2026-12-01 says they are decided. PR #80 records them only as "previously answered".
+   *Outcome (2026-12-07):* resolved by source. The PO's WW-107 comment of 2026-12-01 confirms D-12, D-13, D-15 and D-17 as decided; redundant blockers removed from the spec. The WW-91 Jira text still needs a sync by the PO (not edited by us).
 2. **D-12 has three different meanings:**
    - WW-91 Jira: "vehicle-contract hypotheses (moving existing vehicles to inactive)".
    - Earlier WW-107 description: "unknown fault codes block the vehicle; confirm H1–H15 during WW-25 acceptance".
    - On main, H1–H15 and the V5 inactive migration are already approved (2026-11-27: `doc/content/requirements/po-divergences.md:7`, `doc/content/qa/ww-25-acceptance.md:42`, `vehicle-contract.md:66`). ADR 0013 records the unknown-code table as approved 2026-11-27.
 
    For WW-91 the V5 point is therefore settled on main (tier a).
+
+   *Outcome (2026-12-07):* resolved by source (D-12: H1–H15 approved, new and pre-V5 vehicles start inactive, unknown fault codes block, V5 not repeated). Official requirement on main and PO decision confirmed 2026-12-01.
 3. **Figure 3.3, main vs PR #80:**
    - Main has `InUse → Maintenance : blocking fault reported or detected during use`. PR #80 replaces it with `InUse → InUse` (trip continues) and `InUse → Maintenance` after return (D-04, tier b).
    - Main's first edge "register (inactive) and activate" reads as if activation were part of entering Available. §3.3.1 says activation is not a state transition.
    - Neither diagram shows retire from Reserved (see Q7).
+
+   *Outcome (2026-12-07):* the PR #80 diagram (D-04, D-05, D-16) is the working version for this spec; retire from Reserved is refused (Q7).
 4. **AC4 "any later change is refused" vs code.** `Vehicle.markUnderMaintenance` and `FleetApi` treat RETIRED as a silent no-op. PR #84 continues this (Q9).
+   *Outcome (2026-12-07):* Q9 option 1 (Reviewer decision).
 5. **Jira test note "state-transition tests for every valid and invalid edge in Figure 3.3".** Most edges are owned by other stories: WW-87 (Reserved/In use), WW-28/WW-32 (Maintenance), WW-35 (restore). This spec tests only the edges and flag changes WW-91 implements, and lists the others under their owners.
+   *Outcome (2026-12-07):* kept as stated: WW-91 tests its own edges and flag changes and checks that other stories' changes are recorded.
 6. **Umbrella Xray Test WW-98** ("Independent active flag, equivalent reassignment, retired terminal"):
    - It covers no history (AC5) and no authorization or tenant isolation (AC6).
    - It does not separate "activation doesn't clear a blocking condition" (AC2) or "in use can't be retired" (AC4 part 1).
    - Its "equivalent reassignment" case runs largely in booking (WW-30).
+
+   *Outcome (2026-12-07):* WW-98 is to be split per criterion, including AC5 and AC6, in coordination with QA (review report §9). AC3 is not marked done without reassignment tested with the real booking module.
 7. **Jira design text "let the application service call `booking.api`"** contradicts Spec Table 4.4 if that service is in fleet (Q13).
+   *Outcome (2026-12-07):* resolved by Q13 (signal after commit; fleet never calls booking).
 8. **Jira intro "Withdrawing a vehicle moves its future bookings"** is broader than AC3 and §3.3.1, which name deactivation only (Q7).
+   *Outcome (2026-12-07):* retirement reassigns too (Q7); the no-candidate policy on retirement is Pending PO approval (XD-11).
 9. **AC6 "other organizations' vehicles can't be reached"** vs operator cross-organization scope by design (Q15).
+   *Outcome (2026-12-07):* resolved by Q15 / XD-15.
 10. **Shared brief says PR #84 "adds `fleet.api.FleetApi`".** `FleetApi` already exists on main (`fleet/api/FleetApi.java`). PR #84 extends it with `findById`, `VehicleSnapshot`, `markUnderMaintenanceUnlessInUse` and `VehicleBusyException`.
 11. **WW-91 Jira "Development" panel** shows one open pull request (cached, marked stale). No open PR uses a `WW-91` branch (`gh pr list`, 2026-12-07). It is probably a PR that mentions WW-91 in its text. Not verified further.
 
@@ -334,3 +480,19 @@ Recorded after all nine I4 specs were drafted. These are coherence notes. None i
   - PR #84 (WW-116) `FleetApi` changes and Flyway V9.
   Merge order and Flyway numbers are set at merge time; rebase each branch on the previous one.
 - C13: **Seed transition.** WW-105's seed change (real hubs, placed and active vehicles) breaks databases already seeded by WW-77, because the loader refuses changed vehicle attributes (WW-105 RQ-10). WW-91's history needs a first entry for seeded vehicles (WW-91 Q11).
+- *Outcome (2026-12-07) for this section:* C7's WW-91 item is now the C4 developer contract (XD-11) and the lock order of XD-17; C10's merge order follows XD-20 (migrations named by purpose, next free number at rebase); C13 is the WW-105 developer contract in Q11 (f).
+
+## Differences between the review report and the cross-cutting register (2026-12-07)
+
+The register wins for cross-cutting items. Differences found while consolidating:
+
+1. **Reassignment owner wording.** Report §5 says WW-91 keeps functional responsibility and coordinates the implementation with Afonso; the register (XD-11) says only "one reassignment operation in `booking`". Compatible: the spec keeps both (WW-91 owns behaviour and tests; implementation is a developer contract).
+2. **Retirement.** Report §3 says retirement sets RETIRED + active=false; the register (XD-12) adds that nothing else happens until the PO decides on deallocation. The spec follows XD-12 and does not assert deallocation.
+3. **Open-window swap.** Report §4 asks for consistent Reserved/Available states of both vehicles when an open-window booking is reassigned. The register (XD-11, XD-17) does not say who performs these transitions. The spec records them as WW-87 transitions reached through `fleet.api` inside the booking transaction (booking → vehicles in ascending id), a developer contract with WW-30 and WW-87. **Escalated to the coordinator** as a register gap.
+4. **Recovery mechanism.** Report §5 asks for "persistent recovery proportional to the project"; the register says "persistent, idempotent recovery (no Kafka)". The spec recommends a booking-side recovery sweep over persisted vehicle state (no outbox table) as an engineering recommendation; the WW-30 owner may prefer an outbox.
+
+## New items raised during consolidation (2026-12-07)
+
+- **N1 Reactivation with kept bookings.** If a deactivated vehicle is reactivated while some of its bookings carry the no-candidate warning, the warning should disappear. Proposal: derive the warning from current state (booking still on a non-offerable vehicle). Developer contract with WW-30. Non-blocking.
+- **N2 Capacity neutrality.** Deactivation and retirement never free hub capacity nor change `F` (XD-02, XD-12, XD-13). Example for the PO (XD-12): Hub Norte has capacity 10 and 10 parked vehicles; an operator retires one; the hub still counts 10 occupied places until the vehicle is physically removed and (if the PO approves XD-12) deallocated. Official requirement as read through the register; no question for WW-91.
+

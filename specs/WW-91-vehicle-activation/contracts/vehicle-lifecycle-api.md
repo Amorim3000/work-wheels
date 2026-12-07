@@ -1,8 +1,8 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved.
 
 # C1 — Vehicle lifecycle REST operations (owner: WW-91)
 
-**Proposed, pending review.** Route names and error codes are engineering choices. Behaviour follows [spec.md](../spec.md).
+**Proposed.** Route names and error codes are Engineering recommendations following XD-14. Behaviour follows [spec.md](../spec.md) and the matrix in [data-model.md](../data-model.md).
 
 ## Conventions reused from WW-25 (on main)
 
@@ -19,18 +19,20 @@
 | --- | --- | --- | --- |
 | Activate | `POST /api/v1/vehicles/{id}/activate` `{ "version": 3 }` | `200` `VehicleResponse` (`active: true`, state unchanged) | `FLEET_MANAGER` |
 | Deactivate | `POST /api/v1/vehicles/{id}/deactivate` `{ "version": 3 }` | `200` `VehicleResponse` (`active: false`, state unchanged); emits C2 | `FLEET_MANAGER` |
-| Retire | `POST /api/v1/vehicles/{id}/retire` `{ "version": 3 }` | `200` `VehicleResponse` (`state: RETIRED`; `active` per Q8) | `FLEET_MANAGER` |
+| Retire | `POST /api/v1/vehicles/{id}/retire` `{ "version": 3 }` | `200` `VehicleResponse` (`state: RETIRED`, `active: false`); emits C2 | `FLEET_MANAGER` |
 
-A repeated activate or deactivate (Q10, proposed): `200` with no change and no history entry.
+A repeated activate or deactivate with a valid version (Q10, Reviewer decision; XD-14): `200` with the current vehicle, no change, no history entry, no signal. Not for a retired vehicle, which is always refused.
+
+Retirement does not deallocate the vehicle nor clear its hub (XD-12, Pending PO approval for that proposal).
 
 ## Errors
 
 | HTTP | `code` | When | Extra members |
 | --- | --- | --- | --- |
 | 401 | (security) | No session or token | — |
-| 403 | (security) | Any role other than `FLEET_MANAGER` (AC6) | — |
+| 403 | (security) | Any role other than `FLEET_MANAGER`, including ADMIN and TECHNICIAN (AC6, XD-15) | — |
 | 404 | `VEHICLE_NOT_FOUND` | Unknown or malformed id; for an organization-scoped caller, also another organization's vehicle (ADR 0016) | — |
-| 409 | `VEHICLE_LIFECYCLE_CONFLICT` (new) | The current state forbids the operation: retired (any operation), retire while In use, plus the open guards Q6/Q7 | `currentState`, `active` (AC4: "the error shows the current state") |
+| 409 | `VEHICLE_LIFECYCLE_CONFLICT` (new) | The current state forbids the operation: retired (any operation); retire while Reserved or In use; deactivate while In use (P1/B) | `currentState`, `active` (AC4: "the error shows the current state") |
 | 409 | `VEHICLE_VERSION_CONFLICT` | Stale `version` or a concurrent change | — |
 | 422 | `VALIDATION_FAILED` | Missing `version` | `fields` |
 
@@ -41,7 +43,8 @@ The existing edit refusal `409 VEHICLE_NOT_EDITABLE` gains the same `currentStat
 1. Validation (422).
 2. Retired (409 lifecycle conflict).
 3. Stale version (409 version conflict).
-4. State guard (409 lifecycle conflict).
+4. No-op repeat (200, nothing written).
+5. State guard (409 lifecycle conflict).
 
 ## Not provided
 

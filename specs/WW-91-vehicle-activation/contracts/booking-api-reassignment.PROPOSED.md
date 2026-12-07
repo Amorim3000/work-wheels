@@ -1,48 +1,68 @@
-> Status: Draft for review, not approved. Prepared 2026-12-07.
+> Status: Draft — review consolidated 2026-12-07; not approved. PROPOSED developer contract with the WW-30 owner.
 
-# C4 — `booking.api` reassignment of future bookings: PROPOSED, to agree with the WW-30 owner
+# C4 — Booking reassignment: PROPOSED, developer contract with the WW-30 owner
 
-**This is not a decided contract.** `booking.api` belongs to the booking module (WW-30, Afonso). Who builds it is open ([Q1](../review-questions.md#q1-who-builds-the-bookingapi-reassignment)). WW-91 writes this draft so the discussion starts from something concrete. The booking owner may reshape it entirely; consumers must cite the version WW-30 publishes, not this draft.
+**This is not an agreed contract.** The booking module belongs to WW-30 (Afonso Amorim, in his developer role). WW-91 owns the behaviour of the reassignment and its acceptance tests; where it runs (inside booking) is fixed by the register (XD-11); who writes which part and the exact shape are to agree with Afonso. Consumers must cite the version WW-30 publishes, not this draft.
 
-## Why one generic operation
+**Not validated against booking code:** no WW-30 branch exists on `origin` (checked 2026-12-07). Before implementation starts, this draft must be checked against the booking code that actually exists.
+
+## Why one operation
 
 Three stories need the same move:
-- WW-91: deactivation, maybe retirement;
+- WW-91: deactivation and retirement;
 - WW-28: telemetry blocking fault;
 - WW-32: reported blocking fault.
 
-Telemetry may depend only on fleet (Table 4.4), so WW-28 reaches booking through the fleet signal (C2), not by calling booking.api. The operation is therefore reason-agnostic and idempotent.
+WW-87 needs the same logic for one booking at trip start (swap when the vehicle is not usable, D-02, BR20). Telemetry may depend only on fleet (Table 4.4), so WW-28 reaches booking through the fleet signal (C2). The operation is therefore reason-agnostic and idempotent.
 
 ## Draft shape (package `pt.ua.workwheels.booking.api`)
 
 ```java
 public interface BookingReassignment {
-    /**
-     * Moves every future booking of the vehicle to an equivalent vehicle, one transaction per booking.
-     * Idempotent: a booking already moved, or already handled with no equivalent, is not processed twice.
-     */
-    ReassignmentReport reassignFutureBookings(UUID vehicleId, String reason, Instant requestedAt);
+    /** Reassigns every booking in scope on the vehicle, one transaction per booking. Idempotent. */
+    ReassignmentReport reassignBookingsOf(UUID vehicleId, String reason, long vehicleVersion);
+
+    /** Same rules for one booking; reused by the trip-start swap (WW-87). */
+    Outcome reassignBooking(UUID bookingId, Instant at);
 }
 
-public record ReassignmentReport(UUID vehicleId, List<Outcome> outcomes) {
-    public record Outcome(UUID bookingId, Kind kind, UUID newVehicleId /* null unless MOVED */) {}
-    public enum Kind { MOVED, NO_EQUIVALENT_NOTIFIED, SKIPPED_ALREADY_HANDLED }
+public record ReassignmentReport(UUID vehicleId, List<Outcome> outcomes) {}
+public record Outcome(UUID bookingId, Kind kind, UUID newVehicleId /* null unless MOVED */) {
+    public enum Kind {
+        MOVED,              // swapped in place; no user notice
+        KEPT_NO_EQUIVALENT, // no candidate: booking kept with a persistent warning (P3/A)
+        SKIPPED             // no longer in scope, or vehicle offerable again: nothing to do
+    }
 }
 ```
 
-## Draft rules (sources in brackets)
+A technical failure (exception, lost race after all candidates) is **not** an outcome: the transaction rolls back, the booking stays unhandled, and the recovery sweep processes it later. It never creates the user warning.
 
-1. **Which bookings:** "future" bookings per [Q5] (recommended: Confirmed and not started).
-2. **How the move is done:** an **in-place vehicle swap** on the existing booking. The id, user, department and interval are unchanged. It is not a cancel-and-rebook, because a rebook would re-count the department quota and could fail when a quota was lowered after booking (BR2 keeps existing bookings).
-3. **Equivalent vehicle:** D-17 [tier b, pending confirmation in Q2]: "same organization, hub and type, allowed for the department, active and not in maintenance; ranked as in BR20" (most slack after the previous booking, then highest battery, then a deterministic tie-break as WW-30 defines).
-   - "Hub" needs WW-105's `currentHub`.
-   - "Allowed for the department" needs WW-23's eligibility.
-4. **No overlap:** the target must be free for the whole interval, including the turnaround buffer (BR1/BR22; the ADR 0003 exclusion constraint is the final guard).
-5. **Concurrency:** lock the target vehicle row, then re-check `active` and state under the lock (ADR 0003). On a lost race, try the next candidate.
-6. **No candidate:** outcome `NO_EQUIVALENT_NOTIFIED`. The owner gets one in-app notice [Q4]. The booking's fate is [Q3].
-7. **When the move succeeds:** no notice (ADR 0013, Jira AC3).
-8. **Tenancy:** runs in system scope (like `SystemFleetApi`, ADR 0016), but candidates are restricted to the booking's organization (D-17 "same organization", BR17).
+## Draft rules (provenance in brackets)
+
+1. **Bookings in scope:** Confirmed, trip not started, not expired (start deadline = min(start + no-show, end)), including bookings whose start window is already open [Reviewer decision P2/A; D-15 PO decision; XD-09].
+2. **In-place swap:** booking id, user, organization, original department (BR19), hub, interval and quota usage are unchanged. Never cancel-and-recreate; the booking is kept even if the department quota was lowered since [Official requirement BR2, BR19; review report §4].
+3. **Candidate:** D-17 "same organization, hub and type, allowed for the department, active and not in maintenance; ranked as in BR20" [PO decision recorded in WW-107, PR #80 not merged yet], with:
+   - vehicle-type eligibility taken from the booking's accepted-conditions snapshot (XD-09, XD-10; deny-list of WW-23) [P4/A, Pending PO approval as a BR4 clarification];
+   - only vehicles whose `currentHub` is the booking's hub now; no prediction of returns or arrivals [P5/A, Reviewer decision; XD-13];
+   - free for the whole interval including the booking's own turnaround buffer (BR1, BR22);
+   - no minimum battery for a future booking; BR4 and D-02 apply at start [Reviewer decision];
+   - ranking by BR20 (most slack after the previous booking, then highest battery), then a deterministic tie-break defined by WW-30.
+4. **Concurrency:** lock the booking, then the vehicles involved in ascending id (XD-17). Under the locks, re-check that the booking is still in scope and that the withdrawn vehicle is still not offerable (else `SKIPPED`), and that the candidate is still free. The exclusion constraint is the final guard; on a lost race, try the next candidate [Engineering recommendation; ADR 0003].
+5. **Open window:** if the booking's window is open, the old vehicle goes Reserved → Available and the new one Available → Reserved in the same transaction, through `fleet.api`, recorded in the lifecycle history [Developer contract with WW-30 and WW-87].
+6. **No candidate:** outcome `KEPT_NO_EQUIVALENT`. The booking stays Confirmed on the withdrawn vehicle and carries a persistent warning shown in My Bookings; the swap is retried at trip start via `reassignBooking`. If no swap is possible at start, the start is refused and the booking is released at the no-show deadline with no fee (BR21) [P3/A, Pending PO approval, XD-11]. The warning is derived from current state, so it disappears if the vehicle is reactivated [Developer contract with WW-30].
+7. **Success:** no notice (ADR 0013, Jira AC3).
+8. **Tenancy:** the handler binds the organization from the `VehicleWithdrawn` event before its transaction starts (XD-16); candidates are restricted to the booking's organization (BR17). It never switches to system scope inside a running transaction.
+9. **Recovery:** a booking-side sweep (at start-up and periodically) runs the same per-booking logic for every Confirmed, not-started booking on a vehicle that is inactive, retired or in maintenance and not yet handled. Handling is idempotent [Engineering recommendation, XD-11; an outbox is acceptable if the WW-30 owner prefers it].
+10. **Fleet side never waits:** fleet publishes after commit and never holds the vehicle lock while booking rows are locked (XD-17).
 
 ## Interaction with D-04 (mention only)
 
 For a blocking fault during a trip, *when* this runs (at the fault or at the return) is PR #80 review point 4 (Q14). The operation does not depend on that choice.
+
+## Questions for the WW-30 owner
+
+- Who writes the booking-side code (WW-91 author inside booking, or WW-30), and who reviews.
+- Where the "handled" marker and the warning live on the booking.
+- Recovery sweep vs outbox.
+- The deterministic tie-break of BR20.
