@@ -11,11 +11,11 @@
 
 ## Summary
 
-We explored the new vehicle screens of PR #79 on an isolated real stack (PostgreSQL, Authentik, backend, frontend) for about 86 browser actions. The expected results came from the approved requirements, not from the code.
+We explored the new vehicle screens of PR #79 on an isolated real stack (PostgreSQL, Authentik, backend, frontend) for 98 browser actions, two short segments within the 30-minute and 100-action limits. The expected results came from the approved requirements, not from the code.
 
 The core story behaves as required:
 - registration survives a reload;
-- duplicates are refused, including case variants;
+- duplicates are refused, including case variants, and a double-clicked Save creates one vehicle (201, then 409);
 - a stale edit from a second tab is refused, and the winner's data is kept;
 - editing a vehicle in maintenance keeps its state, activation and organization;
 - a Client Manager sees only their own organization and gets identical 404s for everything else.
@@ -24,18 +24,29 @@ The PR's own E2E specs also passed on this stack (16/16).
 
 Three of the four questions left on the PR turned out to be real and **reproduced independently** from fresh fixtures:
 
-| # | PR question | What we found | Proposed classification (human decision pending) |
+| # | PR question | What we found | Proposed classification (QA Manual §5.6 terms; human decision pending) |
 |---|---|---|---|
-| F1 | Q3: organizations fail to load | The Fleet Overview shows **"Client Organizations 0"** when the organizations request fails (network abort or HTTP 503). A failed read looks exactly like a genuine zero. When the vehicles request fails, the page correctly says "Unavailable", but it then hides the organizations count too. | Suspected defect (oracle inferred from ADR 0013). Small fix in the Overview. |
-| F2 | Q1: "Offered to clients" vs "Active" | A vehicle that is **active but in MAINTENANCE** (or RESERVED) is shown as "Offered to clients: **Yes**", both to the Fleet Manager and to the Client Manager of its organization. The column mirrors the `active` flag only. | Requirement ambiguity bordering on a defect. The PO should decide the wording ("Active"/"Activated") or derive "offered" from state. |
-| F3 | Q2: saving A while editing B | With A's save still in flight, the user can open B and type in it. When A's save returns, **B's editor closes and the typed draft is lost without warning**. The saved data is correct: A has only A's values and B is unchanged. | UX question, not a contract failure. PO decides whether drafts must survive (O-53/O-54). |
-| Q4 | WW-132 in the I3 Test Plan WW-100? | Jira read-back: WW-100 does not link WW-132 and still lists WW-60–66/WW-101 as "intended". WW-25 still names WW-102, not WW-132, and its four "Remaining before Done" items are open. Native Xray plan membership and test type **could not be read or set**: no Xray API was available to this session. | Blocked on tooling. Manual Xray steps listed below. |
+| F1 | Q3: organizations fail to load | The Fleet Overview shows **"Client Organizations 0"** when the organizations request fails (network abort or HTTP 503). A failed read looks exactly like a genuine zero. When the vehicles request fails, the page correctly says "Unavailable", but it then hides the organizations count too. | **Suspected defect** (oracle inferred from ADR 0013). Small fix in the Overview. |
+| F2 | Q1: "Offered to clients" vs "Active" | A vehicle that is **active but in MAINTENANCE** (or RESERVED) is shown as "Offered to clients: **Yes**", both to the Fleet Manager and to the Client Manager of its organization. The column mirrors the `active` flag only. The Overview count "Not Offered To Clients" follows the flag in the same way. The PR copies the approved AC1 wording ("inactive (not offered to clients) until it is activated"); ADR 0013 separates the flag from the operational state. | **Requirement ambiguity.** The conflict is between AC1's wording and ADR 0013, not an implementation mistake. The PO should decide the label ("Active"/"Activated") or whether "offered" depends on state, for the lists and the dashboard. |
+| F3 | Q2: saving A while editing B | With A's save still in flight, the user can open B and type in it. When A's save returns, **B's editor closes and the typed draft is lost without warning**. The saved data is correct: A has only A's values and B is unchanged. | **Requirement ambiguity** (UX). Not a contract failure. PO decides whether drafts must survive (O-53/O-54). |
+| Q4 | WW-132 in the I3 Test Plan WW-100? | **Unknown: not verifiable with the available tools.** Native Xray plan membership is not stored as Jira links, and no Xray field or API was visible to this session. The Jira text is consistent with "not yet": WW-100 still lists WW-60–66/WW-101 as "intended". WW-25 names WW-102, not WW-132, and has four open "Remaining before Done" items. WW-132's own description (updated 2026-12-07) says the per-Test results and the plan membership have not been read back. Its source CI run (`c4bff41`) predates PR #79. | Blocked on tooling. Manual Xray steps listed below. |
 
-There are also two low-severity observations, not reproduced separately:
+There are also low-severity observations, not reproduced separately:
 - **L1:** after a duplicate-identifier refusal, the message "A vehicle with this identifier already exists." stays on screen while the browser blocks a *different* invalid identifier.
 - **L2:** the Model field stops at 80 characters (`maxlength`) without saying so. The backend limit (H4) is still respected.
+- **L3:** the Save buttons stay enabled while a request is in flight. A double click sends two POSTs. The backend refuses the second (409), so there is no duplicate, but the UI does not prevent it. This is also what makes F3 possible.
+- **L4:** after a refused registration, the error is a `role="alert"` (announced), but focus falls back to the page body and the fields have no `aria-invalid`/`aria-describedby`. This was a quick read, not an accessibility audit.
 
-**Recommendation for PR #79.** Nothing we saw corrupts data or leaks across tenants. The specified acceptance criteria held wherever we exercised them. F1 and F2 are visible, cheap to fix and both concern misleading status on dashboards and lists; that is exactly the risk this PR introduced. We recommend that the author fix F1, or justify it, and that the PO decide F2 and F3 before approval. A human reviewer decides. **WW-25 acceptance is a separate step (D07):** it still needs the integrated `main` revision's Xray results read back per Test and associated with WW-100, then the PO/QA decision.
+**Not covered.**
+- No accessibility audit (O-73/O-74): only the quick read in L4.
+- No parallel registration from two sessions (O-51).
+- No reload or back navigation during an edit (O-54).
+- No other personas in the browser (employee, technician, admin, `sofia.lima`), except through the PR's own `authorization.spec.ts`.
+- API boundary rules not re-run: the backend suites own them.
+- The native Playwright planner and generator were not run.
+- The main-thread token use was not measured.
+
+**Recommendation for PR #79.** Nothing we saw corrupts data or leaks across tenants. The specified acceptance criteria held wherever we exercised them. F1 is a small, visible fault in a screen this PR introduced: a failed read shown as a valid zero. We recommend that the author fix it, or justify it, before approval. F2 and F3 need a PO decision; they need no code change unless the PO asks for one. A human reviewer decides. **WW-25 acceptance is a separate step (D07):** it still needs the integrated `main` revision's Xray results read back per Test and associated with WW-100, then the PO/QA decision.
 
 ## Charter, limits and environment
 
@@ -60,10 +71,10 @@ Claude Code was restarted. The MCP was validated with one navigation, and the se
 
 | Measure | Value |
 |---|---|
-| Exploration time | 13:53:50–13:56:53 UTC, as reported by `date -u` on the host. This covers the browser session only; the reproduction ran afterwards (about 7.4 min, measured by the harness) |
-| Browser actions | **≈ 86**, recounted from the scripts (appendix). Clicks, fills, selects, navigations, reloads, screenshots, tab and context opens, route injections and direct API requests each count as one. Page reads are not counted. Under the cap of 100 |
+| Exploration time | Segment 1: 13:53:50–13:56:53 UTC. Segment 2 (double submit and accessibility read): about 14:10:40–14:10:56 UTC. Times are from `date -u` on the host and cover only the browser session. The independent reproduction ran in between (about 7.4 min, measured by the harness). Total elapsed time stayed inside the 30 minutes from 13:53:50 |
+| Browser actions | **98**: segment 1 ≈ 86, segment 2 = 12, recounted from the scripts (appendix). Clicks (a double click counts as two), fills, selects, navigations, reloads, screenshots, tab and context opens, route injections and direct API requests each count as one; page reads do not. At the end of segment 1 the live estimate was about 95, and segment 1 stopped there to keep a margin. The recount gave 86, which left room for segment 2. Under the cap of 100 |
 | Tokens and cost | Oracle designer subagent 85,183 tokens. Reproducer subagent 87,954 tokens. Native healer run (headless `claude -p`) USD 0.094, 849 output tokens. **The main-thread tokens cannot be measured from inside the session.** QA can read them with `/cost`, so whether the whole session stayed within 1.5 M is not verified |
-| Findings | 3 reproduced (F1, F2, F3), 2 low observations (L1, L2), 0 false positives, 0 environment-caused failures in the exploration itself |
+| Findings | 3 reproduced (F1 suspected defect; F2 and F3 requirement ambiguities), 4 low observations (L1–L4), 0 false positives. 1 environment failure before the session (Chrome missing, see above). 1 **agent error, correctly self-attributed**: script 4 timed out reading the form after a successful save had closed it. The agent checked the page and the database before drawing any conclusion, and did not report it as an application failure |
 
 ## How each methodology was applied
 
@@ -72,7 +83,7 @@ Claude Code was restarted. The MCP was validated with one navigation, and the se
 | Independent test design (D16, §5.3) | Yes | A subagent wrote [oracles.md](oracles.md) (75 rows: 46 Specified, 18 Inferred, 11 Ambiguous). It read only the vehicle contract, us05.md, ADR 0013/0016 and the charter; never `app/` or the PR. |
 | Autonomous browser exploration with Playwright MCP (§5.6) | Yes | The next action was chosen from what the page showed. Example: after the duplicate refusal we probed the browser-side format checks, which revealed L1. |
 | Independent reproduction (§5.6, GUITester) | Yes | A separate subagent, given only the finding statements and oracles, reproduced F1–F3 twice each from fresh `QA79R-*` fixtures with standalone Playwright Test 1.65.1. Report: [evidence/repro/REPORT.md](evidence/repro/REPORT.md). |
-| Playwright Test Agents: healer (§5.3) | Yes, once | The native `playwright-test-healer` (generated by `npx playwright init-agents --loop=claude`, 1.65.1) ran headless on the F1 RED probe. It classified both failures as **product defects**, changed no file (the spec's SHA-256 is unchanged), and did not weaken assertions. See [evidence/healer](evidence/healer/). |
+| Playwright Test Agents: healer (§5.3) | Yes, once | The native `playwright-test-healer` (generated by `npx playwright init-agents --loop=claude`, 1.65.1) ran headless on the F1 RED probe. Its session log shows one `mcp__playwright-test__test_run` call that ran the 4 tests. It classified both failures as **product defects**, changed no file (the spec's SHA-256 is unchanged), and did not weaken assertions. See [evidence/healer](evidence/healer/). |
 | Playwright Test Agents: planner and generator | **Not run** | The definitions need the `playwright-test` MCP server, which was not loaded in this session. The healer worked only through a separate headless run. The planner's role was covered by the oracle subagent and the charter. The generator's role (findings to regression tests) was done by the reproducer writing the specs. That substitutes for the native agents and is not native adoption. |
 | Defect pattern catalogue (§5.6) | Not done | There is no catalogue yet. F1–F3 are candidate patterns: "failed source shown as zero", "flag label implies availability", "async completion closes another editor". |
 | Human disposition and Jira Bugs (§3.2, §5.6) | **Pending** | No Bug issues were created; that waits for the human classification. |
@@ -94,6 +105,7 @@ Oracle IDs refer to [oracles.md](oracles.md). "API" rows not listed here were no
 | O-16 | Retired vehicle in the list | Ambiguous | No Edit button for `QA79-011` (RETIRED) | Answers the ambiguity: the UI hides the action |
 | O-47/O-48 | Two tabs edit `QA79-001`, A then B | A 200, B 409, A's data kept, B informed | B: PUT 409 `VEHICLE_VERSION_CONFLICT`, alert "Someone else changed this vehicle in the meantime. The list was reloaded; open it again.", row shows `Tab-A` | As expected |
 | O-52/O-53/O-54 | Save A in flight, then edit B | A only A's values, B unchanged. Draft handling ambiguous | Persistence correct. B's editor closed and draft lost when A returned | **F3** |
+| O-50 | Double-click Save on Register `QA79-030` | At most one vehicle; second request 409. UI blocking ambiguous | POSTs 201 then 409; one row; success notice shown | As expected for the specified part (L3 for the UI) |
 | O-55 | Vehicles request fails | Unavailable, not 0 | "Unavailable (NETWORK_ERROR)" for the whole summary | As expected (it also hides the organizations count) |
 | O-56 | Organizations request fails (abort or 503) | Unavailable, not 0 | "Client Organizations 0", no alert | **F1** |
 | O-59 | Active vehicle in MAINTENANCE | Not presented as offered | "Offered to clients: Yes" (Fleet and Client lists) | **F2** |
@@ -103,7 +115,7 @@ Oracle IDs refer to [oracles.md](oracles.md). "API" rows not listed here were no
 | O-64 | Client Manager opens `/app/fleet/vehicles` | No fleet data | "Access denied. Your role does not give access to this area." | As expected |
 | O-65 | Client Manager POST with CSRF token | 403 `ACCESS_DENIED` | 403 `ACCESS_DENIED` | As expected (PUT not tried) |
 
-Not executed in this session: O-03–O-09 and O-14/O-15 (API rules; existing backend tests); O-19–O-24 and O-26–O-30 (identifier boundaries at the API); O-33/O-34/O-36–O-46 (API validation); O-49–O-51 (parallel PUT, double submit, parallel register); O-66–O-70 (other personas, unauthenticated, CSRF; partly covered by the PR's `authorization.spec.ts`); O-71/O-72; **O-73/O-74 accessibility**; O-75 (Xray, read-back only).
+Not executed in this session: O-03–O-09 and O-14/O-15 (API rules; existing backend tests); O-19–O-24 and O-26–O-30 (identifier boundaries at the API); O-33/O-34/O-36–O-46 (API validation); O-49 and O-51 (parallel PUT, parallel register); O-66–O-70 (other personas, unauthenticated, CSRF; partly covered by the PR's `authorization.spec.ts`); O-71/O-72; **O-73/O-74 accessibility** (only the quick read in L4); O-75 (Xray, read-back only).
 
 </details>
 
@@ -126,7 +138,7 @@ Reproduced 4/4 (abort and 503, twice each); controls 4/4. Probe: [f1-overview-so
 2. Fleet Manager: `/app/fleet/vehicles`. Client Manager `rui.tavares`: `/app/client`.
 3. Observed: the "Offered to clients" column says Yes in both views. The column mirrors `active` only.
 
-Reproduced 4/4. Probe: [f2-active-vs-state.spec.ts](evidence/repro/f2-active-vs-state.spec.ts) (RED today, asserts the MAINTENANCE case only).
+Reproduced 4/4. Probe: [f2-active-vs-state.spec.ts](evidence/repro/f2-active-vs-state.spec.ts). It fails today and asserts the MAINTENANCE case only. It is **pending a PO decision**, not a confirmed regression: the PR follows the approved AC1 wording.
 
 *Proposed regression (after the PO decides the wording):* a Vitest test of the vehicle table rendering `{state:'MAINTENANCE', active:true}`. Assert that the row does not claim the vehicle is offered to clients.
 
@@ -188,7 +200,7 @@ Browser actions per step (Playwright MCP, `browser_run_code_unsafe` scripts unle
 9. Two-tab stale version: 11
 10. Client Manager context, sign-in, list, Fleet URL, 5 API GETs, CSRF and POST: 15
 
-Total ≈ 86.
+Segment 1 total ≈ 86. Segment 2: navigation, two clicks on Register, four fills, a double click (2) and a click, plus a screenshot = 12. **Total 98.**
 
 Tools and versions:
 - Claude Code with Claude Opus 5.5.
