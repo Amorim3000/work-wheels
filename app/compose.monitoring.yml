@@ -26,7 +26,7 @@ services:
     mem_limit: 128m
     restart: unless-stopped
   blackbox:
-    image: prom/blackbox-exporter:v0.27.0
+    image: prom/blackbox-exporter:v0.29.1
     mem_limit: 64m
     restart: unless-stopped
   loki:
