@@ -83,4 +83,14 @@ class AuthentikPersonDirectoryTest {
 
         verify(authentik, times(1)).displayName("ghost");
     }
+
+    @Test
+    void
+            afterTheFirstFailureOfACallTheOtherSubjectsAreNotAskedSoAnUnreachableAuthentikCostsOneTimeout() {
+        given(authentik.displayName(anyString())).willThrow(new IllegalStateException("down"));
+
+        assertThat(directory.displayNames(List.of("a", "b", "c", "d"))).isEmpty();
+
+        verify(authentik, times(1)).displayName(anyString());
+    }
 }

@@ -150,7 +150,9 @@ class TicketApiIT {
         assertThat((String) JsonPath.read(body, "$.priority")).isEqualTo(priority);
         assertThat((Boolean) JsonPath.read(body, "$.blocking")).isFalse();
         assertThat((String) JsonPath.read(body, "$.vehicleId")).isEqualTo(vehicleId);
-        assertThat(response.getHeader("Location")).endsWith(JsonPath.<String>read(body, "$.id"));
+        assertThat(response.getHeader("Location"))
+                .as("there is no GET by id, so no link is promised")
+                .isNull();
         Instant created = Instant.parse(JsonPath.read(body, "$.createdAt"));
         Instant deadline = Instant.parse(JsonPath.read(body, "$.deadline"));
         assertThat(created).isBetween(before.minusSeconds(1), after.plusSeconds(1));
@@ -388,6 +390,10 @@ class TicketApiIT {
                 .isEqualTo(1);
         assertThat(stale.getStatus()).isEqualTo(409);
         assertThat(code(stale)).isEqualTo("TICKET_VERSION_CONFLICT");
+        assertThat(
+                        ((Number) JsonPath.read(stale.getContentAsString(), "$.currentVersion"))
+                                .longValue())
+                .isEqualTo(1);
         assertThat(row(ticketId).getAssigneeSubject()).isEqualTo("carlos.mendes");
     }
 

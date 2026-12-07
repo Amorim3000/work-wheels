@@ -72,7 +72,11 @@ class PostgresTicketRepository implements TicketRepository {
         try {
             return toDomain(jpa.saveAndFlush(entity));
         } catch (OptimisticLockingFailureException e) {
-            throw new TicketVersionConflictException(ticket.version() + 1);
+            long stored =
+                    jpa.findById(ticket.id())
+                            .map(TicketEntity::getVersion)
+                            .orElse(ticket.version() + 1);
+            throw new TicketVersionConflictException(stored);
         }
     }
 

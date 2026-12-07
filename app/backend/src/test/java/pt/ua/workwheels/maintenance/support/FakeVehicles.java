@@ -14,6 +14,7 @@ import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 /** Deterministic stand-in for the fleet module: records the maintenance calls it receives. */
 public class FakeVehicles implements FleetApi {
     private final Map<UUID, VehicleSnapshot> byId = new ConcurrentHashMap<>();
+    private final Map<UUID, String> stale = new ConcurrentHashMap<>();
     private final List<UUID> maintenanceCalls = new CopyOnWriteArrayList<>();
     private final List<UUID> unlessInUseCalls = new CopyOnWriteArrayList<>();
     private final java.util.concurrent.atomic.AtomicInteger busy =
@@ -48,9 +49,28 @@ public class FakeVehicles implements FleetApi {
         FleetApi.super.markUnderMaintenanceUnlessInUse(vehicleId);
     }
 
+    /**
+     * The next read of this vehicle returns a snapshot with {@code staleState} (as if the state
+     * changed right after it was read); later reads return the real state.
+     */
+    public void staleOnce(UUID vehicleId, String staleState) {
+        stale.put(vehicleId, staleState);
+    }
+
     @Override
     public Optional<VehicleSnapshot> findById(UUID vehicleId) {
-        return Optional.ofNullable(byId.get(vehicleId));
+        VehicleSnapshot real = byId.get(vehicleId);
+        String staleState = stale.remove(vehicleId);
+        if (real != null && staleState != null) {
+            return Optional.of(
+                    new VehicleSnapshot(
+                            real.id(),
+                            real.identifier(),
+                            staleState,
+                            real.active(),
+                            real.organizationId()));
+        }
+        return Optional.ofNullable(real);
     }
 
     @Override

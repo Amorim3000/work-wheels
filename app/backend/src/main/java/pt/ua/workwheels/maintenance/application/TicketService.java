@@ -9,7 +9,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
@@ -39,7 +38,6 @@ import pt.ua.workwheels.telemetry.api.FaultCategories;
  */
 public class TicketService {
     private static final int ESCALATION_ATTEMPTS = 3;
-    private static final Set<String> BLOCKABLE_STATES = Set.of("AVAILABLE", "RESERVED");
 
     private final TicketRepository tickets;
     private final FleetApi fleet;
@@ -114,7 +112,19 @@ public class TicketService {
             throw new NotATechnicianException();
         }
         Ticket assigned = current.assignTo(technician);
-        return assigned == current ? current : tickets.update(assigned);
+        if (assigned == current) {
+            return current;
+        }
+        try {
+            return tickets.update(assigned);
+        } catch (TicketVersionConflictException lostRace) {
+            // An identical request that committed first makes this one a repeat, not a conflict.
+            Ticket now = tickets.findById(ticketId).orElseThrow(TicketNotFoundException::new);
+            if (technician.equals(now.assigneeSubject()) && now.status() == TicketStatus.ASSIGNED) {
+                return now;
+            }
+            throw lostRace;
+        }
     }
 
     /** Unresolved tickets, most urgent first: priority, then earliest deadline, then id. */
@@ -238,7 +248,9 @@ public class TicketService {
      * move itself is the fleet's guarded operation, which re-checks IN_USE atomically. Idempotent.
      */
     private void applyBlock(Ticket ticket, VehicleSnapshot vehicle) {
-        if (ticket.blocking() && BLOCKABLE_STATES.contains(vehicle.state())) {
+        if (ticket.blocking()) {
+            // No filter on the snapshot: it may be stale in either direction. The guarded move
+            // re-reads the real state and leaves IN_USE, MAINTENANCE and RETIRED vehicles alone.
             fleet.markUnderMaintenanceUnlessInUse(vehicle.id());
         }
     }

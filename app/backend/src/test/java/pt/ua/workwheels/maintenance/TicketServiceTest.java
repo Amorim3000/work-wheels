@@ -645,4 +645,74 @@ class TicketServiceTest {
         assertThatThrownBy(() -> racing.open(command(vehicle, "P1", true, "BRAKES")))
                 .isInstanceOf(UnresolvedTicketExistsException.class);
     }
+
+    // --- the snapshot can be stale in both directions ---
+
+    @Test
+    void aSnapshotThatSaysInUseDoesNotSkipTheBlockWhenTheTripHasEndedMeanwhile() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        fleet.staleOnce(vehicle, "IN_USE"); // read as in use, the trip ends before the block
+
+        service.open(command(vehicle, "P1", true, "BRAKES"));
+
+        assertThat(fleet.unlessInUseCalls())
+                .as("the guarded move decides, not the old snapshot")
+                .containsExactly(vehicle);
+        assertThat(fleet.maintenanceCalls()).containsExactly(vehicle);
+    }
+
+    @Test
+    void anAssignmentThatLostTheVersionRaceToTheSameAssignmentIsAnsweredWithTheCurrentTicket() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        Ticket first = service.open(command(vehicle, "P2", false, "MOTOR")).ticket();
+        InMemoryTicketRepository racing =
+                new InMemoryTicketRepository() {
+                    @Override
+                    public synchronized Ticket update(Ticket ticket) {
+                        // The identical request committed first; this one then sees the conflict.
+                        super.update(ticket);
+                        throw new TicketVersionConflictException(ticket.version() + 1);
+                    }
+                };
+        racing.insert(first);
+        TicketService racingService =
+                new TicketService(
+                        racing,
+                        fleet,
+                        memberships,
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        SlaPolicy.defaults(),
+                        0.25);
+
+        Ticket answered = racingService.assign(first.id(), "carlos.mendes", first.version());
+
+        assertThat(answered.status()).isEqualTo(TicketStatus.ASSIGNED);
+        assertThat(answered.assigneeSubject()).isEqualTo("carlos.mendes");
+    }
+
+    @Test
+    void anAssignmentThatLostTheVersionRaceToADifferentAssignmentIsStillAConflict() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        Ticket first = service.open(command(vehicle, "P2", false, "MOTOR")).ticket();
+        InMemoryTicketRepository racing =
+                new InMemoryTicketRepository() {
+                    @Override
+                    public synchronized Ticket update(Ticket ticket) {
+                        super.update(findById(ticket.id()).orElseThrow().assignTo("other.tech"));
+                        throw new TicketVersionConflictException(ticket.version() + 1);
+                    }
+                };
+        racing.insert(first);
+        TicketService racingService =
+                new TicketService(
+                        racing,
+                        fleet,
+                        memberships,
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        SlaPolicy.defaults(),
+                        0.25);
+
+        assertThatThrownBy(() -> racingService.assign(first.id(), "carlos.mendes", first.version()))
+                .isInstanceOf(TicketVersionConflictException.class);
+    }
 }

@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,10 +35,17 @@ class AuthentikPersonDirectory implements PersonDirectory {
     @Override
     public Map<String, String> displayNames(Collection<String> subjects) {
         Map<String, String> names = new LinkedHashMap<>();
+        boolean unreachable = false;
         for (String subject : subjects) {
             String name = known.get(subject);
-            if (name == null && !recentlyMissing(subject)) {
-                name = lookup(subject).orElse(null);
+            if (name == null && !unreachable && !recentlyMissing(subject)) {
+                try {
+                    name = authentik.displayName(subject).orElse(null);
+                } catch (RuntimeException e) {
+                    // One timeout per call is enough: the others are not asked while it is down.
+                    LOG.warn("Could not read the display name of a member: {}", e.getMessage());
+                    unreachable = true;
+                }
                 if (name == null) {
                     missingUntil.put(subject, clock.instant().plus(RETRY_AFTER));
                 }
@@ -55,14 +61,5 @@ class AuthentikPersonDirectory implements PersonDirectory {
     private boolean recentlyMissing(String subject) {
         Instant until = missingUntil.get(subject);
         return until != null && clock.instant().isBefore(until);
-    }
-
-    private Optional<String> lookup(String subject) {
-        try {
-            return authentik.displayName(subject);
-        } catch (RuntimeException e) {
-            LOG.warn("Could not read the display name of a member: {}", e.getMessage());
-            return Optional.empty();
-        }
     }
 }

@@ -1,9 +1,9 @@
 package pt.ua.workwheels.maintenance.adapter.web;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -61,10 +61,10 @@ class TicketController {
                                 request.description(),
                                 Identity.subject(authentication)));
         TicketResponse body = TicketResponse.of(result.ticket()).withOutcome(outcomeOf(result));
-        URI location = URI.create("/api/v1/tickets/" + body.id());
+        // No Location header: there is no GET by id, so it would point at a route that answers 403.
         return result.created()
-                ? ResponseEntity.created(location).body(body)
-                : ResponseEntity.ok().location(location).body(body);
+                ? ResponseEntity.status(HttpStatus.CREATED).body(body)
+                : ResponseEntity.ok(body);
     }
 
     private static String outcomeOf(OpenResult result) {

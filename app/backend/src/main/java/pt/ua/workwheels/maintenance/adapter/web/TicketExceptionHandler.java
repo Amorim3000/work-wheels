@@ -60,15 +60,21 @@ class TicketExceptionHandler {
         return Problems.response(HttpStatus.CONFLICT, "TICKET_NOT_ASSIGNABLE", e.getMessage());
     }
 
+    /** The stored version is returned when known, so the client can reload and retry. */
     @ExceptionHandler({
         TicketVersionConflictException.class,
         OptimisticLockingFailureException.class
     })
     ResponseEntity<ProblemDetail> versionConflict(RuntimeException e) {
-        return Problems.response(
-                HttpStatus.CONFLICT,
-                "TICKET_VERSION_CONFLICT",
-                "The ticket was changed by someone else; reload and retry");
+        ResponseEntity<ProblemDetail> response =
+                Problems.response(
+                        HttpStatus.CONFLICT,
+                        "TICKET_VERSION_CONFLICT",
+                        "The ticket was changed by someone else; reload and retry");
+        if (e instanceof TicketVersionConflictException conflict) {
+            response.getBody().setProperty("currentVersion", conflict.currentVersion());
+        }
+        return response;
     }
 
     /** The winner of a concurrent open was resolved before this request could read it. */
