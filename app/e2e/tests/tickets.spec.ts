@@ -97,6 +97,32 @@ test('a stricter second request raises the existing ticket instead of adding one
   await manager.context.close();
 });
 
+test('Blocking follows the category again after the operator touched it, and after a ticket is saved (W116-F-25)', async ({ browser, page, request }) => {
+  const manager = await personaSession(browser, 'FLEET_MANAGER');
+  const vehicleId = await registerVehicle(request, manager.token, unique());
+  await signInAs(page, 'FLEET_MANAGER');
+  await page.goto('/app/fleet/tickets');
+  const form = panel(page).getByRole('form', { name: 'Open a ticket' });
+  const blocking = form.getByLabel('Blocking');
+  await form.getByLabel('Vehicle').selectOption(vehicleId);
+
+  // Cosmetic is not blocking by default; the operator ticks and unticks the box, then picks brakes: the fail-safe default returns.
+  await form.getByLabel('Fault category').selectOption('COSMETIC_BODY');
+  await expect(blocking).not.toBeChecked();
+  await blocking.check();
+  await blocking.uncheck();
+  await form.getByLabel('Fault category').selectOption('BRAKES');
+  await expect(blocking).toBeChecked();
+
+  // A choice made for one category does not follow the operator to the next ticket.
+  await blocking.uncheck();
+  await form.getByLabel('Description').fill('Brake lever loose');
+  await form.getByRole('button', { name: 'Open ticket' }).click();
+  await expect(panel(page).getByRole('status').filter({ hasText: 'Ticket opened' })).toBeVisible();
+  await expect(blocking).toBeChecked();
+  await manager.context.close();
+});
+
 test('invalid input is explained next to the field and nothing is created', async ({ browser, page, request }) => {
   const manager = await personaSession(browser, 'FLEET_MANAGER');
   const identifier = unique();

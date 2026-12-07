@@ -137,7 +137,7 @@ function OpenTicketForm({
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
 
   const effectiveCategory = category || categories[0]?.category || "";
-  // The category suggests Blocking; once the operator has chosen, their choice stays.
+  // The category suggests Blocking; the operator's choice stays until the category or kind changes or a ticket is saved.
   const blocking = blockingChoice ?? blockingDefault(kind, effectiveCategory, categories);
 
   async function submit(event: FormEvent) {
@@ -163,6 +163,8 @@ function OpenTicketForm({
       });
       setMessage({ text: openOutcomeMessage(ticket.outcome), failed: false });
       if (ticket.outcome !== "EXISTING") setDescription("");
+      // The next ticket starts from the category's default again, not from this ticket's choice.
+      setBlockingChoice(null);
       onChanged();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
@@ -191,7 +193,13 @@ function OpenTicketForm({
         </label>
         <label>
           Kind
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <select
+            value={kind}
+            onChange={(e) => {
+              setKind(e.target.value);
+              setBlockingChoice(null);
+            }}
+          >
             {Object.entries(KIND_LABEL).map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
@@ -210,7 +218,13 @@ function OpenTicketForm({
         {kind === "REPAIR" && (
           <label>
             Fault category
-            <select value={category || categories[0]?.category || ""} onChange={(e) => setCategory(e.target.value)}>
+            <select
+              value={category || categories[0]?.category || ""}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                setBlockingChoice(null);
+              }}
+            >
               {categories.map((c) => (
                 <option key={c.category} value={c.category}>
                   {categoryLabel(c.category)}
