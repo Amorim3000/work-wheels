@@ -1,6 +1,6 @@
 # WW-34 evidence
 
-Measured on 2026-12-07 at the head of branch `WW-34-Technician-ticket-list` (stacked on WW-116, after the independent review fixes and the merge of WW-116 head `de0866e`). No Xray result exists and none is claimed; the Xray Tests of the criteria are not created yet (scenarios are tagged with the atomic Tests WW-146 to WW-150; the umbrella WW-49 stays linked to the story).
+Measured on 2026-12-07 at the head of branch `WW-34-Technician-ticket-list` (stacked on WW-116, after the independent review fixes and the merge of WW-116 head `de0866e`). No Xray result exists and none is claimed; the Xray Tests of the criteria exist (scenarios are tagged with the atomic Tests WW-146 to WW-150; the umbrella WW-49 stays linked to the story).
 
 - `make verify` exit 0: `spotless:check`, Prettier, `tsc --noEmit`, Ruff, one `mvn verify` with **365 unit and 210 integration/Cucumber tests, 0 failures**, 59 frontend tests, strict MkDocs build.
 - `make e2e`: **70 of 70 passed** (includes the WW-116 tests), including 5 new tests in `technician-tickets.spec.ts` on a 390 x 844 viewport (own tickets and order, detail, grouping by hub, API refusals, axe scan) and the new row of the authorization matrix. The first axe scan found a real defect (`label-content-name-mismatch`: the "Details" button's accessible name did not contain its visible text); fixed by naming it "Details for <vehicle>, <priority>".
