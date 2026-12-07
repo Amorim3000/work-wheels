@@ -15,8 +15,8 @@
 ## Phase 0 — Agreements (no code)
 
 - [ ] T001 Present to the PO, with examples: P3/A (no-equivalent policy, also on retirement, XD-11), P4/A (preserved type eligibility as a BR4 clarification, XD-09), and XD-12 (retirement and deallocation). Ask the PO to update WW-91 Jira so D-12 and D-17 are no longer listed as open. Record answers in `review-questions.md`.
-- [ ] T002 Agree C4 with Afonso as WW-30 developer: who writes the booking code, warning storage, "handled" marker, recovery sweep vs outbox, BR20 tie-break. Validate C4 against the WW-30 code that exists at that time (none on origin on 2026-12-07).
-- [ ] T003 Agree with WW-87 the open-window swap transitions and the trip-start reuse of C4 (FR-C3, FR-C4). Agree C3 with the WW-90 owner and allocation history with WW-13 (Q11 d). Agree seed history with WW-105 (Q11 f).
+- [ ] T002 Agree C4 with Afonso as WW-30 developer: who writes the booking code, warning derivation at read time (nothing stored), "handled" marker, recovery sweep vs outbox, BR20 tie-break. Validate C4 against the WW-30 code that exists at that time (none on origin on 2026-12-07).
+- [ ] T003 Agree with WW-87 the open-window swap transitions and the trip-start reuse of C4 (FR-C3, FR-C4). Agree C3 with the WW-90 owner, and with WW-13 that WW-91 adds the ALLOCATED history write to WW-13's allocation operation (Q11 d). Agree seed history with WW-105 (Q11 f).
 - [ ] T004 QA: split umbrella WW-98 into one Test per criterion, including AC5 and AC6 (titles in [traceability.md](traceability.md)), and supply the `@TEST_` keys.
 
 ## Phase 1 — Setup (blocked until the spec is approved)
@@ -32,6 +32,7 @@
 - [ ] T010 [US4] In `VehicleService`, add a single private `apply(...)` that every state/flag change goes through, including `markUnderMaintenance` and PR #84's `markUnderMaintenanceUnlessInUse`. T007 turns green.
 - [ ] T011 [P] [US4] Implement the C3 `fleet.api.VehicleLifecycleHistory` query, with an IT covering half-open periods, ordering by version, and `latestBefore` returning REGISTER/BASELINE when no transition precedes the period.
 - [ ] T012 [P] [US5] Two-tenant RLS test for the history table (pattern `fleet/TenantIsolationIT`).
+- [ ] T003a [US4] (merge after WW-13) **Test first:** allocating a vehicle writes one ALLOCATED history entry with the organization at the time of the change, in the same transaction. Then add that write to WW-13's allocation operation. WW-91 owns the history table, so WW-91 writes this; WW-13 is not changed otherwise (Developer contract with WW-13).
 
 ## Phase 3 — US1 activate and US3 retire (blocked until the spec is approved)
 

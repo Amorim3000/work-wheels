@@ -86,5 +86,5 @@ Reserved and In use are set through the repository as a fixture, as `vehicle-reg
 ## Ownership of tests
 
 - **Owned by WW-91:** decision table, lifecycle API, history and C3 query, RLS on history, fleet concurrency, C2 publication, UI actions, AC3 end-to-end acceptance scenarios.
-- **Owned with WW-30 (booking module):** C4 unit/integration tests (TDD), recovery sweep, warning storage.
+- **Owned with WW-30 (booking module):** C4 unit/integration tests (TDD), recovery sweep (inactive or retired vehicles only), warning derived at read time.
 - **Owned by consumer stories:** "inactive never offered" (WW-29/WW-30), trip-start swap (WW-87), KPI values (WW-90), BLOCKED reason (WW-28/WW-32).

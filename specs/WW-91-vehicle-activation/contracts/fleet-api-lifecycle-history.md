@@ -2,7 +2,7 @@
 
 # C3 — `fleet.api` lifecycle history query (owner: WW-91; consumer: WW-90)
 
-**Proposed.** Field list: Reviewer decision ([Q11](../review-questions.md#q11-history-details)). Query shape: Developer contract with the WW-90 owner. Allocation history for per-organization KPIs: Developer contract with WW-13 and WW-90.
+**Proposed.** Field list: Reviewer decision ([Q11](../review-questions.md#q11-history-details)). Query shape: Developer contract with the WW-90 owner. Allocation history for per-organization KPIs: WW-91 writes an ALLOCATED entry inside WW-13's allocation operation (merge after WW-13); Developer contract with WW-13 and WW-90.
 
 ## Shape (package `pt.ua.workwheels.fleet.api`)
 
@@ -22,7 +22,7 @@ public record VehicleLifecycleChange(
         Instant changedAt,
         ActorKind actorKind,      // USER or SYSTEM
         String actorSubject,      // OIDC subject for USER; null for SYSTEM
-        String cause,             // ACTIVATE, DEACTIVATE, RETIRE, REGISTER, BASELINE, or another story's cause (e.g. BLOCKING_FAULT)
+        String cause,             // ACTIVATE, DEACTIVATE, RETIRE, REGISTER, BASELINE, ALLOCATED, or another story's cause (e.g. BLOCKING_FAULT)
         String fromState, String toState,   // null fromState only for REGISTER/BASELINE
         Boolean fromActive, boolean toActive) {
     public enum ActorKind { USER, SYSTEM }

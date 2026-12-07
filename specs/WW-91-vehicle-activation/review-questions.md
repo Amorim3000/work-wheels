@@ -45,6 +45,8 @@ Each section is one open decision. Recommendations are proposals for the decider
 | Q14 | Open, not WW-91's | PO (PR #80) | No |
 | Q15 | FLEET_MANAGER only | Reviewer decision (XD-15) | No |
 
+*Coordinator correction (2026-12-07):* Q1 placement is a Developer contract with WW-30 (no PO approval). Q5, Q6 (P1/B, P2/A: Reviewer decision, listed for PO confirmation (WW-153)), Q8–Q12 and Q15 are Reviewer decisions; some Outcome blocks below said "pending PO approval" and carry a dated correction. Only P3/A (with its window-open behaviours), P4/A and the XD-12 deallocation proposal are Pending PO approval.
+
 Cross-cutting IDs used: XD-02, XD-09, XD-10, XD-11, XD-12, XD-13, XD-14, XD-15, XD-16, XD-17, XD-20.
 
 ---
@@ -78,6 +80,7 @@ Cross-cutting IDs used: XD-02, XD-09, XD-10, XD-11, XD-12, XD-13, XD-14, XD-15, 
 - **Provenance (who writes which part, C4 shape):** Developer contract with WW-30 (Afonso, developer role). XD-17 for locks.
 - **Evidence:** Table 4.4; ADR 0003; review report §4–§5; register XD-11.
 - **Status:** Decided by reviewer, pending PO approval (placement); Open, **blocking AC3 implementation**, owner Afonso (WW-30 developer) with the WW-91 author (contract). No WW-30 branch exists on `origin` (checked 2026-12-07), so C4 has not been validated against booking code.
+- **Coordinator correction (2026-12-07, after independent review).** Placement of the reassignment code is a **Developer contract with WW-30**, not a PO question; it needs no PO approval. Still open and blocking AC3 implementation until agreed with Afonso as WW-30 developer.
 
 
 ## Q2 Is D-17 "equivalent vehicle" decided?
@@ -143,6 +146,7 @@ BR20 allows swaps "until the trip starts". D-10 (tier b) cancels bookings free w
 - **Evidence:** review report §2, §4; BR9, BR20, BR21.
 - **Status:** Decided by reviewer, pending PO approval. Not blocking the fleet side; blocks marking AC3 part 2 as accepted.
 - **Question for the PO:** "When a vehicle is deactivated or retired and no equivalent vehicle exists, may the booking stay confirmed with a warning and a new attempt at trip start?" Example: Marta booked a van for Friday 10:00–12:00 at Hub Norte. On Wednesday her van is deactivated; the only other van of Hub Norte is in Maintenance, so there is no candidate. Marta's booking stays confirmed and she sees "Your vehicle was withdrawn; we will try to find another before your trip" in My Bookings. On Thursday the other van is repaired and free on Friday 10:00–12:00, so at the window opening on Friday the swap succeeds and the warning disappears. If it were still in Maintenance, her start would be refused and the booking released at 10:15 without a fee.
+  - *Corrected example (2026-12-07, coordinator): read "van" as a cargo bike (CARGO_BIKE); the catalogue has only ELECTRIC_BIKE and CARGO_BIKE. Use this wording with the PO.*
 
 
 ## Q4 The in-app notice: channel, storage and owner
@@ -174,6 +178,7 @@ No source defines where the notice appears, whether it persists, whether it is m
 - **Provenance (storage and ownership):** Developer contract with WW-30 (Afonso, developer role).
 - **Evidence:** review report §4; ADR 0013; ADR 0017.
 - **Status:** Decided by reviewer, pending PO approval; Open (developer contract, not blocking the fleet side, owner Afonso as WW-30 developer).
+- **Coordinator correction (2026-12-07, after independent review).** No stored warning. The warning is derived from current state when My Bookings is read: a Confirmed, not-started booking whose vehicle is inactive or retired and not yet swapped. What the user sees stays part of P3/A (Pending PO approval); how booking derives it is a Developer contract with WW-30. See N1.
 
 
 ## Q5 Which bookings are "future"
@@ -201,6 +206,7 @@ No source defines where the notice appears, whether it persists, whether it is m
 - **Provenance:** Reviewer decision (P2/A); D-15 is a PO decision recorded in WW-107, PR #80 not merged yet; deadline from XD-09 (reviewer decision, WW-87 contract).
 - **Evidence:** BR20 "until the trip starts"; D-15; review report §2, §4.
 - **Status:** Decided by reviewer, pending PO approval (non-blocking).
+- **Coordinator correction (2026-12-07, after independent review).** Provenance: **Reviewer decision, listed for PO confirmation (WW-153)** (P2/A), not pending PO approval. Status: Decided by reviewer (non-blocking).
 
 
 ## Q6 Deactivating a Reserved or In use vehicle
@@ -229,6 +235,7 @@ No source defines where the notice appears, whether it persists, whether it is m
 - **Provenance:** Reviewer decision (P1/B, P2/A), XD-11.
 - **Evidence:** review report §2–§3.
 - **Status:** Decided by reviewer, pending PO approval (non-blocking). Note: this differs from this question's original recommendation (option 1 allowed In use).
+- **Coordinator correction (2026-12-07, after independent review).** Provenance: **Reviewer decision, listed for PO confirmation (WW-153)** (P2/A, P1/B), not pending PO approval. Status: Decided by reviewer (non-blocking).
 
 
 ## Q7 Retiring a Reserved vehicle; retiring with future bookings
@@ -274,6 +281,7 @@ No source defines where the notice appears, whether it persists, whether it is m
 - **Provenance:** Reviewer decision (XD-12 fixes "nothing else" until the PO decides on deallocation).
 - **Evidence:** review report §3; ADR 0013 KPIs over active time.
 - **Status:** Decided by reviewer, pending PO approval (non-blocking).
+- **Coordinator correction (2026-12-07, after independent review).** Provenance per the register: **Reviewer decision**, not pending PO approval. Status: Decided by reviewer (non-blocking).
 
 
 ## Q9 "Retired is final" versus the existing silent no-op
@@ -297,6 +305,7 @@ No source defines where the notice appears, whether it persists, whether it is m
 - **Provenance:** Reviewer decision.
 - **Evidence:** review report §3; `Vehicle.java:114-121`; PR #84 Decision D4.
 - **Status:** Decided by reviewer, pending PO approval (non-blocking).
+- **Coordinator correction (2026-12-07, after independent review).** Provenance per the register: **Reviewer decision**, not pending PO approval. Status: Decided by reviewer (non-blocking).
 
 
 ## Q10 Repeated activate or deactivate
@@ -312,6 +321,7 @@ No source. **Alternatives:**
 - **Provenance:** Reviewer decision; XD-14 (idempotent repeat → 200).
 - **Evidence:** review report §3.
 - **Status:** Decided by reviewer, pending PO approval (non-blocking).
+- **Coordinator correction (2026-12-07, after independent review).** Provenance per the register: **Reviewer decision**, not pending PO approval. Status: Decided by reviewer (non-blocking).
 
 
 ## Q11 History details
@@ -340,6 +350,7 @@ No source. **Alternatives:**
 - **Provenance:** (a)–(c) and ordering: Reviewer decision. (d): Developer contract with WW-13 and WW-90. (e): Engineering recommendation. (f): Developer contract with WW-105.
 - **Evidence:** review report §6; ADR 0013.
 - **Status:** Decided by reviewer, pending PO approval ((a)–(c), ordering); Engineering decision ((e)); Open, blocking the WW-90 integration only, owners WW-90/WW-13 ((d)) and WW-105 ((f)).
+- **Coordinator correction (2026-12-07, after independent review).** (a)–(c) and ordering are **Reviewer decisions**, not pending PO approval. The rest of the status is unchanged.
 
 
 ## Q12 Are operator screens in scope?
@@ -361,6 +372,7 @@ No source. **Alternatives:**
 - **Provenance:** Reviewer decision.
 - **Evidence:** review report §7.
 - **Status:** Decided by reviewer, pending PO approval. UI tasks blocked until PR #79 merges (still open on 2026-12-07).
+- **Coordinator correction (2026-12-07, after independent review).** Provenance per the register: **Reviewer decision**, not pending PO approval. UI tasks remain blocked until PR #79 merges.
 
 
 ## Q13 How the withdrawn signal crosses to booking, and its reliability
@@ -422,6 +434,7 @@ D-04 (tier b) says the trip continues and future bookings are reassigned "where 
 - **Provenance:** Reviewer decision (XD-15; ADMIN has no business permissions); HTTP mapping XD-14.
 - **Evidence:** review report §7; `TenantContextFilter.java:37-38`.
 - **Status:** Decided by reviewer, pending PO approval (non-blocking).
+- **Coordinator correction (2026-12-07, after independent review).** Provenance per the register: **Reviewer decision**, not pending PO approval. Status: Decided by reviewer (non-blocking).
 
 
 ---
@@ -497,7 +510,10 @@ The register wins for cross-cutting items. Differences found while consolidating
 ## New items raised during consolidation (2026-12-07)
 
 - **N1 Reactivation with kept bookings.** If a deactivated vehicle is reactivated while some of its bookings carry the no-candidate warning, the warning should disappear. Proposal: derive the warning from current state (booking still on a non-offerable vehicle). Developer contract with WW-30. Non-blocking.
+  - *Outcome (2026-12-07, coordinator):* adopted. The warning is derived at read time from current state (booking whose vehicle is inactive or retired and not yet swapped); nothing is stored, so reactivation removes it. spec FR-005 and C4 rule 6 now say the same.
 - **N3 P4/A question for the PO (XD-09).** "When a booking is reassigned, should vehicle-type eligibility be the one accepted when the booking was confirmed, even if the department's deny-list changed since?" Example: Ana (Research) books an SUV for Monday. On Friday the Client Manager adds SUVs to Research's deny-list. On Saturday the SUV is deactivated. Under P4/A her booking moves to another SUV at the same hub, because SUVs were allowed when she booked; without P4/A it could only move to an allowed type, and with none it would be kept with a warning. Pending PO approval as a BR4 clarification; also needs the WW-30/WW-23 snapshot (developer contract).
 - **N4 Kept booking on a withdrawn vehicle at window opening.** See spec FR-005: swap first; otherwise a deactivated vehicle becomes Reserved while inactive and a Retired vehicle never changes state; the trip never starts on it. Developer contract with WW-87 and WW-30. Escalated to the coordinator because XD-11/XD-12 do not say it.
+  - *Outcome (2026-12-07, coordinator):* these window-open behaviours (vehicle Reserved while inactive, start refused and booking released at the no-show deadline with no fee, swap retried at window open) are part of P3/A and therefore **Pending PO approval** (XD-11). Implementation remains a Developer contract with WW-87 and WW-30.
+  - *Corrected example (2026-12-07, coordinator): use this text with the PO; the catalogue has only ELECTRIC_BIKE and CARGO_BIKE.* Ana (Research) books a cargo bike (CARGO_BIKE) for Monday. On Friday the Client Manager adds CARGO_BIKE to Research's deny-list. On Saturday that cargo bike is deactivated. Under P4/A her booking moves to another cargo bike at the same hub, because cargo bikes were allowed when she booked; without P4/A cargo bikes are no longer allowed for Research, so there is no candidate (D-17 needs the same type) and the booking would be kept with a warning.
 - **N2 Capacity neutrality.** Deactivation and retirement never free hub capacity nor change `F` (XD-02, XD-12, XD-13). Example for the PO (XD-12): Hub Norte has capacity 10 and 10 parked vehicles; an operator retires one; the hub still counts 10 occupied places until the vehicle is physically removed and (if the PO approves XD-12) deallocated. Official requirement as read through the register; no question for WW-91.
 

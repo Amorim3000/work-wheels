@@ -47,14 +47,14 @@ Notes:
 | `changed_at` | timestamptz NOT NULL | From the injected `Clock` |
 | `actor_kind` | varchar(8) NOT NULL, CHECK IN ('USER','SYSTEM') | |
 | `actor_subject` | varchar(64) NULL | OIDC subject when USER; CHECK (actor_kind <> 'USER' OR actor_subject IS NOT NULL) |
-| `cause` | varchar(32) NOT NULL | ACTIVATE, DEACTIVATE, RETIRE, REGISTER, BASELINE, or the cause from other stories (e.g. BLOCKING_FAULT, TRIP_START, BOOKING_REASSIGNED) |
+| `cause` | varchar(32) NOT NULL | ACTIVATE, DEACTIVATE, RETIRE, REGISTER, BASELINE, ALLOCATED (organization change, written by WW-91 inside WW-13's allocation), or the cause from other stories (e.g. BLOCKING_FAULT, TRIP_START, BOOKING_REASSIGNED) |
 | `from_state` / `to_state` | varchar(32) | Same CHECK set as `vehicle.state`; `from_state` NULL only for REGISTER/BASELINE |
 | `from_active` / `to_active` | boolean | `from_active` NULL only for REGISTER/BASELINE |
 
 Provenance: field list Reviewer decision (review report §6, Q11); column types Engineering recommendation.
 
 **Constraints and indexes**
-- CHECK: the row is a real change, `from_state IS DISTINCT FROM to_state OR from_active IS DISTINCT FROM to_active`, except REGISTER/BASELINE.
+- CHECK: the row is a real change, `from_state IS DISTINCT FROM to_state OR from_active IS DISTINCT FROM to_active`, except REGISTER/BASELINE/ALLOCATED (ALLOCATED keeps state and flag, records the new organization).
 - Index `(vehicle_id, vehicle_version)` (from the UNIQUE constraint): per-vehicle timeline.
 - Index `(organization_id, changed_at)`: WW-90 period queries.
 

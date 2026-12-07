@@ -30,13 +30,13 @@ public record ReassignmentReport(UUID vehicleId, List<Outcome> outcomes) {}
 public record Outcome(UUID bookingId, Kind kind, UUID newVehicleId /* null unless MOVED */) {
     public enum Kind {
         MOVED,              // swapped in place; no user notice
-        KEPT_NO_EQUIVALENT, // no candidate: booking kept with a persistent warning (P3/A)
+        KEPT_NO_EQUIVALENT, // no candidate: booking kept; warning derived at read time (P3/A)
         SKIPPED             // no longer in scope, or vehicle offerable again: nothing to do
     }
 }
 ```
 
-A technical failure (exception, lost race after all candidates) is **not** an outcome: the transaction rolls back, the booking stays unhandled, and the recovery sweep processes it later. It never creates the user warning.
+A technical failure (exception, lost race after all candidates) is **not** an outcome: the transaction rolls back, the booking stays unhandled, and the recovery sweep processes it later. It stores nothing; the derived warning may show until recovery swaps the booking.
 
 ## Draft rules (provenance in brackets)
 
@@ -50,10 +50,10 @@ A technical failure (exception, lost race after all candidates) is **not** an ou
    - ranking by BR20 (most slack after the previous booking, then highest battery), then a deterministic tie-break defined by WW-30.
 4. **Concurrency:** lock the booking, then the vehicles involved in ascending id (XD-17). Under the locks, re-check that the booking is still in scope and that the withdrawn vehicle is still not offerable (else `SKIPPED`), and that the candidate is still free. The exclusion constraint is the final guard; on a lost race, try the next candidate [Engineering recommendation; ADR 0003].
 5. **Open window:** if the booking's window is open, the old vehicle goes Reserved → Available and the new one Available → Reserved in the same transaction, through `fleet.api`, recorded in the lifecycle history [Developer contract with WW-30 and WW-87].
-6. **No candidate:** outcome `KEPT_NO_EQUIVALENT`. The booking stays Confirmed on the withdrawn vehicle and carries a persistent warning shown in My Bookings; the swap is retried when the window opens and at trip start via `reassignBooking` [P3/A, Pending PO approval, XD-11]. While it waits: a deactivated vehicle becomes Reserved (still inactive) when the window opens; a Retired vehicle never changes state. The trip never starts on the withdrawn vehicle: the start is refused and the booking is released at the no-show deadline with no fee (BR21) [Developer contract with WW-87]. The warning is derived from current state, so it disappears if the vehicle is reactivated [Developer contract with WW-30].
+6. **No candidate:** outcome `KEPT_NO_EQUIVALENT`. The booking stays Confirmed on the withdrawn vehicle; the swap is retried when the window opens and at trip start via `reassignBooking` [P3/A, Pending PO approval, XD-11]. While it waits: a deactivated vehicle becomes Reserved (still inactive) when the window opens; a Retired vehicle never changes state. The trip never starts on the withdrawn vehicle: the start is refused and the booking is released at the no-show deadline with no fee (BR21) [part of P3/A, Pending PO approval, XD-11; implementation: Developer contract with WW-87]. The warning in My Bookings is derived from current state when My Bookings is read (a Confirmed, not-started booking whose vehicle is inactive or retired and not yet swapped); no warning is stored, so it disappears when the vehicle is reactivated or the booking is swapped [what the user sees: P3/A, Pending PO approval; derivation: Developer contract with WW-30].
 7. **Success:** no notice (ADR 0013, Jira AC3).
 8. **Tenancy:** the handler binds the organization from the `VehicleWithdrawn` event before its transaction starts (XD-16); candidates are restricted to the booking's organization (BR17). It never switches to system scope inside a running transaction.
-9. **Recovery:** a booking-side sweep (at start-up, and periodically if the WW-30 owner wants it; the trip-start retry already covers late cases) lists candidate bookings before any transaction, then runs each booking's transaction bound to that booking's organization (XD-16). It runs the same per-booking logic for every Confirmed, not-started booking on a vehicle that is inactive, retired or in maintenance and not yet handled. Handling is idempotent [Engineering recommendation, XD-11; an outbox is acceptable if the WW-30 owner prefers it].
+9. **Recovery:** a booking-side sweep (at start-up, and periodically if the WW-30 owner wants it; the trip-start retry already covers late cases) lists candidate bookings before any transaction, then runs each booking's transaction bound to that booking's organization (XD-16). It runs the same per-booking logic for every Confirmed, not-started booking on a vehicle that is inactive or retired and not yet handled. Not for vehicles in maintenance: that trigger belongs to WW-28/WW-32. Handling is idempotent [Engineering recommendation, XD-11; an outbox is acceptable if the WW-30 owner prefers it].
 10. **Fleet side never waits:** fleet publishes after commit and never holds the vehicle lock while booking rows are locked (XD-17).
 
 ## Interaction with D-04 (mention only)
@@ -63,6 +63,6 @@ For a blocking fault during a trip, *when* this runs (at the fault or at the ret
 ## Questions for the WW-30 owner
 
 - Who writes the booking-side code (WW-91 author inside booking, or WW-30), and who reviews.
-- Where the "handled" marker and the warning live on the booking.
+- Where the "handled" marker lives on the booking, and how My Bookings derives the warning (nothing stored).
 - Recovery sweep vs outbox.
 - The deterministic tie-break of BR20.

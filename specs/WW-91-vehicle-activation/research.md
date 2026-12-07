@@ -39,7 +39,7 @@ All other edges belong to WW-87, WW-28, WW-32 and WW-35, and are only recorded i
 
 ## R2 Existing behaviour relevant to the guards
 
-- Edit of a retired vehicle → `VehicleNotEditableException`, 409 `VEHICLE_NOT_EDITABLE`, without the current state (`fleet/domain/Vehicle.java:89-91`, `fleet/adapter/web/VehicleExceptionHandler.java:129-132`).
+- Edit of a retired vehicle → `VehicleNotEditableException`, 409 `VEHICLE_NOT_EDITABLE`, without the current state (`fleet/domain/Vehicle.java:89-91`, `fleet/adapter/web/VehicleExceptionHandler.java:40-43`).
 - The type lock uses "state != AVAILABLE" (`Vehicle.java:95-97`). It is unrelated to activation.
 - `markUnderMaintenance` keeps the flag unchanged (`Vehicle.java:118-131`). So a blocking fault never changes `active`, consistent with "flag independent of state".
 
@@ -64,7 +64,7 @@ A signal published by fleet (C2) is the one mechanism every trigger can use. Dec
 - **Code:** a search of `app/` on main for "notif" found nothing.
 - **Docs:** ADR 0012 says warnings are "shown in the app; push or e-mail notifications are an extension (ADR 0017)". Product specification line 72 says "Until notifications exist, user warnings (BR13) are shown in the app".
 
-Decided in Q4: the warning is carried by the booking and shown in My Bookings (part of P3/A, Pending PO approval; storage is a developer contract with WW-30).
+Decided in Q4 (corrected 2026-12-07): the warning is shown in My Bookings and derived from current state at read time, not stored (part of P3/A, Pending PO approval; derivation is a developer contract with WW-30).
 
 ## R5 PR #84 and PR #79 overlap (read-only `gh pr diff`)
 
@@ -95,7 +95,7 @@ Decided in Q4: the warning is carried by the booking and shown in My Bookings (p
 | Option | Verdict |
 | --- | --- |
 | In-memory after-commit event only | Rejected as the guarantee: lost if the process stops between commit and handling |
-| After-commit event + booking-side recovery sweep over persisted vehicle state | **Recommended** (Engineering recommendation): no new table in fleet; the sweep finds Confirmed, not-started bookings on non-offerable vehicles that are not yet handled; handler idempotent |
+| After-commit event + booking-side recovery sweep over persisted vehicle state | **Recommended** (Engineering recommendation): no new table in fleet; the sweep finds Confirmed, not-started bookings on inactive or retired vehicles (not maintenance: WW-28/WW-32 own that trigger) that are not yet handled; handler idempotent |
 | Transactional outbox in fleet | Acceptable alternative if the WW-30 owner prefers it; more code |
 | Kafka or another broker | Rejected (KISS; register XD-11) |
 | Fleet calls `booking.api` in the same transaction | Rejected: breaks Table 4.4 and would lock bookings while holding the vehicle lock (XD-17) |

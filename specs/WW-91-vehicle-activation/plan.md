@@ -20,11 +20,11 @@ The fleet module gains three operations (activate, deactivate, retire) on the ex
   - There is no activation method yet (javadoc `:12-13`).
 - **States:** `VehicleState` has AVAILABLE, RESERVED, IN_USE, MAINTENANCE, RETIRED (`fleet/domain/VehicleState.java`; DB check in `V1__vehicle.sql`).
 - **Active flag:** `V5__vehicle_active_and_identifier_key.sql` (default false; existing rows inactive).
-- **Persistence:** `PostgresVehicleRepository.update` copies the mutable fields and maps `OptimisticLockingFailureException` to `VehicleVersionConflictException` (`:214-224`). `VehicleEntity` has `@Version` (`:33`).
+- **Persistence:** `PostgresVehicleRepository.update` copies the mutable fields and maps `OptimisticLockingFailureException` to `VehicleVersionConflictException` (`PostgresVehicleRepository.java:47-56`, catch at `:53`). `VehicleEntity` has `@Version` (`:33`).
 - **Service:** `fleet/application/VehicleService.java` (`@Transactional`). System-facing calls go through `SystemFleetApi`, which binds `TenantContext.system` before the transaction (`SystemFleetApi.java`).
 - **Web:** `VehicleController` (`/api/v1/vehicles`).
   - FLEET_MANAGER gets the null (all-organization) scope; CLIENT_MANAGER is limited to its own organization (`:74-88`).
-  - Errors are mapped in `VehicleExceptionHandler` (Problem Details, `fields` extension at `:120`).
+  - Errors are mapped in `VehicleExceptionHandler` (Problem Details, `fields` extension at `VehicleExceptionHandler.java:31`).
 - **Security:**
   - `iam/SecurityConfiguration.routes` gives POST/PUT vehicles to FLEET_MANAGER and ends in `denyAll()` (`:118-139`).
   - CORS allows GET, POST, PUT and OPTIONS (`:161`).
@@ -102,7 +102,7 @@ Lock order follows XD-17 (proposal; deadlock freedom is not proven, concurrency 
 2. **Retire vs trip start (WW-87):** both update the same row with the version check. Only one commits; the loser gets a version conflict. The domain decides "In use → refuse" on the state it read in the same transaction (FR-007).
 3. **System paths** keep PR #84's bounded retry on version conflict; user paths return 409 and do not retry.
 4. **Reassignment:** one transaction per booking; lock the booking, then the vehicles in ascending id; re-check the booking (still Confirmed, not started, not expired) and the withdrawn vehicle (still not offerable) under lock, else no-op; exclusion constraint as the final guard (C4, booking side). For an open-window booking, the old vehicle goes Reserved → Available and the new one Available → Reserved in the same transaction (WW-87 transitions, recorded in the history).
-5. **Recovery:** the booking-side sweep processes Confirmed, not-started bookings on non-offerable vehicles that are not yet handled. A technical failure leaves the booking unhandled; it never creates the user warning (FR-018).
+5. **Recovery:** the booking-side sweep processes Confirmed, not-started bookings on inactive or retired vehicles that are not yet handled (not maintenance: WW-28/WW-32 own that trigger). A technical failure leaves the booking unhandled; nothing is stored, and the derived warning may show until recovery swaps it (FR-018).
 6. **Tenancy:** tx 2 binds the event's organization before it starts (XD-16); never switches to system scope inside a running transaction.
 
 ## Risks
