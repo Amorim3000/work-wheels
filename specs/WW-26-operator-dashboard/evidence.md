@@ -18,16 +18,16 @@ Local results on 2026-12-07, branch `WW-26-operator-fleet-dashboard`, head `4926
 - `DashboardConcurrencyIT` now also swaps the states of two vehicles inside one transaction 60 times while 3 readers read; every read showed exactly 3 available, 3 in maintenance, 2 reserved, 2 in use.
 - `make e2e` (run with `flock /tmp/ww-e2e.lock`) at `4b240a7`: **77 of 77 passed**, including the loading-status test with the always-mounted status element.
 
-## Manual pass at http://localhost:3000 (T014) - pending
-Not done by the agent. To be recorded from what the person actually saw.
+## Manual pass on 2026-12-08 at http://localhost:3020 (T014)
+Done by Nuno (not by the agent), against a local isolated stack built from the head `2401d92` of this branch, with synthetic data seeded by the agent (organizations Acme Logistics, Beta Couriers, Gamma Labs; vehicles DASH-1 to DASH-6 in different states and allocations). Recorded from what he reported; nothing is inferred. The checks below were not itemised one by one.
 
 | Persona | Check | Observed |
 |---|---|---|
-| ines.duarte (fleet manager) | Fleet Overview shows the dashboard (states, active flag, types, clients, tickets) instead of the demonstration panel | pending |
-| ines.duarte | Client filter: only that client's row; "Unallocated vehicles: Excluded by the client filter" | pending |
-| ines.duarte | A client without available vehicles shows the Shortage badge and a highlighted row | pending |
-| ines.duarte | "View the ticket list" opens the Maintenance section | pending |
-| marta.oliveira, carlos.mendes, rui.tavares | `/app/fleet` shows Access denied | pending |
+| ines.duarte (fleet manager) | Whole dashboard workflow (states, active flag, types, clients, filters, shortage, tickets, link to the ticket list) | "Every workflow is working." Not itemised per check. |
+| ines.duarte | Ticket panel, "near deadline" count | One ticket was counted as near its deadline. Nuno checked it: it has 26 minutes left at the time of the pass, so he judged the count correct. |
+| marta.oliveira, carlos.mendes, rui.tavares | `/app/fleet` shows Access denied | not reported; no result recorded |
+
+Nuno also reported, for "every other page" as well as the technician page, that the expected account navigation and navbar look are missing, and that the top bar looks poor on a narrow screen (details in the WW-35 evidence). The top bar is shared by all stories and not specific to this one; it is not changed in this branch.
 
 ## Not done / for people
 - Xray: the five atomic Tests exist (AT-US06-AC1 to AC5 = WW-154 to WW-158) and the scenarios carry their keys; the umbrella WW-41 stays linked to the story. No Xray result exists and none is claimed. Their Gherkin definitions omit the feature's Background step ("I am signed in as a fleet manager").
