@@ -17,9 +17,25 @@ Findings M1, M2, M3 and L1 to L8 of the independent Opus review are W35-F-10 to 
 - Mutation checks, reverted and never committed: without the `set_config` line in V10 the non-superuser upgrade test failed; with the work of `withVehicleLock` run outside the transaction the rollback test failed; with the old order (`occurred_at`, then version) the order test failed.
 - Not as asked: a negative version answers **422** `VALIDATION_FAILED`, not 400, because the project answers every validation error with 422 (`TicketExceptionHandler`). M3 (telemetry window) is documented, not fixed: the fix changes the telemetry module.
 
+## Manual pass on 2026-12-08 at http://localhost:3010
+Done by Nuno (not by the agent), against a local isolated stack built from the head `b706591` of this branch, so it contains the WW-116 and WW-34 work this branch is stacked on. Recorded from what he reported; nothing here is inferred. The screen was a narrow, phone-width view of about 330 px (screenshot of the technician's Field service page); the device was not recorded, so this is not claimed as a real phone.
+
+| Area | Observed |
+|---|---|
+| Workflows (open and assign tickets, technician list, start and resolve) | "Every workflow is working." Not itemised per step. |
+| Field service page as carlos.mendes on a narrow screen | The top bar looks poor: "Work Wheels", the "Field service" link, the user name and the "Sign out" button wrap onto several lines and look crowded. |
+| Navigation and account | The account navigation and the updated navbar look that Nuno expected are not on this page or on the other pages. The page shows the original top bar; the account details are a panel under each page. |
+| Starting work | Nuno found it unintuitive that "Details" must be opened before "Start work" can be used; he expected the start action on the ticket in the list. |
+
+What the agent found when checking these (code and git history, 2026-12-08):
+- The navbar and account page Nuno expected exist only in commit `8bf1658` on the local branch `chore/ui-navbar-and-account-page`. That branch was never pushed, has no pull request and is not part of WW-116, WW-34, WW-35 or WW-26, so no running stack can show it.
+- "Start work" is in the detail panel as specified (FR-006 in `spec.md`); the list row has only "Details". Moving it to the list is a change of the specification, not a defect a test found.
+
+None of the three observations is fixed in this branch; they are open and pending a decision by the people.
+
 ## Not done / for people
 - Dispositions of the self-review (W35-F-01 to W35-F-09) and of the independent review (W35-F-10 to W35-F-20) in `doc/content/qa/ai-log.md`, all pending.
 - Product Owner: the accepted telemetry risk (W35-D8, `product-decisions.md`) and the data-erasure limit of the append-only history (spec edge cases).
 - Xray: the five atomic Tests exist (AT-US15-AC1 to AC5 = WW-159 to WW-163) and the scenarios carry their keys. No Xray execution result exists and none is claimed.
 - Product Owner confirmation of decisions W35-D1 to W35-D11 (spec.md), in particular W35-D7 (battery is not a release condition, US15 AC7 vs BR18) and W35-D10 (who releases a vehicle kept by a fault).
-- No manual pass on a real phone has been done. Jira status, PR, review and merge are for people.
+- A manual pass on a real phone has not been done (the pass above used a narrow screen, device not recorded). The three UI observations above need a decision. Jira status, PR, review and merge are for people.
