@@ -29,6 +29,8 @@ Done by Nuno (not by the agent), against a local isolated stack built from the h
 
 Nuno also reported, for "every other page" as well as the technician page, that the expected account navigation and navbar look are missing, and that the top bar looks poor on a narrow screen (details in the WW-35 evidence). The top bar is shared by all stories and not specific to this one; it is not changed in this branch.
 
+Second look on 2026-12-08 at http://localhost:3020: the stack was rebuilt from a temporary, never-committed copy of this branch's head plus the two commits of the navbar pull request (`637bb1e` account page and user menu, `7fa1cdc` phone layout), so the new bar could be seen next to the dashboard. Nuno reported "it works great". This shows the dashboard page next to the new bar only; it is not a test of this branch's own head, which still has the old bar until the navbar pull request is merged.
+
 ## Not done / for people
 - Xray: the five atomic Tests exist (AT-US06-AC1 to AC5 = WW-154 to WW-158) and the scenarios carry their keys; the umbrella WW-41 stays linked to the story. No Xray result exists and none is claimed. Their Gherkin definitions omit the feature's Background step ("I am signed in as a fleet manager").
 - Product Owner confirmation of decisions W26-D1 to W26-D12, in particular W26-D4 (flip `work-wheels.reporting.available-requires-active` to true when WW-91 lands) and W26-D9 (the ticket panel ignores the filters).
