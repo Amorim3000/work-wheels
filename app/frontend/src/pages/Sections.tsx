@@ -9,11 +9,26 @@ export interface Section {
   element: ReactNode;
 }
 
-/** An area split into sections, each with its own URL, a side menu and a page heading. */
-export function SectionedArea({ base, title, sections }: { base: string; title: string; sections: Section[] }) {
+/**
+ * An area split into sections, each with its own URL, a side menu and a page heading. `locked` holds the side menu while
+ * the current section has work in flight whose answer would be lost if it went away.
+ */
+export function SectionedArea({
+  base,
+  title,
+  sections,
+  locked = false,
+}: {
+  base: string;
+  title: string;
+  sections: Section[];
+  locked?: boolean;
+}) {
   const { path, go } = useNav();
   const href = (s: Section) => (s.slug ? `${base}/${s.slug}` : base);
-  const current = sections.find((s) => href(s) === path);
+  // A trailing slash names the same section (`/app/fleet/vehicles/` is `/app/fleet/vehicles`).
+  const here = path.length > 1 ? path.replace(/\/+$/, "") : path;
+  const current = sections.find((s) => href(s) === here);
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   // After moving to another section the heading takes the focus (not on first load, not on a mere re-render), so screen
@@ -32,14 +47,20 @@ export function SectionedArea({ base, title, sections }: { base: string; title: 
             key={s.slug}
             href={href(s)}
             aria-current={s === current ? "page" : undefined}
+            aria-disabled={locked || undefined}
             onClick={(e) => {
               e.preventDefault();
-              go(href(s));
+              if (!locked) go(href(s));
             }}
           >
             {s.label}
           </a>
         ))}
+        {locked && (
+          <p className="muted hint" role="status">
+            Saving… the menu is available again when the save finishes.
+          </p>
+        )}
       </nav>
       <div className="workspace-main">
         {current ? (

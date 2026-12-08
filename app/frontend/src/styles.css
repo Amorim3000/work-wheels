@@ -293,6 +293,10 @@ button.small {
   color: var(--brand-dark);
   font-weight: 600;
 }
+.sidenav a[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .eyebrow {
   margin: 0.25rem 0.7rem 0.5rem;
   font-size: 0.7rem;

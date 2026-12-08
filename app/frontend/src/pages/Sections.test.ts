@@ -69,6 +69,36 @@ describe("sectioned area", () => {
     expect(go).toHaveBeenCalledWith("/app/fleet/vehicles");
   });
 
+  it("holds the side menu while locked, and says why", () => {
+    const go = vi.fn();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const area = (locked: boolean) =>
+      createElement(
+        NavContext.Provider,
+        { value: { path: "/app/fleet/vehicles", go } },
+        createElement(SectionedArea, { base: "/app/fleet", title: "Fleet operations", sections, locked }),
+      );
+    act(() => root!.render(area(true)));
+    const overview = host.querySelector<HTMLAnchorElement>('nav a[href="/app/fleet"]')!;
+    act(() => overview.click());
+    expect(go).not.toHaveBeenCalled();
+    expect(overview.getAttribute("aria-disabled")).toBe("true");
+    expect(host.querySelector('nav [role="status"]')!.textContent).toMatch(/available again when the save finishes/);
+
+    act(() => root!.render(area(false)));
+    act(() => overview.click());
+    expect(go).toHaveBeenCalledWith("/app/fleet");
+    expect(host.querySelector('nav [role="status"]')).toBeNull();
+  });
+
+  it("treats a trailing slash as the same section", () => {
+    const { host } = render("/app/fleet/vehicles/");
+    expect(host.querySelector("h1")!.textContent).toBe("Vehicles");
+    expect(host.querySelector('a[aria-current="page"]')!.getAttribute("href")).toBe("/app/fleet/vehicles");
+  });
+
   it("answers an unknown sub-path with not found, keeping the menu", () => {
     const { host } = render("/app/fleet/nope");
     expect(host.querySelector("h1")!.textContent).toBe("Page not found");

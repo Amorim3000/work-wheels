@@ -171,11 +171,15 @@ function CreateOrg({ onCreated }: { onCreated: () => void }) {
   );
 }
 
-function Orgs({ orgs }: { orgs: Org[] }) {
+function Orgs({ orgs, error }: { orgs: Org[]; error: string | null }) {
   return (
     <section className="panel" aria-label="Organizations">
       <h2>Organizations</h2>
-      {orgs.length === 0 ? (
+      {error ? (
+        <p role="alert" className="error">
+          Unavailable ({error})
+        </p>
+      ) : orgs.length === 0 ? (
         <p className="muted">No organizations yet.</p>
       ) : (
         <div className="table-wrap">
@@ -203,19 +207,27 @@ function Orgs({ orgs }: { orgs: Org[] }) {
   );
 }
 
+/** The organizations, and the error code when they could not be read: a failed read is never an empty list (ADR 0013). */
 function useOrgs() {
   const [orgs, setOrgs] = useState<Org[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const reload = () => {
     api<Org[]>("/api/v1/organizations")
-      .then(setOrgs)
-      .catch(() => setOrgs([]));
+      .then((list) => {
+        setOrgs(list);
+        setError(null);
+      })
+      .catch((e) => {
+        setOrgs([]);
+        setError(e instanceof ApiError ? e.code : "NETWORK_ERROR");
+      });
   };
   useEffect(reload, []);
-  return { orgs, reload };
+  return { orgs, error, reload };
 }
 
 /** Real counts of the fleet (vehicles and client organizations) and shortcuts to the other sections. */
-function FleetOverview({ orgs }: { orgs: Org[] }) {
+function FleetOverview({ orgs, orgsError }: { orgs: Org[]; orgsError: string | null }) {
   const { go } = useNav();
   const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -228,9 +240,9 @@ function FleetOverview({ orgs }: { orgs: Org[] }) {
   const tiles = vehicles && [
     ["Vehicles", vehicles.length],
     ["Available", count("AVAILABLE")],
-    ["Not offered to clients", vehicles.filter((v) => !v.active).length],
+    ["Inactive", vehicles.filter((v) => !v.active).length],
     ["In maintenance", count("MAINTENANCE")],
-    ["Client organizations", orgs.filter((o) => o.kind === "CLIENT").length],
+    ["Client organizations", orgsError ? "Unavailable" : orgs.filter((o) => o.kind === "CLIENT").length],
   ];
   return (
     <>
@@ -269,9 +281,12 @@ function FleetOverview({ orgs }: { orgs: Org[] }) {
 }
 
 export function FleetArea() {
-  const { orgs, reload } = useOrgs();
+  const { orgs, error: orgsError, reload } = useOrgs();
+  // While a vehicle save is in flight the side menu is held: leaving the section would drop its answer.
+  const [saving, setSaving] = useState(false);
   return (
     <SectionedArea
+      locked={saving}
       base="/app/fleet"
       title="Fleet operations"
       sections={[
@@ -279,13 +294,13 @@ export function FleetArea() {
           slug: "",
           label: "Overview",
           summary: "The state of the fleet at a glance.",
-          element: <FleetOverview orgs={orgs} />,
+          element: <FleetOverview orgs={orgs} orgsError={orgsError} />,
         },
         {
           slug: "vehicles",
           label: "Vehicles",
           summary: "Register, edit and list the vehicles of the fleet.",
-          element: <VehicleInventory canManage orgs={orgs} />,
+          element: <VehicleInventory canManage orgs={orgs} orgsError={orgsError} onSavingChange={setSaving} />,
         },
         {
           slug: "organizations",
@@ -293,7 +308,7 @@ export function FleetArea() {
           summary: "The client organizations the fleet serves.",
           element: (
             <div className="split">
-              <Orgs orgs={orgs} />
+              <Orgs orgs={orgs} error={orgsError} />
               <CreateOrg onCreated={reload} />
             </div>
           ),
@@ -309,13 +324,13 @@ export function FleetArea() {
   );
 }
 export function ClientArea() {
-  const { orgs } = useOrgs();
+  const { orgs, error } = useOrgs();
   return (
     <>
       <h1>Client organization</h1>
       <Stats path="/api/v1/demo/client" title="Organization overview" />
       <VehicleInventory orgs={orgs} />
-      <Orgs orgs={orgs} />
+      <Orgs orgs={orgs} error={error} />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
   );

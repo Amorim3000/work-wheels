@@ -22,7 +22,8 @@ const MAX_ATTRIBUTES = 20;
 
 /**
  * Browser-side format rules, spread onto the inputs. They mirror the backend (vehicle contract H5, H6) for early feedback and
- * must never be stricter than it; `Vehicles.test.ts` checks both directions against the contract.
+ * must never be looser than it; they are stricter only on purpose (surrounding spaces, which the backend trims, are
+ * refused). `Vehicles.test.ts` checks both directions against the contract.
  */
 export const INPUT_RULES = {
   identifier: {
@@ -61,6 +62,10 @@ const LOAD_MESSAGES: Record<string, string> = {
   ACCESS_DENIED: "You are not allowed to see vehicles: your account has no fleet or client organization role.",
 };
 
+/** A table entry only when the key is the table's own: names such as `constructor` must not reach the prototype. */
+const own = <T,>(table: Record<string, T>, key: string): T | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined;
+
 const label = (text: string) => text.charAt(0) + text.slice(1).toLowerCase().replace(/_/g, " ");
 
 type Row = { id: number; key: string; value: string };
@@ -94,13 +99,16 @@ function VehicleForm({
   onCancel,
   onConflict,
   onSubmitStart,
+  onBusyChange,
 }: {
   vehicle?: Vehicle;
   knownDetails?: string[];
   onSaved: (v: Vehicle, created: boolean) => void;
   onCancel?: () => void;
-  onConflict?: (message: string) => void;
+  onConflict?: (v: Vehicle, message: string) => void;
   onSubmitStart?: () => void;
+  /** Told when a save starts and when it ends (also if the form goes away), so the page can hold other editors meanwhile. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const editing = !!vehicle;
   const [identifier, setIdentifier] = useState(vehicle?.identifier ?? "");
@@ -120,6 +128,11 @@ function VehicleForm({
   useEffect(() => {
     if (editing) heading.current?.focus();
   }, [editing]);
+  useEffect(() => {
+    if (!busy) return;
+    onBusyChange?.(true);
+    return () => onBusyChange?.(false);
+  }, [busy]); // only the save starts and ends the busy period, not a new callback identity
 
   const setRow = (id: number, change: Partial<Row>) =>
     setRows((current) => current.map((r) => (r.id === id ? { ...r, ...change } : r)));
@@ -151,8 +164,8 @@ function VehicleForm({
       }
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "ERROR";
-      const text = MESSAGES[code] ?? "The vehicle could not be saved.";
-      if (editing && STALE.has(code)) onConflict?.(text);
+      const text = own(MESSAGES, code) ?? "The vehicle could not be saved.";
+      if (editing && STALE.has(code)) onConflict?.(vehicle, text);
       else setError({ text, fields: e instanceof ApiError ? e.fields : [] });
     } finally {
       setBusy(false);
@@ -220,7 +233,7 @@ function VehicleForm({
               Value
               <input
                 value={row.value}
-                placeholder={COMMON_DETAILS[row.key] ? `e.g. ${COMMON_DETAILS[row.key]}` : undefined}
+                placeholder={own(COMMON_DETAILS, row.key) ? `e.g. ${own(COMMON_DETAILS, row.key)}` : undefined}
                 onChange={(e) => setRow(row.id, { value: e.target.value })}
                 maxLength={120}
               />
@@ -259,7 +272,7 @@ function VehicleForm({
       <div className="actions">
         <button disabled={busy}>{editing ? "Save changes" : "Save vehicle"}</button>
         {onCancel && (
-          <button type="button" className="secondary" onClick={onCancel}>
+          <button type="button" className="secondary" onClick={onCancel} disabled={busy}>
             Cancel
           </button>
         )}
@@ -272,10 +285,12 @@ function VehicleTable({
   vehicles,
   orgName,
   onEdit,
+  editLocked = false,
 }: {
   vehicles: Vehicle[];
   orgName?: (id: string | null) => string;
   onEdit?: (v: Vehicle) => void;
+  editLocked?: boolean;
 }) {
   if (vehicles.length === 0) return <p className="muted">No vehicles yet.</p>;
   return (
@@ -287,7 +302,7 @@ function VehicleTable({
             <th>Type</th>
             <th>Model</th>
             <th>State</th>
-            <th>Offered to clients</th>
+            <th>Active</th>
             {orgName && <th>Organization</th>}
             {onEdit && (
               <th>
@@ -300,7 +315,7 @@ function VehicleTable({
           {vehicles.map((v) => (
             <tr key={v.id}>
               <td>{v.identifier}</td>
-              <td>{VEHICLE_TYPES[v.type] ?? label(v.type)}</td>
+              <td>{own(VEHICLE_TYPES, v.type) ?? label(v.type)}</td>
               <td>{v.attributes[MODEL]}</td>
               <td>
                 <span className={`badge state-${v.state.toLowerCase()}`}>{label(v.state)}</span>
@@ -310,7 +325,12 @@ function VehicleTable({
               {onEdit && (
                 <td>
                   {v.state !== "RETIRED" && (
-                    <button className="secondary small" aria-label={`Edit ${v.identifier}`} onClick={() => onEdit(v)}>
+                    <button
+                      className="secondary small"
+                      aria-label={`Edit ${v.identifier}`}
+                      onClick={() => onEdit(v)}
+                      disabled={editLocked}
+                    >
                       Edit
                     </button>
                   )}
@@ -328,15 +348,31 @@ function VehicleTable({
 export function VehicleInventory({
   canManage = false,
   orgs = [],
+  orgsError = null,
+  onSavingChange,
 }: {
   canManage?: boolean;
   orgs?: { id: string; name: string }[];
+  /** Set when the organization list could not be read: allocated vehicles then show `Unavailable`, not a guess. */
+  orgsError?: string | null;
+  /** Told when the first save starts and when the last one ends, so the page can hold its navigation meanwhile. */
+  onSavingChange?: (saving: boolean) => void;
 }) {
   const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Vehicle | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [registering, setRegistering] = useState(false);
+  // Saves in flight. While one runs, no editor can be switched or cancelled, so its answer (saved, conflict or error)
+  // always reaches a form that is still on screen.
+  const [saving, setSaving] = useState(0);
+  const busyChange = (busy: boolean) => setSaving((n) => n + (busy ? 1 : -1));
+  const isSaving = saving > 0;
+  useEffect(() => {
+    if (!isSaving) return;
+    onSavingChange?.(true);
+    return () => onSavingChange?.(false);
+  }, [isSaving]); // only the saves start and end the period, not a new callback identity
 
   const reload = () => {
     api<Vehicle[]>("/api/v1/vehicles")
@@ -346,26 +382,33 @@ export function VehicleInventory({
       })
       .catch((e) => {
         const code = e instanceof ApiError ? e.code : "NETWORK_ERROR";
-        setLoadError(LOAD_MESSAGES[code] ?? `The vehicle list is unavailable (${code}).`);
+        setLoadError(own(LOAD_MESSAGES, code) ?? `The vehicle list is unavailable (${code}).`);
       });
   };
   useEffect(reload, []);
 
   const knownDetails = [...new Set((vehicles ?? []).flatMap((v) => Object.keys(v.attributes)))].sort();
-  const orgName = (id: string | null) => (id ? (orgs.find((o) => o.id === id)?.name ?? "Allocated") : "Unallocated");
+  const orgName = (id: string | null) =>
+    !id ? "Unallocated" : orgsError ? "Unavailable" : (orgs.find((o) => o.id === id)?.name ?? "Allocated");
+
+  // Only the editor of the saved vehicle closes: a registration can finish while another vehicle is being edited.
+  const closeEditorOf = (vehicleId: string) => setEditing((current) => (current?.id === vehicleId ? null : current));
 
   function saved(v: Vehicle, created: boolean) {
-    setEditing(null);
+    closeEditorOf(v.id);
     if (created) setRegistering(false);
+    // The answer is the stored vehicle (new version included): show it at once, so editing it again before the reload
+    // lands neither shows the old data nor sends the old version.
+    else setVehicles((list) => list && list.map((x) => (x.id === v.id ? v : x)));
     setNotice({
       ok: true,
       text: created ? `Vehicle ${v.identifier} registered (inactive).` : `Vehicle ${v.identifier} updated.`,
     });
     reload();
   }
-  function conflict(text: string) {
-    setEditing(null);
-    setNotice({ ok: false, text });
+  function conflict(v: Vehicle, text: string) {
+    closeEditorOf(v.id);
+    setNotice({ ok: false, text: `${v.identifier}: ${text}` });
     reload();
   }
 
@@ -379,6 +422,7 @@ export function VehicleInventory({
             onSaved={saved}
             onCancel={() => setRegistering(false)}
             onSubmitStart={() => setNotice(null)}
+            onBusyChange={busyChange}
           />
         </div>
       )}
@@ -418,10 +462,14 @@ export function VehicleInventory({
                   }
                 : undefined
             }
+            editLocked={saving > 0}
           />
         )}
         {canManage && (
-          <p className="muted">New vehicles are available but not offered to clients until they are activated.</p>
+          <p className="muted">
+            New vehicles are registered inactive. Activating vehicles and offering them to clients are not available
+            yet.
+          </p>
         )}
       </section>
       {canManage && editing && (
@@ -433,6 +481,7 @@ export function VehicleInventory({
           onCancel={() => setEditing(null)}
           onConflict={conflict}
           onSubmitStart={() => setNotice(null)}
+          onBusyChange={busyChange}
         />
       )}
     </>

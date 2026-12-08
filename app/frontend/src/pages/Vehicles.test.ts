@@ -84,7 +84,14 @@ describe("vehicle inventory (US05)", () => {
           status: 200,
           body: [
             bike(),
-            bike({ id: "2", identifier: "CB-001", type: "CARGO_BIKE", state: "MAINTENANCE", organizationId: "o1" }),
+            bike({
+              id: "2",
+              identifier: "CB-001",
+              type: "CARGO_BIKE",
+              state: "MAINTENANCE",
+              active: true,
+              organizationId: "o1",
+            }),
           ],
         },
       ],
@@ -93,9 +100,19 @@ describe("vehicle inventory (US05)", () => {
     const rows = [...host.querySelectorAll("tbody tr")].map((r) =>
       [...r.querySelectorAll("td")].map((c) => c.textContent),
     );
+    // The column is the activation flag (ADR 0013): an active vehicle in maintenance is active, not offered to clients.
+    expect([...host.querySelectorAll("thead th")].map((th) => th.textContent)).toEqual([
+      "Identifier",
+      "Type",
+      "Model",
+      "State",
+      "Active",
+      "Organization",
+      "Actions",
+    ]);
     expect(rows).toEqual([
       ["EB-001", "Electric bike", "Urban 500", "Available", "No", "Unallocated", "Edit"],
-      ["CB-001", "Cargo bike", "Urban 500", "Maintenance", "No", "Hospital Norte", "Edit"],
+      ["CB-001", "Cargo bike", "Urban 500", "Maintenance", "Yes", "Hospital Norte", "Edit"],
     ]);
   });
 
@@ -221,7 +238,9 @@ describe("vehicle inventory (US05)", () => {
     await render({ canManage: true });
     await click(q('button[aria-label="Edit EB-001"]'));
     await submit(form("Edit EB-001"));
-    expect(q('[role="alert"]').textContent).toMatch(/Someone else changed/);
+    expect(q('[role="alert"]').textContent).toBe(
+      "EB-001: Someone else changed this vehicle in the meantime. The list was reloaded; open it again.",
+    );
     expect(host.querySelector('form[aria-label="Edit EB-001"]')).toBeNull();
     expect(calls.filter((c) => c.key === "GET /api/v1/vehicles")).toHaveLength(2);
   });
@@ -238,7 +257,7 @@ describe("vehicle inventory (US05)", () => {
     await render({ canManage: true });
     await click(q('button[aria-label="Edit EB-001"]'));
     await submit(form("Edit EB-001"));
-    expect(q('[role="alert"]').textContent).toBe(message);
+    expect(q('[role="alert"]').textContent).toBe(`EB-001: ${message}`);
     expect(host.querySelector('form[aria-label="Edit EB-001"]')).toBeNull();
     expect(calls.filter((c) => c.key === "GET /api/v1/vehicles")).toHaveLength(2);
   });
@@ -269,6 +288,70 @@ describe("vehicle inventory (US05)", () => {
     });
   });
 
+  it.each([
+    ["saved", { status: 200, body: bike({ version: 4 }) }, '[role="status"]', "Vehicle EB-001 updated."],
+    [
+      "refused as stale",
+      { status: 409, body: { code: "VEHICLE_VERSION_CONFLICT" } },
+      '[role="alert"]',
+      "EB-001: Someone else changed this vehicle in the meantime. The list was reloaded; open it again.",
+    ],
+    [
+      "rejected by validation",
+      { status: 422, body: { code: "VALIDATION_FAILED", fields: [{ field: "type", message: "unknown" }] } },
+      'form[aria-label="Edit EB-001"] [role="alert"]',
+      "Check the form:type: unknown",
+    ],
+  ])(
+    "holds the other editors while a save is in flight, so its answer is always seen (%s)",
+    async (_, reply, where, shown) => {
+      let answer!: () => void;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+      const other = bike({ id: "22222222-2222-2222-2222-222222222222", identifier: "EB-002" });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init: RequestInit = {}) => {
+          if (url === "/api/v1/csrf")
+            return new Response(JSON.stringify({ headerName: "X-XSRF-TOKEN", token: "t" }), { status: 200 });
+          if (init.method === "PUT") {
+            await answered; // the save of EB-001 is still in flight
+            return new Response(JSON.stringify(reply.body), { status: reply.status });
+          }
+          return new Response(JSON.stringify([bike(), other]), { status: 200 });
+        }),
+      );
+      await render({ canManage: true });
+      await click(q('button[aria-label="Edit EB-001"]'));
+      await submit(form("Edit EB-001"));
+      const cancel = [...form("Edit EB-001").querySelectorAll("button")].find((b) => b.textContent === "Cancel")!;
+      expect(q<HTMLButtonElement>('button[aria-label="Edit EB-002"]').disabled).toBe(true);
+      expect((cancel as HTMLButtonElement).disabled).toBe(true);
+
+      await act(async () => answer());
+      await settle();
+
+      expect(q(where).textContent).toBe(shown);
+      expect(q<HTMLButtonElement>('button[aria-label="Edit EB-002"]').disabled).toBe(false);
+    },
+  );
+
+  it("keeps the editor of another vehicle open when a registration finishes", async () => {
+    server({
+      "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }],
+      "POST /api/v1/vehicles": [{ status: 201, body: bike({ id: "3", identifier: "EB-777" }) }],
+    });
+    await render({ canManage: true });
+    await click([...host.querySelectorAll("button")].find((b) => b.textContent === "Register vehicle")!);
+    const registration = form("Register a vehicle");
+    type(field(registration, "Identifier"), "EB-777");
+    type(field(registration, "Model"), "Urban 500");
+    await click(q('button[aria-label="Edit EB-001"]'));
+    type(field(form("Edit EB-001"), "Model"), "Draft model");
+    await submit(registration);
+    expect(q('[role="status"]').textContent).toBe("Vehicle EB-777 registered (inactive).");
+    expect(field(form("Edit EB-001"), "Model").value).toBe("Draft model");
+  });
+
   it("keeps a half-filled registration while a vehicle is being edited", async () => {
     server({ "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }] });
     await render({ canManage: true });
@@ -276,6 +359,86 @@ describe("vehicle inventory (US05)", () => {
     await click(q('button[aria-label="Edit EB-001"]'));
     await click([...form("Edit EB-001").querySelectorAll("button")].find((b) => b.textContent === "Cancel")!);
     expect(field(form("Register a vehicle"), "Identifier").value).toBe("EB-777");
+  });
+
+  it("shows the organization of allocated vehicles as unavailable when the organization list could not be read", async () => {
+    server({
+      "GET /api/v1/vehicles": [
+        { status: 200, body: [bike(), bike({ id: "2", identifier: "EB-002", organizationId: "o1" })] },
+      ],
+    });
+    await render({ canManage: true, orgs: [], orgsError: "NETWORK_ERROR" });
+    const organizations = [...host.querySelectorAll("tbody tr")].map((r) => r.querySelectorAll("td")[5].textContent);
+    expect(organizations).toEqual(["Unallocated", "Unavailable"]);
+  });
+
+  it("does not take a detail name such as constructor from the prototype", async () => {
+    server({
+      "GET /api/v1/vehicles": [{ status: 200, body: [bike({ attributes: { model: "M", constructor: "x" } })] }],
+    });
+    await render({ canManage: true });
+    await click(q('button[aria-label="Edit EB-001"]'));
+    expect(field(form("Edit EB-001"), "Value").getAttribute("placeholder")).toBeNull();
+  });
+
+  it("shows the saved vehicle at once, so editing it again before the reload sends the new version", async () => {
+    const puts: unknown[] = [];
+    let gets = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        if (url === "/api/v1/csrf")
+          return new Response(JSON.stringify({ headerName: "X-XSRF-TOKEN", token: "t" }), { status: 200 });
+        if (init.method === "PUT") {
+          puts.push(JSON.parse(String(init.body)));
+          return new Response(JSON.stringify(bike({ version: 4, attributes: { model: "New", colour: "teal" } })), {
+            status: 200,
+          });
+        }
+        if (gets++ === 0) return new Response(JSON.stringify([bike()]), { status: 200 });
+        return new Promise<Response>(() => {}); // the reload after the save never lands
+      }),
+    );
+    await render({ canManage: true });
+    await click(q('button[aria-label="Edit EB-001"]'));
+    type(field(form("Edit EB-001"), "Model"), "New");
+    await submit(form("Edit EB-001"));
+    expect(q("tbody tr").querySelectorAll("td")[2].textContent).toBe("New");
+
+    await click(q('button[aria-label="Edit EB-001"]'));
+    expect(field(form("Edit EB-001"), "Model").value).toBe("New");
+    await submit(form("Edit EB-001"));
+    expect(puts.map((p) => (p as { version: number }).version)).toEqual([3, 4]);
+  });
+
+  it("holds the Edit buttons while a registration is in flight", async () => {
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        if (url === "/api/v1/csrf")
+          return new Response(JSON.stringify({ headerName: "X-XSRF-TOKEN", token: "t" }), { status: 200 });
+        if (init.method === "POST") {
+          await answered;
+          return new Response(JSON.stringify(bike({ id: "3", identifier: "EB-777" })), { status: 201 });
+        }
+        return new Response(JSON.stringify([bike()]), { status: 200 });
+      }),
+    );
+    await render({ canManage: true });
+    await click([...host.querySelectorAll("button")].find((b) => b.textContent === "Register vehicle")!);
+    const registration = form("Register a vehicle");
+    type(field(registration, "Identifier"), "EB-777");
+    type(field(registration, "Model"), "Urban 500");
+    await submit(registration);
+    expect(q<HTMLButtonElement>('button[aria-label="Edit EB-001"]').disabled).toBe(true);
+
+    await act(async () => answer());
+    await settle();
+
+    expect(q('[role="status"]').textContent).toBe("Vehicle EB-777 registered (inactive).");
+    expect(q<HTMLButtonElement>('button[aria-label="Edit EB-001"]').disabled).toBe(false);
   });
 
   it("hides the organization column from a Client Manager (it is always their own)", async () => {

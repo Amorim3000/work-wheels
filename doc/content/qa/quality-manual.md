@@ -3,7 +3,7 @@
 !!! note "Dated snapshot (v1, 2026-11-25): not the authority"
     The current QA Manual is the Google Doc linked from the [information ownership](../development/information-ownership.md) page. This Markdown is the source of the archived checkpoint PDF in `docs/` and is not edited as policy. Current requirement identifiers: [product baseline](../requirements/product-baseline.md).
 
-    **Superseded statements about WW-25 (update 2026-12-01).** This snapshot says WW-25 is not implemented (T1, AI4, sections 6.3 and 6.4). It was implemented after the snapshot: backend in PR #43 and #67 (merged 2026-11-27), screens on branch `WW-25-register-and-edit-vehicles`. Current status and evidence: [WW-25 acceptance](ww-25-acceptance.md). The practice ratings are not re-assessed here; that belongs to the QA Manual.
+    **Superseded statements about WW-25 (update 2026-12-01).** This snapshot says WW-25 is not implemented (T1, AI4, sections 6.3 and 6.4). It was implemented after the snapshot: backend in PR #43 and #67 (merged 2026-11-27), screens on branch `WW-25-register-and-edit-vehicles` (in review in PR #79). Current status and evidence: [WW-25 acceptance](ww-25-acceptance.md). The practice ratings are not re-assessed here; that belongs to the QA Manual.
 
 
 - **Version:** v1 · 2026-11-19 · Jira [WW-55](https://work-wheels-tqs.atlassian.net/browse/WW-55)
