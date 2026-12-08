@@ -1,0 +1,32 @@
+stateDiagram-v2
+  state "Booking and trip" as BT {
+    [*] --> Confirmed : booking accepted, vehicle assigned
+    Confirmed --> Confirmed : change applied only if every check passes, otherwise unchanged (D-09)
+    Confirmed --> Confirmed : start refused (PAYMENT_REFUSED) or hold pending after a timeout (D-03)
+    Confirmed --> Cancelled : cancelled before start, or account deactivated (free, quota released, D-10)
+    Confirmed --> Released : not started 15 min after start (no-show)
+    Confirmed --> InProgress : deposit hold accepted, then trip activated (D-16)
+    InProgress --> InProgress : extended if no conflict, blocking fault does not end the trip (D-04)
+    InProgress --> Completed : trip ended at a hub
+    InProgress --> Overdue : delay from planned end reaches (F - 1) x duration
+    Overdue --> Completed : trip ended at a hub
+    Overdue --> Recovered : operator closes the trip after recovery, deposit captured
+    Cancelled --> [*]
+    Released --> [*]
+    Completed --> [*]
+    Recovered --> [*]
+  }
+  state "Deposit hold (key trip + DEPOSIT_HOLD)" as DH {
+    [*] --> Pending : entry recorded, Stripe called
+    Pending --> Pending : timeout, retry with the same key
+    Pending --> Accepted : hold accepted
+    Pending --> Refused : hold refused
+    Pending --> Voided : booking ended without a trip, reconciled with Stripe (P-4)
+    Voided --> [*]
+    Accepted --> ReleasedHold : trip ended at a hub (DEPOSIT_RELEASE)
+    Accepted --> Captured : trip closed after recovery (DEPOSIT_CAPTURE)
+    Refused --> [*]
+    ReleasedHold --> [*]
+    Captured --> [*]
+  }
+  note right of BT : Account deactivation is blocked while a trip is in progress (D-10)
