@@ -34,7 +34,7 @@ What the agent found when checking these (code and git history, 2026-12-08):
 Follow-up on the Start work observation (2026-12-08, requested by Nuno): "Start work" is now also on the ticket card for an assigned ticket (`MyTickets.tsx`, no API change: the list already carries the version). Resolve stays in the details. FR-006 in `spec.md` is updated.
 - `make verify` exit 0 with the change: 245 integration/Cucumber tests, 0 failures, 70 frontend tests.
 - `flock /tmp/ww-e2e.lock make e2e`: **78 of 78 passed**, including 2 new tests in `ticket-resolution.spec.ts` (start from the card: the card stays, shows In progress, the history records the technician; start from a stale list: refused above the list with focus on the message, the list reloads, the history is unchanged).
-- Not yet seen by Nuno on screen; the pass above was before this change.
+- Second look by Nuno on 2026-12-08 at http://localhost:3010 (stack rebuilt from the head of `chore/ui-navbar-and-account-page`, which includes this branch): he saw "Start work" twice when a ticket's details were open and asked for one; fixed in `b60bcb2` (the card's button is hidden while its details are open; e2e asserts exactly one; `make verify` exit 0, e2e 78 of 78). After that fix he reported "Ok good", i.e. no further problem; the top bar, user menu, account page and the Start button were part of what he looked at, but he did not itemise them.
 
 The navbar and account-page observations are not part of this branch; they are handled on `chore/ui-navbar-and-account-page` (separate pull request).
 
