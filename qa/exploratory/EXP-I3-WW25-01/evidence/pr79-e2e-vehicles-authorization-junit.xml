@@ -1,0 +1,38 @@
+<testsuites id="" name="" tests="16" failures="0" skipped="0" errors="0" time="17.879912">
+<testsuite name="authorization.spec.ts" timestamp="2026-12-07T14:06:32.454Z" hostname="chromium" tests="12" failures="0" skipped="0" time="35.616" errors="0">
+<testcase name="FLEET_MANAGER sees only their own navigation and is denied every other area" classname="authorization.spec.ts" time="1.642">
+</testcase>
+<testcase name="CLIENT_MANAGER sees only their own navigation and is denied every other area" classname="authorization.spec.ts" time="1.725">
+</testcase>
+<testcase name="EMPLOYEE sees only their own navigation and is denied every other area" classname="authorization.spec.ts" time="1.689">
+</testcase>
+<testcase name="TECHNICIAN sees only their own navigation and is denied every other area" classname="authorization.spec.ts" time="1.595">
+</testcase>
+<testcase name="ADMIN sees only their own navigation and is denied every other area" classname="authorization.spec.ts" time="2.248">
+</testcase>
+<testcase name="the API enforces the same matrix, independent of the UI" classname="authorization.spec.ts" time="14.282">
+</testcase>
+<testcase name="two organizations are isolated from each other" classname="authorization.spec.ts" time="6.183">
+</testcase>
+<testcase name="changing roles or organization from the browser changes nothing" classname="authorization.spec.ts" time="2.652">
+</testcase>
+<testcase name="requests without a token or with an invalid token are unauthenticated" classname="authorization.spec.ts" time="0.032">
+</testcase>
+<testcase name="an invalid OIDC callback (unknown state) is rejected and creates no session" classname="authorization.spec.ts" time="0.178">
+</testcase>
+<testcase name="Authentik flows are CSRF-safe: the session cookie is HttpOnly and SameSite, never readable by scripts" classname="authorization.spec.ts" time="0.348">
+</testcase>
+<testcase name="the administrator is technical only: no business endpoints and no inherited roles" classname="authorization.spec.ts" time="3.042">
+</testcase>
+</testsuite>
+<testsuite name="vehicles.spec.ts" timestamp="2026-12-07T14:06:32.454Z" hostname="chromium" tests="4" failures="0" skipped="0" time="12.102" errors="0">
+<testcase name="a Fleet Manager registers a vehicle and it is still listed after a reload" classname="vehicles.spec.ts" time="2.38">
+</testcase>
+<testcase name="a Fleet Manager edits a vehicle and the changes come back from the server" classname="vehicles.spec.ts" time="2.512">
+</testcase>
+<testcase name="backend refusals reach the user as readable messages" classname="vehicles.spec.ts" time="2.585">
+</testcase>
+<testcase name="a Client Manager sees only their own organization&apos;s vehicles" classname="vehicles.spec.ts" time="4.625">
+</testcase>
+</testsuite>
+</testsuites>

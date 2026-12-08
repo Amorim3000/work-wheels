@@ -1,0 +1,1337 @@
+npm notice run npx
+npm notice run 'playwright' test --repeat-each=2
+
+Running 14 tests using 1 worker
+
+[F1 overview when organizations abort #0] route-hits: 1
+[F1 overview when organizations abort #0] api-calls: [
+  "GET /api/v1/me",
+  "GET /api/v1/vehicles",
+  "GET /api/v1/organizations"
+]
+[F1 overview when organizations abort #0] ui-summary: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "0"
+}
+[F1 overview when organizations abort #0] db-counts: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "3",
+  "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+}
+[F1 overview when organizations abort #0] alerts: []
+[F1 overview when organizations abort #0] main-text: FLEET OPERATIONS
+
+Overview
+Vehicles
+Organizations
+People
+Overview
+
+The state of the fleet at a glance.
+
+Summary
+Vehicles
+4
+Available
+1
+Not Offered To Clients
+2
+In Maintenance
+1
+Client Organizations
+0
+Quick actions
+Manage vehicles
+Add an organization
+Invite a user
+Your account
+Name
+Inês Duarte
+Email
+ines.duarte@example.test
+Roles
+FLEET_MANAGER
+Organization
+Work Wheels
+Department
+Fleet Operations
+  ✘   1 f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations abort (4.6s)
+[F1 overview when organizations 503 #0] route-hits: 1
+[F1 overview when organizations 503 #0] api-calls: [
+  "GET /api/v1/me",
+  "GET /api/v1/vehicles",
+  "GET /api/v1/organizations"
+]
+[F1 overview when organizations 503 #0] ui-summary: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "0"
+}
+[F1 overview when organizations 503 #0] db-counts: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "3",
+  "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+}
+[F1 overview when organizations 503 #0] alerts: []
+[F1 overview when organizations 503 #0] main-text: FLEET OPERATIONS
+
+Overview
+Vehicles
+Organizations
+People
+Overview
+
+The state of the fleet at a glance.
+
+Summary
+Vehicles
+4
+Available
+1
+Not Offered To Clients
+2
+In Maintenance
+1
+Client Organizations
+0
+Quick actions
+Manage vehicles
+Add an organization
+Invite a user
+Your account
+Name
+Inês Duarte
+Email
+ines.duarte@example.test
+Roles
+FLEET_MANAGER
+Organization
+Work Wheels
+Department
+Fleet Operations
+  ✘   2 f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations 503 (4.6s)
+[F1 overview when vehicles abort (control) #0] route-hits: 1
+[F1 overview when vehicles abort (control) #0] api-calls: [
+  "GET /api/v1/me",
+  "GET /api/v1/vehicles",
+  "GET /api/v1/organizations"
+]
+[F1 overview when vehicles abort (control) #0] ui-summary: {
+  "vehicles": null,
+  "available": null,
+  "notOffered": null,
+  "maintenance": null,
+  "orgs": null
+}
+[F1 overview when vehicles abort (control) #0] db-counts: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "3",
+  "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+}
+[F1 overview when vehicles abort (control) #0] alerts: [
+  "Unavailable (NETWORK_ERROR)"
+]
+[F1 overview when vehicles abort (control) #0] main-text: FLEET OPERATIONS
+
+Overview
+Vehicles
+Organizations
+People
+Overview
+
+The state of the fleet at a glance.
+
+Summary
+
+Unavailable (NETWORK_ERROR)
+
+Quick actions
+Manage vehicles
+Add an organization
+Invite a user
+Your account
+Name
+Inês Duarte
+Email
+ines.duarte@example.test
+Roles
+FLEET_MANAGER
+Organization
+Work Wheels
+Department
+Fleet Operations
+  ✓   3 f1-overview-source-failure.spec.ts:24:3 › F1 overview when vehicles abort (control) (4.5s)
+[F1 overview when vehicles 503 (control) #0] route-hits: 1
+[F1 overview when vehicles 503 (control) #0] api-calls: [
+  "GET /api/v1/me",
+  "GET /api/v1/vehicles",
+  "GET /api/v1/organizations"
+]
+[F1 overview when vehicles 503 (control) #0] ui-summary: {
+  "vehicles": null,
+  "available": null,
+  "notOffered": null,
+  "maintenance": null,
+  "orgs": null
+}
+[F1 overview when vehicles 503 (control) #0] db-counts: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "3",
+  "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+}
+[F1 overview when vehicles 503 (control) #0] alerts: [
+  "Unavailable (ERROR)"
+]
+[F1 overview when vehicles 503 (control) #0] main-text: FLEET OPERATIONS
+
+Overview
+Vehicles
+Organizations
+People
+Overview
+
+The state of the fleet at a glance.
+
+Summary
+
+Unavailable (ERROR)
+
+Quick actions
+Manage vehicles
+Add an organization
+Invite a user
+Your account
+Name
+Inês Duarte
+Email
+ines.duarte@example.test
+Roles
+FLEET_MANAGER
+Organization
+Work Wheels
+Department
+Fleet Operations
+  ✓   4 f1-overview-source-failure.spec.ts:24:3 › F1 overview when vehicles 503 (control) (4.5s)
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #0] db-fixtures: QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
+QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #0] headers: [
+  "Identifier",
+  "Type",
+  "Model",
+  "State",
+  "Offered to clients",
+  "Organization",
+  "Actions"
+]
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #0] row QA79R-M: [
+  "QA79R-M",
+  "Electric bike",
+  "Repro-Maint",
+  "Maintenance",
+  "Yes",
+  "Hospital da Ria",
+  "Edit"
+]
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #0] row QA79R-R: [
+  "QA79R-R",
+  "Electric bike",
+  "Repro-Res",
+  "Reserved",
+  "Yes",
+  "Hospital da Ria",
+  "Edit"
+]
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #0] columns: {
+  "offeredIdx": 4,
+  "stateIdx": 3
+}
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #0] RESERVED offered value: Yes
+  ✘   5 f2-active-vs-state.spec.ts:29:3 › F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles (1.8s)
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #0] db-fixtures: QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
+QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #0] headers: [
+  "Identifier",
+  "Type",
+  "Model",
+  "State",
+  "Offered to clients"
+]
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #0] row QA79R-M: [
+  "QA79R-M",
+  "Electric bike",
+  "Repro-Maint",
+  "Maintenance",
+  "Yes"
+]
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #0] row QA79R-R: [
+  "QA79R-R",
+  "Electric bike",
+  "Repro-Res",
+  "Reserved",
+  "Yes"
+]
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #0] columns: {
+  "offeredIdx": 4,
+  "stateIdx": 3
+}
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #0] RESERVED offered value: Yes
+  ✘   6 f2-active-vs-state.spec.ts:29:3 › F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles (2.0s)
+[F3 held PUT on A, open B editor and type, then release #0] B Edit button enabled while A held: true
+[F3 held PUT on A, open B editor and type, then release #0] A form state while held: {
+  "count": 1,
+  "saveText": [
+    "Save changes"
+  ]
+}
+[F3 held PUT on A, open B editor and type, then release #0] before release: {
+  "formBCount": 1,
+  "formBModel": "B-draft",
+  "formACount": 0
+}
+[F3 held PUT on A, open B editor and type, then release #0] after release: {
+  "putStatus": 200,
+  "formBCount": 0,
+  "formBModel": null,
+  "formACount": 0,
+  "status": [
+    "Vehicle QA79R-A updated."
+  ],
+  "alerts": [],
+  "rowA": "QA79R-A\tElectric bike\tA-new\tAvailable\tNo\tUnallocated\tEdit",
+  "rowB": "QA79R-B\tElectric bike\tB-orig\tAvailable\tNo\tUnallocated\tEdit"
+}
+[F3 held PUT on A, open B editor and type, then release #0] PUT bodies for A: [
+  "{\"type\":\"ELECTRIC_BIKE\",\"attributes\":{\"model\":\"A-new\"},\"version\":0}"
+]
+[F3 held PUT on A, open B editor and type, then release #0] db version|model: {
+  "A": "1|A-new",
+  "B": "0|B-orig"
+}
+  ✓   7 f3-interrupted-save-switch-editor.spec.ts:17:1 › F3 held PUT on A, open B editor and type, then release (3.9s)
+[F1 overview when organizations abort #1] route-hits: 1
+[F1 overview when organizations abort #1] api-calls: [
+  "GET /api/v1/me",
+  "GET /api/v1/vehicles",
+  "GET /api/v1/organizations"
+]
+[F1 overview when organizations abort #1] ui-summary: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "0"
+}
+[F1 overview when organizations abort #1] db-counts: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "3",
+  "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+}
+[F1 overview when organizations abort #1] alerts: []
+[F1 overview when organizations abort #1] main-text: FLEET OPERATIONS
+
+Overview
+Vehicles
+Organizations
+People
+Overview
+
+The state of the fleet at a glance.
+
+Summary
+Vehicles
+4
+Available
+1
+Not Offered To Clients
+2
+In Maintenance
+1
+Client Organizations
+0
+Quick actions
+Manage vehicles
+Add an organization
+Invite a user
+Your account
+Name
+Inês Duarte
+Email
+ines.duarte@example.test
+Roles
+FLEET_MANAGER
+Organization
+Work Wheels
+Department
+Fleet Operations
+  ✘   8 f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations abort (4.5s)
+[F1 overview when organizations 503 #1] route-hits: 1
+[F1 overview when organizations 503 #1] api-calls: [
+  "GET /api/v1/me",
+  "GET /api/v1/vehicles",
+  "GET /api/v1/organizations"
+]
+[F1 overview when organizations 503 #1] ui-summary: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "0"
+}
+[F1 overview when organizations 503 #1] db-counts: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "3",
+  "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+}
+[F1 overview when organizations 503 #1] alerts: []
+[F1 overview when organizations 503 #1] main-text: FLEET OPERATIONS
+
+Overview
+Vehicles
+Organizations
+People
+Overview
+
+The state of the fleet at a glance.
+
+Summary
+Vehicles
+4
+Available
+1
+Not Offered To Clients
+2
+In Maintenance
+1
+Client Organizations
+0
+Quick actions
+Manage vehicles
+Add an organization
+Invite a user
+Your account
+Name
+Inês Duarte
+Email
+ines.duarte@example.test
+Roles
+FLEET_MANAGER
+Organization
+Work Wheels
+Department
+Fleet Operations
+  ✘   9 f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations 503 (4.6s)
+[F1 overview when vehicles abort (control) #1] route-hits: 1
+[F1 overview when vehicles abort (control) #1] api-calls: [
+  "GET /api/v1/me",
+  "GET /api/v1/vehicles",
+  "GET /api/v1/organizations"
+]
+[F1 overview when vehicles abort (control) #1] ui-summary: {
+  "vehicles": null,
+  "available": null,
+  "notOffered": null,
+  "maintenance": null,
+  "orgs": null
+}
+[F1 overview when vehicles abort (control) #1] db-counts: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "3",
+  "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+}
+[F1 overview when vehicles abort (control) #1] alerts: [
+  "Unavailable (NETWORK_ERROR)"
+]
+[F1 overview when vehicles abort (control) #1] main-text: FLEET OPERATIONS
+
+Overview
+Vehicles
+Organizations
+People
+Overview
+
+The state of the fleet at a glance.
+
+Summary
+
+Unavailable (NETWORK_ERROR)
+
+Quick actions
+Manage vehicles
+Add an organization
+Invite a user
+Your account
+Name
+Inês Duarte
+Email
+ines.duarte@example.test
+Roles
+FLEET_MANAGER
+Organization
+Work Wheels
+Department
+Fleet Operations
+  ✓  10 f1-overview-source-failure.spec.ts:24:3 › F1 overview when vehicles abort (control) (4.6s)
+[F1 overview when vehicles 503 (control) #1] route-hits: 1
+[F1 overview when vehicles 503 (control) #1] api-calls: [
+  "GET /api/v1/me",
+  "GET /api/v1/vehicles",
+  "GET /api/v1/organizations"
+]
+[F1 overview when vehicles 503 (control) #1] ui-summary: {
+  "vehicles": null,
+  "available": null,
+  "notOffered": null,
+  "maintenance": null,
+  "orgs": null
+}
+[F1 overview when vehicles 503 (control) #1] db-counts: {
+  "vehicles": "4",
+  "available": "1",
+  "notOffered": "2",
+  "maintenance": "1",
+  "orgs": "3",
+  "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+}
+[F1 overview when vehicles 503 (control) #1] alerts: [
+  "Unavailable (ERROR)"
+]
+[F1 overview when vehicles 503 (control) #1] main-text: FLEET OPERATIONS
+
+Overview
+Vehicles
+Organizations
+People
+Overview
+
+The state of the fleet at a glance.
+
+Summary
+
+Unavailable (ERROR)
+
+Quick actions
+Manage vehicles
+Add an organization
+Invite a user
+Your account
+Name
+Inês Duarte
+Email
+ines.duarte@example.test
+Roles
+FLEET_MANAGER
+Organization
+Work Wheels
+Department
+Fleet Operations
+  ✓  11 f1-overview-source-failure.spec.ts:24:3 › F1 overview when vehicles 503 (control) (4.5s)
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #1] db-fixtures: QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
+QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #1] headers: [
+  "Identifier",
+  "Type",
+  "Model",
+  "State",
+  "Offered to clients",
+  "Organization",
+  "Actions"
+]
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #1] row QA79R-M: [
+  "QA79R-M",
+  "Electric bike",
+  "Repro-Maint",
+  "Maintenance",
+  "Yes",
+  "Hospital da Ria",
+  "Edit"
+]
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #1] row QA79R-R: [
+  "QA79R-R",
+  "Electric bike",
+  "Repro-Res",
+  "Reserved",
+  "Yes",
+  "Hospital da Ria",
+  "Edit"
+]
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #1] columns: {
+  "offeredIdx": 4,
+  "stateIdx": 3
+}
+[F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles #1] RESERVED offered value: Yes
+  ✘  12 f2-active-vs-state.spec.ts:29:3 › F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles (1.8s)
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #1] db-fixtures: QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
+QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #1] headers: [
+  "Identifier",
+  "Type",
+  "Model",
+  "State",
+  "Offered to clients"
+]
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #1] row QA79R-M: [
+  "QA79R-M",
+  "Electric bike",
+  "Repro-Maint",
+  "Maintenance",
+  "Yes"
+]
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #1] row QA79R-R: [
+  "QA79R-R",
+  "Electric bike",
+  "Repro-Res",
+  "Reserved",
+  "Yes"
+]
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #1] columns: {
+  "offeredIdx": 4,
+  "stateIdx": 3
+}
+[F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles #1] RESERVED offered value: Yes
+  ✘  13 f2-active-vs-state.spec.ts:29:3 › F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles (1.9s)
+[F3 held PUT on A, open B editor and type, then release #1] B Edit button enabled while A held: true
+[F3 held PUT on A, open B editor and type, then release #1] A form state while held: {
+  "count": 1,
+  "saveText": [
+    "Save changes"
+  ]
+}
+[F3 held PUT on A, open B editor and type, then release #1] before release: {
+  "formBCount": 1,
+  "formBModel": "B-draft",
+  "formACount": 0
+}
+[F3 held PUT on A, open B editor and type, then release #1] after release: {
+  "putStatus": 200,
+  "formBCount": 0,
+  "formBModel": null,
+  "formACount": 0,
+  "status": [
+    "Vehicle QA79R-A updated."
+  ],
+  "alerts": [],
+  "rowA": "QA79R-A\tElectric bike\tA-new\tAvailable\tNo\tUnallocated\tEdit",
+  "rowB": "QA79R-B\tElectric bike\tB-orig\tAvailable\tNo\tUnallocated\tEdit"
+}
+[F3 held PUT on A, open B editor and type, then release #1] PUT bodies for A: [
+  "{\"type\":\"ELECTRIC_BIKE\",\"attributes\":{\"model\":\"A-new\"},\"version\":0}"
+]
+[F3 held PUT on A, open B editor and type, then release #1] db version|model: {
+  "A": "1|A-new",
+  "B": "0|B-orig"
+}
+  ✓  14 f3-interrupted-save-switch-editor.spec.ts:17:1 › F3 held PUT on A, open B editor and type, then release (3.9s)
+
+
+  1) f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations abort ────────────────
+
+    Error: failed organizations source must not be shown as 0
+
+    expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not "0"
+
+      64 |     expect(hits, 'failure injection must actually match a request').toBeGreaterThan(0);
+      65 |     if (v.re === ORGS) {
+    > 66 |       expect.soft(ui.orgs, 'failed organizations source must not be shown as 0').not.toBe('0');
+         |                                                                                      ^
+      67 |       expect.soft(ui.vehicles).toBe(db.vehicles);
+      68 |       expect.soft(ui.available).toBe(db.available);
+      69 |       expect.soft(ui.maintenance).toBe(db.maintenance);
+        at evidence/repro/f1-overview-source-failure.spec.ts:66:86
+
+    attachment #1: route-hits (text/plain) ─────────────────────────────────────────────────────────
+    1
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: api-calls (text/plain) ──────────────────────────────────────────────────────────
+    [
+      "GET /api/v1/me",
+      "GET /api/v1/vehicles",
+      "GET /api/v1/organizations"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: ui-summary (text/plain) ─────────────────────────────────────────────────────────
+    {
+      "vehicles": "4",
+      "available": "1",
+      "notOffered": "2",
+      "maintenance": "1",
+      "orgs": "0"
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: db-counts (text/plain) ──────────────────────────────────────────────────────────
+    {
+      "vehicles": "4",
+      "available": "1",
+      "notOffered": "2",
+      "maintenance": "1",
+      "orgs": "3",
+      "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #5: alerts (text/plain) ─────────────────────────────────────────────────────────────
+    []
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #6: main-text (text/plain) ──────────────────────────────────────────────────────────
+    FLEET OPERATIONS
+    
+    Overview
+    Vehicles
+    Organizations
+    People
+    Overview
+    
+    The state of the fleet at a glance.
+    
+    Summary
+    Vehicles
+    4
+    Available
+    1
+    Not Offered To Clients
+    2
+    In Maintenance
+    1
+    Client Organizations
+    0
+    Quick actions
+    Manage vehicles
+    Add an organization
+    Invite a user
+    Your account
+    Name
+    Inês Duarte
+    Email
+    ...
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #7: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/f1-overview-source-failure-ce9c4-ew-when-organizations-abort/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/f1-overview-source-failure-ce9c4-ew-when-organizations-abort/error-context.md
+
+    Error Context: test-results/f1-overview-source-failure-ce9c4-ew-when-organizations-abort/error-context.md
+
+  2) f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations 503 ──────────────────
+
+    Error: failed organizations source must not be shown as 0
+
+    expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not "0"
+
+      64 |     expect(hits, 'failure injection must actually match a request').toBeGreaterThan(0);
+      65 |     if (v.re === ORGS) {
+    > 66 |       expect.soft(ui.orgs, 'failed organizations source must not be shown as 0').not.toBe('0');
+         |                                                                                      ^
+      67 |       expect.soft(ui.vehicles).toBe(db.vehicles);
+      68 |       expect.soft(ui.available).toBe(db.available);
+      69 |       expect.soft(ui.maintenance).toBe(db.maintenance);
+        at evidence/repro/f1-overview-source-failure.spec.ts:66:86
+
+    attachment #1: route-hits (text/plain) ─────────────────────────────────────────────────────────
+    1
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: api-calls (text/plain) ──────────────────────────────────────────────────────────
+    [
+      "GET /api/v1/me",
+      "GET /api/v1/vehicles",
+      "GET /api/v1/organizations"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: ui-summary (text/plain) ─────────────────────────────────────────────────────────
+    {
+      "vehicles": "4",
+      "available": "1",
+      "notOffered": "2",
+      "maintenance": "1",
+      "orgs": "0"
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: db-counts (text/plain) ──────────────────────────────────────────────────────────
+    {
+      "vehicles": "4",
+      "available": "1",
+      "notOffered": "2",
+      "maintenance": "1",
+      "orgs": "3",
+      "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #5: alerts (text/plain) ─────────────────────────────────────────────────────────────
+    []
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #6: main-text (text/plain) ──────────────────────────────────────────────────────────
+    FLEET OPERATIONS
+    
+    Overview
+    Vehicles
+    Organizations
+    People
+    Overview
+    
+    The state of the fleet at a glance.
+    
+    Summary
+    Vehicles
+    4
+    Available
+    1
+    Not Offered To Clients
+    2
+    In Maintenance
+    1
+    Client Organizations
+    0
+    Quick actions
+    Manage vehicles
+    Add an organization
+    Invite a user
+    Your account
+    Name
+    Inês Duarte
+    Email
+    ...
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #7: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/f1-overview-source-failure-8ebc4-view-when-organizations-503/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/f1-overview-source-failure-8ebc4-view-when-organizations-503/error-context.md
+
+    Error Context: test-results/f1-overview-source-failure-8ebc4-view-when-organizations-503/error-context.md
+
+  3) f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations abort ────────────────
+
+    Error: failed organizations source must not be shown as 0
+
+    expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not "0"
+
+      64 |     expect(hits, 'failure injection must actually match a request').toBeGreaterThan(0);
+      65 |     if (v.re === ORGS) {
+    > 66 |       expect.soft(ui.orgs, 'failed organizations source must not be shown as 0').not.toBe('0');
+         |                                                                                      ^
+      67 |       expect.soft(ui.vehicles).toBe(db.vehicles);
+      68 |       expect.soft(ui.available).toBe(db.available);
+      69 |       expect.soft(ui.maintenance).toBe(db.maintenance);
+        at evidence/repro/f1-overview-source-failure.spec.ts:66:86
+
+    attachment #1: route-hits (text/plain) ─────────────────────────────────────────────────────────
+    1
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: api-calls (text/plain) ──────────────────────────────────────────────────────────
+    [
+      "GET /api/v1/me",
+      "GET /api/v1/vehicles",
+      "GET /api/v1/organizations"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: ui-summary (text/plain) ─────────────────────────────────────────────────────────
+    {
+      "vehicles": "4",
+      "available": "1",
+      "notOffered": "2",
+      "maintenance": "1",
+      "orgs": "0"
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: db-counts (text/plain) ──────────────────────────────────────────────────────────
+    {
+      "vehicles": "4",
+      "available": "1",
+      "notOffered": "2",
+      "maintenance": "1",
+      "orgs": "3",
+      "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #5: alerts (text/plain) ─────────────────────────────────────────────────────────────
+    []
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #6: main-text (text/plain) ──────────────────────────────────────────────────────────
+    FLEET OPERATIONS
+    
+    Overview
+    Vehicles
+    Organizations
+    People
+    Overview
+    
+    The state of the fleet at a glance.
+    
+    Summary
+    Vehicles
+    4
+    Available
+    1
+    Not Offered To Clients
+    2
+    In Maintenance
+    1
+    Client Organizations
+    0
+    Quick actions
+    Manage vehicles
+    Add an organization
+    Invite a user
+    Your account
+    Name
+    Inês Duarte
+    Email
+    ...
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #7: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/f1-overview-source-failure-ce9c4-ew-when-organizations-abort-repeat1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/f1-overview-source-failure-ce9c4-ew-when-organizations-abort-repeat1/error-context.md
+
+    Error Context: test-results/f1-overview-source-failure-ce9c4-ew-when-organizations-abort-repeat1/error-context.md
+
+  4) f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations 503 ──────────────────
+
+    Error: failed organizations source must not be shown as 0
+
+    expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not "0"
+
+      64 |     expect(hits, 'failure injection must actually match a request').toBeGreaterThan(0);
+      65 |     if (v.re === ORGS) {
+    > 66 |       expect.soft(ui.orgs, 'failed organizations source must not be shown as 0').not.toBe('0');
+         |                                                                                      ^
+      67 |       expect.soft(ui.vehicles).toBe(db.vehicles);
+      68 |       expect.soft(ui.available).toBe(db.available);
+      69 |       expect.soft(ui.maintenance).toBe(db.maintenance);
+        at evidence/repro/f1-overview-source-failure.spec.ts:66:86
+
+    attachment #1: route-hits (text/plain) ─────────────────────────────────────────────────────────
+    1
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: api-calls (text/plain) ──────────────────────────────────────────────────────────
+    [
+      "GET /api/v1/me",
+      "GET /api/v1/vehicles",
+      "GET /api/v1/organizations"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: ui-summary (text/plain) ─────────────────────────────────────────────────────────
+    {
+      "vehicles": "4",
+      "available": "1",
+      "notOffered": "2",
+      "maintenance": "1",
+      "orgs": "0"
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: db-counts (text/plain) ──────────────────────────────────────────────────────────
+    {
+      "vehicles": "4",
+      "available": "1",
+      "notOffered": "2",
+      "maintenance": "1",
+      "orgs": "3",
+      "orgNames": "Hospital da Ria\nUniversidade de Aveiro\nWork Wheels"
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #5: alerts (text/plain) ─────────────────────────────────────────────────────────────
+    []
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #6: main-text (text/plain) ──────────────────────────────────────────────────────────
+    FLEET OPERATIONS
+    
+    Overview
+    Vehicles
+    Organizations
+    People
+    Overview
+    
+    The state of the fleet at a glance.
+    
+    Summary
+    Vehicles
+    4
+    Available
+    1
+    Not Offered To Clients
+    2
+    In Maintenance
+    1
+    Client Organizations
+    0
+    Quick actions
+    Manage vehicles
+    Add an organization
+    Invite a user
+    Your account
+    Name
+    Inês Duarte
+    Email
+    ...
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #7: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/f1-overview-source-failure-8ebc4-view-when-organizations-503-repeat1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/f1-overview-source-failure-8ebc4-view-when-organizations-503-repeat1/error-context.md
+
+    Error Context: test-results/f1-overview-source-failure-8ebc4-view-when-organizations-503-repeat1/error-context.md
+
+  5) f2-active-vs-state.spec.ts:29:3 › F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles 
+
+    Error: MAINTENANCE vehicle shown as offered to clients
+
+    expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not "Yes"
+
+      46 |     if (offeredIdx >= 0) await note(ti, 'RESERVED offered value', rows['QA79R-R']?.[offeredIdx]);
+      47 |     // RED probe: a maintenance vehicle must not be presented as offered to clients.
+    > 48 |     if (offeredIdx >= 0) expect(rows['QA79R-M'][offeredIdx], 'MAINTENANCE vehicle shown as offered to clients').not.toBe('Yes');
+         |                                                                                                                     ^
+      49 |     else expect(rows['QA79R-M'].join(' | ')).not.toMatch(/\bYes\b/);
+      50 |   });
+      51 | }
+        at evidence/repro/f2-active-vs-state.spec.ts:48:117
+
+    attachment #1: db-fixtures (text/plain) ────────────────────────────────────────────────────────
+    QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
+    QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: headers (text/plain) ────────────────────────────────────────────────────────────
+    [
+      "Identifier",
+      "Type",
+      "Model",
+      "State",
+      "Offered to clients",
+      "Organization",
+      "Actions"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: row QA79R-M (text/plain) ────────────────────────────────────────────────────────
+    [
+      "QA79R-M",
+      "Electric bike",
+      "Repro-Maint",
+      "Maintenance",
+      "Yes",
+      "Hospital da Ria",
+      "Edit"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: row QA79R-R (text/plain) ────────────────────────────────────────────────────────
+    [
+      "QA79R-R",
+      "Electric bike",
+      "Repro-Res",
+      "Reserved",
+      "Yes",
+      "Hospital da Ria",
+      "Edit"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #5: columns (text/plain) ────────────────────────────────────────────────────────────
+    {
+      "offeredIdx": 4,
+      "stateIdx": 3
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #6: RESERVED offered value (text/plain) ─────────────────────────────────────────────
+    Yes
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #7: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/f2-active-vs-state-F2-Flee-02c1e-INTENANCE-RESERVED-vehicles/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/f2-active-vs-state-F2-Flee-02c1e-INTENANCE-RESERVED-vehicles/error-context.md
+
+    Error Context: test-results/f2-active-vs-state-F2-Flee-02c1e-INTENANCE-RESERVED-vehicles/error-context.md
+
+  6) f2-active-vs-state.spec.ts:29:3 › F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles 
+
+    Error: MAINTENANCE vehicle shown as offered to clients
+
+    expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not "Yes"
+
+      46 |     if (offeredIdx >= 0) await note(ti, 'RESERVED offered value', rows['QA79R-R']?.[offeredIdx]);
+      47 |     // RED probe: a maintenance vehicle must not be presented as offered to clients.
+    > 48 |     if (offeredIdx >= 0) expect(rows['QA79R-M'][offeredIdx], 'MAINTENANCE vehicle shown as offered to clients').not.toBe('Yes');
+         |                                                                                                                     ^
+      49 |     else expect(rows['QA79R-M'].join(' | ')).not.toMatch(/\bYes\b/);
+      50 |   });
+      51 | }
+        at evidence/repro/f2-active-vs-state.spec.ts:48:117
+
+    attachment #1: db-fixtures (text/plain) ────────────────────────────────────────────────────────
+    QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
+    QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: headers (text/plain) ────────────────────────────────────────────────────────────
+    [
+      "Identifier",
+      "Type",
+      "Model",
+      "State",
+      "Offered to clients"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: row QA79R-M (text/plain) ────────────────────────────────────────────────────────
+    [
+      "QA79R-M",
+      "Electric bike",
+      "Repro-Maint",
+      "Maintenance",
+      "Yes"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: row QA79R-R (text/plain) ────────────────────────────────────────────────────────
+    [
+      "QA79R-R",
+      "Electric bike",
+      "Repro-Res",
+      "Reserved",
+      "Yes"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #5: columns (text/plain) ────────────────────────────────────────────────────────────
+    {
+      "offeredIdx": 4,
+      "stateIdx": 3
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #6: RESERVED offered value (text/plain) ─────────────────────────────────────────────
+    Yes
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #7: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/f2-active-vs-state-F2-Clie-6fcd7-INTENANCE-RESERVED-vehicles/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/f2-active-vs-state-F2-Clie-6fcd7-INTENANCE-RESERVED-vehicles/error-context.md
+
+    Error Context: test-results/f2-active-vs-state-F2-Clie-6fcd7-INTENANCE-RESERVED-vehicles/error-context.md
+
+  7) f2-active-vs-state.spec.ts:29:3 › F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles 
+
+    Error: MAINTENANCE vehicle shown as offered to clients
+
+    expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not "Yes"
+
+      46 |     if (offeredIdx >= 0) await note(ti, 'RESERVED offered value', rows['QA79R-R']?.[offeredIdx]);
+      47 |     // RED probe: a maintenance vehicle must not be presented as offered to clients.
+    > 48 |     if (offeredIdx >= 0) expect(rows['QA79R-M'][offeredIdx], 'MAINTENANCE vehicle shown as offered to clients').not.toBe('Yes');
+         |                                                                                                                     ^
+      49 |     else expect(rows['QA79R-M'].join(' | ')).not.toMatch(/\bYes\b/);
+      50 |   });
+      51 | }
+        at evidence/repro/f2-active-vs-state.spec.ts:48:117
+
+    attachment #1: db-fixtures (text/plain) ────────────────────────────────────────────────────────
+    QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
+    QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: headers (text/plain) ────────────────────────────────────────────────────────────
+    [
+      "Identifier",
+      "Type",
+      "Model",
+      "State",
+      "Offered to clients",
+      "Organization",
+      "Actions"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: row QA79R-M (text/plain) ────────────────────────────────────────────────────────
+    [
+      "QA79R-M",
+      "Electric bike",
+      "Repro-Maint",
+      "Maintenance",
+      "Yes",
+      "Hospital da Ria",
+      "Edit"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: row QA79R-R (text/plain) ────────────────────────────────────────────────────────
+    [
+      "QA79R-R",
+      "Electric bike",
+      "Repro-Res",
+      "Reserved",
+      "Yes",
+      "Hospital da Ria",
+      "Edit"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #5: columns (text/plain) ────────────────────────────────────────────────────────────
+    {
+      "offeredIdx": 4,
+      "stateIdx": 3
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #6: RESERVED offered value (text/plain) ─────────────────────────────────────────────
+    Yes
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #7: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/f2-active-vs-state-F2-Flee-02c1e-INTENANCE-RESERVED-vehicles-repeat1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/f2-active-vs-state-F2-Flee-02c1e-INTENANCE-RESERVED-vehicles-repeat1/error-context.md
+
+    Error Context: test-results/f2-active-vs-state-F2-Flee-02c1e-INTENANCE-RESERVED-vehicles-repeat1/error-context.md
+
+  8) f2-active-vs-state.spec.ts:29:3 › F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles 
+
+    Error: MAINTENANCE vehicle shown as offered to clients
+
+    expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not "Yes"
+
+      46 |     if (offeredIdx >= 0) await note(ti, 'RESERVED offered value', rows['QA79R-R']?.[offeredIdx]);
+      47 |     // RED probe: a maintenance vehicle must not be presented as offered to clients.
+    > 48 |     if (offeredIdx >= 0) expect(rows['QA79R-M'][offeredIdx], 'MAINTENANCE vehicle shown as offered to clients').not.toBe('Yes');
+         |                                                                                                                     ^
+      49 |     else expect(rows['QA79R-M'].join(' | ')).not.toMatch(/\bYes\b/);
+      50 |   });
+      51 | }
+        at evidence/repro/f2-active-vs-state.spec.ts:48:117
+
+    attachment #1: db-fixtures (text/plain) ────────────────────────────────────────────────────────
+    QA79R-M|MAINTENANCE|t|c5a995de-49f9-4541-9e48-57186f68e851
+    QA79R-R|RESERVED|t|c5a995de-49f9-4541-9e48-57186f68e851
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: headers (text/plain) ────────────────────────────────────────────────────────────
+    [
+      "Identifier",
+      "Type",
+      "Model",
+      "State",
+      "Offered to clients"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: row QA79R-M (text/plain) ────────────────────────────────────────────────────────
+    [
+      "QA79R-M",
+      "Electric bike",
+      "Repro-Maint",
+      "Maintenance",
+      "Yes"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: row QA79R-R (text/plain) ────────────────────────────────────────────────────────
+    [
+      "QA79R-R",
+      "Electric bike",
+      "Repro-Res",
+      "Reserved",
+      "Yes"
+    ]
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #5: columns (text/plain) ────────────────────────────────────────────────────────────
+    {
+      "offeredIdx": 4,
+      "stateIdx": 3
+    }
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #6: RESERVED offered value (text/plain) ─────────────────────────────────────────────
+    Yes
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #7: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/f2-active-vs-state-F2-Clie-6fcd7-INTENANCE-RESERVED-vehicles-repeat1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/f2-active-vs-state-F2-Clie-6fcd7-INTENANCE-RESERVED-vehicles-repeat1/error-context.md
+
+    Error Context: test-results/f2-active-vs-state-F2-Clie-6fcd7-INTENANCE-RESERVED-vehicles-repeat1/error-context.md
+
+  8 failed
+    f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations abort ─────────────────
+    f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations 503 ───────────────────
+    f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations abort ─────────────────
+    f1-overview-source-failure.spec.ts:24:3 › F1 overview when organizations 503 ───────────────────
+    f2-active-vs-state.spec.ts:29:3 › F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles 
+    f2-active-vs-state.spec.ts:29:3 › F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles 
+    f2-active-vs-state.spec.ts:29:3 › F2 Fleet Manager list for active MAINTENANCE / RESERVED vehicles 
+    f2-active-vs-state.spec.ts:29:3 › F2 Client Manager (Hospital da Ria) list for active MAINTENANCE / RESERVED vehicles 
+  6 passed (56.8s)
