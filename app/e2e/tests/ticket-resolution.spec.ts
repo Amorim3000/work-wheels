@@ -172,3 +172,56 @@ test('the detail with its actions and history has no critical or serious accessi
   await manager.context.close();
   await tech.context.close();
 });
+
+// Feedback of the manual pass (2026-12-08): the technician should not have to open the details only to start work.
+test('start work from the ticket in the list: the ticket stays, shows In progress and the history records who started it', async ({ browser, request }) => {
+  const manager = await personaSession(browser, 'FLEET_MANAGER');
+  const tech = await personaSession(browser, 'TECHNICIAN');
+  const me = await subjectOf(request, tech.token);
+  const identifier = unique();
+  const id = await blockingTicket(request, manager.token, await registerVehicle(request, manager.token, identifier), 'BRAKES', me);
+
+  await tech.page.goto('/app/technician');
+  await panel(tech.page).getByRole('button', { name: `Start work: ${identifier}` }).click();
+  const notice = panel(tech.page).getByRole('status').filter({ hasText: `Work started on ${identifier}.` });
+  await expect(notice).toBeFocused();
+  // The card stays, now marked In progress, and no longer offers Start work.
+  await expect(panel(tech.page).getByRole('button', { name: `Start work: ${identifier}` })).toHaveCount(0);
+  const card = panel(tech.page).getByRole('listitem').filter({ hasText: identifier });
+  await expect(card.getByText('In progress')).toBeVisible();
+  const rows = (await (await request.get(`/api/v1/tickets/${id}/history`, asBearer(manager.token))).json()) as { type: string; actor: string }[];
+  expect(rows.map((r) => r.type)).toEqual(['OPENED', 'ASSIGNED', 'IN_PROGRESS']);
+  expect(rows[2].actor).toBe(me);
+  // Resolving is still done from the details.
+  await card.getByRole('button', { name: new RegExp(`Details for ${identifier}`) }).click();
+  await expect(panel(tech.page).getByRole('region', { name: 'Ticket detail' }).getByRole('button', { name: `Resolve: ${identifier}` })).toBeVisible();
+  await manager.context.close();
+  await tech.context.close();
+});
+
+test('start work from a stale list is refused above the list, the list reloads and nothing is overwritten', async ({ browser, request }) => {
+  const manager = await personaSession(browser, 'FLEET_MANAGER');
+  const tech = await personaSession(browser, 'TECHNICIAN');
+  const me = await subjectOf(request, tech.token);
+  const identifier = unique();
+  const id = await blockingTicket(request, manager.token, await registerVehicle(request, manager.token, identifier), 'BRAKES', me);
+
+  await tech.page.goto('/app/technician');
+  await expect(panel(tech.page).getByRole('button', { name: `Start work: ${identifier}` })).toBeVisible();
+  // Meanwhile the work was started and resolved elsewhere, so the card on screen has an old version.
+  const start = await request.put(`/api/v1/technician/tickets/${id}/status`, { ...asBearer(tech.token), data: { status: 'IN_PROGRESS', version: 1 } });
+  const resolve = await request.put(`/api/v1/technician/tickets/${id}/status`, { ...asBearer(tech.token), data: { status: 'RESOLVED', version: (await start.json()).ticket.version } });
+  expect(resolve.status()).toBe(200);
+  const before = await (await request.get(`/api/v1/tickets/${id}/history`, asBearer(manager.token))).json();
+
+  await panel(tech.page).getByRole('button', { name: `Start work: ${identifier}` }).click();
+  const alert = panel(tech.page).getByRole('alert');
+  await expect(alert).toContainText(`${identifier}: Someone else changed this ticket`);
+  await expect(alert).toBeFocused();
+  // The reload removed the resolved ticket from the list.
+  await expect(panel(tech.page).getByRole('button', { name: new RegExp(`(Start work|Details for) ${identifier}`) })).toHaveCount(0);
+  const after = await (await request.get(`/api/v1/tickets/${id}/history`, asBearer(manager.token))).json();
+  expect(after).toEqual(before);
+  await manager.context.close();
+  await tech.context.close();
+});

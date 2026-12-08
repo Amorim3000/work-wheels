@@ -31,6 +31,7 @@ interface MyTicket {
   status: string;
   deadline: string;
   timeLeftSeconds: number;
+  version: number;
 }
 interface Fault {
   code: string;
@@ -56,7 +57,9 @@ export function MyTickets() {
   const [grouped, setGrouped] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  const problemRef = useRef<HTMLParagraphElement>(null);
 
   const load = useCallback(() => {
     api<MyTicket[]>("/api/v1/technician/tickets")
@@ -80,6 +83,28 @@ export function MyTickets() {
   useEffect(() => {
     if (notice) noticeRef.current?.focus();
   }, [notice]);
+  useEffect(() => {
+    if (problem) problemRef.current?.focus();
+  }, [problem]);
+  // Starting work from a card keeps the ticket in the list (now "In progress"), so only the notice and a reload are needed.
+  const onStarted = useCallback(
+    (message: string) => {
+      setOpenId(null); // an open panel would still hold the old version of the ticket
+      setProblem(null);
+      setNotice(message);
+      load();
+    },
+    [load],
+  );
+  // A refusal is shown above the list, not on the card: the reload may remove the card (a ticket resolved or reassigned elsewhere).
+  const onStartFailed = useCallback(
+    (message: string, reload: boolean) => {
+      setNotice(null);
+      setProblem(message);
+      if (reload) load();
+    },
+    [load],
+  );
 
   return (
     <section className="panel" aria-labelledby="my-tickets-heading">
@@ -87,6 +112,11 @@ export function MyTickets() {
       {notice && (
         <p role="status" className="ok" tabIndex={-1} ref={noticeRef}>
           {notice}
+        </p>
+      )}
+      {problem && (
+        <p role="alert" className="error" tabIndex={-1} ref={problemRef}>
+          {problem}
         </p>
       )}
       <Body
@@ -98,6 +128,8 @@ export function MyTickets() {
         setOpenId={setOpenId}
         onGone={load}
         onResolved={onResolved}
+        onStarted={onStarted}
+        onStartFailed={onStartFailed}
       />
     </section>
   );
@@ -112,6 +144,8 @@ function Body({
   setOpenId,
   onGone,
   onResolved,
+  onStarted,
+  onStartFailed,
 }: {
   tickets: MyTicket[] | null;
   loadError: boolean;
@@ -121,6 +155,8 @@ function Body({
   setOpenId: (id: string | null) => void;
   onGone: () => void;
   onResolved: (message: string) => void;
+  onStarted: (message: string) => void;
+  onStartFailed: (message: string, reload: boolean) => void;
 }) {
   if (loadError)
     return (
@@ -136,7 +172,15 @@ function Body({
     );
   if (tickets.length === 0) return <p className="empty">No tickets assigned to you</p>;
   const cards = (list: MyTicket[]) => (
-    <TicketCards tickets={list} openId={openId} setOpenId={setOpenId} onGone={onGone} onResolved={onResolved} />
+    <TicketCards
+      tickets={list}
+      openId={openId}
+      setOpenId={setOpenId}
+      onGone={onGone}
+      onResolved={onResolved}
+      onStarted={onStarted}
+      onStartFailed={onStartFailed}
+    />
   );
   return (
     <>
@@ -162,12 +206,16 @@ function TicketCards({
   setOpenId,
   onGone,
   onResolved,
+  onStarted,
+  onStartFailed,
 }: {
   tickets: MyTicket[];
   openId: string | null;
   setOpenId: (id: string | null) => void;
   onGone: () => void;
   onResolved: (message: string) => void;
+  onStarted: (message: string) => void;
+  onStartFailed: (message: string, reload: boolean) => void;
 }) {
   return (
     <ul className="ticket-cards" aria-label="Assigned tickets">
@@ -180,6 +228,7 @@ function TicketCards({
               <span className={`badge priority-${t.priority.toLowerCase()}`}>{t.priority}</span>
               {t.blocking && <span className="badge blocking">Blocking</span>}
               {t.timeLeftSeconds < 0 && <span className="badge warn">Overdue</span>}
+              {t.status === "IN_PROGRESS" && <span className="badge">{STATUS_LABEL.IN_PROGRESS ?? "In progress"}</span>}
             </div>
             <p className="ticket-title">{vehicle}</p>
             <p className="muted">
@@ -190,17 +239,22 @@ function TicketCards({
               {locationLabel(t.hub, t.locationStale, t.locationAgeSeconds)}. {formatTimeLeft(t.timeLeftSeconds)}
               {t.timeLeftSeconds >= 0 ? " left" : ""}
             </p>
-            <button
-              type="button"
-              id={`details-${t.id}`}
-              className="secondary"
-              aria-label={`Details for ${vehicle}, ${t.priority}`}
-              aria-expanded={open}
-              aria-controls={open ? `detail-${t.id}` : undefined}
-              onClick={() => setOpenId(open ? null : t.id)}
-            >
-              Details
-            </button>
+            <div className="card-actions">
+              {t.status === "ASSIGNED" && (
+                <StartWork ticket={t} vehicle={vehicle} onStarted={onStarted} onFailed={onStartFailed} />
+              )}
+              <button
+                type="button"
+                id={`details-${t.id}`}
+                className="secondary"
+                aria-label={`Details for ${vehicle}, ${t.priority}`}
+                aria-expanded={open}
+                aria-controls={open ? `detail-${t.id}` : undefined}
+                onClick={() => setOpenId(open ? null : t.id)}
+              >
+                Details
+              </button>
+            </div>
             {open && (
               <Detail
                 id={t.id}
@@ -217,6 +271,50 @@ function TicketCards({
         );
       })}
     </ul>
+  );
+}
+
+/**
+ * "Start work" on the card, so a technician who already knows the ticket does not have to open its details first.
+ * It sends the version the list showed, like the detail panel does, so a ticket changed elsewhere is refused, not overwritten.
+ * Same rules as in the panel: one request at a time, the button is aria-disabled (not disabled) while it runs, no offline queue.
+ */
+function StartWork({
+  ticket,
+  vehicle,
+  onStarted,
+  onFailed,
+}: {
+  ticket: MyTicket;
+  vehicle: string;
+  onStarted: (message: string) => void;
+  onFailed: (message: string, reload: boolean) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api<StatusAnswer>(`/api/v1/technician/tickets/${ticket.id}/status`, {
+        method: "PUT",
+        body: { status: "IN_PROGRESS", version: ticket.version },
+      });
+      onStarted(`Work started on ${vehicle}.`);
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : undefined;
+      // The list is stale (changed or reassigned elsewhere): it is reloaded so the next try uses the current version.
+      onFailed(
+        `${vehicle}: ${ticketErrorMessage(code, "technician")}`,
+        code === "TICKET_NOT_FOUND" || reloadsListAfter(code),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" aria-disabled={busy} aria-label={`Start work: ${vehicle}`} onClick={start}>
+      {busy ? "Saving…" : "Start work"}
+    </button>
   );
 }
 
