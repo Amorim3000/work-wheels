@@ -240,7 +240,8 @@ function TicketCards({
               {t.timeLeftSeconds >= 0 ? " left" : ""}
             </p>
             <div className="card-actions">
-              {t.status === "ASSIGNED" && (
+              {/* While the details are open they offer the same button; one at a time. */}
+              {t.status === "ASSIGNED" && !open && (
                 <StartWork ticket={t} vehicle={vehicle} onStarted={onStarted} onFailed={onStartFailed} />
               )}
               <button

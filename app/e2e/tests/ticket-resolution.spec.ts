@@ -182,7 +182,15 @@ test('start work from the ticket in the list: the ticket stays, shows In progres
   const id = await blockingTicket(request, manager.token, await registerVehicle(request, manager.token, identifier), 'BRAKES', me);
 
   await tech.page.goto('/app/technician');
-  await panel(tech.page).getByRole('button', { name: `Start work: ${identifier}` }).click();
+  // Never two Start work buttons for one ticket: the card's is hidden while the details (which have their own) are open.
+  const startButtons = panel(tech.page).getByRole('button', { name: `Start work: ${identifier}` });
+  await expect(startButtons).toHaveCount(1);
+  await panel(tech.page).getByRole('button', { name: new RegExp(`Details for ${identifier}`) }).click();
+  await expect(panel(tech.page).getByRole('region', { name: 'Ticket detail' }).getByRole('button', { name: `Start work: ${identifier}` })).toBeVisible();
+  await expect(startButtons).toHaveCount(1);
+  await panel(tech.page).getByRole('button', { name: 'Close' }).click();
+  await expect(startButtons).toHaveCount(1);
+  await startButtons.click();
   const notice = panel(tech.page).getByRole('status').filter({ hasText: `Work started on ${identifier}.` });
   await expect(notice).toBeFocused();
   // The card stays, now marked In progress, and no longer offers Start work.
