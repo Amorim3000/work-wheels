@@ -31,11 +31,16 @@ What the agent found when checking these (code and git history, 2026-12-08):
 - The navbar and account page Nuno expected exist only in commit `8bf1658` on the local branch `chore/ui-navbar-and-account-page`. That branch was never pushed, has no pull request and is not part of WW-116, WW-34, WW-35 or WW-26, so no running stack can show it.
 - "Start work" is in the detail panel as specified (FR-006 in `spec.md`); the list row has only "Details". Moving it to the list is a change of the specification, not a defect a test found.
 
-None of the three observations is fixed in this branch; they are open and pending a decision by the people.
+Follow-up on the Start work observation (2026-12-08, requested by Nuno): "Start work" is now also on the ticket card for an assigned ticket (`MyTickets.tsx`, no API change: the list already carries the version). Resolve stays in the details. FR-006 in `spec.md` is updated.
+- `make verify` exit 0 with the change: 245 integration/Cucumber tests, 0 failures, 70 frontend tests.
+- `flock /tmp/ww-e2e.lock make e2e`: **78 of 78 passed**, including 2 new tests in `ticket-resolution.spec.ts` (start from the card: the card stays, shows In progress, the history records the technician; start from a stale list: refused above the list with focus on the message, the list reloads, the history is unchanged).
+- Not yet seen by Nuno on screen; the pass above was before this change.
+
+The navbar and account-page observations are not part of this branch; they are handled on `chore/ui-navbar-and-account-page` (separate pull request).
 
 ## Not done / for people
 - Dispositions of the self-review (W35-F-01 to W35-F-09) and of the independent review (W35-F-10 to W35-F-20) in `doc/content/qa/ai-log.md`, all pending.
 - Product Owner: the accepted telemetry risk (W35-D8, `product-decisions.md`) and the data-erasure limit of the append-only history (spec edge cases).
 - Xray: the five atomic Tests exist (AT-US15-AC1 to AC5 = WW-159 to WW-163) and the scenarios carry their keys. No Xray execution result exists and none is claimed.
 - Product Owner confirmation of decisions W35-D1 to W35-D11 (spec.md), in particular W35-D7 (battery is not a release condition, US15 AC7 vs BR18) and W35-D10 (who releases a vehicle kept by a fault).
-- A manual pass on a real phone has not been done (the pass above used a narrow screen, device not recorded). The three UI observations above need a decision. Jira status, PR, review and merge are for people.
+- A manual pass on a real phone has not been done (the pass above used a narrow screen, device not recorded). The navbar observations are handled in a separate branch and need to be looked at again. Jira status, PR, review and merge are for people.
