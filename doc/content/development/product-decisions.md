@@ -4,10 +4,9 @@ Some behaviour was decided by an agent while the Product Owner has not yet confi
 
 | Decision | Story | Setting (`work-wheels.maintenance.*`, or the environment variable in capitals) | Default (the agent's choice) | Alternative |
 |---|---|---|---|---|
-| D2: a blocking ticket on a vehicle that is on a trip | WW-116 | `in-use-vehicle` (`WORK_WHEELS_MAINTENANCE_IN_USE_VEHICLE`) | `KEEP_TRIP`: the trip continues and the vehicle goes to maintenance afterwards (WW-107 D-04) | `MOVE_NOW`: the vehicle goes to maintenance at once |
-| D8: a repeated request for the same vehicle and category that is stricter | WW-116 | `stricter-repeat` | `ESCALATE`: the existing ticket is raised to the stricter priority and blocking flag | `KEEP_EXISTING`: the first request wins, the ticket is returned unchanged |
-| W116-F-23: the severity of a blocking category (brakes, battery, motor, safety, unknown) | WW-116 | `enforce-category-severity` | `false`: the form pre-checks Blocking, the operator chooses (as the owner decided in the PR review) | `true`: the server makes a repair in a blocking category block, whatever the flag says |
 | D1: near deadline | WW-116 | `near-deadline-fraction` | `0.25` of the SLA window (confirmed by the owner) | any fraction above 0 and up to 1 |
 | W34-D4: a stale battery reading | WW-34 | `telemetry-stale-after` | `PT50S` (five publish intervals); an older reading is shown with its last value, flagged with its age | see the WW-34 spec for the alternative of showing it as unknown |
 
-Where each decision is explained: `specs/WW-116-maintenance-tickets/spec.md` and `specs/WW-34-technician-tickets/spec.md`. Tests that pin them: `TicketPolicyTest`, `MaintenancePropertiesTest`, `TechnicianTicketServiceTest`.
+Where each decision is explained: `specs/WW-116-maintenance-tickets/spec.md` and `specs/WW-34-technician-tickets/spec.md`. Tests that pin them: `TicketServiceTest` (D1), `TechnicianTicketServiceTest`.
+
+Removed on 2026-12-10: the Product Owner decided D2, D8 and W116-F-23 on PR #84 (2026-12-07 and 2026-12-09), so `in-use-vehicle`, `stricter-repeat` and `enforce-category-severity` are no longer settings. The decided behaviour is in `specs/WW-116-maintenance-tickets/spec.md` and pinned by `TicketDecisionsTest`.
