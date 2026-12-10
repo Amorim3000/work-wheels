@@ -5,7 +5,7 @@
 # Retention and memory are bounded; no tracing stack (no demonstrated need). Alert routing needs human-provisioned SMTP/recipient.
 services:
   prometheus:
-    image: prom/prometheus:v3.5.0
+    image: prom/prometheus:v3.16.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=7d
@@ -30,7 +30,7 @@ services:
     mem_limit: 64m
     restart: unless-stopped
   loki:
-    image: grafana/loki:3.5.0
+    image: grafana/loki:3.7.11
     command: ["-config.file=/etc/loki/loki.yml"]
     volumes:
       - ./monitoring/loki.yml:/etc/loki/loki.yml:ro
@@ -51,7 +51,7 @@ services:
     mem_limit: 256m
     restart: unless-stopped
   grafana:
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.3.2
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
