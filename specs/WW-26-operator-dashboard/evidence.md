@@ -33,7 +33,8 @@ Second look on 2026-12-08 at http://localhost:3020: the stack was rebuilt from a
 
 ## Not done / for people
 - Xray: the five atomic Tests exist (AT-US06-AC1 to AC5 = WW-154 to WW-158) and the scenarios carry their keys; the umbrella WW-41 stays linked to the story. No Xray result exists and none is claimed. Their Gherkin definitions omit the feature's Background step ("I am signed in as a fleet manager").
-- Product Owner confirmation of decisions W26-D1 to W26-D12, in particular W26-D4 (flip `work-wheels.reporting.available-requires-active` to true when WW-91 lands) and W26-D9 (the ticket panel ignores the filters).
+- Product Owner confirmation of decisions W26-D1 to W26-D12. Decided on 2026-12-09 (PR #107): W26-D4 (shortage is operational availability; the `available-requires-active` setting and `DashboardActiveRuleIT` were removed on 2026-12-10), W26-D9 (fleet-wide ticket panel, labelled) and XD-12 (retired vehicles). Still open: whether the near-deadline count should include assigned and in-progress tickets (W26-D1, asked on the PR).
+- 2026-12-10, local after merging WW-116 and removing the setting: backend unit tests (`mvn test`) 385 passed, 0 failures. Integration, Cucumber and e2e were **not run** locally (no Docker access in that session); they run in CI on the PR head.
 - SLO5 (dashboard p95 under 800 ms at 25 users) is not measured.
 - `/api/v1/demo/fleet` is still served though no longer shown (W26-D8); removal is a separate clean-up.
 - `doc/content/requirements/product-specification.md` (Appendix A, FR-O5 "partial") and `doc/content/architecture/components.md` were not changed; their owners decide.

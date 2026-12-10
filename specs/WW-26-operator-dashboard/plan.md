@@ -21,7 +21,7 @@ Domain code free of Spring/JPA/MQTT; `reporting` uses only `api` packages and no
 - `domain` (pure): `VehicleFacts`, `Client`, `DashboardFilter`, `ShortagePolicy` (W26-D3, W26-D4), `FleetOverview` with `of(...)` (W26-D5, W26-D6), `ClientCount`, exceptions `DashboardValidationException(field, message)` and `UnknownClientException`.
 - `application`: `FleetDashboardService` (reads the clients and the vehicles in one read-only REPEATABLE READ transaction, validates the filter against the inventory and the directory, builds the overview; `tickets()` delegates to `TicketSummaryQuery`), `TicketPanel` record with the read time.
 - `adapter/web`: `FleetDashboardController` (`/api/v1/dashboard/fleet`, `/api/v1/dashboard/tickets`), response records, `DashboardExceptionHandler`.
-- `config`: `ReportingProperties` (`work-wheels.reporting.shortage-threshold` 0, `available-requires-active` false) and `ReportingConfiguration`.
+- `config`: `ReportingProperties` (`work-wheels.reporting.shortage-threshold` 0; `available-requires-active` was removed on 2026-12-10 by PO decision) and `ReportingConfiguration`.
 
 ### Security
 `SecurityConfiguration.routes()`: GET and HEAD `/api/v1/dashboard/fleet`, `/api/v1/dashboard/tickets` → `FLEET_MANAGER` (appended after the ticket routes).
@@ -34,7 +34,7 @@ Domain code free of Spring/JPA/MQTT; `reporting` uses only `api` packages and no
 
 ### Tests (written first)
 - Unit: `FleetOverviewTest`, `ShortagePolicyTest`, `FleetDashboardServiceTest` (fakes of the three read interfaces), `TicketSummaryTest` for `summary()`, `ReportingArchitectureTest`.
-- Integration: `DashboardApiIT` (fixture with every state in a fresh client organization, a second client, unallocated vehicles, filters, shortage, both values of W26-D4, ticket counts, role matrix incl. HEAD, filter errors), `DashboardConcurrencyIT` (US5, including states swapped in transactions), `DashboardSnapshotIT` (a change committed between the two reads), `FleetInventoryIT`-style check of tenant scope inside `DashboardApiIT`.
+- Integration: `DashboardApiIT` (fixture with every state in a fresh client organization, a second client, unallocated vehicles, filters, shortage, ticket counts, role matrix incl. HEAD, filter errors), `DashboardConcurrencyIT` (US5, including states swapped in transactions), `DashboardSnapshotIT` (a change committed between the two reads), `FleetInventoryIT`-style check of tenant scope inside `DashboardApiIT`.
 - Cucumber: `features/reporting/fleet-dashboard.feature`, `@REQ_WW-26`, every scenario tagged with the key of its criterion's Test (AT-US06-AC1 to AC5 = WW-154 to WW-158), glue `DashboardSteps`.
 - E2E: `app/e2e/tests/dashboard.spec.ts` (axe, phone width, filters, shortage, ticket link, unavailable states) and two rows in the matrix of `authorization.spec.ts`.
 
