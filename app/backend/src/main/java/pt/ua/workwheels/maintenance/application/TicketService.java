@@ -17,7 +17,6 @@ import pt.ua.workwheels.maintenance.domain.SlaPolicy;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketOrder;
-import pt.ua.workwheels.maintenance.domain.TicketPolicy;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
 import pt.ua.workwheels.maintenance.domain.TicketStatus;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
@@ -46,7 +45,6 @@ public class TicketService {
     private final Clock clock;
     private final SlaPolicy sla;
     private final double nearDeadlineFraction;
-    private final TicketPolicy policy;
 
     public TicketService(
             TicketRepository tickets,
@@ -55,25 +53,6 @@ public class TicketService {
             Clock clock,
             SlaPolicy sla,
             double nearDeadlineFraction) {
-        this(
-                tickets,
-                fleet,
-                memberships,
-                clock,
-                sla,
-                nearDeadlineFraction,
-                TicketPolicy.defaults());
-    }
-
-    public TicketService(
-            TicketRepository tickets,
-            FleetApi fleet,
-            MembershipService memberships,
-            Clock clock,
-            SlaPolicy sla,
-            double nearDeadlineFraction,
-            TicketPolicy policy) {
-        this.policy = policy;
         this.tickets = tickets;
         this.fleet = fleet;
         this.memberships = memberships;
@@ -195,7 +174,7 @@ public class TicketService {
                             vehicle.organizationId(),
                             command.kind(),
                             command.priority(),
-                            blockingFor(command),
+                            command.blocking(),
                             command.faultCategory(),
                             command.description(),
                             command.createdBy(),
@@ -219,20 +198,6 @@ public class TicketService {
     }
 
     /**
-     * W116-F-23: with {@code enforce-category-severity} a repair in a blocking category (brakes,
-     * battery, motor, safety, unknown) always blocks, whatever the flag says (ADR 0013). By default
-     * the operator's flag stands.
-     */
-    private boolean blockingFor(OpenTicketCommand command) {
-        boolean severe =
-                policy.enforceCategorySeverity()
-                        && "REPAIR".equals(command.kind())
-                        && command.faultCategory() != null
-                        && FaultCategories.isBlockingCategory(command.faultCategory().strip());
-        return command.blocking() || severe;
-    }
-
-    /**
      * D3: a repair uses the telemetry catalogue; a relocation or recovery uses its kind as
      * category.
      */
@@ -252,11 +217,6 @@ public class TicketService {
      * success that dropped the stricter request.
      */
     private OpenResult existing(Ticket stored, Ticket asked, VehicleSnapshot vehicle) {
-        if (policy.stricterRepeat() == TicketPolicy.StricterRepeat.KEEP_EXISTING) {
-            // The first request wins; the block of an already blocking ticket is still repaired.
-            applyBlock(stored, vehicle);
-            return new OpenResult(stored, false, false);
-        }
         Ticket current = stored;
         for (int attempt = 0; attempt < ESCALATION_ATTEMPTS; attempt++) {
             Ticket raised =
@@ -288,11 +248,7 @@ public class TicketService {
         if (ticket.blocking()) {
             // No filter on the snapshot: it may be stale in either direction. The guarded move
             // re-reads the real state and leaves IN_USE, MAINTENANCE and RETIRED vehicles alone.
-            if (policy.inUseVehicle() == TicketPolicy.InUseVehicle.MOVE_NOW) {
-                fleet.markUnderMaintenance(vehicle.id());
-            } else {
-                fleet.markUnderMaintenanceUnlessInUse(vehicle.id());
-            }
+            fleet.markUnderMaintenanceUnlessInUse(vehicle.id());
         }
     }
 }

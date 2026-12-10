@@ -29,13 +29,7 @@ class MaintenanceConfiguration {
             SlaPolicy sla,
             MaintenanceProperties properties) {
         return new TicketService(
-                tickets,
-                fleet,
-                memberships,
-                clock,
-                sla,
-                properties.nearDeadlineFraction(),
-                properties.ticketPolicy());
+                tickets, fleet, memberships, clock, sla, properties.nearDeadlineFraction());
     }
 
     @Bean
