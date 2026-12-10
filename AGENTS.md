@@ -17,6 +17,7 @@ Rules for any coding agent (Codex loads this file natively; `CLAUDE.md` imports 
 4. Run the checks from `CONTRIBUTING.md` (`make test`, `make integration`, `make frontend-build`, `make verify`); tests must verify the rule independently of the implementation.
 
 ## Spec-driven workflow (Spec Kit 1.3.2)
+Approval gates (QA Manual §2.3, D01/D05/D16; linked here, not restated): a business feature needs human approval of its `spec.md` and `plan.md` before `/speckit-implement`, and a critical feature also needs a test design by someone other than the implementer. Small fixes and technical tasks follow the lighter scoped-plan approach in the QA Manual.
 `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-implement`. Select the feature per worktree with `SPECIFY_FEATURE_DIRECTORY=specs/<WW-KEY>-slug`; never commit a global active-feature pointer. The skills are installed locally (`specify init --here --integration claude|codex`, run in a scratch copy first); only `.specify/memory/constitution.md` is tracked, and only the team edits it. Capability catalogue and handoff: [qa/README.md](qa/README.md).
 
 ## Stop conditions and limits
