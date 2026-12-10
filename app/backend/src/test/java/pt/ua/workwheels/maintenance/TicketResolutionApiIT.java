@@ -30,7 +30,6 @@ import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventEntity;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventJpaRepository;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
-import pt.ua.workwheels.maintenance.domain.TicketWorkPolicy;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.FleetTestConfiguration.VehicleFixtures;
@@ -411,9 +410,7 @@ class TicketResolutionApiIT {
                         ticketRepository,
                         releasesThenFails,
                         latestTelemetry,
-                        java.time.Clock.systemUTC(),
-                        java.time.Duration.ofSeconds(50),
-                        TicketWorkPolicy.defaults());
+                        java.time.Clock.systemUTC());
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                         TenantContext.system(() ->

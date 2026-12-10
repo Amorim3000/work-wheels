@@ -30,8 +30,6 @@ import pt.ua.workwheels.maintenance.domain.TicketStatus;
 import pt.ua.workwheels.maintenance.domain.TicketTransitionException;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
 import pt.ua.workwheels.maintenance.domain.TicketVersionConflictException;
-import pt.ua.workwheels.maintenance.domain.TicketWorkPolicy;
-import pt.ua.workwheels.maintenance.domain.TicketWorkPolicy.FaultReading;
 import pt.ua.workwheels.maintenance.support.FakeVehicles;
 import pt.ua.workwheels.maintenance.support.InMemoryTicketRepository;
 import pt.ua.workwheels.telemetry.api.LatestTelemetry;
@@ -63,12 +61,8 @@ class TicketWorkServiceTest {
                 return Optional.of(queue.size() > 1 ? queue.poll() : queue.peek());
             };
 
-    private TicketWorkService service(TicketWorkPolicy policy) {
-        return new TicketWorkService(
-                tickets, fleet, telemetry, Clock.fixed(NOW, ZoneOffset.UTC), STALE_AFTER, policy);
-    }
-
-    private final TicketWorkService service = service(TicketWorkPolicy.defaults());
+    private final TicketWorkService service =
+            new TicketWorkService(tickets, fleet, telemetry, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private void reports(UUID vehicle, Duration age, String... codes) {
         readings.computeIfAbsent(vehicle, v -> new ArrayDeque<>())
@@ -283,6 +277,49 @@ class TicketWorkServiceTest {
         assertThat(result.release()).isEqualTo(VehicleRelease.KEPT_BY_FAULT);
     }
 
+    @Test
+    void w35D8TheRecheckAfterTheCommitDoesNotInterruptATripThatStartedSinceTheRelease() {
+        // WW-107 D-04: a blocking fault never stops a trip in progress. Review of PR #106: the
+        // recheck used the unguarded move, which pulled an IN_USE vehicle into maintenance.
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = inProgress(vehicle, "BRAKES", true);
+        LatestTelemetryQuery tripStartsBeforeTheRecheck =
+                new LatestTelemetryQuery() {
+                    private int reads;
+
+                    @Override
+                    public Optional<LatestTelemetry> findByVehicleId(UUID id) {
+                        if (++reads == 1) {
+                            return Optional.empty(); // inside the lock: no fault, release
+                        }
+                        fleet.setState(id, "IN_USE"); // a trip starts on the released vehicle
+                        return Optional.of(
+                                new LatestTelemetry(
+                                        id,
+                                        80,
+                                        false,
+                                        "HUB-AVEIRO",
+                                        false,
+                                        List.of("E10"),
+                                        NOW,
+                                        NOW));
+                    }
+                };
+        TicketWorkService racing =
+                new TicketWorkService(
+                        tickets,
+                        fleet,
+                        tripStartsBeforeTheRecheck,
+                        Clock.fixed(NOW, ZoneOffset.UTC));
+
+        racing.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        assertThat(fleet.releaseCalls()).containsExactly(vehicle);
+        assertThat(fleet.unlessInUseCalls()).as("the guarded move is asked").contains(vehicle);
+        assertThat(fleet.maintenanceCalls()).as("the trip is not interrupted").isEmpty();
+        assertThat(fleet.state(vehicle)).isEqualTo("IN_USE");
+    }
+
     // --- W35-D6: which reading counts ---
 
     @Test
@@ -298,28 +335,21 @@ class TicketWorkServiceTest {
     }
 
     @Test
-    void w35D6WithFreshOnlyAReadingOlderThanTheLimitIsIgnoredAndOneAtTheLimitCounts() {
-        TicketWorkService freshOnly = service(new TicketWorkPolicy(false, FaultReading.FRESH_ONLY));
-        UUID old = fleet.add("MAINTENANCE", null);
-        Ticket first = inProgress(old, "BRAKES", true);
-        reports(old, STALE_AFTER.plusSeconds(1), "E10");
-        assertThat(
-                        freshOnly
-                                .changeStatus(first.id(), CARLOS, "RESOLVED", first.version())
-                                .release())
-                .isEqualTo(VehicleRelease.RELEASED);
+    void w35D6AReadingJustOlderThanTheStalenessLimitWithABlockingFaultStillKeepsTheVehicle() {
+        // PO, PR #106 (2026-12-09): stale telemetry is not proof that the fault is gone.
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = inProgress(vehicle, "BRAKES", true);
+        reports(vehicle, STALE_AFTER.plusSeconds(1), "E10");
 
-        UUID atLimit = fleet.add("MAINTENANCE", null);
-        Ticket second = inProgress(atLimit, "BRAKES", true);
-        reports(atLimit, STALE_AFTER, "E10");
-        assertThat(
-                        freshOnly
-                                .changeStatus(second.id(), CARLOS, "RESOLVED", second.version())
-                                .release())
-                .isEqualTo(VehicleRelease.KEPT_BY_FAULT);
+        StatusChange result =
+                service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        assertThat(result.release()).isEqualTo(VehicleRelease.KEPT_BY_FAULT);
+        assertThat(fleet.state(vehicle)).isEqualTo("MAINTENANCE");
+        assertThat(fleet.releaseCalls()).isEmpty();
     }
 
-    // --- W35-D3: resolve straight from assigned ---
+    // --- W35-D3: ASSIGNED -> IN_PROGRESS -> RESOLVED is mandatory (PO, PR #106) ---
 
     @Test
     void w35D3ByDefaultAnAssignedTicketMustBeStartedBeforeItIsResolved() {
@@ -332,19 +362,6 @@ class TicketWorkServiceTest {
                         TicketTransitionException.class,
                         e -> assertThat(e.currentStatus()).isEqualTo(TicketStatus.ASSIGNED));
         assertThat(tickets.allEvents()).hasSize(rows);
-    }
-
-    @Test
-    void w35D3WithResolveFromAssignedAnAssignedTicketIsResolvedAndReleasesTheVehicle() {
-        TicketWorkService quick = service(new TicketWorkPolicy(true, FaultReading.ANY_AGE));
-        UUID vehicle = fleet.add("MAINTENANCE", null);
-        Ticket ticket = assigned(vehicle, "BRAKES", true, CARLOS);
-
-        StatusChange result = quick.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
-
-        assertThat(result.ticket().status()).isEqualTo(TicketStatus.RESOLVED);
-        assertThat(result.recorded().fromStatus()).isEqualTo(TicketStatus.ASSIGNED);
-        assertThat(result.release()).isEqualTo(VehicleRelease.RELEASED);
     }
 
     // --- AC3: refusals write nothing ---
@@ -547,12 +564,7 @@ class TicketWorkServiceTest {
                 };
         TicketWorkService withFailingTelemetry =
                 new TicketWorkService(
-                        tickets,
-                        fleet,
-                        failingAfterCommit,
-                        Clock.fixed(NOW, ZoneOffset.UTC),
-                        STALE_AFTER,
-                        TicketWorkPolicy.defaults());
+                        tickets, fleet, failingAfterCommit, Clock.fixed(NOW, ZoneOffset.UTC));
 
         StatusChange result =
                 withFailingTelemetry.changeStatus(
@@ -599,13 +611,7 @@ class TicketWorkServiceTest {
                         new TicketChange(
                                 TicketEventType.ASSIGNED, TicketStatus.OPEN, "ines.duarte", NOW));
         TicketWorkService racingService =
-                new TicketWorkService(
-                        racing,
-                        fleet,
-                        telemetry,
-                        Clock.fixed(NOW, ZoneOffset.UTC),
-                        STALE_AFTER,
-                        TicketWorkPolicy.defaults());
+                new TicketWorkService(racing, fleet, telemetry, Clock.fixed(NOW, ZoneOffset.UTC));
 
         StatusChange answer =
                 racingService.changeStatus(ticket.id(), CARLOS, "IN_PROGRESS", ticket.version());
