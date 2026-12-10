@@ -12,6 +12,7 @@ Rules for any coding agent (Codex loads this file natively; `CLAUDE.md` imports 
 ## Where to start
 1. The Jira key comes from the user; never guess it. It names the branch (`<WW-KEY>-short-description`) and the feature folder `specs/<WW-KEY>-slug/`.
 2. Read the Jira issue first, including its collapsed **Implementation details** (requirement ids, code to reuse, tests, open decisions). Format: [Writing Jira issues](doc/content/development/jira-xray.md#writing-jira-issues).
+   Reading order is not authority: who decides what is in [information ownership](doc/content/development/information-ownership.md). When Jira, the specification and a later decision disagree, record the contradiction in the story's `spec.md`, name the owner who must decide, and pause only the affected scope.
 3. Requirements: the Google Docs (Product Specification, QA Manual) are the source for numbered spec and QA section references; cite section numbers only from them. The repository copies are dated snapshots. Then [product baseline](doc/content/requirements/product-baseline.md) (FR/BR/SLO ids and approved parameters) and the story's `spec.md`. Acceptance criteria are Given/When/Then.
 4. Run the checks from `CONTRIBUTING.md` (`make test`, `make integration`, `make frontend-build`, `make verify`); tests must verify the rule independently of the implementation.
 
