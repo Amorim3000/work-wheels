@@ -3,8 +3,6 @@ package pt.ua.workwheels.maintenance.config;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
-import pt.ua.workwheels.maintenance.domain.StaleReading;
-import pt.ua.workwheels.maintenance.domain.TicketPolicy;
 import pt.ua.workwheels.maintenance.domain.TicketWorkPolicy;
 
 /**
@@ -22,17 +20,8 @@ public record MaintenanceProperties(
         @DefaultValue("PT72H") Duration slaP3,
         @DefaultValue("0.25") double nearDeadlineFraction,
         @DefaultValue("PT50S") Duration telemetryStaleAfter,
-        @DefaultValue("SHOW_FLAGGED") StaleReading staleReading,
-        @DefaultValue("KEEP_TRIP") TicketPolicy.InUseVehicle inUseVehicle,
-        @DefaultValue("ESCALATE") TicketPolicy.StricterRepeat stricterRepeat,
-        @DefaultValue("false") boolean enforceCategorySeverity,
         @DefaultValue("false") boolean resolveFromAssigned,
         @DefaultValue("ANY_AGE") TicketWorkPolicy.FaultReading releaseFaultReading) {
-    /** The open product decisions as one value (see {@link TicketPolicy}). */
-    TicketPolicy ticketPolicy() {
-        return new TicketPolicy(inUseVehicle, stricterRepeat, enforceCategorySeverity);
-    }
-
     /** The open WW-35 decisions as one value (see {@link TicketWorkPolicy}). */
     TicketWorkPolicy ticketWorkPolicy() {
         return new TicketWorkPolicy(resolveFromAssigned, releaseFaultReading);

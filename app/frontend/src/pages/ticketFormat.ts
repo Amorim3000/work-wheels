@@ -150,19 +150,19 @@ export interface BatteryInfo {
   stale: boolean;
 }
 
-/** BR5: a reading is always shown with its age; a stale one is flagged and says "last reading", never as current. */
+/** BR5 (PO, PR #105): a stale battery is unknown for decisions; the last reading stays visible with its age for diagnosis. */
 export function batteryReading(battery: BatteryInfo | null): { text: string; stale: boolean } {
   if (!battery) return { text: "Battery unknown", stale: false };
   const age = formatAge(battery.ageSeconds);
   return battery.stale
-    ? { text: `${battery.percent}%, last reading ${age}`, stale: true }
+    ? { text: `Battery unknown (last reading ${battery.percent}%, ${age})`, stale: true }
     : { text: `${battery.percent}% (${age})`, stale: false };
 }
 
-/** Where the vehicle is: the hub of a fresh reading; a stale one is only "last seen" with its age (BR5); no reading is unknown. */
+/** Where the vehicle is: the hub of a fresh reading; a stale one is unknown, with where it was last seen and when (BR5); no reading is unknown. */
 export function locationLabel(hub: string | null, stale: boolean, ageSeconds: number | null): string {
   if (!hub) return "Unknown location";
-  return stale && ageSeconds !== null ? `Last seen at ${hub}, ${formatAge(ageSeconds)}` : hub;
+  return stale && ageSeconds !== null ? `Unknown location (last seen at ${hub}, ${formatAge(ageSeconds)})` : hub;
 }
 
 /** Groups a list that the server already ordered by urgency: groups appear in the order of their first (most urgent) ticket. */

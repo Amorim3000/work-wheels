@@ -237,9 +237,9 @@ describe("batteryReading", () => {
     });
   });
 
-  it("flags a stale reading, keeps the last value and gives its age so it is never read as current (BR5)", () => {
+  it("shows a stale battery as unknown and keeps the last value with its age for diagnosis (BR5)", () => {
     expect(batteryReading({ percent: 31, observedAt: "2026-12-07T08:48:00Z", ageSeconds: 720, stale: true })).toEqual({
-      text: "31%, last reading 12 min ago",
+      text: "Battery unknown (last reading 31%, 12 min ago)",
       stale: true,
     });
   });
@@ -255,9 +255,9 @@ describe("locationLabel", () => {
     expect(locationLabel("", false, null)).toBe("Unknown location");
   });
 
-  it("never shows the hub of a stale reading as the current location: it is last seen, with its age (BR5)", () => {
-    expect(locationLabel("HUB-PORTO", true, 3 * 86400)).toBe("Last seen at HUB-PORTO, 3 days ago");
-    expect(locationLabel("HUB-PORTO", true, 720)).toBe("Last seen at HUB-PORTO, 12 min ago");
+  it("shows a stale location as unknown, with where and when it was last seen (BR5)", () => {
+    expect(locationLabel("HUB-PORTO", true, 3 * 86400)).toBe("Unknown location (last seen at HUB-PORTO, 3 days ago)");
+    expect(locationLabel("HUB-PORTO", true, 720)).toBe("Unknown location (last seen at HUB-PORTO, 12 min ago)");
   });
 });
 
