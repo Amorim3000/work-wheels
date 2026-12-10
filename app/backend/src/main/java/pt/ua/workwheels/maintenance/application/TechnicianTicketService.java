@@ -11,7 +11,6 @@ import java.util.Optional;
 import java.util.UUID;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
-import pt.ua.workwheels.maintenance.domain.StaleReading;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketOrder;
@@ -32,7 +31,6 @@ public class TechnicianTicketService {
     private final LatestTelemetryQuery telemetry;
     private final Clock clock;
     private final Duration staleAfter;
-    private final StaleReading staleReading;
 
     public TechnicianTicketService(
             TicketRepository tickets,
@@ -40,17 +38,6 @@ public class TechnicianTicketService {
             LatestTelemetryQuery telemetry,
             Clock clock,
             Duration staleAfter) {
-        this(tickets, fleet, telemetry, clock, staleAfter, StaleReading.SHOW_FLAGGED);
-    }
-
-    public TechnicianTicketService(
-            TicketRepository tickets,
-            FleetApi fleet,
-            LatestTelemetryQuery telemetry,
-            Clock clock,
-            Duration staleAfter,
-            StaleReading staleReading) {
-        this.staleReading = staleReading;
         this.tickets = tickets;
         this.fleet = fleet;
         this.telemetry = telemetry;
@@ -69,14 +56,13 @@ public class TechnicianTicketService {
                 .map(t -> {
                     Optional<LatestTelemetry> latest =
                             reports.computeIfAbsent(t.vehicleId(), telemetry::findByVehicleId);
-                    Optional<LatestTelemetry> usable = usable(latest, now);
-                    Duration age = usable.map(l -> ageOf(l, now)).orElse(null);
+                    Duration age = latest.map(l -> ageOf(l, now)).orElse(null);
                     return new TechnicianTicketView(
                             t,
                             vehicles.computeIfAbsent(t.vehicleId(), fleet::findById)
                                     .map(VehicleSnapshot::identifier)
                                     .orElse(null),
-                            usable.map(LatestTelemetry::hubId).orElse(null),
+                            latest.map(LatestTelemetry::hubId).orElse(null),
                             age,
                             isStale(age),
                             Duration.between(now, t.deadline()));
@@ -98,13 +84,12 @@ public class TechnicianTicketService {
         Optional<LatestTelemetry> latest = telemetry.findByVehicleId(ticket.vehicleId());
         List<TechnicianTicketDetail.Fault> faults =
                 latest.map(l -> faults(l.faultCodes())).orElse(List.of());
-        Optional<LatestTelemetry> usable = usable(latest, now);
-        TechnicianTicketDetail.Battery battery = usable.map(l -> battery(l, now)).orElse(null);
-        Duration age = usable.map(l -> ageOf(l, now)).orElse(null);
+        TechnicianTicketDetail.Battery battery = latest.map(l -> battery(l, now)).orElse(null);
+        Duration age = latest.map(l -> ageOf(l, now)).orElse(null);
         return new TechnicianTicketDetail(
                 ticket,
                 identifier,
-                usable.map(LatestTelemetry::hubId).orElse(null),
+                latest.map(LatestTelemetry::hubId).orElse(null),
                 age,
                 isStale(age),
                 faults,
@@ -136,14 +121,10 @@ public class TechnicianTicketService {
     }
 
     /**
-     * D4: in {@code UNKNOWN} mode a stale reading is treated as if the vehicle had not reported.
+     * BR5 (PO, PR #105, 2026-12-09): a stale reading is unknown for operational decisions, so it is
+     * always flagged stale; its last value and age stay in the answer for diagnosis. The screen
+     * shows the battery and location as unknown with the last reading beside them.
      */
-    private Optional<LatestTelemetry> usable(Optional<LatestTelemetry> latest, Instant now) {
-        return staleReading == StaleReading.UNKNOWN
-                ? latest.filter(l -> !isStale(ageOf(l, now)))
-                : latest;
-    }
-
     private boolean isStale(Duration age) {
         return age != null && age.compareTo(staleAfter) > 0;
     }

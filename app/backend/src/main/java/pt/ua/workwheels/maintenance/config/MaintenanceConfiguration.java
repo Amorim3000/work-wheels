@@ -40,11 +40,6 @@ class MaintenanceConfiguration {
             Clock clock,
             MaintenanceProperties properties) {
         return new TechnicianTicketService(
-                tickets,
-                fleet,
-                telemetry,
-                clock,
-                properties.telemetryStaleAfter(),
-                properties.staleReading());
+                tickets, fleet, telemetry, clock, properties.telemetryStaleAfter());
     }
 }

@@ -19,7 +19,6 @@ import pt.ua.workwheels.maintenance.application.TechnicianTicketService;
 import pt.ua.workwheels.maintenance.application.TechnicianTicketView;
 import pt.ua.workwheels.maintenance.domain.Priority;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
-import pt.ua.workwheels.maintenance.domain.StaleReading;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketStatus;
@@ -380,45 +379,24 @@ class TechnicianTicketServiceTest {
                 .isEqualTo(Duration.ofMinutes(20));
     }
 
-    // --- D4 is a setting: the stricter alternative shows a stale reading as unknown ---
-
-    private TechnicianTicketService unknownWhenStale() {
-        return new TechnicianTicketService(
-                tickets,
-                fleet,
-                latest,
-                Clock.fixed(NOW, ZoneOffset.UTC),
-                STALE_AFTER,
-                StaleReading.UNKNOWN);
-    }
+    // --- BR5 as decided by the PO (PR #105): unknown for decisions, last reading kept ---
 
     @Test
-    void d4UnknownShowsAStaleBatteryAndLocationAsUnknownButKeepsTheFaultCodes() {
+    void br5AStaleReadingIsFlaggedButKeepsItsLastValuesAndFaultCodesForDiagnosis() {
         UUID vehicle = fleet.add("MAINTENANCE", null);
         reports(vehicle, 31, "HUB-PORTO", NOW.minus(Duration.ofMinutes(12)), "E10");
         Ticket ticket = assigned(vehicle, "P1", NOW, CARLOS);
 
-        TechnicianTicketDetail detail = unknownWhenStale().detail(ticket.id(), CARLOS);
-        TechnicianTicketView row = unknownWhenStale().list(CARLOS).get(0);
+        TechnicianTicketDetail detail = service.detail(ticket.id(), CARLOS);
+        TechnicianTicketView row = service.list(CARLOS).get(0);
 
-        assertThat(detail.battery()).isNull();
-        assertThat(detail.hubId()).isNull();
-        assertThat(detail.locationAge()).isNull();
-        assertThat(detail.locationStale()).isFalse();
+        assertThat(detail.battery().stale()).isTrue();
+        assertThat(detail.battery().percent()).as("last known value").isEqualTo(31);
+        assertThat(detail.battery().age()).isEqualTo(Duration.ofMinutes(12));
+        assertThat(detail.locationStale()).isTrue();
+        assertThat(detail.hubId()).as("last reported hub").isEqualTo("HUB-PORTO");
         assertThat(detail.faults()).extracting(f -> f.code()).containsExactly("E10");
-        assertThat(row.hubId()).isNull();
-        assertThat(row.locationStale()).isFalse();
-    }
-
-    @Test
-    void d4UnknownLeavesAFreshReadingAlone() {
-        UUID vehicle = fleet.add("MAINTENANCE", null);
-        reports(vehicle, 64, "HUB-AVEIRO", NOW.minusSeconds(12));
-        Ticket ticket = assigned(vehicle, "P1", NOW, CARLOS);
-
-        TechnicianTicketDetail detail = unknownWhenStale().detail(ticket.id(), CARLOS);
-
-        assertThat(detail.battery().percent()).isEqualTo(64);
-        assertThat(detail.hubId()).isEqualTo("HUB-AVEIRO");
+        assertThat(row.locationStale()).isTrue();
+        assertThat(row.hubId()).isEqualTo("HUB-PORTO");
     }
 }
