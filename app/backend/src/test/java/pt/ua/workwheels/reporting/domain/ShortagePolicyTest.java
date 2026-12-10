@@ -22,13 +22,13 @@ class ShortagePolicyTest {
     @ParameterizedTest
     @CsvSource({"0,true", "1,true", "2,false"})
     void w26D3TheThresholdIsInclusive(long available, boolean short_) {
-        assertThat(new ShortagePolicy(1, false).isShortage(available)).isEqualTo(short_);
+        assertThat(new ShortagePolicy(1).isShortage(available)).isEqualTo(short_);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {-1, -10})
     void w26D3ANegativeThresholdIsRefusedAtStartup(int threshold) {
-        assertThatThrownBy(() -> new ShortagePolicy(threshold, false))
+        assertThatThrownBy(() -> new ShortagePolicy(threshold))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -41,22 +41,9 @@ class ShortagePolicyTest {
         "MAINTENANCE,true,false",
         "RETIRED,true,false"
     })
-    void w26D4ByDefaultAvailableMeansTheAvailableStateWhateverTheActiveFlag(
+    void w26D4AvailableMeansTheAvailableStateWhateverTheActiveFlag(
             String state, boolean active, boolean counts) {
         assertThat(ShortagePolicy.defaults().countsAsAvailable(vehicle(state, active)))
-                .isEqualTo(counts);
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "AVAILABLE,true,true",
-        "AVAILABLE,false,false",
-        "RESERVED,true,false",
-        "RETIRED,false,false"
-    })
-    void w26D4WhenRequiredOnlyAnActiveAvailableVehicleCounts(
-            String state, boolean active, boolean counts) {
-        assertThat(new ShortagePolicy(0, true).countsAsAvailable(vehicle(state, active)))
                 .isEqualTo(counts);
     }
 }

@@ -19,8 +19,7 @@ class ReportingConfiguration {
     /** A negative threshold stops the application at startup. */
     @Bean
     ShortagePolicy shortagePolicy(ReportingProperties properties) {
-        return new ShortagePolicy(
-                properties.shortageThreshold(), properties.availableRequiresActive());
+        return new ShortagePolicy(properties.shortageThreshold());
     }
 
     @Bean

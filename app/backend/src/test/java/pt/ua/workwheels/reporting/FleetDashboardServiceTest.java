@@ -125,7 +125,7 @@ class FleetDashboardServiceTest {
     @Test
     void w26D3TheAnswerCarriesTheConfiguredThresholdSoTheScreenCanWordIt() {
         assertThat(service.overview(null, null).shortageThreshold()).isZero();
-        assertThat(service(new ShortagePolicy(2, false)).overview(null, null).shortageThreshold())
+        assertThat(service(new ShortagePolicy(2)).overview(null, null).shortageThreshold())
                 .isEqualTo(2);
     }
 
@@ -159,10 +159,8 @@ class FleetDashboardServiceTest {
     }
 
     @Test
-    void w26D4ThePolicyIsTheConfiguredOne() {
-        // Hospital's only available vehicle is inactive.
-        assertThat(service(new ShortagePolicy(0, true)).overview(null, null).overview().shortages())
-                .isEqualTo(2);
+    void w26D4HospitalsOnlyAvailableVehicleCountsAlthoughItIsInactive() {
+        assertThat(service.overview(null, null).overview().shortages()).isEqualTo(1);
     }
 
     @Test

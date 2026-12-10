@@ -264,30 +264,25 @@ class FleetOverviewTest {
 
     @Test
     void w26D3AHigherThresholdMakesAClientWithOneAvailableVehicleShort() {
-        FleetOverview overview =
-                overview(fixture(), DashboardFilter.none(), new ShortagePolicy(1, false));
+        FleetOverview overview = overview(fixture(), DashboardFilter.none(), new ShortagePolicy(1));
 
         assertThat(row(overview, HOSPITAL).shortage()).isTrue();
         assertThat(overview.shortages()).isEqualTo(3);
     }
 
     @Test
-    void w26D4WhenAvailableRequiresActiveAnInactiveAvailableVehicleDoesNotCount() {
+    void w26D4AnInactiveAvailableVehicleStillCountsAsAvailableForTheShortage() {
+        // PO, PR #107 (2026-12-09): shortage is operational availability, not booking eligibility.
         List<VehicleFacts> vehicles =
                 List.of(
                         v("ELECTRIC_BIKE", "AVAILABLE", false, HOSPITAL),
                         v("ELECTRIC_BIKE", "AVAILABLE", true, UNIVERSITY));
 
-        FleetOverview lenient =
-                overview(vehicles, DashboardFilter.none(), new ShortagePolicy(0, false));
-        FleetOverview strict =
-                overview(vehicles, DashboardFilter.none(), new ShortagePolicy(0, true));
+        FleetOverview overview =
+                overview(vehicles, DashboardFilter.none(), ShortagePolicy.defaults());
 
-        assertThat(row(lenient, HOSPITAL).shortage()).isFalse();
-        assertThat(row(strict, HOSPITAL).available()).isZero();
-        assertThat(row(strict, HOSPITAL).shortage()).isTrue();
-        assertThat(row(strict, UNIVERSITY).shortage()).isFalse();
-        // The state counts are unchanged by the shortage policy.
-        assertThat(strict.byState()).isEqualTo(lenient.byState());
+        assertThat(row(overview, HOSPITAL).available()).isEqualTo(1);
+        assertThat(row(overview, HOSPITAL).shortage()).isFalse();
+        assertThat(row(overview, UNIVERSITY).shortage()).isFalse();
     }
 }
