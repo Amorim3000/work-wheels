@@ -58,8 +58,7 @@ class TicketTransitionTest {
 
     @Test
     void ac2ResolvingATicketInProgressRecordsTheTechnicianAndTheTime() {
-        TicketTransition resolved =
-                inState(TicketStatus.IN_PROGRESS, CARLOS).resolve(CARLOS, AT, false);
+        TicketTransition resolved = inState(TicketStatus.IN_PROGRESS, CARLOS).resolve(CARLOS, AT);
 
         assertThat(resolved.ticket().status()).isEqualTo(TicketStatus.RESOLVED);
         assertThat(resolved.ticket().isUnresolved()).isFalse();
@@ -97,29 +96,20 @@ class TicketTransitionTest {
     @EnumSource(
             value = TicketStatus.class,
             names = {"ASSIGNED", "RESOLVED"})
-    void ac3ResolvingIsRefusedUnlessTheTicketIsInProgressByDefault(TicketStatus status) {
+    void ac3ResolvingIsRefusedUnlessTheTicketIsInProgress(TicketStatus status) {
         Ticket ticket = inState(status, CARLOS);
 
-        assertThatThrownBy(() -> ticket.resolve(CARLOS, AT, false))
+        assertThatThrownBy(() -> ticket.resolve(CARLOS, AT))
                 .isInstanceOfSatisfying(
                         TicketTransitionException.class,
                         e -> assertThat(e.currentStatus()).isEqualTo(status));
     }
 
     @Test
-    void w35D3WithResolveFromAssignedAnAssignedTicketCanBeResolvedDirectly() {
-        TicketTransition resolved =
-                inState(TicketStatus.ASSIGNED, CARLOS).resolve(CARLOS, AT, true);
-
-        assertThat(resolved.ticket().status()).isEqualTo(TicketStatus.RESOLVED);
-        assertThat(resolved.change().fromStatus()).isEqualTo(TicketStatus.ASSIGNED);
-    }
-
-    @Test
-    void w35D3EvenWithResolveFromAssignedAnOpenOrResolvedTicketCannotBeResolved() {
-        assertThatThrownBy(() -> inState(TicketStatus.RESOLVED, CARLOS).resolve(CARLOS, AT, true))
+    void w35D3AnOpenOrResolvedTicketCannotBeResolved() {
+        assertThatThrownBy(() -> inState(TicketStatus.RESOLVED, CARLOS).resolve(CARLOS, AT))
                 .isInstanceOf(TicketTransitionException.class);
-        assertThatThrownBy(() -> inState(TicketStatus.OPEN, null).resolve(CARLOS, AT, true))
+        assertThatThrownBy(() -> inState(TicketStatus.OPEN, null).resolve(CARLOS, AT))
                 .isInstanceOf(TicketNotFoundException.class);
     }
 
@@ -131,7 +121,7 @@ class TicketTransitionTest {
 
         assertThatThrownBy(() -> assigned.startWork(someoneElse, AT))
                 .isInstanceOf(TicketNotFoundException.class);
-        assertThatThrownBy(() -> inProgress.resolve(someoneElse, AT, true))
+        assertThatThrownBy(() -> inProgress.resolve(someoneElse, AT))
                 .isInstanceOf(TicketNotFoundException.class);
         assertThatThrownBy(() -> assigned.startWork(null, AT))
                 .isInstanceOf(TicketNotFoundException.class);
@@ -174,14 +164,6 @@ class TicketTransitionTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() ->
                         new TicketChange(TicketEventType.OPENED, TicketStatus.OPEN, CARLOS, AT))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void theWorkPolicyDefaultsAreTheDocumentedChoices() {
-        assertThat(TicketWorkPolicy.defaults())
-                .isEqualTo(new TicketWorkPolicy(false, TicketWorkPolicy.FaultReading.ANY_AGE));
-        assertThatThrownBy(() -> new TicketWorkPolicy(false, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

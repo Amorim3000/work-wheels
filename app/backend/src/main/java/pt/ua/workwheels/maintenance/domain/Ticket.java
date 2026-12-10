@@ -158,16 +158,14 @@ public record Ticket(
     }
 
     /**
-     * WW-35 AC2: the assignee resolves a ticket in progress; with {@code resolveFromAssigned}
-     * (W35-D3) also an assigned one. Someone else's ticket is "not found"; any other status is an
+     * WW-35 AC2: the assignee resolves a ticket in progress. ASSIGNED, IN_PROGRESS, RESOLVED is
+     * mandatory (W35-D3, decided by the PO on PR #106, 2026-12-09): an assigned ticket cannot be
+     * resolved without starting work. Someone else's ticket is "not found"; any other status is an
      * invalid transition. A resolved ticket is never reopened.
      */
-    public TicketTransition resolve(String actor, Instant at, boolean resolveFromAssigned) {
+    public TicketTransition resolve(String actor, Instant at) {
         requireAssignee(actor);
-        boolean allowed =
-                status == TicketStatus.IN_PROGRESS
-                        || (resolveFromAssigned && status == TicketStatus.ASSIGNED);
-        if (!allowed) {
+        if (status != TicketStatus.IN_PROGRESS) {
             throw new TicketTransitionException(status, TicketStatus.RESOLVED);
         }
         return moveTo(TicketStatus.RESOLVED, TicketEventType.RESOLVED, actor, at);

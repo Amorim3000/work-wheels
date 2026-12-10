@@ -1,7 +1,6 @@
 package pt.ua.workwheels.maintenance.application;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -19,7 +18,6 @@ import pt.ua.workwheels.maintenance.domain.TicketStatus;
 import pt.ua.workwheels.maintenance.domain.TicketTransition;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
 import pt.ua.workwheels.maintenance.domain.TicketVersionConflictException;
-import pt.ua.workwheels.maintenance.domain.TicketWorkPolicy;
 import pt.ua.workwheels.telemetry.api.FaultCategories;
 import pt.ua.workwheels.telemetry.api.LatestTelemetry;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
@@ -46,22 +44,13 @@ public class TicketWorkService {
     private final FleetApi fleet;
     private final LatestTelemetryQuery telemetry;
     private final Clock clock;
-    private final Duration staleAfter;
-    private final TicketWorkPolicy policy;
 
     public TicketWorkService(
-            TicketRepository tickets,
-            FleetApi fleet,
-            LatestTelemetryQuery telemetry,
-            Clock clock,
-            Duration staleAfter,
-            TicketWorkPolicy policy) {
+            TicketRepository tickets, FleetApi fleet, LatestTelemetryQuery telemetry, Clock clock) {
         this.tickets = tickets;
         this.fleet = fleet;
         this.telemetry = telemetry;
         this.clock = clock;
-        this.staleAfter = staleAfter;
-        this.policy = policy;
     }
 
     /**
@@ -90,7 +79,7 @@ public class TicketWorkService {
         TicketTransition transition =
                 target == TicketStatus.IN_PROGRESS
                         ? current.startWork(subject, now)
-                        : current.resolve(subject, now, policy.resolveFromAssigned());
+                        : current.resolve(subject, now);
         Applied applied;
         try {
             applied =
@@ -156,15 +145,13 @@ public class TicketWorkService {
     }
 
     /**
-     * W35-D6: a code of the latest reading whose category blocks; an unlisted code blocks (D-12).
-     * With {@code FRESH_ONLY} a reading older than the staleness limit is ignored.
+     * W35-D6 (BR18, decided by the PO on PR #106, 2026-12-09): a code of the latest reading whose
+     * category blocks, whatever the reading's age; an unlisted code blocks (D-12). Stale or missing
+     * telemetry is not proof that a fault is gone, so an old reading of a blocking fault still
+     * keeps the vehicle in maintenance.
      */
     private boolean hasActiveBlockingFault(UUID vehicleId) {
         Optional<LatestTelemetry> latest = telemetry.findByVehicleId(vehicleId);
-        if (policy.releaseFaultReading() == TicketWorkPolicy.FaultReading.FRESH_ONLY) {
-            Instant now = clock.instant();
-            latest = latest.filter(l -> ReadingAge.of(l, now).compareTo(staleAfter) <= 0);
-        }
         return latest.map(LatestTelemetry::faultCodes).orElse(List.of()).stream()
                 .anyMatch(code -> FaultCategories.forCode(code).blocking());
     }
@@ -217,13 +204,14 @@ public class TicketWorkService {
 
     /**
      * After the commit: a blocking fault now present puts the released vehicle back in maintenance.
-     * A failure here cannot undo the committed resolution, so it is logged and reported as {@link
-     * VehicleRelease#RELEASE_UNCERTAIN}.
+     * A trip that started since the release is not interrupted (WW-107 D-04), so the guarded move
+     * leaves a vehicle in use alone. A failure here cannot undo the committed resolution, so it is
+     * logged and reported as {@link VehicleRelease#RELEASE_UNCERTAIN}.
      */
     private VehicleRelease recheckFault(UUID vehicleId, VehicleRelease released) {
         try {
             if (hasActiveBlockingFault(vehicleId)) {
-                fleet.markUnderMaintenance(vehicleId);
+                fleet.markUnderMaintenanceUnlessInUse(vehicleId);
                 return VehicleRelease.KEPT_BY_FAULT;
             }
             return released;
