@@ -51,7 +51,8 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallelizable.
 ## Phase 7: Frontend
 
 - [ ] T022 [P] Departments and Members panels in `app/frontend/src/pages/Areas.tsx` `ClientArea` (name and e-mail shown, not subject; deactivated members marked "Deactivated", read-only); error texts per `code`.
-- [ ] T023 Playwright `app/e2e/tests/departments.spec.ts`, axe check when the dependency exists.
+- [ ] T023 Playwright `app/e2e/tests/departments.spec.ts`, axe check when the dependency exists; pages built as `SectionedArea` sections once PR #79 is merged (DEC-23).
+- [ ] T023a Give the #108 developer a multi-role seed identity (EMPLOYEE plus CLIENT_MANAGER) and tell them the membership change exists, so `refreshProfile()` and the `/me` review (DEC-22) have a real case.
 
 ## Phase 8: Polish
 

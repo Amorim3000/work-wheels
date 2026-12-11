@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-15, XD-08, Q14; developer contracts XD-16, XD-17.
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved. Pending: approval of spec and plan (QA Manual §2.3), XD-15, XD-08, Q14; developer contracts XD-16, XD-17.
 
 # Implementation Plan: WW-22 — Manage departments and employees
 
@@ -102,7 +102,7 @@ app/backend/src/test/...
 ├── organization/DepartmentsIT.java, PlacementIT.java, LastClientManagerIT.java, OrganizationTenantIsolationIT.java
 ├── acceptance/OrganizationSteps.java
 └── resources/features/organization/departments.feature
-app/frontend/src/pages/Areas.tsx       # ClientArea: Departments and Members panels
+app/frontend/src/pages/Areas.tsx       # ClientArea: Departments and Members sections (SectionedArea, DEC-23)
 app/e2e/tests/departments.spec.ts
 ```
 
