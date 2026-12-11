@@ -586,7 +586,7 @@ class TicketWorkServiceTest {
                         if (first && ticket.status() == TicketStatus.IN_PROGRESS) {
                             first = false;
                             // The identical request committed first; this one sees the conflict.
-                            super.update(ticket);
+                            committedByAnotherTransaction(() -> super.update(ticket));
                             throw new TicketVersionConflictException(ticket.version() + 1);
                         }
                         return super.update(ticket);

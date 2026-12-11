@@ -11,6 +11,7 @@ Three kinds of evidence are kept apart, each with its own status. No secrets, no
 The local results below are from 2026-12-06, before the settings were added and then removed.
 
 ## Automated results (local)
+- 2026-12-11, decision E6 (one transaction per open, W116-F-26): `mvn verify` in `app/backend` exit 0 with **337 unit and 187 integration/Cucumber tests, 0 failures** (new: `TicketOpenLockIT`, three `TicketServiceTest` cases). `TicketOpenLockIT` was also run against the previous `TicketService` and failed (organization `null`), as expected. Frontend, e2e and docs were not re-run for this backend-only change.
 - `make verify` exit 0: `spotless:check`, Prettier and `tsc --noEmit`, Ruff, one `mvn verify` with **341 unit and 186 integration/Cucumber tests, 0 failures**, 47 frontend tests, strict MkDocs build. (Earlier in the story: 328 and 186, 327 and 186, 322 and 186, 311 and 183, 288 and 177, then 281 and 176; the counts grew with the review fixes and decision D8.)
   - New or changed suites inside that run: `SlaPolicyTest` 15, `TicketTest` 47, `TicketServiceTest` 42, `FaultCategoriesTest` 24, `MaintenanceArchitectureTest` 5, `AuthentikPersonDirectoryTest` 6, `AuthentikClientTest` 9, `SystemFleetApiTest` 3, `TicketApiIT` 35, `TicketTenantIsolationIT` 10, `ProvisioningIT` 22, `AcceptanceIT` 31 scenarios, `FleetApiIT` (two new tests), `FlywayUpgradeIT` (counts 8 to 9 and 4 to 5, an expected consequence of V9).
   - `FaultCatalogTest` is unchanged and green.

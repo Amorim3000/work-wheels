@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketChange;
@@ -19,12 +20,67 @@ import pt.ua.workwheels.maintenance.domain.UnresolvedTicketExistsException;
  * vehicle and fault category, an optimistic version check on update, and one history row per
  * version (WW-35), written with the change. {@link #update(Ticket)} stays public so tests can seed
  * a state or simulate a concurrent writer; {@link #update(Ticket, TicketChange)} goes through it.
- * The vehicle lock is this object's monitor (no rollback: a unit test that needs one checks the
- * adapter instead).
+ * {@link #withVehicleLock} is a transaction: one at a time, and every ticket and history row
+ * written inside it is undone when it ends with an exception (W116-F-26, decision E6).
  */
 public class InMemoryTicketRepository implements TicketRepository {
     private final List<Ticket> rows = new ArrayList<>();
     private final List<TicketEvent> events = new ArrayList<>();
+    private final ReentrantLock transaction = new ReentrantLock();
+    private int transactionsRun;
+    private List<Ticket> rowsBefore = List.of();
+    private List<TicketEvent> eventsBefore = List.of();
+
+    /** How many outermost {@link #withVehicleLock} transactions ran (committed or rolled back). */
+    public synchronized int transactionsRun() {
+        return transactionsRun;
+    }
+
+    /** True on a thread that is inside {@link #withVehicleLock}. */
+    public boolean inTransaction() {
+        return transaction.isHeldByCurrentThread();
+    }
+
+    @Override
+    public <T> T withVehicleLock(UUID vehicleId, Supplier<T> work) {
+        transaction.lock();
+        try {
+            if (transaction.getHoldCount() > 1) {
+                return work.get(); // nested: joins the outer transaction
+            }
+            synchronized (this) {
+                rowsBefore = new ArrayList<>(rows);
+                eventsBefore = new ArrayList<>(events);
+                transactionsRun++;
+            }
+            try {
+                return work.get();
+            } catch (RuntimeException e) {
+                synchronized (this) {
+                    rows.clear();
+                    rows.addAll(rowsBefore);
+                    events.clear();
+                    events.addAll(eventsBefore);
+                }
+                throw e;
+            }
+        } finally {
+            transaction.unlock();
+        }
+    }
+
+    /**
+     * For test doubles that simulate another request: {@code write} is committed by that other
+     * transaction, so a rollback of the current one keeps it. Call it before the current
+     * transaction writes anything itself.
+     */
+    protected synchronized void committedByAnotherTransaction(Runnable write) {
+        write.run();
+        if (transaction.isHeldByCurrentThread()) {
+            rowsBefore = new ArrayList<>(rows);
+            eventsBefore = new ArrayList<>(events);
+        }
+    }
 
     public synchronized int size() {
         return rows.size();
@@ -77,11 +133,6 @@ public class InMemoryTicketRepository implements TicketRepository {
     /** Every history row of every ticket, in the order written. */
     public synchronized List<TicketEvent> allEvents() {
         return List.copyOf(events);
-    }
-
-    @Override
-    public synchronized <T> T withVehicleLock(UUID vehicleId, Supplier<T> work) {
-        return work.get();
     }
 
     /** Seeds or overwrites a state without a history row (test set-up and simulated writers). */

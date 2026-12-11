@@ -36,6 +36,14 @@ class SystemFleetApi implements FleetApi {
         return TenantContext.system(() -> vehicles.snapshot(vehicleId));
     }
 
+    /**
+     * Joins the caller's transaction when there is one (see {@link FleetApi#findByIdForUpdate}).
+     */
+    @Override
+    public Optional<VehicleSnapshot> findByIdForUpdate(UUID vehicleId) {
+        return TenantContext.system(() -> vehicles.snapshotForUpdate(vehicleId));
+    }
+
     @Override
     public VehicleRef registerIfAbsent(
             String identifier, String type, Map<String, String> attributes, UUID organizationId) {

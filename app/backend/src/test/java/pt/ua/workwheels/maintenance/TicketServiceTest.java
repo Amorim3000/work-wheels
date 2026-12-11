@@ -42,7 +42,7 @@ class TicketServiceTest {
     private static final UUID ORGANIZATION = UUID.randomUUID();
 
     private final InMemoryTicketRepository tickets = new InMemoryTicketRepository();
-    private final FakeVehicles fleet = new FakeVehicles();
+    private final FakeVehicles fleet = new FakeVehicles(tickets::inTransaction);
     private final MembershipService memberships =
             new MembershipService() {
                 @Override
@@ -548,23 +548,54 @@ class TicketServiceTest {
         assertThat(tickets.findById(ticket.id()).orElseThrow().assigneeSubject()).isNull();
     }
 
-    // --- the vehicle is busy: the ticket is saved, the request fails retryably (W116-F-10) ---
+    // --- the vehicle is busy: nothing is saved, the request fails retryably (W116-F-10, F-26/E6)
+    // ---
 
     @Test
-    void whenTheVehicleCannotBeBlockedTheTicketStaysSavedAndARepeatRepairsTheBlock() {
+    void whenTheVehicleCannotBeBlockedNoTicketIsSavedAndARepeatOpensAndBlocks() {
         UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
         fleet.failNextGuardedMoves(1);
 
         assertThatThrownBy(() -> service.open(command(vehicle, "P1", true, "BRAKES")))
                 .isInstanceOf(VehicleBusyException.class);
-        assertThat(tickets.size()).as("the insert is already committed").isEqualTo(1);
+        assertThat(tickets.size())
+                .as(
+                        "ticket and block are one transaction: no blocking ticket on an available vehicle")
+                .isZero();
         assertThat(fleet.maintenanceCalls()).isEmpty();
 
         OpenResult retry = service.open(command(vehicle, "P1", true, "BRAKES"));
 
-        assertThat(retry.created()).isFalse();
+        assertThat(retry.created()).isTrue();
         assertThat(tickets.size()).isEqualTo(1);
         assertThat(fleet.maintenanceCalls()).containsExactly(vehicle);
+    }
+
+    @Test
+    void anEscalationWhoseBlockFailsLeavesTheTicketAsItWas() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+        Ticket first = service.open(command(vehicle, "P3", false, "BRAKES")).ticket();
+        fleet.failNextGuardedMoves(1);
+
+        assertThatThrownBy(() -> service.open(command(vehicle, "P1", true, "BRAKES")))
+                .isInstanceOf(VehicleBusyException.class);
+
+        Ticket stored = tickets.findById(first.id()).orElseThrow();
+        assertThat(stored.priority()).isEqualTo(first.priority());
+        assertThat(stored.blocking()).isFalse();
+        assertThat(stored.version()).isEqualTo(first.version());
+    }
+
+    @Test
+    void openingReadsTheVehicleWithItsRowLockedInsideTheTicketTransaction() {
+        UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
+
+        service.open(command(vehicle, "P1", true, "BRAKES"));
+
+        assertThat(fleet.lockedReads()).containsExactly(vehicle);
+        assertThat(fleet.lockedReadsInsideTransaction())
+                .as("the organization and RETIRED are read after the maintenance lock, not before")
+                .isEqualTo(1);
     }
 
     // --- a lost race on the service path ---

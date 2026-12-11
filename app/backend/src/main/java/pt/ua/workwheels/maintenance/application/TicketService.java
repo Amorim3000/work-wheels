@@ -31,12 +31,17 @@ import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.telemetry.api.FaultCategories;
 
 /**
- * Opens and assigns tickets. Deliberately not {@code @Transactional}: each repository call is its
- * own transaction, so when the database's unique index refuses a concurrent duplicate (BR6) the
- * loser can still read the winner's ticket instead of inheriting an aborted transaction. Opening is
- * idempotent: a retry returns the existing ticket and re-applies the vehicle block, so a failure
- * between the ticket insert and the vehicle update is repaired by the retry (the two live in
- * different modules and transactions).
+ * Opens and assigns tickets.
+ *
+ * <p>Opening is one transaction holding the vehicle's maintenance lock (W116-F-26, decision E6 in
+ * the WW-153 register): lock, then read the vehicle with its row locked (organization and {@code
+ * RETIRED} as they are now, not as they were before the lock), then store or escalate the ticket,
+ * then block the vehicle. Either all of it commits or none of it, so a blocking ticket never exists
+ * on a vehicle that is still available, and a ticket opened while the vehicle changes organization
+ * (WW-13 takes the same lock first) carries the organization that holds at commit. Concurrent opens
+ * of one vehicle wait for each other, and the later one finds the earlier one's ticket. The unique
+ * index (BR6) stays as the backstop: if it ever refuses the insert, that transaction is gone, and
+ * the request is answered from the winner's ticket in a new one, never with an error.
  */
 public class TicketService {
     private static final int ESCALATION_ATTEMPTS = 3;
@@ -65,29 +70,47 @@ public class TicketService {
     }
 
     public OpenResult open(OpenTicketCommand command) {
-        VehicleSnapshot vehicle =
-                fleet.findById(command.vehicleId())
-                        .orElseThrow(TicketVehicleNotFoundException::new);
-        if ("RETIRED".equals(vehicle.state())) {
-            throw new VehicleRetiredException();
+        try {
+            return tickets.withVehicleLock(command.vehicleId(), () -> openLocked(command));
+        } catch (UnresolvedTicketExistsException lostRace) {
+            // Only a writer that skipped the lock can get here; the failed transaction rolled back.
+            return tickets.withVehicleLock(
+                    command.vehicleId(),
+                    () -> {
+                        VehicleSnapshot vehicle = lockedVehicle(command);
+                        Ticket candidate = validated(command, vehicle);
+                        Ticket winner =
+                                tickets.findUnresolved(
+                                                candidate.vehicleId(), candidate.faultCategory())
+                                        .orElseThrow(() -> lostRace);
+                        return existing(winner, candidate, vehicle);
+                    });
         }
-        Ticket candidate = validated(command, vehicle);
+    }
 
+    /** Inside the vehicle's maintenance lock and transaction (see the class comment). */
+    private OpenResult openLocked(OpenTicketCommand command) {
+        VehicleSnapshot vehicle = lockedVehicle(command);
+        Ticket candidate = validated(command, vehicle);
         Optional<Ticket> existing =
                 tickets.findUnresolved(candidate.vehicleId(), candidate.faultCategory());
         if (existing.isPresent()) {
             return existing(existing.get(), candidate, vehicle);
         }
-        try {
-            Ticket stored = tickets.insert(candidate);
-            applyBlock(stored, vehicle);
-            return new OpenResult(stored, true, false);
-        } catch (UnresolvedTicketExistsException lostRace) {
-            Ticket winner =
-                    tickets.findUnresolved(candidate.vehicleId(), candidate.faultCategory())
-                            .orElseThrow(() -> lostRace);
-            return existing(winner, candidate, vehicle);
+        Ticket stored = tickets.insert(candidate);
+        applyBlock(stored, vehicle);
+        return new OpenResult(stored, true, false);
+    }
+
+    /** The vehicle as it is under the lock: its row stays locked until the transaction ends. */
+    private VehicleSnapshot lockedVehicle(OpenTicketCommand command) {
+        VehicleSnapshot vehicle =
+                fleet.findByIdForUpdate(command.vehicleId())
+                        .orElseThrow(TicketVehicleNotFoundException::new);
+        if ("RETIRED".equals(vehicle.state())) {
+            throw new VehicleRetiredException();
         }
+        return vehicle;
     }
 
     /**
@@ -253,13 +276,14 @@ public class TicketService {
     /**
      * BR18 and decision D2 (WW-107 D-04): a blocking ticket takes an available or reserved vehicle
      * out of service. A vehicle in use is left alone so the trip is not interrupted; the trip-end
-     * flow asks {@link #hasUnresolvedBlockingTicket} afterwards. The snapshot may be stale, so the
-     * move itself is the fleet's guarded operation, which re-checks IN_USE atomically. Idempotent.
+     * flow asks {@link #hasUnresolvedBlockingTicket} afterwards. The move is the fleet's guarded
+     * operation, which decides on the state itself; it runs in the open's transaction, on the row
+     * that transaction already locked. Idempotent.
      */
     private void applyBlock(Ticket ticket, VehicleSnapshot vehicle) {
         if (ticket.blocking()) {
-            // No filter on the snapshot: it may be stale in either direction. The guarded move
-            // re-reads the real state and leaves IN_USE, MAINTENANCE and RETIRED vehicles alone.
+            // No filter on the snapshot here: the guarded move reads the state itself and leaves
+            // IN_USE, MAINTENANCE and RETIRED vehicles alone.
             fleet.markUnderMaintenanceUnlessInUse(vehicle.id());
         }
     }
