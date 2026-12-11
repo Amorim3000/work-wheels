@@ -48,7 +48,7 @@ specs/WW-117-technical-metrics/
 app/backend/src/main/java/pt/ua/workwheels/reporting/
 ├── domain/        MeasurementPeriod, MetricsScope, MetricKind, TechnicalMetric, TechnicalMetricsReport,
 │                  AvailabilityPolicy, TechnicalMetricsSource (port), SourceReading
-├── application/   TechnicalMetricsService (Clock, scope resolution via MembershipService, parallel reads, policy, platformHealth for FLEET_MANAGER/ADMIN)
+├── application/   TechnicalMetricsService (Clock, scope resolution from the caller's organization resolved by `iam` (request attribute) or a read-only `organization.api.CallerOrganization`, never `MembershipService`, which WW-26's `ReportingArchitectureTest` forbids in reporting; parallel reads, policy, platformHealth for FLEET_MANAGER/ADMIN)
 ├── adapter/
 │   ├── prometheus/ PrometheusMetricsSource (RestClient, PromQL from contracts/metrics-source-port.md)
 │   └── web/        TechnicalMetricsController; API request metrics filter (workwheels.api.requests)
@@ -77,7 +77,7 @@ app/e2e/tests/technical-metrics.spec.ts
 - **Configuration:** `prometheus.base-url` has no default (unset → `SOURCE_UNAVAILABLE`); `min-samples` 100, `min-coverage` 0.90, `timeout` 500 ms, `scrape-interval` 15 s.
 - **If XD-18 is rejected:** drop the `organization` tag, the scope resolution and the fleet contract; keep everything else (platform-only fallback).
 - **Platform health (coordinator decision 2026-12-07):** `platformHealth` (`UP` / `DOWN` / `UNKNOWN`) read in-process from the backend's aggregated health indicator, only for FLEET_MANAGER and ADMIN; omitted for CLIENT_MANAGER. Not from Prometheus and not from `/actuator/health` over HTTP (the browser cannot reach it, `app/frontend/nginx.conf:16,29`; deployment moves actuator to port 8081, `app/compose.deploy.yml:27-28`). Whether the health bean is available in the main context with a separate management port is to be checked at implementation (Engineering recommendation).
-- **Dependencies (integration order, coordinator 2026-12-07):** fleet `VehicleRef.organizationId` (developer contract) and WW-22's `MembershipPolicy` for scope resolution.
+- **Dependencies (integration order, coordinator 2026-12-07):** fleet `VehicleRef.organizationId` (developer contract) and the caller's organization resolved outside reporting (WW-22's `MembershipPolicy` stays internal to `organization`; [WW-153 register, "Engineering review and integration contracts"](https://github.com/Amorim3000/work-wheels/blob/WW-153-consolidated-review-decisions/doc/content/requirements/review-decisions-i4.md#engineering-review-and-integration-contracts-2026-12-11)).
 - **Migrations:** none.
 
 ## Risks
