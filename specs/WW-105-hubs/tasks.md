@@ -89,7 +89,7 @@
 ## Phase 9: Polish and handoff
 
 - [x] T033 OpenAPI assertions for hub routes and `HUB_*` codes in `api/OpenApiIT.java`
-- [ ] T034 Run `make test`, `make integration`, `make frontend-build`, `make e2e`; fill `qa/handoff-contract.md` with real results only
+- [x] T034 Run `make test`, `make integration`, `make frontend-build`, `make e2e`; fill `qa/handoff-contract.md` with real results only
 - [ ] T035 Ask the team to record the F12 outcome (ADR 0011 addendum is the team's decision)
 - [x] T036 [P] Add the `currentHub` read to `fleet.api` (FR-021) with a unit test on the hub/no-hub cases; tell the WW-34 developer it exists so the technician list can switch to it (Developer contract, PR #105) (`VehicleHubs.placement`, tested in `HubCapacityIT`; WW-34 still to be told)
 

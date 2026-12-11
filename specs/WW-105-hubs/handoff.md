@@ -31,7 +31,7 @@ The QA Manual was not edited.
 | `make verify` at `4114ac4` (Maven with a local repository copy, see note) | PASS. Unit 258/0 failures; integration + Cucumber 264/0; frontend 21/0; Ruff, Spotless, Prettier + tsc clean; simulator 6, scripts 10; strict docs build |
 | Cucumber `AcceptanceIT` | 105 scenarios, 0 failures (92 from `features/organization/hubs.feature`, the test-design feature with only a header added) |
 | `HubConcurrencyIT` | 14 cases (C-1…C-10 of the test design), 0 failures, about 58 s; forced orders by waiting on a blocked backend in `pg_stat_activity` |
-| `make e2e` (own stack `ww105-e2e`) | see the PR for the final run; the run before the last test change: 54 passed |
+| `make e2e` (own stack `ww105-e2e`) | PASS at `4114ac4`: 54/54, including the two hub tests |
 | Negative control T027 | V9 with `ENABLE/FORCE ROW LEVEL SECURITY` on `hub` commented out → `HubCapacityIT` 2 failures (`rowLevelSecurityFiltersHubsForEveryScope`, `underAnotherOrganizationsScopeAHubIsIndistinguishableFromARandomId`); migration restored, 0 failures |
 | Coverage (JaCoCo report, no threshold changed) | `organization.domain` 100% lines / 98% branches; `organization.application` 94% / 82%; `fleet.application` 94% / 82%; `seed` 98% / 100% |
 
