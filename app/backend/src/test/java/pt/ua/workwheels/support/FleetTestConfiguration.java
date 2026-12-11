@@ -52,6 +52,13 @@ public class FleetTestConfiguration {
         return TestTokens.token(ORGLESS_CLIENT_MANAGER, "work-wheels-client-manager");
     }
 
+    /**
+     * WW-105 acceptance: client personas of organizations created per scenario. Synthetic subjects
+     * only; a subject registered here takes precedence over the fixed ones.
+     */
+    public static final java.util.Map<String, List<Membership>> SCENARIO_MEMBERSHIPS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     @Bean
     @Primary
     MembershipService membershipsWithOtherClient() {
@@ -59,6 +66,10 @@ public class FleetTestConfiguration {
         return new MembershipService() {
             @Override
             public List<Membership> findBySubject(String subject) {
+                List<Membership> scenario = SCENARIO_MEMBERSHIPS.get(subject);
+                if (scenario != null) {
+                    return scenario;
+                }
                 if (OTHER_CLIENT_MANAGER.equals(subject)) {
                     return List.of(
                             new Membership(

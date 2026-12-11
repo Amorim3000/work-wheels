@@ -119,6 +119,19 @@ public class SecurityConfiguration {
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
                 .hasRole("FLEET_MANAGER")
+                // WW-105 initial placement and hub management: fleet manager only (D-WW105-17).
+                .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*/current-hub")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/hubs")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/hubs/*/capacity")
+                .hasRole("FLEET_MANAGER")
+                // Reads: operator roles see every hub, client roles their organization's (row-level
+                // security on hub); ADMIN alone has no business permission (XD-15).
+                .requestMatchers(HttpMethod.GET, "/api/v1/hubs", "/api/v1/hubs/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN", "CLIENT_MANAGER", "EMPLOYEE")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/hubs", "/api/v1/hubs/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN", "CLIENT_MANAGER", "EMPLOYEE")
                 // Client managers are further limited to their own organization inside the
                 // controller.
                 // HEAD is served by the GET handlers; it needs its own rule or any authenticated

@@ -43,7 +43,11 @@ public class FakeFleet implements FleetApi {
 
     @Override
     public VehicleRef registerIfAbsent(
-            String identifier, String type, Map<String, String> attributes, UUID organizationId) {
+            String identifier,
+            String type,
+            Map<String, String> attributes,
+            UUID organizationId,
+            UUID hubId) {
         return byIdentifier.computeIfAbsent(identifier, i -> new VehicleRef(UUID.randomUUID(), i));
     }
 }
