@@ -60,18 +60,18 @@ public class HubFixtures {
 
     /** One vehicle row; {@code organization} and {@code hub} may be null. */
     public UUID vehicle(UUID organization, String state, boolean active, UUID hub) {
+        return vehicle(null, organization, state, active, hub);
+    }
+
+    public UUID vehicle(
+            String identifier, UUID organization, String state, boolean active, UUID hub) {
         UUID id = UUID.randomUUID();
+        String name = identifier != null ? identifier : "WW-HUB-" + id.toString().substring(0, 13);
         system(() -> {
             jdbc.sql(
                             "INSERT INTO vehicle (id, identifier, type, state, organization_id, version, active, current_hub_id)"
                                     + " VALUES (?, ?, 'ELECTRIC_BIKE', ?, ?, 0, ?, ?)")
-                    .params(
-                            id,
-                            "WW-HUB-" + id.toString().substring(0, 13),
-                            state,
-                            organization,
-                            active,
-                            hub)
+                    .params(id, name, state, organization, active, hub)
                     .update();
             return jdbc.sql(
                             "INSERT INTO vehicle_attribute (vehicle_id, attribute_name, attribute_value) VALUES (?, 'model', 'Synthetic')")
@@ -206,5 +206,13 @@ public class HubFixtures {
                     .isZero();
             return null;
         });
+    }
+
+    public List<UUID> namedHubs(UUID organization, String name) {
+        return system(() ->
+                jdbc.sql("SELECT id FROM hub WHERE organization_id = ? AND name = ?")
+                        .params(organization, name)
+                        .query(UUID.class)
+                        .list());
     }
 }

@@ -104,6 +104,11 @@ public class VehicleSteps {
 
     @Then("the error code is {string}")
     public void errorCode(String code) {
+        if (code.equals("(none)")) {
+            // WW-105 examples: "(none)" means a success response without an error code.
+            assertThat(api.last().statusCode()).as("body: %s", api.last().body()).isLessThan(400);
+            return;
+        }
         assertThat((String) JsonPath.read(api.last().body(), "$.code")).isEqualTo(code);
     }
 
