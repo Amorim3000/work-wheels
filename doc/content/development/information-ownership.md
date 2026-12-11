@@ -12,6 +12,7 @@ Each class of information has one owner. Everything else links to it; nothing is
 | What is implemented today | Source and tests; then [implementation gaps](../architecture/implementation-gaps.md) | README "Current progress" |
 | Technical contracts | [Telemetry contract](../architecture/telemetry-contract.md), [vehicle contract](../requirements/vehicle-contract.md), OpenAPI | |
 | Commands, standards, contribution rules | `Makefile`, `CONTRIBUTING.md` | `AGENTS.md` and `CLAUDE.md` point to them |
+| Local workspace layout, worktrees, local files | [Local workspace and worktrees](workspace.md) | `CONTRIBUTING.md`, `AGENTS.md` and `CLAUDE.md` link to it |
 | Agent rules and handoff | `AGENTS.md`, `qa/handoff-contract.md` | `CLAUDE.md` imports `AGENTS.md` |
 | Specification-time principles | `.specify/memory/constitution.md` (team-edited) | |
 | CI, quality gate, release evidence | Workflows and [CI docs](ci.md) | |
