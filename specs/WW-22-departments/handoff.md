@@ -58,7 +58,7 @@ At `194c422` (2026-12-11, after the fixes):
 
 - **One migration (V15)** for RLS and the case-insensitive name index, instead of two. It refuses with a clear message when names differ only by case, rather than failing on an index error.
 - **`LAST_CLIENT_MANAGER` takes precedence over `LAST_ROLE`** when both apply (gap F-22-05 of the test design).
-- **Q14 is implemented as the plan's provisional rule (409 `LAST_ROLE`).** The test design's oracle asserts the official rule (200, no role left), so that scenario is `@wip` until the PO answers. This is a real disagreement between plan and test design, not a passing test.
+- **Q14 is implemented as the plan's provisional rule (409 `LAST_ROLE`).** The test design's oracle asserts the official rule (200, no role left), so that scenario stays in the test design, not executed, until the PO answers. This is a real disagreement between plan and test design, not a passing test.
 - **Removing `EMPLOYEE` calls `PersonBookingsPort` only when an implementation exists.** Today none can, because no booking exists. `ArchitectureTest` fails as soon as classes under `pt.ua.workwheels.booking` appear without an implementation. Alternative not taken: fail closed, which would make removing `EMPLOYEE` impossible before WW-30.
 - **Dependent scenarios are not in the executable feature.** The CI gate refuses skipped tests ("a disabled test is not a passing test"), so the 11 scenarios or rows that cannot run yet stay only in the test design, and the feature header lists them. A first attempt tagged them `@wip` and restored the `@wip` filter; CI failed on the 11 skipped items, so that was reverted. The gate was not changed. Note for the team: the QA Manual's acceptance row still says `@wip` scenarios are "reported skipped", which this gate does not accept.
 - **Acceptance subjects with the `db-` prefix** are resolved by the real JDBC membership service (test configuration). Authentik and the mail sender are doubles at that boundary.
@@ -80,7 +80,7 @@ At `194c422` (2026-12-11, after the fixes):
 
 ### Known limits and open items
 
-- **AC3 (BR19) is not verified.** Bookings don't exist, so only "a move writes membership rows only" (whole-database comparison) and `bookingDepartmentOf` are tested. The booking scenarios are `@wip` until WW-30.
+- **AC3 (BR19) is not verified.** Bookings don't exist, so only "a move writes membership rows only" (whole-database comparison) and `bookingDepartmentOf` are tested. The booking scenarios stay in the test design until WW-30.
 - **DEC-10 effects of removing `EMPLOYEE`** (cancel bookings, refuse during a trip) are untested and blocked by WW-30, WW-31 and WW-87.
 - **The Cucumber "browser session" steps send a bearer token**, because that suite cannot sign in to Authentik. The real session chain is tested in `DepartmentsApiIT`.
 - **The concurrent create-versus-allocation race (T013a) is not tested**, because WW-13's allocation does not exist.
