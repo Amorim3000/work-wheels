@@ -575,7 +575,7 @@ Feature: Activate, deactivate and retire vehicles (US22)
     When I confirm the physical removal of vehicle "WW-TEST-9204" with its current version
     Then the "COSMETIC_BODY" ticket of vehicle "WW-TEST-9204" keeps organization "Hospital da Ria"
     And the "COSMETIC_BODY" ticket of vehicle "WW-TEST-9204" is still "ASSIGNED"
-    # PROPOSAL (Q16, reviewer decision listed for PO confirmation):
+    # PROPOSAL (Q16, engineering recommendation, proposal for PO confirmation):
     # Then the response status is 409
     # And the error code is "VEHICLE_HAS_UNRESOLVED_TICKETS"
     # And the vehicle "WW-TEST-9204" is still allocated to "Hospital da Ria" with current hub "North"
