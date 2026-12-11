@@ -37,8 +37,9 @@ Migration `rules_of_use`: **next free Flyway number at rebase time** (XD-20); ru
 
 | Column | Type | Rule |
 | --- | --- | --- |
-| `department_id` | uuid FK `department(id)` ON DELETE CASCADE | |
-| `organization_id` | uuid NOT NULL FK `organization(id)` | for RLS; must equal the department's organization |
+| `department_id` | uuid NOT NULL | |
+| `organization_id` | uuid NOT NULL | for RLS; equal to the department's organization, enforced by the composite FK below |
+| FK | (`department_id`, `organization_id`) → `department(id, organization_id)` ON DELETE CASCADE | needs a `UNIQUE (id, organization_id)` on `department`; a row can never point at another organization's department |
 | `vehicle_type` | varchar(32) NOT NULL | a value of the shared `VehicleType` catalogue, validated by the service (no CHECK list, so a new type needs no migration) |
 | PK | (`department_id`, `vehicle_type`) | |
 
@@ -68,6 +69,6 @@ organization 1 ── * vehicle (allocation, fleet)  → F through WW-105's coun
 | Change | Valid when | Otherwise |
 | --- | --- | --- |
 | Quota | whole number, 0 ≤ q ≤ F at the moment of change | 422 `VALIDATION_FAILED` (negative / not a number); 409 `QUOTA_ABOVE_ALLOCATION`; unchanged |
-| Rules | each value in its technical domain (product limits after RQ-01..04); `version` current | 422 `VALIDATION_FAILED` per field; 409 `VERSION_CONFLICT`; unchanged |
+| Rules | each value in its technical domain (product limits after RQ-01..04); `version` current | 422 `VALIDATION_FAILED` per field; 409 `USE_RULES_VERSION_CONFLICT`; unchanged |
 | Restrictions | every type in the catalogue | 422 `VALIDATION_FAILED`; unchanged |
 | Rule capacity | ≥ 0; ≤ physical; ≥ occupancy; BR23 blocking passes | 422 `VALIDATION_FAILED`; 409 `RULE_CAPACITY_ABOVE_PHYSICAL` / `HUB_CAPACITY_BELOW_OCCUPANCY` / `HUB_CAPACITY_BELOW_FLEET`; unchanged. BR23 margin → saved + `HUB_MARGIN_LOW` warning |

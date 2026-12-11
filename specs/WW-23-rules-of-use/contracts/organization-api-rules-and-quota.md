@@ -45,7 +45,9 @@ public interface UseRulesApi {
     /**
      * Vehicle-type eligibility (XD-10), fully resolved: catalogue minus the department's restrictions.
      * No restrictions → every type; every type restricted → empty set (no new booking).
-     * Consumers never interpret restriction rows themselves.
+     * Consumers never interpret restriction rows themselves. Fail-closed: a department that does not
+     * exist or is outside the caller's scope throws DepartmentNotFoundException; it never yields
+     * "every type" because RLS hid its restriction rows.
      */
     Set<VehicleType> eligibleTypes(UUID departmentId);
 

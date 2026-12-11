@@ -53,7 +53,7 @@ Invariants asserted on **persisted rows** after all threads join, in a fresh ope
 | | |
 | --- | --- |
 | Racing | T1 max duration 90, T2 max duration 60, both with version v |
-| Expected | one `200`, one `409 VERSION_CONFLICT`; stored value = winner's; version = v + 1 exactly |
+| Expected | one `200`, one `409 USE_RULES_VERSION_CONFLICT`; stored value = winner's; version = v + 1 exactly |
 | Invariants | R1 |
 | Determinism | barrier, 30 runs |
 

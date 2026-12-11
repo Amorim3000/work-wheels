@@ -191,7 +191,7 @@ Feature: Configure quotas and rules of use (WW-23)
     And I change the maximum duration of "Client A" to 90 minutes with version v
     When I change the maximum duration of "Client A" to 60 minutes with version v
     Then the response status is 409
-    And the error code is "VERSION_CONFLICT"
+    And the error code is "USE_RULES_VERSION_CONFLICT"
     And the maximum duration of "Client A" is 90
 
   @REQ_WW-23 @AC2 @pending_po @TEST_pending

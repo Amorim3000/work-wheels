@@ -34,7 +34,7 @@ Engineering choices are **Engineering recommendations** unless labelled otherwis
 - **Decision:** consume WW-105's count port (XD-02). Every vehicle with `organization_id` = the organization counts, whatever its state or `active` flag.
 
 ## R7 — HTTP shape and errors
-- **Decision:** sub-resources under `/api/v1/organizations/{orgId}`, `/api/v1/departments/{id}` and `/api/v1/hubs/{id}`. Codes per XD-14: 422 `VALIDATION_FAILED` only for malformed or out-of-domain input; 409 for refusals that depend on current state (`QUOTA_ABOVE_ALLOCATION`, `RULE_CAPACITY_ABOVE_PHYSICAL`, `HUB_CAPACITY_BELOW_OCCUPANCY`, `HUB_CAPACITY_BELOW_FLEET`, `VERSION_CONFLICT`); 404 for unknown or other-tenant ids. See contracts/rules-http-api.md.
+- **Decision:** sub-resources under `/api/v1/organizations/{orgId}`, `/api/v1/departments/{id}` and `/api/v1/hubs/{id}`. Codes per XD-14: 422 `VALIDATION_FAILED` only for malformed or out-of-domain input; 409 for refusals that depend on current state (`QUOTA_ABOVE_ALLOCATION`, `RULE_CAPACITY_ABOVE_PHYSICAL`, `HUB_CAPACITY_BELOW_OCCUPANCY`, `HUB_CAPACITY_BELOW_FLEET`, `USE_RULES_VERSION_CONFLICT`); 404 for unknown or other-tenant ids. See contracts/rules-http-api.md.
 
 ## R8 — Vehicle-type catalogue across modules
 - **Decision:** move `VehicleType` from `fleet.domain` to `organization.api` (Developer contract with the fleet owner). Table 4.4 allows fleet → organization; organization needs no fleet import; existing ArchUnit rules already allow it.
