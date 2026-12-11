@@ -5,10 +5,12 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.maintenance.application.TechnicianTicketService;
 import pt.ua.workwheels.maintenance.application.TicketService;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
 import pt.ua.workwheels.organization.api.MembershipService;
+import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 
 @Configuration
 @EnableConfigurationProperties(MaintenanceProperties.class)
@@ -28,5 +30,16 @@ class MaintenanceConfiguration {
             MaintenanceProperties properties) {
         return new TicketService(
                 tickets, fleet, memberships, clock, sla, properties.nearDeadlineFraction());
+    }
+
+    @Bean
+    TechnicianTicketService technicianTicketService(
+            TicketRepository tickets,
+            FleetApi fleet,
+            LatestTelemetryQuery telemetry,
+            Clock clock,
+            MaintenanceProperties properties) {
+        return new TechnicianTicketService(
+                tickets, fleet, telemetry, clock, properties.telemetryStaleAfter());
     }
 }

@@ -112,3 +112,52 @@ export function blockingDefault(
   const known = categories.find((c) => c.category === category);
   return known ? known.blocking : categories.length > 0;
 }
+
+/** "just now", "12 s ago", "12 min ago", "5 h 20 min ago", "2 days ago": how old a telemetry reading is. */
+export function formatAge(seconds: number): string {
+  if (seconds < 1) return "just now";
+  if (seconds < 60) return `${Math.floor(seconds)} s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 === 0 ? `${hours} h ago` : `${hours} h ${minutes % 60} min ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+export interface BatteryInfo {
+  percent: number;
+  observedAt: string;
+  ageSeconds: number;
+  stale: boolean;
+}
+
+/** BR5 (PO, PR #105): a stale battery is unknown for decisions; the last reading stays visible with its age for diagnosis. */
+export function batteryReading(battery: BatteryInfo | null): { text: string; stale: boolean } {
+  if (!battery) return { text: "Battery unknown", stale: false };
+  const age = formatAge(battery.ageSeconds);
+  return battery.stale
+    ? { text: `Battery unknown (last reading ${battery.percent}%, ${age})`, stale: true }
+    : { text: `${battery.percent}% (${age})`, stale: false };
+}
+
+/** Where the vehicle is: the hub of a fresh reading; a stale one is unknown, with where it was last seen and when (BR5); no reading is unknown. */
+export function locationLabel(hub: string | null, stale: boolean, ageSeconds: number | null): string {
+  if (!hub) return "Unknown location";
+  return stale && ageSeconds !== null ? `Unknown location (last seen at ${hub}, ${formatAge(ageSeconds)})` : hub;
+}
+
+/** Groups a list that the server already ordered by urgency: groups appear in the order of their first (most urgent) ticket. */
+export function groupByHub<T extends { hub: string | null; locationStale?: boolean }>(
+  tickets: T[],
+): { hub: string | null; tickets: T[] }[] {
+  const groups = new Map<string | null, T[]>();
+  for (const ticket of tickets) {
+    // A hub that is only a stale reading is not where the vehicle is: it joins the unknown location.
+    const key = ticket.hub && !ticket.locationStale ? ticket.hub : null;
+    const group = groups.get(key);
+    if (group) group.push(ticket);
+    else groups.set(key, [ticket]);
+  }
+  return [...groups.entries()].map(([hub, list]) => ({ hub, tickets: list }));
+}

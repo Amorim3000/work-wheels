@@ -299,3 +299,74 @@ label.check input {
     grid-template-columns: 1fr;
   }
 }
+
+/* Technician ticket list (WW-34): cards for a phone, existing tokens only. */
+.ticket-cards {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.ticket-cards li {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  background: #fff;
+}
+.ticket-cards li.overdue {
+  background: #fdeceb;
+}
+.ticket-cards p {
+  margin: 0.35rem 0;
+}
+.ticket-cards .ticket-title {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+.ticket-cards button {
+  min-height: 2.75rem;
+}
+.detail {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.detail-head h3 {
+  margin: 0;
+}
+dl.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1rem;
+  margin: 0.75rem 0 0;
+}
+dl.facts dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+dl.facts dd {
+  margin: 0;
+}
+.fault-codes {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+.badge.stale {
+  margin-left: 0.5rem;
+}
+@media (max-width: 520px) {
+  dl.facts {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+  dl.facts dd {
+    margin-bottom: 0.5rem;
+  }
+}

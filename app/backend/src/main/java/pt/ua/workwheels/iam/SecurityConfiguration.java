@@ -115,6 +115,19 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.GET, "/api/v1/demo/technician")
                 .hasRole("TECHNICIAN")
+                // WW-34: a technician's own tickets. HEAD is served by the GET handlers and needs
+                // its
+                // own rule. Which tickets are theirs is decided by the subject, not by the route.
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/v1/technician/tickets",
+                        "/api/v1/technician/tickets/*")
+                .hasRole("TECHNICIAN")
+                .requestMatchers(
+                        HttpMethod.HEAD,
+                        "/api/v1/technician/tickets",
+                        "/api/v1/technician/tickets/*")
+                .hasRole("TECHNICIAN")
                 .requestMatchers(HttpMethod.POST, "/api/v1/vehicles")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
