@@ -62,6 +62,8 @@ For `FLEET_MANAGER` and `ADMIN` the response also carries `platformHealth`:
 | `sampleCountEstimated` | boolean | `true`: counts come from `increase()` and are extrapolated estimates. |
 | `coverage` | number \| null | Fraction 0–1 of the period during which the metric was collected; `null` when the source did not answer. |
 
+`sampleCount` and `coverage` are `null` only when the source did not answer; when it answers with an invalid value (NaN, ±Inf) they are still reported and only `value` is `null` (aligned with data-model.md; test-design finding).
+
 Each metric is evaluated independently.
 
 ## Errors (RFC 9457 Problem Details with `code`, ADR 0016, XD-14)
