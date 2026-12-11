@@ -2,7 +2,9 @@
 
 # Traceability: WW-105
 
-**These are test designs, not executed tests.** No Xray execution exists for WW-105. Umbrella Test [WW-119](https://work-wheels-tqs.atlassian.net/browse/WW-119) (To Do, labels `not-executed`, `split-per-ac`) is to be split by QA into one Test per criterion before implementation; per-criterion Test keys are "pending". Tags follow the QA Manual: `@REQ_WW-105` on every scenario, `@TEST_WW-<key>` once QA creates the Test.
+**Update 2026-12-11:** the scenarios of the test design now run in `AcceptanceIT` (`app/backend/src/test/resources/features/organization/hubs.feature`, 92 scenarios, all passing locally) and the integration cases in `hub/HubCapacityIT` and `hub/HubConcurrencyIT`; results in [handoff.md](handoff.md). These are local and CI runs, **not Xray executions**: no Xray execution exists for WW-105 and the tags stay `@TEST_pending` until QA creates the per-criterion Tests.
+
+Originally: **these are test designs, not executed tests.** Umbrella Test [WW-119](https://work-wheels-tqs.atlassian.net/browse/WW-119) (To Do, labels `not-executed`, `split-per-ac`) is to be split by QA into one Test per criterion before implementation; per-criterion Test keys are "pending". Tags follow the QA Manual: `@REQ_WW-105` on every scenario, `@TEST_WW-<key>` once QA creates the Test.
 
 | Jira AC | FR / BR / UC (spec) | Proposed Gherkin scenario | Umbrella Test | Proposed per-criterion Test (to be created by QA) | Tags |
 | --- | --- | --- | --- | --- | --- |
@@ -46,3 +48,16 @@ Designed from the requirements before implementation; not executed, not approved
 | (no AC) FR-010, FR-016 placement rules | `@RULE_PLACEMENT`: "Initial placement accepts only an allocated vehicle at the operator's location" (outline, 4 rows); "Repeating a placement at the same hub changes nothing, even when the hub is now full"; "Placement with an unknown vehicle or hub is not found" (outline, 2 rows) | C-4, I-5, I-6 | Proposed for QA: fold into AT-US23-02, or a separate "AT-US23 Initial placement preconditions" (QA decides) |
 | (no AC) FR-017 | `@RULE_TELEMETRY`: "Telemetry reporting a hub never changes the current hub" | I-7 | none proposed (unit/integration evidence only) |
 | (no AC) authorization matrix (D-WW105-17) | `@RULE_AUTHZ`: "Only the fleet manager registers hubs, changes physical capacity and places vehicles" (outline, 10 rows) | I-4 | Proposed for QA: fold into AT-US23-05 or keep as evidence for the QA Manual security gate |
+
+## Where each design case runs (2026-12-11)
+
+| Design | Executable test |
+| --- | --- |
+| AC1–AC6, `@RULE_PLACEMENT`, `@RULE_TELEMETRY`, `@RULE_AUTHZ` scenarios | `features/organization/hubs.feature` via `AcceptanceIT` (steps in `acceptance/HubSteps.java`) |
+| C-1 … C-10 (concurrency) | `hub/HubConcurrencyIT.java` |
+| I-1 … I-7 (isolation, contract) | `hub/HubCapacityIT.java` (RLS per scope, MANDATORY, fail closed, foreign hub = random id) |
+| BR11/BR23 boundaries | `organization/domain/CapacityRuleTest.java`, `HubTest.java`, `fleet/domain/VehicleHubTest.java` |
+| FR-018 hub views, FR-021 current-hub read | `hub/HubCapacityIT.java` |
+| Seed with real hubs (FR-019, SC-005) | `seed/SyntheticDatasetTest.java`, `seed/SyntheticDataLoaderIT.java` |
+| Hub page (FR-020) | `app/frontend/src/pages/Hubs.test.ts`, `app/e2e/tests/hubs.spec.ts` (no axe yet: team dependency decision) |
+| OpenAPI | `api/OpenApiIT.java` |

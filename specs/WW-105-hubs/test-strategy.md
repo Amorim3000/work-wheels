@@ -2,7 +2,7 @@
 
 # Test strategy: WW-105
 
-These are planned test designs following the QA Manual (selective TDD, independent oracles, Gherkin with Xray traceability). Nothing has been written or executed; no evidence exists yet.
+These were planned test designs following the QA Manual (selective TDD, independent oracles, Gherkin with Xray traceability). They were implemented on 2026-12-11; where each one runs is in [traceability.md](traceability.md) and the results are in [handoff.md](handoff.md). Test file names differ from the plan: the isolation cases live in `hub/HubCapacityIT`, the concurrency cases in `hub/HubConcurrencyIT`, and the Cucumber scenarios in one file, `features/organization/hubs.feature`.
 
 ## Levels per acceptance criterion
 
