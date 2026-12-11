@@ -18,7 +18,7 @@
 ## Phase 1: Setup
 
 - [ ] T006 Reuse WW-26's `reporting` module (PR #107): add `TechnicalMetricsService` and `adapter/prometheus` inside it; stack on #107's branch if it is not merged yet, never copy its code.
-- [ ] T007 [P] Extend WW-26's `ReportingArchitectureTest` with the WW-117 rules (domain free of Spring; technical metrics use only `organization.api` and Prometheus; no dependency between the dashboard services).
+- [ ] T007 [P] Extend WW-26's `ReportingArchitectureTest` with the WW-117 rules (domain free of Spring; technical metrics use only the `iam` authorized context, `fleet.api`/`telemetry.api` reads and Prometheus, never `MembershipService`; no dependency between the dashboard services).
 - [ ] T008 [P] Add WireMock (test scope) to `app/backend/pom.xml`.
 - [ ] T009 [P] Add a `make` target and a CI step running `promtool test rules` (image `prom/prometheus:v3.16.0`) on `app/monitoring/alerts.test.yml` and `app/monitoring/technical-metrics.test.yml`.
 
@@ -46,6 +46,7 @@
 ## Phase 4: US1 — Values for a period and scope
 
 - [ ] T023 [P] [US1] Failing unit tests: preset parsing, default `PT1H`, `from`/`to` from an injected `Clock`, same `from`/`to` for every query.
+- [ ] T023a [US3] Test first, then the authorized-context resolver in `iam`: from the caller's local memberships (`FLEET_MANAGER` or `ADMIN` → platform; exactly one `CLIENT_MANAGER` organization → that organization; none or several → 403), stored as a request attribute that reporting reads. Unit tests per role plus one integration test through the real filter chain.
 - [ ] T024 [US1] Implement `TechnicalMetricsService` (scope resolution, parallel reads under one deadline) and `TechnicalMetricsController`.
 - [ ] T025 [US1] Cucumber feature `features/reporting/technical-metrics.feature` (AC1, AC2, AC3, RQ11, FR-015 `platformHealth` by role; AC6 once approved), `@REQ_WW-117`.
 - [ ] T026 [P] [US1] Frontend Vitest tests then `TechnicalMetricsPanel.tsx`: presets, scope label, three values, counts marked approximate, coverage, four states in plain words, ratio → percentage, help text; API call in `api.ts`.

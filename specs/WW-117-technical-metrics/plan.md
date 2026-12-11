@@ -48,7 +48,7 @@ specs/WW-117-technical-metrics/
 app/backend/src/main/java/pt/ua/workwheels/reporting/
 ├── domain/        MeasurementPeriod, MetricsScope, MetricKind, TechnicalMetric, TechnicalMetricsReport,
 │                  AvailabilityPolicy, TechnicalMetricsSource (port), SourceReading
-├── application/   TechnicalMetricsService (Clock, scope resolution from the caller's organization resolved by `iam` (request attribute) or a read-only `organization.api.CallerOrganization`, never `MembershipService`, which WW-26's `ReportingArchitectureTest` forbids in reporting; parallel reads, policy, platformHealth for FLEET_MANAGER/ADMIN)
+├── application/   TechnicalMetricsService (Clock, scope from the authorized context that `iam` resolves from local memberships and passes as a request attribute; never `MembershipService`, which WW-26's `ReportingArchitectureTest` forbids in reporting (Francisco Correia's engineering decision, 2026-12-11); parallel reads, policy, platformHealth for FLEET_MANAGER/ADMIN)
 ├── adapter/
 │   ├── prometheus/ PrometheusMetricsSource (RestClient, PromQL from contracts/metrics-source-port.md)
 │   └── web/        TechnicalMetricsController; API request metrics filter (workwheels.api.requests)
