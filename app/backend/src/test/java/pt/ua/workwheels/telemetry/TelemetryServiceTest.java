@@ -19,6 +19,7 @@ import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.telemetry.application.LatestTelemetryService;
 import pt.ua.workwheels.telemetry.application.TelemetryMetrics;
 import pt.ua.workwheels.telemetry.application.TelemetryService;
+import pt.ua.workwheels.telemetry.domain.FaultOutbox;
 import pt.ua.workwheels.telemetry.domain.IngestOutcome;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.StoredTelemetry;
@@ -62,14 +63,35 @@ class TelemetryServiceTest {
                 }
             };
     private final InMemoryStore store = new InMemoryStore();
+    private final List<Recorded> outbox = new ArrayList<>();
+    private final FaultOutbox faults =
+            (vehicleId, hubId, observedAt, entries, receivedAt) ->
+                    entries.forEach(e ->
+                            outbox.add(
+                                    new Recorded(
+                                            vehicleId,
+                                            e.code(),
+                                            e.category(),
+                                            e.blocking(),
+                                            hubId,
+                                            observedAt)));
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final TelemetryService service =
             new TelemetryService(
                     fleet,
                     store,
+                    faults,
                     new TelemetryMetrics(registry),
                     Clock.fixed(NOW, ZoneOffset.UTC),
                     Duration.ofMinutes(5));
+
+    private record Recorded(
+            UUID vehicleId,
+            String code,
+            String category,
+            boolean blocking,
+            String hubId,
+            Instant observedAt) {}
 
     private static VehicleObservation obs(
             String vehicle, Instant at, int battery, String... faults) {
@@ -174,6 +196,62 @@ class TelemetryServiceTest {
     }
 
     /** Same contract as the SQL: newer wins, equal is duplicate, older is stale. */
+    // WW-28, decision E2: every fault of an applied reading waits in the outbox for its ticket.
+
+    @Test
+    void ww28AnAppliedFaultIsRecordedInTheOutboxWithItsCategoryAndLocation() {
+        service.ingest(obs("bike-001", NOW, 80, "E10"));
+
+        assertThat(outbox)
+                .containsExactly(new Recorded(bikeId, "E10", "BRAKES", true, "hub-001", NOW));
+    }
+
+    @Test
+    void ww28ACosmeticFaultIsRecordedAsNotBlocking() {
+        service.ingest(obs("bike-001", NOW, 80, "C01"));
+
+        assertThat(outbox)
+                .containsExactly(
+                        new Recorded(bikeId, "C01", "COSMETIC_BODY", false, "hub-001", NOW));
+        assertThat(maintenanceCalls).isEmpty();
+    }
+
+    @Test
+    void ww28AnUnknownCodeIsRecordedAsUnknownAndBlocking() {
+        service.ingest(obs("bike-001", NOW, 80, "Z99"));
+
+        assertThat(outbox)
+                .containsExactly(new Recorded(bikeId, "Z99", "UNKNOWN", true, "hub-001", NOW));
+    }
+
+    @Test
+    void ww28OneEntryPerCategoryAndTheFirstCodeOfACategoryWins() {
+        service.ingest(obs("bike-001", NOW, 80, "E10", "X1", "C01", "X2", "e10"));
+
+        assertThat(outbox)
+                .extracting(Recorded::category, Recorded::code)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("BRAKES", "E10"),
+                        org.assertj.core.groups.Tuple.tuple("UNKNOWN", "X1"),
+                        org.assertj.core.groups.Tuple.tuple("COSMETIC_BODY", "C01"));
+    }
+
+    @Test
+    void ww28ARepeatedOrOlderReadingRecordsNothingMore() {
+        service.ingest(obs("bike-001", NOW, 80, "E10"));
+        service.ingest(obs("bike-001", NOW, 80, "E10"));
+        service.ingest(obs("bike-001", NOW.minusSeconds(10), 80, "E20"));
+
+        assertThat(outbox).hasSize(1);
+    }
+
+    @Test
+    void ww28AReadingWithoutFaultsRecordsNothing() {
+        service.ingest(obs("bike-001", NOW, 80));
+
+        assertThat(outbox).isEmpty();
+    }
+
     private static final class InMemoryStore implements LatestTelemetryStore {
         final Map<UUID, StoredTelemetry> rows = new HashMap<>();
 

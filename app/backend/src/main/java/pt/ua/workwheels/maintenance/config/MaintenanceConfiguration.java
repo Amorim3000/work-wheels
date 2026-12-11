@@ -1,17 +1,20 @@
 package pt.ua.workwheels.maintenance.config;
 
 import java.time.Clock;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.maintenance.application.TechnicianTicketService;
+import pt.ua.workwheels.maintenance.application.TelemetryFaultTickets;
 import pt.ua.workwheels.maintenance.application.TicketService;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
 import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
+import pt.ua.workwheels.telemetry.api.PendingFaults;
 
 @Configuration
 @EnableConfigurationProperties(MaintenanceProperties.class)
@@ -52,5 +55,21 @@ class MaintenanceConfiguration {
             Clock clock,
             MaintenanceProperties properties) {
         return new TicketWorkService(tickets, fleet, telemetry, clock);
+    }
+
+    @Bean
+    TelemetryFaultTickets telemetryFaultTickets(
+            PendingFaults pending, TicketService tickets, MaintenanceProperties properties) {
+        return new TelemetryFaultTickets(pending, tickets, properties.telemetryTicketBatch());
+    }
+
+    @Bean
+    @ConditionalOnProperty(
+            name = "work-wheels.maintenance.telemetry-tickets",
+            havingValue = "true",
+            matchIfMissing = true)
+    TelemetryFaultTicketRunner telemetryFaultTicketRunner(
+            TelemetryFaultTickets tickets, MaintenanceProperties properties) {
+        return new TelemetryFaultTicketRunner(tickets, properties.telemetryTicketInterval());
     }
 }
