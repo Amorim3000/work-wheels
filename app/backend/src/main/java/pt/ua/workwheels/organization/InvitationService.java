@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
+import pt.ua.workwheels.organization.domain.MembershipPolicy;
 import pt.ua.workwheels.organization.web.Conflict;
 
 /**
@@ -191,41 +192,42 @@ public class InvitationService {
 
     private record Target(UUID organizationId, UUID departmentId) {}
 
+    /**
+     * Who may invite whom is the shared membership policy (XD-15d, also used by WW-22 placement and
+     * WW-86 role administration); here only where the invitee lands is decided.
+     */
     private Target authorize(String inviterSubject, Set<Role> inviterRoles, Command command) {
         Role role = command.role();
-        if (role == null || role == Role.ADMIN) {
-            throw new AccessDeniedException("This role cannot be invited");
+        if (role == null || !MembershipPolicy.mayManage(inviterRoles, role)) {
+            throw new AccessDeniedException("This role cannot invite the requested role");
         }
-        if (inviterRoles.contains(Role.ADMIN)
-                && (role == Role.FLEET_MANAGER || role == Role.CLIENT_MANAGER)) {
-            return role == Role.FLEET_MANAGER ? operatorTarget() : clientTarget(command);
+        return switch (role) {
+            case FLEET_MANAGER, TECHNICIAN -> operatorTarget();
+            case CLIENT_MANAGER -> clientTarget(command);
+            case EMPLOYEE -> employeeTarget(inviterSubject, command);
+            case ADMIN -> throw new AccessDeniedException("This role cannot be invited");
+        };
+    }
+
+    /** A client manager invites employees of his own organization only. */
+    private Target employeeTarget(String inviterSubject, Command command) {
+        Membership own =
+                memberships
+                        .findBySubjectAndRole(inviterSubject, Role.CLIENT_MANAGER)
+                        .filter(m -> m.organizationId() != null)
+                        .orElseThrow(
+                                () -> new AccessDeniedException("The inviter has no organization"));
+        if (command.organizationId() != null) {
+            TenantScope.requireSameOrganization(own.organizationId(), command.organizationId());
         }
-        if (inviterRoles.contains(Role.FLEET_MANAGER) && role == Role.CLIENT_MANAGER) {
-            return clientTarget(command);
+        UUID department =
+                command.departmentId() != null ? command.departmentId() : own.departmentId();
+        if (department == null
+                || !organizations.departmentBelongsTo(department, own.organizationId())) {
+            throw new AccessDeniedException(
+                    "The department is not part of the inviter's organization");
         }
-        if (inviterRoles.contains(Role.FLEET_MANAGER) && role == Role.TECHNICIAN) {
-            return operatorTarget();
-        }
-        if (inviterRoles.contains(Role.CLIENT_MANAGER) && role == Role.EMPLOYEE) {
-            Membership own =
-                    memberships
-                            .findBySubjectAndRole(inviterSubject, Role.CLIENT_MANAGER)
-                            .filter(m -> m.organizationId() != null)
-                            .orElseThrow(() ->
-                                    new AccessDeniedException("The inviter has no organization"));
-            if (command.organizationId() != null) {
-                TenantScope.requireSameOrganization(own.organizationId(), command.organizationId());
-            }
-            UUID department =
-                    command.departmentId() != null ? command.departmentId() : own.departmentId();
-            if (department == null
-                    || !organizations.departmentBelongsTo(department, own.organizationId())) {
-                throw new AccessDeniedException(
-                        "The department is not part of the inviter's organization");
-            }
-            return new Target(own.organizationId(), department);
-        }
-        throw new AccessDeniedException("This role cannot invite the requested role");
+        return new Target(own.organizationId(), department);
     }
 
     private Target operatorTarget() {
