@@ -344,7 +344,7 @@ Each entry has the same fields: stories, question, current requirement and sourc
 
 ### XD-17 Global lock order
 
-Locks are always taken in this order (rows of one type by ascending id), and an operation takes only the locks it needs:
+Locks are always taken in this order (rows of one type by ascending id; maintenance advisory locks of several vehicles by ascending lock key, each key once), and an operation takes only the locks it needs:
 
 `account → membership → organization → department → maintenance advisory lock (per vehicle) → ticket → booking → trip → vehicle → hub`
 
@@ -365,11 +365,19 @@ The maintenance advisory lock (`pg_advisory_xact_lock`, one key per vehicle, W35
 | End trip (WW-88) | trip → vehicle → hub |
 | Ticket open, start work, resolve and release (WW-116, WW-35) | maintenance advisory lock → ticket → vehicle |
 | Relocation start / completion (WW-33) | maintenance advisory lock → ticket → vehicle (→ hub) |
-| Allocate vehicles with the no-unresolved-ticket check (WW-13) | organization → maintenance advisory lock of each vehicle (ascending id) → vehicles |
+| Allocate vehicles with the no-unresolved-ticket check (WW-13) | organization → maintenance advisory lock of each vehicle (ascending key, through `fleet.api.VehicleTicketGuard`) → vehicles |
+| Confirm physical removal (WW-91) | maintenance advisory lock (through `VehicleTicketGuard`) → vehicle → hub |
+| Telemetry blocking fault (WW-28, proposal below) | telemetry: vehicle (state only, no ticket); after commit, maintenance in its own transaction: advisory lock → ticket → vehicle |
 | Deactivate vehicle (WW-91) | vehicle only; reassignment runs afterwards in its own transaction: booking → vehicles |
 
 - **Rule that follows:** an operation that already holds a booking, trip, vehicle or hub lock must not then take the maintenance advisory lock.
-- **Open point (WW-28, Nuno Costa):** the WW-35 review agreed that telemetry ingestion takes the vehicle row lock before applying a blocking fault ([PR #106](https://github.com/Amorim3000/work-wheels/pull/106#discussion_r4874720232)). If the same transaction also opens or escalates a ticket, it must take the maintenance advisory lock first, or it inverts the WW-35 order (vehicle → advisory against advisory → vehicle) and can deadlock.
+- **Advisory locks of several vehicles:** the key is `UUID.hashCode()`, so two vehicles can share a key. Locking in vehicle id order can then take two keys in opposite orders in two transactions; lock the distinct keys in ascending key order instead.
+- **WW-28 telemetry (proposal for Nuno Costa, 2026-12-11):** the WW-35 review agreed that telemetry ingestion takes the vehicle row lock before applying a blocking fault ([PR #106](https://github.com/Amorim3000/work-wheels/pull/106#discussion_r4874720232)). That is safe only while that transaction writes no ticket. If it opens or escalates one, it waits on the advisory lock or on the BR6 unique index while holding the vehicle row, against WW-35 resolution, which holds both and waits for the vehicle row: a real deadlock, reproduced below. Proposal: telemetry keeps its vehicle-row transaction for the vehicle's state and opens no ticket there; it publishes an after-commit event (or calls maintenance after its commit, with no transaction open), and maintenance opens or escalates the ticket in its own transaction, advisory lock first. This also removes the `telemetry → maintenance` dependency, which Table 4.4 does not allow.
+- **Evidence (throwaway prototype, branch [`proto/fleet-maintenance-locks`](https://github.com/Amorim3000/work-wheels/tree/proto/fleet-maintenance-locks)):** `LockOrderPrototypeIT` replays each lock sequence statement by statement on the real V1–V9 schema (WW-35 branch), forcing the interleaving by waiting until PostgreSQL reports the blocked backend. 18 of 18 runs passed on 2026-12-11 (each case 3 times):
+  - telemetry as planned (vehicle → ticket insert) against resolution: deadlock (`40P01`) every time; when PostgreSQL picks the resolution as victim, the telemetry insert then also fails on BR6;
+  - telemetry with the advisory lock first: both commit, one `OPEN` and one `RESOLVED` ticket;
+  - allocation checking tickets after locking the vehicle rows: deadlock; through the port, advisory locks first: both commit;
+  - two allocations locking colliding keys in id order: deadlock; in key order: both commit.
 - **Status:** this is a proposal; deadlock freedom is shown by concurrency tests per operation, not by this table. It is an engineering decision and a developer contract with the WW-30, WW-31, WW-87 and WW-88 developers.
 
 ### XD-18 Technical metrics per organization
@@ -400,7 +408,7 @@ The maintenance advisory lock (`pg_advisory_xact_lock`, one key per vehicle, W35
 
 ### XD-20 Migrations and integration order
 
-- **Migrations:** `main` has migrations V1 to V8; PR #84 adds V9. The specs name migrations by purpose and take the next free number at rebase time. Every new migration that backfills data by reading a table with forced RLS (today `vehicle` and `vehicle_attribute`, V7; after WW-22 also `organization`, `department`, `membership`, `invitation`) runs `SET LOCAL app.cross_organization = 'on'`: V7 forces RLS on the table owner too, so without it the read returns no rows (for example every WW-23 quota would be 0). V8 needed no such setting because `department` has no RLS yet. Its upgrade test checks the backfilled values.
+- **Migrations:** `main` has migrations V1 to V8; the WW-35 branch (with WW-116) adds V9 `maintenance_ticket` and V10 `ticket_event`, and WW-26 also has a V9, so the first free number after those merge is V11. Forced RLS also covers `maintenance_ticket` and `ticket_event`. The specs name migrations by purpose and take the next free number at rebase time. Every new migration that backfills data by reading a table with forced RLS (today `vehicle` and `vehicle_attribute`, V7; after WW-22 also `organization`, `department`, `membership`, `invitation`) runs `SET LOCAL app.cross_organization = 'on'`: V7 forces RLS on the table owner too, so without it the read returns no rows (for example every WW-23 quota would be 0). V8 needed no such setting because `department` has no RLS yet. Its upgrade test checks the backfilled values.
 - **Code added by one story into another's operation:** WW-33 adds the relocation-transit guard to WW-105's initial placement (with its column); WW-91 adds the vehicle-history write to WW-13's allocation (it owns the history table).
 - **Integration order:**
   1. WW-105 (capacity contract, hub table, vehicle count).
@@ -482,10 +490,41 @@ Read in full on 2026-12-11: descriptions, reviews, inline threads and replies of
 |---|---|---|
 | Release confirmation for telemetry faults | Does "proper confirmation that the fault was fixed" also require a fresh reading without the fault before releasing? Today the technician's resolution counts, and a vehicle with no telemetry is released by it | PO ([#106](https://github.com/Amorim3000/work-wheels/pull/106#issuecomment-7590981885)) |
 | W116-F-26 | The ticket is committed before the vehicle is blocked. Should booking eligibility (WW-30) also ask `MaintenanceApi.hasUnresolvedBlockingTicket`, or should opening a ticket be one transaction with `INSERT … ON CONFLICT DO NOTHING`? | Francisco (asked) with the WW-30 developer ([#84](https://github.com/Amorim3000/work-wheels/pull/84#discussion_r4874714716)) |
-| Telemetry lock and tickets | See the open point under XD-17 | Nuno Costa (WW-28) |
+| Telemetry lock and tickets | Proposal with evidence under XD-17: no ticket inside telemetry's vehicle-locked transaction | Nuno Costa (WW-28) |
 | XD-17 comment on this PR | Nuno offered to record the advisory-lock order here as a review comment; it is now written in XD-17 instead | — |
 | Small technical Jira task for the shared UI (#108) | Nuno creates it | Nuno Costa |
 | Every other XD and story-level item | No answer yet; still pending as listed above | PO |
+
+## Engineering review and integration contracts (2026-12-11)
+
+An independent architecture review checked the nine plans against `main`, the WW-35 branch and the WW-26 branch. It found no lock-order inversion inside the nine plans themselves; the problems are module directions, one race in ticket opening, and inconsistent names. None of the fixes below changes product behaviour, so they are engineering decisions recorded in the specs; they still need the developers named here to agree. The only item that needs the PO is the last row.
+
+| Finding | What changes | Who must agree |
+|---|---|---|
+| WW-91 removal confirmation and WW-13 allocation ask about tickets from `fleet`, but `maintenance` depends on `fleet` (Table 4.4) | One port, owned by `fleet.api` and implemented by `maintenance`: `VehicleTicketGuard`. Prototype compiles with a new ArchUnit rule "fleet never depends on maintenance or booking", whose negative control fails as expected | Nuno Costa (WW-116/35) |
+| `maintenance` already imports `telemetry.api` on the WW-35 branch, and WW-28 would call `MaintenanceApi`: a cycle outside Table 4.4 | Telemetry notifies after its commit; the fault catalogue (`FaultCategories`) moves to a module both may use, or the team amends Table 4.4 in an ADR | Nuno Costa; the team for any Table 4.4 change |
+| Ticket opening reads the vehicle's organization before the advisory lock (`TicketService.open`), so a ticket opened during an allocation can be stored with no organization and hidden by RLS | Read the organization (and RETIRED) again inside the insert transaction, after the advisory lock; WW-13 adds the concurrency test "allocation vs ticket open" | Nuno Costa (WW-116) |
+| WW-117 planned to use `MembershipService`, which WW-26's `ReportingArchitectureTest` forbids for reporting | The caller's organization comes from `iam` (request attribute) or a read-only `organization.api.CallerOrganization`; the ArchUnit rule stays | WW-26 developer |
+| WW-23's `department.quota NOT NULL` breaks `DevSeeder`, `SyntheticDataLoader` and two test fixtures | The quota rule (XD-07) is applied by every department writer; listed in WW-23's tasks | — |
+| WW-24 promised that one section still loads when the other fails, inside one transaction | One transaction per section | — |
+| WW-22 cancels bookings from `organization` with no port | Uses WW-86's `organization.api.PersonBookingsPort`, implemented by `booking` | WW-30/31 developer |
+| Error codes: generic `VERSION_CONFLICT`, two codes for the same missing person, one code missing from XD-14 | `HUB_VERSION_CONFLICT`, `USE_RULES_VERSION_CONFLICT`, `MEMBER_NOT_FOUND`, `VEHICLE_HAS_UNRESOLVED_TICKETS` added to XD-14 | — |
+| WW-13 FR-014 applied the PO's "no transfer between organizations with an unresolved ticket" (#84) to vehicles allocated from the pool | Relabelled as a reviewer reading for the PO to confirm | PO |
+
+### Contracts the other stories can build against
+
+These are the interfaces our stories will publish. Each states its transaction, its locks and what a test double should do, so the colleagues can write their code and tests against a fake before our implementation lands. They are proposals until the owning spec is approved; a change after that is announced in the owning PR.
+
+| Interface (module) | Owner → consumers | Contract |
+|---|---|---|
+| `fleet.api.VehicleTicketGuard.lockAndFindWithUnresolvedTickets(Collection<UUID>) → Set<UUID>` | WW-13 and WW-91 own it; implemented by maintenance (WW-116) | `Propagation.MANDATORY`; called before any vehicle row lock; takes the advisory lock of each distinct key in ascending key order, then returns the ids with a ticket not `RESOLVED`. Fake: a set of blocked ids |
+| `fleet.api.VehicleHubs` (`placeFromOperatorLocation`, `leaveHubForTrip`, `parkAtReturn`, `startRelocation`, `completeRelocation`) and the `currentHub` read (WW-105 FR-021) | WW-105 and WW-33 → WW-87, WW-88, WW-35, WW-26 | Each write locks the vehicle row, then (when placing) the hub for the BR11 check; the relocation methods are `MANDATORY` and throw `RelocationRefusedException` (`HUB_FULL`, `ORIGIN_MISMATCH`, `VEHICLE_IN_TRIP`, …) with nothing changed. Fake: an in-memory map of vehicle → hub with a capacity per hub |
+| `organization.api.Hubs` (`list`, `find`) with `HubView.freePlaces()` | WW-105 → WW-26, WW-33, WW-88 | Read-only, caller's scope; a hub outside the scope is "not found" |
+| `organization.api.DepartmentQuery` and `MembershipService.bookingDepartmentOf(subject)` | WW-22 → WW-30, WW-24 | Read-only; empty when the subject has no EMPLOYEE role |
+| `organization.api.UseRulesApi` (`rulesFor`, `eligibleTypes`, `quotaOf`, `lockQuota`) | WW-23 → WW-30, WW-31 | `lockQuota` is `MANDATORY` and locks the department row (after the organization, XD-17); reporting gets a read-only `DepartmentQuotaQuery` split from it |
+| `organization.api.PersonBookingsPort` (`hasActiveTrip`, `cancelBookingsWithoutTrip`) | WW-86 and WW-22 own it; implemented by booking (WW-30/31/87) | `MANDATORY`; cancellation locks booking rows after the organization |
+| `fleet.api.VehicleWithdrawn` event and `VehicleLifecycleHistory` | WW-91 → WW-30 (reassignment), WW-24, WW-26 | Event after commit, carrying the vehicle version after the change; history is read-only |
+| `telemetry.api` freshness policy (BR5) | WW-117 → WW-34, WW-26, WW-28 | One function decides "stale" from the reading age; the threshold comes from configuration |
 
 ## Updated specs
 
