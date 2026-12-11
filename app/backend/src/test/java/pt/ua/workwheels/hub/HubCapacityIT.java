@@ -455,4 +455,30 @@ class HubCapacityIT {
                 .containsExactly("organizationId");
         assertThat(fx.hubCount(b)).isZero();
     }
+
+    // ---- FR-018: what other modules read about a hub --------------------------------------------
+
+    @Test
+    void hubViewsCarryNameCoordinatesCapacityAndFreePlacesOrderedByName() {
+        UUID org = fx.clientOrganization("Client A");
+        UUID south = fx.hub(org, "South", 10, 6);
+        UUID north = fx.hub(org, "North", 4);
+        fx.vehicles(2, org, south);
+
+        java.util.List<pt.ua.workwheels.organization.api.HubView> listed =
+                fx.system(() -> tx.execute(s -> hubs.list(org)));
+        assertThat(listed)
+                .extracting(pt.ua.workwheels.organization.api.HubView::name)
+                .containsExactly("North", "South");
+        var s = listed.get(1);
+        assertThat(s.id()).isEqualTo(south);
+        assertThat(s.organizationId()).isEqualTo(org);
+        assertThat(s.latitude()).isNotNull();
+        assertThat(s.longitude()).isNotNull();
+        assertThat(s.effectiveCapacity()).isEqualTo(6);
+        assertThat(s.currentCount()).isEqualTo(2);
+        assertThat(s.freePlaces()).isEqualTo(4);
+        assertThat(listed.get(0).id()).isEqualTo(north);
+        assertThat(listed.get(0).freePlaces()).isEqualTo(4);
+    }
 }

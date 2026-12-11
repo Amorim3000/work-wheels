@@ -62,6 +62,9 @@ public class HubSteps {
     private Function<UUID, HttpResponse<String>> lastOperation;
     private List<HttpResponse<String>> concurrent;
 
+    /** Set by the unfiltered list step, read by "every listed hub belongs to". */
+    private boolean lastListUnfiltered;
+
     @Autowired
     HubSteps(
             ApiClient api,
@@ -430,6 +433,9 @@ public class HubSteps {
         telemetry.ingest(
                 new VehicleObservation(
                         identifiers.get(vehicle), Instant.now(), 80, hubLabel, true, List.of()));
+        // The observation must really be stored, or "the current hub did not change" proves
+        // nothing.
+        assertThat(fx.telemetryHubLabel(vehicles.get(vehicle))).isEqualTo(hubLabel);
     }
 
     // ---- reads -----------------------------------------------------------------------------
@@ -441,6 +447,7 @@ public class HubSteps {
 
     @When("I list hubs without a filter")
     public void listAll() {
+        lastListUnfiltered = true;
         api.send("GET", HUBS, null);
     }
 
@@ -574,7 +581,12 @@ public class HubSteps {
     public void physicalRuleEffective(String hub, int physical, int rule, int effective) {
         assertThat(fx.physical(hub(hub))).isEqualTo(physical);
         assertThat(fx.rule(hub(hub))).isEqualTo(rule);
-        assertThat(Math.min(physical, rule)).isEqualTo(effective);
+        HttpResponse<String> r =
+                api.copyWithToken(TestTokens.fleetManager())
+                        .send("GET", HUBS + "/" + hub(hub), null);
+        assertThat(((Number) JsonPath.read(r.body(), "$.effectiveCapacity")).intValue())
+                .as("effective capacity read from the API")
+                .isEqualTo(effective);
     }
 
     @Then("the hub {string} has physical capacity {int} and holds {int} vehicles")
@@ -621,6 +633,10 @@ public class HubSteps {
     public void everyListed(String organization) {
         List<String> owners = JsonPath.read(api.last().body(), "$[*].organizationId");
         assertThat(owners).allMatch(o -> o.equals(org(organization).toString()));
+        if (lastListUnfiltered) {
+            // Without a filter the caller sees all of its own hubs: an always-empty list must fail.
+            assertThat(owners).hasSize((int) fx.hubCount(org(organization)));
+        }
     }
 
     @Then("the response equals, apart from {string}, the response for reading a random hub id")

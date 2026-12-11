@@ -146,6 +146,16 @@ public class HubFixtures {
                         .single());
     }
 
+    /** The hub label of the vehicle's latest telemetry, or null when none was stored. */
+    public String telemetryHubLabel(UUID vehicle) {
+        return system(() ->
+                jdbc.sql("SELECT hub_id FROM vehicle_telemetry_state WHERE vehicle_id = ?")
+                        .param(vehicle)
+                        .query(String.class)
+                        .optional()
+                        .orElse(null));
+    }
+
     public UUID currentHub(UUID vehicle) {
         return system(() ->
                 jdbc.sql("SELECT current_hub_id FROM vehicle WHERE id = ?")

@@ -690,4 +690,27 @@ class VehicleApiIT {
         }
         assertThat(send(head("/api/v1/vehicles/" + id), fleet, null).getStatus()).isEqualTo(200);
     }
+
+    // WW-105: a blank hub id in a placement is a missing field, a malformed one an unknown hub.
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"hubId\": null}", "{\"hubId\": \"\"}", "{\"hubId\": \"   \"}"})
+    void placementWithoutAHubIdIsAFieldError(String body) throws Exception {
+        var response =
+                send(put("/api/v1/vehicles/" + UUID.randomUUID() + "/current-hub"), fleet, body);
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat((String) JsonPath.read(response.getContentAsString(), "$.fields[0].field"))
+                .isEqualTo("hubId");
+    }
+
+    @Test
+    void placementWithAMalformedHubIdIsNotFound() throws Exception {
+        var response =
+                send(
+                        put("/api/v1/vehicles/" + UUID.randomUUID() + "/current-hub"),
+                        fleet,
+                        "{\"hubId\": \"not-a-uuid\"}");
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat((String) JsonPath.read(response.getContentAsString(), "$.code"))
+                .isEqualTo("HUB_NOT_FOUND");
+    }
 }

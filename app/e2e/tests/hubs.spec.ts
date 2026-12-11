@@ -48,16 +48,28 @@ test('the fleet manager registers a hub, sees refusals as alerts and changes its
 test('a client manager reads only the hubs of their organization and cannot change them', async ({ browser, request }) => {
   const client = await personaSession(browser, 'CLIENT_MANAGER');
   const fleet = await personaSession(browser, 'FLEET_MANAGER');
-  const all: { id: string; organizationId: string }[] = await (await request.get('/api/v1/hubs', asBearer(fleet.token))).json();
-  const own: { id: string; organizationId: string }[] = await (await request.get('/api/v1/hubs', asBearer(client.token))).json();
-  const orgs: { id: string; name: string }[] = await (await request.get('/api/v1/organizations', asBearer(client.token))).json();
-  expect(orgs).toHaveLength(1);
-  expect(own.every((h) => h.organizationId === orgs[0].id)).toBe(true);
-  const foreign = all.find((h) => h.organizationId !== orgs[0].id);
-  if (foreign) expect((await request.get(`/api/v1/hubs/${foreign.id}`, asBearer(client.token))).status()).toBe(404);
-  if (own[0]) {
-    const write = await request.put(`/api/v1/hubs/${own[0].id}/capacity`, { ...asBearer(client.token), data: { physicalCapacity: 99, version: 0 } });
-    expect(write.status()).toBe(403);
-  }
+  const mine: { id: string; name: string }[] = await (await request.get('/api/v1/organizations', asBearer(client.token))).json();
+  expect(mine).toHaveLength(1);
+  const all: { id: string; name: string; kind: string }[] = await (await request.get('/api/v1/organizations', asBearer(fleet.token))).json();
+  const other = all.find((o) => o.kind === 'CLIENT' && o.id !== mine[0].id)!;
+  expect(other).toBeTruthy();
+  // One hub in each organization, created here, so neither check below can pass on an empty list.
+  const tag = Date.now().toString(36);
+  const create = async (organizationId: string, name: string) => {
+    const r = await request.post('/api/v1/hubs', { ...asBearer(fleet.token),
+      data: { organizationId, name, location: 'E2E', latitude: 40.6, longitude: -8.6, physicalCapacity: 500 } });
+    expect(r.status(), await r.text()).toBe(201);
+    return (await r.json()) as { id: string; organizationId: string };
+  };
+  const ownHub = await create(mine[0].id, `E2E own ${tag}`);
+  const foreignHub = await create(other.id, `E2E foreign ${tag}`);
+
+  const listed: { id: string; organizationId: string }[] = await (await request.get('/api/v1/hubs', asBearer(client.token))).json();
+  expect(listed.map((h) => h.id)).toContain(ownHub.id);
+  expect(listed.map((h) => h.id)).not.toContain(foreignHub.id);
+  expect(listed.every((h) => h.organizationId === mine[0].id)).toBe(true);
+  expect((await request.get(`/api/v1/hubs/${foreignHub.id}`, asBearer(client.token))).status()).toBe(404);
+  const write = await request.put(`/api/v1/hubs/${ownHub.id}/capacity`, { ...asBearer(client.token), data: { physicalCapacity: 99, version: 0 } });
+  expect(write.status()).toBe(403);
   await client.context.close(); await fleet.context.close();
 });

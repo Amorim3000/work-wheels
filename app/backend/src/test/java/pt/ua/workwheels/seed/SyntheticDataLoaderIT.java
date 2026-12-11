@@ -234,6 +234,24 @@ class SyntheticDataLoaderIT {
                         count(
                                 "SELECT count(*) FROM vehicle v JOIN hub h ON h.id = v.current_hub_id WHERE v.organization_id <> h.organization_id"))
                 .isZero();
+        // BR23 and its margin read from the database, not from the dataset (SC-005): 3C >= 4F.
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM (SELECT o.id,"
+                                        + " (SELECT coalesce(sum(coalesce(h.rule_capacity, h.physical_capacity)), 0) FROM hub h WHERE h.organization_id = o.id) AS c,"
+                                        + " (SELECT count(*) FROM vehicle v WHERE v.organization_id = o.id) AS f"
+                                        + " FROM organization o WHERE o.id IN ('"
+                                        + SyntheticDataset.HOSPITAL
+                                        + "', '"
+                                        + SyntheticDataset.UNIVERSITY
+                                        + "')) t"
+                                        + " WHERE 3 * t.c < 4 * t.f"))
+                .as("no seeded organization under BR23 or its margin")
+                .isZero();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM hub WHERE id::text LIKE '4b6f2c1e-%' AND physical_capacity < (SELECT count(*) FROM vehicle v WHERE v.current_hub_id = hub.id)"))
+                .isZero();
     }
 
     @Test

@@ -1,6 +1,7 @@
 package pt.ua.workwheels.seed;
 
 import java.util.HexFormat;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,8 +73,9 @@ public class SyntheticDataLoader implements ApplicationRunner {
                     d.name(),
                     d.isDefault());
         }
-        // Hubs before vehicles (FR-019): BR11 and BR23 hold at every step. The hub table is under
-        // row-level security, so its rows are written in the explicit system scope.
+        // Hubs before vehicles (FR-019): each placement goes through the BR11 check. BR23 is not
+        // checked per vehicle (the seed allocates directly), so it is checked once after loading.
+        // The hub table is under row-level security: its rows are written in the system scope.
         for (var h : SyntheticDataset.HUBS) {
             TenantContext.system(() ->
                     tx.execute(status -> {
@@ -108,6 +110,7 @@ public class SyntheticDataLoader implements ApplicationRunner {
         vehicles.forEach(v ->
                 fleet.registerIfAbsent(
                         v.identifier(), v.type(), v.attributes(), v.organizationId(), v.hubId()));
+        requireBr23WithoutMarginWarning();
         LOG.info("Synthetic data loaded: {}", manifest(vehicles));
     }
 
@@ -157,5 +160,35 @@ public class SyntheticDataLoader implements ApplicationRunner {
                 + vehicles.size()
                 + " sha256="
                 + digest;
+    }
+
+    /** SC-005: every seeded client organization has C >= F and 0.75 x C >= F (no warning). */
+    private void requireBr23WithoutMarginWarning() {
+        for (UUID org :
+                SyntheticDataset.HUBS.stream()
+                        .map(SyntheticDataset.HubSpec::organizationId)
+                        .distinct()
+                        .toList()) {
+            long[] cf =
+                    TenantContext.system(() ->
+                            tx.execute(status ->
+                                    jdbc.sql(
+                                                    "SELECT (SELECT coalesce(sum(coalesce(rule_capacity, physical_capacity)), 0) FROM hub WHERE organization_id = ?),"
+                                                            + " (SELECT count(*) FROM vehicle WHERE organization_id = ?)")
+                                            .params(org, org)
+                                            .query((rs, n) ->
+                                                    new long[] {rs.getLong(1), rs.getLong(2)})
+                                            .single()));
+            if (cf[0] < cf[1] || 3 * cf[0] < 4 * cf[1]) {
+                throw new IllegalStateException(
+                        "Organization "
+                                + org
+                                + " would break BR23 or its margin: "
+                                + cf[0]
+                                + " places for "
+                                + cf[1]
+                                + " vehicles");
+            }
+        }
     }
 }

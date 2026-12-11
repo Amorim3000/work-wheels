@@ -69,16 +69,8 @@ class VehicleController {
      */
     @PutMapping("/{id}/current-hub")
     ResponseEntity<?> placeAtHub(@PathVariable UUID id, @RequestBody PlacementRequest request) {
-        UUID hubId;
-        try {
-            hubId =
-                    request == null || request.hubId() == null
-                            ? null
-                            : UUID.fromString(request.hubId());
-        } catch (IllegalArgumentException e) {
-            hubId = null;
-        }
-        if (hubId == null && (request == null || request.hubId() == null)) {
+        String raw = request == null || request.hubId() == null ? "" : request.hubId().strip();
+        if (raw.isEmpty()) {
             ProblemDetail problem =
                     Problems.of(
                             HttpStatus.UNPROCESSABLE_CONTENT,
@@ -86,6 +78,12 @@ class VehicleController {
                             "Placement data is invalid");
             problem.setProperty("fields", List.of(new FieldError("hubId", "is required")));
             return ResponseEntity.unprocessableContent().body(problem);
+        }
+        UUID hubId;
+        try {
+            hubId = UUID.fromString(raw);
+        } catch (IllegalArgumentException e) {
+            hubId = null; // malformed id: the same not found as an unknown hub
         }
         if (hubId == null) {
             return Problems.response(HttpStatus.NOT_FOUND, "HUB_NOT_FOUND", "Hub not found");
