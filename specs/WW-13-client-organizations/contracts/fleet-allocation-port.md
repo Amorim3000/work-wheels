@@ -22,7 +22,7 @@ sealed interface AllocationResult {
 ```
 
 Semantics:
-- Eligible = `organization_id IS NULL` and state `AVAILABLE`, any `active` flag (Reviewer decision, RQ-3).
+- Eligible = `organization_id IS NULL` and state `AVAILABLE`, any `active` flag (Reviewer decision, RQ-3), and no unresolved maintenance ticket (FR-014, PO decision in PR #84; checked through the `VehicleTicketGuard` port that `maintenance` implements, see plan.md).
 - All or nothing; no partial result.
 - Changes only `organization_id` and `version`; never state, `active` or `current_hub_id`.
 - Vehicles picked and locked in ascending id after the organization lock (XD-17).

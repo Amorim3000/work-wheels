@@ -45,6 +45,7 @@ All or nothing; never the same vehicle twice; BR23 called before the update and 
 4. **Allocation vs capacity reduction (needs WW-105/WW-23 capacity change):** C = 80 (50 + 30), F = 60; allocate 10 while the 50-place hub drops to 30. Expected: exactly one succeeds; afterwards F ≤ C.
 5. **No false shortage under contention (plan step 5):** 10 eligible; transaction A locks ids 1–6 and commits after B has started waiting; B asks 4. Expected: B gets ids 7–10, not a shortage. This test decides whether the optional re-pick is needed.
 6. **Allocation vs stale vehicle edit (WW-25 path):** edit with a version read before allocation fails with its existing 409; `organization_id` stays set.
+7. **Ticket opened during an allocation (FR-014):** 3 eligible, k = 3; a non-blocking ticket is opened on the second vehicle while the allocation holds its advisory lock, and in another run just before. Expected: either the ticket commits first and the allocation reports `available: 2`, or the allocation commits first and the ticket records the client organization; never an allocated vehicle with a ticket from before the allocation.
 
 No test claims deadlock freedom in general (XD-17); each test proves its own pair.
 

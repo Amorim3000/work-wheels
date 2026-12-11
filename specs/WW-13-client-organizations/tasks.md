@@ -27,7 +27,8 @@ Format: `[ID] [P?] [Story] Description` — `[P]` = can run in parallel.
 - [ ] T022 [US1] IT: BR23 path with WW-105's real check (C = 80, F = 50: +10 silent, +11 warning, +31 refused; new organization C = 0 refused; BR23 wins over shortage) — RED first.
 - [ ] T023 [US3] IT concurrency tests 1–5 of test-strategy.md — RED first.
 - [ ] T024 [US3] IT: stale vehicle edit vs allocation (risk R2) — RED first.
-- [ ] T025 [US1] Implement `VehicleAllocationService` per plan.md "Transaction steps" (GREEN for T020–T024).
+- [ ] T024a [US1] Unit and IT for FR-014: a vehicle with an unresolved ticket (blocking or not) is skipped and not counted in `available`; concurrency test 7 of test-strategy.md — RED first. Needs the `VehicleTicketGuard` port agreed with the WW-116 developer (plan.md, "Unresolved tickets").
+- [ ] T025 [US1] Implement `VehicleAllocationService` per plan.md "Transaction steps" (GREEN for T020–T024a).
 
 ## Phase 3: User Story 1 — allocate (P1) — blocked
 

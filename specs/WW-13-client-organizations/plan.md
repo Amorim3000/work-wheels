@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-06 (AC rewording, PO), XD-07 (General quota, PO), XD-04 (PO via WW-105), XD-01/XD-02/XD-17 (WW-105 capacity contract, developer contract), WW-15/WW-36 Xray correction (QA).
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved (QA Manual §2.3 approval of spec and plan pending). Pending: XD-06 (AC rewording, PO), XD-07 (General quota, PO), XD-04 (PO via WW-105), XD-01/XD-02/XD-17 (WW-105 capacity contract, developer contract), WW-15/WW-36 Xray correction (QA).
 
 # Implementation Plan: WW-13 — Create client organizations and allocate vehicles
 
@@ -53,7 +53,7 @@ One transaction, begun in operator scope:
 1. **Check the organization:** client organization exists, else `404 ORGANIZATION_NOT_FOUND` (operator organization included).
 2. **BR23 first:** `HubCapacity.admitAllocation(organizationId, k)` (WW-105, `Propagation.MANDATORY`). It locks the organization row and evaluates BR23 with F + k, where F comes from the shared count (XD-02). `BELOW_ALLOCATED_FLEET` → `409 HUB_CAPACITY_BELOW_FLEET`, nothing changed. `ACCEPTED_WITH_MARGIN_WARNING` → remember the warning. Calling it **before** the update means F + k is not counted twice.
 3. **(Optional guard)** If the request carries `expectedAllocatedCount` and it differs from F before the addition (`CapacityDecision.allocatedVehicles`, see contract property 7) → `409 ALLOCATION_CHANGED` (see "Retries").
-4. **Pick and lock vehicles:** `SELECT id FROM vehicle WHERE organization_id IS NULL AND state = 'AVAILABLE' ORDER BY id LIMIT k FOR UPDATE` (plain locks, no `SKIP LOCKED`).
+4. **Pick and lock vehicles:** read the eligible candidates in ascending id without locking; take each candidate's maintenance advisory lock and drop those with an unresolved ticket, through the `VehicleTicketGuard` port (FR-014, "Unresolved tickets" below); then `SELECT … FOR UPDATE` the first k remaining rows and re-check the predicate under the lock (plain locks, no `SKIP LOCKED`). Lock order: organization → maintenance advisory locks (ascending id) → vehicle rows (XD-17).
 5. **Short result:** if fewer than k rows, count eligible vehicles (`available`) → `409 INSUFFICIENT_VEHICLES`; roll back. With the plain form above, a row that a competing allocation took while this query waited should be skipped and the scan should continue to the next eligible row, so no false shortage is expected; concurrency test 5 checks this. A single re-pick after the recount is added **only if** test 5 shows a short result.
 6. **Update:** `UPDATE vehicle SET organization_id = :org, version = version + 1 WHERE id = ANY(:ids) AND organization_id IS NULL AND state = 'AVAILABLE'`; row count must equal k, else roll back (defensive; the locks make it unreachable). State, `active` and `current_hub_id` are not touched.
 7. **Commit** and return the ids, the new F and the warnings.
@@ -66,6 +66,14 @@ What it serializes:
 - two allocations to the **same** organization: on the organization row (scenario 11);
 - allocation vs capacity change / hub registration on the same organization: on the organization row (scenario 12);
 - two allocations to **different** organizations: on the vehicle rows; step 5 prevents a false shortage (scenario 10).
+
+## Unresolved tickets (FR-014; PO decision in PR #84)
+
+The PO decided that a vehicle with unresolved tickets must not change organization, and the WW-116 developer offered `MaintenanceApi.hasUnresolvedTicket(vehicleId)` ([PR #84](https://github.com/Amorim3000/work-wheels/pull/84#discussion_r4874715818)). The allocation lives in `fleet`, and `fleet` may depend only on `organization` (components.md, Table 4.4), while `maintenance` already depends on `fleet.api`. Calling `MaintenanceApi` from `fleet` would create a cycle. Proposal (Engineering recommendation; Developer contract with the WW-116 developer):
+
+- `fleet.api` declares a port `VehicleTicketGuard` with one method, `Set<UUID> lockAndFindWithUnresolvedTickets(List<UUID> vehicleIds)`, `Propagation.MANDATORY`; it takes each vehicle's maintenance advisory lock in ascending id and returns the vehicles with an unresolved ticket. This is the same pattern as WW-105's `HubOccupancy` port.
+- `maintenance` implements it with its own query (the one behind the offered `hasUnresolvedTicket`). Holding the advisory lock until commit means a ticket opened at the same moment either commits first (the vehicle is skipped) or waits and records the new organization.
+- Until the WW-116 code with the advisory lock (PR #106) is on `main`, WW-13 is not implemented without this port, and no stub goes into production code.
 
 ## Retries and accidental duplicates (Engineering recommendation, needs developer agreement)
 

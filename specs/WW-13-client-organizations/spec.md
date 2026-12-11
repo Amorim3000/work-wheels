@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-06 (AC1, AC2, AC3, AC6 rewording, PO), XD-07 (General quota after allocation, PO), XD-04 (organizations already below BR23, PO via WW-105), XD-01/XD-02/XD-17 (WW-105 capacity contract, developer contract), WW-15/WW-36 Xray correction (QA).
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved. Pending: human approval of this spec and its plan (QA Manual §2.3), XD-06 (AC1, AC2, AC3, AC6 rewording, PO), XD-07 (General quota after allocation, PO), XD-04 (organizations already below BR23, PO via WW-105), XD-01/XD-02/XD-17 (WW-105 capacity contract, developer contract), WW-15/WW-36 Xray correction (QA).
 
 # Feature Specification: WW-13 — Create client organizations and allocate vehicles
 
@@ -126,6 +126,7 @@ As the platform, I keep allocation correct under invalid input, concurrent reque
 | FR-011 | Only `FLEET_MANAGER` may create organizations and allocate vehicles. Other roles get 403. A client role never sees another organization or unallocated vehicles. `ADMIN` keeps today's read-only list of organization metadata (id, name, kind, default department) needed to invite client managers, and gets no allocation data and no business permission. | Official requirement. Source: Jira AC6, BR17, ADR 0014, 0016. The `ADMIN` list part is a Reviewer decision (RQ-6); AC6 wording is in the AC table |
 | FR-012 | Invalid input saves nothing. The new allocation operation answers `422 VALIDATION_FAILED` with field errors; organization creation keeps its current validation and codes. | Official requirement. Source: Jira AC4, ADR 0016; codes per XD-14 |
 | FR-013 | Organization name rules are unchanged: required, at most 120 characters, unique case-sensitively. | Reviewer decision (RQ-7); V3 |
+| FR-014 | A vehicle with an unresolved maintenance ticket (any kind, blocking or not) MUST NOT be allocated: it is not eligible, so it is skipped by the pick and not counted in `available`. A ticket keeps the `organization_id` it was opened with; allocation never rewrites tickets. | PO decision ([PR #84](https://github.com/Amorim3000/work-wheels/pull/84#issuecomment-7556476102), 2026-12-09: "a vehicle must not be transferred to another organization while it has unresolved tickets"; the ticket organization is historical). Check mechanism: Engineering recommendation, Developer contract with the WW-116 developer (plan.md, "Unresolved tickets") |
 
 ### Key Entities
 
