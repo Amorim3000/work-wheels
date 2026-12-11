@@ -32,6 +32,7 @@ The QA Manual was not edited.
 | Cucumber `AcceptanceIT` | 105 scenarios, 0 failures (92 from `features/organization/hubs.feature`, the test-design feature with only a header added) |
 | `HubConcurrencyIT` | 14 cases (C-1…C-10 of the test design), 0 failures, about 58 s; forced orders by waiting on a blocked backend in `pg_stat_activity` |
 | `make e2e` (own stack `ww105-e2e`) | PASS at `4114ac4`: 54/54, including the two hub tests |
+| CI on the PR | PASS. CI at head `80f08ff` (code identical to `14e6440`; later commits are docs only): all checks passed, including backend unit + integration + Cucumber, Playwright on the real stack, SonarCloud and the quality gate. Runs [48803501689](https://github.com/Amorim3000/work-wheels/actions/runs/48803501689) (pull_request) and [48803491134](https://github.com/Amorim3000/work-wheels/actions/runs/48803491134) (push). |
 | Negative control T027 | V9 with `ENABLE/FORCE ROW LEVEL SECURITY` on `hub` commented out → `HubCapacityIT` 2 failures (`rowLevelSecurityFiltersHubsForEveryScope`, `underAnotherOrganizationsScopeAHubIsIndistinguishableFromARandomId`); migration restored, 0 failures |
 | Coverage (JaCoCo report, no threshold changed) | `organization.domain` 100% lines / 98% branches; `organization.application` 94% / 82%; `fleet.application` 94% / 82%; `seed` 98% / 100% |
 
