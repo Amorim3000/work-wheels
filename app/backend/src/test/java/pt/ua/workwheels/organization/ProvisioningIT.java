@@ -67,13 +67,29 @@ class ProvisioningIT {
         admin = "admin-" + suffix;
         fleet = "fleet-" + suffix;
         managerA = "manager-a-" + suffix;
+        account(admin);
         jdbc.sql("INSERT INTO membership (subject, role) VALUES (?, 'ADMIN')")
                 .param(admin)
                 .update();
+        account(managerA);
         jdbc.sql(
                         "INSERT INTO membership (subject, role, organization_id, department_id) VALUES (?, 'CLIENT_MANAGER', ?, ?)")
                 .params(managerA, clientA, departmentA)
                 .update();
+    }
+
+    /** WW-86 foundation: a membership needs its account (fk_membership_account). */
+    private void account(String subject) {
+        jdbc.sql("INSERT INTO account (subject) VALUES (?) ON CONFLICT DO NOTHING")
+                .param(subject)
+                .update();
+    }
+
+    private long accounts(String subject) {
+        return jdbc.sql("SELECT count(*) FROM account WHERE subject = ? AND status = 'ACTIVE'")
+                .param(subject)
+                .query(Long.class)
+                .single();
     }
 
     private Command cmd(Role role, UUID org, UUID dept) {
@@ -187,10 +203,13 @@ class ProvisioningIT {
                 invitations.bind(sub, id.toString(), "EMPLOYEE", command.email()).orElseThrow();
         assertThat(membership.organizationId()).isEqualTo(clientA);
         assertThat(memberships.findBySubject(sub)).hasSize(1);
+        // WW-86 foundation: binding creates the account in the same transaction.
+        assertThat(accounts(sub)).isEqualTo(1);
         // Reuse by another identity fails.
         assertThat(invitations.bind("other-" + suffix, id.toString(), "EMPLOYEE", command.email()))
                 .isEmpty();
         assertThat(memberships.findBySubject("other-" + suffix)).isEmpty();
+        assertThat(accounts("other-" + suffix)).isZero();
         // The identity that consumed it (a concurrent first request) gets its membership back, and
         // no second one is created.
         assertThat(invitations.bind(sub, id.toString(), "EMPLOYEE", command.email()))
@@ -267,7 +286,8 @@ class ProvisioningIT {
         UUID first =
                 UUID.fromString(
                         "00000000-0000-0000-0000-" + UUID.randomUUID().toString().substring(24));
-        jdbc.sql("INSERT INTO department (id, organization_id, name) VALUES (?, ?, 'Aaa ' || ?)")
+        jdbc.sql(
+                        "INSERT INTO department (id, organization_id, name, quota) VALUES (?, ?, 'Aaa ' || ?, 0)")
                 .params(first, clientB, suffix)
                 .update();
         UUID general = organizations.find(clientB).orElseThrow().defaultDepartmentId();
@@ -380,7 +400,7 @@ class ProvisioningIT {
     void theDatabaseRefusesASecondDefaultDepartmentInAnOrganization() {
         assertThatThrownBy(() ->
                         jdbc.sql(
-                                        "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, 'Second ' || ?, true)")
+                                        "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, 'Second ' || ?, true, 0)")
                                 .params(UUID.randomUUID(), clientA, suffix)
                                 .update())
                 .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
@@ -523,6 +543,7 @@ class ProvisioningIT {
     void anIdentityHoldsSeveralExplicitlyAssignedRolesAndAdminDoesNotReplaceTheOthers() {
         String sub = "dual-" + suffix;
         UUID operator = organizations.operatorOrganization();
+        account(sub);
         jdbc.sql(
                         "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'FLEET_MANAGER', ?)")
                 .params(sub, operator)
@@ -550,5 +571,25 @@ class ProvisioningIT {
                                 .update())
                 .as("the same role cannot be held twice")
                 .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+    }
+
+    // ---- WW-86 foundation: the account row --------------------------------------------------
+
+    @Test
+    void provisioningAnAdminCreatesItsActiveAccountOnce() {
+        String sub = "new-admin-" + suffix;
+        memberships.provisionAdmin(sub);
+        memberships.provisionAdmin(sub);
+        assertThat(accounts(sub)).isEqualTo(1);
+    }
+
+    @Test
+    void aMembershipCannotExistWithoutItsAccount() {
+        assertThatThrownBy(() ->
+                        jdbc.sql("INSERT INTO membership (subject, role) VALUES (?, 'ADMIN')")
+                                .param("orphan-" + suffix)
+                                .update())
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_membership_account");
     }
 }

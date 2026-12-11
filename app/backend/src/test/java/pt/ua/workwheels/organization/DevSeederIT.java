@@ -23,6 +23,8 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class DevSeederIT {
     @Autowired private JdbcClient jdbc;
+    @Autowired private pt.ua.workwheels.organization.api.HubOccupancy occupancy;
+    @Autowired private org.springframework.transaction.support.TransactionTemplate tx;
     @MockitoBean private AuthentikClient authentik;
     @MockitoBean private InvitationMailer mailer;
 
@@ -35,7 +37,7 @@ class DevSeederIT {
         given(authentik.userUuid(anyString()))
                 .willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
 
-        new DevSeeder(jdbc, authentik).run(null);
+        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
 
         assertThat(
                         count(
@@ -72,11 +74,11 @@ class DevSeederIT {
     void runningTheSeedAgainChangesNothing() {
         given(authentik.userUuid(anyString()))
                 .willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
-        new DevSeeder(jdbc, authentik).run(null);
+        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
         long memberships = count("SELECT count(*) FROM membership");
         long departments = count("SELECT count(*) FROM department");
 
-        new DevSeeder(jdbc, authentik).run(null);
+        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
 
         assertThat(count("SELECT count(*) FROM membership")).isEqualTo(memberships);
         assertThat(count("SELECT count(*) FROM department")).isEqualTo(departments);
@@ -90,7 +92,7 @@ class DevSeederIT {
                 .willThrow(new IllegalStateException("Authentik unavailable"));
         given(authentik.userUuid("carlos.mendes")).willReturn(Optional.empty());
 
-        new DevSeeder(jdbc, authentik).run(null);
+        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
 
         assertThat(
                         count(

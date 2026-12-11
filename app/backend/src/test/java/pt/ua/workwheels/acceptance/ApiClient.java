@@ -19,6 +19,7 @@ public class ApiClient {
     private final HttpClient http = HttpClient.newHttpClient();
     private final Environment environment;
     private Persona persona;
+    private String token;
     private HttpResponse<String> last;
 
     @Autowired
@@ -47,6 +48,13 @@ public class ApiClient {
 
     void signInAs(Persona persona) {
         this.persona = persona;
+        this.token = null;
+    }
+
+    /** Any signed test token (WW-105 personas of per-scenario organizations); null = anonymous. */
+    void signInWithToken(String token) {
+        this.persona = null;
+        this.token = token;
     }
 
     HttpResponse<String> send(String method, String path, String jsonBody) {
@@ -56,6 +64,8 @@ public class ApiClient {
                         .header("Accept", "application/json");
         if (persona != null) {
             request.header("Authorization", "Bearer " + persona.token());
+        } else if (token != null) {
+            request.header("Authorization", "Bearer " + token);
         }
         if (jsonBody == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
@@ -76,5 +86,14 @@ public class ApiClient {
 
     HttpResponse<String> last() {
         return last;
+    }
+
+    /**
+     * A separate driver with the same server and the given token (concurrent calls, side reads).
+     */
+    ApiClient copyWithToken(String token) {
+        ApiClient copy = new ApiClient(environment);
+        copy.signInWithToken(token);
+        return copy;
     }
 }

@@ -1,0 +1,451 @@
+package pt.ua.workwheels.seed;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.support.PostgresTestConfiguration;
+import pt.ua.workwheels.support.TestJwtConfiguration;
+
+/**
+ * Loading twice against real PostgreSQL leaves the same rows (idempotency), and the loader runs on
+ * startup when enabled.
+ */
+@SpringBootTest(properties = "work-wheels.seed.synthetic.enabled=true")
+@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
+class SyntheticDataLoaderIT {
+    @Autowired private SyntheticDataLoader loader;
+    @Autowired private JdbcClient jdbc;
+    @Autowired private TransactionTemplate tx;
+
+    /**
+     * The vehicle table is under row-level security (ADR 0016): direct SQL needs the explicit
+     * system scope inside a transaction.
+     */
+    private <T> T system(Supplier<T> work) {
+        return TenantContext.system(() -> tx.execute(status -> work.get()));
+    }
+
+    private long count(String sql) {
+        return system(() -> jdbc.sql(sql).query(Long.class).single());
+    }
+
+    @Test
+    void runningTwiceKeepsTheSameRowCounts() {
+        loader.load();
+        long orgs = count("SELECT count(*) FROM organization");
+        long depts = count("SELECT count(*) FROM department");
+        long vehicles = count("SELECT count(*) FROM vehicle");
+        long attributes = count("SELECT count(*) FROM vehicle_attribute");
+
+        loader.load();
+
+        assertThat(count("SELECT count(*) FROM organization")).isEqualTo(orgs);
+        assertThat(count("SELECT count(*) FROM department")).isEqualTo(depts);
+        assertThat(count("SELECT count(*) FROM vehicle")).isEqualTo(vehicles);
+        assertThat(count("SELECT count(*) FROM vehicle_attribute")).isEqualTo(attributes);
+        assertThat(count("SELECT count(*) FROM vehicle WHERE identifier LIKE 'bike-%'"))
+                .isGreaterThanOrEqualTo(SyntheticDataset.VEHICLE_COUNT);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM organization WHERE id IN ('bf1e5b18-4b4e-42df-874e-899838608531','c5a995de-49f9-4541-9e48-57186f68e851','7d2f4c9e-5b1a-4f6e-9c3d-1e8a0b7c4d22')"))
+                .isEqualTo(3);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM department WHERE organization_id IN (SELECT id FROM organization WHERE name IN ('Work Wheels','Hospital da Ria','Universidade de Aveiro'))"))
+                .isEqualTo(6);
+    }
+
+    @Test
+    void refusesToAdoptAVehicleOwnedByAnotherOrganization() {
+        loader.load();
+        UUID owner =
+                system(() ->
+                        jdbc.sql(
+                                        "SELECT organization_id FROM vehicle WHERE identifier = 'bike-001'")
+                                .query(UUID.class)
+                                .single());
+        UUID other =
+                system(() ->
+                        jdbc.sql("SELECT id FROM organization WHERE id <> ? LIMIT 1")
+                                .param(owner)
+                                .query(UUID.class)
+                                .single());
+        UUID hub =
+                system(() ->
+                        jdbc.sql("SELECT current_hub_id FROM vehicle WHERE identifier = 'bike-001'")
+                                .query(UUID.class)
+                                .optional()
+                                .orElse(null));
+        // A vehicle at a hub must leave it before its organization changes (I3).
+        system(() ->
+                jdbc.sql(
+                                "UPDATE vehicle SET current_hub_id = NULL, organization_id = ? WHERE identifier = 'bike-001'")
+                        .param(other)
+                        .update());
+        try {
+            assertThatThrownBy(loader::load)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("bike-001");
+        } finally {
+            system(() ->
+                    jdbc.sql(
+                                    "UPDATE vehicle SET organization_id = ?, current_hub_id = ? WHERE identifier = 'bike-001'")
+                            .params(owner, hub)
+                            .update());
+        }
+    }
+
+    @Test
+    void refusesToAdoptADepartmentWhoseIdHoldsOtherContent() {
+        loader.load();
+        UUID id = SyntheticDataset.RESEARCH_LOGISTICS;
+        system(() ->
+                jdbc.sql("UPDATE department SET name = 'Edited by a user' WHERE id = ?")
+                        .param(id)
+                        .update());
+        try {
+            assertThatThrownBy(loader::load)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(id.toString());
+        } finally {
+            system(() ->
+                    jdbc.sql("UPDATE department SET name = 'Research Logistics' WHERE id = ?")
+                            .param(id)
+                            .update());
+        }
+    }
+
+    private UUID defaultDepartmentOf(UUID organization) {
+        // single() fails unless there is exactly one: the V8 rule, asked of the database.
+        return system(() ->
+                jdbc.sql("SELECT id FROM department WHERE organization_id = ? AND is_default")
+                        .param(organization)
+                        .query(UUID.class)
+                        .single());
+    }
+
+    @Test
+    void everyLoadedOrganizationEndsWithExactlyOneDefaultDepartment() {
+        loader.load();
+        String loaded = "('Work Wheels','Hospital da Ria','Universidade de Aveiro')";
+        assertThat(count("SELECT count(*) FROM organization WHERE name IN " + loaded)).isEqualTo(3);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM organization o WHERE o.name IN "
+                                        + loaded
+                                        + " AND (SELECT count(*) FROM department d"
+                                        + " WHERE d.organization_id = o.id AND d.is_default) <> 1"))
+                .isZero();
+    }
+
+    @Test
+    void refusesToAdoptADepartmentWhoseDefaultFlagDiffers() {
+        loader.load();
+        UUID id = SyntheticDataset.FACILITIES;
+        system(() ->
+                jdbc.sql("UPDATE department SET is_default = false WHERE id = ?")
+                        .param(id)
+                        .update());
+        try {
+            assertThatThrownBy(loader::load)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(id.toString());
+        } finally {
+            system(() ->
+                    jdbc.sql("UPDATE department SET is_default = true WHERE id = ?")
+                            .param(id)
+                            .update());
+        }
+    }
+
+    @Test
+    void refusesToAcceptAVehicleWhoseAttributesWereEdited() {
+        loader.load();
+        String where =
+                " WHERE attribute_name = 'model' AND vehicle_id = (SELECT id FROM vehicle WHERE identifier = 'bike-002')";
+        String original =
+                system(() ->
+                        jdbc.sql("SELECT attribute_value FROM vehicle_attribute" + where)
+                                .query(String.class)
+                                .single());
+        system(() ->
+                jdbc.sql("UPDATE vehicle_attribute SET attribute_value = 'edited'" + where)
+                        .update());
+        try {
+            assertThatThrownBy(loader::load)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("bike-002");
+        } finally {
+            system(() ->
+                    jdbc.sql("UPDATE vehicle_attribute SET attribute_value = ?" + where)
+                            .param(original)
+                            .update());
+        }
+    }
+
+    // ---- WW-105: real hubs (FR-019, SC-005) --------------------------------------------------
+
+    @Test
+    void loadsFourHubsAndPlacesEveryClientVehicleActiveWithinBr11AndBr23() {
+        loader.load();
+        loader.load(); // idempotent with hubs as well
+
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM hub WHERE id::text LIKE '4b6f2c1e-9a3d-4e57-8b21-6c0d9e3f1a0%'"))
+                .isEqualTo(4);
+        String seeded = "identifier ~ '^bike-[0-9]{3}$'"; // the seed's own identifiers only
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM vehicle WHERE "
+                                        + seeded
+                                        + " AND organization_id IS NOT NULL AND (current_hub_id IS NULL OR NOT active)"))
+                .as("every client vehicle placed and active")
+                .isZero();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM vehicle WHERE "
+                                        + seeded
+                                        + " AND organization_id IS NULL AND (current_hub_id IS NOT NULL OR active)"))
+                .as("the operator's pool stays at no hub and inactive")
+                .isZero();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM vehicle WHERE "
+                                        + seeded
+                                        + " AND organization_id IS NULL"))
+                .isEqualTo(23);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM hub h WHERE h.id::text LIKE '4b6f2c1e-%' AND"
+                                        + " (SELECT count(*) FROM vehicle v WHERE v.current_hub_id = h.id) > coalesce(h.rule_capacity, h.physical_capacity)"))
+                .as("no hub over capacity")
+                .isZero();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM vehicle v JOIN hub h ON h.id = v.current_hub_id WHERE v.organization_id <> h.organization_id"))
+                .isZero();
+        // From the database (SC-005): BR23 over every vehicle of the organization (other tests may
+        // add some), and no margin warning for the seed's own vehicles (3C >= 4F).
+        String seededOrgs =
+                " FROM organization o WHERE o.id IN ('"
+                        + SyntheticDataset.HOSPITAL
+                        + "', '"
+                        + SyntheticDataset.UNIVERSITY
+                        + "')) t";
+        String c =
+                "(SELECT coalesce(sum(coalesce(h.rule_capacity, h.physical_capacity)), 0) FROM hub h"
+                        + " WHERE h.organization_id = o.id) AS c, ";
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM (SELECT "
+                                        + c
+                                        + "(SELECT count(*) FROM vehicle v WHERE v.organization_id = o.id) AS f"
+                                        + seededOrgs
+                                        + " WHERE t.c < t.f"))
+                .as("BR23 on every seeded organization")
+                .isZero();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM (SELECT "
+                                        + c
+                                        + "(SELECT count(*) FROM vehicle v WHERE v.organization_id = o.id AND "
+                                        + seeded.replace("identifier", "v.identifier")
+                                        + ") AS f"
+                                        + seededOrgs
+                                        + " WHERE 3 * t.c < 4 * t.f"))
+                .as("no margin warning for the seeded fleet")
+                .isZero();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM hub WHERE id::text LIKE '4b6f2c1e-%' AND physical_capacity < (SELECT count(*) FROM vehicle v WHERE v.current_hub_id = hub.id)"))
+                .isZero();
+    }
+
+    @Test
+    void vehiclesAddedLaterBelowTheMarginDoNotStopTheLoad() {
+        // CI 2026-12-11: other tests allocate vehicles to the seeded Hospital. 70 places for 48 + 6
+        // is under the 0.75 margin (a warning), not under BR23, so the seed must still load.
+        loader.load();
+        java.util.List<UUID> extra = new java.util.ArrayList<>();
+        try {
+            for (int i = 0; i < 6; i++) {
+                UUID id = UUID.randomUUID();
+                extra.add(id);
+                system(() ->
+                        jdbc.sql(
+                                        "INSERT INTO vehicle (id, identifier, type, state, organization_id, version, active)"
+                                                + " VALUES (?, ?, 'ELECTRIC_BIKE', 'AVAILABLE', ?, 0, false)")
+                                .params(id, "extra-" + id, SyntheticDataset.HOSPITAL)
+                                .update());
+            }
+            loader.load();
+        } finally {
+            extra.forEach(id ->
+                    system(() -> jdbc.sql("DELETE FROM vehicle WHERE id = ?").param(id).update()));
+        }
+    }
+
+    @Test
+    void refusesAHubWhoseFixedIdHoldsOtherContent() {
+        loader.load();
+        UUID id = SyntheticDataset.HUBS.get(0).id();
+        system(() ->
+                jdbc.sql("UPDATE hub SET name = 'Renamed by a user' WHERE id = ?")
+                        .param(id)
+                        .update());
+        try {
+            assertThatThrownBy(loader::load)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(id.toString());
+        } finally {
+            String name = SyntheticDataset.HUBS.get(0).name();
+            system(() ->
+                    jdbc.sql("UPDATE hub SET name = ? WHERE id = ?").params(name, id).update());
+        }
+    }
+
+    // ---- Restart after legitimate changes, and refusal without partial writes -----------------
+
+    @Test
+    void restartsAfterTheHubCapacityWasLegitimatelyChanged() {
+        // Physical capacity is changed through the hub API (WW-105) and the rule capacity through
+        // WW-23: neither is identity, and neither may stop the application from starting again.
+        loader.load();
+        SyntheticDataset.HubSpec hub = SyntheticDataset.HUBS.get(0);
+        system(() ->
+                jdbc.sql("UPDATE hub SET physical_capacity = ?, rule_capacity = ? WHERE id = ?")
+                        .params(hub.physicalCapacity() + 5, hub.physicalCapacity(), hub.id())
+                        .update());
+        try {
+            loader.load();
+        } finally {
+            system(() ->
+                    jdbc.sql(
+                                    "UPDATE hub SET physical_capacity = ?, rule_capacity = NULL WHERE id = ?")
+                            .params(hub.physicalCapacity(), hub.id())
+                            .update());
+        }
+    }
+
+    @Test
+    void restartsAfterAVehicleLeftItsHub() {
+        // A trip (WW-87), a relocation (WW-33) or a withdrawal (WW-91) takes a vehicle off its hub
+        // or deactivates it: operational state, not seed identity.
+        loader.load();
+        String identifier =
+                SyntheticDataset.vehicles(SyntheticDataset.SEED).stream()
+                        .filter(v -> v.hubId() != null)
+                        .findFirst()
+                        .orElseThrow()
+                        .identifier();
+        String where = " WHERE identifier = '" + identifier + "'";
+        UUID hub =
+                system(() ->
+                        jdbc.sql("SELECT current_hub_id FROM vehicle" + where)
+                                .query(UUID.class)
+                                .single());
+        system(() ->
+                jdbc.sql("UPDATE vehicle SET current_hub_id = NULL, active = false" + where)
+                        .update());
+        try {
+            loader.load();
+        } finally {
+            system(() ->
+                    jdbc.sql("UPDATE vehicle SET current_hub_id = ?, active = true" + where)
+                            .param(hub)
+                            .update());
+        }
+    }
+
+    @Test
+    void refusesADatabaseLoadedWithTheOlderProfile() {
+        // synthetic-inventory-100 stored the hub as a hub_id attribute and placed nothing.
+        loader.load();
+        String vehicle = "(SELECT id FROM vehicle WHERE identifier = 'bike-003')";
+        system(() ->
+                jdbc.sql(
+                                "INSERT INTO vehicle_attribute (vehicle_id, attribute_name, attribute_value)"
+                                        + " VALUES ("
+                                        + vehicle
+                                        + ", 'hub_id', 'hub-003')")
+                        .update());
+        try {
+            assertThatThrownBy(loader::load)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("bike-003")
+                    .hasMessageContaining("fresh or reset database");
+        } finally {
+            system(() ->
+                    jdbc.sql(
+                                    "DELETE FROM vehicle_attribute WHERE attribute_name = 'hub_id' AND vehicle_id = "
+                                            + vehicle)
+                            .update());
+        }
+    }
+
+    @Test
+    void aRefusedLoadLeavesNoPartialWrites() {
+        // The refusal is found at the vehicles, after organizations, departments and hubs: the
+        // whole load is one transaction, so the department the load would recreate stays absent.
+        loader.load();
+        SyntheticDataset.Dept dept =
+                SyntheticDataset.DEPARTMENTS.stream()
+                        .filter(d -> d.id().equals(SyntheticDataset.RESEARCH_LOGISTICS))
+                        .findFirst()
+                        .orElseThrow();
+        String where =
+                " WHERE attribute_name = 'model' AND vehicle_id = (SELECT id FROM vehicle WHERE identifier = 'bike-002')";
+        String original =
+                system(() ->
+                        jdbc.sql("SELECT attribute_value FROM vehicle_attribute" + where)
+                                .query(String.class)
+                                .single());
+        system(() -> jdbc.sql("DELETE FROM department WHERE id = ?").param(dept.id()).update());
+        system(() ->
+                jdbc.sql("UPDATE vehicle_attribute SET attribute_value = 'edited'" + where)
+                        .update());
+        try {
+            assertThatThrownBy(loader::load).isInstanceOf(IllegalStateException.class);
+            assertThat(count("SELECT count(*) FROM department WHERE id = '" + dept.id() + "'"))
+                    .isZero();
+        } finally {
+            system(() ->
+                    jdbc.sql("UPDATE vehicle_attribute SET attribute_value = ?" + where)
+                            .param(original)
+                            .update());
+            system(() ->
+                    jdbc.sql(
+                                    "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, ?, ?, 0) ON CONFLICT DO NOTHING")
+                            .params(dept.id(), dept.organizationId(), dept.name(), dept.isDefault())
+                            .update());
+        }
+    }
+
+    @Test
+    void aDepartmentTheLoadCreatesStartsWithTheOrganizationsAllocatedVehicles() {
+        // WW-23 initial-quota rule (XD-07): quota = F at creation, F read across organizations.
+        loader.load();
+        UUID dept = SyntheticDataset.RESEARCH_LOGISTICS;
+        system(() -> jdbc.sql("DELETE FROM department WHERE id = ?").param(dept).update());
+
+        loader.load();
+
+        assertThat(count("SELECT quota FROM department WHERE id = '" + dept + "'"))
+                .isEqualTo(
+                        count(
+                                "SELECT count(*) FROM vehicle WHERE organization_id = '"
+                                        + SyntheticDataset.UNIVERSITY
+                                        + "'"))
+                .isPositive();
+    }
+}
