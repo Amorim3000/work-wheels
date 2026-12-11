@@ -48,13 +48,13 @@ Note: `~/.m2` on the author's machine has root-owned folders, so Maven ran with 
 - The organization filter on the hub list only narrows (F-03); a malformed filter gives an empty list. Coordinates with more than 6 decimals and a missing version are 422 (F-06, F-07). Writes by client roles are 403, not 404 (F-01, authorization matrix).
 - A blank or missing `hubId` on placement is 422; a malformed one is 404 `HUB_NOT_FOUND`. Malformed JSON is 400 `MALFORMED_REQUEST` (not in the contract).
 - Hub registration under a client scope treats another organization like an unknown id (the `organization` table has no RLS).
-- The seed writes hubs with SQL in the system scope and allocates vehicles directly; BR11 is checked per placement and BR23 with its margin once after loading. A database loaded with the older profile is refused at startup, but by then the four hubs are already inserted (nothing is deleted).
+- The seed writes hubs with SQL in the system scope and allocates vehicles directly; BR11 is checked per placement and BR23 (C ≥ F, over all the organization's vehicles) once after loading; the no-warning margin is a property of the dataset, checked by the tests, not a startup rule. A database loaded with the older profile is refused at startup, but by then the four hubs are already inserted (nothing is deleted).
 
 ### Independent reviews (AI, 2026-12-11; human review pending)
 
 | Reviewer | Result | Disposition |
 | --- | --- | --- |
-| Subagent, correctness and concurrency | Nothing important. Minor: seed relied on data for BR23; blank `hubId` gave 404 | Both fixed (`4114ac4`) |
+| Subagent, correctness and concurrency | Nothing important. Minor: seed relied on data for BR23; blank `hubId` gave 404 | Both fixed (`4114ac4`); the seed check was narrowed to BR23 in `14e6440` after CI |
 | Subagent, security and isolation | Nothing exploitable. Low: organization-existence oracle on registration under a client scope (latent); seed entry point is public; TECHNICIAN reads all hubs (by design) | Oracle fixed (`e8c5652`); the other two noted below |
 | Subagent, architecture and test quality | Vacuous or weak checks (effective-capacity step, empty-list step, telemetry step, Playwright client test, seed BR23, FR-018); axe missing; ArchUnit gaps; forced-order tests prove blocking but not which row | Vacuous checks fixed (`4114ac4`); the rest noted below |
 | Codex CLI (`codex review --base origin/main`) | No actionable correctness defect; its own `make test` could not run (Maven lock file) | none needed |
@@ -82,5 +82,5 @@ Claude Code (Opus 5.5) wrote the code, tests and this handoff, under the impleme
 
 ## 4. Sign-off
 
-- **Author handoff:** completed on 2026-12-11 at `4114ac4` (code); later commits only touch documentation.
+- **Author handoff:** completed on 2026-12-11. Local `make verify` and `make e2e` ran at `4114ac4`. `14e6440` then fixed a seed check that CI exposed (the loader refused to start on a margin warning caused by vehicles from other tests): `SyntheticDataLoaderIT` (10/10, with a new regression test that fails on the old loader) and `DevSeederAfterSyntheticSeedIT` were rerun locally, and CI on the PR is the reference for the whole suite at the head.
 - **Independent review / QA verification:** pending.
