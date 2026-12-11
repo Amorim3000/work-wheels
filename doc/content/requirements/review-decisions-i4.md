@@ -8,7 +8,9 @@
 
 The nine I4 specs owned by Francisco Correia (WW-105, WW-23, WW-22, WW-117, WW-86, WW-91, WW-24, WW-13, WW-33) were reviewed story by story. Reading them side by side showed rules that every story touches (hub capacity, quotas, `currentHub`, the booking snapshot, roles, lock order). Each of those now has one stable id, `XD-nn`, and the nine specs follow it.
 
-What the PO is asked to do: answer **16 items** in [the PO table](#decisions-for-the-product-owner), plus the [story-level items](#story-level-items-for-the-po) with *Accept*, *Reject* or a comment. Most clarify an existing rule. Several would change an official text or acceptance criterion: XD-05 (ADR 0011), XD-06 (WW-13 AC1–AC3, AC6), XD-08 (Appendix B, WW-37), XD-11 (extends D-17), XD-12 (§3.3.1), XD-13 (WW-33 AC2/AC3), XD-15b (extends D-10), XD-18 (WW-117 AC5 and ADR 0008) and WW-23 RQ-08 (WW-23 AC3).
+**Update 2026-12-11:** the PO and the WW-116/34/35/26 developer answered several points in PRs #84, #104 to #108. XD-12 is now a PO decision; the rest of this register is unchanged unless [answers received](#answers-received-in-the-team-prs-2026-12-09-to-2026-12-10) says otherwise. A later answer replaces an earlier one (for example the near-deadline count, corrected by the PO on 2026-12-10).
+
+What the PO is asked to do: answer **15 items** in [the PO table](#decisions-for-the-product-owner), plus the [story-level items](#story-level-items-for-the-po) with *Accept*, *Reject* or a comment. Most clarify an existing rule. Several would change an official text or acceptance criterion: XD-05 (ADR 0011), XD-06 (WW-13 AC1–AC3, AC6), XD-08 (Appendix B, WW-37), XD-11 (extends D-17), XD-12 (§3.3.1), XD-13 (WW-33 AC2/AC3), XD-15b (extends D-10), XD-18 (WW-117 AC5 and ADR 0008) and WW-23 RQ-08 (WW-23 AC3).
 
 The rest is technical: conventions and contracts between developers, listed in [technical decisions](#technical-decisions-and-developer-contracts). The PO does not need to approve them. Developers of other stories do need to agree to them, Afonso Amorim as the WW-30 (Booking) developer in particular.
 
@@ -29,7 +31,7 @@ In the PR review, write one line per item, for example `XD-07: Accept (a)` or `X
 | [XD-08](#xd-08-br19-wording-quota-is-not-transferred) | WW-22, WW-24, WW-30 | Fix the "quota transfer on a department change" wording so it matches BR19? | Accept | Pending PO approval (wording only) |
 | [XD-09](#xd-09-a-booking-keeps-the-conditions-accepted-with-it) | WW-23, WW-30, WW-87, WW-91 | A booking keeps the vehicle type and rule values accepted with it; start allowed until min(start + no-show, end)? | Accept | Pending PO approval (clarifies BR4, BR22) |
 | [XD-11](#xd-11-reassigning-bookings-when-a-vehicle-is-withdrawn) | WW-91, WW-30, WW-28, WW-32 | When no equivalent vehicle exists, keep the booking with a warning and retry at the start? | Accept | Pending PO approval (extends D-17) |
-| [XD-12](#xd-12-retirement-deallocates-the-vehicle) | WW-91, WW-105, WW-13, WW-23 | Does retiring a vehicle also deallocate it and remove it from its hub? | Accept, with physical-removal confirmation | Pending PO approval |
+| [XD-12](#xd-12-retirement-deallocates-the-vehicle) | WW-91, WW-105, WW-13, WW-23 | Does retiring a vehicle also deallocate it and remove it from its hub? | Accept, with physical-removal confirmation | **PO decision** 2026-12-09 ([#107](https://github.com/Amorim3000/work-wheels/pull/107#issuecomment-7556478492)) |
 | [XD-13](#xd-13-currenthub-during-relocation) | WW-33, WW-105 | During a relocation in progress the vehicle has no current hub (D-05), so WW-33 AC2/AC3 change? | Accept | Pending PO approval (Jira AC) |
 | [XD-15a](#xd-15a-an-organization-never-loses-its-last-client-manager) | WW-22, WW-86 | An organization can never lose its last active Client Manager? | Accept | Pending PO approval (new rule) |
 | [XD-15b](#xd-15b-deactivation-also-cancels-bookings-whose-window-is-open) | WW-86, WW-31 | Deactivation also cancels bookings whose start window is open but have no trip? | Accept | Pending PO approval (extends D-10) |
@@ -74,7 +76,7 @@ These need no PO approval. Items marked *Developer contract* need the named owne
 | [XD-14](#xd-14-http-status-codes-and-warnings) | HTTP status codes and warnings | Official ADR 0016 + engineering | All story developers |
 | [XD-15d](#xd-15d-business-roles-come-from-local-memberships) | Business roles come from local memberships on every request | Reviewer decision + engineering; ADR 0014/0018 amendment | Team; WW-85 developer |
 | [XD-16](#xd-16-tenant-isolation-and-module-boundaries) | RLS, tenant context, module boundaries | Official BR17, ADR 0016 + engineering | All story developers |
-| [XD-17](#xd-17-global-lock-order) | Global lock order including booking and trip | Engineering | WW-30, WW-31, WW-87, WW-88 developers |
+| [XD-17](#xd-17-global-lock-order) | Global lock order including booking, trip and the maintenance advisory lock | Engineering | WW-30, WW-31, WW-87, WW-88 developers; WW-28/WW-35 developer (advisory lock agreed 2026-12-10) |
 | [XD-20](#xd-20-migrations-and-integration-order) | Flyway numbering and integration order | Engineering | All story developers |
 | WW-24 usage predicate | WW-24 reuses WW-30's quota-counting predicate through `booking.api` | Developer contract | WW-30 developer |
 | WW-105 hub coordinates | Hubs carry latitude/longitude for BR24 "nearest hub" | Developer contract | WW-88 developer |
@@ -252,11 +254,12 @@ Each entry has the same fields: stories, question, current requirement and sourc
 - **Current requirement:** §3.3.1 (lifecycle), ADR 0013. Nothing says what happens to allocation and hub occupancy.
 - **Proposal:** retirement sets `RETIRED` and inactive. The operator must first confirm that the vehicle has physically left the hub. Then, in the same transaction, the vehicle is deallocated and its current hub cleared. Trips, bookings, tickets and KPI history stay.
 - **Until the PO decides:** a retired vehicle stays allocated, counts in BR23 and keeps its place.
+- **PO decision (2026-12-09, [PR #107](https://github.com/Amorim3000/work-wheels/pull/107#issuecomment-7556478492)):** approved. A retired vehicle still counts in the global retired total. It is deallocated from its organization only after its physical removal is confirmed; until then it still counts as allocated to that organization. Reading for the specs: retirement and the removal confirmation may be separate steps; deallocation and clearing `currentHub` happen together, in the confirmation's transaction.
 - **Example:** an organization with 48 vehicles retires one. Under the proposal F = 47 and its hub frees a place. Under the current rule F stays 48 and the place stays taken.
 - **Rationale:** the change can only lower F and occupancy, so it can never break BR11 or BR23. The confirmation step avoids freeing a place that is still physically occupied.
 - **Recommendation:** accept.
 - **Impact:** Product Specification §3.3.1; WW-91 acceptance criteria and tests; WW-90 KPIs keep historical periods.
-- **Approver:** PO. **Status:** Pending PO approval.
+- **Approver:** PO. **Status:** PO decision (2026-12-09). Sync: Product Specification §3.3.1 (PO), WW-91 spec and tests (Francisco).
 
 ### XD-13 `currentHub` during relocation
 
@@ -343,7 +346,9 @@ Each entry has the same fields: stories, question, current requirement and sourc
 
 Locks are always taken in this order (rows of one type by ascending id), and an operation takes only the locks it needs:
 
-`account → membership → organization → department → ticket → booking → trip → vehicle → hub`
+`account → membership → organization → department → maintenance advisory lock (per vehicle) → ticket → booking → trip → vehicle → hub`
+
+The maintenance advisory lock (`pg_advisory_xact_lock`, one key per vehicle, W35-D8) was added on 2026-12-10 after the WW-35 review ([PR #106](https://github.com/Amorim3000/work-wheels/pull/106#discussion_r4874720605)): every ticket write of a vehicle and the release decision take it before the ticket row, then the vehicle row, then the hub. Checked in the WW-35 code (`PostgresTicketRepository.withVehicleLock`, `TicketWorkService`): no maintenance operation takes an organization, department or booking lock, and none takes the vehicle row before the advisory lock.
 
 | Operation | Locks |
 |---|---|
@@ -358,9 +363,13 @@ Locks are always taken in this order (rows of one type by ascending id), and an 
 | Modify booking (WW-31) | account (shared) → department → booking → vehicle |
 | Start trip (WW-87) | account (shared) → booking → trip → vehicle |
 | End trip (WW-88) | trip → vehicle → hub |
-| Relocation start / completion (WW-33) | ticket → vehicle (→ hub) |
+| Ticket open, start work, resolve and release (WW-116, WW-35) | maintenance advisory lock → ticket → vehicle |
+| Relocation start / completion (WW-33) | maintenance advisory lock → ticket → vehicle (→ hub) |
+| Allocate vehicles with the no-unresolved-ticket check (WW-13) | organization → maintenance advisory lock of each vehicle (ascending id) → vehicles |
 | Deactivate vehicle (WW-91) | vehicle only; reassignment runs afterwards in its own transaction: booking → vehicles |
 
+- **Rule that follows:** an operation that already holds a booking, trip, vehicle or hub lock must not then take the maintenance advisory lock.
+- **Open point (WW-28, Nuno Costa):** the WW-35 review agreed that telemetry ingestion takes the vehicle row lock before applying a blocking fault ([PR #106](https://github.com/Amorim3000/work-wheels/pull/106#discussion_r4874720232)). If the same transaction also opens or escalates a ticket, it must take the maintenance advisory lock first, or it inverts the WW-35 order (vehicle → advisory against advisory → vehicle) and can deadlock.
 - **Status:** this is a proposal; deadlock freedom is shown by concurrency tests per operation, not by this table. It is an engineering decision and a developer contract with the WW-30, WW-31, WW-87 and WW-88 developers.
 
 ### XD-18 Technical metrics per organization
@@ -424,6 +433,59 @@ Locks are always taken in this order (rows of one type by ascending id), and an 
 - **Question:** Table 3.1 gives defaults (maximum duration 120 min, minimum battery 20 %, turnaround 10 min, no-show 15 min), not the range a Client Manager may set.
 - **Proposal:** the PO sets the ranges. Until then the specs keep only technical validation (positive values, battery 0 to 100 %) and do not invent product limits.
 - **Approver:** PO. **Status:** Open, PO input needed (not blocking the start of WW-23, blocking its boundary tests).
+
+## Answers received in the team PRs (2026-12-09 to 2026-12-10)
+
+Read in full on 2026-12-11: descriptions, reviews, inline threads and replies of PRs #79, #80, #84, #102, #104, #105, #106, #107 and #108. PR #102 (this page) and PR #80 have no answer yet. Only what is written in a comment counts; a reply that agrees to do something later is a developer contract, not something already built.
+
+### Product Owner decisions
+
+| Topic | Decision | Source | Stories affected |
+|---|---|---|---|
+| Retirement (XD-12) | Approved: retired vehicles count in the global retired total; deallocated only after physical removal is confirmed | [#107](https://github.com/Amorim3000/work-wheels/pull/107#issuecomment-7556478492), 2026-12-09 | WW-91, WW-105, WW-13, WW-23 |
+| Ticket `organization_id` | Historical: the organization of the vehicle when the ticket was created; it does not follow the vehicle. A vehicle with unresolved tickets must not be transferred to another organization | [#84](https://github.com/Amorim3000/work-wheels/pull/84#issuecomment-7556476102), 2026-12-09 | WW-13 |
+| Ticket workflow | `ASSIGNED → IN_PROGRESS → RESOLVED` is mandatory; no shortcut from ASSIGNED to RESOLVED | [#106](https://github.com/Amorim3000/work-wheels/pull/106#issuecomment-7556477692), 2026-12-09 | WW-33 |
+| Leaving MAINTENANCE | Only with no unresolved blocking ticket **and** proper confirmation that the fault is fixed. Missing or stale telemetry is not proof. Activation never removes a maintenance restriction | [#106](https://github.com/Amorim3000/work-wheels/pull/106#issuecomment-7556477692), 2026-12-09 | WW-91, WW-33 |
+| Stale telemetry | BR5 already decides it: stale is shown as unknown for operational decisions; the last value stays visible with its age for diagnosis | [#105](https://github.com/Amorim3000/work-wheels/pull/105#issuecomment-7556476795), 2026-12-09 | WW-117, WW-105, WW-33 |
+| Fleet dashboard shortage | Operational fleet availability, not booking eligibility; reporting does not repeat Booking's rules | [#107](https://github.com/Amorim3000/work-wheels/pull/107#issuecomment-7556478492), 2026-12-09 | WW-24, WW-117 |
+| Dashboard filters | Organization and type filters carry over to the ticket list later; for now the ticket panel is global and labelled fleet-wide | [#107](https://github.com/Amorim3000/work-wheels/pull/107#issuecomment-7556478492), 2026-12-09 | WW-24, WW-117 |
+| Near-deadline tickets | Only unassigned (`OPEN`) tickets with 25 % or less of the SLA window left, overdue included; not ASSIGNED or IN_PROGRESS. Reuse the shared temporal SLA calculation. This **corrects** the PO's inline reply of the same day | [#107](https://github.com/Amorim3000/work-wheels/pull/107#issuecomment-7595284022), 2026-12-10 17:54 (replaces [17:48](https://github.com/Amorim3000/work-wheels/pull/107#discussion_r4876645711)) | (WW-26; none of the nine) |
+| SLO5 | A shared engineering task for the p95 of the fleet and ticket dashboard endpoints under the 25-user workload, reusing WW-117's instrumentation; no cache before measuring. Francisco creates it and links WW-26 and WW-117 | [#107](https://github.com/Amorim3000/work-wheels/pull/107#issuecomment-7595284022), 2026-12-10 | WW-117 |
+| SLA scope | Global per-priority defaults for the MVP; per-organization or per-contract SLAs are out of scope | [#84](https://github.com/Amorim3000/work-wheels/pull/84#issuecomment-7556476102), 2026-12-09 | WW-33 |
+| Accounts and organizations | ADR 0016: one account belongs to one organization; a person working for several organizations has several accounts. One account may hold several roles inside its organization | [#108](https://github.com/Amorim3000/work-wheels/pull/108#issuecomment-7556479346), 2026-12-09 | WW-22, WW-86 |
+| Approval gates | Not new: QA Manual §2.3 already requires human approval of `spec.md` and `plan.md` before implementing a business feature, and an independent test design for critical features | [#104](https://github.com/Amorim3000/work-wheels/pull/104#issuecomment-7556480208), 2026-12-09 | all nine |
+
+### Developer contracts agreed with Nuno Costa (WW-116, WW-34, WW-35, WW-26, WW-28)
+
+| Contract | Who builds what, and when | Source |
+|---|---|---|
+| `currentHub` is the official location | Fleet owns it (WW-105) and exposes it in `FleetApi`; the technician list then reads it, and the telemetry hub is only "last reported" | [#105](https://github.com/Amorim3000/work-wheels/pull/105#discussion_r4874716944) |
+| One BR5 freshness policy | Defined in `telemetry.api` (limit plus observed and received timestamps; age = the worse of the two clocks). Francisco adds it with WW-117; Nuno then switches WW-34 to it | [#105](https://github.com/Amorim3000/work-wheels/pull/105#discussion_r4874717316) |
+| Ticket list vs detail | The list is outstanding work; the detail still returns a resolved ticket to its assigned technician (regression test on the WW-35 branch, by Nuno) | [#105](https://github.com/Amorim3000/work-wheels/pull/105#discussion_r4874718339) |
+| Cross-story scenario | After WW-105: two hubs, one technician, grouping, then a relocation; location follows Fleet. Written together | [#105](https://github.com/Amorim3000/work-wheels/pull/105#discussion_r4874718687) |
+| Periodic refresh | Plain periodic REST (about 30 s, paused while hidden), one shared hook for WW-116, WW-34 and Francisco's pages; Nuno's follow-up | [#105](https://github.com/Amorim3000/work-wheels/pull/105#discussion_r4874717979), [#84](https://github.com/Amorim3000/work-wheels/pull/84#discussion_r4874715047) |
+| Relocation effects inside the ticket transition | A kind-specific hook (`onStart`, `onResolve`) inside `withVehicleLock`, same transaction; a full destination rolls the whole transition back with no history row. Nuno adds the interface (no-op for REPAIR) when WW-33 starts; Francisco implements it for RELOCATION | [#106](https://github.com/Amorim3000/work-wheels/pull/106#discussion_r4874721315) |
+| Lock order | Maintenance advisory lock → ticket → vehicle → hub (see XD-17) | [#106](https://github.com/Amorim3000/work-wheels/pull/106#discussion_r4874720605) |
+| Telemetry vs release race | Telemetry ingestion and the release both take the vehicle row lock; built in WW-28 by Nuno with a PostgreSQL interleaving test | [#106](https://github.com/Amorim3000/work-wheels/pull/106#discussion_r4874720232) |
+| One release decision | Exposed through `MaintenanceApi`, so WW-28 can run the same evaluation when a fault clears | [#106](https://github.com/Amorim3000/work-wheels/pull/106#discussion_r4874720935) |
+| Vehicle history on release | `releaseFromMaintenance(vehicleId, cause)`, cause = ticket id, actor, time; Fleet writes its own history row in the same transaction. Changed when WW-91 adds the history table | [#106](https://github.com/Amorim3000/work-wheels/pull/106#discussion_r4874721691) |
+| Unresolved tickets for allocation | `MaintenanceApi.hasUnresolvedTicket(vehicleId)`, added by Nuno when WW-13 needs it | [#84](https://github.com/Amorim3000/work-wheels/pull/84#discussion_r4874715818) |
+| Reporting module | WW-24 and WW-117 live in WW-26's `reporting` module (domain/application/adapter), each with its own application service; `ReportingArchitectureTest` extended per dashboard; one query convention `clientId`, `type` | [#107](https://github.com/Amorim3000/work-wheels/pull/107#discussion_r4874724319), [#107](https://github.com/Amorim3000/work-wheels/pull/107#discussion_r4874723924) |
+| Profile refresh | `refreshProfile()` in `SessionProvider` (entering the Account page, window focus) re-reads `/me`; the backend stays the authority. Nuno adds it when Francisco's membership changes land; the `/me` contract is revisited then (one organization, several roles) | [#108](https://github.com/Amorim3000/work-wheels/pull/108#discussion_r4874725361), [#108](https://github.com/Amorim3000/work-wheels/pull/108#discussion_r4874726019) |
+| Multi-role fixture | An identity with `FLEET_MANAGER` and `ADMIN` checked on desktop and at 360 px, added with the WW-86 seed account | [#108](https://github.com/Amorim3000/work-wheels/pull/108#discussion_r4874725692) |
+| Navigation and accessibility | Francisco's areas reuse `SectionedArea`/`SectionLink`; #108 sets focus after menu navigation, a Tab-out test, an axe scan with the menu open, mobile tab order and widths 320, 330, 360 and 520 px | [#108](https://github.com/Amorim3000/work-wheels/pull/108#discussion_r4874727167), [#108](https://github.com/Amorim3000/work-wheels/pull/108#discussion_r4874726411) |
+| Jira and Xray conventions | Stable AC ids; an Xray Test is one criterion and may have several scenarios under one `@TEST_` key; JUnit is CI evidence only; import, read-back and Test Plan membership are separate steps; provenance of every rule in Implementation details (PR #104, not yet merged) | [#104](https://github.com/Amorim3000/work-wheels/pull/104#discussion_r4874728618), [#104](https://github.com/Amorim3000/work-wheels/pull/104#discussion_r4874729047) |
+
+### Still open after these answers
+
+| Item | Question | Who decides |
+|---|---|---|
+| Release confirmation for telemetry faults | Does "proper confirmation that the fault was fixed" also require a fresh reading without the fault before releasing? Today the technician's resolution counts, and a vehicle with no telemetry is released by it | PO ([#106](https://github.com/Amorim3000/work-wheels/pull/106#issuecomment-7590981885)) |
+| W116-F-26 | The ticket is committed before the vehicle is blocked. Should booking eligibility (WW-30) also ask `MaintenanceApi.hasUnresolvedBlockingTicket`, or should opening a ticket be one transaction with `INSERT … ON CONFLICT DO NOTHING`? | Francisco (asked) with the WW-30 developer ([#84](https://github.com/Amorim3000/work-wheels/pull/84#discussion_r4874714716)) |
+| Telemetry lock and tickets | See the open point under XD-17 | Nuno Costa (WW-28) |
+| XD-17 comment on this PR | Nuno offered to record the advisory-lock order here as a review comment; it is now written in XD-17 instead | — |
+| Small technical Jira task for the shared UI (#108) | Nuno creates it | Nuno Costa |
+| Every other XD and story-level item | No answer yet; still pending as listed above | PO |
 
 ## Updated specs
 
