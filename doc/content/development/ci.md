@@ -36,7 +36,9 @@ What blocks (all covered by `.github/scripts/test_quality_passport.py`, run in `
 
 Producer/consumer contract: `.github/scripts/test_passport_verifier_contract.py` (also in `Quality gate self-test`) generates a Passport for a green push to `main` and judges it with the real `app/deploy/verify-passport.sh` that `delivery.yml` runs before building: a green one is accepted; a failed, omitted or scanner-failed check, a pull-request Passport and another commit's Passport are rejected. It needs `jq` (present on runners; it skips locally without it and fails under `CI`).
 
-Preflight before an Xray import (latest run attempt only, since a re-run replaces the artifact; `.github/scripts/xray-preflight.py`, controls in `test_xray_preflight.py`): the source run must be a successful `push` to `main` of this repository at the stated attempt; every scenario needs exactly one `@TEST_<key>` and an `@REQ_<key>`; empty reports are rejected; scenarios sharing a Test aggregate and any failure fails the Test. It never calls the network.
+Artifacts and re-runs: "Re-run failed jobs" keeps the artifacts of the earlier attempt, so a run can hold two artifacts with the same name, and a download by name may return the old one. Inside a run, consumers therefore download by the id the producing job outputs (`backend-evidence` for the gate, `quality-passport` and `release-manifest` in delivery); across runs (Xray import, promotion), `.github/scripts/latest-artifact-id.sh` picks the newest unexpired artifact of that name (controls in `test-latest-artifact-id.sh`).
+
+Preflight before an Xray import (latest run attempt only, since the import reads that attempt's artifact; `.github/scripts/xray-preflight.py`, controls in `test_xray_preflight.py`): the source run must be a successful `push` to `main` of this repository at the stated attempt; every scenario needs exactly one `@TEST_<key>` and an `@REQ_<key>`; empty reports are rejected; scenarios sharing a Test aggregate and any failure fails the Test. It never calls the network.
 
 ## Pipeline efficiency (WW-104)
 
