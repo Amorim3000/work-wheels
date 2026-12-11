@@ -13,6 +13,7 @@ import pt.ua.workwheels.fleet.domain.VehicleIdentifierTakenException;
 import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
 import pt.ua.workwheels.fleet.domain.VehicleRepository;
 import pt.ua.workwheels.fleet.domain.VehicleState;
+import pt.ua.workwheels.fleet.domain.VehicleStatus;
 import pt.ua.workwheels.fleet.domain.VehicleType;
 import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
 
@@ -81,6 +82,19 @@ class PostgresVehicleRepository implements VehicleRepository {
     public List<Vehicle> findByOrganization(UUID organizationId) {
         return jpa.findByOrganizationIdOrderByIdentifierAsc(organizationId).stream()
                 .map(PostgresVehicleRepository::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<VehicleStatus> findAllStatuses() {
+        return jpa.findAllStatusRows().stream()
+                .map(r ->
+                        new VehicleStatus(
+                                r.getId(),
+                                VehicleType.valueOf(r.getType()),
+                                VehicleState.valueOf(r.getState()),
+                                Boolean.TRUE.equals(r.getActive()),
+                                r.getOrganizationId()))
                 .toList();
     }
 

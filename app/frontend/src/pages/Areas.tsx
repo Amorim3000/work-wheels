@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { FleetDashboard } from "./Dashboard";
 import { MaintenanceTickets } from "./Tickets";
 
 interface Org {
@@ -245,7 +246,13 @@ export function FleetArea() {
   return (
     <>
       <FleetHeader current="overview" />
-      <Stats path="/api/v1/demo/fleet" title="Fleet overview" />
+      <FleetDashboard
+        ticketsLink={
+          <SectionLink to="/app/fleet/tickets" current={false}>
+            View the ticket list
+          </SectionLink>
+        }
+      />
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />
       <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />

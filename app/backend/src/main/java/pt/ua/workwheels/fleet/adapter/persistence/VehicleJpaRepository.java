@@ -33,4 +33,22 @@ public interface VehicleJpaRepository extends JpaRepository<VehicleEntity, UUID>
     List<VehicleEntity> findAllByOrderByIdentifierAsc();
 
     List<VehicleEntity> findByOrganizationIdOrderByIdentifierAsc(UUID organizationId);
+
+    /** One statement for the whole fleet (WW-26 dashboard): no attribute collection is loaded. */
+    @Query(
+            "select v.id as id, v.type as type, v.state as state, v.active as active,"
+                    + " v.organizationId as organizationId from VehicleEntity v")
+    List<StatusRow> findAllStatusRows();
+
+    interface StatusRow {
+        UUID getId();
+
+        String getType();
+
+        String getState();
+
+        Boolean getActive();
+
+        UUID getOrganizationId();
+    }
 }

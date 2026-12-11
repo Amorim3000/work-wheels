@@ -27,4 +27,10 @@ public interface VehicleRepository {
     List<Vehicle> findAll();
 
     List<Vehicle> findByOrganization(UUID organizationId);
+
+    /**
+     * Every visible vehicle's countable facts, read with one statement (one snapshot of committed
+     * rows), without loading attributes.
+     */
+    List<VehicleStatus> findAllStatuses();
 }
