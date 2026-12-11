@@ -19,6 +19,9 @@ public interface VehicleRepository {
 
     Optional<Vehicle> findById(UUID id);
 
+    /** Like {@link #findById}, with the row locked until the caller's transaction ends. */
+    Optional<Vehicle> findByIdForUpdate(UUID id);
+
     Optional<Vehicle> findByIdentifier(String identifier);
 
     List<Vehicle> findAll();

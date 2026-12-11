@@ -74,6 +74,22 @@ public class VehicleService {
     }
 
     /** Synthetic data loading, reached through SystemFleetApi (system tenant scope). */
+    /**
+     * WW-116 (W116-F-26): the snapshot with the vehicle row locked for the rest of the caller's
+     * transaction, so the organization and state it shows cannot change before that transaction
+     * commits, and a later move of the same row in it cannot lose an optimistic race.
+     */
+    public Optional<VehicleSnapshot> snapshotForUpdate(UUID vehicleId) {
+        return vehicles.findByIdForUpdate(vehicleId)
+                .map(v ->
+                        new VehicleSnapshot(
+                                v.id(),
+                                v.identifier(),
+                                v.state().name(),
+                                v.active(),
+                                v.organizationId()));
+    }
+
     public VehicleRef registerIfAbsent(
             String identifier, String type, Map<String, String> attributes, UUID organizationId) {
         Vehicle v =
