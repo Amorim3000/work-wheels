@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.ua.workwheels.fleet.api.PlacementResult;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.fleet.domain.Vehicle;
 import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
@@ -16,9 +17,19 @@ import pt.ua.workwheels.fleet.domain.VehicleRepository;
 @Transactional
 public class VehicleService {
     private final VehicleRepository vehicles;
+    private final VehiclePlacementService placement;
 
-    public VehicleService(VehicleRepository vehicles) {
+    public VehicleService(VehicleRepository vehicles, VehiclePlacementService placement) {
         this.vehicles = vehicles;
+        this.placement = placement;
+    }
+
+    /**
+     * Initial placement over HTTP (WW-105): opens the transaction the placement operation needs,
+     * under the caller's scope bound by the web filter.
+     */
+    public PlacementResult placeFromOperatorLocation(UUID vehicleId, UUID hubId) {
+        return placement.placeFromOperatorLocation(vehicleId, hubId);
     }
 
     public Vehicle register(String identifier, String type, Map<String, String> attributes) {
@@ -58,15 +69,27 @@ public class VehicleService {
                 .map(v -> new VehicleRef(v.id(), v.identifier()));
     }
 
-    /** Synthetic data loading, reached through SystemFleetApi (system tenant scope). */
+    /**
+     * Synthetic data loading, reached through SystemFleetApi (system tenant scope). A vehicle with
+     * a hub is placed through the same BR11 check as any placement and then activated: a seed-only
+     * path, not the product activation (WW-91; WW-105 FR-019, D-WW105-21).
+     */
     public VehicleRef registerIfAbsent(
-            String identifier, String type, Map<String, String> attributes, UUID organizationId) {
+            String identifier,
+            String type,
+            Map<String, String> attributes,
+            UUID organizationId,
+            UUID hubId) {
+        if (hubId != null && organizationId == null) {
+            throw new IllegalArgumentException("Only an allocated vehicle can be at a hub");
+        }
+        String key = identifier == null ? "" : identifier.trim();
+        Optional<Vehicle> existing = vehicles.findByIdentifier(key);
         Vehicle v =
-                vehicles.findByIdentifier(identifier == null ? "" : identifier.trim())
-                        .orElseGet(() ->
-                                vehicles.insert(
-                                        Vehicle.register(identifier, type, attributes)
-                                                .allocatedTo(organizationId)));
+                existing.orElseGet(() ->
+                        vehicles.insert(
+                                Vehicle.register(identifier, type, attributes)
+                                        .allocatedTo(organizationId)));
         // Identifiers are globally unique: an existing vehicle of another organization must never
         // be silently adopted.
         if (!Objects.equals(v.organizationId(), organizationId)) {
@@ -74,14 +97,32 @@ public class VehicleService {
                     "Vehicle " + identifier + " already exists in another organization");
         }
         // Same owner is not enough: an existing vehicle edited by a user (type or attributes) is
-        // not the seeded inventory, and the
-        // loader must not report success over drifted data.
+        // not the seeded inventory, and the loader must not report success over drifted data.
         if (!v.type().name().equals(type) || !v.attributes().equals(attributes)) {
             throw new IllegalStateException(
                     "Vehicle "
                             + identifier
-                            + " already exists with a different type or attributes");
+                            + " already exists with a different type or attributes (another seed"
+                            + " profile or a user change); load this profile into a fresh or reset"
+                            + " database");
         }
+        if (existing.isEmpty() && hubId != null) {
+            Vehicle locked = placement.lockVehicle(v.id()).orElseThrow();
+            PlacementResult.Outcome placed = placement.placeForSeed(locked, hubId);
+            if (placed != PlacementResult.Outcome.PLACED) {
+                throw new IllegalStateException(
+                        "Vehicle "
+                                + identifier
+                                + " could not be placed at hub "
+                                + hubId
+                                + ": "
+                                + placed);
+            }
+            v = vehicles.update(vehicles.findById(v.id()).orElseThrow().activatedForSeed());
+        }
+        // An existing vehicle's current hub and active flag are operational state (trips,
+        // relocation,
+        // withdrawal), not seed identity: a restart must not fail because a vehicle moved.
         return new VehicleRef(v.id(), v.identifier());
     }
 

@@ -114,4 +114,47 @@ class OpenApiIT {
         assertThat((java.util.Map<String, Object>) JsonPath.read(docs, "$.paths"))
                 .doesNotContainKeys("/api/v1/csrf", "/api/v1/demo/fleet", "/api/v1/demo/client");
     }
+
+    @Test
+    void listsTheHubRoutesWithTheirRefusalCodes() throws Exception {
+        String docs = apiDocs();
+
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/hubs'].get")).isNotNull();
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/hubs'].post")).isNotNull();
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/hubs/{id}'].get")).isNotNull();
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/hubs/{id}/capacity'].put"))
+                .isNotNull();
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/vehicles/{id}/current-hub'].put"))
+                .isNotNull();
+        String register = "$.paths['/api/v1/hubs'].post.responses";
+        assertThat(
+                        (Object)
+                                JsonPath.read(
+                                        docs,
+                                        register + "['422'].content['application/problem+json']"))
+                .isNotNull();
+        assertThat((String) JsonPath.read(docs, register + "['409'].description"))
+                .contains("HUB_NAME_TAKEN", "HUB_CAPACITY_BELOW_FLEET");
+        assertThat(
+                        (String)
+                                JsonPath.read(
+                                        docs,
+                                        "$.paths['/api/v1/hubs/{id}/capacity'].put.responses['409'].description"))
+                .contains(
+                        "HUB_VERSION_CONFLICT",
+                        "HUB_CAPACITY_BELOW_OCCUPANCY",
+                        "HUB_CAPACITY_BELOW_RULE");
+        assertThat(
+                        (String)
+                                JsonPath.read(
+                                        docs,
+                                        "$.paths['/api/v1/vehicles/{id}/current-hub'].put.responses['409'].description"))
+                .contains("HUB_FULL", "VEHICLE_NOT_PLACEABLE");
+        assertThat(
+                        (String)
+                                JsonPath.read(
+                                        docs,
+                                        "$.paths['/api/v1/hubs/{id}'].get.responses['404'].description"))
+                .contains("HUB_NOT_FOUND");
+    }
 }
