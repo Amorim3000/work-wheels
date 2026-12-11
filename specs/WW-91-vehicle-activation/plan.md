@@ -116,7 +116,7 @@ Lock order follows XD-17 (proposal; deadlock freedom is not proven, concurrency 
 | C4 drafted without booking code | Validate C4 against the WW-30 code that actually exists before implementation |
 | WW-90 needs a history shape not agreed | Agree C3 with the WW-90 owner before the migration (Q11) |
 | UI conflicts with PR #79 | UI tasks only after PR #79 merges (Q12) |
-| XD-12 approved (2026-12-09): removal confirmation added | Separate operation after retirement (FR-006a), vehicle-row lock after the maintenance advisory lock; the ticket check depends on `MaintenanceApi.hasUnresolvedTicket` (WW-116 developer) |
+| XD-12 approved (2026-12-09): removal confirmation added | Separate operation after retirement (FR-006a), vehicle-row lock after the maintenance advisory lock; the ticket check goes through WW-13's `fleet.api.VehicleTicketGuard` port, implemented by `maintenance` (no `fleet` → `maintenance` dependency; WW-116 developer). Lock order checked on PostgreSQL in the prototype [`proto/fleet-maintenance-locks`](https://github.com/Amorim3000/work-wheels/tree/proto/fleet-maintenance-locks) |
 
 ## Complexity tracking
 

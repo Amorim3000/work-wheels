@@ -48,6 +48,8 @@ The existing edit refusal `409 VEHICLE_NOT_EDITABLE` gains the same `currentStat
 4. No-op repeat (200, nothing written).
 5. State guard (409 lifecycle conflict).
 
+Removal confirmation (FR-006a) has its own order, because it requires Retired instead of refusing it (test-design finding F-01): 1. validation (422); 2. no-op repeat: already without organization and hub → 200, nothing written, whatever the version; 3. not Retired → 409 `VEHICLE_LIFECYCLE_CONFLICT` with `currentState`; 4. stale version → 409 `VEHICLE_VERSION_CONFLICT`; 5. unresolved ticket of any kind, relocation included → 409 `VEHICLE_HAS_UNRESOLVED_TICKETS` (Q16). A Retired vehicle that has no current hub but still has an organization is confirmed the same way (it only loses the organization). *Engineering recommendation.*
+
 ## Not provided
 
 There is no history endpoint (Q11 e). History is read through C3.

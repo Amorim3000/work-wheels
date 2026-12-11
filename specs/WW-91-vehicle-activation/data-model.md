@@ -43,7 +43,7 @@ Notes:
 | `id` | uuid PK | |
 | `vehicle_id` | uuid NOT NULL, FK `vehicle(id)` | No cascade delete (vehicles are never deleted) |
 | `vehicle_version` | bigint NOT NULL | Vehicle version after the change; deterministic order; UNIQUE (`vehicle_id`, `vehicle_version`); also the C2 transition id |
-| `organization_id` | uuid NULL | Organization at the time of the change; drives RLS |
+| `organization_id` | uuid NULL | Organization at the time of the change; drives RLS. DEALLOCATED stores the organization the vehicle leaves (not null), so the old organization keeps seeing the row and WW-90 can close its period (test-design finding F-03) |
 | `changed_at` | timestamptz NOT NULL | From the injected `Clock` |
 | `actor_kind` | varchar(8) NOT NULL, CHECK IN ('USER','SYSTEM') | |
 | `actor_subject` | varchar(64) NULL | OIDC subject when USER; CHECK (actor_kind <> 'USER' OR actor_subject IS NOT NULL) |
@@ -54,7 +54,7 @@ Notes:
 Provenance: field list Reviewer decision (review report §6, Q11); column types Engineering recommendation.
 
 **Constraints and indexes**
-- CHECK: the row is a real change, `from_state IS DISTINCT FROM to_state OR from_active IS DISTINCT FROM to_active`, except REGISTER/BASELINE/ALLOCATED (ALLOCATED keeps state and flag, records the new organization).
+- CHECK: the row is a real change, `from_state IS DISTINCT FROM to_state OR from_active IS DISTINCT FROM to_active`, except REGISTER/BASELINE/ALLOCATED/DEALLOCATED (ALLOCATED and DEALLOCATED keep state and flag and record an organization change; test-design finding F-02).
 - Index `(vehicle_id, vehicle_version)` (from the UNIQUE constraint): per-vehicle timeline.
 - Index `(organization_id, changed_at)`: WW-90 period queries.
 
