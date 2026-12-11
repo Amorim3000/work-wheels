@@ -1,4 +1,4 @@
-package pt.ua.workwheels.organization;
+package pt.ua.workwheels.seed;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -74,7 +74,9 @@ class SyntheticDatasetTest {
                                 .filter(SyntheticDataset.Dept::isDefault)
                                 .map(SyntheticDataset.Dept::id))
                 .containsExactlyInAnyOrder(
-                        DevSeeder.OPERATIONS, DevSeeder.FACILITIES, DevSeeder.CAMPUS);
+                        SyntheticDataset.OPERATIONS,
+                        SyntheticDataset.FACILITIES,
+                        SyntheticDataset.CAMPUS);
     }
 
     @Test

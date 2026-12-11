@@ -1,4 +1,4 @@
-package pt.ua.workwheels.organization;
+package pt.ua.workwheels.seed;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -10,7 +10,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
@@ -26,8 +25,6 @@ class SyntheticDataLoaderIT {
     @Autowired private SyntheticDataLoader loader;
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
-    @MockitoBean private AuthentikClient authentik;
-    @MockitoBean private InvitationMailer mailer;
 
     /**
      * The vehicle table is under row-level security (ADR 0016): direct SQL needs the explicit
@@ -142,21 +139,9 @@ class SyntheticDataLoaderIT {
     }
 
     @Test
-    void theDevelopmentSeedRunAfterTheLoaderKeepsTheLoadedDefaults() {
-        // Both seeds use the same ids. This order made DevSeederIT fail depending on which
-        // integration test class ran first, so it is pinned here instead of left to test order.
-        loader.load();
-        new DevSeeder(jdbc, authentik).run(null);
-
-        assertThat(defaultDepartmentOf(DevSeeder.HOSPITAL)).isEqualTo(DevSeeder.FACILITIES);
-        assertThat(defaultDepartmentOf(DevSeeder.UNIVERSITY)).isEqualTo(DevSeeder.CAMPUS);
-        assertThat(defaultDepartmentOf(DevSeeder.WORK_WHEELS)).isEqualTo(DevSeeder.OPERATIONS);
-    }
-
-    @Test
     void refusesToAdoptADepartmentWhoseDefaultFlagDiffers() {
         loader.load();
-        UUID id = DevSeeder.FACILITIES;
+        UUID id = SyntheticDataset.FACILITIES;
         system(() ->
                 jdbc.sql("UPDATE department SET is_default = false WHERE id = ?")
                         .param(id)

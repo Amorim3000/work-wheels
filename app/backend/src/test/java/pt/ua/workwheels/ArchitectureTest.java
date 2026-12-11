@@ -62,4 +62,48 @@ class ArchitectureTest {
                     .resideInAnyPackage("pt.ua.workwheels.organization")
                     .because(
                             "ADR 0001: modules expose only their api package; the membership port lives in organization.api");
+
+    // WW-105 (F12 option A, XD-16): organization enforces the capacity rule and fleet supplies the
+    // counts through organization.api.HubOccupancy, so the arrow is fleet -> organization.api only.
+    @ArchTest
+    static final ArchRule organizationDoesNotDependOnFleet =
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels.organization..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage("pt.ua.workwheels.fleet..")
+                    .because(
+                            "Table 4.4: fleet depends on organization.api, never the reverse; the counts come through HubOccupancy");
+
+    @ArchTest
+    static final ArchRule organizationDomainHasNoFrameworkDependencies =
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels.organization.domain..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "org.springframework..",
+                            "jakarta.persistence..",
+                            "jakarta.validation..",
+                            "org.hibernate..",
+                            "com.fasterxml.jackson..",
+                            "tools.jackson..",
+                            "pt.ua.workwheels.organization.application..",
+                            "pt.ua.workwheels.organization.adapter..");
+
+    @ArchTest
+    static final ArchRule otherModulesDoNotReachOrganizationInternals =
+            noClasses()
+                    .that()
+                    .resideOutsideOfPackage("pt.ua.workwheels.organization..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "pt.ua.workwheels.organization.domain..",
+                            "pt.ua.workwheels.organization.application..",
+                            "pt.ua.workwheels.organization.adapter..",
+                            "pt.ua.workwheels.organization.web..")
+                    .because("ADR 0001: modules expose only their api package");
 }

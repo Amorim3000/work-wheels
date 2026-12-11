@@ -1,4 +1,4 @@
-package pt.ua.workwheels.organization;
+package pt.ua.workwheels.seed;
 
 import java.util.HexFormat;
 import java.util.stream.Collectors;
@@ -21,7 +21,7 @@ import pt.ua.workwheels.fleet.api.FleetApi;
  */
 @Component
 @ConditionalOnProperty(name = "work-wheels.seed.synthetic.enabled", havingValue = "true")
-class SyntheticDataLoader implements ApplicationRunner {
+public class SyntheticDataLoader implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(SyntheticDataLoader.class);
     private final JdbcClient jdbc;
     private final FleetApi fleet;
@@ -36,7 +36,7 @@ class SyntheticDataLoader implements ApplicationRunner {
         load();
     }
 
-    void load() {
+    public void load() {
         for (var o : SyntheticDataset.ORGANIZATIONS) {
             jdbc.sql(
                             "INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
