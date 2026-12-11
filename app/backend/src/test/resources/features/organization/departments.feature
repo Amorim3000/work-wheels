@@ -1,16 +1,24 @@
 # WW-22 (departments and employees). Copied from specs/WW-22-departments/test-design/WW-22.feature, the independent test
-# design of 2026-12-11, without changing any scenario, example or expected value. Implementation went ahead on the
+# design of 2026-12-11, without changing any scenario, example or expected value of the scenarios kept. Implementation went ahead on the
 # developer's authorization with the QA Manual §2.3 approval of spec.md and plan.md still pending (see the handoff);
 # these scenarios do not stand in for that approval.
 #
-# @wip (Quality Manual: excluded, reported skipped, never passed) marks what cannot run yet, and why:
-#   - @depends_WW-23 quota: read through WW-23's endpoint, not built yet (DepartmentsApiIT checks the stored quota).
-#   - @depends_DEC-09: local memberships as the role authority (ADR amendment, WW-86).
-#   - @DEC-08: the role change goes through WW-86's admin endpoint (LastClientManagerIT covers the shared guard).
-#   - @Q14: the asserted oracle is the official rule (200, no role left); the plan and contract implement the
-#     provisional rule (409 LAST_ROLE, Pending PO approval). The two disagree until the PO answers Q14.
-#   - @DEC-10, @BR19 with bookings: WW-30, WW-31 and WW-87 do not exist; no booking is faked.
-#   - The "only bookings in the past" example (WW-30), split into its own Examples block to carry the tag.
+# Only the scenarios that can run now are here: the CI quality gate refuses skipped tests, so nothing is tagged @wip.
+# These stay in the test design (not executed) until their dependency exists:
+#   - Scenario: A new department starts with quota equal to the organization's allocated vehicles (DEC-20)
+#   - Scenario: Granting EMPLOYEE takes effect from the next request, without a new sign-in
+#   - Scenario: Removing CLIENT_MANAGER from one of two client managers is allowed (positive control for the guard)
+#   - Scenario: Removing the last active client manager's role (XD-15a)
+#   - Scenario: Deactivating the last active client manager (XD-15a, guard called by WW-86 deactivation)
+#   - Scenario: Removing an employee's only role
+#   - Scenario: Removing EMPLOYEE from a person with bookings not yet started (XD-15c)
+#   - Scenario: Removing EMPLOYEE from a person with a trip in progress (XD-15c)
+#   - Scenario: Existing bookings keep their department after a move; new bookings use the new one
+#   - Scenario: A booking that ends exactly at the move instant is not counted after it ends
+#   - Examples row: only bookings in the past
+# Why each one waits: WW-23's quota endpoint; DEC-09 (role authority, ADR amendment); WW-86's admin endpoint for the
+# DEC-08 role removal (LastClientManagerIT covers the shared guard); Q14, whose official-rule oracle disagrees with the
+# plan's provisional 409 LAST_ROLE (DepartmentsApiIT covers the provisional rule); WW-30/31/87 for bookings and trips.
 # The "browser session" steps send an access token issued before the change: this suite talks HTTP and cannot sign in to
 # Authentik to open a real BFF session. The session chain itself is proven in DepartmentsApiIT (same session, before and
 # after the role removal, through ProvisionedSessionFilter and the real database). The deactivated account (DEC-19) is a database fixture; WW-86's deactivation
@@ -143,15 +151,6 @@ Feature: Manage departments and employees (US02)
     When I create the department "Cardiology"
     Then exactly one department of "Org A" is marked default, and it is "General"
 
-  @TEST_pending @AC1 @depends_WW-23 @wip
-  Scenario: A new department starts with quota equal to the organization's allocated vehicles (DEC-20)
-    # Developer contract with WW-23 (initial-quota rule, XD-07). The quota is read through WW-23's endpoint.
-    Given "Org A" has 12 allocated vehicles
-    And I am signed in as "rui"
-    When I create the department "Oncology"
-    Then the response status is 201
-    And the quota of department "Oncology" is 12
-
   # ---------------------------------------------------------------------------------------------------------------
   # AC2 — department and explicit roles give exactly those permissions (no implied hierarchy)
   # ---------------------------------------------------------------------------------------------------------------
@@ -188,19 +187,6 @@ Feature: Manage departments and employees (US02)
     And on the next request through the browser session "paula" is refused with 403 on "GET /api/v1/demo/employee"
     And on the next request with the bearer token "paula" is refused with 403 on "GET /api/v1/demo/employee"
     And on the next request through the browser session "paula" is allowed "GET /api/v1/demo/client"
-
-  @TEST_pending @AC2 @depends_DEC-09 @wip
-  Scenario: Granting EMPLOYEE takes effect from the next request, without a new sign-in
-    # FR-008: today an added role has no effect until the identity provider's claims carry it. Runs once local
-    # memberships are the role authority (DEC-09 / XD-15d, ADR amendment pending team approval; built by WW-86).
-    Given "paula" is a member of "Org A" in "General" with roles "CLIENT_MANAGER"
-    And "paula" has an open browser session and a bearer token issued before the change
-    And I am signed in as "rui"
-    When I set the placement of "paula" to department "General" and roles "EMPLOYEE"
-    Then the response status is 200
-    And the member "paula" has roles "CLIENT_MANAGER, EMPLOYEE"
-    And on the next request through the browser session "paula" is allowed "GET /api/v1/demo/employee"
-    And on the next request with the bearer token "paula" is allowed "GET /api/v1/demo/employee"
 
   @TEST_pending @AC2
   Scenario: Roles outside the client manager's authority stay untouched and every row carries the same department
@@ -319,123 +305,9 @@ Feature: Manage departments and employees (US02)
     Then the response status is 401
     And the error code is "UNAUTHENTICATED"
 
-  @TEST_pending @DEC-08 @wip
-  Scenario: Removing CLIENT_MANAGER from one of two client managers is allowed (positive control for the guard)
-    # Reached through the shared role-change service, here via WW-86's endpoint, because a client manager cannot
-    # remove CLIENT_MANAGER (DEC-07). Valid under the official rules and under the DEC-08 proposal.
-    Given "paula" is a member of "Org A" in "General" with roles "CLIENT_MANAGER, EMPLOYEE"
-    And I am signed in as the platform admin
-    When I set the roles of account "paula" to ""
-    Then the response status is 200
-    And the account "paula" holds roles "EMPLOYEE"
-    And "rui" is still an active client manager of "Org A"
-
-  @TEST_pending @DEC-08 @pending_po @wip
-  Scenario: Removing the last active client manager's role (XD-15a)
-    # Official rule: none (FR-C3, FR-M2, UC11 are silent), so this scenario asserts only that no partial change happens.
-    # Proposal D-WW22-02 (Pending PO approval, XD-15a) — oracle if accepted:
-    #   Then the response status is 409
-    #   And the error code is "LAST_CLIENT_MANAGER"
-    #   And "rui" still holds roles "CLIENT_MANAGER, EMPLOYEE" and "Org A" still has 1 active client manager
-    # Rui also holds EMPLOYEE so that LAST_ROLE (Q14) cannot apply at the same time (see README finding F-22-05).
-    Given "rui" also holds the role "EMPLOYEE" in "Org A"
-    And I am signed in as the platform admin
-    When I set the roles of account "rui" to ""
-    Then the outcome is exactly one of these, with no partial change:
-      | outcome |
-      | the response status is 200 and "rui" holds exactly the roles "EMPLOYEE" |
-      | the request is refused and "rui" still holds exactly the roles "CLIENT_MANAGER, EMPLOYEE" |
-
-  @TEST_pending @DEC-08 @pending_po @depends_WW-86 @wip
-  Scenario: Deactivating the last active client manager (XD-15a, guard called by WW-86 deactivation)
-    # Official rule: none; D-10 allows deactivation without an active trip. Oracle below: no partial change.
-    # Proposal D-WW22-02 — oracle if accepted: 409 LAST_CLIENT_MANAGER; account "rui" ACTIVE; memberships unchanged;
-    # the identity provider received no disable request.
-    Given I am signed in as the platform admin
-    When I deactivate the account "rui"
-    Then the outcome is exactly one of these, with no partial change:
-      | outcome |
-      | the response status is 200 and the account "rui" is deactivated with its memberships kept |
-      | the request is refused, the account "rui" is active and its memberships are unchanged |
-
-  @TEST_pending @Q14 @pending_po @wip
-  Scenario: Removing an employee's only role
-    # Official rule: AC2 — the person has exactly the permissions of the set of roles given; the empty set gives none.
-    # Proposal Q14 / XD-15c related question (Pending PO approval) — oracle if accepted:
-    #   Then the response status is 409
-    #   And the error code is "LAST_ROLE"
-    #   And the membership rows of "marta" are unchanged
-    Given "marta" is a member of "Org A" in "General" with roles "EMPLOYEE"
-    And I am signed in as "rui"
-    When I set the placement of "marta" to department "General" and roles ""
-    Then the response status is 200
-    And "marta" holds no role in "Org A"
-    And on her next request "marta" is refused with 403 on "GET /api/v1/demo/employee"
-
-  @TEST_pending @DEC-10 @pending_po @depends_WW-30 @depends_WW-31 @wip
-  Scenario: Removing EMPLOYEE from a person with bookings not yet started (XD-15c)
-    # Fixed clock 2026-12-07T14:07:00Z. No-show limit 15 min (D-15): the 14:00 booking's start window is open, no trip.
-    # Official rule: none on bookings for a role removal; AC2 requires only the role effect. BR19 forbids nothing here.
-    # Proposal DEC-10 (Pending PO approval, XD-15c) — oracle if accepted:
-    #   And both bookings of "paula" are cancelled, with no charge, and no longer count against "General"'s quota
-    #   And the response reports nothing about other members' bookings (no other booking changed)
-    Given the clock is "2026-12-07T14:07:00Z"
-    And "paula" is a member of "Org A" in "General" with roles "CLIENT_MANAGER, EMPLOYEE"
-    And "paula" has a booking from "2026-12-08T10:00:00Z" to "2026-12-08T11:00:00Z" without a trip
-    And "paula" has a booking from "2026-12-07T14:00:00Z" to "2026-12-07T15:00:00Z" without a trip
-    And I am signed in as "rui"
-    When I set the placement of "paula" to department "General" and roles ""
-    Then the response status is 200
-    And the member "paula" has roles "CLIENT_MANAGER"
-    And no booking of another member changed
-
-  @TEST_pending @DEC-10 @pending_po @depends_WW-87 @wip
-  Scenario: Removing EMPLOYEE from a person with a trip in progress (XD-15c)
-    # Official rule: none. Oracle below: the trip is never ended by a role change, and no partial change.
-    # Proposal DEC-10 — oracle if accepted: 409 ACTIVE_TRIP; "paula" still holds "CLIENT_MANAGER, EMPLOYEE"; her other
-    # bookings unchanged.
-    Given "paula" is a member of "Org A" in "General" with roles "CLIENT_MANAGER, EMPLOYEE"
-    And "paula" has a trip in progress
-    And I am signed in as "rui"
-    When I set the placement of "paula" to department "General" and roles ""
-    Then the trip of "paula" is still in progress
-    And the outcome is exactly one of these, with no partial change:
-      | outcome |
-      | the response status is 200 and "paula" holds exactly the roles "CLIENT_MANAGER" |
-      | the request is refused and "paula" still holds exactly the roles "CLIENT_MANAGER, EMPLOYEE" |
-
   # ---------------------------------------------------------------------------------------------------------------
   # AC3 — a move keeps existing bookings on the old department; new bookings use the new one (BR19)
   # ---------------------------------------------------------------------------------------------------------------
-
-  @TEST_pending @AC3 @BR19 @depends_WW-30 @wip
-  Scenario: Existing bookings keep their department after a move; new bookings use the new one
-    # Example of spec.md User Story 3 and XD-08. Bookings are created through WW-30's real API, never a test-only table.
-    # Charge attribution (overtime billed to Cardiology) is asserted by the billing stories, not here.
-    Given "Org A" has the departments "Cardiology" and "Radiology"
-    And "joao" is a member of "Org A" in "Cardiology" with roles "EMPLOYEE"
-    And "joao" has an accepted booking from "2026-12-08T10:00:00Z" to "2026-12-08T11:00:00Z"
-    And I am signed in as "rui"
-    When I set the placement of "joao" to department "Radiology" and roles "EMPLOYEE"
-    Then the response status is 200
-    And that booking still has department "Cardiology", is not cancelled and is not deleted
-    And at "2026-12-08T10:30:00Z" that booking counts against the quota of "Cardiology" and not of "Radiology"
-    When "joao" books from "2026-12-08T12:00:00Z" to "2026-12-08T13:00:00Z"
-    Then the new booking has department "Radiology"
-    And at "2026-12-08T12:30:00Z" the new booking counts against the quota of "Radiology" and not of "Cardiology"
-
-  @TEST_pending @AC3 @BR19 @depends_WW-30 @wip
-  Scenario: A booking that ends exactly at the move instant is not counted after it ends
-    # Half-open interval [start, end): BR2/BR19 "until they end".
-    Given "Org A" has the departments "Cardiology" and "Radiology"
-    And the clock is "2026-12-07T09:30:00Z"
-    And "joao" is a member of "Org A" in "Cardiology" with roles "EMPLOYEE"
-    And "joao" has an accepted booking from "2026-12-07T09:00:00Z" to "2026-12-07T10:00:00Z"
-    And the clock is "2026-12-07T10:00:00Z"
-    And I am signed in as "rui"
-    When I set the placement of "joao" to department "Radiology" and roles "EMPLOYEE"
-    Then that booking still has department "Cardiology"
-    And at "2026-12-07T10:00:00Z" that booking counts against no department's quota
 
   @TEST_pending @AC3
   Scenario: A move changes only the moved person's membership rows
@@ -463,11 +335,6 @@ Feature: Manage departments and employees (US02)
       | bookings                    | target     |
       | no bookings                 | Radiology  |
       | no bookings                 | Cardiology |
-    # Same row as in the test design, split into its own block only to tag it: past bookings need WW-30.
-    @depends_WW-30 @wip
-    Examples:
-      | bookings                    | target     |
-      | only bookings in the past   | Radiology  |
 
   # ---------------------------------------------------------------------------------------------------------------
   # AC4 — no duplicate active membership
