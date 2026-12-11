@@ -384,4 +384,41 @@ class HubCapacityIT {
                                         .update()))
                 .hasMessageContaining("ck_vehicle_hub_requires_allocation");
     }
+
+    // ---- FR-021: the current-hub read other modules use (T036) ---------------------------------
+
+    @Test
+    void placementReadGivesTheHubAndItsNameOrNoHub() {
+        UUID org = fx.clientOrganization("Client A");
+        UUID north = fx.hub(org, "North", 10);
+        UUID parked = fx.vehicle(org, "AVAILABLE", true, north);
+        UUID loose = fx.vehicle(org, "AVAILABLE", true, null);
+
+        var atHub = fx.system(() -> tx.execute(s -> vehicleHubs.placement(parked))).orElseThrow();
+        assertThat(atHub.vehicleId()).isEqualTo(parked);
+        assertThat(atHub.organizationId()).isEqualTo(org);
+        assertThat(atHub.currentHubId()).isEqualTo(north);
+        assertThat(atHub.currentHubName()).isEqualTo("North");
+
+        var noHub = fx.system(() -> tx.execute(s -> vehicleHubs.placement(loose))).orElseThrow();
+        assertThat(noHub.currentHubId()).isNull();
+        assertThat(noHub.currentHubName()).isNull();
+
+        java.util.Optional<pt.ua.workwheels.fleet.api.VehiclePlacement> unknown =
+                fx.system(() -> tx.execute(s -> vehicleHubs.placement(UUID.randomUUID())));
+        assertThat(unknown).isEmpty();
+    }
+
+    @Test
+    void placementReadOfAnotherOrganizationsVehicleIsNotVisible() {
+        UUID a = fx.clientOrganization("Client A");
+        UUID b = fx.clientOrganization("Client B");
+        UUID parked = fx.vehicle(b, "AVAILABLE", true, fx.hub(b, "North", 10));
+
+        java.util.Optional<pt.ua.workwheels.fleet.api.VehiclePlacement> seen =
+                fx.in(
+                        pt.ua.workwheels.organization.api.TenantContext.Scope.of(a),
+                        () -> tx.execute(s -> vehicleHubs.placement(parked)));
+        assertThat(seen).isEmpty();
+    }
 }
