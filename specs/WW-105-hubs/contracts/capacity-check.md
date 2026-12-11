@@ -12,7 +12,7 @@
 
 | Term | Definition | Provenance |
 | --- | --- | --- |
-| `F` (allocated vehicles) | count of `vehicle` rows with `organization_id` = org, **any** state (AVAILABLE, RESERVED, IN_USE, MAINTENANCE, RETIRED) and any `active` value | Official requirement (BR23 "allocated"), XD-02. Retirement deallocation is Pending PO approval (XD-12) |
+| `F` (allocated vehicles) | count of `vehicle` rows with `organization_id` = org, **any** state (AVAILABLE, RESERVED, IN_USE, MAINTENANCE, RETIRED) and any `active` value | Official requirement (BR23 "allocated"), XD-02. Retirement deallocation: PO decision XD-12 (2026-12-09), done by WW-91's removal confirmation |
 | Physical capacity | `hub.physical_capacity`, integer ≥ 1, set by the Fleet Manager (WW-105) | Official requirement (AC1, ADR 0011) |
 | Rule capacity | `hub.rule_capacity`, nullable integer, 0 ≤ rule ≤ physical, set by the Client Manager (WW-23) | Official requirement (ADR 0011, Figure 3.1a); column placement XD-03 |
 | Effective capacity | `rule_capacity` when not null, otherwise `physical_capacity` | Official requirement; default when null is a Reviewer decision (XD-03) |
@@ -121,11 +121,12 @@ public interface HubOccupancy {
 | --- | --- | --- |
 | Register hub, change physical capacity | WW-105 | organization → hub |
 | Change rule capacity | WW-23 | organization → hub |
-| Allocate N vehicles | WW-13 | organization → vehicles (ascending id) |
+| Allocate N vehicles | WW-13 | organization → maintenance advisory locks (ascending key) → vehicles (ascending id) |
 | Initial placement | WW-105 | vehicle → hub |
 | Start trip | WW-87 | account (share) → booking → trip → vehicle; no hub lock |
 | End trip (return) | WW-88 | trip → vehicle → hub |
-| Relocation start / completion | WW-33 | ticket → vehicle (→ hub on completion) |
+| Relocation start / completion | WW-33 | maintenance advisory lock → ticket → vehicle (→ hub on completion) |
+| Confirm physical removal | WW-91 | maintenance advisory lock → vehicle → hub |
 
 A caller holding a vehicle lock must never then ask for the organization lock (`admitAllocation`, `admitHubRegistration`, capacity changes). Deadlock freedom is **not** proven by this table; the concurrency tests in each story check it per operation. PostgreSQL aborts any unforeseen deadlock; the loser surfaces a retryable error and writes nothing.
 

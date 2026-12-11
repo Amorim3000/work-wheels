@@ -295,7 +295,7 @@ Feature: Register hubs and their capacity (WW-105)
     And I change the physical capacity of the hub "North" to 22
     When I change the physical capacity of the hub "North" to 30 with version 0
     Then the response status is 409
-    And the error code is "VERSION_CONFLICT"
+    And the error code is "HUB_VERSION_CONFLICT"
     And the hub "North" has physical capacity 22
 
   @REQ_WW-105 @AC3 @pending_po @TEST_pending

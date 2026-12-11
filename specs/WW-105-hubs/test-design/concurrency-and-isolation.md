@@ -94,7 +94,7 @@ Every run uses fresh synthetic ids. Per run, record outcomes; across runs, asser
 | | |
 | --- | --- |
 | Racing operations | T1 sets 22, T2 sets 30, both with the same `version` |
-| Expected | one `200`, one `409 VERSION_CONFLICT`; persisted value is the winner's; `version` increased by exactly 1 |
+| Expected | one `200`, one `409 HUB_VERSION_CONFLICT`; persisted value is the winner's; `version` increased by exactly 1 |
 | Determinism | barrier, 30 runs |
 
 ### C-8 Rule capacity versus physical capacity on the same hub (I4; `changeRuleCapacity` is implemented in WW-105)

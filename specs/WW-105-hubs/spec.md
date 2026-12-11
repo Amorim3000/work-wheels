@@ -157,7 +157,7 @@ The synthetic staging/demo seed (WW-77) has four real hubs instead of four hub l
 
 **Allocated-vehicle count (XD-02)**
 
-- **FR-014**: There MUST be one count of allocated vehicles, `F` = every vehicle with `organization_id` = the organization, whatever its lifecycle state or `active` flag. Fleet provides it through the `HubOccupancy` port; WW-13 (BR23), WW-23 (quota ceiling, BR2) and WW-105 use the same count. *Official requirement (BR23 "allocated"); single owner is an Engineering recommendation; XD-02.* Whether retirement deallocates is Pending PO approval (XD-12); this story creates no retirement operation.
+- **FR-014**: There MUST be one count of allocated vehicles, `F` = every vehicle with `organization_id` = the organization, whatever its lifecycle state or `active` flag. Fleet provides it through the `HubOccupancy` port; WW-13 (BR23), WW-23 (quota ceiling, BR2) and WW-105 use the same count. *Official requirement (BR23 "allocated"); single owner is an Engineering recommendation; XD-02.* Retirement deallocation is a PO decision (XD-12, 2026-12-09), done by WW-91's removal confirmation; this story creates no retirement operation.
 
 **Current hub (D-05, XD-13)**
 
