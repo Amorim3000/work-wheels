@@ -507,6 +507,38 @@ class ProvisioningIT {
     }
 
     @Test
+    void anExpiredInvitationOfAnotherOrganizationDoesNotBlockTheAddress() {
+        // Regression found in review: with RLS the client manager's scope hid the operator's
+        // expired
+        // invitation, and the global unique index on pending e-mails then refused every new one.
+        String email = "shared-" + suffix + "@example.test";
+        UUID old =
+                invite(
+                                fleet,
+                                Set.of(Role.FLEET_MANAGER),
+                                new Command(email, "Shared", Role.TECHNICIAN, null, null))
+                        .id();
+        jdbc.sql("UPDATE invitation SET expires_at = ? WHERE id = ?")
+                .params(java.sql.Timestamp.from(Instant.now().minusSeconds(5)), old)
+                .update();
+
+        UUID renewed =
+                invite(
+                                managerA,
+                                Set.of(Role.CLIENT_MANAGER),
+                                new Command(email, "Shared", Role.EMPLOYEE, null, null))
+                        .id();
+
+        assertThat(renewed).isNotEqualTo(old);
+        assertThat(
+                        jdbc.sql("SELECT status FROM invitation WHERE id = ?")
+                                .param(old)
+                                .query(String.class)
+                                .single())
+                .isEqualTo("REVOKED");
+    }
+
+    @Test
     void anExpiredPendingInvitationIsReplacedAndTheOldOneCanNeverBeUsed() {
         Command command = cmd(Role.EMPLOYEE, null, null);
         UUID old = invite(managerA, Set.of(Role.CLIENT_MANAGER), command).id();

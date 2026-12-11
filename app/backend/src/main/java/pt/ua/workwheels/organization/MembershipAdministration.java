@@ -65,6 +65,11 @@ public class MembershipAdministration {
             String subject,
             UUID departmentId,
             Set<Role> requestedRoles) {
+        // Never lock an account of another organization: a foreign or unknown subject is refused
+        // before any lock (same 404 either way). The lock order stays account -> membership.
+        if (!isMemberOf(organizationId, subject)) {
+            throw new MembershipRefusal(Code.MEMBER_NOT_FOUND, "Member not found");
+        }
         Optional<String> status = lockAccount(subject);
         Map<Role, UUID> held = lockMemberships(organizationId, subject);
         if (status.isEmpty() || held.isEmpty()) {
@@ -134,10 +139,17 @@ public class MembershipAdministration {
      */
     @Transactional
     public void requireAnotherActiveClientManager(UUID organizationId, String leaving) {
-        jdbc.sql("SELECT id FROM organization WHERE id = ? FOR UPDATE")
-                .param(organizationId)
-                .query(UUID.class)
-                .optional();
+        boolean locked =
+                jdbc.sql("SELECT id FROM organization WHERE id = ? FOR UPDATE")
+                        .param(organizationId)
+                        .query(UUID.class)
+                        .optional()
+                        .isPresent();
+        if (!locked) {
+            // Fail closed: without this lock two removals could each count the other.
+            throw new IllegalStateException(
+                    "The organization is not visible in the caller's scope");
+        }
         long others =
                 jdbc.sql(
                                 """
@@ -178,6 +190,14 @@ public class MembershipAdministration {
             throw new MembershipRefusal(Code.ACTIVE_TRIP, "The person has a trip in progress");
         }
         port.cancelBookingsWithoutTrip(subject);
+    }
+
+    private boolean isMemberOf(UUID organizationId, String subject) {
+        return jdbc.sql("SELECT count(*) FROM membership WHERE subject = ? AND organization_id = ?")
+                        .params(subject, organizationId)
+                        .query(Long.class)
+                        .single()
+                > 0;
     }
 
     private Optional<String> lockAccount(String subject) {

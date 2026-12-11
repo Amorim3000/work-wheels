@@ -230,4 +230,49 @@ class OrganizationTenantIsolationIT {
                                         .single()))
                 .isEqualTo(b.id());
     }
+
+    @Test
+    void theOrganizationListAnswersEachCallerThroughHttp() throws Exception {
+        // Regression found in review: the list ran without a transaction, so with forced RLS it saw
+        // no row for any scope (the fleet area then had no organization to pick).
+        UUID operator =
+                db.system(() ->
+                        jdbc.sql(
+                                        "SELECT id FROM organization WHERE kind = 'OPERATOR' ORDER BY name LIMIT 1")
+                                .query(UUID.class)
+                                .single());
+        String fleet = db.member("fm-" + UUID.randomUUID(), operator, null, Role.FLEET_MANAGER);
+        String manager =
+                db.member(
+                        "cm-" + UUID.randomUUID(),
+                        b.id(),
+                        b.defaultDepartment(),
+                        Role.CLIENT_MANAGER);
+
+        String all =
+                get(
+                        "/api/v1/organizations",
+                        pt.ua.workwheels.support.TestTokens.token(
+                                fleet, "work-wheels-fleet-manager"));
+        assertThat(all).contains(a.id().toString(), b.id().toString());
+
+        String own =
+                get(
+                        "/api/v1/organizations",
+                        pt.ua.workwheels.support.TestTokens.token(
+                                manager, "work-wheels-client-manager"));
+        assertThat(own).contains(b.id().toString()).doesNotContain(a.id().toString());
+    }
+
+    private String get(String path, String token) throws Exception {
+        var response =
+                mvc.perform(
+                                org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                        .get(path)
+                                        .header("Authorization", "Bearer " + token))
+                        .andReturn()
+                        .getResponse();
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
+        return response.getContentAsString();
+    }
 }

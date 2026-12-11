@@ -128,6 +128,19 @@ public class InvitationService {
      */
     private void retireExpired(String email) {
         var now = java.sql.Timestamp.from(clock.instant());
+        // The unique index on pending addresses spans every organization, but the inviter's scope
+        // sees only his own (row-level security since WW-22). A cross-organization window for these
+        // two statements only, inside the inviter's already authorized transaction: keyed by the
+        // address, expired PENDING rows only, revoked and never read back to the caller. A failure
+        // rolls the transaction back, and the local setting with it.
+        String scope =
+                jdbc.sql("SELECT current_setting('app.cross_organization', true)")
+                        .query(String.class)
+                        .optional()
+                        .orElse("");
+        jdbc.sql("SELECT set_config('app.cross_organization', 'on', true)")
+                .query(String.class)
+                .single();
         var expired =
                 jdbc.sql(
                                 "SELECT authentik_invitation FROM invitation WHERE lower(email) = ? AND status = 'PENDING' AND expires_at <= ?")
@@ -135,15 +148,24 @@ public class InvitationService {
                         .query(UUID.class)
                         .list();
         if (expired.isEmpty()) {
+            restoreScope(scope);
             return;
         }
         jdbc.sql(
                         "UPDATE invitation SET status = 'REVOKED' WHERE lower(email) = ? AND status = 'PENDING' AND expires_at <= ?")
                 .params(email, now)
                 .update();
+        restoreScope(scope);
         // Authentik is not part of this transaction: delete there only once the revocation is
         // committed.
         afterCommit(() -> expired.forEach(authentik::deleteInvitation));
+    }
+
+    private void restoreScope(String scope) {
+        jdbc.sql("SELECT set_config('app.cross_organization', ?, true)")
+                .param(scope == null ? "" : scope)
+                .query(String.class)
+                .single();
     }
 
     private static void afterCommit(Runnable action) {

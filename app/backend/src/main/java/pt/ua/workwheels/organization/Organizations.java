@@ -53,6 +53,8 @@ public class Organizations {
             ORDER BY o.name\
             """;
 
+    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
+    @Transactional(readOnly = true)
     public List<OrganizationView> list(UUID onlyOrganization) {
         return query(onlyOrganization, false);
     }
@@ -83,10 +85,14 @@ public class Organizations {
                 .list();
     }
 
+    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
+    @Transactional(readOnly = true)
     public java.util.Optional<OrganizationView> find(UUID id) {
         return list(id).stream().findFirst();
     }
 
+    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
+    @Transactional(readOnly = true)
     public boolean departmentBelongsTo(UUID departmentId, UUID organizationId) {
         return jdbc.sql("SELECT count(*) FROM department WHERE id = ? AND organization_id = ?")
                         .params(departmentId, organizationId)
@@ -95,6 +101,8 @@ public class Organizations {
                 > 0;
     }
 
+    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
+    @Transactional(readOnly = true)
     public UUID operatorOrganization() {
         return jdbc.sql("SELECT id FROM organization WHERE kind = 'OPERATOR' ORDER BY name LIMIT 1")
                 .query(UUID.class)
