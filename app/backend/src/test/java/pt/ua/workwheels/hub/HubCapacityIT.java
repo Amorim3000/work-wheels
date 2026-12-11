@@ -47,6 +47,7 @@ class HubCapacityIT {
     @Autowired private Hubs hubs;
     @Autowired private VehicleHubs vehicleHubs;
     @Autowired private JdbcClient jdbc;
+    @Autowired private pt.ua.workwheels.organization.application.HubService hubService;
     @Autowired private TransactionTemplate tx;
     private HubFixtures fx;
 
@@ -420,5 +421,38 @@ class HubCapacityIT {
                         pt.ua.workwheels.organization.api.TenantContext.Scope.of(a),
                         () -> tx.execute(s -> vehicleHubs.placement(parked)));
         assertThat(seen).isEmpty();
+    }
+
+    @Test
+    void registeringUnderAClientScopeForAnotherOrganizationLooksLikeAnUnknownId() {
+        UUID a = fx.clientOrganization("Client A");
+        UUID b = fx.clientOrganization("Client B");
+        java.util.function.Function<UUID, Throwable> attempt =
+                target ->
+                        org.assertj.core.api.Assertions.catchThrowable(() ->
+                                fx.in(
+                                        pt.ua.workwheels.organization.api.TenantContext.Scope.of(a),
+                                        () ->
+                                                tx.execute(s ->
+                                                        hubService.register(
+                                                                target.toString(),
+                                                                "North",
+                                                                "Gate",
+                                                                java.math.BigDecimal.ONE,
+                                                                java.math.BigDecimal.ONE,
+                                                                java.math.BigDecimal.TEN))));
+        Throwable foreign = attempt.apply(b);
+        Throwable unknown = attempt.apply(UUID.randomUUID());
+        assertThat(foreign)
+                .isInstanceOf(pt.ua.workwheels.organization.domain.HubValidationException.class);
+        assertThat(unknown)
+                .isInstanceOf(pt.ua.workwheels.organization.domain.HubValidationException.class);
+        assertThat(((pt.ua.workwheels.organization.domain.HubValidationException) foreign).fields())
+                .isEqualTo(
+                        ((pt.ua.workwheels.organization.domain.HubValidationException) unknown)
+                                .fields())
+                .extracting(f -> f.field())
+                .containsExactly("organizationId");
+        assertThat(fx.hubCount(b)).isZero();
     }
 }

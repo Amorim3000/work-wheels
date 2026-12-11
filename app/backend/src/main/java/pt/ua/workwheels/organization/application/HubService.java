@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.workwheels.organization.api.CapacityDecision;
 import pt.ua.workwheels.organization.api.CapacityDecision.Outcome;
+import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.organization.application.HubQueryService.HubDetails;
 import pt.ua.workwheels.organization.domain.Hub;
 import pt.ua.workwheels.organization.domain.HubCapacityRefusedException;
@@ -96,6 +97,15 @@ public class HubService {
             return "is required";
         }
         if (organization == null) {
+            return "must be the id of an existing client organization";
+        }
+        // The organization table has no row-level security: an organization outside the caller's
+        // scope must look exactly like an unknown id, before its kind is read.
+        TenantContext.Scope scope = TenantContext.current();
+        if (scope == null) {
+            throw new IllegalStateException("Hub registration needs a tenant scope");
+        }
+        if (!scope.allOrganizations() && !organization.equals(scope.organizationId())) {
             return "must be the id of an existing client organization";
         }
         Optional<String> kind = hubs.organizationKind(organization);
