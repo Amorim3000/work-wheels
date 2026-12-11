@@ -64,7 +64,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN: ${{ inputs.delivery_run_id }}
-        run: gh run download "$RUN" --name release-manifest --dir manifest
+          REPO: ${{ github.repository }}
+        # Newest artifact of that name: "Re-run failed jobs" keeps earlier attempts' manifests under the same name.
+        run: |
+          id=$(.github/scripts/latest-artifact-id.sh "$REPO" "$RUN" release-manifest)
+          mkdir -p manifest
+          gh api "repos/$REPO/actions/artifacts/$id/zip" > manifest.zip
+          unzip -o -q manifest.zip -d manifest
       - name: Promote the same digests (no rebuild)
         env:
           SHA: ${{ inputs.source_sha }}

@@ -28,6 +28,9 @@ jobs:
       cancel-in-progress: false
     outputs:
       sonar: ${{ steps.sonar.outcome }}
+      # Consumers download by this id, never by name: "Re-run failed jobs" keeps the earlier attempt's artifact under the
+      # same name, and a download by name can return it (the gate then reported a passing backend as MISSING).
+      evidence-artifact-id: ${{ steps.evidence.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,6 +66,7 @@ jobs:
         if: always()
         run: .github/scripts/test-summary.py app/backend --require-tests --require-cucumber --require-both
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: evidence
         if: always()
         with:
           name: backend-evidence
@@ -299,6 +303,7 @@ jobs:
       - run: .github/scripts/test-quality-gate.sh
       - run: python3 -W error::SyntaxWarning .github/scripts/test_quality_passport.py
       - run: .github/scripts/test-e2e-risk.sh
+      - run: .github/scripts/test-latest-artifact-id.sh
       - run: python3 -W error::SyntaxWarning .github/scripts/test_xray_preflight.py
       # C3 producer (quality-passport.py) against the real consumer (app/deploy/verify-passport.sh, run by delivery.yml).
       - run: python3 -W error::SyntaxWarning .github/scripts/test_passport_verifier_contract.py
@@ -318,15 +323,20 @@ jobs:
       - risk
       - e2e
     runs-on: ubuntu-latest
+    outputs:
+      passport-artifact-id: ${{ steps.passport.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # A missing artifact is not an error here: the Passport reports the check as MISSING and the gate fails.
+      # By id from the backend job of the attempt whose result is in `needs`, so a partial re-run reads the fresh reports.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.backend.outputs.evidence-artifact-id != ''
         continue-on-error: true
         with:
-          name: backend-evidence
+          artifact-ids: ${{ needs.backend.outputs.evidence-artifact-id }}
+          merge-multiple: true  # by id the action nests each artifact in <path>/<name>; keep the layout of a download by name
           path: evidence
       # Passport first and always: it is the evidence of a failed run too. Exact checked-out SHA; the PR head is recorded separately.
       - name: Quality Passport (C3)
@@ -338,6 +348,7 @@ jobs:
           printf '%s' "$NEEDS" > needs.json
           .github/scripts/quality-passport.py --needs needs.json --evidence evidence --out quality-passport.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: passport
         if: always()
         with:
           name: quality-passport
@@ -369,6 +380,7 @@ jobs:
       source_sha: ${{ github.sha }}
       validation_run_id: ${{ github.run_id }}
       validation_run_attempt: ${{ github.run_attempt }}
+      passport_artifact_id: ${{ needs.quality-gate.outputs.passport-artifact-id }}
     permissions:
       contents: read
       actions: read
