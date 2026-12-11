@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: see [spec.md](spec.md) status line.
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved (QA Manual §2.3 approval of spec and plan pending). Pending: see [spec.md](spec.md) status line.
 
 # Implementation Plan: WW-23 — Configure quotas and rules of use
 
@@ -82,7 +82,7 @@ Code changes outside the migration: WW-23 owns the quota column and the initial-
 
 ## Concurrency and locking (ADR 0003, XD-17)
 
-Global order: `account → membership → organization → department → ticket → booking → trip → vehicle → hub`. Each operation takes only what it needs, in that relative order. The order is a proposal; no deadlock freedom is claimed. Concurrency tests with independent transactions check each operation.
+Global order: `account → membership → organization → department → maintenance advisory lock (per vehicle) → ticket → booking → trip → vehicle → hub` (advisory lock agreed with the WW-35 developer, PR #106; WW-23 takes no maintenance lock). Each operation takes only what it needs, in that relative order. The order is a proposal; no deadlock freedom is claimed. Concurrency tests with independent transactions check each operation.
 
 | Operation | Locks (in order) |
 | --- | --- |

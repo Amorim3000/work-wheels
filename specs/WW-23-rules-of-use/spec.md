@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07 (General department starts at quota 0), XD-09 (type-eligibility preservation as BR4 clarification), RQ-01..RQ-04 / XD-21 (configuration limits), RQ-08 (deny-list semantics, Jira AC3 open-decision reference), XD-17 and XD-09 developer contracts with WW-30/31/87, XD-03 capacity contract with WW-105 (`changeRuleCapacity`), XD-22 (quota interval vs actual trip times), initial-quota rule contract with WW-22, VehicleType contract with the fleet owner.
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved. Pending: human approval of this spec and its plan (QA Manual §2.3), XD-07 (General department starts at quota 0), XD-09 (type-eligibility preservation as BR4 clarification), RQ-01..RQ-04 / XD-21 (configuration limits), RQ-08 (deny-list semantics, Jira AC3 open-decision reference), XD-17 and XD-09 developer contracts with WW-30/31/87, XD-03 capacity contract with WW-105 (`changeRuleCapacity`), XD-22 (quota interval vs actual trip times), initial-quota rule contract with WW-22, VehicleType contract with the fleet owner.
 
 # Feature Specification: WW-23 — Configure quotas and rules of use
 
@@ -91,7 +91,7 @@ Rui sets how many vehicles each of his hubs holds under his rule, within the ope
 
 - Quota exactly equal to F: accepted; F + 1: `409 QUOTA_ABOVE_ALLOCATION`. Quota 0: accepted, blocks new bookings. Negative or non-integer: `422 VALIDATION_FAILED`.
 - Sum of department quotas above F (three departments of quota 10 with F = 10): accepted; each department is limited separately (Reviewer decision, XD-07).
-- F falls below a configured quota (WW-13 deallocation): configured is kept, effective = F; nothing is rewritten (XD-07).
+- F falls below a configured quota (a retired vehicle deallocated after its removal is confirmed, WW-91 FR-006a; XD-12, PO decision 2026-12-09; WW-13 has no deallocation): configured is kept, effective = F; nothing is rewritten (XD-07).
 - Lowering a quota below current use is not refused (AC5); the save does not read bookings.
 - A quota save concurrent with a booking in the same department: serialized on the department row (ADR 0003), so a booking counts either the old or the new quota, never a mix.
 - A quota save concurrent with an allocation change: serialized on the organization row (organization share in the quota save, organization update in WW-13; XD-17).
@@ -182,7 +182,7 @@ Published contracts
 - Department usage against quota, current and historical: WW-24.
 - Creating, renaming and deleting departments; moving employees (BR19); `department` RLS: WW-22.
 - Hubs, physical capacity, BR11/BR23 check and its locking: WW-105.
-- Organization creation and vehicle allocation: WW-13. Retirement and its allocation effects: WW-91 (XD-12).
+- Organization creation and vehicle allocation: WW-13. Retirement and the deallocation after confirmed removal: WW-91 (XD-12, PO decision 2026-12-09).
 - Overtime, overdue and full-hub allowance values in use: WW-118, WW-88.
 - Editing the deposit or any Table 3.1 parameter other than the four of AC2.
 
