@@ -95,11 +95,11 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(10);
+        assertThat(result.migrationsExecuted).isEqualTo(11);
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV13() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV14() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -122,8 +122,8 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        // V5, V6, V7, V8, V12, V13 (V9-V11 are reserved by the open PRs #84, #106, #119)
-        assertThat(result.migrationsExecuted).isEqualTo(6);
+        // V5, V6, V7, V8, V12, V13, V14 (V9-V11 are reserved by the open PRs #84, #106, #119)
+        assertThat(result.migrationsExecuted).isEqualTo(7);
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -274,6 +274,7 @@ class FlywayUpgradeIT {
         }
 
         var result = flywayAsOwner("quota_upgrade", "13").migrate();
+        // (V14 is checked on its own below.)
 
         assertThat(result.success).isTrue();
         assertThat(
@@ -291,5 +292,41 @@ class FlywayUpgradeIT {
                                 "quota_upgrade",
                                 "UPDATE department SET quota = -1 WHERE id = '00000000-0000-0000-0000-0000000000d1'"))
                 .hasMessageContaining("ck_department_quota");
+    }
+
+    @Test
+    void upgradeToV14GivesEverySubjectWithAMembershipOneActiveAccount() throws Exception {
+        // WW-86 foundation: backfill from the distinct membership subjects, as the owner (RLS
+        // applies to it, XD-20), and from then on no membership without its account.
+        flywayAsOwner("account_upgrade", "13").migrate();
+        try (Connection c =
+                        DriverManager.getConnection(POSTGRES.getJdbcUrl(), "ww_owner", "owner");
+                Statement st = c.createStatement()) {
+            st.execute("SET search_path TO account_upgrade");
+            st.execute(
+                    """
+                    INSERT INTO membership (subject, role) VALUES ('sub-admin', 'ADMIN'), ('sub-admin', 'FLEET_MANAGER'),
+                      ('sub-cm', 'CLIENT_MANAGER')\
+                    """);
+        }
+
+        var result = flywayAsOwner("account_upgrade", "14").migrate();
+
+        assertThat(result.success).isTrue();
+        assertThat(
+                        scalar(
+                                "account_upgrade",
+                                "SELECT string_agg(subject || ':' || status || ':' || idp_sync, ',' ORDER BY subject) FROM account"))
+                .isEqualTo("sub-admin:ACTIVE:NONE,sub-cm:ACTIVE:NONE");
+        assertThatThrownBy(() ->
+                        sql(
+                                "account_upgrade",
+                                "INSERT INTO membership (subject, role) VALUES ('no-account', 'ADMIN')"))
+                .hasMessageContaining("fk_membership_account");
+        assertThatThrownBy(() ->
+                        sql(
+                                "account_upgrade",
+                                "UPDATE account SET status = 'DEACTIVATED' WHERE subject = 'sub-cm'"))
+                .hasMessageContaining("ck_account_deactivation");
     }
 }
