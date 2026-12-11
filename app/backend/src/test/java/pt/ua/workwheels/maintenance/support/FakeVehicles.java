@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.fleet.api.VehicleRef;
@@ -24,6 +25,38 @@ public class FakeVehicles implements FleetApi {
     private final List<UUID> releaseCalls = new CopyOnWriteArrayList<>();
     private final java.util.concurrent.atomic.AtomicInteger busy =
             new java.util.concurrent.atomic.AtomicInteger();
+    private final List<UUID> lockedReads = new CopyOnWriteArrayList<>();
+    private final java.util.concurrent.atomic.AtomicInteger lockedReadsInside =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private final BooleanSupplier inTransaction;
+
+    public FakeVehicles() {
+        this(() -> false);
+    }
+
+    /** {@code inTransaction}: whether the caller is inside the ticket transaction right now. */
+    public FakeVehicles(BooleanSupplier inTransaction) {
+        this.inTransaction = inTransaction;
+    }
+
+    /** The vehicles read through {@link #findByIdForUpdate}, in order. */
+    public List<UUID> lockedReads() {
+        return lockedReads;
+    }
+
+    /** How many of those reads happened inside the ticket transaction. */
+    public int lockedReadsInsideTransaction() {
+        return lockedReadsInside.get();
+    }
+
+    @Override
+    public Optional<VehicleSnapshot> findByIdForUpdate(UUID vehicleId) {
+        lockedReads.add(vehicleId);
+        if (inTransaction.getAsBoolean()) {
+            lockedReadsInside.incrementAndGet();
+        }
+        return findById(vehicleId);
+    }
 
     public UUID add(String state, UUID organizationId) {
         UUID id = UUID.randomUUID();

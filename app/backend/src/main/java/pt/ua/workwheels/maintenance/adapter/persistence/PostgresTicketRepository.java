@@ -22,9 +22,10 @@ import pt.ua.workwheels.maintenance.domain.TicketVersionConflictException;
 import pt.ua.workwheels.maintenance.domain.UnresolvedTicketExistsException;
 
 /**
- * Every write runs in one transaction that first takes the vehicle's advisory lock (W35-D8) and
- * writes the history row next to the ticket (WW-35), so a change never exists without its history.
- * Inside {@link #withVehicleLock} the writes join the caller's transaction.
+ * Every write runs in one transaction that first takes the vehicle's advisory lock (W116-F-26,
+ * decision E6; W35-D8) and writes the history row next to the ticket (WW-35), so a change never
+ * exists without its history. Inside {@link #withVehicleLock} the writes join the caller's
+ * transaction.
  */
 @Repository
 class PostgresTicketRepository implements TicketRepository {
