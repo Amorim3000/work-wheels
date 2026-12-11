@@ -40,7 +40,8 @@ As a fleet operator, I see open tickets with priority, deadline and time left, a
 - Vehicle does not exist → 404. Vehicle retired → refused. **[OPEN DECISION D4]**
 - Blocking ticket on a vehicle that is `IN_USE` (decision D2, following WW-107 D-04): the ticket is created and stays blocking, the trip is **not** interrupted and the vehicle state is unchanged until the trip ends; `MaintenanceApi.hasUnresolvedBlockingTicket(vehicleId)` lets the trip-end story (WW-88) move the vehicle to `MAINTENANCE` after the return. On `AVAILABLE` or `RESERVED` the vehicle goes to `MAINTENANCE` at once.
 - Vehicle without an organization (unallocated): ticket has no organization and is visible only to operator roles.
-- Ticket creation succeeds but the vehicle update fails (separate transactions): the retry returns the existing ticket and re-applies the block (idempotent).
+- The vehicle update fails while a ticket is opened: nothing is stored (ticket and block are one transaction, decision E6 of the [WW-153 register](https://github.com/Amorim3000/work-wheels/blob/WW-153-consolidated-review-decisions/doc/content/requirements/review-decisions-i4.md#engineering-decisions-taken-by-francisco-correia-2026-12-11), 2026-12-11), and a retry opens the ticket and blocks the vehicle.
+- The vehicle changes organization while a ticket is opened: the open reads the vehicle after taking the vehicle's maintenance lock, which WW-13 also takes before allocating (decisions E1, E3), so the ticket carries the organization the vehicle has at commit.
 - Optimistic-lock conflict on assignment → 409 with the stored version.
 - Invalid kind/priority/missing description → 422 `VALIDATION_FAILED` with field errors (convention of `VehicleController`).
 - Clock: all deadlines and "time left" use the injected `Clock`; no `Instant.now()` in domain code.

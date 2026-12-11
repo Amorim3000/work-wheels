@@ -3,10 +3,12 @@ package pt.ua.workwheels.maintenance.adapter.persistence;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.maintenance.domain.Priority;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketKind;
@@ -16,13 +18,23 @@ import pt.ua.workwheels.maintenance.domain.TicketStatus;
 import pt.ua.workwheels.maintenance.domain.TicketVersionConflictException;
 import pt.ua.workwheels.maintenance.domain.UnresolvedTicketExistsException;
 
+/**
+ * Every write runs in one transaction that first takes the vehicle's advisory lock (W116-F-26,
+ * decision E6). Inside {@link #withVehicleLock} the writes join the caller's transaction.
+ */
 @Repository
 class PostgresTicketRepository implements TicketRepository {
     private static final String UNRESOLVED_INDEX = "uq_ticket_unresolved";
-    private final TicketJpaRepository jpa;
 
-    PostgresTicketRepository(TicketJpaRepository jpa) {
+    /** First key of the advisory lock: "maintenance, per vehicle" (ASCII "WWMV"). */
+    private static final int VEHICLE_LOCK = 0x57574D56;
+
+    private final TicketJpaRepository jpa;
+    private final TransactionTemplate transaction;
+
+    PostgresTicketRepository(TicketJpaRepository jpa, TransactionTemplate transaction) {
         this.jpa = jpa;
+        this.transaction = transaction;
     }
 
     @Override
@@ -32,6 +44,10 @@ class PostgresTicketRepository implements TicketRepository {
 
     @Override
     public Ticket insert(Ticket ticket) {
+        return withVehicleLock(ticket.vehicleId(), () -> insertLocked(ticket));
+    }
+
+    private Ticket insertLocked(Ticket ticket) {
         TicketEntity entity = new TicketEntity();
         entity.setId(ticket.id());
         entity.setVehicleId(ticket.vehicleId());
@@ -64,6 +80,10 @@ class PostgresTicketRepository implements TicketRepository {
 
     @Override
     public Ticket update(Ticket ticket) {
+        return withVehicleLock(ticket.vehicleId(), () -> updateLocked(ticket));
+    }
+
+    private Ticket updateLocked(Ticket ticket) {
         TicketEntity entity = jpa.findById(ticket.id()).orElseThrow(TicketNotFoundException::new);
         if (entity.getVersion() != ticket.version()) {
             throw new TicketVersionConflictException(entity.getVersion());
@@ -78,6 +98,14 @@ class PostgresTicketRepository implements TicketRepository {
                             .orElse(ticket.version() + 1);
             throw new TicketVersionConflictException(stored);
         }
+    }
+
+    @Override
+    public <T> T withVehicleLock(UUID vehicleId, Supplier<T> work) {
+        return transaction.execute(status -> {
+            jpa.lockVehicle(VEHICLE_LOCK, vehicleId.hashCode());
+            return work.get();
+        });
     }
 
     @Override
