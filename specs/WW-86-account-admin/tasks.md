@@ -32,7 +32,8 @@ No implementation task starts before the spec is approved. Extra blockers are na
 
 - [ ] T030 [P] [US1] Cucumber `account-list.feature` (`@REQ_WW-86`): invite → Pending; expiry boundary → Expired; deactivated with Authentik down → synchronization pending.
 - [ ] T031 [US1] `GET /api/v1/admin/accounts` (one query per page; no Authentik call per row; bounded read-only system-scope read after the role check, research R4).
-- [ ] T032 [US1] Admin list in `app/frontend/src/pages/Areas.tsx` (search, status filter, status as text); Playwright + axe.
+- [ ] T032 [US1] Admin list in `app/frontend/src/pages/Areas.tsx` as a `SectionedArea` section (search, status filter, status as text); Playwright + axe (WW86-D10).
+- [ ] T032a Seed identity with `FLEET_MANAGER` and `ADMIN` for the #108 multi-role navigation test (WW86-D09); tell the #108 developer when it exists.
 
 ## Phase 4 — US2 deactivation (P1)
 

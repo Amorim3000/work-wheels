@@ -110,12 +110,13 @@ Admin page with the health status from the `platformHealth` field of the WW-117 
 
 ## Frontend
 
-Extend `AdminArea` (`app/frontend/src/pages/Areas.tsx:232-253`):
+Extend `AdminArea` (`app/frontend/src/pages/Areas.tsx:232-253`) as `SectionedArea` sections once PR #79 is merged (WW86-D10):
 - Account list: search by name/e-mail, filter by status; status as text (not colour only); one API call per page, no per-row Authentik calls.
 - Deactivate: confirmation dialog explaining that bookings without a trip are cancelled free of charge; result shows the number cancelled and, if any, "synchronization pending"; messages for `ACTIVE_TRIP`, `LAST_CLIENT_MANAGER`.
 - Role change: the admin's rows of the shared form.
 - Health page: `platformHealth` status and the WW-117 panel (WW-86 places the panel in the admin area and owns that E2E check).
-- axe (WCAG 2.2 AA) on each view, keyboard-only flow for the dialog.
+- axe (WCAG 2.2 AA) on each view, keyboard-only flow for the dialog; the PR #108 navigation conventions (WW86-D10).
+- After a role change or deactivation the UI calls the shared `refreshProfile()` when it exists (WW86-D09); permissions are never derived in the frontend.
 
 ## Risks
 
