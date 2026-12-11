@@ -173,6 +173,8 @@ function RegisterHub({ orgs, onSaved }: { orgs: Org[]; onSaved: () => void }) {
 function CapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
   const [value, setValue] = useState(String(hub.physicalCapacity));
   const [result, setResult] = useState<Result | null>(null);
+  // A saved change reloads the list with a new version: show the new capacity, keep the message.
+  useEffect(() => setValue(String(hub.physicalCapacity)), [hub.physicalCapacity, hub.version]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     setResult(null);
@@ -257,7 +259,7 @@ export function HubsPanel({ orgs }: { orgs: Org[] }) {
           </table>
         )}
         {hubs?.map((h) => (
-          <CapacityForm key={`${h.id}-${h.version}`} hub={h} onSaved={load} />
+          <CapacityForm key={h.id} hub={h} onSaved={load} />
         ))}
       </section>
       <RegisterHub orgs={orgs} onSaved={load} />

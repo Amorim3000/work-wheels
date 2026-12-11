@@ -203,7 +203,7 @@ class SyntheticDataLoaderIT {
                         count(
                                 "SELECT count(*) FROM hub WHERE id::text LIKE '4b6f2c1e-9a3d-4e57-8b21-6c0d9e3f1a0%'"))
                 .isEqualTo(4);
-        String seeded = "identifier LIKE 'bike-%'";
+        String seeded = "identifier ~ '^bike-[0-9]{3}$'"; // the seed's own identifiers only
         assertThat(
                         count(
                                 "SELECT count(*) FROM vehicle WHERE "

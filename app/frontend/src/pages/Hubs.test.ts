@@ -114,7 +114,8 @@ describe("operator hub page (WW-105 FR-020)", () => {
           warnings: [{ code: "HUB_MARGIN_LOW", detail: "", sumEffectiveCapacity: 12, allocatedVehicles: 10 }],
         },
       },
-      { status: 200, body: [north] },
+      // The list is reloaded after a save and carries the new version.
+      { status: 200, body: [{ ...north, physicalCapacity: 12, version: 1 }] },
     );
     const host = await render();
     const form = host.querySelector('form[aria-label="Change the capacity of North"]') as HTMLFormElement;
@@ -124,6 +125,8 @@ describe("operator hub page (WW-105 FR-020)", () => {
     expect(put.url).toBe("/api/v1/hubs/h1/capacity");
     expect(JSON.parse(String(put.init.body))).toEqual({ physicalCapacity: 12, version: 0 });
     expect(host.querySelector('[role="status"]')!.textContent).toContain("HUB_MARGIN_LOW");
+    expect(form.querySelector("input")!.value).toBe("12");
+    expect(form.isConnected).toBe(true);
   });
 
   it("reports a refused capacity change as an alert with the reason", async () => {
