@@ -3,12 +3,16 @@ package pt.ua.workwheels.telemetry.application;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.telemetry.domain.FaultCatalog;
+import pt.ua.workwheels.telemetry.domain.FaultOutbox;
 import pt.ua.workwheels.telemetry.domain.IngestOutcome;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
@@ -19,10 +23,12 @@ import pt.ua.workwheels.telemetry.domain.VehicleObservation;
  * observed_at, react to faults.
  */
 public class TelemetryService implements TelemetryIngestion {
+    private static final int MAX_CODE = 40;
     private static final Logger log = LoggerFactory.getLogger(TelemetryService.class);
 
     private final FleetApi fleet;
     private final LatestTelemetryStore store;
+    private final FaultOutbox faults;
     private final TelemetryMetrics metrics;
     private final Clock clock;
     private final Duration maxFutureSkew;
@@ -30,11 +36,13 @@ public class TelemetryService implements TelemetryIngestion {
     public TelemetryService(
             FleetApi fleet,
             LatestTelemetryStore store,
+            FaultOutbox faults,
             TelemetryMetrics metrics,
             Clock clock,
             Duration maxFutureSkew) {
         this.fleet = fleet;
         this.store = store;
+        this.faults = faults;
         this.metrics = metrics;
         this.clock = clock;
         this.maxFutureSkew = maxFutureSkew;
@@ -74,8 +82,14 @@ public class TelemetryService implements TelemetryIngestion {
                         observation.locked(),
                         observation.faultCodes(),
                         observation.observedAt());
-                // Only a blocking fault (ADR 0013) matters here; ticket creation (US08) is out of
-                // scope and recovery never clears maintenance.
+                // A blocking fault (ADR 0013) takes the vehicle out of service now; recovery never
+                // clears maintenance. Every fault waits in the outbox, in this same transaction,
+                // until maintenance opens its ticket (WW-28, decision E2).
+                List<FaultCatalog.Entry> reported = byCategory(observation.faultCodes());
+                if (!reported.isEmpty()) {
+                    faults.record(
+                            ref.id(), observation.hubId(), observation.observedAt(), reported, now);
+                }
                 if (FaultCatalog.blocks(observation.faultCodes())) {
                     fleet.markUnderMaintenance(ref.id());
                     log.info(
@@ -86,5 +100,29 @@ public class TelemetryService implements TelemetryIngestion {
                 yield IngestOutcome.APPLIED;
             }
         };
+    }
+
+    /**
+     * One entry per category, first code wins; an unlisted code is {@code UNKNOWN} and blocking
+     * (D-12, fail-safe), like {@link FaultCatalog#blocks}.
+     */
+    static List<FaultCatalog.Entry> byCategory(List<String> faultCodes) {
+        Map<String, FaultCatalog.Entry> byCategory = new LinkedHashMap<>();
+        for (String code : faultCodes) {
+            FaultCatalog.Entry entry =
+                    FaultCatalog.find(code)
+                            .orElseGet(() ->
+                                    new FaultCatalog.Entry(
+                                            unknownCode(code),
+                                            FaultCatalog.UNKNOWN_CATEGORY,
+                                            true));
+            byCategory.putIfAbsent(entry.category(), entry);
+        }
+        return List.copyOf(byCategory.values());
+    }
+
+    private static String unknownCode(String code) {
+        String text = code == null || code.isBlank() ? "?" : code.strip();
+        return text.length() > MAX_CODE ? text.substring(0, MAX_CODE) : text;
     }
 }
