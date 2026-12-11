@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved.
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved (QA Manual §2.3 approval of spec and plan pending).
 
 # Implementation Plan: WW-91 — Activate, deactivate and retire vehicles
 
@@ -116,7 +116,7 @@ Lock order follows XD-17 (proposal; deadlock freedom is not proven, concurrency 
 | C4 drafted without booking code | Validate C4 against the WW-30 code that actually exists before implementation |
 | WW-90 needs a history shape not agreed | Agree C3 with the WW-90 owner before the migration (Q11) |
 | UI conflicts with PR #79 | UI tasks only after PR #79 merges (Q12) |
-| Retirement semantics change if the PO approves XD-12 | Retirement only sets RETIRED + active=false now; deallocation would be a later, separate change |
+| XD-12 approved (2026-12-09): removal confirmation added | Separate operation after retirement (FR-006a), vehicle-row lock after the maintenance advisory lock; the ticket check depends on `MaintenanceApi.hasUnresolvedTicket` (WW-116 developer) |
 
 ## Complexity tracking
 

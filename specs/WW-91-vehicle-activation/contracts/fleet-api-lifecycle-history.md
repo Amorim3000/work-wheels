@@ -22,7 +22,7 @@ public record VehicleLifecycleChange(
         Instant changedAt,
         ActorKind actorKind,      // USER or SYSTEM
         String actorSubject,      // OIDC subject for USER; null for SYSTEM
-        String cause,             // ACTIVATE, DEACTIVATE, RETIRE, REGISTER, BASELINE, ALLOCATED, or another story's cause (e.g. BLOCKING_FAULT)
+        String cause,             // ACTIVATE, DEACTIVATE, RETIRE, REGISTER, BASELINE, ALLOCATED, DEALLOCATED (FR-006a), or another story's cause (e.g. BLOCKING_FAULT, MAINTENANCE_RELEASED with the WW-35 ticket id)
         String fromState, String toState,   // null fromState only for REGISTER/BASELINE
         Boolean fromActive, boolean toActive) {
     public enum ActorKind { USER, SYSTEM }

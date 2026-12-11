@@ -27,5 +27,5 @@
 - **Not stated separately:** AC2 (activation never clears a blocking condition) and AC4 part 1 (in use cannot be retired).
 - **Scope:** "equivalent reassignment" is executed largely by booking (WW-30 territory). The Test should name the booking dependency, or be split so the fleet-side signal and the booking-side move are separate Tests.
 - **Split:** WW-98 is to be split per criterion, including AC5 and AC6, in coordination with QA (review report §9).
-- **Not in Jira AC, traced to decisions:** idempotent repeats (FR-017, Q10), capacity neutrality (FR-020, XD-12), recovery (FR-018), UI (FR-021, Q12). Their scenarios carry `@REQ_WW-91` and are linked to the closest AC Test.
+- **Not in Jira AC, traced to decisions:** idempotent repeats (FR-017, Q10), capacity neutrality (FR-020), removal confirmation and its refusals (FR-006a, US3 scenarios 6 and 7; XD-12 PO decision, Q16), recovery (FR-018), UI (FR-021, Q12). Their scenarios carry `@REQ_WW-91` and are linked to the closest AC Test.
 - **Jira test note:** WW-91's note asks for "state-transition tests for every valid and invalid edge in Figure 3.3". Most edges belong to WW-87, WW-28, WW-32 and WW-35, and should be traced to their Tests, not to WW-98.

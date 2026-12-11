@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved.
+> Status: Draft — review consolidated 2026-12-07, updated 2026-12-11; not approved.
 
 # C1 — Vehicle lifecycle REST operations (owner: WW-91)
 
@@ -20,10 +20,11 @@
 | Activate | `POST /api/v1/vehicles/{id}/activate` `{ "version": 3 }` | `200` `VehicleResponse` (`active: true`, state unchanged) | `FLEET_MANAGER` |
 | Deactivate | `POST /api/v1/vehicles/{id}/deactivate` `{ "version": 3 }` | `200` `VehicleResponse` (`active: false`, state unchanged); emits C2 | `FLEET_MANAGER` |
 | Retire | `POST /api/v1/vehicles/{id}/retire` `{ "version": 3 }` | `200` `VehicleResponse` (`state: RETIRED`, `active: false`); emits C2 | `FLEET_MANAGER` |
+| Confirm physical removal (FR-006a) | `POST /api/v1/vehicles/{id}/confirm-removal` `{ "version": 4 }` | `200` `VehicleResponse` (`organizationId: null`, no current hub); a repeat on a deallocated vehicle is `200` with nothing written | `FLEET_MANAGER` |
 
 A repeated activate or deactivate with a valid version (Q10, Reviewer decision; XD-14): `200` with the current vehicle, no change, no history entry, no signal. Not for a retired vehicle, which is always refused.
 
-Retirement does not deallocate the vehicle nor clear its hub (XD-12, Pending PO approval for that proposal).
+Retirement does not deallocate the vehicle nor clear its hub; the removal confirmation does both, in one transaction (XD-12, PO decision 2026-12-09).
 
 ## Errors
 
@@ -33,6 +34,7 @@ Retirement does not deallocate the vehicle nor clear its hub (XD-12, Pending PO 
 | 403 | (security) | Any role other than `FLEET_MANAGER`, including ADMIN and TECHNICIAN (AC6, XD-15) | — |
 | 404 | `VEHICLE_NOT_FOUND` | Unknown or malformed id; for an organization-scoped caller, also another organization's vehicle (ADR 0016) | — |
 | 409 | `VEHICLE_LIFECYCLE_CONFLICT` (new) | The current state forbids the operation: retired (any operation); retire while Reserved or In use; deactivate an active vehicle In use (P1/B; an already inactive one gets the no-op 200) | `currentState`, `active` (AC4: "the error shows the current state") |
+| 409 | `VEHICLE_HAS_UNRESOLVED_TICKETS` (new) | Removal confirmation while the vehicle has an unresolved maintenance ticket (Q16) | — |
 | 409 | `VEHICLE_VERSION_CONFLICT` | Stale `version` or a concurrent change | — |
 | 422 | `VALIDATION_FAILED` | Missing `version` | `fields` |
 

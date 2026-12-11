@@ -11,7 +11,7 @@
 - `active` and the case-insensitive identifier index are from `V5__vehicle_active_and_identifier_key.sql`;
 - RLS is from `V7__tenant_row_level_security.sql`.
 
-`current_hub` arrives with WW-105 (D-05, XD-13). WW-91 adds no column and never changes `organization_id` or `current_hub` (XD-12: retirement does not deallocate nor clear the hub until the PO decides).
+`current_hub` arrives with WW-105 (D-05, XD-13). WW-91 adds no column. Retirement never changes `organization_id` or `current_hub`; the removal confirmation (FR-006a, XD-12 PO decision) sets both to null in one `UPDATE`, which keeps the WW-105 same-organization invariant (an unallocated vehicle has no current hub).
 
 ### Operation rules (domain, `Vehicle`)
 

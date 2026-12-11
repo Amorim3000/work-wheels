@@ -14,7 +14,7 @@
 
 ## Phase 0 — Agreements (no code)
 
-- [ ] T001 Present to the PO, with examples: P3/A (no-equivalent policy, also on retirement, XD-11), P4/A (preserved type eligibility as a BR4 clarification, XD-09), and XD-12 (retirement and deallocation). Ask the PO to update WW-91 Jira so D-12 and D-17 are no longer listed as open. Record answers in `review-questions.md`.
+- [ ] T001 Present to the PO, with examples: P3/A (no-equivalent policy, also on retirement, XD-11), P4/A (preserved type eligibility as a BR4 clarification, XD-09), and Q16 (removal refused with unresolved tickets). XD-12 was decided on 2026-12-09 (PR #107). Ask the PO to update WW-91 Jira so D-12 and D-17 are no longer listed as open. Record answers in `review-questions.md`.
 - [ ] T002 Agree C4 with Afonso as WW-30 developer: who writes the booking code, warning derivation at read time (nothing stored), "handled" marker, recovery sweep vs outbox, BR20 tie-break. Validate C4 against the WW-30 code that exists at that time (none on origin on 2026-12-07).
 - [ ] T003 Agree with WW-87 the open-window swap transitions and the trip-start reuse of C4 (FR-C3, FR-C4). Agree C3 with the WW-90 owner, and with WW-13 that WW-91 adds the ALLOCATED history write to WW-13's allocation operation (Q11 d). Agree seed history with WW-105 (Q11 f).
 - [ ] T004 QA: split umbrella WW-98 into one Test per criterion, including AC5 and AC6 (titles in [traceability.md](traceability.md)), and supply the `@TEST_` keys.
@@ -37,7 +37,7 @@
 ## Phase 3 — US1 activate and US3 retire (blocked until the spec is approved)
 
 - [ ] T013 [US1][US3] **Test first:** decision-table unit test `fleet/domain/VehicleLifecycleTest.java` with 5 states × 2 flags × 3 operations, built from the matrix in [data-model.md](data-model.md) (not from the code).
-- [ ] T014 [US1][US3] Add `Vehicle.activate/deactivate/retire` (retire sets RETIRED and active=false; nothing else, XD-12) and `VehicleLifecycleConflictException(currentState, active)`. T013 turns green.
+- [ ] T014 [US1][US3] Add `Vehicle.activate/deactivate/retire` (retire sets RETIRED and active=false; nothing else) and `Vehicle.confirmRemoval` (Retired only; clears organization and hub, FR-006a) and `VehicleLifecycleConflictException(currentState, active)`. T013 turns green.
 - [ ] T015 [US1][US3] Add the C1 endpoints in `VehicleController`, the error mapping in `VehicleExceptionHandler` (including `currentState` on `VEHICLE_NOT_EDITABLE`), and the `SecurityConfiguration` matchers.
 - [ ] T016 [US1][US3][US5] Add `fleet/VehicleLifecycleApiIT.java`:
   - success paths and idempotent repeats (200, no history);
@@ -48,6 +48,8 @@
 - [ ] T017 [US3] Concurrency IT: retire and deactivate each racing a state change to IN_USE (simulated trip start through the repository, as `vehicle-registration.feature` does for RESERVED). Exactly one wins, over repeated runs.
 - [ ] T018 [P] [US1][US3][US5] Cucumber `app/backend/src/test/resources/features/fleet/vehicle-lifecycle.feature`, tagged `@REQ_WW-91` with `@TEST_<key>` from T004.
 - [ ] T019 [US3] Test that retirement leaves `organization_id` and (once WW-105 lands) `current_hub` unchanged, so hub occupancy and `F` do not drop (FR-020, XD-02, XD-12).
+- [ ] T019a [US3] **Test first:** `VehicleRemovalIT` for FR-006a: the 10-of-10 hub example (9 of 10 after, `F` −1, one DEALLOCATED entry, global retired total unchanged); not Retired → 409 with `currentState`; repeat → 200 and no entry; unresolved ticket → 409 `VEHICLE_HAS_UNRESOLVED_TICKETS` (needs `MaintenanceApi.hasUnresolvedTicket`, Developer contract with WW-116); concurrent confirmation and ticket opening on the same vehicle: exactly one order wins and the result is consistent. Then add the endpoint, error mapping and route matcher.
+- [ ] T019b [US4] With the WW-35 developer, change `releaseFromMaintenance` to `releaseFromMaintenance(vehicleId, cause)` and write the MAINTENANCE_RELEASED history row in the release transaction (FR-010).
 
 ## Phase 4 — US2 deactivate and withdrawal (fleet side blocked until the spec is approved; booking side ⛔ C4)
 
