@@ -15,6 +15,16 @@ public interface FleetApi {
     Optional<VehicleSnapshot> findById(UUID vehicleId);
 
     /**
+     * Like {@link #findById}, but the vehicle row stays locked until the caller's transaction ends,
+     * and this joins that transaction: what the snapshot says about the organization and the state
+     * holds until the caller commits (WW-116, W116-F-26). Outside a transaction it is just a read.
+     * The default only serves test doubles; {@code SystemFleetApi} takes the lock.
+     */
+    default Optional<VehicleSnapshot> findByIdForUpdate(UUID vehicleId) {
+        return findById(vehicleId);
+    }
+
+    /**
      * Idempotent. Moves AVAILABLE, RESERVED or IN_USE to MAINTENANCE; no-op for MAINTENANCE and
      * RETIRED.
      */
