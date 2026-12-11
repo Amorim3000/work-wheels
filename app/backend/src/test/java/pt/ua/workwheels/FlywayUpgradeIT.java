@@ -95,11 +95,11 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(11);
+        assertThat(result.migrationsExecuted).isEqualTo(12);
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV14() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV15() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -122,8 +122,8 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        // V5, V6, V7, V8, V12, V13, V14 (V9-V11 are reserved by the open PRs #84, #106, #119)
-        assertThat(result.migrationsExecuted).isEqualTo(7);
+        // V5-V8, V12-V15 (V9-V11 are reserved by the open PRs #84, #106, #119)
+        assertThat(result.migrationsExecuted).isEqualTo(8);
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -328,5 +328,39 @@ class FlywayUpgradeIT {
                                 "account_upgrade",
                                 "UPDATE account SET status = 'DEACTIVATED' WHERE subject = 'sub-cm'"))
                 .hasMessageContaining("ck_account_deactivation");
+    }
+
+    @Test
+    void v15PutsTheFourOrganizationTablesUnderForcedRowLevelSecurity() throws Exception {
+        // WW-22 (FR-014, XD-16): ENABLE and FORCE on each table, so the owner is filtered too.
+        flyway("org_rls", "15").migrate();
+        assertThat(
+                        scalar(
+                                "org_rls",
+                                "SELECT string_agg(relname || ':' || relrowsecurity || relforcerowsecurity, ',' ORDER BY relname) FROM pg_class WHERE relnamespace = 'org_rls'::regnamespace AND relname IN ('organization', 'department', 'membership', 'invitation')"))
+                .isEqualTo(
+                        "department:truetrue,invitation:truetrue,membership:truetrue,organization:truetrue");
+    }
+
+    @Test
+    void v15RefusesDepartmentNamesThatDifferOnlyByCaseAndChangesNothing() throws Exception {
+        // DEC-14: the case-insensitive unique index cannot be built over existing case-only
+        // duplicates; the migration says so explicitly instead of failing on an index name.
+        flyway("dept_case", "14").migrate();
+        sql(
+                "dept_case",
+                """
+                INSERT INTO organization (id, name, kind) VALUES ('00000000-0000-0000-0000-0000000000a9', 'Case Client', 'CLIENT');
+                INSERT INTO department (id, organization_id, name, quota) VALUES
+                  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000a9', 'Cardiology', 0),
+                  ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000a9', 'cardiology', 0)\
+                """);
+        assertThatThrownBy(() -> flyway("dept_case", "latest").migrate())
+                .hasMessageContaining("differing only by case");
+        assertThat(
+                        scalar(
+                                "dept_case",
+                                "SELECT relrowsecurity::text FROM pg_class WHERE relname = 'department' AND relnamespace = 'dept_case'::regnamespace"))
+                .isEqualTo("false");
     }
 }

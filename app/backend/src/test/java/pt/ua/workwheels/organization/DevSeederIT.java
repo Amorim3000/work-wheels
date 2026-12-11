@@ -22,7 +22,20 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 @SpringBootTest
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class DevSeederIT {
-    @Autowired private JdbcClient jdbc;
+    @Autowired private JdbcClient appJdbc;
+    @Autowired private org.springframework.core.env.Environment environment;
+
+    /**
+     * Fixtures and checks on persisted rows go through a cross-organization verification
+     * connection: the organization tables have row-level security (WW-22).
+     */
+    private JdbcClient jdbc;
+
+    @org.junit.jupiter.api.BeforeEach
+    void verificationConnection() {
+        jdbc = pt.ua.workwheels.support.SystemJdbc.client(environment);
+    }
+
     @Autowired private pt.ua.workwheels.organization.api.HubOccupancy occupancy;
     @Autowired private org.springframework.transaction.support.TransactionTemplate tx;
     @MockitoBean private AuthentikClient authentik;
@@ -37,7 +50,7 @@ class DevSeederIT {
         given(authentik.userUuid(anyString()))
                 .willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
 
-        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
+        new DevSeeder(appJdbc, authentik, occupancy, tx).run(null);
 
         assertThat(
                         count(
@@ -74,11 +87,11 @@ class DevSeederIT {
     void runningTheSeedAgainChangesNothing() {
         given(authentik.userUuid(anyString()))
                 .willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
-        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
+        new DevSeeder(appJdbc, authentik, occupancy, tx).run(null);
         long memberships = count("SELECT count(*) FROM membership");
         long departments = count("SELECT count(*) FROM department");
 
-        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
+        new DevSeeder(appJdbc, authentik, occupancy, tx).run(null);
 
         assertThat(count("SELECT count(*) FROM membership")).isEqualTo(memberships);
         assertThat(count("SELECT count(*) FROM department")).isEqualTo(departments);
@@ -92,7 +105,7 @@ class DevSeederIT {
                 .willThrow(new IllegalStateException("Authentik unavailable"));
         given(authentik.userUuid("carlos.mendes")).willReturn(Optional.empty());
 
-        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
+        new DevSeeder(appJdbc, authentik, occupancy, tx).run(null);
 
         assertThat(
                         count(

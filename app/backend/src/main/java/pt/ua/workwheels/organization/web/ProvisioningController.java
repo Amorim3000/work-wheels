@@ -22,6 +22,7 @@ import pt.ua.workwheels.organization.InvitationService;
 import pt.ua.workwheels.organization.Organizations;
 import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
+import pt.ua.workwheels.organization.api.TenantContext;
 
 /**
  * Minimal provisioning surface for WW-25; role gates are in SecurityConfiguration,
@@ -56,15 +57,26 @@ class ProvisioningController {
     @ResponseStatus(HttpStatus.CREATED)
     InvitationService.Created invite(
             @Valid @RequestBody InvitationRequest request, Authentication authentication) {
-        return invitations.invite(
-                Identity.subject(authentication),
-                roles(authentication),
-                new InvitationService.Command(
-                        request.email(),
-                        request.name(),
-                        request.role(),
-                        request.organizationId(),
-                        request.departmentId()));
+        Set<Role> roles = roles(authentication);
+        java.util.function.Supplier<InvitationService.Created> invite =
+                () ->
+                        invitations.invite(
+                                Identity.subject(authentication),
+                                roles,
+                                new InvitationService.Command(
+                                        request.email(),
+                                        request.name(),
+                                        request.role(),
+                                        request.organizationId(),
+                                        request.departmentId()));
+        // ADMIN has no tenant scope, and the targets the policy allows it (the operator's
+        // organization for FLEET_MANAGER, any client organization for CLIENT_MANAGER) are across
+        // organizations by definition: its invitation runs in the system scope (research R6). Every
+        // other inviter keeps its own scope.
+        if (TenantContext.current() == null && roles.contains(Role.ADMIN)) {
+            return TenantContext.system(invite);
+        }
+        return invite.get();
     }
 
     @PostMapping("/organizations")

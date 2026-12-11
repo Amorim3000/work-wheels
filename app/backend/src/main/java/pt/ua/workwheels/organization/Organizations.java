@@ -6,7 +6,10 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.api.DepartmentQuotaRule;
+import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.organization.web.Conflict;
 
 /** Minimal organization persistence for provisioning; full management belongs to US01/US02. */
@@ -15,9 +18,11 @@ public class Organizations {
     public record OrganizationView(UUID id, String name, String kind, UUID defaultDepartmentId) {}
 
     private final JdbcClient jdbc;
+    private final TransactionTemplate tx;
 
-    Organizations(JdbcClient jdbc) {
+    Organizations(JdbcClient jdbc, TransactionTemplate tx) {
         this.jdbc = jdbc;
+        this.tx = tx;
     }
 
     @Transactional
@@ -57,7 +62,12 @@ public class Organizations {
      * operator.
      */
     public List<OrganizationView> listClients() {
-        return query(null, true);
+        // ADMIN has no tenant scope (ADR 0016): bounded system-scope read no. 3 of research R6,
+        // reached only through the ADMIN route rule, read-only, client organizations only.
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("The client list opens its own system-scope read");
+        }
+        return TenantContext.system(() -> tx.execute(status -> query(null, true)));
     }
 
     private List<OrganizationView> query(UUID only, boolean clientsOnly) {

@@ -62,6 +62,10 @@ class DevSeeder implements ApplicationRunner {
         this.tx = tx;
     }
 
+    /**
+     * A seed has no caller: every write runs in the explicit system scope (the organization tables
+     * have row-level security since WW-22).
+     */
     @Override
     public void run(ApplicationArguments args) {
         org(HOSPITAL, "Hospital da Ria", "CLIENT");
@@ -74,23 +78,26 @@ class DevSeeder implements ApplicationRunner {
                 authentik
                         .userUuid(persona.username())
                         .ifPresentOrElse(
-                                sub -> {
-                                    jdbc.sql(
-                                                    "INSERT INTO account (subject) VALUES (?) ON CONFLICT (subject) DO NOTHING")
-                                            .param(sub)
-                                            .update();
-                                    jdbc.sql(
-                                                    """
-                                                    INSERT INTO membership (subject, role, organization_id, department_id) VALUES (?, ?, ?, ?)
-                                                    ON CONFLICT (subject, role) DO NOTHING\
-                                                    """)
-                                            .params(
-                                                    sub,
-                                                    persona.role(),
-                                                    persona.organization(),
-                                                    persona.department())
-                                            .update();
-                                },
+                                sub ->
+                                        TenantContext.system(() ->
+                                                tx.execute(status -> {
+                                                    jdbc.sql(
+                                                                    "INSERT INTO account (subject) VALUES (?) ON CONFLICT (subject) DO NOTHING")
+                                                            .param(sub)
+                                                            .update();
+                                                    jdbc.sql(
+                                                                    """
+                                                                    INSERT INTO membership (subject, role, organization_id, department_id) VALUES (?, ?, ?, ?)
+                                                                    ON CONFLICT (subject, role) DO NOTHING\
+                                                                    """)
+                                                            .params(
+                                                                    sub,
+                                                                    persona.role(),
+                                                                    persona.organization(),
+                                                                    persona.department())
+                                                            .update();
+                                                    return null;
+                                                })),
                                 () ->
                                         LOG.warn(
                                                 "Seed persona {} does not exist in Authentik",
@@ -103,10 +110,12 @@ class DevSeeder implements ApplicationRunner {
     }
 
     private void org(UUID id, String name, String kind) {
-        jdbc.sql(
-                        "INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
-                .params(id, name, kind)
-                .update();
+        TenantContext.system(() ->
+                tx.execute(status ->
+                        jdbc.sql(
+                                        "INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+                                .params(id, name, kind)
+                                .update()));
     }
 
     /**

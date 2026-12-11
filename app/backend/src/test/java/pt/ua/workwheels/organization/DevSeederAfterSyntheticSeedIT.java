@@ -23,7 +23,20 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class DevSeederAfterSyntheticSeedIT {
     @Autowired private SyntheticDataLoader loader;
-    @Autowired private JdbcClient jdbc;
+    @Autowired private JdbcClient appJdbc;
+    @Autowired private org.springframework.core.env.Environment environment;
+
+    /**
+     * Fixtures and checks on persisted rows go through a cross-organization verification
+     * connection: the organization tables have row-level security (WW-22).
+     */
+    private JdbcClient jdbc;
+
+    @org.junit.jupiter.api.BeforeEach
+    void verificationConnection() {
+        jdbc = pt.ua.workwheels.support.SystemJdbc.client(environment);
+    }
+
     @Autowired private pt.ua.workwheels.organization.api.HubOccupancy occupancy;
     @Autowired private org.springframework.transaction.support.TransactionTemplate tx;
     @MockitoBean private AuthentikClient authentik;
@@ -40,7 +53,7 @@ class DevSeederAfterSyntheticSeedIT {
     @Test
     void theDevelopmentSeedRunAfterTheLoaderKeepsTheLoadedDefaults() {
         loader.load();
-        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
+        new DevSeeder(appJdbc, authentik, occupancy, tx).run(null);
 
         assertThat(defaultDepartmentOf(DevSeeder.HOSPITAL)).isEqualTo(DevSeeder.FACILITIES);
         assertThat(defaultDepartmentOf(DevSeeder.UNIVERSITY)).isEqualTo(DevSeeder.CAMPUS);
