@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07 (initial quota consequence), XD-08 (BR19 wording fix), XD-19 (Recovered trips), XD-22 (quota interval vs actual trip times, with PO-24-1), PO-24-1 (shared counting predicate), PO-24-2 (historical measure and trip-count convention), PO-24-3 (periods and time zone), PO-24-4 (panel states); developer contracts with WW-30, WW-23, WW-22, WW-88.
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved. Pending: human approval of this spec and its plan (QA Manual §2.3), XD-07 (initial quota consequence), XD-08 (BR19 wording fix), XD-19 (Recovered trips), XD-22 (quota interval vs actual trip times, with PO-24-1), PO-24-1 (shared counting predicate), PO-24-2 (historical measure and trip-count convention), PO-24-3 (periods and time zone), PO-24-4 (panel states); developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # Feature Specification: WW-24 — Department usage vs quota
 

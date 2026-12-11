@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-07, XD-19, XD-22, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved (QA Manual §2.3 approval pending). Pending: XD-07, XD-19, XD-22, PO-24-1 to PO-24-4; developer contracts with WW-30, WW-23, WW-22, WW-88.
 
 # Implementation Plan: WW-24 — Department usage vs quota
 
@@ -20,7 +20,7 @@ Intermediate PRs are allowed; the story is done only when all five ACs are imple
 ## Technical context (from the real code at cf86b0f)
 
 - **Language and framework:** Java 21 and Spring Boot 4 in `app/backend`; React/TypeScript with Vite in `app/frontend`.
-- **Existing modules:** `api`, `fleet`, `iam`, `organization`, `telemetry`. **`reporting` and `booking` do not exist yet.**
+- **Existing modules:** `api`, `fleet`, `iam`, `organization`, `telemetry`. **`booking` does not exist yet; `reporting` arrives with WW-26 (PR #107, open on 2026-12-11).**
 - **Organization API today:** `Membership`, `MembershipService`, `Role`, `TenantContext` only. `Membership` holds the *current* `departmentId`, so BR19 attribution must come from the booking (XD-08).
 - **Departments:** table in `V3__identity.sql`, a default "General" department per organization in `V8__default_department.sql`. No RLS policy yet (V7 covers only vehicle tables); WW-22 adds it (XD-16).
 - **Tenant scope:** `TenantContextFilter` binds `CLIENT_MANAGER` and `EMPLOYEE` to one organization and `FLEET_MANAGER`/`TECHNICIAN` to all; `TenantTransactionManager` sets `app.organization_id` when a transaction begins (ADR 0016).
@@ -54,7 +54,9 @@ app/e2e/tests/department-usage.spec.ts
 ```
 
 - No `reporting.api` package: nothing calls it.
-- If WW-89 or WW-90 creates `reporting` first, WW-24 adds to it.
+- WW-24 adds its own application service to WW-26's `reporting` module (domain/application/adapter) and extends `ReportingArchitectureTest`; it shares no service with the fleet dashboard or WW-117 (*Developer contract with the WW-26 developer*, [PR #107](https://github.com/Amorim3000/work-wheels/pull/107#discussion_r4874724319)). If WW-24 starts before #107 merges, it is stacked on #107's branch, never copied.
+- Quota usage comes from WW-30's counting predicate through `booking.api`; reporting never re-implements Booking's rules (the PO made the same choice for the fleet dashboard, [PR #107](https://github.com/Amorim3000/work-wheels/pull/107#issuecomment-7556478492)).
+- The endpoint takes no organization filter, so the `clientId`/`type` convention agreed for reporting views does not apply here.
 - Clipping a trip to a period is simple domain arithmetic. If WW-90 already has the same helper, reuse it; do not create a shared abstraction just for this (Q8).
 
 ## How each figure is computed
@@ -100,4 +102,4 @@ app/e2e/tests/department-usage.spec.ts
 
 ## Complexity tracking
 
-No constitution violations. The only new structure is the `reporting` module, already planned by ADR 0001.
+No constitution violations. No new module: `reporting` comes from WW-26.

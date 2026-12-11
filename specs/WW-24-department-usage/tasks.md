@@ -18,7 +18,7 @@ Format: `[ID] [P?] [Phase] Description`
 
 ## Phase 1 setup (after spec approval)
 
-- [ ] T006 Create `app/backend/src/main/java/pt/ua/workwheels/reporting/{domain,application,adapter/web}` or reuse it if WW-89/WW-90 created it. ArchUnit rule in `ArchitectureTest.java`: `reporting` depends only on other modules' `api` packages; `reporting.domain` has no Spring/JPA imports.
+- [ ] T006 Reuse WW-26's `reporting` module (PR #107) and extend its `ReportingArchitectureTest`: the department-usage service depends only on `organization.api` and `booking.api`, has no Spring/JPA in `reporting.domain`, and does not depend on the other dashboard services.
 - [ ] T007 [P] Add `@axe-core/playwright` to `app/e2e` unless another story already did.
 
 ## Phase 1: Current quota usage (AC1, AC3, AC4, AC5)
@@ -57,7 +57,7 @@ Implementation:
 
 ## Polish
 
-- [ ] T026 k6 SLO5 scenario in the WW-84 setup (target p95 < 800 ms, 25 users), with and without a period.
+- [ ] T026 k6 SLO5 scenario in the WW-84 setup (target p95 < 800 ms, 25 users), with and without a period, under the shared SLO5 engineering task (PO request in PR #107) and WW-117's histogram. No cache before this measurement.
 - [ ] T027 Handoff per `qa/handoff-contract.md`. Xray links stay "to be created by QA" until they exist; executions recorded only when they actually ran.
 
 ## Order
