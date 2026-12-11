@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.ua.workwheels.fleet.api.PlacementResult;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.fleet.domain.Vehicle;
 import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
@@ -16,9 +17,19 @@ import pt.ua.workwheels.fleet.domain.VehicleRepository;
 @Transactional
 public class VehicleService {
     private final VehicleRepository vehicles;
+    private final VehiclePlacementService placement;
 
-    public VehicleService(VehicleRepository vehicles) {
+    public VehicleService(VehicleRepository vehicles, VehiclePlacementService placement) {
         this.vehicles = vehicles;
+        this.placement = placement;
+    }
+
+    /**
+     * Initial placement over HTTP (WW-105): opens the transaction the placement operation needs,
+     * under the caller's scope bound by the web filter.
+     */
+    public PlacementResult placeFromOperatorLocation(UUID vehicleId, UUID hubId) {
+        return placement.placeFromOperatorLocation(vehicleId, hubId);
     }
 
     public Vehicle register(String identifier, String type, Map<String, String> attributes) {

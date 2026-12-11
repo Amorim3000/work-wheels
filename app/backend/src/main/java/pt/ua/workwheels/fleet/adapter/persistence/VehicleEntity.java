@@ -30,6 +30,10 @@ public class VehicleEntity {
     @Column(name = "organization_id")
     private UUID organizationId;
 
+    /** WW-105 (D-05): null in a trip, in relocation transit or at the operator's location. */
+    @Column(name = "current_hub_id")
+    private UUID currentHubId;
+
     @Version private Long version;
 
     @ElementCollection(fetch = FetchType.EAGER)
@@ -84,6 +88,14 @@ public class VehicleEntity {
 
     public void setOrganizationId(UUID organizationId) {
         this.organizationId = organizationId;
+    }
+
+    public UUID getCurrentHubId() {
+        return currentHubId;
+    }
+
+    public void setCurrentHubId(UUID currentHubId) {
+        this.currentHubId = currentHubId;
     }
 
     public Long getVersion() {
