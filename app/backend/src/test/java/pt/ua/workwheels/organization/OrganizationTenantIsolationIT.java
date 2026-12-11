@@ -31,12 +31,21 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
  * another one.
  */
 @SpringBootTest
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class OrganizationTenantIsolationIT {
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
     @Autowired private DepartmentQuery departments;
     @Autowired private MembershipService memberships;
+    @Autowired private Organizations organizations;
+    @Autowired private org.springframework.test.web.servlet.MockMvc mvc;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private AuthentikClient authentik;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private InvitationMailer mailer;
 
     private OrganizationFixtures db;
     private Org a;
@@ -174,5 +183,51 @@ class OrganizationTenantIsolationIT {
         String manager = db.member(a.id(), a.defaultDepartment(), Role.CLIENT_MANAGER);
         assertThat(memberships.bookingDepartmentOf(employee)).contains(cardiology);
         assertThat(memberships.bookingDepartmentOf(manager)).isEmpty();
+    }
+
+    @Test
+    void theAdminsClientListSeesEveryClientOrganizationWithoutAScope() {
+        // Bounded system read no. 3 (research R6): ADMIN has no tenant scope.
+        assertThat(TenantContext.current()).isNull();
+        assertThat(organizations.listClients()).extracting(o -> o.id()).contains(a.id(), b.id());
+    }
+
+    @Test
+    void anAdminInvitesAClientManagerIntoAnyClientOrganizationThroughHttp() throws Exception {
+        org.mockito.BDDMockito.given(authentik.userExists(org.mockito.ArgumentMatchers.anyString()))
+                .willReturn(false);
+        org.mockito.BDDMockito.given(
+                        authentik.createInvitation(
+                                org.mockito.ArgumentMatchers.anyString(),
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.any()))
+                .willReturn(UUID.randomUUID());
+        String email = "cm-" + UUID.randomUUID() + "@example.test";
+        var response =
+                mvc.perform(
+                                org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                        .post("/api/v1/invitations")
+                                        .header(
+                                                "Authorization",
+                                                "Bearer "
+                                                        + pt.ua.workwheels.support.TestTokens
+                                                                .admin())
+                                        .contentType("application/json")
+                                        .content(
+                                                "{\"email\":\""
+                                                        + email
+                                                        + "\",\"name\":\"New CM\",\"role\":\"CLIENT_MANAGER\",\"organizationId\":\""
+                                                        + b.id()
+                                                        + "\"}"))
+                        .andReturn()
+                        .getResponse();
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(201);
+        assertThat(
+                        db.system(() ->
+                                jdbc.sql("SELECT organization_id FROM invitation WHERE email = ?")
+                                        .param(email)
+                                        .query(UUID.class)
+                                        .single()))
+                .isEqualTo(b.id());
     }
 }
