@@ -28,6 +28,8 @@ Opens a WW-116 ticket of kind `RELOCATION`, fault category `RELOCATION`, `blocki
 | Client or technician role | 403 | — |
 | Unknown vehicle or hub | 404 | `VEHICLE_NOT_FOUND` / `HUB_NOT_FOUND` |
 
+When several refusals apply, the first in this order is answered: 403, 422, 404, `RELOCATION_ALREADY_OPEN` (or the idempotent 200), `VEHICLE_IN_TRIP`, `VEHICLE_NOT_RELOCATABLE`, `HUB_NOT_IN_VEHICLE_ORGANIZATION`, `ORIGIN_MISMATCH` (an unallocated vehicle has no hub of its organization, so it gets `HUB_NOT_IN_VEHICLE_ORGANIZATION`). The idempotent 200 compares vehicle, origin and destination; a different priority or description on the same route still returns the existing relocation unchanged. *Engineering recommendation (test-design findings).*
+
 No capacity check at creation: BR11 binds only at completion, and no place is reserved (Q4).
 
 ## Read — `GET /api/v1/relocations/{ticketId}`

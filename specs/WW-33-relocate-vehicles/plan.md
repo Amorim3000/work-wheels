@@ -68,7 +68,7 @@ Lock order for all steps: **maintenance advisory lock (per vehicle) → ticket �
 
 | Step | Transaction | Locks | Checks | Effect |
 | --- | --- | --- | --- | --- |
-| Create | `RelocationService.create` | none (insert); WW-116 uniqueness index | FR-004, FR-005, `VEHICLE_IN_TRIP`, FR-014 (read only; start re-checks) | ticket OPEN + route |
+| Create | `RelocationService.create` | maintenance advisory lock (every ticket insert takes it), then the ticket and route insert in that one transaction (`withVehicleLock`); WW-116 uniqueness index | FR-004, FR-005, `VEHICLE_IN_TRIP`, FR-014 (read only; start re-checks) | ticket OPEN + route |
 | Start | WW-35 start transaction | ticket → vehicle | ticket ASSIGNED and caller = assignee (WW-35); vehicle `AVAILABLE`, current hub = origin, no unfinished booking (read under the vehicle lock) | ticket IN_PROGRESS, `currentHub` = null, `relocating_to_hub_id` = destination; no hub lock needed to leave |
 | Complete | WW-35 resolve transaction | ticket → vehicle → hub | ticket IN_PROGRESS; vehicle not `IN_USE`; marker = destination; destination in vehicle's organization; BR11 via WW-105 (`Propagation.MANDATORY`) | ticket RESOLVED, `currentHub` = destination, marker cleared |
 
