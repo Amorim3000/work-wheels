@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-18 (ADR 0008 amendment, WW-117 AC5 rewording and new AC6, Product Specification and QA Manual wording), XD-18 per-organization selection for FLEET_MANAGER/ADMIN (PO).
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved. Pending: human approval of this spec and its plan (QA Manual §2.3), XD-18 (ADR 0008 amendment, WW-117 AC5 rewording and new AC6, Product Specification and QA Manual wording), XD-18 per-organization selection for FLEET_MANAGER/ADMIN (PO).
 
 # Feature Specification: WW-117 — Technical metrics in the client backoffice
 
@@ -99,6 +99,7 @@ Rui (client manager, Hospital da Ria) picks a period and sees his organization's
 - **FR-013** The same panel and API contract MUST be reused unchanged by WW-86 platform health. *Official requirement: Jira description, FR-M3. Reviewer decision RQ10; XD-18 (closed: WW-117 owns collection, formulas, contract and the reusable panel; WW-86 places it).*
 - **FR-014** WW-117 MUST provide the HTTP latency histogram (per route, no organization) and the telemetry lag timer, reusable by WW-84 and WW-28. *Reviewer decision RQ6.*
 - **FR-015** For `FLEET_MANAGER` and `ADMIN`, the response MUST include `platformHealth` (`UP`, `DOWN` or `UNKNOWN`) computed server-side from the backend's own health indicator; `CLIENT_MANAGER` does not receive it. `DOWN` and `UNKNOWN` are never presented as healthy. WW-86's health page reads it. *Developer contract with WW-86 (same author; coordinator decision 2026-12-07): the browser cannot reach `/actuator/health`.*
+- **FR-016** `telemetry.api` MUST expose one BR5 freshness policy for every module: the staleness limit (five publish intervals, BR5), the reading's observed and received times, and its age as the worse of the two clocks. A stale reading is unknown for operational decisions; its last value and age stay available for diagnosis. *Official requirement:* BR5, reading confirmed by the PO ([PR #105](https://github.com/Amorim3000/work-wheels/pull/105#issuecomment-7556476795), 2026-12-09). *Developer contract with the WW-34 developer* ([PR #105](https://github.com/Amorim3000/work-wheels/pull/105#discussion_r4874717316)): WW-34 switches to it once it exists. Telemetry lag (FR-014) and freshness stay different measures.
 
 ### Key entities
 
@@ -141,7 +142,7 @@ All are **Reviewer decisions** unless marked; none is PO-approved. Details: [rev
 
 - Business KPIs (utilization, availability against SLA, uses per day, MTTR) — **WW-90**.
 - Grafana dashboards, alert rules, k6 runs and SLO verification evidence — **WW-84** (consumes the meters added here).
-- Telemetry freshness, history — **WW-27** (out of I4). SLO3 measurement run — **WW-28** (consumes `telemetry.lag`).
+- Telemetry history — **WW-27** (out of I4). The shared BR5 freshness *policy* is now provided here (FR-016); WW-27 keeps history and freshness views. SLO3 measurement run — **WW-28** (consumes `telemetry.lag`).
 - Department usage vs quota — **WW-24**.
 - Account administration and the rest of admin platform health — **WW-86**; it places this panel.
 - Changing the k6 error definition — QA, not this story.
@@ -157,6 +158,9 @@ All are **Reviewer decisions** unless marked; none is PO-approved. Details: [rev
 - Memberships — `organization.api.MembershipService` (existing), and WW-22's shared `MembershipPolicy` for scope resolution (integration order: WW-22 first).
 - The backend's own health indicator, read in-process for `platformHealth` (FR-015).
 - **Developer contract with the fleet module owner:** additive, nullable `organizationId` on `fleet.api.VehicleRef` so telemetry can attribute lag (research R3, R16).
+- **Reporting module from WW-26** (PR #107, not merged): WW-117 adds its own application service and Prometheus adapter inside the existing `reporting` module (domain/application/adapter), extends `ReportingArchitectureTest` with its rules and shares no service with the fleet dashboard. *Developer contract with the WW-26 developer* ([PR #107](https://github.com/Amorim3000/work-wheels/pull/107#discussion_r4874724319)). If WW-117 is implemented before #107 merges, it is stacked on #107's branch, never copied.
+- **Query convention for reporting views:** an organization filter is named `clientId` and a vehicle-type filter `type` in every reporting view (*Developer contract with the WW-26 developer*, [PR #107](https://github.com/Amorim3000/work-wheels/pull/107#discussion_r4874723924)). Here only the organization selection exists, and only if XD-18 is approved.
+- **SLO5 shared engineering task:** the p95 of the fleet and ticket dashboard endpoints is measured under the agreed 25-user workload, reusing this story's SLO-bucketed histogram; no cache is added before that measurement. The PO asked Francisco to create the Jira task and link WW-26 and WW-117 ([PR #107](https://github.com/Amorim3000/work-wheels/pull/107#issuecomment-7595284022), 2026-12-10). It is not part of WW-117's acceptance.
 - **Approvals:** ADR 0008 amendment (team/architecture), AC5 rewording and AC6 (PO), Product Specification wording (PO), QA Manual §4.3 wording (QA owner) — XD-18.
 
 ## Assumptions

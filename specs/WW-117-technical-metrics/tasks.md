@@ -17,8 +17,8 @@
 
 ## Phase 1: Setup
 
-- [ ] T006 Create package `reporting/{domain,application,adapter/prometheus,adapter/web,config}`.
-- [ ] T007 [P] ArchUnit rules for `reporting` (domain free of Spring; only `organization.api` from other modules).
+- [ ] T006 Reuse WW-26's `reporting` module (PR #107): add `TechnicalMetricsService` and `adapter/prometheus` inside it; stack on #107's branch if it is not merged yet, never copy its code.
+- [ ] T007 [P] Extend WW-26's `ReportingArchitectureTest` with the WW-117 rules (domain free of Spring; technical metrics use only `organization.api` and Prometheus; no dependency between the dashboard services).
 - [ ] T008 [P] Add WireMock (test scope) to `app/backend/pom.xml`.
 - [ ] T009 [P] Add a `make` target and a CI step running `promtool test rules` (image `prom/prometheus:v3.16.0`) on `app/monitoring/alerts.test.yml` and `app/monitoring/technical-metrics.test.yml`.
 
@@ -68,6 +68,8 @@
 ## Phase 7: Polish
 
 - [ ] T035 Docs at their owners, in the implementation PR: `telemetry-contract.md` (lag metric), `prometheus.yml:8` comment (after XD-18), ADR 0008 implementation note. `slo-and-load.md` is not changed (RQ3).
+- [ ] T035a [P] FR-016: `telemetry.api` freshness policy (limit, observed and received timestamps, age = the worse of the two clocks) with boundary unit tests at exactly the limit and one second past it; tell the WW-34 developer so `TechnicianTicketService`/`ReadingAge` switch to it.
+- [ ] T035b Create the SLO5 shared engineering task in Jira (official format), linked to WW-26 and WW-117 (PO request, PR #107).
 - [ ] T036 Run `make test`, `make integration`, `make frontend-build`, `make verify`, `make e2e`, the promtool target; fill the handoff; run the deployed AC3 comparison from [quickstart.md](quickstart.md).
 
 ## Dependencies

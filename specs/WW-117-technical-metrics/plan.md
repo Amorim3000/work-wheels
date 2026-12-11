@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-18 (ADR 0008 amendment, AC5/AC6, Product Specification and QA Manual wording; FLEET_MANAGER/ADMIN organization selection).
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved (QA Manual §2.3 approval of spec and plan pending). Pending: XD-18 (ADR 0008 amendment, AC5/AC6, Product Specification and QA Manual wording; FLEET_MANAGER/ADMIN organization selection).
 
 # Implementation Plan: WW-117 — Technical metrics in the client backoffice
 
@@ -7,7 +7,7 @@
 
 ## Summary
 
-Add the missing meters (SLO-bucketed HTTP histogram, an organization-tagged API request timer, an organization-tagged telemetry lag timer, a coverage marker) and a read-only `reporting` module that queries Prometheus over HTTP for one period and scope, then turns each reading into one of four states. Expose it on `GET /api/v1/reporting/technical-metrics` (plus an additive `platformHealth` field for FLEET_MANAGER and ADMIN, from the backend's own health indicator; Developer contract with WW-86) and show it in one React panel that WW-117 places in the client and fleet areas; WW-86 places it in the admin area. Engineering choices are **Engineering recommendations**; product choices are **Reviewer decisions** (RQ1–RQ11); the organization dimension is **Pending** XD-18.
+Add the missing meters (SLO-bucketed HTTP histogram, an organization-tagged API request timer, an organization-tagged telemetry lag timer, a coverage marker) and a read-only technical-metrics service inside the `reporting` module introduced by WW-26 (PR #107) that queries Prometheus over HTTP for one period and scope, then turns each reading into one of four states. Expose it on `GET /api/v1/reporting/technical-metrics` (plus an additive `platformHealth` field for FLEET_MANAGER and ADMIN, from the backend's own health indicator; Developer contract with WW-86) and show it in one React panel that WW-117 places in the client and fleet areas; WW-86 places it in the admin area. Engineering choices are **Engineering recommendations**; product choices are **Reviewer decisions** (RQ1–RQ11); the organization dimension is **Pending** XD-18.
 
 ## Technical context
 
@@ -64,7 +64,7 @@ app/frontend/src/pages/TechnicalMetricsPanel.tsx (+ test), placed in Areas.tsx C
 app/e2e/tests/technical-metrics.spec.ts
 ```
 
-**Structure decision:** same `domain / application / adapter / config` split as `telemetry` and `fleet`. `reporting` exposes no Java `api` package; WW-86 consumes the HTTP contract and the React panel.
+**Structure decision:** reuse WW-26's `reporting` module and its `domain / application / adapter / config` split; WW-117 adds its own service and Prometheus adapter and extends `ReportingArchitectureTest` (agreed in PR #107). `reporting` exposes no Java `api` package; WW-86 consumes the HTTP contract and the React panel.
 
 ## Design notes
 
@@ -95,4 +95,4 @@ app/e2e/tests/technical-metrics.spec.ts
 
 ## Complexity tracking
 
-One new module (`reporting`, planned by ADR 0001). New test dependency WireMock (RQ8). New CI step running promtool (existing image). One additive field on `fleet.api.VehicleRef`. No new runtime infrastructure.
+No new module: `reporting` comes from WW-26 (PR #107); this story adds a service and an adapter to it. New test dependency WireMock (RQ8). New CI step running promtool (existing image). One additive field on `fleet.api.VehicleRef`. No new runtime infrastructure.

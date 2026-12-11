@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-18 (organization scope; `organizationId` parameter for FLEET_MANAGER/ADMIN).
+> Status: Draft — review consolidated 2026-12-07, updated 2026-12-11; not approved. Pending: XD-18 (organization scope; `clientId` parameter for FLEET_MANAGER/ADMIN).
 
 # Contract: technical metrics API and panel (producer WW-117)
 
@@ -6,10 +6,12 @@
 
 ## Endpoint
 
-`GET /api/v1/reporting/technical-metrics?period=<preset>[&organizationId=<uuid>]`
+`GET /api/v1/reporting/technical-metrics?period=<preset>[&clientId=<uuid>]`
+
+The organization parameter follows the reporting convention agreed with the WW-26 developer (`clientId`, `type`; PR #107). The response field `scope.organizationId` keeps its name, since it describes the data, not a filter.
 
 - `period`: `PT15M`, `PT1H` (default when absent), `PT24H`, `P7D` (Reviewer decision RQ5). The server sets `to` = request time truncated to whole seconds and `from` = `to − period`; every query of the request uses that `from`/`to`.
-- `organizationId` (optional):
+- `clientId` (optional):
   - `CLIENT_MANAGER`: may be omitted (own organization). Equal to their own organization → served. Any other value → `404 ORGANIZATION_NOT_FOUND`, the same answer as for an unknown organization (XD-14).
   - `FLEET_MANAGER`, `ADMIN`: **Pending PO approval** (XD-18). Until approved, a request from these roles carrying the parameter gets `422 VALIDATION_FAILED`. If approved: a known organization → its figures; unknown → 404.
   - If XD-18 is rejected, the parameter is removed and the endpoint is platform-only for every role.
@@ -68,8 +70,8 @@ Each metric is evaluated independently.
 | --- | --- | --- |
 | 401 | `UNAUTHENTICATED` | No session or token. |
 | 403 | `ACCESS_DENIED` | Role not allowed (employee, technician), or a client manager without exactly one organization. |
-| 404 | `ORGANIZATION_NOT_FOUND` | `organizationId` unknown or outside the caller's organization. |
-| 422 | `VALIDATION_FAILED` | `period` not one of the presets, `organizationId` not a UUID, or `organizationId` sent by a role not allowed to choose (until XD-18 decides); `fields: [{field, message}]`. |
+| 404 | `ORGANIZATION_NOT_FOUND` | `clientId` unknown or outside the caller's organization. |
+| 422 | `VALIDATION_FAILED` | `period` not one of the presets, `clientId` not a UUID, or `clientId` sent by a role not allowed to choose (until XD-18 decides); `fields: [{field, message}]`. |
 
 ## Panel (UI contract)
 
