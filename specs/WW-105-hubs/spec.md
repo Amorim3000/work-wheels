@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-04 (PO-01), XD-05 (PO-02), XD-12 (PO-03), XD-13 relocation wording in WW-33 Jira (PO), D-07 Google Doc sync (PO), developer contracts with WW-13, WW-23, WW-87, WW-88 (coordinates), WW-91.
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved. Pending: human approval of this spec and its plan (QA Manual §2.3), XD-04 (PO-01), XD-05 (PO-02), XD-13 relocation wording in WW-33 Jira (PO), D-07 Google Doc sync (PO), developer contracts with WW-13, WW-23, WW-87, WW-88 (coordinates), WW-91.
 
 # Feature Specification: WW-105 — Register hubs and their capacity
 
@@ -14,7 +14,7 @@
 
 Operators register the hubs of each client organization (name, readable location, coordinates, physical capacity) and place vehicles at them. A hub never holds more vehicles than its capacity, and across an organization the hubs must always have room for every vehicle allocated to it, with a warning when fewer than about 25 percent of places would stay free. Search, booking, returns and relocation (WW-29, WW-30, WW-88, WW-33) depend on real hub records, so this story also publishes the capacity contract the other stories call, and replaces the four seed "hub labels" with four real hubs holding active demo vehicles.
 
-WW-105 is the **source of the capacity contract** used by WW-13, WW-23, WW-33, WW-87 and WW-88: one BR11/BR23 check, one count of allocated vehicles, one definition of effective capacity, one meaning of `currentHub` and one lock order. Three product points remain with the PO (XD-04, XD-05, XD-12); until they are decided this spec applies BR23 literally and keeps the official two-capacity model.
+WW-105 is the **source of the capacity contract** used by WW-13, WW-23, WW-33, WW-87 and WW-88: one BR11/BR23 check, one count of allocated vehicles, one definition of effective capacity, one meaning of `currentHub` and one lock order. Two product points remain with the PO (XD-04, XD-05); until they are decided this spec applies BR23 literally and keeps the official two-capacity model. XD-12 (retirement) was decided by the PO on 2026-12-09 and is built by WW-91.
 
 ## Provenance labels
 
@@ -31,6 +31,16 @@ Every decision below carries exactly one label: **Official requirement** (Produc
 - **Physical vs effective capacity** (Official requirement; default is a Reviewer decision; XD-03): effective = client rule capacity when set, otherwise physical; never above physical.
 - **`currentHub`** (PO decision D-05; relocation detail is a Reviewer decision pending a WW-33 Jira rewording; XD-13): set when parked, null in trip, in relocation transit or at the operator's location.
 - **F12** (Engineering recommendation): the `organization` module owns hubs, capacities and the rule; `fleet` owns vehicles, allocation and `currentHub` and supplies counts through a port declared in `organization.api` (option A, [research.md R1](research.md)).
+
+### Session 2026-12-11 (answers in the team PRs)
+
+Source: [WW-153 answers received](https://github.com/Amorim3000/work-wheels/blob/WW-153-consolidated-review-decisions/doc/content/requirements/review-decisions-i4.md#answers-received-in-the-team-prs-2026-12-09-to-2026-12-10) (PR #102).
+
+- **XD-12** (PO decision, [PR #107](https://github.com/Amorim3000/work-wheels/pull/107#issuecomment-7556478492), 2026-12-09): a retired vehicle stays allocated, counts in `F` and keeps its place until its physical removal is confirmed; the confirmation deallocates it and clears `currentHub` in one transaction. WW-91 builds it; for WW-105 it only lowers `F` and occupancy, so it needs no capacity check.
+- **`currentHub` is the official location** (Developer contract with WW-34, [PR #105](https://github.com/Amorim3000/work-wheels/pull/105#discussion_r4874716944)): Fleet exposes a read of the current hub through `fleet.api`; WW-34's technician list switches to it, and the telemetry `hub_id` is shown only as the last reported location. FR-021.
+- **BR5** (Official requirement, confirmed by the PO in [PR #105](https://github.com/Amorim3000/work-wheels/pull/105#issuecomment-7556476795)): stale telemetry is unknown for operational decisions. WW-105 takes no decision from telemetry, so only FR-017 applies here; the shared freshness policy is WW-117's.
+- **Lock order** (Developer contract with WW-35, [PR #106](https://github.com/Amorim3000/work-wheels/pull/106#discussion_r4874720605)): the per-vehicle maintenance advisory lock comes before the ticket, vehicle and hub rows (XD-17). WW-105's own operations take no maintenance lock.
+- **Cross-story scenario** (Developer contract with WW-34, [PR #105](https://github.com/Amorim3000/work-wheels/pull/105#discussion_r4874718687)): after WW-105 lands, one scenario with two hubs, one technician and a relocation, where the location follows Fleet. Written with the WW-34 developer; not part of this story's acceptance.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -115,7 +125,7 @@ The synthetic staging/demo seed (WW-77) has four real hubs instead of four hub l
 - **A return racing a capacity decrease on the same hub:** serialized on the hub row; never a hub above capacity.
 - **Hub id from another organization, unknown id, malformed id:** all 404, indistinguishable (XD-14).
 - **Telemetry reports a `hub_id` such as `hub-001`:** an observation from the simulator; never changes `currentHub` (Engineering recommendation, XD-13).
-- **Retired vehicle still allocated:** counts in `F` and, if it still has a current hub, occupies its place until WW-91/PO decide otherwise (XD-02, XD-12).
+- **Retired vehicle still allocated:** counts in `F` and, if it still has a current hub, occupies its place until the operator confirms its physical removal; that confirmation (WW-91) deallocates it and clears `currentHub` (XD-02; XD-12, PO decision 2026-12-09).
 
 ## Requirements *(mandatory)*
 
@@ -163,6 +173,7 @@ The synthetic staging/demo seed (WW-77) has four real hubs instead of four hub l
 **User interface**
 
 - **FR-020**: The operator hub page (list, register, change capacity) MUST show field errors, refusals and the margin warning in text, and pass axe checks with no critical or serious findings. *Official requirement: Jira "Playwright hub page with axe"; QA Manual (WCAG 2.2 AA).*
+- **FR-021**: `fleet.api` MUST offer a read of a vehicle's `currentHub` (hub id and name, or none), so that other modules show Fleet's location instead of the telemetry `hub_id`. *Developer contract with WW-34 (PR #105, 2026-12-10).*
 
 ### Key Entities
 

@@ -27,5 +27,6 @@ Allocation (WW-13), rule capacity (WW-23), relocation (WW-33), trip start (WW-87
 
 ## Not traced to a Jira AC
 
+- `currentHub` read in `fleet.api` (FR-021, Developer contract with WW-34): unit test, no Xray Test proposed. The two-hub technician scenario agreed in PR #105 belongs to WW-34/WW-33 acceptance.
 - Seed with four real hubs (Jira design note): planned `SyntheticDatasetTest` / `SyntheticDataLoaderIT`, no Xray Test proposed.
 - Hub page accessibility (Jira "Playwright hub page with axe"): evidence for the QA Manual accessibility gate, not an AC.

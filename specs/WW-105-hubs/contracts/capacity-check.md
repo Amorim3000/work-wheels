@@ -59,7 +59,7 @@ Per hub: effective 5, occupancy 4 → admit; occupancy 5 → HUB_FULL.
 | Return (trip end) | WW-88 | occupancy +1 | BR11 at the return hub |
 | Relocation start (IN_PROGRESS) | WW-33 | occupancy −1 at origin | none |
 | Relocation completion | WW-33 | occupancy +1 at destination | BR11 at the destination only (`F`, `C` unchanged) |
-| Deallocation / retirement | WW-13 / WW-91 | `F` down | none (only makes the invariants easier). Not built until XD-12 is decided |
+| Deallocation after confirmed physical removal of a retired vehicle | WW-91 | `F` down, occupancy −1 | none (only makes the invariants easier). XD-12, PO decision 2026-12-09 |
 
 D-07 (WW-107) also says BR23 is checked "on relocation"; relocation cannot change `F` or `C`, so the only check is BR11 at the destination. The Google Doc sync of D-07 is pending (XD-01).
 
@@ -115,7 +115,7 @@ public interface HubOccupancy {
 1. **`Propagation.MANDATORY`** on every `HubCapacity` method. Called without a transaction it fails fast. A decision is not a reservation; it is only valid until the caller's commit.
 2. **The caller writes in the same transaction** and commits; on any later failure the whole transaction rolls back (no partial state).
 3. **Tenant scope is the caller's**, bound before the transaction starts (ADR 0016, XD-16). These methods never switch to `TenantContext.system(...)`. Because only vehicles allocated to the hub's organization can be at its hubs (data-model I3), a client-scope count is complete.
-4. **Global lock order** (XD-17, Engineering recommendation; Developer contract with WW-13, WW-23, WW-30, WW-31, WW-33, WW-87, WW-88): `account → membership → organization → department → ticket → booking → trip → vehicle → hub`; rows of one type by ascending id; take only what the operation needs.
+4. **Global lock order** (XD-17, Engineering recommendation; Developer contract with WW-13, WW-23, WW-30, WW-31, WW-33, WW-87, WW-88; maintenance advisory lock agreed with the WW-35 developer, PR #106, 2026-12-10): `account → membership → organization → department → maintenance advisory lock (per vehicle) → ticket → booking → trip → vehicle → hub`; rows of one type by ascending id; take only what the operation needs.
 
 | Operation | Story | Locks in order |
 | --- | --- | --- |

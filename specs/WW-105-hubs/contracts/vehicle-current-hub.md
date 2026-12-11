@@ -21,6 +21,7 @@
 - `organization_id` (allocation) says whom the vehicle serves; `currentHub` says where it is (D-05).
 - **Same-organization invariant** (Reviewer decision derived from D-05, XD-13; listed for PO confirmation in the WW-153 page under the XD-13/D-05 context, not a PO-approved rule): when set, `currentHub` belongs to the vehicle's organization; an unallocated vehicle has no current hub. Database: composite FK and CHECK ([data-model.md](../data-model.md)).
 - Telemetry `hub_id` never writes `currentHub` (Engineering recommendation).
+- Read for other modules: `fleet.api` exposes the current hub (id and name, or none) so that consumers such as the WW-34 technician list show it as the vehicle's location and the telemetry `hub_id` only as "last reported" (Developer contract with WW-34, PR #105, 2026-12-10; FR-021).
 - Relocation is **not** atomic origin → destination: the vehicle leaves the origin when the technician starts and reaches the destination at completion, each step its own transaction. A destination that is full at completion gives `409 HUB_FULL`; the ticket stays IN_PROGRESS, `currentHub` stays null, and completion can be retried (WW-33 Q4=A). A failed step rolls back to the state before that step.
 
 ## 2. Shape (interface `pt.ua.workwheels.fleet.api.VehicleHubs`)
@@ -69,4 +70,4 @@ The marker exists only because the vehicle leaves the origin at start (XD-13, WW
 
 ## 5. Not in this contract
 
-Lifecycle transitions and activation (WW-91), the relocation ticket (WW-33), trips (WW-87/WW-88), retirement (XD-12: until decided, retirement does not touch `currentHub`).
+Lifecycle transitions and activation (WW-91), the relocation ticket (WW-33), trips (WW-87/WW-88), retirement and the removal confirmation (XD-12, PO decision 2026-12-09: retirement alone does not touch `currentHub`; the confirmation clears it and deallocates the vehicle in one transaction, built by WW-91).

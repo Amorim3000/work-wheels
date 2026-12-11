@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved.
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved (QA Manual §2.3 approval of spec and plan pending).
 
 # Implementation Plan: WW-105 — Register hubs and their capacity
 
@@ -59,10 +59,10 @@ Add a `hub` table and hub use cases to the `organization` module, a `current_hub
 | 5. Secrets and privacy | PASS: synthetic seed only, fictitious hub names |
 
 **Gates (2026-12-07):**
-- Not blocking WW-105 implementation: XD-04 (literal BR23 applies until the PO decides; data affected is only the opt-in synthetic seed, which the new profile replaces), XD-05 (not implemented), XD-12 (WW-105 builds no retirement).
+- Not blocking WW-105 implementation: XD-04 (literal BR23 applies until the PO decides; data affected is only the opt-in synthetic seed, which the new profile replaces), XD-05 (not implemented), XD-12 (PO decision 2026-12-09; retirement and the removal confirmation are WW-91's, and they only lower `F` and occupancy).
 - Relocation-transit marker: decided (`vehicle.relocating_to_hub_id`, added by WW-33's migration; Developer contract WW-105↔WW-33, coordinator resolution 2026-12-07). Not a gate. Merge order (coordinator, 2026-12-07): WW-33 adds the column **and** the transit guard in `placeFromOperatorLocation` with its test. Before WW-33 lands no vehicle can be in transit, so WW-105 ships without the guard.
 - Engineering review needed before merge: F12 option A, the lock order (XD-17), the seed transition (RQ-10).
-- Spec approval itself (team + PO for the Pending items).
+- **Blocking implementation:** human approval of `spec.md` and this plan (QA Manual §2.3, confirmed by the PO in PR #104 on 2026-12-09). Implementation starts only after it.
 
 ## Module placement (Engineering recommendation)
 
@@ -91,7 +91,7 @@ The new `organization/domain|application|adapter` sub-packages follow the fleet 
 
 ## Concurrency and locking (ADR 0003, ADR 0011, XD-17)
 
-- Global lock order (Engineering recommendation; Developer contract with WW-13, WW-23, WW-30, WW-31, WW-33, WW-87, WW-88): `account → membership → organization → department → ticket → booking → trip → vehicle → hub`, rows of one type by ascending id. Per-operation table in [contracts/capacity-check.md §5](contracts/capacity-check.md).
+- Global lock order (Engineering recommendation; Developer contract with WW-13, WW-23, WW-30, WW-31, WW-33, WW-87, WW-88; maintenance advisory lock agreed with the WW-35 developer on 2026-12-10): `account → membership → organization → department → maintenance advisory lock (per vehicle) → ticket → booking → trip → vehicle → hub`, rows of one type by ascending id. Per-operation table in [contracts/capacity-check.md §5](contracts/capacity-check.md).
 - WW-105 operations: register hub and change physical capacity lock organization → hub; initial placement locks vehicle → hub.
 - `HubCapacity` methods are `Propagation.MANDATORY`; the caller writes in the same transaction. Scope is the caller's, bound before the transaction (XD-16).
 - Deadlock freedom is not claimed as proven; the planned concurrency tests run real parallel transactions on PostgreSQL and assert I1–I4 on persisted rows ([data-model.md](data-model.md)).
