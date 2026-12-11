@@ -41,6 +41,30 @@ class FlywayUpgradeIT {
                 .load();
     }
 
+    /**
+     * Flyway as a schema owner that is not a superuser: row-level security then applies to the
+     * migration as it does in the deployment (V7 FORCEs it on the owner), unlike the container's
+     * superuser, which bypasses it.
+     */
+    private static Flyway flywayAsOwner(String schema, String target) throws Exception {
+        sql(
+                "public",
+                """
+                DO $$ BEGIN
+                  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ww_owner') THEN
+                    CREATE ROLE ww_owner LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'owner';
+                  END IF;
+                END $$;
+                GRANT CREATE ON DATABASE test TO ww_owner\
+                """);
+        return Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), "ww_owner", "owner")
+                .schemas(schema)
+                .defaultSchema(schema)
+                .target(target)
+                .load();
+    }
+
     private static void sql(String schema, String statement) throws Exception {
         try (Connection c =
                         DriverManager.getConnection(
@@ -71,11 +95,11 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(9);
+        assertThat(result.migrationsExecuted).isEqualTo(10);
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV12() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV13() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -98,9 +122,8 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted)
-                .isEqualTo(
-                        5); // V5, V6, V7, V8, V12 (V9-V11 are reserved by open PRs #84, #106, #119)
+        // V5, V6, V7, V8, V12, V13 (V9-V11 are reserved by the open PRs #84, #106, #119)
+        assertThat(result.migrationsExecuted).isEqualTo(6);
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -178,7 +201,7 @@ class FlywayUpgradeIT {
                    '00000000-0000-0000-0000-0000000000e1')\
                 """);
 
-        var result = flyway("hubs_upgrade", "latest").migrate();
+        var result = flyway("hubs_upgrade", "12").migrate();
 
         assertThat(result.success).isTrue();
         assertThat(result.migrationsExecuted).isEqualTo(1);
@@ -220,5 +243,53 @@ class FlywayUpgradeIT {
                                 "hubs_upgrade",
                                 "UPDATE hub SET rule_capacity = 6 WHERE id = '00000000-0000-0000-0000-0000000000f2'"))
                 .hasMessageContaining("ck_hub_rule_capacity");
+    }
+
+    @Test
+    void upgradeToV13BackfillsEveryDepartmentQuotaWithItsOrganizationsAllocatedVehicles()
+            throws Exception {
+        // WW-23 foundation (XD-07): quota = F at migration time, read across organizations even
+        // though V7 forces row-level security on the owner that runs the migration.
+        flywayAsOwner("quota_upgrade", "12").migrate();
+        String ownerSql =
+                """
+                SET app.cross_organization = 'on';
+                INSERT INTO organization (id, name, kind) VALUES
+                  ('00000000-0000-0000-0000-0000000000c1', 'Client With Vehicles', 'CLIENT'),
+                  ('00000000-0000-0000-0000-0000000000c2', 'Client Without Vehicles', 'CLIENT');
+                INSERT INTO department (id, organization_id, name, is_default) VALUES
+                  ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', 'General', true),
+                  ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000c1', 'Cardiology', false),
+                  ('00000000-0000-0000-0000-0000000000d3', '00000000-0000-0000-0000-0000000000c2', 'General', true);
+                INSERT INTO vehicle (id, identifier, type, state, version, active, organization_id) VALUES
+                  ('00000000-0000-0000-0000-000000000031', 'WW-Q-1', 'ELECTRIC_BIKE', 'AVAILABLE', 0, false, '00000000-0000-0000-0000-0000000000c1'),
+                  ('00000000-0000-0000-0000-000000000032', 'WW-Q-2', 'CARGO_BIKE', 'RETIRED', 0, false, '00000000-0000-0000-0000-0000000000c1'),
+                  ('00000000-0000-0000-0000-000000000033', 'WW-Q-3', 'ELECTRIC_BIKE', 'AVAILABLE', 0, false, NULL)\
+                """;
+        try (Connection c =
+                        DriverManager.getConnection(POSTGRES.getJdbcUrl(), "ww_owner", "owner");
+                Statement st = c.createStatement()) {
+            st.execute("SET search_path TO quota_upgrade");
+            st.execute(ownerSql);
+        }
+
+        var result = flywayAsOwner("quota_upgrade", "13").migrate();
+
+        assertThat(result.success).isTrue();
+        assertThat(
+                        scalar(
+                                "quota_upgrade",
+                                "SELECT string_agg(name || '=' || quota, ',' ORDER BY id) FROM department WHERE organization_id IN ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000c2')"))
+                .isEqualTo("General=2,Cardiology=2,General=0");
+        assertThat(
+                        scalar(
+                                "quota_upgrade",
+                                "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'quota_upgrade' AND table_name = 'department' AND column_name = 'quota'"))
+                .isEqualTo("NO");
+        assertThatThrownBy(() ->
+                        sql(
+                                "quota_upgrade",
+                                "UPDATE department SET quota = -1 WHERE id = '00000000-0000-0000-0000-0000000000d1'"))
+                .hasMessageContaining("ck_department_quota");
     }
 }

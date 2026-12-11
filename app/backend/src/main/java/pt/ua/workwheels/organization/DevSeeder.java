@@ -9,6 +9,10 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.organization.api.DepartmentQuotaRule;
+import pt.ua.workwheels.organization.api.HubOccupancy;
+import pt.ua.workwheels.organization.api.TenantContext;
 
 /**
  * The operator organization is required configuration (migration V4); this seed adds only synthetic
@@ -44,10 +48,18 @@ class DevSeeder implements ApplicationRunner {
 
     private final JdbcClient jdbc;
     private final AuthentikClient authentik;
+    private final HubOccupancy occupancy;
+    private final TransactionTemplate tx;
 
-    DevSeeder(JdbcClient jdbc, AuthentikClient authentik) {
+    DevSeeder(
+            JdbcClient jdbc,
+            AuthentikClient authentik,
+            HubOccupancy occupancy,
+            TransactionTemplate tx) {
         this.jdbc = jdbc;
         this.authentik = authentik;
+        this.occupancy = occupancy;
+        this.tx = tx;
     }
 
     @Override
@@ -96,9 +108,19 @@ class DevSeeder implements ApplicationRunner {
      * The default department is where an invited client manager lands; one per organization (V8).
      */
     private void dept(UUID id, UUID org, String name, boolean isDefault) {
-        jdbc.sql(
-                        "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
-                .params(id, org, name, isDefault)
-                .update();
+        // WW-23 initial-quota rule: quota = F of the organization now. F is read across
+        // organizations (vehicle has row-level security), in the explicit system scope of a seed.
+        TenantContext.system(() ->
+                tx.execute(status ->
+                        jdbc.sql(
+                                        "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                                .params(
+                                        id,
+                                        org,
+                                        name,
+                                        isDefault,
+                                        DepartmentQuotaRule.initialQuota(
+                                                occupancy.vehiclesAllocatedTo(org)))
+                                .update()));
     }
 }

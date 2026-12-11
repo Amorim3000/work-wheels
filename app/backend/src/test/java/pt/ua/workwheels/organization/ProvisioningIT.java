@@ -267,7 +267,8 @@ class ProvisioningIT {
         UUID first =
                 UUID.fromString(
                         "00000000-0000-0000-0000-" + UUID.randomUUID().toString().substring(24));
-        jdbc.sql("INSERT INTO department (id, organization_id, name) VALUES (?, ?, 'Aaa ' || ?)")
+        jdbc.sql(
+                        "INSERT INTO department (id, organization_id, name, quota) VALUES (?, ?, 'Aaa ' || ?, 0)")
                 .params(first, clientB, suffix)
                 .update();
         UUID general = organizations.find(clientB).orElseThrow().defaultDepartmentId();
@@ -380,7 +381,7 @@ class ProvisioningIT {
     void theDatabaseRefusesASecondDefaultDepartmentInAnOrganization() {
         assertThatThrownBy(() ->
                         jdbc.sql(
-                                        "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, 'Second ' || ?, true)")
+                                        "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, 'Second ' || ?, true, 0)")
                                 .params(UUID.randomUUID(), clientA, suffix)
                                 .update())
                 .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);

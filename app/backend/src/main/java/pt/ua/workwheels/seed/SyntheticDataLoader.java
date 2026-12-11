@@ -12,6 +12,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.organization.api.DepartmentQuotaRule;
+import pt.ua.workwheels.organization.api.HubOccupancy;
 import pt.ua.workwheels.organization.api.TenantContext;
 
 /**
@@ -35,11 +37,14 @@ public class SyntheticDataLoader implements ApplicationRunner {
     private final JdbcClient jdbc;
     private final FleetApi fleet;
     private final TransactionTemplate tx;
+    private final HubOccupancy occupancy;
 
-    SyntheticDataLoader(JdbcClient jdbc, FleetApi fleet, TransactionTemplate tx) {
+    SyntheticDataLoader(
+            JdbcClient jdbc, FleetApi fleet, TransactionTemplate tx, HubOccupancy occupancy) {
         this.jdbc = jdbc;
         this.fleet = fleet;
         this.tx = tx;
+        this.occupancy = occupancy;
     }
 
     @Override
@@ -75,21 +80,6 @@ public class SyntheticDataLoader implements ApplicationRunner {
                     o.name(),
                     o.kind());
         }
-        for (var d : SyntheticDataset.DEPARTMENTS) {
-            jdbc.sql(
-                            "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
-                    .params(d.id(), d.organizationId(), d.name(), d.isDefault())
-                    .update();
-            // Also fails closed when ON CONFLICT swallowed a second default for the organization
-            // (V8's one-default-per-organization index): the row is then absent or differs.
-            requireRow(
-                    "department " + d.id(),
-                    "SELECT count(*) FROM department WHERE id = ? AND organization_id = ? AND name = ? AND is_default = ?",
-                    d.id(),
-                    d.organizationId(),
-                    d.name(),
-                    d.isDefault());
-        }
         // Hubs before vehicles (FR-019): each placement goes through the BR11 check. BR23 is not
         // checked per vehicle (the seed allocates directly), so it is checked once after loading.
         // Identity is id, organization, name, location and coordinates; physical capacity (hub API)
@@ -121,6 +111,30 @@ public class SyntheticDataLoader implements ApplicationRunner {
         vehicles.forEach(v ->
                 fleet.registerIfAbsent(
                         v.identifier(), v.type(), v.attributes(), v.organizationId(), v.hubId()));
+        // Departments after vehicles: WW-23's initial-quota rule gives a new department quota = F,
+        // the organization's allocated vehicles now. The quota is not identity: a client manager
+        // changes it (WW-23), so an existing department is never compared on it.
+        for (var d : SyntheticDataset.DEPARTMENTS) {
+            jdbc.sql(
+                            "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                    .params(
+                            d.id(),
+                            d.organizationId(),
+                            d.name(),
+                            d.isDefault(),
+                            DepartmentQuotaRule.initialQuota(
+                                    occupancy.vehiclesAllocatedTo(d.organizationId())))
+                    .update();
+            // Also fails closed when ON CONFLICT swallowed a second default for the organization
+            // (V8's one-default-per-organization index): the row is then absent or differs.
+            requireRow(
+                    "department " + d.id(),
+                    "SELECT count(*) FROM department WHERE id = ? AND organization_id = ? AND name = ? AND is_default = ?",
+                    d.id(),
+                    d.organizationId(),
+                    d.name(),
+                    d.isDefault());
+        }
         requireBr23();
     }
 

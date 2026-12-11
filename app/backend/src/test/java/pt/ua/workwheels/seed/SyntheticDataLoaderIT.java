@@ -425,9 +425,27 @@ class SyntheticDataLoaderIT {
                             .update());
             system(() ->
                     jdbc.sql(
-                                    "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                                    "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, ?, ?, 0) ON CONFLICT DO NOTHING")
                             .params(dept.id(), dept.organizationId(), dept.name(), dept.isDefault())
                             .update());
         }
+    }
+
+    @Test
+    void aDepartmentTheLoadCreatesStartsWithTheOrganizationsAllocatedVehicles() {
+        // WW-23 initial-quota rule (XD-07): quota = F at creation, F read across organizations.
+        loader.load();
+        UUID dept = SyntheticDataset.RESEARCH_LOGISTICS;
+        system(() -> jdbc.sql("DELETE FROM department WHERE id = ?").param(dept).update());
+
+        loader.load();
+
+        assertThat(count("SELECT quota FROM department WHERE id = '" + dept + "'"))
+                .isEqualTo(
+                        count(
+                                "SELECT count(*) FROM vehicle WHERE organization_id = '"
+                                        + SyntheticDataset.UNIVERSITY
+                                        + "'"))
+                .isPositive();
     }
 }

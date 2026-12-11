@@ -6,6 +6,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.ua.workwheels.organization.api.DepartmentQuotaRule;
 import pt.ua.workwheels.organization.web.Conflict;
 
 /** Minimal organization persistence for provisioning; full management belongs to US01/US02. */
@@ -30,9 +31,11 @@ public class Organizations {
         } catch (DuplicateKeyException e) {
             throw new Conflict("ORGANIZATION_EXISTS");
         }
+        // WW-23 initial-quota rule: quota = F; a new organization has no vehicle yet, so F = 0
+        // (XD-07).
         jdbc.sql(
-                        "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, 'General', true)")
-                .params(department, id)
+                        "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, 'General', true, ?)")
+                .params(department, id, DepartmentQuotaRule.initialQuota(0))
                 .update();
         return new OrganizationView(id, name.strip(), "CLIENT", department);
     }
