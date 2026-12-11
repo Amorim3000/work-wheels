@@ -75,7 +75,7 @@ class FlywayUpgradeIT {
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV9() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV12() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -98,7 +98,9 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(5); // V5, V6, V7, V8, V9
+        assertThat(result.migrationsExecuted)
+                .isEqualTo(
+                        5); // V5, V6, V7, V8, V12 (V9-V11 are reserved by open PRs #84, #106, #119)
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -163,7 +165,7 @@ class FlywayUpgradeIT {
     }
 
     @Test
-    void upgradeToV9KeepsVehiclesAtNoHubAndGivesEveryOrganizationTheDefaultMargin()
+    void upgradeToV12KeepsVehiclesAtNoHubAndGivesEveryOrganizationTheDefaultMargin()
             throws Exception {
         flyway("hubs_upgrade", "8").migrate();
         sql(

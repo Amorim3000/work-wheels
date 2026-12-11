@@ -28,7 +28,7 @@
 - [x] T007 ArchUnit rules in test `ArchitectureTest.java`: organization domain free of Spring/JPA; `organization..` must not depend on `fleet..` (RED today because of `SyntheticDataLoader`)
 - [x] T008 Move `SyntheticDataset`/`SyntheticDataLoader` to an application-level composition package so T007 passes (XD-16)
 - [x] T009 Migration test and RLS test on `hub` (no scope → no rows; client scope → own rows; operator → all) in test `organization/HubTenantIsolationIT.java` (RED) (cases live in `hub/HubCapacityIT.java`)
-- [x] T010 Migration "hubs and vehicle current hub" (next free version): `hub` with coordinates, `rule_capacity` with `CHECK (rule_capacity IS NULL OR rule_capacity <= physical_capacity)`, RLS; `vehicle.current_hub_id`, index, composite FK, CHECK; `organization.hub_margin` (`V9__hubs_and_vehicle_current_hub.sql`)
+- [x] T010 Migration "hubs and vehicle current hub" (next free version): `hub` with coordinates, `rule_capacity` with `CHECK (rule_capacity IS NULL OR rule_capacity <= physical_capacity)`, RLS; `vehicle.current_hub_id`, index, composite FK, CHECK; `organization.hub_margin` (`V12__hubs_and_vehicle_current_hub.sql`; V9-V11 are taken by the open PRs #84, #106 and #119)
 
 **Checkpoint**: contracts merged and announced to WW-13, WW-23, WW-29, WW-30, WW-33, WW-87, WW-88.
 
