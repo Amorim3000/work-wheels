@@ -155,7 +155,7 @@ All are **Reviewer decisions** unless marked; none is PO-approved. Details: [rev
 
 **Consumed:**
 - Prometheus scrape of `/actuator/prometheus` — on `main` from WW-77 (`app/monitoring/prometheus.yml:9-12`, `app/compose.deploy.yml:27-29`).
-- Memberships — `organization.api.MembershipService` (existing), and WW-22's shared `MembershipPolicy` for scope resolution (integration order: WW-22 first).
+- Memberships — the caller's organization resolved by `iam` or a read-only `organization.api` interface; reporting never uses `MembershipService` (WW-26 architecture test). WW-22's `MembershipPolicy` stays internal to `organization`.
 - The backend's own health indicator, read in-process for `platformHealth` (FR-015).
 - **Developer contract with the fleet module owner:** additive, nullable `organizationId` on `fleet.api.VehicleRef` so telemetry can attribute lag (research R3, R16).
 - **Reporting module from WW-26** (PR #107, not merged): WW-117 adds its own application service and Prometheus adapter inside the existing `reporting` module (domain/application/adapter), extends `ReportingArchitectureTest` with its rules and shares no service with the fleet dashboard. *Developer contract with the WW-26 developer* ([PR #107](https://github.com/Amorim3000/work-wheels/pull/107#discussion_r4874724319)). If WW-117 is implemented before #107 merges, it is stacked on #107's branch, never copied.

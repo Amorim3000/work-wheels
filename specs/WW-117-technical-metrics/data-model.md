@@ -2,7 +2,7 @@
 
 # Data model: WW-117 — Technical metrics
 
-Nothing is persisted: no table and no Flyway migration (if review adds one, it takes the next free number at rebase time). The only PostgreSQL read is the caller's membership through `organization.api.MembershipService`, inside the request's existing tenant context; it adds no RLS policy. All types below are plain Java in `reporting.domain`, free of Spring. Provenance: Engineering recommendation unless noted.
+Nothing is persisted: no table and no Flyway migration (if review adds one, it takes the next free number at rebase time). The only PostgreSQL read is the caller's organization, resolved outside reporting (by `iam` as a request attribute, or a read-only `organization.api.CallerOrganization`; `MembershipService` is forbidden in reporting by WW-26's `ReportingArchitectureTest`), inside the request's existing tenant context; it adds no RLS policy. All types below are plain Java in `reporting.domain`, free of Spring. Provenance: Engineering recommendation unless noted.
 
 ## MeasurementPeriod (value object)
 
