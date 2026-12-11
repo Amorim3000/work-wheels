@@ -50,7 +50,7 @@ At `194c422` (2026-12-11, after the fixes):
 |---|---|
 | `make verify` (with `MAVEN_ARGS=-Dmaven.repo.local=…`, because `~/.m2` has root-owned folders on this machine) | **PASS**: 691 backend tests, 0 failures, 11 skipped (the `@wip` scenarios, since removed: see below); lint, frontend, simulator, scripts and strict docs pass |
 | `make e2e PORT_OFFSET=30 BASE_PROJECT=ww22` | **PASS**: 56/56, including both WW-22 tests and the three that failed before the fix; stack removed afterwards |
-| CI on PR #110 at `f87de16` | tests 691/0 failures, Playwright green, but the backend job **failed** the gate on the 11 skipped `@wip` items; fixed by keeping them out of the executable feature (acceptance then 175 passed, 0 skipped locally) |
+| CI on PR #110 | **green at `6021e99`** (backend, Cucumber, JaCoCo, SonarQube/SonarCloud gates, Playwright on the real stack). Before that it failed twice, and both causes were fixed without touching the gate: (1) the 11 skipped `@wip` items (they now stay in the test design); (2) SonarCloud rated reliability on new code C for a second `@BeforeEach` added to `ProvisioningIT` (merged into the existing one; the concurrency test pools were also moved to try-with-resources). One PR run also had `session.spec.ts` (not touched by WW-22) time out on a `fill`; the push run of the same commit and the following runs passed it, so it is recorded as an unexplained intermittent failure, not fixed |
 
 ## 3. Evidence, risks and decisions
 
