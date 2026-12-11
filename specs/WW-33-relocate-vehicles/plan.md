@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: see [spec.md](spec.md) status line.
+> Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved (QA Manual §2.3 approval of spec and plan pending). Pending: see [spec.md](spec.md) status line.
 
 # Implementation Plan: WW-33 — Relocate vehicles between hubs
 
@@ -9,8 +9,8 @@
 
 A fleet manager opens a relocation ticket (a WW-116 ticket of kind `RELOCATION` plus a route) and assigns it with the WW-116 assignment. The assigned technician moves it through the WW-35 workflow. WW-35's start and resolve transitions call this story's relocation effects for kind `RELOCATION`:
 
-- **start** (ASSIGNED → IN_PROGRESS): lock ticket, then vehicle; check state `AVAILABLE`, current hub = origin, no unfinished booking (WW-30 query); clear `currentHub`.
-- **complete** (IN_PROGRESS → RESOLVED): lock ticket, then vehicle, then the destination hub through the WW-105 capacity check (BR11 only, XD-01); set `currentHub` = destination.
+- **start** (ASSIGNED → IN_PROGRESS), as the RELOCATION `onStart` hook inside the WW-35 transition: maintenance advisory lock and ticket already held by WW-35, then lock the vehicle; check state `AVAILABLE`, current hub = origin, no unfinished booking (WW-30 query); clear `currentHub`.
+- **complete** (IN_PROGRESS → RESOLVED), as the `onResolve` hook: advisory lock and ticket held by WW-35, then lock the vehicle, then the destination hub through the WW-105 capacity check (BR11 only, XD-01); set `currentHub` = destination.
 
 Each step is one local transaction; a refusal rolls back that step only (XD-13).
 
@@ -64,7 +64,7 @@ See [data-model.md](data-model.md). Migration list: relocation route side table 
 
 ## Transactions and locks (XD-13, XD-17)
 
-Lock order for all steps: **ticket → vehicle → hub** (the `maintenance_ticket` row is the "ticket" of the global order).
+Lock order for all steps: **maintenance advisory lock (per vehicle) → ticket → vehicle → hub** (the `maintenance_ticket` row is the "ticket" of the global order; the advisory lock is WW-35's `withVehicleLock`, agreed in PR #106 on 2026-12-10). A refused effect throws inside the transition, so WW-35 writes neither the status change nor the history row.
 
 | Step | Transaction | Locks | Checks | Effect |
 | --- | --- | --- | --- | --- |

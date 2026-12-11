@@ -14,7 +14,8 @@
 - [ ] T001 Record the PO answer on the AC2/AC3 rewording (XD-13) and on Q2, Q4, Q5 in spec.md Clarifications with provenance; adjust FR-007/FR-008/FR-011/FR-005 if rejected.
 - [ ] T002 Agree with WW-105: capacity code `HUB_FULL`, `Propagation.MANDATORY`, lock order (XD-13, XD-17). Already decided (coordinator resolution 2026-12-07): `startRelocation`/`completeRelocation` on `fleet.api.VehicleHubs` over its primitives, the `relocating_to_hub_id` marker, outcome-to-code mapping.
 - [ ] T003 Agree with WW-116 (Nuno Costa): relocation tickets non-blocking; generic endpoint refuses kind `RELOCATION`; Q6 behaviour. Re-read PR #84 at its merged commit.
-- [ ] T004 Agree with WW-35 (Nuno Costa): kind-specific effect hook on start/resolve inside the transition transaction; history reuse.
+- [x] T004 Agree with WW-35 (Nuno Costa): kind-specific effect hook on start/resolve inside the transition transaction; history reuse. Agreed in PR #106 on 2026-12-10 (`onStart`/`onResolve` inside `withVehicleLock`; the interface arrives with a no-op for REPAIR when WW-33 starts).
+- [ ] T004a Cross-story scenario with the WW-34 developer once WW-105 lands: two hubs, one technician, grouping, then a relocation; the location follows Fleet (PR #105).
 - [ ] T005 Agree with WW-30 (Afonso Amorim, as WW-30 developer) and WW-87: "unfinished booking for vehicle" query; candidates and trip start require the vehicle at the booking's hub under the vehicle lock. Agree with WW-90: exclude relocation tickets from repair KPIs.
 
 ## Phase 1: Foundational
