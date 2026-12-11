@@ -63,7 +63,7 @@ app/e2e/tests/department-usage.spec.ts
 
 - **`asOf`:** one instant per request, from an injected `Clock`.
 - **Quota usage (Phase 1):** one call to the WW-30 `booking.api` read that returns, for the organization's departments at `asOf`, the count under the BR2 enforcement predicate (FR-002, FR-003). WW-24 adds no condition of its own.
-- **Quota (Phase 1):** WW-23's `UseRulesApi.quotaOf(departmentId)` → `DepartmentQuota{configuredQuota, allocatedVehicles, effectiveQuota}` (WW-23 contract, commit f8bf3c0) returns configured and effective quota (XD-07). WW-24 uses `effectiveQuota` as given and never recomputes it.
+- **Quota (Phase 1):** WW-23's read-only `DepartmentQuotaQuery.quotaOf(departmentId)` (split from `UseRulesApi`, which also carries the locking `lockQuota`) → `DepartmentQuota{configuredQuota, allocatedVehicles, effectiveQuota}` (WW-23 contract, commit f8bf3c0) returns configured and effective quota (XD-07). WW-24 uses `effectiveQuota` as given and never recomputes it.
 - **State and percentage:** pure functions in `reporting/domain` (FR-005, FR-007).
 - **Historical (Phase 2):** the WW-88 read returns Completed trips of the organization with `actualStart < periodEnd` and `actualEnd > periodStart`, each with actual start/end and booking department. `reporting/domain` clips in whole seconds, sums per department, and counts trips with `periodStart <= actualEnd < periodEnd` (FR-008, FR-009).
 - **Period:** `from`/`to` are Lisbon calendar dates; converted with `ZoneId.of("Europe/Lisbon")` at start of day, so DST days are 23 or 25 hours (spec E8).
@@ -82,7 +82,7 @@ app/e2e/tests/department-usage.spec.ts
 ## Concurrency and consistency
 
 - The endpoint takes **no locks**, in particular not the department row booking locks (ADR 0003, XD-17).
-- Quota and usage are read in one `@Transactional(readOnly = true, isolation = REPEATABLE_READ)` so all departments come from one snapshot. Under READ COMMITTED, a booking committed between the two reads could show a false Over quota. Engineering recommendation, compatible with `TenantTransactionManager` setting the tenant before the transaction starts.
+- Quota and usage of the current section are read in one `@Transactional(readOnly = true, isolation = REPEATABLE_READ)` so all departments come from one snapshot; the historical section runs in its own read-only transaction. A failed statement aborts the whole PostgreSQL transaction, so FR-014's partial availability needs one transaction per section, with failures caught outside each boundary. Under READ COMMITTED, a booking committed between the two reads could show a false Over quota. Engineering recommendation, compatible with `TenantTransactionManager` setting the tenant before the transaction starts.
 - Booking guarantees BR2; reporting only displays it.
 
 ## Unavailable sources

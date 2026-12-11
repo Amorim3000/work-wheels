@@ -36,7 +36,7 @@ Tests first:
 
 Implementation:
 - [ ] T015 [P1] `reporting/domain`: `CurrentDepartmentUsage`, `QuotaState`.
-- [ ] T016 [P1] `reporting/application`: read-only REPEATABLE READ query calling `organization.api` and `booking.api`.
+- [ ] T016 [P1] `reporting/application`: one read-only REPEATABLE READ transaction per section (current: quota and usage; historical: trips), calling `organization.api` and `booking.api`; a failure in one section leaves the other intact (test first).
 - [ ] T017 [P1] `reporting/adapter/web`: `GET /api/v1/department-usage` (current section), role check, Problem Details, OpenAPI annotations.
 - [ ] T018 [P1] Frontend `DepartmentUsage.tsx` in `ClientArea`: rows as in the spec's text mock, state as text + icon, configured quota note, empty and unavailable states; component test.
 - [ ] T019 [P1] Playwright `app/e2e/tests/department-usage.spec.ts` with axe and assertions on the text labels.
