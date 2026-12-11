@@ -120,13 +120,9 @@ public class VehicleService {
             }
             v = vehicles.update(vehicles.findById(v.id()).orElseThrow().activatedForSeed());
         }
-        if (!Objects.equals(v.currentHubId(), hubId) || v.active() != (hubId != null)) {
-            throw new IllegalStateException(
-                    "Vehicle "
-                            + identifier
-                            + " already exists with a different hub or active flag; load this"
-                            + " profile into a fresh or reset database");
-        }
+        // An existing vehicle's current hub and active flag are operational state (trips,
+        // relocation,
+        // withdrawal), not seed identity: a restart must not fail because a vehicle moved.
         return new VehicleRef(v.id(), v.identifier());
     }
 

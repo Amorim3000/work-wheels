@@ -314,8 +314,33 @@ class SyntheticDataLoaderIT {
         }
     }
 
+    // ---- Restart after legitimate changes ----------------------------------------------------
+
     @Test
-    void refusesAVehicleLoadedByTheOlderProfileOrMovedByAUser() {
+    void restartsAfterTheHubCapacityWasLegitimatelyChanged() {
+        // Physical capacity is changed through the hub API (WW-105) and the rule capacity through
+        // WW-23: neither is identity, and neither may stop the application from starting again.
+        loader.load();
+        SyntheticDataset.HubSpec hub = SyntheticDataset.HUBS.get(0);
+        system(() ->
+                jdbc.sql("UPDATE hub SET physical_capacity = ?, rule_capacity = ? WHERE id = ?")
+                        .params(hub.physicalCapacity() + 5, hub.physicalCapacity(), hub.id())
+                        .update());
+        try {
+            loader.load();
+        } finally {
+            system(() ->
+                    jdbc.sql(
+                                    "UPDATE hub SET physical_capacity = ?, rule_capacity = NULL WHERE id = ?")
+                            .params(hub.physicalCapacity(), hub.id())
+                            .update());
+        }
+    }
+
+    @Test
+    void restartsAfterAVehicleLeftItsHub() {
+        // A trip (WW-87), a relocation (WW-33) or a withdrawal (WW-91) takes a vehicle off its hub
+        // or deactivates it: operational state, not seed identity.
         loader.load();
         String identifier =
                 SyntheticDataset.vehicles(SyntheticDataset.SEED).stream()
@@ -329,15 +354,42 @@ class SyntheticDataLoaderIT {
                         jdbc.sql("SELECT current_hub_id FROM vehicle" + where)
                                 .query(UUID.class)
                                 .single());
-        system(() -> jdbc.sql("UPDATE vehicle SET current_hub_id = NULL" + where).update());
+        system(() ->
+                jdbc.sql("UPDATE vehicle SET current_hub_id = NULL, active = false" + where)
+                        .update());
+        try {
+            loader.load();
+        } finally {
+            system(() ->
+                    jdbc.sql("UPDATE vehicle SET current_hub_id = ?, active = true" + where)
+                            .param(hub)
+                            .update());
+        }
+    }
+
+    @Test
+    void refusesADatabaseLoadedWithTheOlderProfile() {
+        // synthetic-inventory-100 stored the hub as a hub_id attribute and placed nothing.
+        loader.load();
+        String vehicle = "(SELECT id FROM vehicle WHERE identifier = 'bike-003')";
+        system(() ->
+                jdbc.sql(
+                                "INSERT INTO vehicle_attribute (vehicle_id, attribute_name, attribute_value)"
+                                        + " VALUES ("
+                                        + vehicle
+                                        + ", 'hub_id', 'hub-003')")
+                        .update());
         try {
             assertThatThrownBy(loader::load)
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining(identifier)
+                    .hasMessageContaining("bike-003")
                     .hasMessageContaining("fresh or reset database");
         } finally {
             system(() ->
-                    jdbc.sql("UPDATE vehicle SET current_hub_id = ?" + where).param(hub).update());
+                    jdbc.sql(
+                                    "DELETE FROM vehicle_attribute WHERE attribute_name = 'hub_id' AND vehicle_id = "
+                                            + vehicle)
+                            .update());
         }
     }
 }
