@@ -106,4 +106,27 @@ class ArchitectureTest {
                             "pt.ua.workwheels.organization.adapter..",
                             "pt.ua.workwheels.organization.web..")
                     .because("ADR 0001: modules expose only their api package");
+
+    /**
+     * WW-22/WW-86: removing EMPLOYEE and deactivating call {@code PersonBookingsPort} only when an
+     * implementation exists (there is no production no-op). As soon as booking classes exist, an
+     * implementation must exist too, or bookings would silently survive those operations.
+     */
+    @ArchTest
+    static void bookingImplementsPersonBookingsPortOnceItExists(
+            com.tngtech.archunit.core.domain.JavaClasses classes) {
+        boolean bookingExists =
+                classes.stream()
+                        .anyMatch(c -> c.getPackageName().startsWith("pt.ua.workwheels.booking"));
+        boolean implemented =
+                classes.stream()
+                        .anyMatch(c ->
+                                !c.isInterface()
+                                        && c.isAssignableTo(
+                                                pt.ua.workwheels.organization.api.PersonBookingsPort
+                                                        .class));
+        org.assertj.core.api.Assertions.assertThat(!bookingExists || implemented)
+                .as("the booking module must implement PersonBookingsPort (DEC-10, D-10)")
+                .isTrue();
+    }
 }

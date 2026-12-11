@@ -144,6 +144,12 @@ public class SecurityConfiguration {
                 // other roles out.
                 .requestMatchers(HttpMethod.POST, "/api/v1/invitations")
                 .hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
+                // WW-22 departments and members: client manager of the caller's own organization
+                // only (FR-017, DEC-15). Fleet managers and admins change roles through WW-86's
+                // own route. HEAD needs its own rule (see the vehicle routes).
+                .requestMatchers(
+                        "/api/v1/departments", "/api/v1/memberships", "/api/v1/memberships/*")
+                .hasRole("CLIENT_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/organizations")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.GET, "/api/v1/organizations")
