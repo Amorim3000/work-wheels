@@ -23,9 +23,10 @@ import pt.ua.workwheels.organization.api.TenantContext;
  * only through fleet.api (XD-16). Opt-in (work-wheels.seed.synthetic.enabled), independent of
  * Authentik, and idempotent: every row is keyed by a fixed id or the vehicle identifier, so
  * re-running adds nothing. Existing rows are never overwritten: an organization or department whose
- * id exists with other content, or a vehicle owned by another organization, aborts the load.
- * Operational state a user may change (hub capacities, a vehicle's current hub or active flag) is
- * not checked. Single backend instance assumed at startup (the deployment overlay runs one).
+ * id exists with other content, or a vehicle owned by another organization, aborts the load, and
+ * the whole load is one transaction, so an aborted load writes nothing. Operational state a user
+ * may change (hub capacities, a vehicle's current hub or active flag) is not checked. Single
+ * backend instance assumed at startup (the deployment overlay runs one).
  */
 @Component
 @ConditionalOnProperty(name = "work-wheels.seed.synthetic.enabled", havingValue = "true")
@@ -46,7 +47,22 @@ public class SyntheticDataLoader implements ApplicationRunner {
         load();
     }
 
+    /**
+     * One transaction in the system scope: a refusal anywhere (an organization, department, hub or
+     * vehicle that holds other content) rolls back everything this run wrote, so a refused database
+     * is left exactly as it was found.
+     */
     public void load() {
+        var vehicles = SyntheticDataset.vehicles(SyntheticDataset.SEED);
+        TenantContext.system(() ->
+                tx.execute(status -> {
+                    loadIn(vehicles);
+                    return null;
+                }));
+        LOG.info("Synthetic data loaded: {}", manifest(vehicles));
+    }
+
+    private void loadIn(java.util.List<SyntheticDataset.VehicleSpec> vehicles) {
         for (var o : SyntheticDataset.ORGANIZATIONS) {
             jdbc.sql(
                             "INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
@@ -78,41 +94,34 @@ public class SyntheticDataLoader implements ApplicationRunner {
         // checked per vehicle (the seed allocates directly), so it is checked once after loading.
         // Identity is id, organization, name, location and coordinates; physical capacity (hub API)
         // and rule capacity (WW-23) are operational settings a user may change legitimately.
-        // The hub table is under row-level security: its rows are written in the system scope.
         for (var h : SyntheticDataset.HUBS) {
-            TenantContext.system(() ->
-                    tx.execute(status -> {
-                        jdbc.sql(
-                                        "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity)"
-                                                + " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
-                                .params(
-                                        h.id(),
-                                        h.organizationId(),
-                                        h.name(),
-                                        h.location(),
-                                        h.latitude(),
-                                        h.longitude(),
-                                        h.physicalCapacity())
-                                .update();
-                        requireRow(
-                                "hub " + h.id(),
-                                "SELECT count(*) FROM hub WHERE id = ? AND organization_id = ? AND name = ?"
-                                        + " AND location = ? AND latitude = ? AND longitude = ?",
-                                h.id(),
-                                h.organizationId(),
-                                h.name(),
-                                h.location(),
-                                h.latitude(),
-                                h.longitude());
-                        return null;
-                    }));
+            jdbc.sql(
+                            "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity)"
+                                    + " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                    .params(
+                            h.id(),
+                            h.organizationId(),
+                            h.name(),
+                            h.location(),
+                            h.latitude(),
+                            h.longitude(),
+                            h.physicalCapacity())
+                    .update();
+            requireRow(
+                    "hub " + h.id(),
+                    "SELECT count(*) FROM hub WHERE id = ? AND organization_id = ? AND name = ?"
+                            + " AND location = ? AND latitude = ? AND longitude = ?",
+                    h.id(),
+                    h.organizationId(),
+                    h.name(),
+                    h.location(),
+                    h.latitude(),
+                    h.longitude());
         }
-        var vehicles = SyntheticDataset.vehicles(SyntheticDataset.SEED);
         vehicles.forEach(v ->
                 fleet.registerIfAbsent(
                         v.identifier(), v.type(), v.attributes(), v.organizationId(), v.hubId()));
         requireBr23();
-        LOG.info("Synthetic data loaded: {}", manifest(vehicles));
     }
 
     /**
@@ -175,15 +184,12 @@ public class SyntheticDataLoader implements ApplicationRunner {
                         .distinct()
                         .toList()) {
             long[] cf =
-                    TenantContext.system(() ->
-                            tx.execute(status ->
-                                    jdbc.sql(
-                                                    "SELECT (SELECT coalesce(sum(coalesce(rule_capacity, physical_capacity)), 0) FROM hub WHERE organization_id = ?),"
-                                                            + " (SELECT count(*) FROM vehicle WHERE organization_id = ?)")
-                                            .params(org, org)
-                                            .query((rs, n) ->
-                                                    new long[] {rs.getLong(1), rs.getLong(2)})
-                                            .single()));
+                    jdbc.sql(
+                                    "SELECT (SELECT coalesce(sum(coalesce(rule_capacity, physical_capacity)), 0) FROM hub WHERE organization_id = ?),"
+                                            + " (SELECT count(*) FROM vehicle WHERE organization_id = ?)")
+                            .params(org, org)
+                            .query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)})
+                            .single();
             if (cf[0] < cf[1]) {
                 throw new IllegalStateException(
                         "Organization "

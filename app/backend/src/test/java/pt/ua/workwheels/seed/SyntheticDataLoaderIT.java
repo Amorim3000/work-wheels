@@ -314,7 +314,7 @@ class SyntheticDataLoaderIT {
         }
     }
 
-    // ---- Restart after legitimate changes ----------------------------------------------------
+    // ---- Restart after legitimate changes, and refusal without partial writes -----------------
 
     @Test
     void restartsAfterTheHubCapacityWasLegitimatelyChanged() {
@@ -389,6 +389,44 @@ class SyntheticDataLoaderIT {
                     jdbc.sql(
                                     "DELETE FROM vehicle_attribute WHERE attribute_name = 'hub_id' AND vehicle_id = "
                                             + vehicle)
+                            .update());
+        }
+    }
+
+    @Test
+    void aRefusedLoadLeavesNoPartialWrites() {
+        // The refusal is found at the vehicles, after organizations, departments and hubs: the
+        // whole load is one transaction, so the department the load would recreate stays absent.
+        loader.load();
+        SyntheticDataset.Dept dept =
+                SyntheticDataset.DEPARTMENTS.stream()
+                        .filter(d -> d.id().equals(SyntheticDataset.RESEARCH_LOGISTICS))
+                        .findFirst()
+                        .orElseThrow();
+        String where =
+                " WHERE attribute_name = 'model' AND vehicle_id = (SELECT id FROM vehicle WHERE identifier = 'bike-002')";
+        String original =
+                system(() ->
+                        jdbc.sql("SELECT attribute_value FROM vehicle_attribute" + where)
+                                .query(String.class)
+                                .single());
+        system(() -> jdbc.sql("DELETE FROM department WHERE id = ?").param(dept.id()).update());
+        system(() ->
+                jdbc.sql("UPDATE vehicle_attribute SET attribute_value = 'edited'" + where)
+                        .update());
+        try {
+            assertThatThrownBy(loader::load).isInstanceOf(IllegalStateException.class);
+            assertThat(count("SELECT count(*) FROM department WHERE id = '" + dept.id() + "'"))
+                    .isZero();
+        } finally {
+            system(() ->
+                    jdbc.sql("UPDATE vehicle_attribute SET attribute_value = ?" + where)
+                            .param(original)
+                            .update());
+            system(() ->
+                    jdbc.sql(
+                                    "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                            .params(dept.id(), dept.organizationId(), dept.name(), dept.isDefault())
                             .update());
         }
     }
