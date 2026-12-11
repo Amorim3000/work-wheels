@@ -204,6 +204,31 @@ class TicketResolutionApiIT {
         assertThat(rows.get(3).getOccurredAt()).isAfterOrEqualTo(rows.get(2).getOccurredAt());
     }
 
+    /**
+     * Shared contract with WW-34 (PR #105 review): the list is outstanding work, so a resolved
+     * ticket leaves it, but its detail stays readable by its assigned technician and by nobody
+     * else.
+     */
+    @Test
+    void aResolvedTicketLeavesTheListButItsDetailStaysVisibleToItsTechnicianOnly()
+            throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "MOTOR", true, "carlos.mendes");
+        MockHttpServletResponse resolve = status(id, carlos, "RESOLVED", started(id));
+        assertThat(resolve.getStatus()).as(resolve.getContentAsString()).isEqualTo(200);
+
+        String list = send(get(MINE), carlos, null).getContentAsString();
+        List<String> listed = JsonPath.read(list, "$[*].id");
+        assertThat(listed).doesNotContain(id);
+
+        MockHttpServletResponse detail = send(get(MINE + "/" + id), carlos, null);
+        assertThat(detail.getStatus()).as(detail.getContentAsString()).isEqualTo(200);
+        assertThat((String) JsonPath.read(detail.getContentAsString(), "$.status"))
+                .isEqualTo("RESOLVED");
+
+        assertThat(send(get(MINE + "/" + id), bruno, null).getStatus()).isEqualTo(404);
+    }
+
     @Test
     void br18FixtureTwoBlockersResolvingOneKeepsTheVehicleInMaintenance() throws Exception {
         Vehicle bike = vehicle();
