@@ -42,7 +42,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallelizable.
 - [ ] T017 [US3] BR19 rule unit test first (RED kept as evidence), then `bookingDepartmentOf` (GREEN); `PlacementIT` asserts a placement writes only `membership`.
 - [ ] T018 [US3] `Br19TransferIT` and the AC3 Cucumber scenario against the real WW-30 implementation (blocked by WW-30). AC3 is not declared verified before this runs.
 - [ ] T019 [US3] Move-versus-booking concurrency test (blocked by WW-30 and T002).
-- [ ] T020 [US2] DEC-10 (XD-15c): removing `EMPLOYEE` cancels bookings not yet started (future and open start window) through the WW-30/WW-31 operation, and refuses with `409 ACTIVE_TRIP` while a trip is in progress; tests first (blocked by WW-30/WW-31/WW-87 and PO approval). WW-22 owns these tests; WW-86 has none.
+- [ ] T020 [US2] DEC-10 (XD-15c): removing `EMPLOYEE` cancels bookings not yet started (future and open start window) through WW-86's `PersonBookingsPort` (implemented by `booking`), and refuses with `409 ACTIVE_TRIP` while a trip is in progress; tests first (blocked by WW-30/WW-31/WW-87 and PO approval). WW-22 owns these tests; WW-86 has none.
 
 ## Phase 6: US5 two-tenant isolation (P1)
 

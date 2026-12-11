@@ -80,6 +80,8 @@ Coordinator decision 2026-12-07 (XD-14, XD-15). Both endpoints over the shared r
 | Any `MembershipPolicy` refusal: a role outside the actor's rows, `ADMIN`, a target outside the actor's authority, or the caller's own subject (self-target) | `403` | `TARGET_NOT_ALLOWED` |
 | Unknown member, or member outside the caller's organization | `404` | `MEMBER_NOT_FOUND` |
 | Would leave the person with no role (provisional, Q14, Pending PO approval) | `409` | `LAST_ROLE` |
+
+When both apply, `LAST_CLIENT_MANAGER` is answered (the organization-level guard comes first); a foreign subject gets the same answer as an unknown one, whatever the requested role. *Engineering recommendation (test-design findings).*
 | Would leave an operational organization without an active client manager (DEC-08, Pending PO approval) | `409` | `LAST_CLIENT_MANAGER` |
 | Target account deactivated (DEC-19) | `409` | `ACCOUNT_DEACTIVATED` |
 | Malformed body, unknown role name, duplicate role | `422` | `VALIDATION_FAILED` |
