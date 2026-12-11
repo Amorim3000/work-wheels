@@ -30,7 +30,7 @@ No k6: no SLO covers these routes.
 | Authorization on the WW-86 routes | IT (routes) | expected allow/deny written from WW86-D02 and the contract, not from code; the policy matrix itself is WW-22's unit test |
 | Deactivated target on role change | IT | `409 ACCOUNT_DEACTIVATED` passed through; memberships unchanged |
 | Self-assignment and ADMIN assignment refused | IT | 403; memberships unchanged |
-| Isolation between organizations | IT two-tenant | Client Manager of B gets 404 on A's accounts; deactivating A's employee leaves B untouched |
+| Isolation between organizations | IT two-tenant | Client Manager of B gets 403 on the admin routes (the route gate answers first) and 404 on A's members through the client-manager routes; deactivating A's employee leaves B untouched |
 | Cancellation of several future bookings | IT | N cancelled, no charge rows |
 | Cancellation in the start window (14:00 booking, 14:07 deactivation, 14:15 no-show) | IT with fixed clock | booking cancelled at 14:07; vehicle and quota freed |
 | Refusal during active trip | IT | 409 `ACTIVE_TRIP`; nothing changed |

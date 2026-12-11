@@ -33,7 +33,7 @@ No body. Idempotent.
 | Active trip | 409 | `ACTIVE_TRIP` |
 | Last active Client Manager (Pending PO approval) | 409 | `LAST_CLIENT_MANAGER` |
 | Target is ADMIN or the caller | 403 | `TARGET_NOT_ALLOWED` |
-| Unknown subject | 404 | `ACCOUNT_NOT_FOUND` |
+| Unknown subject | 404 | `MEMBER_NOT_FOUND` (same code as the role change for the same target; XD-14) |
 
 Authentik failure after commit is not an error for the caller: 200 with `DEACTIVATED_SYNC_PENDING`.
 
