@@ -75,10 +75,11 @@ Feature: Create client organizations and allocate vehicles (WW-13)
       | 2 | 200    | (none)                | 2         | allocated to "Acme" and inactive |
       | 3 | 409    | INSUFFICIENT_VEHICLES | 0         | unallocated                      |
 
-  @REQ_WW-13 @AC1 @needs_WW-116 @TEST_pending
+  @REQ_WW-13 @AC1 @needs_WW-116 @pending_po @TEST_pending
   Scenario: A vehicle with an unresolved maintenance ticket is not eligible and not counted
     # FR-014, PO decision (PR #84, 2026-12-09): no transfer while a ticket is unresolved, blocking or not.
-    # Needs the maintenance tickets (WW-116) and MaintenanceApi.hasUnresolvedTicket on main.
+    # Applying it to pool vehicles (this scenario) is an engineering recommendation awaiting the PO.
+    # Needs the maintenance tickets (WW-116) and the fleet.api.VehicleTicketGuard port implemented by maintenance.
     Given the client organization "Acme" has hubs with total effective capacity 80 and 0 allocated vehicles
     And the unallocated AVAILABLE vehicles "T1", "T2" and "T3"
     And the vehicle "T2" has an unresolved non-blocking maintenance ticket

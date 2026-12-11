@@ -42,6 +42,6 @@ Notation: `(none)` = no error code / no warnings; `(missing)` = field left out; 
 | --- | --- |
 | WW-105 (capacity contract, hubs, `current_hub_id`) | Everything: WW-13 is blocked until `admitAllocation` and `HubOccupancy` are on main. Also C-4 and C-8. |
 | WW-23 (rule capacity, quota column) | "The capacity used is the effective capacity" (until then rule capacity is a fixture value); the XD-07 quota scenario. |
-| WW-116 tickets + `MaintenanceApi.hasUnresolvedTicket` | FR-014 scenario and C-7. |
+| WW-116 tickets + `fleet.api.VehicleTicketGuard` implemented by maintenance | FR-014 scenario and C-7. |
 | WW-22 (`organization` RLS) | The database safety net for "a client manager never sees another organization" (I-5). Until then only the explicit filter and the role gate are tested. |
 | WW-91 (vehicle history) | The `ALLOCATED` history row written inside the allocation transaction is WW-91's test. |
