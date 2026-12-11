@@ -107,27 +107,27 @@ class LastClientManagerIT {
         String two =
                 db.member(org.id(), org.defaultDepartment(), Role.CLIENT_MANAGER, Role.EMPLOYEE);
         for (int round = 0; round < 5; round++) {
-            ExecutorService pool = Executors.newFixedThreadPool(2);
             CountDownLatch start = new CountDownLatch(1);
-            List<Future<Code>> results = new ArrayList<>();
-            for (String subject : List.of(one, two)) {
-                results.add(
-                        pool.submit(() -> {
-                            start.await();
-                            try {
-                                removeClientManager(subject, Set.of());
-                                return null;
-                            } catch (MembershipRefusal e) {
-                                return e.code();
-                            }
-                        }));
-            }
-            start.countDown();
             List<Code> codes = new ArrayList<>();
-            for (Future<Code> f : results) {
-                codes.add(f.get());
+            try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+                List<Future<Code>> results = new ArrayList<>();
+                for (String subject : List.of(one, two)) {
+                    results.add(
+                            pool.submit(() -> {
+                                start.await();
+                                try {
+                                    removeClientManager(subject, Set.of());
+                                    return null;
+                                } catch (MembershipRefusal e) {
+                                    return e.code();
+                                }
+                            }));
+                }
+                start.countDown();
+                for (Future<Code> f : results) {
+                    codes.add(f.get());
+                }
             }
-            pool.shutdownNow();
             assertThat(codes).containsExactlyInAnyOrder(null, Code.LAST_CLIENT_MANAGER);
             assertThat(activeClientManagers()).isEqualTo(1);
             // Restore both for the next round.

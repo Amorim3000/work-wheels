@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.jayway.jsonpath.JsonPath;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -187,15 +186,13 @@ class DepartmentsApiIT {
     @Test
     void twoConcurrentCreationsOfTheSameNameLeaveExactlyOne() throws Exception {
         // C-22-02: the case-insensitive unique index decides; the loser gets DEPARTMENT_EXISTS.
-        ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
-        Callable<MockHttpServletResponse> call =
-                () -> {
-                    start.await();
-                    return create(cm(managerA), "Concurrent");
-                };
-        try {
-            Future<MockHttpServletResponse> one = pool.submit(call);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<MockHttpServletResponse> one =
+                    pool.submit(() -> {
+                        start.await();
+                        return create(cm(managerA), "Concurrent");
+                    });
             Future<MockHttpServletResponse> two =
                     pool.submit(() -> {
                         start.await();
@@ -204,8 +201,6 @@ class DepartmentsApiIT {
             start.countDown();
             List<Integer> statuses = List.of(one.get().getStatus(), two.get().getStatus());
             assertThat(statuses).containsExactlyInAnyOrder(201, 409);
-        } finally {
-            pool.shutdownNow();
         }
         assertThat(departmentsOf(a.id())).isEqualTo(2);
     }

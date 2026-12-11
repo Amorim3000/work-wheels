@@ -729,9 +729,8 @@ public class DepartmentSteps {
 
     private static List<HttpResponse<String>> together(List<Callable<HttpResponse<String>>> calls)
             throws Exception {
-        ExecutorService pool = Executors.newFixedThreadPool(calls.size());
         CountDownLatch start = new CountDownLatch(1);
-        try {
+        try (ExecutorService pool = Executors.newFixedThreadPool(calls.size())) {
             List<Future<HttpResponse<String>>> futures = new ArrayList<>();
             for (Callable<HttpResponse<String>> call : calls) {
                 futures.add(
@@ -746,8 +745,6 @@ public class DepartmentSteps {
                 result.add(f.get());
             }
             return result;
-        } finally {
-            pool.shutdownNow();
         }
     }
 
