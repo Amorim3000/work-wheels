@@ -63,6 +63,17 @@ class ArchitectureTest {
                     .because(
                             "ADR 0001: modules expose only their api package; the membership port lives in organization.api");
 
+    /** PROTOTYPE (ARCH-08): Table 4.4 lets fleet depend only on organization. */
+    @ArchTest
+    static final ArchRule fleetNeverDependsOnMaintenanceOrBooking =
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels.fleet..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage("pt.ua.workwheels.maintenance..", "pt.ua.workwheels.booking..")
+                    .because("components.md Table 4.4: fleet depends only on organization");
+
     private static final String[] FRAMEWORKS = {
         "org.springframework..",
         "jakarta.persistence..",
