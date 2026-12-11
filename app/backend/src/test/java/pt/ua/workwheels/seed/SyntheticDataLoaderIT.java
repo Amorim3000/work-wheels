@@ -234,24 +234,65 @@ class SyntheticDataLoaderIT {
                         count(
                                 "SELECT count(*) FROM vehicle v JOIN hub h ON h.id = v.current_hub_id WHERE v.organization_id <> h.organization_id"))
                 .isZero();
-        // BR23 and its margin read from the database, not from the dataset (SC-005): 3C >= 4F.
+        // From the database (SC-005): BR23 over every vehicle of the organization (other tests may
+        // add some), and no margin warning for the seed's own vehicles (3C >= 4F).
+        String seededOrgs =
+                " FROM organization o WHERE o.id IN ('"
+                        + SyntheticDataset.HOSPITAL
+                        + "', '"
+                        + SyntheticDataset.UNIVERSITY
+                        + "')) t";
+        String c =
+                "(SELECT coalesce(sum(coalesce(h.rule_capacity, h.physical_capacity)), 0) FROM hub h"
+                        + " WHERE h.organization_id = o.id) AS c, ";
         assertThat(
                         count(
-                                "SELECT count(*) FROM (SELECT o.id,"
-                                        + " (SELECT coalesce(sum(coalesce(h.rule_capacity, h.physical_capacity)), 0) FROM hub h WHERE h.organization_id = o.id) AS c,"
-                                        + " (SELECT count(*) FROM vehicle v WHERE v.organization_id = o.id) AS f"
-                                        + " FROM organization o WHERE o.id IN ('"
-                                        + SyntheticDataset.HOSPITAL
-                                        + "', '"
-                                        + SyntheticDataset.UNIVERSITY
-                                        + "')) t"
+                                "SELECT count(*) FROM (SELECT "
+                                        + c
+                                        + "(SELECT count(*) FROM vehicle v WHERE v.organization_id = o.id) AS f"
+                                        + seededOrgs
+                                        + " WHERE t.c < t.f"))
+                .as("BR23 on every seeded organization")
+                .isZero();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM (SELECT "
+                                        + c
+                                        + "(SELECT count(*) FROM vehicle v WHERE v.organization_id = o.id AND "
+                                        + seeded.replace("identifier", "v.identifier")
+                                        + ") AS f"
+                                        + seededOrgs
                                         + " WHERE 3 * t.c < 4 * t.f"))
-                .as("no seeded organization under BR23 or its margin")
+                .as("no margin warning for the seeded fleet")
                 .isZero();
         assertThat(
                         count(
                                 "SELECT count(*) FROM hub WHERE id::text LIKE '4b6f2c1e-%' AND physical_capacity < (SELECT count(*) FROM vehicle v WHERE v.current_hub_id = hub.id)"))
                 .isZero();
+    }
+
+    @Test
+    void vehiclesAddedLaterBelowTheMarginDoNotStopTheLoad() {
+        // CI 2026-12-11: other tests allocate vehicles to the seeded Hospital. 70 places for 48 + 6
+        // is under the 0.75 margin (a warning), not under BR23, so the seed must still load.
+        loader.load();
+        java.util.List<UUID> extra = new java.util.ArrayList<>();
+        try {
+            for (int i = 0; i < 6; i++) {
+                UUID id = UUID.randomUUID();
+                extra.add(id);
+                system(() ->
+                        jdbc.sql(
+                                        "INSERT INTO vehicle (id, identifier, type, state, organization_id, version, active)"
+                                                + " VALUES (?, ?, 'ELECTRIC_BIKE', 'AVAILABLE', ?, 0, false)")
+                                .params(id, "extra-" + id, SyntheticDataset.HOSPITAL)
+                                .update());
+            }
+            loader.load();
+        } finally {
+            extra.forEach(id ->
+                    system(() -> jdbc.sql("DELETE FROM vehicle WHERE id = ?").param(id).update()));
+        }
     }
 
     @Test

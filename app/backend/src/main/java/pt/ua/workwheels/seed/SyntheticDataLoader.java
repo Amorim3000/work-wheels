@@ -110,7 +110,7 @@ public class SyntheticDataLoader implements ApplicationRunner {
         vehicles.forEach(v ->
                 fleet.registerIfAbsent(
                         v.identifier(), v.type(), v.attributes(), v.organizationId(), v.hubId()));
-        requireBr23WithoutMarginWarning();
+        requireBr23();
         LOG.info("Synthetic data loaded: {}", manifest(vehicles));
     }
 
@@ -162,8 +162,12 @@ public class SyntheticDataLoader implements ApplicationRunner {
                 + digest;
     }
 
-    /** SC-005: every seeded client organization has C >= F and 0.75 x C >= F (no warning). */
-    private void requireBr23WithoutMarginWarning() {
+    /**
+     * BR23 (C >= F) on every seeded client organization, over all its vehicles. The 0.75 margin is
+     * a warning, not a rule: it is a property of the dataset (SyntheticDatasetTest), and vehicles
+     * added later by users must not stop the application from starting.
+     */
+    private void requireBr23() {
         for (UUID org :
                 SyntheticDataset.HUBS.stream()
                         .map(SyntheticDataset.HubSpec::organizationId)
@@ -179,11 +183,11 @@ public class SyntheticDataLoader implements ApplicationRunner {
                                             .query((rs, n) ->
                                                     new long[] {rs.getLong(1), rs.getLong(2)})
                                             .single()));
-            if (cf[0] < cf[1] || 3 * cf[0] < 4 * cf[1]) {
+            if (cf[0] < cf[1]) {
                 throw new IllegalStateException(
                         "Organization "
                                 + org
-                                + " would break BR23 or its margin: "
+                                + " would break BR23: "
                                 + cf[0]
                                 + " places for "
                                 + cf[1]
