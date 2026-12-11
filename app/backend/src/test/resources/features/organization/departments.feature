@@ -11,8 +11,9 @@
 #     provisional rule (409 LAST_ROLE, Pending PO approval). The two disagree until the PO answers Q14.
 #   - @DEC-10, @BR19 with bookings: WW-30, WW-31 and WW-87 do not exist; no booking is faked.
 #   - The "only bookings in the past" example (WW-30), split into its own Examples block to carry the tag.
-# A "browser session" here is the SPA holding an access token: the API is stateless, so both session steps send an
-# access token issued before the change. The deactivated account (DEC-19) is a database fixture; WW-86's deactivation
+# The "browser session" steps send an access token issued before the change: this suite talks HTTP and cannot sign in to
+# Authentik to open a real BFF session. The session chain itself is proven in DepartmentsApiIT (same session, before and
+# after the role removal, through ProvisionedSessionFilter and the real database). The deactivated account (DEC-19) is a database fixture; WW-86's deactivation
 # operation does not exist yet.
 @REQ_WW-22
 Feature: Manage departments and employees (US02)

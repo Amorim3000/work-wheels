@@ -267,6 +267,61 @@ class DepartmentsApiIT {
     }
 
     @Test
+    void aBrowserSessionLosesEmployeeOnItsNextRequestAfterTheRoleIsRemoved() throws Exception {
+        // FR-008 through the BFF session chain (ProvisionedSessionFilter): the same session, before
+        // and after the change, with no new sign-in. The acceptance suite cannot open a real
+        // session.
+        String paula = db.member(a.id(), a.defaultDepartment(), Role.CLIENT_MANAGER, Role.EMPLOYEE);
+        var session = new org.springframework.mock.web.MockHttpSession();
+        var signedIn = sessionOf(paula, "work-wheels-client-manager", "work-wheels-employee");
+        assertThat(
+                        mvc.perform(get("/api/v1/demo/employee").with(signedIn).session(session))
+                                .andReturn()
+                                .getResponse()
+                                .getStatus())
+                .isEqualTo(200);
+
+        assertThat(place(cm(managerA), paula, a.defaultDepartment(), "[]").getStatus())
+                .isEqualTo(200);
+
+        assertThat(
+                        mvc.perform(get("/api/v1/demo/employee").with(signedIn).session(session))
+                                .andReturn()
+                                .getResponse()
+                                .getStatus())
+                .isEqualTo(403);
+        assertThat(
+                        mvc.perform(get("/api/v1/demo/client").with(signedIn).session(session))
+                                .andReturn()
+                                .getResponse()
+                                .getStatus())
+                .isEqualTo(200);
+    }
+
+    @Autowired
+    private org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
+            registrations;
+
+    /** What the BFF session holds after a real sign-in (as in BrowserSessionTest). */
+    private org.springframework.test.web.servlet.request.RequestPostProcessor sessionOf(
+            String subject, String... groups) {
+        return org.springframework.security.test.web.servlet.request
+                .SecurityMockMvcRequestPostProcessors.oidcLogin()
+                .clientRegistration(registrations.findByRegistrationId("authentik"))
+                .oidcUser(
+                        new org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser(
+                                List.of(
+                                        new org.springframework.security.core.authority
+                                                .SimpleGrantedAuthority("OIDC_USER")),
+                                new org.springframework.security.oauth2.core.oidc.OidcIdToken(
+                                        "id-token",
+                                        java.time.Instant.now(),
+                                        java.time.Instant.now().plusSeconds(60),
+                                        java.util.Map.of(
+                                                "sub", subject, "groups", List.of(groups)))));
+    }
+
+    @Test
     void removingTheOnlyRoleIsRefusedAndChangesNothing() throws Exception {
         String person = db.member(a.id(), a.defaultDepartment(), Role.EMPLOYEE);
         var response = place(cm(managerA), person, a.defaultDepartment(), "[]");

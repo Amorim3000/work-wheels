@@ -203,7 +203,8 @@ public class DepartmentSteps {
 
     @Given("{string} has an open browser session and a bearer token issued before the change")
     public void sessionAndBearer(String person) {
-        // The API is stateless: the SPA's session holds an access token like any bearer client.
+        // No real BFF session here (no Authentik sign-in in this suite): both send a token issued
+        // now. DepartmentsApiIT proves the session chain itself.
         sessionToken = tokenOf(person);
         bearerToken = tokenOf(person);
     }
