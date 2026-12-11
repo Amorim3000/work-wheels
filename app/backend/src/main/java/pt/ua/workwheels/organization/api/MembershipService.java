@@ -14,6 +14,22 @@ public interface MembershipService {
     /** The subject's membership in that organization; AccessDenied when it holds none there. */
     Membership requireMembership(String subject, UUID organizationId);
 
+    /**
+     * Every membership with this role, for pickers (e.g. the technicians a ticket can be assigned
+     * to). Empty by default; implementations backed by storage override it.
+     */
+    default List<Membership> findByRole(Role role) {
+        return List.of();
+    }
+
+    /**
+     * Like {@link #findByRole} but only members of the operator organization: technicians work for
+     * the operator, so a technician of a client organization is never offered or accepted.
+     */
+    default List<Membership> findOperatorMembersByRole(Role role) {
+        return List.of();
+    }
+
     default Optional<Membership> findBySubjectAndRole(String subject, Role role) {
         return findBySubject(subject).stream().filter(m -> m.role() == role).findFirst();
     }

@@ -1,0 +1,184 @@
+import { describe, expect, it } from "vitest";
+import {
+  assigneeLabel,
+  blockingDefault,
+  categoryLabel,
+  formatDeadline,
+  formatTimeLeft,
+  openOutcomeMessage,
+  reloadsListAfter,
+  rowName,
+  selectableVehicles,
+  technicianLabel,
+  ticketErrorMessage,
+} from "./ticketFormat";
+
+// WW-116 helpers behind the operator list (FR-010): the server sends timeLeftSeconds; the screen only formats it.
+describe("formatTimeLeft", () => {
+  it("shows hours and minutes while time remains", () => {
+    expect(formatTimeLeft(4 * 3600)).toBe("4 h 0 min");
+    expect(formatTimeLeft(3 * 3600 + 59 * 60)).toBe("3 h 59 min");
+    expect(formatTimeLeft(18 * 3600)).toBe("18 h 0 min");
+  });
+
+  it("drops the hours below one hour", () => {
+    expect(formatTimeLeft(59 * 60)).toBe("59 min");
+    expect(formatTimeLeft(60)).toBe("1 min");
+  });
+
+  it("says less than a minute instead of showing 0 min", () => {
+    expect(formatTimeLeft(59)).toBe("less than 1 min");
+    expect(formatTimeLeft(0)).toBe("less than 1 min");
+  });
+
+  it("states an overdue ticket as overdue, never as a negative time", () => {
+    expect(formatTimeLeft(-5 * 60)).toBe("Overdue by 5 min");
+    expect(formatTimeLeft(-(2 * 3600 + 10 * 60))).toBe("Overdue by 2 h 10 min");
+    expect(formatTimeLeft(-30)).toBe("Overdue by less than 1 min");
+  });
+
+  it("does not show seconds or fractions", () => {
+    expect(formatTimeLeft(3600 + 59)).toBe("1 h 0 min");
+  });
+});
+
+describe("ticketErrorMessage", () => {
+  it.each([
+    ["VEHICLE_RETIRED", /retired/i],
+    ["VEHICLE_NOT_FOUND", /vehicle/i],
+    ["NOT_A_TECHNICIAN", /technician/i],
+    ["TICKET_VERSION_CONFLICT", /changed|refresh|reload/i],
+    ["TICKET_NOT_ASSIGNABLE", /in progress|resolved|cannot/i],
+    ["TICKET_NOT_FOUND", /not found|no longer/i],
+    ["VEHICLE_BUSY", /saved.*repeat|repeat.*saved/i],
+    ["TICKET_CONFLICT", /changed|try again|retry/i],
+  ])("explains %s in plain language", (code, pattern) => {
+    const message = ticketErrorMessage(code);
+    expect(message).toMatch(pattern);
+    expect(message).not.toContain(code);
+  });
+
+  it("falls back to a generic message for an unknown code and never leaks the raw code", () => {
+    expect(ticketErrorMessage("SOMETHING_NEW")).toBe("The request could not be completed. Try again.");
+    expect(ticketErrorMessage(undefined)).toBe("The request could not be completed. Try again.");
+  });
+});
+
+describe("categoryLabel", () => {
+  it("words the catalogue keys the way the form shows them", () => {
+    expect(categoryLabel("BRAKES")).toBe("Brakes");
+    expect(categoryLabel("COSMETIC_BODY")).toBe("Cosmetic: paint or body");
+    expect(categoryLabel("COSMETIC_SADDLE")).toBe("Cosmetic: saddle, grip or accessories");
+    expect(categoryLabel("UNKNOWN")).toBe("Unknown");
+  });
+
+  it("makes a readable label for a key the screen has never heard of, so a new catalogue entry still shows up", () => {
+    expect(categoryLabel("WHEEL_BEARING")).toBe("Wheel bearing");
+  });
+});
+
+describe("technicianLabel", () => {
+  it("shows the name with the department, and the subject only when there is no name", () => {
+    expect(technicianLabel({ subject: "s-1", name: "Carlos Mendes", department: "Field Service" })).toBe(
+      "Carlos Mendes (Field Service)",
+    );
+    expect(technicianLabel({ subject: "s-1", name: "Carlos Mendes", department: null })).toBe("Carlos Mendes");
+    expect(technicianLabel({ subject: "s-1", name: null, department: "Field Service" })).toBe("Field Service: s-1");
+    expect(technicianLabel({ subject: "s-1", name: null, department: null })).toBe("s-1");
+  });
+});
+
+describe("openOutcomeMessage", () => {
+  it("says what the server did, from its outcome and not from the list on screen", () => {
+    expect(openOutcomeMessage("CREATED")).toMatch(/opened/i);
+    expect(openOutcomeMessage("EXISTING")).toMatch(/already has an open ticket/i);
+    expect(openOutcomeMessage("ESCALATED")).toMatch(/raised/i);
+  });
+
+  it("treats a missing or new outcome as an opened ticket without claiming a duplicate", () => {
+    expect(openOutcomeMessage(undefined)).toBe("Ticket opened.");
+    expect(openOutcomeMessage("SOMETHING_NEW")).toBe("Ticket opened.");
+  });
+});
+
+describe("assigneeLabel", () => {
+  const technicians = [{ subject: "uuid-1", name: "Carlos Mendes", department: "Field Service" }];
+
+  it("shows the technician's name for a known subject, so the list does not show a bare identifier", () => {
+    expect(assigneeLabel("uuid-1", technicians)).toBe("Carlos Mendes (Field Service)");
+  });
+
+  it("falls back to the subject when the technician is not in the loaded list", () => {
+    expect(assigneeLabel("uuid-9", technicians)).toBe("uuid-9");
+    expect(assigneeLabel("uuid-1", [])).toBe("uuid-1");
+  });
+});
+
+describe("formatDeadline", () => {
+  it("shows the date and the time of the deadline", () => {
+    const text = formatDeadline("2026-12-07T09:30:00Z");
+    expect(text).toMatch(/2026/);
+    expect(text).toMatch(/\d{2}:\d{2}/);
+  });
+
+  it("does not show an invalid date as a date", () => {
+    expect(formatDeadline("not a date")).toBe("n/a");
+  });
+});
+
+describe("selectableVehicles", () => {
+  it("never offers a retired vehicle, because the API refuses a ticket for it", () => {
+    const vehicles = [
+      { id: "1", identifier: "A", state: "AVAILABLE" },
+      { id: "2", identifier: "B", state: "RETIRED" },
+      { id: "3", identifier: "C", state: "MAINTENANCE" },
+    ];
+    expect(selectableVehicles(vehicles).map((v) => v.identifier)).toEqual(["A", "C"]);
+  });
+});
+
+describe("rowName", () => {
+  it("tells two tickets of the same vehicle apart by their fault category", () => {
+    expect(rowName("BIKE-1", "REPAIR", "BRAKES")).toBe("BIKE-1, Brakes");
+    expect(rowName("BIKE-1", "REPAIR", "MOTOR")).toBe("BIKE-1, Motor");
+  });
+
+  it("uses the kind for a relocation or a recovery, whose category is the kind itself", () => {
+    expect(rowName("BIKE-1", "RELOCATION", "RELOCATION")).toBe("BIKE-1, Relocation");
+  });
+});
+
+describe("blockingDefault", () => {
+  const categories = [
+    { category: "BRAKES", blocking: true },
+    { category: "COSMETIC_BODY", blocking: false },
+    { category: "UNKNOWN", blocking: true },
+  ];
+
+  it("pre-checks Blocking for a category that blocks the vehicle, so a brakes or unknown fault is not left rentable by default", () => {
+    expect(blockingDefault("REPAIR", "BRAKES", categories)).toBe(true);
+    expect(blockingDefault("REPAIR", "UNKNOWN", categories)).toBe(true);
+  });
+
+  it("leaves Blocking unchecked for a cosmetic category and for a relocation or a recovery", () => {
+    expect(blockingDefault("REPAIR", "COSMETIC_BODY", categories)).toBe(false);
+    expect(blockingDefault("RELOCATION", "RELOCATION", categories)).toBe(false);
+  });
+
+  it("fails safe: a category the screen does not know blocks", () => {
+    expect(blockingDefault("REPAIR", "WHEEL_BEARING", categories)).toBe(true);
+    expect(blockingDefault("REPAIR", "", [])).toBe(false);
+  });
+});
+
+describe("reloadsListAfter", () => {
+  it("reloads the list after an error that means the row on screen is out of date or the ticket is saved", () => {
+    for (const code of ["TICKET_VERSION_CONFLICT", "TICKET_NOT_ASSIGNABLE", "TICKET_NOT_FOUND", "VEHICLE_BUSY"])
+      expect(reloadsListAfter(code)).toBe(true);
+  });
+
+  it("does not reload for an input error or an unknown code", () => {
+    expect(reloadsListAfter("VALIDATION_FAILED")).toBe(false);
+    expect(reloadsListAfter(undefined)).toBe(false);
+  });
+});

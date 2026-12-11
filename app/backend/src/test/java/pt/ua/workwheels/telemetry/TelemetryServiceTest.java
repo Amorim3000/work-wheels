@@ -40,6 +40,11 @@ class TelemetryServiceTest {
                             : Optional.empty();
                 }
 
+                public Optional<pt.ua.workwheels.fleet.api.VehicleSnapshot> findById(
+                        UUID vehicleId) {
+                    return Optional.empty();
+                }
+
                 public void markUnderMaintenance(UUID vehicleId) {
                     maintenanceCalls.add(vehicleId);
                 }

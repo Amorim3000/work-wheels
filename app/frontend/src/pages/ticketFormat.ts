@@ -1,0 +1,114 @@
+/** Formatting and wording for the maintenance ticket list (WW-116). The server computes time left; the screen only formats it. */
+
+const minutesOf = (seconds: number) => Math.floor(Math.abs(seconds) / 60);
+
+function hoursAndMinutes(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
+}
+
+/** "3 h 59 min", "12 min", "less than 1 min"; an overdue ticket reads "Overdue by 5 min", never a negative time. */
+export function formatTimeLeft(seconds: number): string {
+  const minutes = minutesOf(seconds);
+  if (seconds < 0) return minutes === 0 ? "Overdue by less than 1 min" : `Overdue by ${hoursAndMinutes(minutes)}`;
+  return minutes === 0 ? "less than 1 min" : hoursAndMinutes(minutes);
+}
+
+const GENERIC = "The request could not be completed. Try again.";
+
+const MESSAGES: Record<string, string> = {
+  VALIDATION_FAILED: "Some of the entered data is not valid. Check the form and try again.",
+  VEHICLE_NOT_FOUND: "That vehicle no longer exists. Reload the page.",
+  VEHICLE_RETIRED: "A retired vehicle cannot have a maintenance ticket.",
+  NOT_A_TECHNICIAN: "The selected person is not a technician.",
+  TICKET_VERSION_CONFLICT: "Someone else changed this ticket. Reload the list and try again.",
+  TICKET_NOT_ASSIGNABLE: "A ticket that is in progress or resolved cannot be assigned.",
+  TICKET_NOT_FOUND: "That ticket was not found. It may no longer be open.",
+  VEHICLE_BUSY:
+    "The ticket was saved, but the vehicle was being changed by someone else and could not be taken out of service. Repeat the request to block it.",
+  TICKET_CONFLICT: "The ticket changed while it was being opened. Try again.",
+};
+
+/** Plain-language text for a stable API error code; the raw code is never shown to the user. */
+export function ticketErrorMessage(code: string | undefined): string {
+  return (code && MESSAGES[code]) || GENERIC;
+}
+
+export const STATUS_LABEL: Record<string, string> = {
+  OPEN: "Open",
+  ASSIGNED: "Assigned",
+  IN_PROGRESS: "In progress",
+  RESOLVED: "Resolved",
+};
+
+export const KIND_LABEL: Record<string, string> = { REPAIR: "Repair", RELOCATION: "Relocation", RECOVERY: "Recovery" };
+
+const CATEGORY_LABEL: Record<string, string> = {
+  COSMETIC_BODY: "Cosmetic: paint or body",
+  COSMETIC_SADDLE: "Cosmetic: saddle, grip or accessories",
+};
+
+/** Wording for a fault category key sent by the backend (GET /api/v1/tickets/categories); an unlisted key is humanised, so a new catalogue entry still appears. */
+export function categoryLabel(key: string): string {
+  if (CATEGORY_LABEL[key]) return CATEGORY_LABEL[key];
+  const words = key.toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The picker shows the display name from Authentik; the department follows it, and the subject is the fallback when the name is unknown. */
+export function technicianLabel(t: { subject: string; name: string | null; department: string | null }): string {
+  if (t.name) return t.department ? `${t.name} (${t.department})` : t.name;
+  return t.department ? `${t.department}: ${t.subject}` : t.subject;
+}
+
+/** The assignee as the list shows it: the technician's name when known, else the subject. */
+export function assigneeLabel(
+  subject: string,
+  technicians: { subject: string; name: string | null; department: string | null }[],
+): string {
+  const match = technicians.find((t) => t.subject === subject);
+  return match ? technicianLabel(match) : subject;
+}
+
+/** The server says what the request did (outcome); the screen does not guess it from the list it happens to have loaded. */
+export function openOutcomeMessage(outcome: string | undefined): string {
+  if (outcome === "EXISTING")
+    return "This vehicle already has an open ticket for that fault category; the existing ticket is shown.";
+  if (outcome === "ESCALATED")
+    return "This vehicle already had an open ticket for that fault category; it was raised to the stricter priority or blocking setting you chose.";
+  return "Ticket opened.";
+}
+
+/** The deadline as a date and a time in the user's own time zone; an unreadable value is "n/a", never "Invalid Date". */
+export function formatDeadline(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "n/a";
+  return date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** A retired vehicle cannot have a ticket (the API answers VEHICLE_RETIRED), so it is not offered. */
+export function selectableVehicles<T extends { state: string }>(vehicles: T[]): T[] {
+  return vehicles.filter((v) => v.state !== "RETIRED");
+}
+
+/** Names a ticket row for assistive technology: a vehicle can have several open tickets, told apart by category (or kind). */
+export function rowName(vehicle: string, kind: string, category: string): string {
+  return `${vehicle}, ${kind === "REPAIR" ? categoryLabel(category) : (KIND_LABEL[kind] ?? kind)}`;
+}
+
+/** Errors after which the list on screen is out of date (a changed, resolved or missing ticket) or the ticket was saved anyway. */
+export function reloadsListAfter(code: string | undefined): boolean {
+  return ["TICKET_VERSION_CONFLICT", "TICKET_NOT_ASSIGNABLE", "TICKET_NOT_FOUND", "VEHICLE_BUSY"].includes(code ?? "");
+}
+
+/** Blocking starts checked for a category that blocks the vehicle (ADR 0013); an unlisted category blocks (fail-safe); the operator can still change it. */
+export function blockingDefault(
+  kind: string,
+  category: string,
+  categories: { category: string; blocking: boolean }[],
+): boolean {
+  if (kind !== "REPAIR" || !category) return false;
+  const known = categories.find((c) => c.category === category);
+  return known ? known.blocking : categories.length > 0;
+}

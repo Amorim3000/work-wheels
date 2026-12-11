@@ -61,6 +61,11 @@ class PostgresVehicleRepository implements VehicleRepository {
     }
 
     @Override
+    public Optional<Vehicle> findByIdForUpdate(UUID id) {
+        return jpa.findByIdForUpdate(id).map(PostgresVehicleRepository::toDomain);
+    }
+
+    @Override
     public Optional<Vehicle> findByIdentifier(String identifier) {
         return jpa.findByIdentifier(identifier).map(PostgresVehicleRepository::toDomain);
     }
