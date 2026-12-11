@@ -79,8 +79,16 @@ class SyntheticDataLoaderIT {
                                 .param(owner)
                                 .query(UUID.class)
                                 .single());
+        UUID hub =
+                system(() ->
+                        jdbc.sql("SELECT current_hub_id FROM vehicle WHERE identifier = 'bike-001'")
+                                .query(UUID.class)
+                                .optional()
+                                .orElse(null));
+        // A vehicle at a hub must leave it before its organization changes (I3).
         system(() ->
-                jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE identifier = 'bike-001'")
+                jdbc.sql(
+                                "UPDATE vehicle SET current_hub_id = NULL, organization_id = ? WHERE identifier = 'bike-001'")
                         .param(other)
                         .update());
         try {
@@ -89,8 +97,9 @@ class SyntheticDataLoaderIT {
                     .hasMessageContaining("bike-001");
         } finally {
             system(() ->
-                    jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE identifier = 'bike-001'")
-                            .param(owner)
+                    jdbc.sql(
+                                    "UPDATE vehicle SET organization_id = ?, current_hub_id = ? WHERE identifier = 'bike-001'")
+                            .params(owner, hub)
                             .update());
         }
     }
@@ -180,6 +189,96 @@ class SyntheticDataLoaderIT {
                     jdbc.sql("UPDATE vehicle_attribute SET attribute_value = ?" + where)
                             .param(original)
                             .update());
+        }
+    }
+
+    // ---- WW-105: real hubs (FR-019, SC-005) --------------------------------------------------
+
+    @Test
+    void loadsFourHubsAndPlacesEveryClientVehicleActiveWithinBr11AndBr23() {
+        loader.load();
+        loader.load(); // idempotent with hubs as well
+
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM hub WHERE id::text LIKE '4b6f2c1e-9a3d-4e57-8b21-6c0d9e3f1a0%'"))
+                .isEqualTo(4);
+        String seeded = "identifier LIKE 'bike-%'";
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM vehicle WHERE "
+                                        + seeded
+                                        + " AND organization_id IS NOT NULL AND (current_hub_id IS NULL OR NOT active)"))
+                .as("every client vehicle placed and active")
+                .isZero();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM vehicle WHERE "
+                                        + seeded
+                                        + " AND organization_id IS NULL AND (current_hub_id IS NOT NULL OR active)"))
+                .as("the operator's pool stays at no hub and inactive")
+                .isZero();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM vehicle WHERE "
+                                        + seeded
+                                        + " AND organization_id IS NULL"))
+                .isEqualTo(23);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM hub h WHERE h.id::text LIKE '4b6f2c1e-%' AND"
+                                        + " (SELECT count(*) FROM vehicle v WHERE v.current_hub_id = h.id) > coalesce(h.rule_capacity, h.physical_capacity)"))
+                .as("no hub over capacity")
+                .isZero();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM vehicle v JOIN hub h ON h.id = v.current_hub_id WHERE v.organization_id <> h.organization_id"))
+                .isZero();
+    }
+
+    @Test
+    void refusesAHubWhoseFixedIdHoldsOtherContent() {
+        loader.load();
+        UUID id = SyntheticDataset.HUBS.get(0).id();
+        system(() ->
+                jdbc.sql("UPDATE hub SET name = 'Renamed by a user' WHERE id = ?")
+                        .param(id)
+                        .update());
+        try {
+            assertThatThrownBy(loader::load)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(id.toString());
+        } finally {
+            String name = SyntheticDataset.HUBS.get(0).name();
+            system(() ->
+                    jdbc.sql("UPDATE hub SET name = ? WHERE id = ?").params(name, id).update());
+        }
+    }
+
+    @Test
+    void refusesAVehicleLoadedByTheOlderProfileOrMovedByAUser() {
+        loader.load();
+        String identifier =
+                SyntheticDataset.vehicles(SyntheticDataset.SEED).stream()
+                        .filter(v -> v.hubId() != null)
+                        .findFirst()
+                        .orElseThrow()
+                        .identifier();
+        String where = " WHERE identifier = '" + identifier + "'";
+        UUID hub =
+                system(() ->
+                        jdbc.sql("SELECT current_hub_id FROM vehicle" + where)
+                                .query(UUID.class)
+                                .single());
+        system(() -> jdbc.sql("UPDATE vehicle SET current_hub_id = NULL" + where).update());
+        try {
+            assertThatThrownBy(loader::load)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(identifier)
+                    .hasMessageContaining("fresh or reset database");
+        } finally {
+            system(() ->
+                    jdbc.sql("UPDATE vehicle SET current_hub_id = ?" + where).param(hub).update());
         }
     }
 }

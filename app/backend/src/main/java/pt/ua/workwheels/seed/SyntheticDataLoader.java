@@ -9,15 +9,21 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.organization.api.TenantContext;
 
 /**
- * Loads {@link SyntheticDataset} (WW-77) for staging/demo. Opt-in
- * (work-wheels.seed.synthetic.enabled), independent of Authentik, and idempotent: every row is
- * keyed by a fixed id or the vehicle identifier, so re-running adds nothing. Existing rows are
- * never overwritten: an organization or department whose id exists with other content, or a vehicle
- * owned by another organization, aborts the load. Single backend instance assumed at startup (the
- * deployment overlay runs one).
+ * Loads {@link SyntheticDataset} (WW-77; real hubs since WW-105, profile
+ * synthetic-inventory-100-hubs) for staging/demo. A database already loaded with the older
+ * synthetic-inventory-100 profile is refused (its vehicles carry a hub label attribute and no hub):
+ * load the new profile into a fresh or explicitly reset database; nothing is deleted or overwritten
+ * automatically. Lives in a composition package, outside organization and fleet, and reaches fleet
+ * only through fleet.api (XD-16). Opt-in (work-wheels.seed.synthetic.enabled), independent of
+ * Authentik, and idempotent: every row is keyed by a fixed id or the vehicle identifier, so
+ * re-running adds nothing. Existing rows are never overwritten: an organization or department whose
+ * id exists with other content, or a vehicle owned by another organization, aborts the load. Single
+ * backend instance assumed at startup (the deployment overlay runs one).
  */
 @Component
 @ConditionalOnProperty(name = "work-wheels.seed.synthetic.enabled", havingValue = "true")
@@ -25,10 +31,12 @@ public class SyntheticDataLoader implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(SyntheticDataLoader.class);
     private final JdbcClient jdbc;
     private final FleetApi fleet;
+    private final TransactionTemplate tx;
 
-    SyntheticDataLoader(JdbcClient jdbc, FleetApi fleet) {
+    SyntheticDataLoader(JdbcClient jdbc, FleetApi fleet, TransactionTemplate tx) {
         this.jdbc = jdbc;
         this.fleet = fleet;
+        this.tx = tx;
     }
 
     @Override
@@ -64,10 +72,42 @@ public class SyntheticDataLoader implements ApplicationRunner {
                     d.name(),
                     d.isDefault());
         }
+        // Hubs before vehicles (FR-019): BR11 and BR23 hold at every step. The hub table is under
+        // row-level security, so its rows are written in the explicit system scope.
+        for (var h : SyntheticDataset.HUBS) {
+            TenantContext.system(() ->
+                    tx.execute(status -> {
+                        jdbc.sql(
+                                        "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity)"
+                                                + " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                                .params(
+                                        h.id(),
+                                        h.organizationId(),
+                                        h.name(),
+                                        h.location(),
+                                        h.latitude(),
+                                        h.longitude(),
+                                        h.physicalCapacity())
+                                .update();
+                        requireRow(
+                                "hub " + h.id(),
+                                "SELECT count(*) FROM hub WHERE id = ? AND organization_id = ? AND name = ?"
+                                        + " AND location = ? AND latitude = ? AND longitude = ?"
+                                        + " AND physical_capacity = ? AND rule_capacity IS NULL",
+                                h.id(),
+                                h.organizationId(),
+                                h.name(),
+                                h.location(),
+                                h.latitude(),
+                                h.longitude(),
+                                h.physicalCapacity());
+                        return null;
+                    }));
+        }
         var vehicles = SyntheticDataset.vehicles(SyntheticDataset.SEED);
         vehicles.forEach(v ->
                 fleet.registerIfAbsent(
-                        v.identifier(), v.type(), v.attributes(), v.organizationId()));
+                        v.identifier(), v.type(), v.attributes(), v.organizationId(), v.hubId()));
         LOG.info("Synthetic data loaded: {}", manifest(vehicles));
     }
 
@@ -103,7 +143,9 @@ public class SyntheticDataLoader implements ApplicationRunner {
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
-        return "profile=synthetic-inventory-100 seed="
+        return "profile="
+                + SyntheticDataset.PROFILE
+                + " seed="
                 + SyntheticDataset.SEED
                 + " organizations="
                 + SyntheticDataset.ORGANIZATIONS.size()

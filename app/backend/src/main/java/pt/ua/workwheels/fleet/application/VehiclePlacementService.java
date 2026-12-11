@@ -80,6 +80,11 @@ class VehiclePlacementService implements VehicleHubs {
         };
     }
 
+    /** Seed path (VehicleService.registerIfAbsent): the same primitive, hub looked up first. */
+    Outcome placeForSeed(Vehicle lockedVehicle, UUID hubId) {
+        return hubs.find(hubId).map(h -> assignHub(lockedVehicle, h)).orElse(Outcome.HUB_NOT_FOUND);
+    }
+
     /** Shared primitive: leaves the current hub. No capacity check (it only frees a place). */
     void clearHub(Vehicle lockedVehicle) {
         if (lockedVehicle.currentHubId() != null) {

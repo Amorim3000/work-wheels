@@ -32,11 +32,6 @@ class SyntheticDatasetTest {
                                         .map(SyntheticDataset.VehicleSpec::identifier)
                                         .toList()))
                 .hasSameSizeAs(vehicles);
-        assertThat(
-                        vehicles.stream()
-                                .map(v -> v.attributes().get("hub_id"))
-                                .collect(Collectors.toSet()))
-                .containsExactlyInAnyOrderElementsOf(SyntheticDataset.HUBS);
     }
 
     @Test
@@ -87,11 +82,103 @@ class SyntheticDatasetTest {
                         SyntheticDataLoader.manifest(
                                 SyntheticDataset.vehicles(SyntheticDataset.SEED)))
                 .contains(
-                        "profile=synthetic-inventory-100",
+                        "profile=synthetic-inventory-100-hubs",
                         "organizations=3",
                         "departments=6",
                         "hubs=4",
                         "vehicles=100");
         assertThat(a).isNotEqualTo(SyntheticDataLoader.manifest(SyntheticDataset.vehicles(1L)));
+    }
+
+    // ---- WW-105: real hubs (FR-019, SC-005; research.md R6) ---------------------------------
+
+    private static long allocatedTo(java.util.UUID organization) {
+        return SyntheticDataset.vehicles(SyntheticDataset.SEED).stream()
+                .filter(v -> organization.equals(v.organizationId()))
+                .count();
+    }
+
+    @Test
+    void theAllocationOfSeed77IsUnchangedFromTheFirstProfile() {
+        // Cross-checked with java.util.Random(77) when the spec was written (research.md R6).
+        assertThat(allocatedTo(SyntheticDataset.HOSPITAL)).isEqualTo(48);
+        assertThat(allocatedTo(SyntheticDataset.UNIVERSITY)).isEqualTo(29);
+        assertThat(
+                        SyntheticDataset.vehicles(SyntheticDataset.SEED).stream()
+                                .filter(v -> v.organizationId() == null)
+                                .count())
+                .isEqualTo(23);
+    }
+
+    @Test
+    void fourHubsWithFixedIdsTwoPerClientOrganization() {
+        assertThat(SyntheticDataset.HUBS)
+                .extracting(
+                        SyntheticDataset.HubSpec::name, SyntheticDataset.HubSpec::physicalCapacity)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("Hospital - Main Entrance", 40),
+                        org.assertj.core.groups.Tuple.tuple("Hospital - Outpatient Wing", 30),
+                        org.assertj.core.groups.Tuple.tuple("Campus - North", 25),
+                        org.assertj.core.groups.Tuple.tuple("Campus - South", 20));
+        assertThat(SyntheticDataset.HUBS)
+                .allSatisfy(h -> {
+                    assertThat(h.organizationId())
+                            .isIn(SyntheticDataset.HOSPITAL, SyntheticDataset.UNIVERSITY);
+                    assertThat(h.latitude().abs())
+                            .isLessThanOrEqualTo(new java.math.BigDecimal(90));
+                    assertThat(h.longitude().abs())
+                            .isLessThanOrEqualTo(new java.math.BigDecimal(180));
+                });
+    }
+
+    @Test
+    void everyClientVehicleIsAtAHubOfItsOrganizationAndThePoolIsAtNoHub() {
+        var hubOrg =
+                SyntheticDataset.HUBS.stream()
+                        .collect(
+                                Collectors.toMap(
+                                        SyntheticDataset.HubSpec::id,
+                                        SyntheticDataset.HubSpec::organizationId));
+        assertThat(SyntheticDataset.vehicles(SyntheticDataset.SEED))
+                .allSatisfy(v -> {
+                    if (v.organizationId() == null) {
+                        assertThat(v.hubId()).isNull();
+                    } else {
+                        assertThat(hubOrg.get(v.hubId())).isEqualTo(v.organizationId());
+                    }
+                    assertThat(v.attributes()).containsOnlyKeys("model");
+                });
+    }
+
+    @Test
+    void noHubIsOverCapacityAndPlacementMatchesTheLayout() {
+        var perHub =
+                SyntheticDataset.vehicles(SyntheticDataset.SEED).stream()
+                        .filter(v -> v.hubId() != null)
+                        .collect(
+                                Collectors.groupingBy(
+                                        SyntheticDataset.VehicleSpec::hubId,
+                                        Collectors.counting()));
+        assertThat(SyntheticDataset.HUBS)
+                .extracting(h -> perHub.getOrDefault(h.id(), 0L))
+                .containsExactly(24L, 24L, 15L, 14L);
+        SyntheticDataset.HUBS.forEach(h ->
+                assertThat(perHub.getOrDefault(h.id(), 0L))
+                        .isLessThanOrEqualTo(h.physicalCapacity()));
+    }
+
+    @Test
+    void everyClientOrganizationKeepsBr23WithoutTheMarginWarning() {
+        // Oracle computed here, not with CapacityRule: C >= F and 0.75 x C >= F, i.e. 3C >= 4F.
+        for (var org : java.util.List.of(SyntheticDataset.HOSPITAL, SyntheticDataset.UNIVERSITY)) {
+            long c =
+                    SyntheticDataset.HUBS.stream()
+                            .filter(h -> h.organizationId().equals(org))
+                            .mapToLong(SyntheticDataset.HubSpec::physicalCapacity)
+                            .sum();
+            long f = allocatedTo(org);
+            assertThat(c).isGreaterThanOrEqualTo(f);
+            assertThat(3 * c).as("no HUB_MARGIN_LOW for %s", org).isGreaterThanOrEqualTo(4 * f);
+        }
     }
 }
