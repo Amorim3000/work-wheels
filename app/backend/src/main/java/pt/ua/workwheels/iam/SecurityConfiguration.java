@@ -128,6 +128,14 @@ public class SecurityConfiguration {
                         "/api/v1/technician/tickets",
                         "/api/v1/technician/tickets/*")
                 .hasRole("TECHNICIAN")
+                // WW-35: start or resolve the caller's ticket (PUT is allowed by CORS) and read
+                // its history. Whose ticket it is, is decided by the subject, not by the route.
+                .requestMatchers(HttpMethod.PUT, "/api/v1/technician/tickets/*/status")
+                .hasRole("TECHNICIAN")
+                .requestMatchers(HttpMethod.GET, "/api/v1/technician/tickets/*/history")
+                .hasRole("TECHNICIAN")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/technician/tickets/*/history")
+                .hasRole("TECHNICIAN")
                 .requestMatchers(HttpMethod.POST, "/api/v1/vehicles")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
@@ -146,6 +154,11 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/api/v1/tickets")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/tickets/*/assignee")
+                .hasRole("FLEET_MANAGER")
+                // WW-35: the operator reads any ticket's history (HEAD needs its own rule).
+                .requestMatchers(HttpMethod.GET, "/api/v1/tickets/*/history")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/tickets/*/history")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(
                         HttpMethod.GET,

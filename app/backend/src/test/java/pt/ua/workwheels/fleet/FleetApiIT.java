@@ -173,4 +173,40 @@ class FleetApiIT {
         assertThatThrownBy(() -> fleetApi.markUnderMaintenanceUnlessInUse(UUID.randomUUID()))
                 .isInstanceOf(VehicleNotFoundException.class);
     }
+
+    // --- WW-35 (BR18): releaseFromMaintenance ---
+
+    @Test
+    void releaseFromMaintenanceMovesMaintenanceToAvailableAndKeepsTheActiveFlag() {
+        for (boolean active : new boolean[] {true, false}) {
+            String identifier = unique();
+            UUID id = register(identifier, "CARGO_BIKE").id();
+            db.setState(identifier, "MAINTENANCE");
+            db.setActive(identifier, active);
+
+            assertThat(fleetApi.releaseFromMaintenance(id)).isTrue();
+
+            assertThat(db.stored(identifier).getState()).isEqualTo("AVAILABLE");
+            assertThat(db.stored(identifier).isActive())
+                    .as("an inactive vehicle stays inactive (ADR 0013)")
+                    .isEqualTo(active);
+        }
+    }
+
+    @Test
+    void releaseFromMaintenanceLeavesEveryOtherStateAloneAndRejectsUnknownIds() {
+        for (String untouched : new String[] {"AVAILABLE", "RESERVED", "IN_USE", "RETIRED"}) {
+            String identifier = unique();
+            UUID id = register(identifier, "CARGO_BIKE").id();
+            db.setState(identifier, untouched);
+            long version = db.stored(identifier).getVersion();
+
+            assertThat(fleetApi.releaseFromMaintenance(id)).as("from %s", untouched).isFalse();
+
+            assertThat(db.stored(identifier).getState()).isEqualTo(untouched);
+            assertThat(db.stored(identifier).getVersion()).isEqualTo(version);
+        }
+        assertThatThrownBy(() -> fleetApi.releaseFromMaintenance(UUID.randomUUID()))
+                .isInstanceOf(VehicleNotFoundException.class);
+    }
 }

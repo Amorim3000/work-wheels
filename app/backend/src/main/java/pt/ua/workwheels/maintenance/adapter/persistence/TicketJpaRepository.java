@@ -32,9 +32,9 @@ public interface TicketJpaRepository extends JpaRepository<TicketEntity, UUID> {
 
     /**
      * A PostgreSQL advisory lock held until the surrounding transaction ends. Every ticket write of
-     * the vehicle takes it (W116-F-26, decision E6; W35-D8). The first key names the purpose, the
-     * second is the vehicle (a hash collision only makes two vehicles wait for each other, never
-     * skips the lock).
+     * the vehicle takes it (W116-F-26, decision E6; W35-D8), and so does the decision to release
+     * the vehicle. The first key names the purpose, the second is the vehicle (a hash collision
+     * only makes two vehicles wait for each other, never skips the lock).
      */
     @Transactional
     @Query(

@@ -1,12 +1,15 @@
 package pt.ua.workwheels.maintenance.support;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import pt.ua.workwheels.maintenance.domain.Ticket;
+import pt.ua.workwheels.maintenance.domain.TicketChange;
+import pt.ua.workwheels.maintenance.domain.TicketEvent;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
 import pt.ua.workwheels.maintenance.domain.TicketStatus;
 import pt.ua.workwheels.maintenance.domain.TicketVersionConflictException;
@@ -14,14 +17,19 @@ import pt.ua.workwheels.maintenance.domain.UnresolvedTicketExistsException;
 
 /**
  * In-memory port with the semantics the database gives the real adapter: one unresolved ticket per
- * vehicle and fault category, an optimistic version check on update, and {@link #withVehicleLock}
- * as a transaction: one at a time, and every row change inside it is undone when it ends with an
- * exception.
+ * vehicle and fault category, an optimistic version check on update, and one history row per
+ * version (WW-35), written with the change. {@link #update(Ticket)} stays public so tests can seed
+ * a state or simulate a concurrent writer; {@link #update(Ticket, TicketChange)} goes through it.
+ * {@link #withVehicleLock} is a transaction: one at a time, and every ticket and history row
+ * written inside it is undone when it ends with an exception (W116-F-26, decision E6).
  */
 public class InMemoryTicketRepository implements TicketRepository {
     private final List<Ticket> rows = new ArrayList<>();
+    private final List<TicketEvent> events = new ArrayList<>();
     private final ReentrantLock transaction = new ReentrantLock();
     private int transactionsRun;
+    private List<Ticket> rowsBefore = List.of();
+    private List<TicketEvent> eventsBefore = List.of();
 
     /** How many outermost {@link #withVehicleLock} transactions ran (committed or rolled back). */
     public synchronized int transactionsRun() {
@@ -40,9 +48,9 @@ public class InMemoryTicketRepository implements TicketRepository {
             if (transaction.getHoldCount() > 1) {
                 return work.get(); // nested: joins the outer transaction
             }
-            List<Ticket> before;
             synchronized (this) {
-                before = new ArrayList<>(rows);
+                rowsBefore = new ArrayList<>(rows);
+                eventsBefore = new ArrayList<>(events);
                 transactionsRun++;
             }
             try {
@@ -50,12 +58,27 @@ public class InMemoryTicketRepository implements TicketRepository {
             } catch (RuntimeException e) {
                 synchronized (this) {
                     rows.clear();
-                    rows.addAll(before);
+                    rows.addAll(rowsBefore);
+                    events.clear();
+                    events.addAll(eventsBefore);
                 }
                 throw e;
             }
         } finally {
             transaction.unlock();
+        }
+    }
+
+    /**
+     * For test doubles that simulate another request: {@code write} is committed by that other
+     * transaction, so a rollback of the current one keeps it. Call it before the current
+     * transaction writes anything itself.
+     */
+    protected synchronized void committedByAnotherTransaction(Runnable write) {
+        write.run();
+        if (transaction.isHeldByCurrentThread()) {
+            rowsBefore = new ArrayList<>(rows);
+            eventsBefore = new ArrayList<>(events);
         }
     }
 
@@ -78,6 +101,7 @@ public class InMemoryTicketRepository implements TicketRepository {
             throw new UnresolvedTicketExistsException();
         }
         rows.add(ticket);
+        events.add(TicketEvent.of(ticket, TicketEvent.opening(ticket)));
         return ticket;
     }
 
@@ -87,6 +111,31 @@ public class InMemoryTicketRepository implements TicketRepository {
     }
 
     @Override
+    public synchronized Ticket update(Ticket ticket, TicketChange change) {
+        Ticket saved = update(ticket);
+        if (events.stream()
+                .anyMatch(e ->
+                        e.ticketId().equals(saved.id()) && e.ticketVersion() == saved.version())) {
+            throw new IllegalStateException("the database's unique (ticket_id, ticket_version)");
+        }
+        events.add(TicketEvent.of(saved, change));
+        return saved;
+    }
+
+    @Override
+    public synchronized List<TicketEvent> history(UUID ticketId) {
+        return events.stream()
+                .filter(e -> e.ticketId().equals(ticketId))
+                .sorted(Comparator.comparingLong(TicketEvent::ticketVersion))
+                .toList();
+    }
+
+    /** Every history row of every ticket, in the order written. */
+    public synchronized List<TicketEvent> allEvents() {
+        return List.copyOf(events);
+    }
+
+    /** Seeds or overwrites a state without a history row (test set-up and simulated writers). */
     public synchronized Ticket update(Ticket ticket) {
         Ticket stored = findById(ticket.id()).orElseThrow();
         if (stored.version() != ticket.version()) {
