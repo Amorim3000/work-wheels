@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { activate, akShell, asBearer, bearerFor, createAuthentikUser, dbSql, GOOD_PASSWORD, personaSession, provisionAccount, signIn, signInAs, uniqueEmail } from './support/app';
+import { activate, akShell, asBearer, bearerFor, createAuthentikUser, dbSql, GOOD_PASSWORD, openAccount, personaSession, provisionAccount, signIn, signInAs, uniqueEmail } from './support/app';
 import { linkFromMail, mailCount } from './support/mailpit';
 
 async function invite(request: any, token: string, data: object) {
@@ -12,8 +12,9 @@ test('a fleet manager invites a technician who activates the account and signs i
   const page = await context.newPage();
   await signIn(page, account.email, account.password);
   await expect(page.getByTestId('who')).toHaveText(account.name);
-  await expect(page.getByTestId('roles')).toHaveText('TECHNICIAN');
   await expect(page).toHaveURL(/\/app\/technician$/);
+  await openAccount(page);
+  await expect(page.getByTestId('roles')).toHaveText('TECHNICIAN');
   await context.close();
 });
 
@@ -29,6 +30,7 @@ test('a client manager invites an employee into their own organization through t
   const context = await browser.newContext();
   const employee = await context.newPage();
   await signIn(employee, email, password);
+  await openAccount(employee);
   await expect(employee.getByTestId('roles')).toHaveText('EMPLOYEE');
   await expect(employee.getByText('Hospital da Ria', { exact: true }).first()).toBeVisible();
   await context.close();
@@ -54,6 +56,7 @@ test('an administrator, using only the ADMIN identity in the UI, invites a clien
   const context = await browser.newContext();
   const manager = await context.newPage();
   await signIn(manager, email, password);
+  await openAccount(manager);
   await expect(manager.getByTestId('roles')).toHaveText('CLIENT_MANAGER');
   await expect(manager.getByText('Universidade de Aveiro', { exact: true }).first()).toBeVisible();
   await context.close();
@@ -78,6 +81,7 @@ test('a fleet manager creates an organization and invites its client manager', a
   const context = await browser.newContext();
   const page = await context.newPage();
   await signIn(page, account.email, account.password);
+  await openAccount(page);
   await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   await context.close(); await fleet.context.close();
 });
@@ -235,6 +239,7 @@ test('an expired pending invitation is replaced by a fresh one; the old link sta
   await page.getByLabel('Password (repeat)').fill(password);
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByTestId('who')).toBeVisible({ timeout: 20_000 });
+  await openAccount(page);
   await expect(page.getByTestId('roles')).toHaveText('TECHNICIAN');
   await context.close();
 });

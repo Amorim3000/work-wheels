@@ -22,12 +22,20 @@ export async function signInAs(page: Page, role: RoleName) {
   await expect(page.getByTestId('who')).toHaveText(PERSONAS[role].name);
 }
 
+/** The account details are their own page, opened from the person's name in the bar. */
+export async function openAccount(page: Page) {
+  await page.getByTestId('who').click();
+  await page.getByRole('link', { name: 'Account' }).click();
+  await expect(page).toHaveURL(/\/app\/account$/);
+}
+
 /**
  * The app shows the sign-in page as soon as it submits the sign-out form, while the real sign-out (backend session, then the
  * Authentik end-session and invalidation flow, then /login) is still under way. Returning at that point let the next navigation
  * cancel it, so the first user was still signed in. Wait for the round trip to end at /login.
  */
 export async function signOut(page: Page) {
+  await page.getByTestId('who').click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.waitForURL(/\/login$/);
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
