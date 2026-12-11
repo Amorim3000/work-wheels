@@ -46,6 +46,7 @@ nav:
       - Product baseline (generated): requirements/product-baseline.md
       - Product specification v1 (snapshot): requirements/product-specification.md
       - Divergences from product-owner decisions: requirements/po-divergences.md
+      - I4 review decisions for the PO (WW-153, proposals): requirements/review-decisions-i4.md
       - Four epics: requirements/epics.md
       - Personas: requirements/personas.md
       - 15 User Stories: requirements/user-stories/index.md
