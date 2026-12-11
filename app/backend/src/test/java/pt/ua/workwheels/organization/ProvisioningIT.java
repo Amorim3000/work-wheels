@@ -50,11 +50,6 @@ class ProvisioningIT {
      */
     private JdbcClient jdbc;
 
-    @org.junit.jupiter.api.BeforeEach
-    void verificationConnection() {
-        jdbc = pt.ua.workwheels.support.SystemJdbc.client(environment);
-    }
-
     @Autowired private PlatformTransactionManager transactionManager;
     @MockitoBean private AuthentikClient authentik;
     @MockitoBean private InvitationMailer mailer;
@@ -69,6 +64,7 @@ class ProvisioningIT {
 
     @BeforeEach
     void data() {
+        jdbc = pt.ua.workwheels.support.SystemJdbc.client(environment);
         suffix = UUID.randomUUID().toString().substring(0, 8);
         given(authentik.userExists(anyString())).willReturn(false);
         given(authentik.createInvitation(anyString(), any(), any()))
