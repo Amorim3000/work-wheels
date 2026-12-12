@@ -65,7 +65,7 @@ app/e2e/tests/department-usage.spec.ts
 - **Quota usage (Phase 1):** one call to the WW-30 `booking.api` read that returns, for the organization's departments at `asOf`, the count under the BR2 enforcement predicate (FR-002, FR-003). WW-24 adds no condition of its own.
 - **Quota (Phase 1):** WW-23's read-only `DepartmentQuotaQuery.quotaOf(departmentId)` (split from `UseRulesApi`, which also carries the locking `lockQuota`) → `DepartmentQuota{configuredQuota, allocatedVehicles, effectiveQuota}` (WW-23 contract, commit f8bf3c0) returns configured and effective quota (XD-07). WW-24 uses `effectiveQuota` as given and never recomputes it.
 - **State and percentage:** pure functions in `reporting/domain` (FR-005, FR-007).
-- **Historical (Phase 2):** the WW-88 read returns Completed trips of the organization with `actualStart < periodEnd` and `actualEnd > periodStart`, each with actual start/end and booking department. `reporting/domain` clips in whole seconds, sums per department, and counts trips with `periodStart <= actualEnd < periodEnd` (FR-008, FR-009).
+- **Historical (Phase 2):** the WW-88 read returns Completed trips of the organization with `actualStart < periodEnd` and `actualEnd >= periodStart`, each with actual start/end and booking department. `reporting/domain` clips in whole seconds, sums per department, and counts trips with `periodStart <= actualEnd < periodEnd` (FR-008, FR-009).
 - **Period:** `from`/`to` are Lisbon calendar dates; converted with `ZoneId.of("Europe/Lisbon")` at start of day, so DST days are 23 or 25 hours (spec E8).
 
 ## Data and migrations
@@ -75,7 +75,7 @@ app/e2e/tests/department-usage.spec.ts
 
 ## Tenant isolation and access
 
-- The endpoint has **no organization parameter**. The organization comes from `TenantContext.current()`; extra parameters such as `organizationId` are ignored (AC5 by construction, XD-16).
+- The endpoint has **no organization parameter**. The organization comes from the caller's Client Manager membership, resolved by `iam` (`ReportingAccess.MANAGED_ORGANIZATION`), never from `TenantContext`, which is a database scope (corrected 2026-12-12); extra parameters such as `organizationId` are ignored (AC5 by construction, XD-16).
 - Role check: `CLIENT_MANAGER` only → else 403 `ACCESS_DENIED`; unauthenticated → 401 (XD-14).
 - RLS: bookings/trips get policies in WW-30's migration; `department` in WW-22's (XD-16). The two-tenant test runs through HTTP as `workwheels_app` (no BYPASSRLS), so it catches a missing policy or filter.
 
