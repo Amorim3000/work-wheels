@@ -1,18 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { SessionProvider, useSession } from "./auth/session";
+import { NavContext, within } from "./nav";
 import FlowPage from "./flow/FlowPage";
-import { AdminArea, ClientArea, EmployeeArea, FleetArea, FleetTicketsPage, TechnicianArea } from "./pages/Areas";
+import { AdminArea, ClientArea, EmployeeArea, FleetArea, TechnicianArea } from "./pages/Areas";
 import "./styles.css";
 
-/** An area owns its path and the pages below it; a page is reachable with the area's role and adds no navigation link. */
-const AREAS: { path: string; role: string; label: string; element: ReactNode; pages?: Record<string, ReactNode> }[] = [
-  {
-    path: "/app/fleet",
-    role: "ROLE_FLEET_MANAGER",
-    label: "Fleet",
-    element: <FleetArea />,
-    pages: { "/app/fleet/tickets": <FleetTicketsPage /> },
-  },
+const AREAS = [
+  // `sectioned` areas own the sub-paths under them (/app/fleet/vehicles); the others answer only their exact path.
+  { path: "/app/fleet", role: "ROLE_FLEET_MANAGER", label: "Fleet", element: <FleetArea />, sectioned: true },
   { path: "/app/client", role: "ROLE_CLIENT_MANAGER", label: "Organization", element: <ClientArea /> },
   { path: "/app/employee", role: "ROLE_EMPLOYEE", label: "My mobility", element: <EmployeeArea /> },
   { path: "/app/technician", role: "ROLE_TECHNICIAN", label: "Field service", element: <TechnicianArea /> },
@@ -71,7 +66,7 @@ function Shell({ children, path, go }: { children: ReactNode; path: string; go: 
             <a
               key={a.path}
               href={a.path}
-              aria-current={path === a.path || path.startsWith(`${a.path}/`) ? "page" : undefined}
+              aria-current={within(path, a.path) ? "page" : undefined}
               onClick={(e) => {
                 e.preventDefault();
                 go(a.path);
@@ -133,12 +128,12 @@ function Authenticated({ path, go }: { path: string; go: (to: string, replace?: 
   useEffect(() => {
     if ((path === "/app" || path === "/") && home) go(home.path, true);
   }, [path, home, go]);
-  const area = AREAS.find((a) => a.path === path || a.pages?.[path]);
+  const area = AREAS.find((a) => ("sectioned" in a ? within(path, a.path) : path === a.path));
   let content: ReactNode;
   if (area && hasRole(area.role))
     content = (
       <>
-        {area.pages?.[path] ?? area.element}
+        {area.element}
         <Profile />
       </>
     );
@@ -156,9 +151,11 @@ function Authenticated({ path, go }: { path: string; go: (to: string, replace?: 
       </section>
     );
   return (
-    <Shell path={path} go={go}>
-      {content}
-    </Shell>
+    <NavContext.Provider value={{ path, go }}>
+      <Shell path={path} go={go}>
+        {content}
+      </Shell>
+    </NavContext.Provider>
   );
 }
 
