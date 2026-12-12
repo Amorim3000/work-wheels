@@ -93,11 +93,11 @@ public class UseRulesService implements UseRulesApi, DepartmentQuotaQuery, UseRu
     @Override
     @Transactional(readOnly = true)
     public Optional<DepartmentQuota> quotaOf(UUID departmentId) {
-        Optional<UUID> only = filter();
-        if (only == null || departmentId == null) {
+        Visibility visible = visibility();
+        if (visible.none() || departmentId == null) {
             return Optional.empty();
         }
-        return repository.findDepartment(departmentId, only.orElse(null)).map(this::quota);
+        return repository.findDepartment(departmentId, visible.only()).map(this::quota);
     }
 
     @Override
@@ -269,32 +269,36 @@ public class UseRulesService implements UseRulesApi, DepartmentQuotaQuery, UseRu
 
     /** The organization when the caller's scope may see it; empty otherwise or without scope. */
     private Optional<UUID> visibleOrganization(UUID organizationId) {
-        Optional<UUID> only = filter();
-        if (only == null || organizationId == null) {
+        Visibility visible = visibility();
+        if (visible.none() || organizationId == null) {
             return Optional.empty();
         }
-        return only.isEmpty() || only.get().equals(organizationId)
+        return visible.only() == null || visible.only().equals(organizationId)
                 ? Optional.of(organizationId)
                 : Optional.empty();
     }
 
     /** The explicit filter for a scope that must exist; no scope sees no department. */
     private UUID visibleFilter() {
-        Optional<UUID> only = filter();
-        if (only == null) {
+        Visibility visible = visibility();
+        if (visible.none()) {
             throw new DepartmentNotFoundException();
         }
-        return only.orElse(null);
+        return visible.only();
     }
 
-    /** null = no scope (nothing visible); empty = every organization; else the one organization. */
-    @SuppressWarnings("java:S2789") // null and empty mean different things here, on purpose.
-    private static Optional<UUID> filter() {
+    /**
+     * What the caller's scope may see: nothing ({@code none}, no scope bound: fail-closed), every
+     * organization ({@code only == null}) or one organization ({@code only}).
+     */
+    private record Visibility(boolean none, UUID only) {}
+
+    private static Visibility visibility() {
         TenantContext.Scope scope = TenantContext.current();
         if (scope == null) {
-            return null;
+            return new Visibility(true, null);
         }
-        return scope.allOrganizations() ? Optional.empty() : Optional.of(scope.organizationId());
+        return new Visibility(false, scope.allOrganizations() ? null : scope.organizationId());
     }
 
     private static RuleChange.Values defaults() {
