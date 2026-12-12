@@ -52,6 +52,12 @@ Table `vehicle_telemetry_state` (migration `V2__telemetry_state.sql`): `vehicle_
 | `future` | beyond the allowed skew | rejected, WARN |
 | `error` | unexpected failure (for example database down) | logged, counted, message left unacknowledged and redelivered after reconnect (see Delivery below) |
 
+### Lag and freshness (WW-117)
+
+`telemetry.lag` times `observed_at` to the **committed** latest-state update, for `applied` messages only; a negative duration increments `telemetry.lag.invalid` and is not timed. Both clocks are involved, so device clock drift shows in the figure.
+
+Whether a stored reading still counts for an operational decision is one shared rule, `telemetry.api.FreshnessPolicy` (`work-wheels.telemetry.stale-after`, default `PT50S`, BR5): the age is the worse of `now - observed_at` and `now - received_at`, never negative; older than the limit is stale, exactly at the limit is not. A stale reading keeps its value and age for diagnosis. Consumers use the policy instead of their own arithmetic.
+
 ### Fault severity (ADR 0013)
 
 A blocking category makes the vehicle unavailable at once; a non-blocking (cosmetic) one must not. `telemetry.domain.FaultCatalog` holds the table. **The table, including the rule that unknown codes block, was approved by the Product Owner on 2026-11-27** (only `E42` comes from the simulator default).
