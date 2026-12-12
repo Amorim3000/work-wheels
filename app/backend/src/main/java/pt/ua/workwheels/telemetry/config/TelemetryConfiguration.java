@@ -9,6 +9,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.organization.api.TenantContext;
@@ -77,13 +79,29 @@ class TelemetryConfiguration {
                 TransactionTemplate transaction) {
             TelemetryService service =
                     new TelemetryService(
-                            fleet, store, metrics, Clock.systemUTC(), properties.maxFutureSkew());
+                            fleet,
+                            store,
+                            metrics,
+                            Clock.systemUTC(),
+                            properties.maxFutureSkew(),
+                            MqttIngestion::afterCommit);
             // The upsert and the maintenance call commit or roll back together.
             // The MQTT thread has no caller, so it states its scope explicitly (ADR 0016); it must
             // be bound before the transaction begins.
             return observation ->
                     TenantContext.system(
                             () -> transaction.execute(status -> service.ingest(observation)));
+        }
+
+        /** Ingestion always runs inside the transaction above; a rollback drops the task. */
+        private static void afterCommit(Runnable task) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            task.run();
+                        }
+                    });
         }
 
         @Bean

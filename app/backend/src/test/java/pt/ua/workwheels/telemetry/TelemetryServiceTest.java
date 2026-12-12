@@ -66,7 +66,8 @@ class TelemetryServiceTest {
                     store,
                     new TelemetryMetrics(registry),
                     Clock.fixed(NOW, ZoneOffset.UTC),
-                    Duration.ofMinutes(5));
+                    Duration.ofMinutes(5),
+                    Runnable::run);
 
     private static VehicleObservation obs(
             String vehicle, Instant at, int battery, String... faults) {

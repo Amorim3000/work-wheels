@@ -4,6 +4,8 @@
 
 **Owner:** WW-117 — collection, formulas, this contract and the reusable panel. **Consumers:** client and fleet areas of the frontend (placed by WW-117); WW-86 platform health places the same panel unchanged in the admin area and reads `platformHealth` (Reviewer decision RQ10, XD-18; `platformHealth`: Developer contract with WW-86, same author). Consumers cite this file; they do not redefine the shape.
 
+> **As implemented (2026-12-12, pending review).** A fifth metric status, `SCOPE_NOT_COLLECTED` (value, count and coverage `null`), answers an organization scope while per-organization collection is off (XD-18 pending): a client manager never receives platform figures instead. The panel reads "not collected per organization yet", and "too few samples: N" without the minimum, which the response does not carry.
+
 ## Endpoint
 
 `GET /api/v1/reporting/technical-metrics?period=<preset>[&clientId=<uuid>]`

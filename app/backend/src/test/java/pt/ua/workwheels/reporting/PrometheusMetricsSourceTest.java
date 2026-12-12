@@ -202,6 +202,21 @@ class PrometheusMetricsSourceTest {
     }
 
     @Test
+    void whenEveryQueryHangsTheWholeReadStillEndsAtOneDeadline() {
+        PROMETHEUS.stubFor(
+                com.github.tomakehurst.wiremock.client.WireMock.any(
+                                com.github.tomakehurst.wiremock.client.WireMock.anyUrl())
+                        .willReturn(vector("1000").withFixedDelay(3000)));
+        long start = System.nanoTime();
+
+        Map<MetricKind, SourceReading> readings = read();
+
+        // Seven queries with a 500 ms allowance each, one after the other, would take 3.5 s.
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(1500));
+        assertThat(readings.values()).allMatch(SourceReading.Unreachable.class::isInstance);
+    }
+
+    @Test
     void withoutABaseUrlNothingIsReachable() {
         Map<MetricKind, SourceReading> readings =
                 new PrometheusMetricsSource("", Duration.ofMillis(500), Duration.ofSeconds(15))

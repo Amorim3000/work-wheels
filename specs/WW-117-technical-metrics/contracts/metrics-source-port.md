@@ -4,6 +4,8 @@
 
 **Owner:** WW-117. The port is internal to `reporting` (ADR 0008: "the `reporting` module queries [Prometheus'] HTTP API"; Table 4.5 "PromQL HTTP"). The **meters** are a contract with WW-84 (dashboards, alerts, SLO1/2/5 per route) and WW-28 (SLO3). The queries are published so QA can rerun them for AC3, promtool can prove them, and a fake can stand in for Prometheus. Provenance: Engineering recommendation unless noted.
 
+> **As implemented (2026-12-12, pending review).** The port is one method, `Map<MetricKind, SourceReading> read(period, scope)`, so the three metrics share one deadline; `SourceReading` also has `NotCollected`, used while the organization scope is switched off (`work-wheels.reporting.organization-metrics=false`, the default): no query is sent and no `organization` label is recorded. The adapter uses `java.net.http.HttpClient`, not `RestClient`. The organization attribution of **telemetry lag** is not implemented (depends on T003), so an organization scope has no lag figure.
+
 ## Meters (added by WW-117, Reviewer decision RQ6)
 
 | Micrometer meter | Prometheus series | Tags (besides common `application`, `environment`, `release`) | Buckets | Recorded when |
