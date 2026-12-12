@@ -17,7 +17,7 @@ The spec, plan and tasks are still **not approved** (QA Manual §2.3). On 2026-1
 - **Input read:** `specs/WW-22-departments/` (spec, plan, research, contracts, data model, test strategy, independent test design of 2026-12-11), the I4 cross-story decisions (XD-08, XD-14 … XD-20), ADR 0014 and 0016.
 - **Author / agent:** Claude Code (Opus 5.5), under the implementation owner's direction.
 - **Changed scope:**
-  - Migration **V15** (row-level security on `organization`, `department`, `membership`, `invitation`, and department names unique ignoring case).
+  - Migration **V16** (was V15 until the WW-23 renumbering of 2026-12-12; row-level security on `organization`, `department`, `membership`, `invitation`, and department names unique ignoring case).
   - Bounded system scope where no tenant is known yet: identity lookup by subject, invitation binding, admin provisioning, the admin's client list, admin invitations, the dev seed, and the revocation of an expired invitation for one address.
   - `organization.api`: `DepartmentRef`, `DepartmentQuery`, `PersonBookingsPort`, `MembershipService.bookingDepartmentOf`.
   - `MembershipPolicy` (shared with WW-86), `Departments`, and `MembershipAdministration`, the role-change service shared with WW-86, including the last-client-manager guard.
@@ -36,9 +36,9 @@ The spec, plan and tasks are still **not approved** (QA Manual §2.3). On 2026-1
 - `make verify` (lint, backend unit and integration with the JaCoCo gate, frontend, simulator, scripts, strict docs): see "Final run" below. An earlier run at `a57b512` passed (687 backend tests, 0 failures, 11 skipped `@wip` scenarios) **but missed a regression** that `make e2e` then caught (below).
 - `make e2e` on the isolated stack (project `ww22-e2e`, port offset 30) at `4bb1571`: **53 passed, 3 failed**. All three were `GET /api/v1/organizations` returning nothing to fleet and client managers under the new RLS. Fixed in `194c422` with tests that failed first.
 - **Negative controls:**
-  - With the RLS block removed from V15, 11 of the first 12 `OrganizationTenantIsolationIT` tests fail. The 12th is the identity lookup, which must work without a scope.
+  - With the RLS block removed from V16 (then V15), 11 of the first 12 `OrganizationTenantIsolationIT` tests fail. The 12th is the identity lookup, which must work without a scope.
   - With the system scope removed from `listClients`, its test fails.
-  - V15's case-duplicate guard refuses explicitly, and the tables stay without RLS (`FlywayUpgradeIT`).
+  - V16's case-duplicate guard refuses explicitly, and the tables stay without RLS (`FlywayUpgradeIT`).
 - **RED before GREEN, recorded:** the organization list over HTTP (`[]`) and the expired foreign invitation (`INVITATION_PENDING`) both failed before `194c422`. `MembershipPolicyTest`, the OpenAPI test and the BR19 checks were written before the code, but their failing runs were **not** recorded.
 - **Acceptance:** 70 WW-22 scenarios run (175 in the whole suite, 0 skipped).
 
@@ -56,7 +56,7 @@ At `194c422` (2026-12-11, after the fixes):
 
 ### Engineering decisions taken during implementation (for the reviewer to confirm or reject)
 
-- **One migration (V15)** for RLS and the case-insensitive name index, instead of two. It refuses with a clear message when names differ only by case, rather than failing on an index error.
+- **One migration (V16, was V15)** for RLS and the case-insensitive name index, instead of two. It refuses with a clear message when names differ only by case, rather than failing on an index error.
 - **`LAST_CLIENT_MANAGER` takes precedence over `LAST_ROLE`** when both apply (gap F-22-05 of the test design).
 - **Q14 is implemented as the plan's provisional rule (409 `LAST_ROLE`).** The test design's oracle asserts the official rule (200, no role left), so that scenario stays in the test design, not executed, until the PO answers. This is a real disagreement between plan and test design, not a passing test.
 - **Removing `EMPLOYEE` calls `PersonBookingsPort` only when an implementation exists.** Today none can, because no booking exists. `ArchitectureTest` fails as soon as classes under `pt.ua.workwheels.booking` appear without an implementation. Alternative not taken: fail closed, which would make removing `EMPLOYEE` impossible before WW-30.

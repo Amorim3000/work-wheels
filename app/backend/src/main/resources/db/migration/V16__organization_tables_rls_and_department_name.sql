@@ -6,7 +6,7 @@
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM department GROUP BY organization_id, lower(name) HAVING count(*) > 1) THEN
-        RAISE EXCEPTION 'V15: department names differing only by case exist in one organization; rename them first';
+        RAISE EXCEPTION 'V16: department names differing only by case exist in one organization; rename them first';
     END IF;
 END $$;
 ALTER TABLE department DROP CONSTRAINT uq_department_name;

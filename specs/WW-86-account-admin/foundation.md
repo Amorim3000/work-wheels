@@ -16,14 +16,14 @@ When the WW-86 session starts, it merges `WW-22-departments` (which contains thi
 
 | Commit | Content | WW-86 task |
 | --- | --- | --- |
-| `91a9294` | `V14__account.sql`: `account` with every column of `data-model.md`, backfill of one `ACTIVE` account per membership subject under `SET LOCAL app.cross_organization = 'on'`, `fk_membership_account`; account created by invitation binding, ADMIN provisioning and the development seed | the migration and "new accounts created by provisioning" of plan.md § account |
+| `91a9294` | `V14__account.sql` (renamed **V15** on 2026-12-12, see below): `account` with every column of `data-model.md`, backfill of one `ACTIVE` account per membership subject under `SET LOCAL app.cross_organization = 'on'`, `fk_membership_account`; account created by invitation binding, ADMIN provisioning and the development seed | the migration and "new accounts created by provisioning" of plan.md § account |
 
 ## Decisions taken here (engineering, for the WW-86 review)
 
 - **`fk_membership_account` (new, not in the data model):** a membership cannot exist without its account, so the XD-17 lock target always exists and WW-22 never has to invent one.
 - **`ck_account_deactivation`:** `DEACTIVATED` ⇔ `deactivated_at` set.
 - **Profile columns stay `NULL`:** `email` and `display_name` are not filled at provisioning, because their origin is review question Q16. WW-22's member list shows `null` until then (DEC-16).
-- Number V14 follows V12 (WW-105) and V13 (WW-23 quota); V9–V11 are used by open PRs of other developers. Check again against `main` before integration (XD-20).
+- Number: first V14, after V12 (WW-105) and V13 (WW-23 quota). On 2026-12-12 WW-23 took V14 for `rules_of_use`, so this migration became **`V15__account.sql`** in the merge of WW-23 into this branch (decision and reasoning in `specs/WW-23-rules-of-use/foundation.md`, "Migration numbering"). It had never been applied to a shared environment; a local database migrated with the old number needs `make reset`. V9–V11 are used by open PRs of other developers. Check again against `main` before integration (XD-20).
 
 ## What is still WW-86's (not started)
 

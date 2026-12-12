@@ -13,6 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.api.DepartmentQuotaRule;
 import pt.ua.workwheels.organization.api.HubOccupancy;
 import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.organization.api.UseRulesProvisioning;
 
 /**
  * The operator organization is required configuration (migration V4); this seed adds only synthetic
@@ -50,16 +51,19 @@ class DevSeeder implements ApplicationRunner {
     private final AuthentikClient authentik;
     private final HubOccupancy occupancy;
     private final TransactionTemplate tx;
+    private final UseRulesProvisioning useRules;
 
     DevSeeder(
             JdbcClient jdbc,
             AuthentikClient authentik,
             HubOccupancy occupancy,
-            TransactionTemplate tx) {
+            TransactionTemplate tx,
+            UseRulesProvisioning useRules) {
         this.jdbc = jdbc;
         this.authentik = authentik;
         this.occupancy = occupancy;
         this.tx = tx;
+        this.useRules = useRules;
     }
 
     /**
@@ -110,12 +114,19 @@ class DevSeeder implements ApplicationRunner {
     }
 
     private void org(UUID id, String name, String kind) {
+        // One system-scope transaction: the organization (WW-22 RLS) and, for a client, its WW-23
+        // default rules; a row a client manager already changed is kept.
         TenantContext.system(() ->
-                tx.execute(status ->
-                        jdbc.sql(
-                                        "INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
-                                .params(id, name, kind)
-                                .update()));
+                tx.execute(status -> {
+                    jdbc.sql(
+                                    "INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+                            .params(id, name, kind)
+                            .update();
+                    if ("CLIENT".equals(kind)) {
+                        useRules.ensureDefaultRules(id);
+                    }
+                    return null;
+                }));
     }
 
     /**

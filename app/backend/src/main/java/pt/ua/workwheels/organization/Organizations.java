@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.api.DepartmentQuotaRule;
 import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.organization.api.UseRulesProvisioning;
 import pt.ua.workwheels.organization.web.Conflict;
 
 /** Minimal organization persistence for provisioning; full management belongs to US01/US02. */
@@ -19,10 +20,12 @@ public class Organizations {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
+    private final UseRulesProvisioning useRules;
 
-    Organizations(JdbcClient jdbc, TransactionTemplate tx) {
+    Organizations(JdbcClient jdbc, TransactionTemplate tx, UseRulesProvisioning useRules) {
         this.jdbc = jdbc;
         this.tx = tx;
+        this.useRules = useRules;
     }
 
     @Transactional
@@ -42,6 +45,8 @@ public class Organizations {
                         "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, 'General', true, ?)")
                 .params(department, id, DepartmentQuotaRule.initialQuota(0))
                 .update();
+        // WW-23: the Table 3.1 default rules, in the same transaction (T009).
+        useRules.ensureDefaultRules(id);
         return new OrganizationView(id, name.strip(), "CLIENT", department);
     }
 

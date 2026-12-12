@@ -65,7 +65,7 @@ T001 → T002, T003; T004 → T005; T006 → T007; T005, T007, T008 → Phases 3
 
 ## Implementation notes (2026-12-11, implementation owner; §2.3 approval still pending)
 
-- T001: stacked on WW-105 (#109) → WW-23 (#111) → WW-86 foundation (#120); none of WW-85, WW-86, WW-30 or #84 is merged. Migrations: V12 WW-105, V13 WW-23, V14 WW-86 account, **V15 this story** (RLS plus the case-insensitive name index in one migration, not two). Numbers are checked again against `main` before integration.
+- T001: stacked on WW-105 (#109) → WW-23 (#111) → WW-86 foundation (#120); none of WW-85, WW-86, WW-30 or #84 is merged. Migrations (renumbered 2026-12-12, see `specs/WW-23-rules-of-use/foundation.md`): V12 WW-105, V13 and V14 WW-23, V15 WW-86 account, **V16 this story** (RLS plus the case-insensitive name index in one migration, not two). Numbers are checked again against `main` before integration.
 - T002, T003: not agreed with a person; the implemented choices are in the handoff (lock order account → membership → organization; shared codes as in the contract; the account fields read by the member list) and must be confirmed with the WW-86 and WW-30 developers.
 - T004/T005: `MembershipPolicyTest` was written before the code, but its failing run was not recorded.
 - T006/T007: `OrganizationTenantIsolationIT` (11 of its 12 first tests fail with the policies removed). The two WW-86 admin reads do not exist yet; WW-86 adds them with their own bounded system scope.

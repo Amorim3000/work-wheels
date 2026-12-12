@@ -39,6 +39,7 @@ class DevSeederAfterSyntheticSeedIT {
 
     @Autowired private pt.ua.workwheels.organization.api.HubOccupancy occupancy;
     @Autowired private org.springframework.transaction.support.TransactionTemplate tx;
+    @Autowired private pt.ua.workwheels.organization.api.UseRulesProvisioning useRules;
     @MockitoBean private AuthentikClient authentik;
     @MockitoBean private InvitationMailer mailer;
 
@@ -53,7 +54,7 @@ class DevSeederAfterSyntheticSeedIT {
     @Test
     void theDevelopmentSeedRunAfterTheLoaderKeepsTheLoadedDefaults() {
         loader.load();
-        new DevSeeder(appJdbc, authentik, occupancy, tx).run(null);
+        new DevSeeder(appJdbc, authentik, occupancy, tx, useRules).run(null);
 
         assertThat(defaultDepartmentOf(DevSeeder.HOSPITAL)).isEqualTo(DevSeeder.FACILITIES);
         assertThat(defaultDepartmentOf(DevSeeder.UNIVERSITY)).isEqualTo(DevSeeder.CAMPUS);

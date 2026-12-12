@@ -62,6 +62,7 @@ public class DepartmentSteps {
     private OrganizationFixtures db;
     private JdbcClient verify;
     private final Map<String, Org> orgs = new LinkedHashMap<>();
+    private final RulesSteps rules;
     private final Map<String, String> people = new HashMap<>();
     private final Map<String, String> orgOf = new HashMap<>();
     private final Map<String, List<String>> personSnapshot = new HashMap<>();
@@ -79,7 +80,9 @@ public class DepartmentSteps {
             TransactionTemplate tx,
             Environment environment,
             MembershipService memberships,
-            AuthentikClient authentik) {
+            AuthentikClient authentik,
+            RulesSteps rules) {
+        this.rules = rules;
         this.api = api;
         this.appJdbc = appJdbc;
         this.tx = tx;
@@ -144,6 +147,12 @@ public class DepartmentSteps {
 
     @Given("{string} has the departments {string} and {string}")
     public void hasDepartments(String org, String one, String two) {
+        if (!orgs.containsKey(org)) {
+            // The same step text in WW-23's rules-of-use.feature, whose organizations come from
+            // the WW-105/WW-23 fixtures (HubSteps): its own fixture creates the departments.
+            rules.departments(org, one, two);
+            return;
+        }
         orgHasDepartment(org, one);
         orgHasDepartment(org, two);
     }

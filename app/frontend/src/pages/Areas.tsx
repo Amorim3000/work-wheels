@@ -3,6 +3,7 @@ import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { DepartmentsPanel } from "./Departments";
 import { HubsPanel } from "./Hubs";
+import { RulesOfUsePanel } from "./RulesOfUse";
 
 interface Org {
   id: string;
@@ -217,6 +218,7 @@ export function ClientArea() {
       <Stats path="/api/v1/demo/client" title="Organization overview" />
       <Orgs orgs={orgs} />
       <DepartmentsPanel />
+      <RulesOfUsePanel />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
   );

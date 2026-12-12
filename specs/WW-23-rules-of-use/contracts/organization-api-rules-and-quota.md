@@ -69,6 +69,28 @@ public interface UseRulesApi {
 }
 ```
 
+## As implemented (2026-12-12, branch `WW-23-rules-of-use`)
+
+Published in `organization.api`. Differences from the draft above, each an engineering decision for the consumers' owners to confirm (T002 is still open):
+
+| Draft | Implemented | Why |
+| --- | --- | --- |
+| `Set<VehicleType> eligibleTypes` with the enum moved to `organization.api` (T005) | `Set<String> eligibleTypes(UUID departmentId)`; the catalogue is the port `VehicleTypeCatalogue.vehicleTypes()`, implemented by the fleet (`fleet/application/FleetVehicleTypes`, from `fleet.domain.VehicleType`) | Moving the enum changes the fleet module's code and needs its owner. A port keeps one catalogue (the fleet's) without a move and without a second list. Fleet owner to confirm. |
+| `quotaOf` on `UseRulesApi` | `DepartmentQuotaQuery.quotaOf(UUID) → Optional<DepartmentQuota>` (read-only, T009b); `UseRulesApi` keeps `rulesFor`, `eligibleTypes`, `lockQuota` | Reporting (WW-24) never sees `lockQuota` |
+| `lockQuota`: department `FOR UPDATE` | organization `FOR SHARE`, then department `FOR UPDATE` (`Propagation.MANDATORY`) | F must not change while a booking holds the quota: an allocation takes the organization `FOR UPDATE` (WW-105 `admitAllocation`), so it waits for the booking, and the booking reads a stable F. Same order as XD-17 (organization before department), so no inversion. Proven by `UseRulesConcurrencyIT.anAllocationWaitsForABookingThatLockedTheQuotaSoFCannotChangeUnderIt` and its negative control. **WW-30 owner to be told** (lock contract change). |
+| `lockQuota` "throws a not-found exception" | `DepartmentNotFoundException` (`organization.api`); also thrown by `eligibleTypes` (fail-closed) | |
+| — | `UseRulesProvisioning.ensureDefaultRules(org)` (`MANDATORY`): inserts the Table 3.1 row if absent, never overwrites | used by `Organizations.createClient`, `DevSeeder` and the synthetic loader |
+| — | `RuleDefaults.rulesFor(org)` gives the defaults as a `UseRules` at version 0 | |
+
+Obligations and caveats (from the independent reviews of 2026-12-12):
+
+- F is stable during `lockQuota` only against writers that take the organization row `FOR UPDATE`. WW-105's `admitAllocation` does; WW-13 (allocation) and WW-91 (deallocation, which needs no capacity check) have no product caller yet and **must** change F under that lock. To be agreed with their owners; WW-23 cannot enforce it.
+- After `lockQuota`, a caller must not take the organization row `FOR UPDATE` in the same transaction (`admitAllocation`, hub registration, capacity or rule-capacity changes, `changeHub`): two bookings doing that upgrade deadlock (40P01).
+- Several departments in one transaction: lock in ascending id order.
+- `lockQuota` needs a read-write transaction; `DepartmentNotFoundException` from `lockQuota` or `eligibleTypes` marks the caller's transaction rollback-only (WW-30 should treat it as a refusal of the whole booking).
+
+Lock order with WW-23 in it: `organization (FOR SHARE: quota change, lockQuota; FOR UPDATE: allocation, hub capacity) → department (FOR UPDATE) → … → hub`. A quota change, a restriction change and `lockQuota` take the same department row; a rule change locks only its `use_rules` row; a hub rule capacity change is WW-105's `changeRuleCapacity` (organization → hub).
+
 ## Behaviour guarantees
 
 1. **Defaults.** A client organization that never changed a rule returns the Table 3.1 defaults (120 min, 20 %, 10 min, 15 min, €10). `RuleDefaults` is the only place these numbers appear in code, traced to `product-baseline.md` by a test.
