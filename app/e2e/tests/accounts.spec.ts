@@ -5,8 +5,12 @@ import { env, FLEET_MANAGER_ADMIN } from './support/env';
 // WW-86 through the real stack: Authentik, BFF, PostgreSQL and the backend's real service account. Booking does not exist
 // yet (WW-30/31/87), so the deactivation here cancels nothing; the booking effects are covered by fakes in the backend ITs.
 
+// `ak shell` prints a banner first; the answer is its last line.
 const isActiveInAuthentik = (email: string) =>
-  akShell(`from authentik.core.models import User\nprint(User.objects.get(email=${JSON.stringify(email)}).is_active)`).trim();
+  akShell(`from authentik.core.models import User\nprint(User.objects.get(email=${JSON.stringify(email)}).is_active)`)
+    .trim()
+    .split('\n')
+    .pop();
 
 test('the administrator finds a new employee, deactivates them and Authentik stops their sign-in', async ({ page, browser, request }) => {
   const person = await provisionAccount(browser, request, 'CLIENT_MANAGER', 'EMPLOYEE');
@@ -33,6 +37,14 @@ test('the administrator finds a new employee, deactivates them and Authentik sto
   expect((await theirPage.request.get('/api/v1/me')).status()).toBe(403);
   await expect.poll(() => isActiveInAuthentik(person.email), { timeout: 60_000 }).toBe('False');
   await theirs.close();
+
+  // A new sign-in is refused by Authentik (the inactive seed user behaves the same, login.spec.ts).
+  const again = await browser.newContext();
+  const retry = await again.newPage();
+  await signIn(retry, person.email, person.password);
+  await expect(retry.getByTestId('who')).toHaveCount(0, { timeout: 10_000 });
+  await expect(retry).not.toHaveURL(/\/app(\/|$)/);
+  await again.close();
 });
 
 test('a person who is fleet manager and administrator sees both areas', async ({ page }) => {
