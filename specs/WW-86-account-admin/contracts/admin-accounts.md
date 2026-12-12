@@ -10,7 +10,7 @@ All routes under `/api/v1/admin/**`: `hasRole("ADMIN")`, except `PUT /api/v1/adm
 
 ### `GET /api/v1/role-targets?query=&page=&size=` (added 2026-12-12, pending review)
 
-`hasRole("FLEET_MANAGER")` only: the way a Fleet Manager chooses the account for the role change below, without opening the administrator's list. `query` is required (3 to 200 characters, else `422 VALIDATION_FAILED`) and matches name or e-mail. Only active accounts of an organization; never an account holding `ADMIN`, the caller or an invitation. Same page shape as the list, with `kind: "ACCOUNT"`. Every list entry also carries `organizationKind` (`OPERATOR`/`CLIENT`), so the page offers only roles that organization can hold; the backend still refuses the others.
+`hasRole("FLEET_MANAGER")` only: the way a Fleet Manager chooses the account for the role change below, without opening the administrator's list. `query` is required (3 to 200 characters, else `422 VALIDATION_FAILED`) and matches part of a name or of the e-mail before the `@`, or the whole e-mail, so a domain does not list everyone. Somebody who guesses name fragments still finds the accounts they may change. Only active accounts of an organization; never an account holding `ADMIN`, the caller or an invitation. Same page shape as the list, with `kind: "ACCOUNT"`. Every list entry also carries `organizationKind` (`OPERATOR`/`CLIENT`), so the page offers only roles that organization can hold; the backend still refuses the others.
 
 ### `GET /api/v1/admin/accounts?query=&status=&page=`
 

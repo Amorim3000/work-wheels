@@ -174,8 +174,6 @@ entries:
     identifiers: {target: !KeyOf ww_recovery_flow, stage: !KeyOf ww_set_password, order: 30}
   - model: authentik_flows.flowstagebinding
     identifiers: {target: !KeyOf ww_recovery_flow, stage: !KeyOf ww_recovery_write, order: 40}
-  - model: authentik_flows.flowstagebinding
-    identifiers: {target: !KeyOf ww_recovery_flow, stage: !KeyOf ww_user_login, order: 100}
   # ---- Login ----
   - model: authentik_flows.flow
     id: ww_login_flow
@@ -247,6 +245,17 @@ entries:
       re_evaluate_policies: true
   - model: authentik_policies.policybinding
     identifiers: {target: !KeyOf ww_login_grant, policy: !KeyOf ww_grant_deactivation, order: 0}
+  # Recovery signs the person in too, so it grants like the sign-in does.
+  - model: authentik_flows.flowstagebinding
+    id: ww_recovery_grant
+    identifiers: {target: !KeyOf ww_recovery_flow, stage: !KeyOf ww_grant_stage, order: 90}
+    attrs:
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf ww_recovery_grant, policy: !KeyOf ww_grant_deactivation, order: 0}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf ww_recovery_flow, stage: !KeyOf ww_user_login, order: 100}
   # ---- Invitation-only enrollment. Identity, role and organization come from the invitation's fixed_data,
   # which only the backend can create; the invitee only chooses a password. ----
   - model: authentik_flows.flow
