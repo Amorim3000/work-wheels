@@ -13,11 +13,8 @@ const isActiveInAuthentik = (email: string) =>
     .pop();
 
 test('the administrator finds a new employee, deactivates them and Authentik stops their sign-in', async ({ page, browser, request }) => {
+  // provisionAccount activates the account: that is the person's first and only sign-in so far.
   const person = await provisionAccount(browser, request, 'CLIENT_MANAGER', 'EMPLOYEE');
-  const theirs = await browser.newContext();
-  const theirPage = await theirs.newPage();
-  await signIn(theirPage, person.email, person.password);
-  await expect(theirPage.getByTestId('who')).toHaveText(person.name);
 
   await signIn(page, FLEET_MANAGER_ADMIN.username, env.password);
   await expect(page.getByTestId('who')).toHaveText(FLEET_MANAGER_ADMIN.name);
@@ -28,6 +25,13 @@ test('the administrator finds a new employee, deactivates them and Authentik sto
   const row = accounts.getByRole('row').filter({ hasText: person.email });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText('Active');
+  // The profile of that first sign-in is already stored (Q16 proposal A).
+  await expect(row.getByRole('rowheader')).toHaveText(person.name);
+
+  const theirs = await browser.newContext();
+  const theirPage = await theirs.newPage();
+  await signIn(theirPage, person.email, person.password);
+  await expect(theirPage.getByTestId('who')).toHaveText(person.name);
 
   await row.getByRole('button', { name: 'Deactivate' }).click();
   await row.getByRole('alertdialog').getByRole('button', { name: 'Confirm deactivation' }).click();

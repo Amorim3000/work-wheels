@@ -101,7 +101,11 @@ public class BrowserSecurityConfiguration {
                                                 authorizationRequests))
                                 .tokenEndpoint(
                                         endpoint -> endpoint.accessTokenResponseClient(tokenClient))
-                                .successHandler(profileRecordingSuccess(memberships))
+                                .successHandler(
+                                        profileRecordingSuccess(
+                                                memberships,
+                                                new ProvisionedJwtConverter(
+                                                        memberships, authority)))
                                 .failureHandler((request, response, exception) -> {
                                     // The reason (invalid state, token exchange, ID-token
                                     // validation) is for operators; the browser only learns that
@@ -164,7 +168,7 @@ public class BrowserSecurityConfiguration {
      * a failure is logged and never blocks the sign-in.
      */
     private static org.springframework.security.web.authentication.AuthenticationSuccessHandler
-            profileRecordingSuccess(MembershipService memberships) {
+            profileRecordingSuccess(MembershipService memberships, ProvisionedJwtConverter gate) {
         var landing =
                 new org.springframework.security.web.authentication
                         .SimpleUrlAuthenticationSuccessHandler("/app");
@@ -173,6 +177,10 @@ public class BrowserSecurityConfiguration {
             if (authentication.getPrincipal()
                     instanceof org.springframework.security.oauth2.core.oidc.user.OidcUser user) {
                 try {
+                    // Resolve the identity first, exactly as the session filter does on every
+                    // request: a first sign-in binds its invitation here, so the account exists
+                    // before its profile is stored (Codex review 2026-12-12).
+                    gate.authorities(ProvisionedSessionFilter.asJwt(user.getIdToken()));
                     // A signed claim is not a verified one: users may edit their Authentik
                     // e-mail, so it is stored only when Authentik marks it verified; otherwise
                     // the invitation's e-mail (V18, binding) stays (security review 2026-12-12).

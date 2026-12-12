@@ -46,7 +46,7 @@ final class ProvisionedSessionFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    private static Jwt asJwt(OidcIdToken idToken) {
+    static Jwt asJwt(OidcIdToken idToken) {
         Instant issuedAt = idToken.getIssuedAt() != null ? idToken.getIssuedAt() : Instant.now();
         return Jwt.withTokenValue(idToken.getTokenValue())
                 .header("alg", "none")
