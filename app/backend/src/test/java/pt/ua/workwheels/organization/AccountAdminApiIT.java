@@ -655,4 +655,62 @@ class AccountAdminApiIT {
                                         Instant.now().plusSeconds(60),
                                         Map.of("sub", subject, "groups", List.of(groups)))));
     }
+
+    // ---- role targets: the Fleet Manager's way to choose an account (WW-86) ----
+
+    private MockHttpServletResponse targets(String token, String query) throws Exception {
+        return send(get("/api/v1/role-targets?query=" + query), token, null);
+    }
+
+    private void name(String subject, String name) {
+        db.system(() ->
+                jdbc.sql("UPDATE account SET display_name = ? WHERE subject = ?")
+                        .params(name, subject)
+                        .update());
+    }
+
+    @Test
+    void aFleetManagerFindsOnlyAccountsWhoseRolesTheyMayChange() throws Exception {
+        String marker = "t" + UUID.randomUUID().toString().substring(0, 8);
+        String orgless = "none-" + UUID.randomUUID();
+        db.system(
+                () -> jdbc.sql("INSERT INTO account (subject) VALUES (?)").param(orgless).update());
+        for (String subject :
+                List.of(fleetManager, technician, employeeA, managerA, admin, orgless)) {
+            name(subject, marker + " " + subject);
+        }
+        invitation("invited-" + marker + "@example.test", Instant.now().plusSeconds(3600));
+        deactivate(adminToken(admin), managerA);
+
+        var found = targets(token(fleetManager, Role.FLEET_MANAGER), marker);
+
+        assertThat(found.getStatus()).as(found.getContentAsString()).isEqualTo(200);
+        String body = found.getContentAsString();
+        assertThat((List<String>) JsonPath.read(body, "$.items[*].subject"))
+                .containsExactlyInAnyOrder(technician, employeeA);
+        assertThat((List<String>) JsonPath.read(body, "$.items[*].organizationKind"))
+                .containsExactlyInAnyOrder("OPERATOR", "CLIENT");
+    }
+
+    @Test
+    void theRoleTargetSearchIsNotABrowsableListAndOnlyForFleetManagers() throws Exception {
+        String fm = token(fleetManager, Role.FLEET_MANAGER);
+        for (String query : List.of("", "ab", "  a ")) {
+            var refused = send(get("/api/v1/role-targets").param("query", query), fm, null);
+            assertThat(refused.getStatus()).as(query).isEqualTo(422);
+            assertThat(code(refused)).isEqualTo("VALIDATION_FAILED");
+        }
+        assertThat(send(get("/api/v1/role-targets"), fm, null).getStatus()).isEqualTo(422);
+        for (String other :
+                List.of(
+                        adminToken(admin),
+                        token(managerA, Role.CLIENT_MANAGER),
+                        token(employeeA, Role.EMPLOYEE),
+                        token(technician, Role.TECHNICIAN))) {
+            assertThat(targets(other, "anything").getStatus()).isEqualTo(403);
+        }
+        assertThat(targets(null, "anything").getStatus()).isEqualTo(401);
+        // The administrator's list stays the administrator's.
+        assertThat(send(get("/api/v1/admin/accounts"), fm, null).getStatus()).isEqualTo(403);
+    }
 }

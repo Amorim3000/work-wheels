@@ -14,7 +14,12 @@ import pt.ua.workwheels.organization.domain.MembershipRefusal;
  * WW-22 member routes and the WW-86 account administration routes (one code set, XD-15). An unknown
  * and a foreign id get the same body; the detail never names the id.
  */
-@RestControllerAdvice(assignableTypes = {DepartmentsController.class, AccountAdminController.class})
+@RestControllerAdvice(
+        assignableTypes = {
+            DepartmentsController.class,
+            AccountAdminController.class,
+            RoleTargetController.class
+        })
 class DepartmentsExceptionHandler {
     @ExceptionHandler(MembershipRefusal.class)
     ResponseEntity<ProblemDetail> refused(MembershipRefusal e) {

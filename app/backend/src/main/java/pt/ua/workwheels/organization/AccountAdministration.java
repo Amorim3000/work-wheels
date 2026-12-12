@@ -62,6 +62,8 @@ public class AccountAdministration {
             List<Role> roles,
             UUID organizationId,
             String organizationName,
+            /** OPERATOR or CLIENT: which roles can apply to this account at all. */
+            String organizationKind,
             String status,
             Instant expiresAt) {}
 
@@ -106,16 +108,7 @@ public class AccountAdministration {
     public Page list(String query, String status, int page, int size) {
         int pageSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
         int pageNumber = Math.max(page, 0);
-        String pattern =
-                query == null || query.isBlank()
-                        ? null
-                        : "%"
-                                + query.strip()
-                                        .toLowerCase(Locale.ROOT)
-                                        .replace("\\", "\\\\")
-                                        .replace("%", "\\%")
-                                        .replace("_", "\\_")
-                                + "%";
+        String pattern = query == null || query.isBlank() ? null : likePattern(query);
         List<Entry> items = new ArrayList<>();
         long[] total = {0};
         systemRead(() ->
@@ -124,7 +117,7 @@ public class AccountAdministration {
                                 WITH entries AS (
                                   SELECT 'ACCOUNT' AS kind, a.subject AS id, a.email, a.display_name AS name,
                                          ARRAY(SELECT m.role FROM membership m WHERE m.subject = a.subject ORDER BY m.role) AS roles,
-                                         a.organization_id, o.name AS organization_name,
+                                         a.organization_id, o.name AS organization_name, o.kind AS organization_kind,
                                          CASE WHEN a.status = 'ACTIVE' THEN 'ACTIVE'
                                               WHEN a.idp_sync = 'DONE' THEN 'DEACTIVATED'
                                               ELSE 'DEACTIVATED_SYNC_PENDING' END AS status,
@@ -132,7 +125,7 @@ public class AccountAdministration {
                                   FROM account a LEFT JOIN organization o ON o.id = a.organization_id
                                   UNION ALL
                                   SELECT 'INVITATION', i.id::text, i.email, NULL, ARRAY[i.role],
-                                         i.organization_id, o.name,
+                                         i.organization_id, o.name, o.kind,
                                          CASE WHEN i.expires_at > :now THEN 'PENDING' ELSE 'EXPIRED' END,
                                          i.expires_at
                                   FROM invitation i LEFT JOIN organization o ON o.id = i.organization_id
@@ -153,27 +146,7 @@ public class AccountAdministration {
                         .param("offset", (long) pageNumber * pageSize)
                         .query((rs, n) -> {
                             total[0] = rs.getLong("total");
-                            List<Role> roles = new ArrayList<>();
-                            for (Object r : (Object[]) rs.getArray("roles").getArray()) {
-                                roles.add(Role.valueOf(r.toString()));
-                            }
-                            Timestamp expires = rs.getTimestamp("expires_at");
-                            items.add(
-                                    new Entry(
-                                            rs.getString("kind"),
-                                            "INVITATION".equals(rs.getString("kind"))
-                                                    ? rs.getString("id")
-                                                    : null,
-                                            "ACCOUNT".equals(rs.getString("kind"))
-                                                    ? rs.getString("id")
-                                                    : null,
-                                            rs.getString("email"),
-                                            rs.getString("name"),
-                                            List.copyOf(roles),
-                                            rs.getObject("organization_id", UUID.class),
-                                            rs.getString("organization_name"),
-                                            rs.getString("status"),
-                                            expires == null ? null : expires.toInstant()));
+                            items.add(entry(rs));
                             return null;
                         })
                         .list());
@@ -182,6 +155,77 @@ public class AccountAdministration {
             total[0] = count(pattern, status);
         }
         return new Page(List.copyOf(items), pageNumber, pageSize, total[0]);
+    }
+
+    private static Entry entry(java.sql.ResultSet rs) throws java.sql.SQLException {
+        List<Role> roles = new ArrayList<>();
+        for (Object r : (Object[]) rs.getArray("roles").getArray()) {
+            roles.add(Role.valueOf(r.toString()));
+        }
+        Timestamp expires = rs.getTimestamp("expires_at");
+        boolean invitation = "INVITATION".equals(rs.getString("kind"));
+        return new Entry(
+                rs.getString("kind"),
+                invitation ? rs.getString("id") : null,
+                invitation ? null : rs.getString("id"),
+                rs.getString("email"),
+                rs.getString("name"),
+                List.copyOf(roles),
+                rs.getObject("organization_id", UUID.class),
+                rs.getString("organization_name"),
+                rs.getString("organization_kind"),
+                rs.getString("status"),
+                expires == null ? null : expires.toInstant());
+    }
+
+    /**
+     * The accounts whose roles a Fleet Manager may change (the {@code PUT .../roles} endpoint), for
+     * choosing one. Deliberately not the administrator's list: only a search, only active accounts
+     * of an organization, never an ADMIN account, the caller or an invitation.
+     */
+    public Page roleTargets(String actor, String query, int page, int size) {
+        int pageSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
+        int pageNumber = Math.max(page, 0);
+        String pattern = likePattern(query);
+        List<Entry> items = new ArrayList<>();
+        long[] total = {0};
+        systemRead(() ->
+                jdbc.sql(
+                                """
+                                SELECT 'ACCOUNT' AS kind, a.subject AS id, a.email, a.display_name AS name,
+                                       ARRAY(SELECT m.role FROM membership m WHERE m.subject = a.subject ORDER BY m.role) AS roles,
+                                       a.organization_id, o.name AS organization_name, o.kind AS organization_kind,
+                                       'ACTIVE' AS status, CAST(NULL AS timestamptz) AS expires_at,
+                                       count(*) OVER () AS total
+                                FROM account a JOIN organization o ON o.id = a.organization_id
+                                WHERE a.status = 'ACTIVE' AND NOT a.holds_admin AND a.subject <> :actor
+                                  AND (lower(coalesce(a.display_name, '')) LIKE :pattern ESCAPE '\\'
+                                       OR lower(coalesce(a.email, '')) LIKE :pattern ESCAPE '\\')
+                                ORDER BY lower(coalesce(a.display_name, a.email, a.subject)), a.subject
+                                LIMIT :limit OFFSET :offset\
+                                """)
+                        .param("actor", actor)
+                        .param("pattern", pattern)
+                        .param("limit", pageSize)
+                        .param("offset", (long) pageNumber * pageSize)
+                        .query((rs, n) -> {
+                            total[0] = rs.getLong("total");
+                            items.add(entry(rs));
+                            return null;
+                        })
+                        .list());
+        return new Page(List.copyOf(items), pageNumber, pageSize, total[0]);
+    }
+
+    /** Case-insensitive "contains", with the wildcards of the search text taken literally. */
+    private static String likePattern(String query) {
+        return "%"
+                + query.strip()
+                        .toLowerCase(Locale.ROOT)
+                        .replace("\\", "\\\\")
+                        .replace("%", "\\%")
+                        .replace("_", "\\_")
+                + "%";
     }
 
     private long count(String pattern, String status) {

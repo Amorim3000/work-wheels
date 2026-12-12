@@ -8,6 +8,10 @@ Conventions per ADR 0016 and XD-14: `/api/v1`, RFC 9457 Problem Details with a t
 
 All routes under `/api/v1/admin/**`: `hasRole("ADMIN")`, except `PUT /api/v1/admin/accounts/{subject}/roles`, which has its own rule declared before it: `hasAnyRole("ADMIN", "FLEET_MANAGER")` (coordinator decision 2026-12-07). No credentials → 401; any other role → 403 (AC4). Responses carry no booking, trip or other business data.
 
+### `GET /api/v1/role-targets?query=&page=&size=` (added 2026-12-12, pending review)
+
+`hasRole("FLEET_MANAGER")` only: the way a Fleet Manager chooses the account for the role change below, without opening the administrator's list. `query` is required (3 to 200 characters, else `422 VALIDATION_FAILED`) and matches name or e-mail. Only active accounts of an organization; never an account holding `ADMIN`, the caller or an invitation. Same page shape as the list, with `kind: "ACCOUNT"`. Every list entry also carries `organizationKind` (`OPERATOR`/`CLIENT`), so the page offers only roles that organization can hold; the backend still refuses the others.
+
 ### `GET /api/v1/admin/accounts?query=&status=&page=`
 
 ```json

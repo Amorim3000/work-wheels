@@ -2,7 +2,16 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "../auth/session";
-import { AccountsPanel, deactivationText, manageableRoles, refusalText, rolesBody, statusText } from "./Accounts";
+import {
+  AccountsPanel,
+  RoleTargetsPanel,
+  deactivationText,
+  manageableRoles,
+  refusalText,
+  rolesBody,
+  rolesFor,
+  statusText,
+} from "./Accounts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,6 +30,7 @@ const marta = {
   roles: ["EMPLOYEE"],
   organizationId: "o1",
   organizationName: "Hospital",
+  organizationKind: "CLIENT",
   status: "ACTIVE",
   expiresAt: null,
 };
@@ -54,10 +64,10 @@ function server(handler: Handler) {
   return calls;
 }
 
-async function render() {
+async function render(panel: () => ReturnType<typeof AccountsPanel> = AccountsPanel) {
   const host = document.createElement("div");
   document.body.appendChild(host);
-  await act(async () => createRoot(host).render(createElement(SessionProvider, null, createElement(AccountsPanel))));
+  await act(async () => createRoot(host).render(createElement(SessionProvider, null, createElement(panel))));
   return host;
 }
 const click = async (el: Element | null | undefined) => {
@@ -136,13 +146,44 @@ describe("AccountsPanel", () => {
     const host = await render();
     const meBefore = calls.filter((c) => c.url === "/api/v1/me").length;
     const boxes = host.querySelectorAll("form[aria-label='Roles of Marta Oliveira'] input");
-    expect(boxes).toHaveLength(2);
-    await click(boxes[1]);
+    // A client organization cannot hold the fleet manager role, so it is not offered even to an administrator.
+    expect(boxes).toHaveLength(1);
+    await click(boxes[0]);
     await click(button(host, "Save roles"));
     const put = calls.find((c) => c.init.method === "PUT")!;
     expect(put.url).toBe("/api/v1/admin/accounts/s-marta/roles");
     expect(JSON.parse(String(put.init.body))).toEqual({ roles: ["CLIENT_MANAGER"] });
     expect(calls.filter((c) => c.url === "/api/v1/me").length).toBe(meBefore + 1);
     expect(host.querySelector("[role=status]")?.textContent).toBe("Roles saved.");
+  });
+});
+
+describe("the fleet manager's role search", () => {
+  it("asks the search endpoint and offers no deactivation", async () => {
+    const calls = server((url) =>
+      url.startsWith("/api/v1/role-targets")
+        ? { status: 200, body: { items: [marta], page: 0, size: 20, total: 1 } }
+        : undefined,
+    );
+    const host = await render(RoleTargetsPanel);
+    expect(calls.some((c) => c.url.startsWith("/api/v1/role-targets"))).toBe(false);
+    const input = host.querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "marta");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(button(host, "Find"));
+    expect(calls.map((c) => c.url)).toContain("/api/v1/role-targets?query=marta&page=0&size=20");
+    expect(host.querySelector("form[aria-label='Roles of Marta Oliveira']")).not.toBeNull();
+    expect([...host.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Find", "Save roles"]);
+  });
+});
+
+describe("roles offered for an account", () => {
+  const all = ["FLEET_MANAGER", "CLIENT_MANAGER", "TECHNICIAN"];
+  it("are only those the account's organization can hold", () => {
+    expect(rolesFor(all, "OPERATOR")).toEqual(["FLEET_MANAGER", "TECHNICIAN"]);
+    expect(rolesFor(all, "CLIENT")).toEqual(["CLIENT_MANAGER"]);
+    expect(rolesFor(all, null)).toEqual([]);
   });
 });

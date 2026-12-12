@@ -174,6 +174,11 @@ public class SecurityConfiguration {
                 .hasAnyRole("ADMIN", "FLEET_MANAGER")
                 .requestMatchers("/api/v1/admin/**")
                 .hasRole("ADMIN")
+                // WW-86: a Fleet Manager chooses whom to change roles for; not the admin list.
+                .requestMatchers(HttpMethod.GET, "/api/v1/role-targets")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/role-targets")
+                .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/organizations")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.GET, "/api/v1/organizations")

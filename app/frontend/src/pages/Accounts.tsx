@@ -16,6 +16,7 @@ export interface AccountEntry {
   roles: string[];
   organizationId: string | null;
   organizationName: string | null;
+  organizationKind: "OPERATOR" | "CLIENT" | null;
   status: string;
   expiresAt: string | null;
 }
@@ -57,6 +58,12 @@ export function manageableRoles(isAdmin: boolean, isFleetManager: boolean): stri
   if (isAdmin || isFleetManager) roles.add("CLIENT_MANAGER");
   if (isFleetManager) roles.add("TECHNICIAN");
   return [...roles];
+}
+
+/** Operator roles exist only in the operator organization, client roles only in a client one (the backend enforces it). */
+export function rolesFor(manageable: string[], kind: AccountEntry["organizationKind"]): string[] {
+  const operator = (role: string) => role === "FLEET_MANAGER" || role === "TECHNICIAN";
+  return kind ? manageable.filter((r) => operator(r) === (kind === "OPERATOR")) : [];
 }
 
 const keyOf = (entry: AccountEntry) => entry.subject ?? entry.id ?? "";
@@ -195,13 +202,16 @@ export function AccountsPanel() {
 
 function AccountActions({
   entry,
-  manageable,
+  manageable: actorRoles,
   onChanged,
+  canDeactivate = true,
 }: {
   entry: AccountEntry;
   manageable: string[];
   onChanged: () => void;
+  canDeactivate?: boolean;
 }) {
+  const manageable = rolesFor(actorRoles, entry.organizationKind);
   const label = entry.name ?? entry.email ?? keyOf(entry);
   const active = entry.status === "ACTIVE";
   const [checked, setChecked] = useState<Record<string, boolean>>(() =>
@@ -240,7 +250,7 @@ function AccountActions({
 
   return (
     <div>
-      {active && manageable.length > 0 && entry.organizationId && (
+      {active && manageable.length > 0 && (
         <form onSubmit={saveRoles} aria-label={`Roles of ${label}`}>
           {manageable.map((role) => (
             <label key={role}>
@@ -255,7 +265,7 @@ function AccountActions({
           <button>Save roles</button>
         </form>
       )}
-      {active && !confirming && (
+      {canDeactivate && active && !confirming && (
         <button type="button" onClick={() => setConfirming(true)}>
           Deactivate
         </button>
@@ -276,5 +286,105 @@ function AccountActions({
       )}
       <Message result={result} />
     </div>
+  );
+}
+
+/**
+ * WW-86: how a Fleet Manager chooses whom to change roles for. A search over the accounts they may change
+ * (GET /api/v1/role-targets), not the administrator's list: no invitations, administrators or deactivation.
+ */
+export function RoleTargetsPanel() {
+  const { refresh } = useSession();
+  const [query, setQuery] = useState("");
+  const [data, setData] = useState<Page | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback((text: string, page: number) => {
+    const params = new URLSearchParams({ query: text, page: String(page), size: "20" });
+    api<Page>(`/api/v1/role-targets?${params}`)
+      .then((p) => {
+        setData(p);
+        setError(null);
+      })
+      .catch((e) => {
+        setData(null);
+        setError(refusalText(codeOf(e)));
+      });
+  }, []);
+  const [searched, setSearched] = useState("");
+
+  function search(event: FormEvent) {
+    event.preventDefault();
+    setSearched(query.trim());
+    load(query.trim(), 0);
+  }
+
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
+
+  return (
+    <section className="panel" aria-label="Change roles">
+      <h2>Change someone's roles</h2>
+      <p className="muted">Find the person by name or e-mail (at least 3 characters).</p>
+      <form onSubmit={search} aria-label="Find a person">
+        <label>
+          Name or e-mail of the person
+          <input value={query} onChange={(e) => setQuery(e.target.value)} required minLength={3} maxLength={200} />
+        </label>
+        <button>Find</button>
+      </form>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {data && data.items.length === 0 && <p className="muted">Nobody you can change matches.</p>}
+      {data && data.items.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">E-mail</th>
+              <th scope="col">Organization</th>
+              <th scope="col">Roles</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.items.map((entry) => (
+              <tr key={keyOf(entry)}>
+                <th scope="row">{entry.name ?? entry.email ?? keyOf(entry)}</th>
+                <td>{entry.email ?? ""}</td>
+                <td>{entry.organizationName ?? ""}</td>
+                <td>{entry.roles.join(", ")}</td>
+                <td>
+                  <AccountActions
+                    entry={entry}
+                    manageable={manageableRoles(false, true)}
+                    canDeactivate={false}
+                    onChanged={() => {
+                      load(searched, data.page);
+                      void refresh();
+                    }}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {data && pages > 1 && (
+        <nav aria-label="Result pages">
+          <button type="button" disabled={data.page === 0} onClick={() => load(searched, data.page - 1)}>
+            Previous
+          </button>
+          <span>
+            Page {data.page + 1} of {pages}
+          </span>
+          <button type="button" disabled={data.page + 1 >= pages} onClick={() => load(searched, data.page + 1)}>
+            Next
+          </button>
+        </nav>
+      )}
+    </section>
   );
 }

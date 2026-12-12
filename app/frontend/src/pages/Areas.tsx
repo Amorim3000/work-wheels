@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
-import { AccountsPanel } from "./Accounts";
+import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
 import { DepartmentsPanel } from "./Departments";
 import { HubsPanel } from "./Hubs";
 import { RulesOfUsePanel } from "./RulesOfUse";
@@ -200,6 +200,7 @@ function useOrgs() {
 
 export function FleetArea() {
   const { orgs, reload } = useOrgs();
+  const { hasRole } = useSession();
   return (
     <>
       <h1>Fleet operations</h1>
@@ -208,6 +209,8 @@ export function FleetArea() {
       <Orgs orgs={orgs} />
       <HubsPanel orgs={orgs} />
       <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
+      {/* An administrator who is also a fleet manager does this from the account list. */}
+      {!hasRole("ROLE_ADMIN") && <RoleTargetsPanel />}
     </>
   );
 }
