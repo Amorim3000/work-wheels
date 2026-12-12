@@ -641,3 +641,9 @@ dl.facts dd {
   opacity: 0.6;
   cursor: progress;
 }
+
+/* WW-91: the row's actions stay on one line; the table itself scrolls on a narrow screen. */
+.row-actions {
+  display: flex;
+  gap: 0.4rem;
+}
