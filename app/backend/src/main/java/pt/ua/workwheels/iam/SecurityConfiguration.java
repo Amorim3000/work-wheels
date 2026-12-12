@@ -146,6 +146,38 @@ public class SecurityConfiguration {
                 .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicles", "/api/v1/vehicles/*")
                 .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
+                // WW-116 maintenance tickets: operator only. PUT (not PATCH) assigns, because CORS
+                // allows only
+                // GET/POST/PUT; HEAD is served by the GET handlers and needs its own rule.
+                .requestMatchers(HttpMethod.POST, "/api/v1/tickets")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/tickets/*/assignee")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/v1/tickets",
+                        "/api/v1/tickets/categories",
+                        "/api/v1/technicians")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(
+                        HttpMethod.HEAD,
+                        "/api/v1/tickets",
+                        "/api/v1/tickets/categories",
+                        "/api/v1/technicians")
+                .hasRole("FLEET_MANAGER")
+                // WW-26 operator dashboard: read-only, fleet manager only (W26-D7); HEAD too.
+                .requestMatchers(
+                        HttpMethod.GET, "/api/v1/dashboard/fleet", "/api/v1/dashboard/tickets")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(
+                        HttpMethod.HEAD, "/api/v1/dashboard/fleet", "/api/v1/dashboard/tickets")
+                .hasRole("FLEET_MANAGER")
+                // WW-117 technical metrics (RQ7): employees and technicians are refused; what each
+                // allowed role sees is resolved by TenantContextFilter. HEAD too.
+                .requestMatchers(HttpMethod.GET, "/api/v1/reporting/technical-metrics")
+                .hasAnyRole("CLIENT_MANAGER", "FLEET_MANAGER", "ADMIN")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/reporting/technical-metrics")
+                .hasAnyRole("CLIENT_MANAGER", "FLEET_MANAGER", "ADMIN")
                 // Who may invite whom is decided by InvitationService; the route gate only keeps
                 // other roles out.
                 .requestMatchers(HttpMethod.POST, "/api/v1/invitations")

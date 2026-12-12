@@ -9,9 +9,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.workwheels.fleet.api.PlacementResult;
 import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 import pt.ua.workwheels.fleet.domain.Vehicle;
 import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
 import pt.ua.workwheels.fleet.domain.VehicleRepository;
+import pt.ua.workwheels.fleet.domain.VehicleState;
 
 @Service
 @Transactional
@@ -69,6 +71,35 @@ public class VehicleService {
                 .map(v -> new VehicleRef(v.id(), v.identifier()));
     }
 
+    /** System-facing: reached through SystemFleetApi, which supplies the tenant scope. */
+    @Transactional(readOnly = true)
+    public Optional<VehicleSnapshot> snapshot(UUID vehicleId) {
+        return vehicles.findById(vehicleId)
+                .map(v ->
+                        new VehicleSnapshot(
+                                v.id(),
+                                v.identifier(),
+                                v.state().name(),
+                                v.active(),
+                                v.organizationId()));
+    }
+
+    /**
+     * WW-116 (W116-F-26): the snapshot with the vehicle row locked for the rest of the caller's
+     * transaction, so the organization and state it shows cannot change before that transaction
+     * commits, and a later move of the same row in it cannot lose an optimistic race.
+     */
+    public Optional<VehicleSnapshot> snapshotForUpdate(UUID vehicleId) {
+        return vehicles.findByIdForUpdate(vehicleId)
+                .map(v ->
+                        new VehicleSnapshot(
+                                v.id(),
+                                v.identifier(),
+                                v.state().name(),
+                                v.active(),
+                                v.organizationId()));
+    }
+
     /**
      * Synthetic data loading, reached through SystemFleetApi (system tenant scope). A vehicle with
      * a hub is placed through the same BR11 check as any placement and then activated: a seed-only
@@ -124,6 +155,18 @@ public class VehicleService {
         // relocation,
         // withdrawal), not seed identity: a restart must not fail because a vehicle moved.
         return new VehicleRef(v.id(), v.identifier());
+    }
+
+    /** Same rule as {@link #markUnderMaintenance} except that a vehicle in use is left alone. */
+    public void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+        Vehicle current = vehicles.findById(vehicleId).orElseThrow(VehicleNotFoundException::new);
+        if (current.state() == VehicleState.IN_USE) {
+            return;
+        }
+        Vehicle moved = current.markUnderMaintenance();
+        if (moved != current) {
+            vehicles.update(moved);
+        }
     }
 
     public void markUnderMaintenance(UUID vehicleId) {

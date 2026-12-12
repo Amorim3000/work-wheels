@@ -2,9 +2,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
+import { FleetDashboard } from "./Dashboard";
 import { DepartmentsPanel } from "./Departments";
 import { HubsPanel } from "./Hubs";
 import { RulesOfUsePanel } from "./RulesOfUse";
+import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
+import { MaintenanceTickets } from "./Tickets";
 
 interface Org {
   id: string;
@@ -198,13 +201,65 @@ function useOrgs() {
   return { orgs, reload };
 }
 
+/** A link inside an area: client-side like the primary navigation, but a plain link when opened in a new tab. */
+function SectionLink({ to, current, children }: { to: string; current: boolean; children: string }) {
+  return (
+    <a
+      href={to}
+      aria-current={current ? "page" : undefined}
+      onClick={(e) => {
+        // Ctrl/Cmd/Shift/Alt-click and middle-click keep the browser's own behaviour (new tab or window).
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        window.history.pushState({}, "", to);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** Title and section navigation of the Fleet area; the primary navigation keeps its single Fleet link. */
+function FleetHeader({ current }: { current: "overview" | "tickets" }) {
+  return (
+    <>
+      <h1>Fleet operations</h1>
+      <nav aria-label="Fleet sections" className="subnav">
+        <SectionLink to="/app/fleet" current={current === "overview"}>
+          Overview
+        </SectionLink>
+        <SectionLink to="/app/fleet/tickets" current={current === "tickets"}>
+          Maintenance
+        </SectionLink>
+      </nav>
+    </>
+  );
+}
+
+export function FleetTicketsPage() {
+  return (
+    <>
+      <FleetHeader current="tickets" />
+      <MaintenanceTickets />
+    </>
+  );
+}
+
 export function FleetArea() {
   const { orgs, reload } = useOrgs();
   const { hasRole } = useSession();
   return (
     <>
-      <h1>Fleet operations</h1>
-      <Stats path="/api/v1/demo/fleet" title="Fleet overview" />
+      <FleetHeader current="overview" />
+      <FleetDashboard
+        ticketsLink={
+          <SectionLink to="/app/fleet/tickets" current={false}>
+            View the ticket list
+          </SectionLink>
+        }
+      />
+      <TechnicalMetricsPanel />
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />
       <HubsPanel orgs={orgs} />
@@ -220,6 +275,7 @@ export function ClientArea() {
     <>
       <h1>Client organization</h1>
       <Stats path="/api/v1/demo/client" title="Organization overview" />
+      <TechnicalMetricsPanel />
       <Orgs orgs={orgs} />
       <DepartmentsPanel />
       <RulesOfUsePanel />

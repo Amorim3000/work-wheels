@@ -4,6 +4,10 @@
 # Nothing is published except Grafana on loopback (the VM's reverse proxy must authenticate it before exposing it).
 # Retention and memory are bounded; no tracing stack (no demonstrated need). Alert routing needs human-provisioned SMTP/recipient.
 services:
+  # WW-117: the reporting module reads Prometheus inside this network; configuration only.
+  backend:
+    environment:
+      WORK_WHEELS_REPORTING_PROMETHEUS_BASE_URL: http://prometheus:9090
   prometheus:
     image: prom/prometheus:v3.16.0
     command:

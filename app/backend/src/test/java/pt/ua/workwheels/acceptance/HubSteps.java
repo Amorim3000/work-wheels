@@ -155,10 +155,10 @@ public class HubSteps {
             Pattern.compile("(a client manager|an employee) of \"([^\"]*)\"");
 
     @Given(
-            "^I am signed in as (a technician|a platform admin only|an anonymous caller|(?:a client manager|an employee) of \"[^\"]*\")$")
+            "^I am signed in as (an operator technician|a platform admin only|an anonymous caller|(?:a client manager|an employee) of \"[^\"]*\")$")
     public void signedInAs(String who) {
         switch (who) {
-            case "a technician" -> api.signInWithToken(TestTokens.technician());
+            case "an operator technician" -> api.signInWithToken(TestTokens.technician());
             case "a platform admin only" -> api.signInWithToken(TestTokens.admin());
             case "an anonymous caller" -> api.signInWithToken(null);
             default -> {

@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.organization.api.ClientDirectory;
+import pt.ua.workwheels.organization.api.ClientOrganization;
 import pt.ua.workwheels.organization.api.DepartmentQuotaRule;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.organization.api.UseRulesProvisioning;
@@ -15,7 +17,7 @@ import pt.ua.workwheels.organization.web.Conflict;
 
 /** Minimal organization persistence for provisioning; full management belongs to US01/US02. */
 @Service
-public class Organizations {
+public class Organizations implements ClientDirectory {
     public record OrganizationView(UUID id, String name, String kind, UUID defaultDepartmentId) {}
 
     private final JdbcClient jdbc;
@@ -75,6 +77,19 @@ public class Organizations {
             throw new IllegalStateException("The client list opens its own system-scope read");
         }
         return TenantContext.system(() -> tx.execute(status -> query(null, true)));
+    }
+
+    /**
+     * {@link ClientDirectory}: the client organizations in the <em>caller's</em> scope, joining the
+     * caller's transaction, so a dashboard reads clients and vehicles from one snapshot. No system
+     * scope here: {@link #listClients} is the ADMIN's read.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ClientOrganization> clients() {
+        return query(null, true).stream()
+                .map(o -> new ClientOrganization(o.id(), o.name()))
+                .toList();
     }
 
     private List<OrganizationView> query(UUID only, boolean clientsOnly) {
