@@ -370,6 +370,28 @@ class VehicleLifecycleApiIT extends LifecycleITSupport {
                 .containsExactly("ines.duarte");
     }
 
+    @Test
+    void theTicketBehindAChangeIsReadByTheOperatorOnly() throws Exception {
+        UUID id = vehicle("AVAILABLE", false, CLIENT);
+        assertThat(openBlockingTicket(id).getStatus()).isEqualTo(201);
+        Instant after = Instant.now().plusSeconds(60);
+
+        assertThat(TenantContext.system(() -> history.latestBefore(after)))
+                .filteredOn(e -> e.vehicleId().equals(id))
+                .singleElement()
+                .satisfies(e -> assertThat(e.ticketId()).isNotNull());
+        assertThat(
+                        TenantContext.call(
+                                TenantContext.Scope.of(CLIENT), () -> history.latestBefore(after)))
+                .filteredOn(e -> e.vehicleId().equals(id))
+                .singleElement()
+                .satisfies(e -> {
+                    assertThat(e.cause()).isEqualTo("BLOCKING_FAULT");
+                    assertThat(e.ticketId()).isNull();
+                    assertThat(e.actorSubject()).isNull();
+                });
+    }
+
     /** FR-010: what no person asked for is recorded as the system, never as a made-up user. */
     @Test
     void movesWithNoPersonBehindThemAreRecordedAsTheSystem() throws Exception {

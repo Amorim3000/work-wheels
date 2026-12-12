@@ -1,7 +1,6 @@
 package pt.ua.workwheels.fleet.adapter.persistence;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
@@ -68,11 +67,16 @@ class PostgresVehicleRepository implements VehicleRepository {
     @Override
     public Optional<Vehicle> findByIdForUpdate(UUID id) {
         // The caller's transaction may have read this vehicle already (telemetry finds it by
-        // identifier first). refresh() reads it again under the lock: a locking query would hand
-        // back the cached state, and the update would then lose to whoever committed meanwhile.
+        // identifier first). Lock the row without touching that entity, then read it: a locking
+        // read of a versioned entity would insist on the version it cached, and fail if another
+        // writer committed while it waited.
+        entityManager
+                .createNativeQuery("SELECT id FROM vehicle WHERE id = ?1 FOR NO KEY UPDATE")
+                .setParameter(1, id)
+                .getResultList();
         return jpa.findById(id)
                 .map(entity -> {
-                    entityManager.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
+                    entityManager.refresh(entity);
                     return toDomain(entity);
                 });
     }

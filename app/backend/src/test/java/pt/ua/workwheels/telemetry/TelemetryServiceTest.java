@@ -47,7 +47,7 @@ class TelemetryServiceTest {
                 }
 
                 public void markUnderMaintenance(UUID vehicleId) {
-                    maintenanceCalls.add(vehicleId);
+                    throw new AssertionError("telemetry must never interrupt a trip (D-04)");
                 }
 
                 @Override

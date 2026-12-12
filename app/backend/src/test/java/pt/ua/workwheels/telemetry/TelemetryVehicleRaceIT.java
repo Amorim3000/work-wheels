@@ -14,12 +14,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.organization.api.TenantContext;
@@ -46,6 +48,7 @@ class TelemetryVehicleRaceIT {
     @Autowired private FaultOutbox faults;
     @Autowired private TransactionTemplate transaction;
     @Autowired private Environment environment;
+    @Autowired private JdbcClient jdbc;
 
     private UUID register(String identifier) {
         return TenantContext.system(() ->
@@ -112,6 +115,62 @@ class TelemetryVehicleRaceIT {
 
         assertThat(stored(id)).isEqualTo("MAINTENANCE/true");
         assertThat(waitingFaults(id)).isEqualTo(1);
+    }
+
+    /** The other writer has not committed yet: ingestion has to wait for the row, not race it. */
+    @Test
+    void aBlockingFaultWaitsForAWriterThatHoldsTheVehicle() throws Exception {
+        String identifier = "HELD-" + UUID.randomUUID().toString().substring(0, 8);
+        UUID id = register(identifier);
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        var writer =
+                CompletableFuture.runAsync(() ->
+                        TenantContext.system(() ->
+                                transaction.execute(status -> {
+                                    jdbc.sql(
+                                                    "UPDATE vehicle SET active = true, version = version + 1 WHERE id = ?")
+                                            .param(id)
+                                            .update();
+                                    held.countDown();
+                                    await(release);
+                                    return null;
+                                })));
+        await(held);
+        var ingestion = CompletableFuture.supplyAsync(() -> ingest(fleet, identifier));
+        try {
+            awaitALockWaiter();
+        } finally {
+            release.countDown();
+        }
+
+        writer.get(10, TimeUnit.SECONDS);
+        assertThat(ingestion.get(10, TimeUnit.SECONDS)).isEqualTo(IngestOutcome.APPLIED);
+        assertThat(stored(id)).isEqualTo("MAINTENANCE/true");
+    }
+
+    private void awaitALockWaiter() throws InterruptedException {
+        for (int i = 0; i < 200; i++) {
+            if (SystemJdbc.client(environment)
+                            .sql(
+                                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+                            .query(Long.class)
+                            .single()
+                    > 0) {
+                return;
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("ingestion never waited for the vehicle row");
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(20, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
