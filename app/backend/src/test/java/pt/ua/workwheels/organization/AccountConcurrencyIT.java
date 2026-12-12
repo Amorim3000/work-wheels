@@ -82,6 +82,9 @@ class AccountConcurrencyIT {
             this.jdbc = jdbc;
         }
 
+        /** Runs inside the deactivation transaction, after its account lock. */
+        private volatile Runnable whileCancelling = () -> {};
+
         @Override
         public boolean hasActiveTrip(String subject) {
             return jdbc.sql("SELECT count(*) FROM ww86_fake_trip WHERE subject = ? AND active")
@@ -93,6 +96,7 @@ class AccountConcurrencyIT {
 
         @Override
         public int cancelBookingsWithoutTrip(String subject) {
+            whileCancelling.run();
             return jdbc.sql(
                             "UPDATE ww86_fake_booking SET state = 'CANCELLED' WHERE subject = ? AND state = 'ACCEPTED'")
                     .param(subject)
@@ -104,6 +108,7 @@ class AccountConcurrencyIT {
     @Autowired private MembershipAdministration administration;
     @Autowired private MembershipService memberships;
     @Autowired private UseRulesApi rules;
+    @Autowired private FakeBookings fakeBookings;
     @Autowired private AccountIdentitySync sync;
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
@@ -111,18 +116,19 @@ class AccountConcurrencyIT {
     @MockitoBean private InvitationMailer mailer;
 
     private static JdbcClient owner;
+    private static DriverManagerDataSource ownerData;
     private OrganizationFixtures db;
     private Org org;
     private String admin;
 
     @BeforeAll
     static void fakeTables(@Autowired Environment environment) {
-        owner =
-                JdbcClient.create(
-                        new DriverManagerDataSource(
-                                environment.getRequiredProperty("spring.datasource.url"),
-                                environment.getRequiredProperty("spring.flyway.user"),
-                                environment.getRequiredProperty("spring.flyway.password")));
+        ownerData =
+                new DriverManagerDataSource(
+                        environment.getRequiredProperty("spring.datasource.url"),
+                        environment.getRequiredProperty("spring.flyway.user"),
+                        environment.getRequiredProperty("spring.flyway.password"));
+        owner = JdbcClient.create(ownerData);
         owner.sql(
                         "CREATE TABLE IF NOT EXISTS ww86_fake_booking (id uuid PRIMARY KEY, subject varchar(64) NOT NULL, state varchar(16) NOT NULL)")
                 .update();
@@ -500,6 +506,187 @@ class AccountConcurrencyIT {
                                                     })));
             assertThat(outcome).as("round %d", i).noneMatch(RuntimeException.class::isInstance);
             assertThat(deactivated(one)).isTrue();
+        }
+    }
+
+    // ---- forced interleavings: each order is chosen, not hoped for ----
+
+    /**
+     * A step held open until the test releases it, so that the other one has to wait for its lock.
+     */
+    private static final class Gate {
+        private final CountDownLatch reached = new CountDownLatch(1);
+        private final CountDownLatch release = new CountDownLatch(1);
+
+        void hold() {
+            reached.countDown();
+            try {
+                release.await(30, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    /** Returns once PostgreSQL reports a session of this database waiting for a lock. */
+    private static void awaitLockWaits(int sessions) {
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(20).toNanos();
+        while (owner.sql(
+                                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+                        .query(Long.class)
+                        .single()
+                < sessions) {
+            assertThat(System.nanoTime())
+                    .as("the second operation never waited")
+                    .isLessThan(deadline);
+            pause();
+        }
+    }
+
+    /**
+     * Starts {@code first}, which holds {@code gate}; then {@code second}, proves it waits for a
+     * lock, and releases. Returns both outcomes.
+     */
+    private static List<Object> ordered(Gate gate, Callable<?> first, Callable<?> second)
+            throws Exception {
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<Object> one = pool.submit(() -> outcomeOf(first));
+            assertThat(gate.reached.await(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            Future<Object> two = pool.submit(() -> outcomeOf(second));
+            try {
+                awaitLockWaits(1);
+                assertThat(two.isDone()).isFalse();
+            } finally {
+                gate.release.countDown();
+            }
+            return java.util.Arrays.asList(
+                    one.get(60, java.util.concurrent.TimeUnit.SECONDS),
+                    two.get(60, java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
+    private static Object outcomeOf(Callable<?> task) throws Exception {
+        try {
+            return task.call();
+        } catch (RuntimeException e) {
+            return e;
+        }
+    }
+
+    private Callable<?> roleChange(String person, Gate holdBeforeCommit) {
+        return () ->
+                TenantContext.call(
+                        Scope.of(org.id()),
+                        () ->
+                                tx.execute(status -> {
+                                    var member =
+                                            administration.apply(
+                                                    admin,
+                                                    EnumSet.of(Role.ADMIN),
+                                                    org.id(),
+                                                    person,
+                                                    null,
+                                                    Set.of(Role.CLIENT_MANAGER));
+                                    if (holdBeforeCommit != null) {
+                                        holdBeforeCommit.hold();
+                                    }
+                                    return member;
+                                }));
+    }
+
+    @Test
+    void aRoleChangeThatCommitsFirstIsKeptAndThenTheDeactivationApplies() throws Exception {
+        clientManager();
+        String person = employee();
+        Gate gate = new Gate();
+
+        List<Object> outcome =
+                ordered(gate, roleChange(person, gate), () -> accounts.deactivate(admin, person));
+
+        assertThat(outcome).noneMatch(RuntimeException.class::isInstance);
+        assertThat(deactivated(person)).isTrue();
+        assertThat(db.rows(person)).anyMatch(r -> r.startsWith("CLIENT_MANAGER:"));
+    }
+
+    @Test
+    void aRoleChangeArrivingDuringADeactivationIsRefused() throws Exception {
+        clientManager();
+        String person = employee();
+        Gate gate = new Gate();
+        fakeBookings.whileCancelling = gate::hold;
+        try {
+            List<Object> outcome =
+                    ordered(
+                            gate,
+                            () -> accounts.deactivate(admin, person),
+                            roleChange(person, null));
+
+            assertThat(codeOf(outcome.get(1))).isEqualTo(Code.ACCOUNT_DEACTIVATED);
+            assertThat(db.rows(person)).noneMatch(r -> r.startsWith("CLIENT_MANAGER:"));
+        } finally {
+            fakeBookings.whileCancelling = () -> {};
+        }
+    }
+
+    @Test
+    void anAdminProvisioningThatCommitsFirstMakesTheDeactivationRefuse() throws Exception {
+        // Provisioning opens its own transaction and refuses a caller's one, so the test holds it
+        // open from inside the database: a test-only trigger waits for an advisory lock held here,
+        // after the account row was locked and before the commit.
+        String person = db.member(OPERATOR, OPERATIONS, Role.TECHNICIAN);
+        owner.sql(
+                        "CREATE OR REPLACE FUNCTION ww86_hold() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(86); RETURN NEW; END $$")
+                .update();
+        // The subject is generated by this test; a trigger condition cannot be a parameter.
+        owner.sql(
+                        "CREATE TRIGGER ww86_hold AFTER INSERT ON membership FOR EACH ROW WHEN (NEW.subject = '"
+                                + person
+                                + "') EXECUTE FUNCTION ww86_hold()")
+                .update();
+        try (var holder = ownerData.getConnection();
+                var statement = holder.createStatement();
+                ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            statement.execute("SELECT pg_advisory_lock(86)");
+            Future<Object> provisioning;
+            Future<Object> deactivation;
+            try {
+                provisioning =
+                        pool.submit(() -> outcomeOf(() -> memberships.provisionAdmin(person)));
+                awaitLockWaits(1);
+                deactivation =
+                        pool.submit(() -> outcomeOf(() -> accounts.deactivate(admin, person)));
+                awaitLockWaits(2);
+            } finally {
+                statement.execute("SELECT pg_advisory_unlock(86)");
+            }
+
+            assertThat(codeOf(deactivation.get(60, java.util.concurrent.TimeUnit.SECONDS)))
+                    .isEqualTo(Code.TARGET_NOT_ALLOWED);
+            assertThat(provisioning.get(60, java.util.concurrent.TimeUnit.SECONDS))
+                    .isNotInstanceOf(RuntimeException.class);
+            assertThat(deactivated(person)).isFalse();
+            assertThat(db.rows(person)).contains("ADMIN:-");
+        } finally {
+            owner.sql("DROP TRIGGER ww86_hold ON membership").update();
+        }
+    }
+
+    @Test
+    void anAdminProvisioningArrivingDuringADeactivationAddsNothing() throws Exception {
+        String person = db.member(OPERATOR, OPERATIONS, Role.TECHNICIAN);
+        Gate gate = new Gate();
+        fakeBookings.whileCancelling = gate::hold;
+        try {
+            ordered(
+                    gate,
+                    () -> accounts.deactivate(admin, person),
+                    () -> memberships.provisionAdmin(person));
+
+            assertThat(deactivated(person)).isTrue();
+            assertThat(db.rows(person)).doesNotContain("ADMIN:-");
+            assertThat(memberships.findBySubject(person)).isEmpty();
+        } finally {
+            fakeBookings.whileCancelling = () -> {};
         }
     }
 
