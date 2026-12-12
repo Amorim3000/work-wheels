@@ -1,0 +1,280 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { api, ApiError } from "../api";
+import { useSession } from "../auth/session";
+
+// WW-86: the administrator's account list, deactivation and role change (contracts/admin-accounts.md). The list is one
+// backend query per page; Authentik is never asked per row.
+
+export interface AccountEntry {
+  kind: "ACCOUNT" | "INVITATION";
+  /** Invitations only. */
+  id?: string;
+  /** Accounts only: the immutable identifier (never the e-mail). */
+  subject?: string;
+  email: string | null;
+  name: string | null;
+  roles: string[];
+  organizationId: string | null;
+  organizationName: string | null;
+  status: string;
+  expiresAt: string | null;
+}
+interface Page {
+  items: AccountEntry[];
+  page: number;
+  size: number;
+  total: number;
+}
+
+export const STATUSES = ["ACTIVE", "DEACTIVATED", "DEACTIVATED_SYNC_PENDING", "PENDING", "EXPIRED"] as const;
+
+const STATUS_TEXT: Record<string, string> = {
+  ACTIVE: "Active",
+  DEACTIVATED: "Deactivated",
+  DEACTIVATED_SYNC_PENDING: "Deactivated (sign-in block pending in the identity provider)",
+  PENDING: "Invitation pending",
+  EXPIRED: "Invitation expired",
+};
+export const statusText = (status: string) => STATUS_TEXT[status] ?? status.toLowerCase();
+
+const REFUSALS: Record<string, string> = {
+  TARGET_NOT_ALLOWED: "You cannot change this account (administrator accounts and your own are protected).",
+  MEMBER_NOT_FOUND: "This account no longer exists or has no organization.",
+  ACCOUNT_DEACTIVATED: "This account is deactivated and cannot be changed.",
+  LAST_ROLE: "This would leave the person with no role. Deactivate the account instead.",
+  LAST_CLIENT_MANAGER: "The organization must keep at least one active client manager.",
+  ACTIVE_TRIP: "This person has a trip in progress; try again after it ends.",
+  VALIDATION_FAILED: "Check the search, filter or roles and try again.",
+  ACCESS_DENIED: "You are not allowed to do this.",
+};
+export const refusalText = (code: string) => REFUSALS[code] ?? "The change could not be saved.";
+const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : "ERROR");
+
+/** The roles a caller may set on another account: their own rows of the shared policy (contracts/admin-accounts.md). */
+export function manageableRoles(isAdmin: boolean, isFleetManager: boolean): string[] {
+  const roles = new Set<string>();
+  if (isAdmin) roles.add("FLEET_MANAGER");
+  if (isAdmin || isFleetManager) roles.add("CLIENT_MANAGER");
+  if (isFleetManager) roles.add("TECHNICIAN");
+  return [...roles];
+}
+
+const keyOf = (entry: AccountEntry) => entry.subject ?? entry.id ?? "";
+
+/** The declarative body: the caller's manageable roles that stay checked; other roles are kept by the backend. */
+export function rolesBody(checked: Record<string, boolean>, manageable: string[]) {
+  return { roles: manageable.filter((r) => checked[r]) };
+}
+
+export function deactivationText(status: string, cancelled: number): string {
+  const bookings = cancelled === 1 ? "1 booking was cancelled" : `${cancelled} bookings were cancelled`;
+  return status === "DEACTIVATED_SYNC_PENDING"
+    ? `Deactivated; ${bookings}. Work Wheels refuses this account now; the identity provider block will be retried.`
+    : `Deactivated; ${bookings}.`;
+}
+
+type Result = { ok: boolean; text: string };
+function Message({ result }: { result: Result | null }) {
+  if (!result) return null;
+  return (
+    <p role={result.ok ? "status" : "alert"} className={result.ok ? "ok" : "error"}>
+      {result.text}
+    </p>
+  );
+}
+
+export function AccountsPanel() {
+  const { me, hasRole, refresh } = useSession();
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState<Page | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filters, setFilters] = useState({ query: "", status: "" });
+
+  const load = useCallback(() => {
+    const params = new URLSearchParams({ page: String(page), size: "20" });
+    if (filters.query) params.set("query", filters.query);
+    if (filters.status) params.set("status", filters.status);
+    api<Page>(`/api/v1/admin/accounts?${params}`)
+      .then((p) => {
+        setData(p);
+        setError(null);
+      })
+      .catch((e) => setError(refusalText(codeOf(e))));
+  }, [page, filters]);
+  useEffect(load, [load]);
+
+  const changed = () => {
+    load();
+    void refresh();
+  };
+
+  function search(event: FormEvent) {
+    event.preventDefault();
+    setPage(0);
+    setFilters({ query: query.trim(), status });
+  }
+
+  const manageable = manageableRoles(hasRole("ROLE_ADMIN"), hasRole("ROLE_FLEET_MANAGER"));
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
+
+  return (
+    <section className="panel" aria-label="Accounts">
+      <h2>Accounts and invitations</h2>
+      <form onSubmit={search} aria-label="Search accounts">
+        <label>
+          Name or e-mail
+          <input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={200} />
+        </label>
+        <label>
+          Status
+          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Any</option>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {statusText(s)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button>Search</button>
+      </form>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {data && data.items.length === 0 && <p className="muted">No accounts or invitations match.</p>}
+      {data && data.items.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">E-mail</th>
+              <th scope="col">Organization</th>
+              <th scope="col">Roles</th>
+              <th scope="col">Status</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.items.map((entry) => (
+              <tr key={`${entry.kind}-${keyOf(entry)}`}>
+                <th scope="row">{entry.name ?? entry.email ?? keyOf(entry)}</th>
+                <td>{entry.email ?? ""}</td>
+                <td>{entry.organizationName ?? ""}</td>
+                <td>{entry.roles.join(", ")}</td>
+                <td>{statusText(entry.status)}</td>
+                <td>
+                  {entry.kind === "ACCOUNT" && entry.subject !== me?.subject && !entry.roles.includes("ADMIN") && (
+                    <AccountActions entry={entry} manageable={manageable} onChanged={changed} />
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {data && pages > 1 && (
+        <nav aria-label="Pages">
+          <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            Previous
+          </button>
+          <span>
+            Page {page + 1} of {pages}
+          </span>
+          <button type="button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
+            Next
+          </button>
+        </nav>
+      )}
+    </section>
+  );
+}
+
+function AccountActions({
+  entry,
+  manageable,
+  onChanged,
+}: {
+  entry: AccountEntry;
+  manageable: string[];
+  onChanged: () => void;
+}) {
+  const label = entry.name ?? entry.email ?? keyOf(entry);
+  const active = entry.status === "ACTIVE";
+  const [checked, setChecked] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(manageable.map((r) => [r, entry.roles.includes(r)])),
+  );
+  const [confirming, setConfirming] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
+  const subject = encodeURIComponent(keyOf(entry));
+
+  async function saveRoles(event: FormEvent) {
+    event.preventDefault();
+    setResult(null);
+    try {
+      await api(`/api/v1/admin/accounts/${subject}/roles`, { method: "PUT", body: rolesBody(checked, manageable) });
+      setResult({ ok: true, text: "Roles saved." });
+      onChanged();
+    } catch (e) {
+      setResult({ ok: false, text: refusalText(codeOf(e)) });
+    }
+  }
+
+  async function deactivate() {
+    setResult(null);
+    setConfirming(false);
+    try {
+      const done = await api<{ status: string; cancelledBookings: number }>(
+        `/api/v1/admin/accounts/${subject}/deactivation`,
+        { method: "POST" },
+      );
+      setResult({ ok: true, text: deactivationText(done.status, done.cancelledBookings) });
+      onChanged();
+    } catch (e) {
+      setResult({ ok: false, text: refusalText(codeOf(e)) });
+    }
+  }
+
+  return (
+    <div>
+      {active && manageable.length > 0 && entry.organizationId && (
+        <form onSubmit={saveRoles} aria-label={`Roles of ${label}`}>
+          {manageable.map((role) => (
+            <label key={role}>
+              <input
+                type="checkbox"
+                checked={!!checked[role]}
+                onChange={(e) => setChecked({ ...checked, [role]: e.target.checked })}
+              />
+              {role.replace("_", " ").toLowerCase()}
+            </label>
+          ))}
+          <button>Save roles</button>
+        </form>
+      )}
+      {active && !confirming && (
+        <button type="button" onClick={() => setConfirming(true)}>
+          Deactivate
+        </button>
+      )}
+      {confirming && (
+        <div role="alertdialog" aria-label={`Deactivate ${label}`}>
+          <p>
+            Deactivate {label}? They lose access on their next request and their bookings without a trip are cancelled.
+            The account and its history are kept.
+          </p>
+          <button type="button" onClick={deactivate}>
+            Confirm deactivation
+          </button>
+          <button type="button" onClick={() => setConfirming(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      <Message result={result} />
+    </div>
+  );
+}

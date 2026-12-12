@@ -35,7 +35,8 @@ entries:
       name: work-wheels-admin
     attrs:
       name: work-wheels-admin
-  # Least privilege: exactly what the backend calls (read the invitation flow, create, read back and delete invitations, look users up).
+  # Least privilege: exactly what the backend calls (read the invitation flow, create, read back and delete invitations, look users up,
+  # and, for WW-86 account deactivation, mark a user inactive).
   - model: authentik_rbac.role
     id: ww_backend_role
     identifiers:
@@ -48,6 +49,7 @@ entries:
         - authentik_stages_invitation.view_invitation
         - authentik_stages_invitation.delete_invitation
         - authentik_core.view_user
+        - authentik_core.change_user
   - model: authentik_core.group
     id: ww_backend_group
     identifiers:

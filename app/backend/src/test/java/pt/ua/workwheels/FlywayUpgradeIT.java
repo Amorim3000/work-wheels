@@ -96,11 +96,11 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(14);
+        assertThat(result.migrationsExecuted).isEqualTo(15);
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV17() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV18() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -123,9 +123,10 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        // V5, V6, V7, V8, V12, V13, V14, V15, V16, V17 (V9-V11 are reserved by the open PRs #84,
+        // V5, V6, V7, V8, V12, V13, V14, V15, V16, V17, V18 (V9-V11 are reserved by the open PRs
+        // #84,
         // #106, #119)
-        assertThat(result.migrationsExecuted).isEqualTo(10);
+        assertThat(result.migrationsExecuted).isEqualTo(11);
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -502,5 +503,33 @@ class FlywayUpgradeIT {
                                 "acct_two",
                                 "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'acct_two' AND table_name = 'account' AND column_name = 'holds_admin'"))
                 .isEqualTo("0");
+    }
+
+    @Test
+    void upgradeToV18FillsTheEmailOfAcceptedInvitationsOnly() throws Exception {
+        // WW-86, Q16 proposal A: the only verified e-mail stored before this story is the one of
+        // the invitation the account accepted; nothing else is invented, a known e-mail is kept.
+        flywayAsOwner("acct_email", "17").migrate();
+        asOwner(
+                "acct_email",
+                """
+                INSERT INTO organization (id, name, kind) VALUES ('00000000-0000-0000-0000-0000000000e1', 'V18 Client', 'CLIENT');
+                INSERT INTO account (subject) VALUES ('sub-accepted'), ('sub-never-invited');
+                INSERT INTO account (subject, email) VALUES ('sub-known', 'known@example.test');
+                INSERT INTO invitation (id, authentik_invitation, email, role, organization_id, invited_by, status, expires_at, accepted_subject, created_at) VALUES
+                  ('00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000001a1', 'old@example.test', 'EMPLOYEE', '00000000-0000-0000-0000-0000000000e1', 'x', 'ACCEPTED', now(), 'sub-accepted', now() - interval '2 days'),
+                  ('00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000001a2', 'new@example.test', 'EMPLOYEE', '00000000-0000-0000-0000-0000000000e1', 'x', 'ACCEPTED', now(), 'sub-accepted', now() - interval '1 day'),
+                  ('00000000-0000-0000-0000-0000000001a3', '00000000-0000-0000-0000-0000000001a3', 'other@example.test', 'EMPLOYEE', '00000000-0000-0000-0000-0000000000e1', 'x', 'ACCEPTED', now(), 'sub-known', now()),
+                  ('00000000-0000-0000-0000-0000000001a4', '00000000-0000-0000-0000-0000000001a4', 'pending@example.test', 'EMPLOYEE', '00000000-0000-0000-0000-0000000000e1', 'x', 'PENDING', now(), NULL, now())\
+                """);
+
+        assertThat(flywayAsOwner("acct_email", "18").migrate().success).isTrue();
+
+        assertThat(
+                        scalar(
+                                "acct_email",
+                                "SELECT string_agg(subject || ':' || coalesce(email, '-'), ',' ORDER BY subject) FROM account"))
+                .isEqualTo(
+                        "sub-accepted:new@example.test,sub-known:known@example.test,sub-never-invited:-");
     }
 }

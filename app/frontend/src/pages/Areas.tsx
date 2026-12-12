@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { AccountsPanel } from "./Accounts";
 import { DepartmentsPanel } from "./Departments";
 import { HubsPanel } from "./Hubs";
 import { RulesOfUsePanel } from "./RulesOfUse";
@@ -247,6 +248,7 @@ export function AdminArea() {
           platform; business data stays with the business roles.
         </p>
       </section>
+      <AccountsPanel />
       <AdminInvite />
     </>
   );

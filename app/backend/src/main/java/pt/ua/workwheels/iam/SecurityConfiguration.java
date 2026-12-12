@@ -36,7 +36,12 @@ public class SecurityConfiguration {
      */
     @Bean
     @Order(1)
-    SecurityFilterChain securityFilterChain(HttpSecurity http, MembershipService memberships)
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            MembershipService memberships,
+            @org.springframework.beans.factory.annotation.Value(
+                            "${work-wheels.security.business-role-authority:CLAIMS_AND_MEMBERSHIPS}")
+                    BusinessRoleAuthority authority)
             throws Exception {
         return http.securityMatcher(SecurityConfiguration::carriesBearerToken)
                 // Stateless bearer-token API: CSRF protection stays at its default. The resource
@@ -50,7 +55,8 @@ public class SecurityConfiguration {
                 .oauth2ResourceServer(oauth2 ->
                         oauth2.jwt(jwt ->
                                         jwt.jwtAuthenticationConverter(
-                                                new ProvisionedJwtConverter(memberships)))
+                                                new ProvisionedJwtConverter(
+                                                        memberships, authority)))
                                 .authenticationEntryPoint((request, response, exception) ->
                                         writeError(
                                                 response,
@@ -160,6 +166,14 @@ public class SecurityConfiguration {
                         "/api/v1/departments/*/vehicle-types",
                         "/api/v1/hubs/*/rule-capacity")
                 .hasRole("CLIENT_MANAGER")
+                // WW-86 platform administration (contracts/admin-accounts.md). The role-change
+                // route admits FLEET_MANAGER as well and is declared first; the shared membership
+                // policy then limits each actor to its own rows. Everything else under
+                // /api/v1/admin is ADMIN only (Jira AC4).
+                .requestMatchers(HttpMethod.PUT, "/api/v1/admin/accounts/*/roles")
+                .hasAnyRole("ADMIN", "FLEET_MANAGER")
+                .requestMatchers("/api/v1/admin/**")
+                .hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/v1/organizations")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.GET, "/api/v1/organizations")

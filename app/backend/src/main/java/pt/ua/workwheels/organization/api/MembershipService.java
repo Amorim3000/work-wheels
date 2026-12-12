@@ -39,9 +39,26 @@ public interface MembershipService {
 
     /**
      * ADMIN is technical and has no organization: Authentik's admin group is its only provisioning
-     * source. Returns the ADMIN membership.
+     * source. Returns the ADMIN membership. Rule in force (ADR 0014): added to a new subject or to
+     * an active operator account that lacks it; never to a deactivated account (WW-86 FR-011) nor
+     * to a client account (WW-22 invariant).
      */
     default Optional<Membership> provisionAdmin(String subject) {
         return Optional.empty();
     }
+
+    /**
+     * WW-86 Q12, option A (Open, team decision with the ADR 0014 amendment; used only under {@code
+     * business-role-authority=MEMBERSHIPS}): ADMIN from the Authentik group only when the subject
+     * has no account yet, so a removed ADMIN is never re-created by a stale claim.
+     */
+    default Optional<Membership> provisionFirstAdmin(String subject) {
+        return Optional.empty();
+    }
+
+    /**
+     * Stores the profile (name, e-mail) of a verified sign-in on the subject's existing account,
+     * for the admin list (WW-86 Q16, proposal A). Never creates an account.
+     */
+    default void recordProfile(String subject, String email, String name) {}
 }
