@@ -246,16 +246,24 @@ class AccountAdminApiIT {
                 .containsExactly("EXPIRED");
         assertThat(
                         JsonPath.<List<String>>read(
-                                body, "$.items[?(@.id == '" + employeeA + "')].status"))
+                                body, "$.items[?(@.subject == '" + employeeA + "')].status"))
                 .containsExactly("ACTIVE");
         assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.id == '" + pending + "')].kind"))
                 .as("a pending invitation is never shown as an account")
                 .containsExactly("INVITATION");
         assertThat(
                         JsonPath.<List<List<String>>>read(
-                                body, "$.items[?(@.id == '" + employeeA + "')].roles"))
+                                body, "$.items[?(@.subject == '" + employeeA + "')].roles"))
                 .containsExactly(List.of("EMPLOYEE"));
         assertThat(body).doesNotContain("booking").doesNotContain("trip");
+        // contracts/admin-accounts.md: an account is identified by its subject, an invitation by
+        // id.
+        assertThat(JsonPath.<List<Object>>read(body, "$.items[?(@.kind == 'ACCOUNT' && @.id)]"))
+                .isEmpty();
+        assertThat(
+                        JsonPath.<List<Object>>read(
+                                body, "$.items[?(@.kind == 'INVITATION' && @.subject)]"))
+                .isEmpty();
 
         var onlyExpired =
                 send(
@@ -456,7 +464,7 @@ class AccountAdminApiIT {
                         get("/api/v1/admin/accounts?status=DEACTIVATED_SYNC_PENDING"),
                         adminToken(admin),
                         null);
-        assertThat(JsonPath.<List<String>>read(list.getContentAsString(), "$.items[*].id"))
+        assertThat(JsonPath.<List<String>>read(list.getContentAsString(), "$.items[*].subject"))
                 .contains(employeeA);
 
         // Still down: the retry keeps it pending and counts the attempt.

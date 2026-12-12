@@ -7,7 +7,10 @@ import { useSession } from "../auth/session";
 
 export interface AccountEntry {
   kind: "ACCOUNT" | "INVITATION";
-  id: string;
+  /** Invitations only. */
+  id?: string;
+  /** Accounts only: the immutable identifier (never the e-mail). */
+  subject?: string;
   email: string | null;
   name: string | null;
   roles: string[];
@@ -47,13 +50,16 @@ const REFUSALS: Record<string, string> = {
 export const refusalText = (code: string) => REFUSALS[code] ?? "The change could not be saved.";
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : "ERROR");
 
-/** The roles a caller may set on another account: their own rows of the shared policy (WW-22 matrix). */
+/** The roles a caller may set on another account: their own rows of the shared policy (contracts/admin-accounts.md). */
 export function manageableRoles(isAdmin: boolean, isFleetManager: boolean): string[] {
   const roles = new Set<string>();
+  if (isAdmin) roles.add("FLEET_MANAGER");
   if (isAdmin || isFleetManager) roles.add("CLIENT_MANAGER");
   if (isFleetManager) roles.add("TECHNICIAN");
   return [...roles];
 }
+
+const keyOf = (entry: AccountEntry) => entry.subject ?? entry.id ?? "";
 
 /** The declarative body: the caller's manageable roles that stay checked; other roles are kept by the backend. */
 export function rolesBody(checked: Record<string, boolean>, manageable: string[]) {
@@ -154,14 +160,14 @@ export function AccountsPanel() {
           </thead>
           <tbody>
             {data.items.map((entry) => (
-              <tr key={`${entry.kind}-${entry.id}`}>
-                <th scope="row">{entry.name ?? entry.email ?? entry.id}</th>
+              <tr key={`${entry.kind}-${keyOf(entry)}`}>
+                <th scope="row">{entry.name ?? entry.email ?? keyOf(entry)}</th>
                 <td>{entry.email ?? ""}</td>
                 <td>{entry.organizationName ?? ""}</td>
                 <td>{entry.roles.join(", ")}</td>
                 <td>{statusText(entry.status)}</td>
                 <td>
-                  {entry.kind === "ACCOUNT" && entry.id !== me?.subject && !entry.roles.includes("ADMIN") && (
+                  {entry.kind === "ACCOUNT" && entry.subject !== me?.subject && !entry.roles.includes("ADMIN") && (
                     <AccountActions entry={entry} manageable={manageable} onChanged={changed} />
                   )}
                 </td>
@@ -196,14 +202,14 @@ function AccountActions({
   manageable: string[];
   onChanged: () => void;
 }) {
-  const label = entry.name ?? entry.email ?? entry.id;
+  const label = entry.name ?? entry.email ?? keyOf(entry);
   const active = entry.status === "ACTIVE";
   const [checked, setChecked] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(manageable.map((r) => [r, entry.roles.includes(r)])),
   );
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const subject = encodeURIComponent(entry.id);
+  const subject = encodeURIComponent(keyOf(entry));
 
   async function saveRoles(event: FormEvent) {
     event.preventDefault();

@@ -15,7 +15,7 @@ const me = {
 };
 const marta = {
   kind: "ACCOUNT",
-  id: "s-marta",
+  subject: "s-marta",
   email: "marta@example.test",
   name: "Marta Oliveira",
   roles: ["EMPLOYEE"],
@@ -24,7 +24,15 @@ const marta = {
   status: "ACTIVE",
   expiresAt: null,
 };
-const invite = { ...marta, kind: "INVITATION", id: "i1", name: null, email: "new@example.test", status: "EXPIRED" };
+const invite = {
+  ...marta,
+  kind: "INVITATION",
+  subject: undefined,
+  id: "i1",
+  name: null,
+  email: "new@example.test",
+  status: "EXPIRED",
+};
 
 type Handler = (url: string, init: RequestInit) => { status: number; body?: unknown } | undefined;
 function server(handler: Handler) {
@@ -69,8 +77,9 @@ describe("account administration helpers", () => {
     expect(statusText("EXPIRED")).toBe("Invitation expired");
   });
   it("offers only the caller's own rows of the policy", () => {
-    expect(manageableRoles(true, false)).toEqual(["CLIENT_MANAGER"]);
-    expect(manageableRoles(true, true)).toEqual(["CLIENT_MANAGER", "TECHNICIAN"]);
+    expect(manageableRoles(true, false)).toEqual(["FLEET_MANAGER", "CLIENT_MANAGER"]);
+    expect(manageableRoles(false, true)).toEqual(["CLIENT_MANAGER", "TECHNICIAN"]);
+    expect(manageableRoles(true, true)).toEqual(["FLEET_MANAGER", "CLIENT_MANAGER", "TECHNICIAN"]);
     expect(manageableRoles(false, false)).toEqual([]);
   });
   it("sends only the manageable roles that stay checked", () => {
@@ -126,7 +135,9 @@ describe("AccountsPanel", () => {
     );
     const host = await render();
     const meBefore = calls.filter((c) => c.url === "/api/v1/me").length;
-    await click(host.querySelector("form[aria-label='Roles of Marta Oliveira'] input"));
+    const boxes = host.querySelectorAll("form[aria-label='Roles of Marta Oliveira'] input");
+    expect(boxes).toHaveLength(2);
+    await click(boxes[1]);
     await click(button(host, "Save roles"));
     const put = calls.find((c) => c.init.method === "PUT")!;
     expect(put.url).toBe("/api/v1/admin/accounts/s-marta/roles");

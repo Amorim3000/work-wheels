@@ -46,10 +46,17 @@ public class AccountAdministration {
 
     private static final int MAX_PAGE_SIZE = 100;
 
-    /** One entry of the admin list: an account or a pending invitation, never both (WW86-E05). */
+    /**
+     * One entry of the admin list: an account (identified by its {@code subject}) or an invitation
+     * (by its {@code id}), never both (WW86-E05, contracts/admin-accounts.md). Absent fields are
+     * left out of the JSON.
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record Entry(
             String kind,
             String id,
+            String subject,
             String email,
             String name,
             List<Role> roles,
@@ -154,7 +161,12 @@ public class AccountAdministration {
                             items.add(
                                     new Entry(
                                             rs.getString("kind"),
-                                            rs.getString("id"),
+                                            "INVITATION".equals(rs.getString("kind"))
+                                                    ? rs.getString("id")
+                                                    : null,
+                                            "ACCOUNT".equals(rs.getString("kind"))
+                                                    ? rs.getString("id")
+                                                    : null,
                                             rs.getString("email"),
                                             rs.getString("name"),
                                             List.copyOf(roles),
