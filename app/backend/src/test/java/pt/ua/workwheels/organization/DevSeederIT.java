@@ -12,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import pt.ua.workwheels.organization.api.UseRulesProvisioning;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 
@@ -142,5 +143,28 @@ class DevSeederIT {
                             .param(DevSeeder.HOSPITAL)
                             .update());
         }
+    }
+
+    @Test
+    void aClientOrganizationIsNeverLeftWithoutItsRules() {
+        // The organization and its default rules are one unit: if the rules cannot be written,
+        // the organization is not created either, so a later run starts from a clean state.
+        UUID organization = UUID.randomUUID();
+        UseRulesProvisioning failing =
+                id -> {
+                    throw new IllegalStateException("rules unavailable");
+                };
+        DevSeeder seeder = new DevSeeder(jdbc, authentik, occupancy, tx, failing);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> seeder.org(organization, "Atomic seed test", "CLIENT"))
+                .hasMessageContaining("rules unavailable");
+
+        assertThat(
+                        system(() ->
+                                count(
+                                        "SELECT count(*) FROM organization WHERE id = ?",
+                                        organization)))
+                .isZero();
     }
 }

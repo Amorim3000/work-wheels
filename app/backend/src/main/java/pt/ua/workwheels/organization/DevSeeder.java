@@ -101,19 +101,20 @@ class DevSeeder implements ApplicationRunner {
         LOG.info("Development seed applied ({} personas)", PERSONAS.size());
     }
 
-    private void org(UUID id, String name, String kind) {
-        jdbc.sql(
-                        "INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
-                .params(id, name, kind)
-                .update();
-        if ("CLIENT".equals(kind)) {
-            // WW-23 default rules; a row a client manager already changed is kept.
-            TenantContext.system(() ->
-                    tx.execute(status -> {
+    void org(UUID id, String name, String kind) {
+        // One system-scope transaction: the organization and, for a client, its WW-23 default
+        // rules; a row a client manager already changed is kept.
+        TenantContext.system(() ->
+                tx.execute(status -> {
+                    jdbc.sql(
+                                    "INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+                            .params(id, name, kind)
+                            .update();
+                    if ("CLIENT".equals(kind)) {
                         useRules.ensureDefaultRules(id);
-                        return null;
-                    }));
-        }
+                    }
+                    return null;
+                }));
     }
 
     /**
