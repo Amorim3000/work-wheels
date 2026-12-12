@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.MaintenanceChange;
 import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
@@ -70,8 +71,8 @@ class SystemFleetApi implements FleetApi {
      * vehicle that starts a trip meanwhile is seen as IN_USE and left alone.
      */
     @Override
-    public void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
-        retrying(() -> vehicles.markUnderMaintenanceUnlessInUse(vehicleId));
+    public void markUnderMaintenanceUnlessInUse(UUID vehicleId, MaintenanceChange cause) {
+        retrying(() -> vehicles.markUnderMaintenanceUnlessInUse(vehicleId, cause));
     }
 
     /**
@@ -80,9 +81,9 @@ class SystemFleetApi implements FleetApi {
      * caller's check and this move commit together (WW-35, W35-D8).
      */
     @Override
-    public boolean releaseFromMaintenance(UUID vehicleId) {
+    public boolean releaseFromMaintenance(UUID vehicleId, MaintenanceChange cause) {
         try {
-            return TenantContext.system(() -> vehicles.releaseFromMaintenance(vehicleId));
+            return TenantContext.system(() -> vehicles.releaseFromMaintenance(vehicleId, cause));
         } catch (VehicleVersionConflictException conflict) {
             throw new VehicleBusyException();
         }

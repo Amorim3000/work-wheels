@@ -36,7 +36,7 @@ public interface FleetApi {
      * write; the default only serves test doubles, {@code SystemFleetApi} does it atomically.
      * Idempotent; unknown ids fail like {@link #markUnderMaintenance}.
      */
-    default void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+    default void markUnderMaintenanceUnlessInUse(UUID vehicleId, MaintenanceChange cause) {
         findById(vehicleId)
                 .filter(v -> !"IN_USE".equals(v.state()))
                 .ifPresent(v -> markUnderMaintenance(vehicleId));
@@ -50,7 +50,7 @@ public interface FleetApi {
      * the vehicle row locked, and joins the caller's transaction when there is one. Returns true
      * when the vehicle was moved. Unknown ids fail like {@link #markUnderMaintenance}.
      */
-    boolean releaseFromMaintenance(UUID vehicleId);
+    boolean releaseFromMaintenance(UUID vehicleId, MaintenanceChange cause);
 
     /**
      * Idempotent by identifier (synthetic data loading only): returns the existing vehicle

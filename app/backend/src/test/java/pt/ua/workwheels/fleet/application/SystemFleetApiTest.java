@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import pt.ua.workwheels.fleet.api.MaintenanceChange;
 import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
 
@@ -18,6 +19,8 @@ class SystemFleetApiTest {
     private final VehicleService vehicles = mock(VehicleService.class);
     private final SystemFleetApi fleet = new SystemFleetApi(vehicles);
     private final UUID id = UUID.randomUUID();
+    private final MaintenanceChange change =
+            new MaintenanceChange(UUID.randomUUID(), "tech-1", java.time.Instant.EPOCH);
 
     @Test
     void aConflictThatClearsIsRetriedAndTheCallerNeverSeesIt() {
@@ -25,22 +28,22 @@ class SystemFleetApiTest {
                 .doThrow(new VehicleVersionConflictException())
                 .doNothing()
                 .when(vehicles)
-                .markUnderMaintenanceUnlessInUse(id);
+                .markUnderMaintenanceUnlessInUse(id, change);
 
-        fleet.markUnderMaintenanceUnlessInUse(id);
+        fleet.markUnderMaintenanceUnlessInUse(id, change);
 
-        verify(vehicles, times(3)).markUnderMaintenanceUnlessInUse(id);
+        verify(vehicles, times(3)).markUnderMaintenanceUnlessInUse(id, change);
     }
 
     @Test
     void whenEveryAttemptConflictsTheCallerGetsTheFleetApiBusyExceptionNotADomainException() {
         doThrow(new VehicleVersionConflictException())
                 .when(vehicles)
-                .markUnderMaintenanceUnlessInUse(id);
+                .markUnderMaintenanceUnlessInUse(id, change);
 
-        assertThatThrownBy(() -> fleet.markUnderMaintenanceUnlessInUse(id))
+        assertThatThrownBy(() -> fleet.markUnderMaintenanceUnlessInUse(id, change))
                 .isInstanceOf(VehicleBusyException.class);
-        verify(vehicles, times(5)).markUnderMaintenanceUnlessInUse(id);
+        verify(vehicles, times(5)).markUnderMaintenanceUnlessInUse(id, change);
     }
 
     @Test
@@ -53,15 +56,15 @@ class SystemFleetApiTest {
 
     @Test
     void theReleaseIsOneAttemptBecauseTheRowIsLockedAndAConflictIsReportedAsBusy() {
-        when(vehicles.releaseFromMaintenance(id)).thenReturn(true);
-        assertThat(fleet.releaseFromMaintenance(id)).isTrue();
-        verify(vehicles, times(1)).releaseFromMaintenance(id);
+        when(vehicles.releaseFromMaintenance(id, change)).thenReturn(true);
+        assertThat(fleet.releaseFromMaintenance(id, change)).isTrue();
+        verify(vehicles, times(1)).releaseFromMaintenance(id, change);
 
         UUID other = UUID.randomUUID();
-        when(vehicles.releaseFromMaintenance(other))
+        when(vehicles.releaseFromMaintenance(other, change))
                 .thenThrow(new VehicleVersionConflictException());
-        assertThatThrownBy(() -> fleet.releaseFromMaintenance(other))
+        assertThatThrownBy(() -> fleet.releaseFromMaintenance(other, change))
                 .isInstanceOf(VehicleBusyException.class);
-        verify(vehicles, times(1)).releaseFromMaintenance(other);
+        verify(vehicles, times(1)).releaseFromMaintenance(other, change);
     }
 }

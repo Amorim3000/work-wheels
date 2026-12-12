@@ -30,6 +30,10 @@ public interface TicketJpaRepository extends JpaRepository<TicketEntity, UUID> {
             "select count(t) > 0 from TicketEntity t where t.vehicleId = :vehicleId and t.blocking = true and t.status <> 'RESOLVED'")
     boolean existsUnresolvedBlocking(@Param("vehicleId") UUID vehicleId);
 
+    @Query(
+            "select count(t) > 0 from TicketEntity t where t.vehicleId = :vehicleId and t.status <> 'RESOLVED'")
+    boolean existsUnresolved(@Param("vehicleId") UUID vehicleId);
+
     /**
      * A PostgreSQL advisory lock held until the surrounding transaction ends. Every ticket write of
      * the vehicle takes it (W116-F-26, decision E6; W35-D8), and so does the decision to release

@@ -1,0 +1,26 @@
+package pt.ua.workwheels.fleet.api;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * C2: a vehicle can no longer serve bookings that have not started. Published only after the fleet
+ * transaction commits. The event is not the guarantee: the durable record is the vehicle's state
+ * and the history entry with the same version, which a recovery sweep reads (FR-018).
+ *
+ * @param organizationId at the time of the change; null when unallocated
+ * @param vehicleVersion the version after the change: an unambiguous transition id
+ */
+public record VehicleWithdrawn(
+        UUID vehicleId,
+        UUID organizationId,
+        Reason reason,
+        Instant occurredAt,
+        long vehicleVersion) {
+    /** BLOCKED is reserved for WW-28/WW-32; nothing in WW-91 emits it. */
+    public enum Reason {
+        DEACTIVATED,
+        RETIRED,
+        BLOCKED
+    }
+}

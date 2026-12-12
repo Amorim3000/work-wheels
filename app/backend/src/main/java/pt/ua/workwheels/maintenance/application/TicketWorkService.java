@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.MaintenanceChange;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 import pt.ua.workwheels.maintenance.domain.FieldError;
 import pt.ua.workwheels.maintenance.domain.Ticket;
@@ -139,7 +140,9 @@ public class TicketWorkService {
         if (hasActiveBlockingFault(resolved.vehicleId())) {
             return VehicleRelease.KEPT_BY_FAULT;
         }
-        return fleet.releaseFromMaintenance(resolved.vehicleId())
+        MaintenanceChange cause =
+                new MaintenanceChange(resolved.id(), resolved.assigneeSubject(), clock.instant());
+        return fleet.releaseFromMaintenance(resolved.vehicleId(), cause)
                 ? VehicleRelease.RELEASED
                 : VehicleRelease.NOT_IN_MAINTENANCE;
     }
@@ -211,7 +214,8 @@ public class TicketWorkService {
     private VehicleRelease recheckFault(UUID vehicleId, VehicleRelease released) {
         try {
             if (hasActiveBlockingFault(vehicleId)) {
-                fleet.markUnderMaintenanceUnlessInUse(vehicleId);
+                fleet.markUnderMaintenanceUnlessInUse(
+                        vehicleId, new MaintenanceChange(null, null, clock.instant()));
                 return VehicleRelease.KEPT_BY_FAULT;
             }
             return released;

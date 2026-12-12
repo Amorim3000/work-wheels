@@ -37,4 +37,9 @@ public interface VehicleRepository {
      * rows), without loading attributes.
      */
     List<VehicleStatus> findAllStatuses();
+
+    /** Read without loading the vehicle, so that a later locked read is fresh. */
+    Optional<Allocation> allocationOf(UUID id);
+
+    record Allocation(UUID organizationId, VehicleState state, boolean active) {}
 }

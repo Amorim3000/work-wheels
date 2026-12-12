@@ -9,9 +9,9 @@ import java.util.regex.Pattern;
 /**
  * Vehicle aggregate. Pure domain: no Spring, JPA or MQTT. Edits only ever touch type and
  * attributes; state, active flag and organization are carried over unchanged, so a metadata edit
- * cannot erase them. {@code active} (ADR 0013) is independent of {@code state}; there is no
- * activation operation yet (own story). Identifiers are trimmed here and unique case-insensitively
- * (database index on lower(identifier), PROPOSED H6).
+ * cannot erase them. {@code active} (ADR 0013) is independent of {@code state}: the lifecycle
+ * operations (WW-91) never make an unavailable vehicle available. Identifiers are trimmed here and
+ * unique case-insensitively (database index on lower(identifier), PROPOSED H6).
  */
 public record Vehicle(
         UUID id,
@@ -125,6 +125,98 @@ public record Vehicle(
                 active,
                 attributes,
                 organization,
+                currentHubId,
+                version);
+    }
+
+    /**
+     * WW-91 (FR-001, FR-002): sets the flag and nothing else. A repeat returns this instance, as
+     * every lifecycle operation that has nothing to change.
+     */
+    public Vehicle activate(Long expectedVersion) {
+        requireOperable(expectedVersion);
+        return active ? this : withLifecycle(state, true);
+    }
+
+    /** FR-003: clears the flag; a vehicle in use is refused (P1/B). */
+    public Vehicle deactivate(Long expectedVersion) {
+        requireOperable(expectedVersion);
+        if (!active) {
+            return this;
+        }
+        if (state == VehicleState.IN_USE) {
+            throw conflict();
+        }
+        return withLifecycle(state, false);
+    }
+
+    /**
+     * FR-006: terminal, inactive, and nothing else: the vehicle stays allocated and at its hub
+     * until its removal is confirmed (XD-12).
+     */
+    public Vehicle retire(Long expectedVersion) {
+        requireOperable(expectedVersion);
+        if (state == VehicleState.RESERVED || state == VehicleState.IN_USE) {
+            throw conflict();
+        }
+        return withLifecycle(VehicleState.RETIRED, false);
+    }
+
+    /**
+     * FR-006a: a retired vehicle that physically left loses its organization and hub. Order:
+     * validation, no-op, not retired, stale version.
+     */
+    public Vehicle confirmRemoval(Long expectedVersion) {
+        requireVersion(expectedVersion);
+        if (organizationId == null && currentHubId == null && state == VehicleState.RETIRED) {
+            return this;
+        }
+        if (state != VehicleState.RETIRED) {
+            throw conflict();
+        }
+        if (!expectedVersion.equals(version)) {
+            throw new VehicleVersionConflictException();
+        }
+        return new Vehicle(id, identifier, type, state, active, attributes, null, null, version);
+    }
+
+    /** Why a vehicle that is not retired cannot be removed: validation before the state. */
+    public static RuntimeException removalRefused(
+            Long expectedVersion, VehicleState state, boolean active) {
+        requireVersion(expectedVersion);
+        return new VehicleLifecycleConflictException(state, active);
+    }
+
+    /** Order (contract C1): validation, retired, stale version; then no-op and state guard. */
+    private void requireOperable(Long expectedVersion) {
+        requireVersion(expectedVersion);
+        if (state == VehicleState.RETIRED) {
+            throw conflict();
+        }
+        if (!expectedVersion.equals(version)) {
+            throw new VehicleVersionConflictException();
+        }
+    }
+
+    private static void requireVersion(Long expectedVersion) {
+        if (expectedVersion == null) {
+            throw new VehicleValidationException(List.of(new FieldError("version", "is required")));
+        }
+    }
+
+    private VehicleLifecycleConflictException conflict() {
+        return new VehicleLifecycleConflictException(state, active);
+    }
+
+    private Vehicle withLifecycle(VehicleState newState, boolean newActive) {
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                newState,
+                newActive,
+                attributes,
+                organizationId,
                 currentHubId,
                 version);
     }
