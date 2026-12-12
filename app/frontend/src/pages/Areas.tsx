@@ -4,6 +4,7 @@ import { useSession } from "../auth/session";
 import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
 import { FleetDashboard } from "./Dashboard";
 import { DepartmentsPanel } from "./Departments";
+import { DepartmentUsagePanel } from "./DepartmentUsage";
 import { HubsPanel } from "./Hubs";
 import { RulesOfUsePanel } from "./RulesOfUse";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
@@ -373,6 +374,7 @@ export function ClientArea() {
       <VehicleInventory orgs={orgs} />
       <TechnicalMetricsPanel />
       <Orgs orgs={orgs} error={error} />
+      <DepartmentUsagePanel />
       <DepartmentsPanel />
       <RulesOfUsePanel />
       <InviteForm roles={["EMPLOYEE"]} />
