@@ -63,10 +63,12 @@ test('every state is said in words, the period is chosen by keyboard and a narro
   expect(overflow).toBeLessThanOrEqual(0);
   await accessible(page);
 
+  // Signing in already shows this page once, so the requests made before the key press are not counted.
+  const before = asked.length;
   const period = panel(page).getByRole('combobox', { name: /^Period/ });
   await period.focus();
   await page.keyboard.press('ArrowUp'); // Last month -> This month
   await expect(period).toHaveValue('THIS_MONTH');
-  await expect.poll(() => asked.length).toBe(2);
-  expect(asked[1]).not.toBe(asked[0]);
+  await expect.poll(() => asked.length).toBe(before + 1);
+  expect(asked[before]).not.toBe(asked[before - 1]);
 });
