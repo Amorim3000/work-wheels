@@ -35,7 +35,11 @@ PO-24-1/XD-22 (what counts), PO-24-2 (measure and convention), PO-24-3 (zone, pr
 
 ## Evidence
 
-Filled in by the verification of this branch; see PR #115.
+Run locally on `3d51988`, 2026-12-12:
+
+- `make verify`: 763 unit, 822 integration and Cucumber, 206 frontend tests, no failures.
+- `make e2e`: 112 of 112.
+- Reviews: two read-only AI subagents (no defect found in this story) and one Codex run, whose only finding is the missing booking source.
 
 ## AI assistance
 

@@ -2,7 +2,9 @@
 
 # WW-24 — Traceability
 
-**Planned tests, not executed.** Umbrella Xray Test [WW-39](https://work-wheels-tqs.atlassian.net/browse/WW-39) is "Not executed". Per-criterion Tests do not exist yet; QA creates them and their `@TEST` key is pending.
+**Update 2026-12-12.** The implementation and its tests exist (see [handoff.md](handoff.md)); no per-criterion Xray Test exists and no Xray execution is recorded. AC1–AC4 with real bookings and trips are **not** demonstrated: they are covered by unit tests and by integration tests over test doubles (`DepartmentUsageQueryTest`, `DepartmentUsageApiIT`, `reporting/domain/*Test`). AC5 is shown through HTTP for departments and quotas (`DepartmentUsageApiIT`).
+
+**Planned per-criterion scenarios, not executed as written.** Umbrella Xray Test [WW-39](https://work-wheels-tqs.atlassian.net/browse/WW-39) is "Not executed". Per-criterion Tests do not exist yet; QA creates them and their `@TEST` key is pending.
 
 | Jira AC | Phase | FR / BR / UC / XD | Gherkin scenario ([test-strategy.md](test-strategy.md)) | Umbrella Xray Test | Proposed per-criterion Test (QA to create) | Tags |
 | --- | --- | --- | --- | --- | --- | --- |
