@@ -26,11 +26,12 @@ Implementation started while the specification still lacked the independent appr
 
 ## Evidence
 
-| Check | Result |
+| Check, on `16fd2de` | Result |
 | --- | --- |
-| Backend `mvnw verify` (unit, PostgreSQL, Cucumber, ArchUnit, upgrade) | 756 unit and 832 integration tests, no failures |
-| Frontend tests, lint, build | 210 tests, clean |
-| `make e2e` | 110 of 111 in each of two runs, on a commit before the review fixes. Run 1: the vehicle edit test matched two status messages (fixed in the integration base). Run 2: one sign-in failed with "Something went wrong reaching the sign-in service"; that test had passed in run 1 |
+| `make verify` (lint, backend `verify`, frontend, simulator, scripts, promtool, strict docs) | passed: 756 unit, 832 integration and Cucumber, 210 frontend tests |
+| `make e2e` | 111 of 111 passed |
+
+Two earlier e2e runs, before the review fixes, each had one failure. The vehicle edit test matched two status messages (fixed in the integration base). One sign-in failed with "Something went wrong reaching the sign-in service"; it did not recur, and its cause was not identified.
 
 ## Known limits
 
