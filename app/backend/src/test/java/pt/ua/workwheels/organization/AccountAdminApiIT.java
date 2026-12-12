@@ -381,20 +381,17 @@ class AccountAdminApiIT {
     }
 
     @Test
-    void aRemovedAdminIsNotRecreatedByAStaleAdminClaimButANewAdminIsProvisionedOnce()
-            throws Exception {
-        db.system(() ->
-                jdbc.sql("DELETE FROM membership WHERE subject = ? AND role = 'ADMIN'")
-                        .param(admin)
-                        .update());
-        assertThat(send(get("/api/v1/admin/accounts"), adminToken(admin), null).getStatus())
+    void underTheRuleInForceTheAdminGroupNeverAddsAdminToAClientAccount() throws Exception {
+        // ADR 0014 as approved re-adds ADMIN for a token that claims the group, but never to a
+        // client account (WW-22 invariant) or a deactivated one (FR-011). Q12 is in
+        // LocalRoleAuthorityIT.
+        String claimsAdmin =
+                TestTokens.token(employeeA, "work-wheels-employee", "work-wheels-admin");
+        assertThat(send(get("/api/v1/admin/accounts"), claimsAdmin, null).getStatus())
                 .isEqualTo(403);
-        assertThat(db.rows(admin)).isEmpty();
-
-        String newcomer = "new-adm-" + UUID.randomUUID();
-        assertThat(send(get("/api/v1/admin/accounts"), adminToken(newcomer), null).getStatus())
+        assertThat(send(get("/api/v1/demo/employee"), claimsAdmin, null).getStatus())
                 .isEqualTo(200);
-        assertThat(db.rows(newcomer)).containsExactly("ADMIN:-");
+        assertThat(db.rows(employeeA)).containsExactly("EMPLOYEE:" + a.defaultDepartment());
     }
 
     @Test

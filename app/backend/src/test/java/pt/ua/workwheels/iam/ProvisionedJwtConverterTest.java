@@ -183,12 +183,14 @@ class ProvisionedJwtConverterTest {
     }
 
     @Test
-    void aStaleAdminClaimNeverRecreatesAdminForAnExistingAccount() {
-        // WW-86 (coordinator decision 2026-12-07, Q12): ADMIN is provisioned from the Authentik
-        // group only at first provisioning. An account that already exists without ADMIN (never
-        // granted, or removed) does not get it back from a token that still claims the group.
+    void theAuthentikAdminGroupAddsAdminToAnIdentityThatAlreadyHoldsAnotherRole() {
+        // The rule in force (ADR 0014). Whether the service adds it is its own decision: never for
+        // a deactivated or client account.
         given(memberships.findBySubject("ines"))
                 .willReturn(List.of(membership("ines", Role.FLEET_MANAGER)));
+        given(memberships.provisionAdmin("ines"))
+                .willReturn(
+                        Optional.of(new Membership("ines", Role.ADMIN, null, null, null, null)));
         assertThat(
                         roles(
                                 jwt(
@@ -199,8 +201,27 @@ class ProvisionedJwtConverterTest {
                                                         List.of(
                                                                 "work-wheels-fleet-manager",
                                                                 "work-wheels-admin")))))
+                .containsExactlyInAnyOrder("ROLE_FLEET_MANAGER", "ROLE_ADMIN");
+    }
+
+    @Test
+    void underLocalAuthorityAStaleAdminClaimNeverRecreatesAdminForAnExistingAccount() {
+        // Q12 option A (open, with the ADR 0014 amendment): ADMIN from the group only at first
+        // provisioning; an account that exists without ADMIN does not get it back.
+        var local = new ProvisionedJwtConverter(memberships, BusinessRoleAuthority.MEMBERSHIPS);
+        given(memberships.findBySubject("ines"))
+                .willReturn(List.of(membership("ines", Role.FLEET_MANAGER)));
+        var token =
+                jwt(
+                        "ines",
+                        b ->
+                                b.claim(
+                                        "groups",
+                                        List.of("work-wheels-fleet-manager", "work-wheels-admin")));
+        assertThat(local.authorities(token).stream().map(a -> a.getAuthority()))
                 .containsExactly("ROLE_FLEET_MANAGER");
         verify(memberships, never()).provisionAdmin("ines");
+        verify(memberships, never()).provisionFirstAdmin("ines");
     }
 
     @Test

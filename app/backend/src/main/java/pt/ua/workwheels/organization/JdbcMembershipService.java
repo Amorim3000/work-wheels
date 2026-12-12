@@ -180,17 +180,23 @@ public class JdbcMembershipService implements MembershipService {
      */
     @Override
     public Optional<Membership> provisionAdmin(String subject) {
-        return inSystemScope(() -> provisionAdminRow(subject));
+        return inSystemScope(() -> provisionAdminRow(subject, false));
+    }
+
+    @Override
+    public Optional<Membership> provisionFirstAdmin(String subject) {
+        return inSystemScope(() -> provisionAdminRow(subject, true));
     }
 
     /**
-     * WW-86 (coordinator decision 2026-12-07, Q12): ADMIN comes from the Authentik group only at
-     * first provisioning, when the subject has no account yet. An existing account (with ADMIN
-     * removed, never granted, or deactivated) gets nothing from a token that still claims the
-     * group. Two concurrent first requests of a new admin: the second waits on the account key,
-     * then finds the ADMIN membership the first committed.
+     * A new subject gets its account and ADMIN in one transaction; two concurrent first requests
+     * meet on the account key and the second finds what the first committed. For an existing
+     * account the row is locked first (XD-17 order), so a concurrent deactivation either commits
+     * before (nothing is added) or waits for this transaction; ADMIN is added only to an active
+     * account outside any client organization, and only under the rule in force ({@code
+     * firstOnly=false}, see {@link MembershipService#provisionFirstAdmin}).
      */
-    private Optional<Membership> provisionAdminRow(String subject) {
+    private Optional<Membership> provisionAdminRow(String subject, boolean firstOnly) {
         int created =
                 jdbc.sql(
                                 "INSERT INTO account (subject) VALUES (?) ON CONFLICT (subject) DO NOTHING")
@@ -201,7 +207,22 @@ public class JdbcMembershipService implements MembershipService {
                     .param(subject)
                     .update();
         } else {
-            lockedStatus(subject);
+            boolean eligible =
+                    jdbc.sql(
+                                    """
+                                    SELECT a.status = 'ACTIVE' AND coalesce(o.kind, 'OPERATOR') = 'OPERATOR'
+                                    FROM account a LEFT JOIN organization o ON o.id = a.organization_id
+                                    WHERE a.subject = ? FOR UPDATE OF a\
+                                    """)
+                            .param(subject)
+                            .query(Boolean.class)
+                            .single();
+            if (eligible && !firstOnly) {
+                jdbc.sql(
+                                "INSERT INTO membership (subject, role) VALUES (?, 'ADMIN') ON CONFLICT (subject, role) DO NOTHING")
+                        .param(subject)
+                        .update();
+            }
         }
         return findBySubjectAndRole(subject, Role.ADMIN);
     }

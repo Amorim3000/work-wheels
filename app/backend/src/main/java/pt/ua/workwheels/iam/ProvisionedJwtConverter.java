@@ -25,10 +25,11 @@ import pt.ua.workwheels.organization.api.Role;
  *   <li>A deactivated account has no memberships for this lookup, and invitation binding and ADMIN
  *       provisioning refuse it inside their own transaction (WW-86 FR-011): stale claims, an old
  *       invitation or an old session give nothing.
- *   <li>Provisioning runs only for an identity with no membership: first the invitation named by
- *       the token, otherwise ADMIN from the Authentik admin group, and the latter only when no
- *       account exists yet (WW-86, coordinator decision 2026-12-07). A removed ADMIN is never
- *       re-created by a token that still claims the group.
+ *   <li>An invitation is bound only for an identity with no membership. ADMIN comes from the
+ *       Authentik admin group: under the rule in force it is added when the token claims the group
+ *       and the account lacks it; under {@link BusinessRoleAuthority#MEMBERSHIPS} only when no
+ *       account exists yet (Q12 option A, open with the ADR 0014 amendment), so a removed ADMIN is
+ *       never re-created by a stale claim.
  *   <li>ADMIN needs both the local membership and the group claim; no role implies another.
  *   <li>Business roles follow {@link BusinessRoleAuthority}.
  * </ul>
@@ -77,16 +78,20 @@ public final class ProvisionedJwtConverter implements Converter<Jwt, AbstractAut
     private List<Membership> membershipsOf(Jwt jwt, Set<String> claimed) {
         String subject = jwt.getSubject();
         List<Membership> held = new ArrayList<>(memberships.findBySubject(subject));
-        if (!held.isEmpty()) {
-            return held;
+        if (held.isEmpty()) {
+            invitation(jwt).ifPresent(held::add);
         }
-        Optional<Membership> invited = invitation(jwt);
-        if (invited.isPresent()) {
-            held.add(invited.get());
-        } else if (claimed.contains(Role.ADMIN.authority())) {
-            // The Authentik admin group is the explicit assignment; ADMIN never follows from
-            // another role, and is provisioned only for a subject without an account.
-            memberships.provisionAdmin(subject).ifPresent(held::add);
+        // The Authentik admin group is the explicit assignment; ADMIN never follows from another
+        // role.
+        if (claimed.contains(Role.ADMIN.authority())
+                && held.stream().noneMatch(m -> m.role() == Role.ADMIN)) {
+            if (authority == BusinessRoleAuthority.MEMBERSHIPS) {
+                if (held.isEmpty()) {
+                    memberships.provisionFirstAdmin(subject).ifPresent(held::add);
+                }
+            } else {
+                memberships.provisionAdmin(subject).ifPresent(held::add);
+            }
         }
         return held;
     }

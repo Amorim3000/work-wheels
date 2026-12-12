@@ -63,6 +63,8 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 })
 class AccountConcurrencyIT {
     private static final int ROUNDS = 10;
+    private static final UUID OPERATOR = UUID.fromString("bf1e5b18-4b4e-42df-874e-899838608531");
+    private static final UUID OPERATIONS = UUID.fromString("b9d0a4dd-3527-4fdd-88e9-9291c503a0f1");
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Fakes {
@@ -409,6 +411,24 @@ class AccountConcurrencyIT {
             assertThat(deactivated(person)).as("round %d: %s", i, outcome).isTrue();
             assertThat(db.rows(person)).as("round %d", i).doesNotContain("ADMIN:-");
             assertThat(memberships.findBySubject(person)).isEmpty();
+        }
+    }
+
+    @Test
+    void adminProvisioningAndDeactivationOfAnOperatorAccountNeverBothWin() throws Exception {
+        // An operator account may receive ADMIN from the group (rule in force); a deactivation
+        // refuses an ADMIN target. Whatever the order, never a deactivated account with ADMIN.
+        for (int i = 0; i < ROUNDS; i++) {
+            String person = db.member(OPERATOR, OPERATIONS, Role.TECHNICIAN);
+            List<Object> outcome =
+                    race(
+                            () -> accounts.deactivate(admin, person),
+                            () -> memberships.provisionAdmin(person));
+            boolean adminAdded = db.rows(person).contains("ADMIN:-");
+            assertThat(deactivated(person) ^ adminAdded).as("round %d: %s", i, outcome).isTrue();
+            if (adminAdded) {
+                assertThat(codeOf(outcome.get(0))).isEqualTo(Code.TARGET_NOT_ALLOWED);
+            }
         }
     }
 

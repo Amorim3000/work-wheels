@@ -118,6 +118,39 @@ class LocalRoleAuthorityIT {
                 .isEqualTo(200);
     }
 
+    @Test
+    void aRemovedAdminIsNotRecreatedByAStaleClaimButANewAdminIsProvisionedOnce() throws Exception {
+        // Q12 option A (open, with the ADR 0014 amendment).
+        var db = new OrganizationFixtures(jdbc, tx);
+        String removed = "adm-" + UUID.randomUUID();
+        db.system(() -> {
+            jdbc.sql("INSERT INTO account (subject) VALUES (?)").param(removed).update();
+            return null;
+        });
+        assertThat(
+                        status(
+                                get("/api/v1/admin/accounts")
+                                        .header(
+                                                "Authorization",
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                removed, "work-wheels-admin"))))
+                .isEqualTo(403);
+        assertThat(db.rows(removed)).isEmpty();
+
+        String newcomer = "new-adm-" + UUID.randomUUID();
+        assertThat(
+                        status(
+                                get("/api/v1/admin/accounts")
+                                        .header(
+                                                "Authorization",
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                newcomer, "work-wheels-admin"))))
+                .isEqualTo(200);
+        assertThat(db.rows(newcomer)).containsExactly("ADMIN:-");
+    }
+
     private int status(
             org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request)
             throws Exception {
