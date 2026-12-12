@@ -70,9 +70,9 @@ public class MembershipAdministration {
         if (!isMemberOf(organizationId, subject)) {
             throw new MembershipRefusal(Code.MEMBER_NOT_FOUND, "Member not found");
         }
-        Optional<String> status = lockAccount(subject);
+        Optional<LockedAccount> account = lockAccount(subject);
         Map<Role, UUID> held = lockMemberships(organizationId, subject);
-        if (status.isEmpty() || held.isEmpty()) {
+        if (account.isEmpty() || held.isEmpty()) {
             throw new MembershipRefusal(Code.MEMBER_NOT_FOUND, "Member not found");
         }
         Set<Role> requested =
@@ -82,12 +82,17 @@ public class MembershipAdministration {
         Set<Role> manageable = MembershipPolicy.manageableBy(actorRoles);
         Set<Role> changed = EnumSet.copyOf(requested);
         held.keySet().stream().filter(manageable::contains).forEach(changed::add);
-        if (!manageable.containsAll(requested)
-                || !MembershipPolicy.mayChange(actorRoles, actor, subject, changed)) {
+        // ADMIN is a platform assignment (ADR 0014): an account holding it is never changed through
+        // the product, whatever the role asked. holds_admin is read from the account, because the
+        // ADMIN row has no organization and a client scope cannot see it (V17).
+        if (account.get().holdsAdmin()
+                || !manageable.containsAll(requested)
+                || !MembershipPolicy.mayChange(actorRoles, actor, subject, changed)
+                || !fitsOrganization(organizationId, requested)) {
             throw new MembershipRefusal(
                     Code.TARGET_NOT_ALLOWED, "This change is outside the caller's authority");
         }
-        if ("DEACTIVATED".equals(status.get())) {
+        if ("DEACTIVATED".equals(account.get().status())) {
             throw new MembershipRefusal(Code.ACCOUNT_DEACTIVATED, "The account is deactivated");
         }
         UUID department =
@@ -116,10 +121,14 @@ public class MembershipAdministration {
                     .update();
         }
         for (Role role : result) {
-            // The primary key (subject, role) is the final duplicate guard (DEC-12, AC4).
+            if (held.containsKey(role)) {
+                continue;
+            }
+            // No ON CONFLICT: the account row is locked, so the only way this row can already
+            // exist is in another organization, which the composite key of V17 refuses. A
+            // conflict must fail the change, never report it as done (DEC-12, AC4).
             jdbc.sql(
-                            "INSERT INTO membership (subject, role, organization_id, department_id) VALUES (?, ?, ?, ?)"
-                                    + " ON CONFLICT (subject, role) DO NOTHING")
+                            "INSERT INTO membership (subject, role, organization_id, department_id) VALUES (?, ?, ?, ?)")
                     .params(subject, role.name(), organizationId, department)
                     .update();
         }
@@ -200,11 +209,31 @@ public class MembershipAdministration {
                 > 0;
     }
 
-    private Optional<String> lockAccount(String subject) {
-        return jdbc.sql("SELECT status FROM account WHERE subject = ? FOR UPDATE")
+    private record LockedAccount(String status, boolean holdsAdmin) {}
+
+    private Optional<LockedAccount> lockAccount(String subject) {
+        return jdbc.sql("SELECT status, holds_admin FROM account WHERE subject = ? FOR UPDATE")
                 .param(subject)
-                .query(String.class)
+                .query((rs, n) -> new LockedAccount(rs.getString(1), rs.getBoolean(2)))
                 .optional();
+    }
+
+    /**
+     * Operator roles belong to the operator organization, client roles to a client organization
+     * (V17 enforces the same in the database). A role change never moves an account (FR-022).
+     */
+    private boolean fitsOrganization(UUID organizationId, Set<Role> roles) {
+        boolean operator =
+                jdbc.sql("SELECT kind = 'OPERATOR' FROM organization WHERE id = ?")
+                        .param(organizationId)
+                        .query(Boolean.class)
+                        .optional()
+                        .orElseThrow(() ->
+                                new MembershipRefusal(Code.MEMBER_NOT_FOUND, "Member not found"));
+        return roles.stream()
+                .allMatch(r ->
+                        r != Role.ADMIN
+                                && (r == Role.FLEET_MANAGER || r == Role.TECHNICIAN) == operator);
     }
 
     private Map<Role, UUID> lockMemberships(UUID organizationId, String subject) {
