@@ -204,6 +204,12 @@ public class SecurityConfiguration {
                 .hasAnyRole("CLIENT_MANAGER", "FLEET_MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/reporting/technical-metrics")
                 .hasAnyRole("CLIENT_MANAGER", "FLEET_MANAGER", "ADMIN")
+                // WW-24 department usage: client manager only, whatever other roles the caller has
+                // or lacks; HEAD too.
+                .requestMatchers(HttpMethod.GET, "/api/v1/department-usage")
+                .hasRole("CLIENT_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/department-usage")
+                .hasRole("CLIENT_MANAGER")
                 // Who may invite whom is decided by InvitationService; the route gate only keeps
                 // other roles out.
                 .requestMatchers(HttpMethod.POST, "/api/v1/invitations")
