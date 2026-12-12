@@ -9,9 +9,11 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,10 @@ class TelemetryLagTest {
 
     /** A store whose write takes two seconds of the clock. */
     private TelemetryService service(LatestTelemetryStore.Write result) {
+        return service(result, Runnable::run);
+    }
+
+    private TelemetryService service(LatestTelemetryStore.Write result, Executor onCommit) {
         FleetApi fleet = mock(FleetApi.class);
         when(fleet.findByIdentifier("bike-001"))
                 .thenReturn(Optional.of(new VehicleRef(UUID.randomUUID(), "bike-001")));
@@ -45,7 +51,12 @@ class TelemetryLagTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> time.get());
         return new TelemetryService(
-                fleet, store, new TelemetryMetrics(registry), clock, Duration.ofMinutes(5));
+                fleet,
+                store,
+                new TelemetryMetrics(registry),
+                clock,
+                Duration.ofMinutes(5),
+                onCommit);
     }
 
     private static VehicleObservation observedAt(Instant instant) {
@@ -58,6 +69,21 @@ class TelemetryLagTest {
 
         assertThat(registry.get("telemetry.lag").timer().count()).isOne();
         assertThat(registry.get("telemetry.lag").timer().totalTime(TimeUnit.SECONDS)).isEqualTo(3);
+    }
+
+    @Test
+    void theLagIsRecordedOnlyOnceTheTransactionCommits() {
+        List<Runnable> waitingForCommit = new ArrayList<>();
+
+        service(LatestTelemetryStore.Write.APPLIED, waitingForCommit::add)
+                .ingest(observedAt(NOW.minusSeconds(1)));
+        // A rollback drops what waits, so nothing is timed yet.
+        assertThat(registry.get("telemetry.lag").timer().count()).isZero();
+
+        time.set(NOW.plusSeconds(4));
+        waitingForCommit.forEach(Runnable::run);
+
+        assertThat(registry.get("telemetry.lag").timer().totalTime(TimeUnit.SECONDS)).isEqualTo(5);
     }
 
     @Test

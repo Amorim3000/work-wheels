@@ -53,4 +53,36 @@ class ApiRequestMetricsFilterTest {
                                 .timer())
                 .isNotNull();
     }
+
+    @Test
+    void aReturned500AndAnEscapingExceptionAreServerErrors() throws Exception {
+        var registry = new SimpleMeterRegistry();
+        var filter = new ApiRequestMetricsFilter(registry, false);
+        var request = new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/v1/me");
+        jakarta.servlet.FilterChain returns500 =
+                (req, res) -> ((jakarta.servlet.http.HttpServletResponse) res).setStatus(500);
+        jakarta.servlet.FilterChain fails =
+                (req, res) -> {
+                    throw new jakarta.servlet.ServletException("boom");
+                };
+
+        filter.doFilter(
+                request, new org.springframework.mock.web.MockHttpServletResponse(), returns500);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        filter.doFilter(
+                                new org.springframework.mock.web.MockHttpServletRequest(
+                                        "GET", "/api/v1/me"),
+                                new org.springframework.mock.web.MockHttpServletResponse(),
+                                fails))
+                .isInstanceOf(jakarta.servlet.ServletException.class);
+
+        var requests = registry.find("workwheels.api.requests");
+        assertThat(requests.tag("server_error", "true").timer().count()).isEqualTo(2);
+        assertThat(
+                        registry.find("workwheels.api.requests")
+                                .tag("server_error", "false")
+                                .timer()
+                                .count())
+                .isZero();
+    }
 }

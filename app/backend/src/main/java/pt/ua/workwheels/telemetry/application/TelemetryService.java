@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.Executor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pt.ua.workwheels.fleet.api.FleetApi;
@@ -26,18 +27,21 @@ public class TelemetryService implements TelemetryIngestion {
     private final TelemetryMetrics metrics;
     private final Clock clock;
     private final Duration maxFutureSkew;
+    private final Executor onCommit;
 
     public TelemetryService(
             FleetApi fleet,
             LatestTelemetryStore store,
             TelemetryMetrics metrics,
             Clock clock,
-            Duration maxFutureSkew) {
+            Duration maxFutureSkew,
+            Executor onCommit) {
         this.fleet = fleet;
         this.store = store;
         this.metrics = metrics;
         this.clock = clock;
         this.maxFutureSkew = maxFutureSkew;
+        this.onCommit = onCommit;
     }
 
     @Override
@@ -66,8 +70,10 @@ public class TelemetryService implements TelemetryIngestion {
             case DUPLICATE -> IngestOutcome.DUPLICATE;
             case STALE -> IngestOutcome.STALE;
             case APPLIED -> {
-                // Read again: the single-statement upsert has committed when it returns.
-                metrics.lag(Duration.between(observation.observedAt(), clock.instant()));
+                // FR-003: the lag ends when the latest state is committed; a rolled-back write has
+                // none.
+                onCommit.execute(() ->
+                        metrics.lag(Duration.between(observation.observedAt(), clock.instant())));
                 log.info(
                         "Telemetry applied vehicle={} battery={}% hub={} locked={} faults={} observedAt={}",
                         ref.identifier(),
