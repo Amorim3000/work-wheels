@@ -127,7 +127,7 @@ class VehicleLifecycleApiIT extends LifecycleITSupport {
 
     @Test
     void refusalsSayWhatTheVehicleIsAndWriteNothing() throws Exception {
-        UUID inUse = vehicle("IN_USE", true, HOSPITAL_DA_RIA);
+        UUID inUse = vehicle("IN_USE", true, CLIENT);
         long version = version(inUse);
         for (String operation : new String[] {"deactivate", "retire"}) {
             MockHttpServletResponse response = operate(inUse, operation);
@@ -228,10 +228,9 @@ class VehicleLifecycleApiIT extends LifecycleITSupport {
                             .isBetween(Instant.now().minusSeconds(60), Instant.now());
                 });
 
-        UUID allocated = vehicle("AVAILABLE", true, HOSPITAL_DA_RIA);
+        UUID allocated = vehicle("AVAILABLE", true, CLIENT);
         assertThat(operate(allocated, "deactivate").getStatus()).isEqualTo(200);
-        assertThat(withdrawals.of(allocated).getLast().event().organizationId())
-                .isEqualTo(HOSPITAL_DA_RIA);
+        assertThat(withdrawals.of(allocated).getLast().event().organizationId()).isEqualTo(CLIENT);
 
         assertThat(operate(id, "retire").getStatus()).isEqualTo(200);
         assertThat(withdrawals.of(id)).hasSize(2);
@@ -292,7 +291,7 @@ class VehicleLifecycleApiIT extends LifecycleITSupport {
     @Test
     void theReadContractIsScopedByOrganizationAndGivesTheStateAtThePeriodStart() throws Exception {
         Instant before = Instant.now().minusSeconds(60);
-        UUID mine = vehicle("AVAILABLE", false, HOSPITAL_DA_RIA);
+        UUID mine = vehicle("AVAILABLE", false, CLIENT);
         assertThat(operate(mine, "activate").getStatus()).isEqualTo(200);
         Instant after = Instant.now().plusSeconds(60);
 
@@ -301,8 +300,8 @@ class VehicleLifecycleApiIT extends LifecycleITSupport {
                 .extracting(VehicleLifecycleChange::cause)
                 .containsExactly("REGISTER", "ACTIVATE");
         // The registration happened in the pool: the organization only sees what it owned.
-        TenantContext.Scope hospital = TenantContext.Scope.of(HOSPITAL_DA_RIA);
-        assertThat(TenantContext.call(hospital, () -> history.changesBetween(before, after)))
+        TenantContext.Scope client = TenantContext.Scope.of(CLIENT);
+        assertThat(TenantContext.call(client, () -> history.changesBetween(before, after)))
                 .filteredOn(e -> e.vehicleId().equals(mine))
                 .extracting(VehicleLifecycleChange::cause)
                 .containsExactly("ACTIVATE");
@@ -357,7 +356,7 @@ class VehicleLifecycleApiIT extends LifecycleITSupport {
                                             identifier,
                                             "ELECTRIC_BIKE",
                                             Map.of("model", "M"),
-                                            HOSPITAL_DA_RIA,
+                                            CLIENT,
                                             null))
                             .id();
         }

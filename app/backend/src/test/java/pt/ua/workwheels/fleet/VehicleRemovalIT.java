@@ -111,20 +111,20 @@ class VehicleRemovalIT extends LifecycleITSupport {
 
     @Test
     void onlyARetiredVehicleIsConfirmed() throws Exception {
-        UUID id = vehicle("AVAILABLE", true, HOSPITAL_DA_RIA);
+        UUID id = vehicle("AVAILABLE", true, CLIENT);
 
         MockHttpServletResponse response = operate(id, "confirm-removal");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(read(response, "$.code")).isEqualTo("VEHICLE_LIFECYCLE_CONFLICT");
         assertThat(read(response, "$.currentState")).isEqualTo("AVAILABLE");
-        assertThat(stored(id)).isEqualTo("AVAILABLE/true/" + HOSPITAL_DA_RIA + "/-");
+        assertThat(stored(id)).isEqualTo("AVAILABLE/true/" + CLIENT + "/-");
     }
 
     /** Q16, provisional until the PO confirms it. */
     @Test
     void anUnresolvedTicketKeepsTheVehicleInItsOrganizationUntilItIsResolved() throws Exception {
-        UUID id = vehicle("AVAILABLE", true, HOSPITAL_DA_RIA);
+        UUID id = vehicle("AVAILABLE", true, CLIENT);
         MockHttpServletResponse opened = openBlockingTicket(id);
         assertThat(opened.getStatus()).isEqualTo(201);
         assertThat(operate(id, "retire").getStatus()).isEqualTo(200);
@@ -133,14 +133,14 @@ class VehicleRemovalIT extends LifecycleITSupport {
 
         assertThat(refused.getStatus()).isEqualTo(409);
         assertThat(read(refused, "$.code")).isEqualTo("VEHICLE_HAS_UNRESOLVED_TICKETS");
-        assertThat(stored(id)).startsWith("RETIRED/false/" + HOSPITAL_DA_RIA);
+        assertThat(stored(id)).startsWith("RETIRED/false/" + CLIENT);
         resolve(UUID.fromString(read(opened, "$.id")), "carlos.mendes");
         assertThat(operate(id, "confirm-removal").getStatus()).isEqualTo(200);
     }
 
     @Test
     void theRemovalWaitsForATicketBeingWrittenAndThenSeesIt() throws Exception {
-        UUID id = vehicle("RETIRED", false, HOSPITAL_DA_RIA);
+        UUID id = vehicle("RETIRED", false, CLIENT);
         long version = version(id);
 
         MockHttpServletResponse response =
@@ -155,13 +155,13 @@ class VehicleRemovalIT extends LifecycleITSupport {
                                     "INSERT INTO maintenance_ticket (id, vehicle_id, organization_id, kind, priority, blocking, fault_category, description, status, created_by, created_at, deadline)"
                                             + " VALUES (gen_random_uuid(), ?, ?, 'REPAIR', 'P2', false, 'BRAKES', 'Synthetic', 'OPEN', 'test', now(), now() + interval '1 day')",
                                     id,
-                                    HOSPITAL_DA_RIA);
+                                    CLIENT);
                         },
                         () -> operate(fleet, id, "confirm-removal", version));
 
         assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(409);
         assertThat(read(response, "$.code")).isEqualTo("VEHICLE_HAS_UNRESOLVED_TICKETS");
-        assertThat(stored(id)).startsWith("RETIRED/false/" + HOSPITAL_DA_RIA);
+        assertThat(stored(id)).startsWith("RETIRED/false/" + CLIENT);
     }
 
     /** WW-23's quota change holds the organization FOR SHARE while it reads F. */
@@ -185,7 +185,7 @@ class VehicleRemovalIT extends LifecycleITSupport {
     /** A trip start (WW-87, not built) moves the vehicle to IN_USE under the row lock. */
     @Test
     void aRetirementThatLosesToATripStartIsRefusedAndTheTripKeepsItsVehicle() throws Exception {
-        UUID id = vehicle("AVAILABLE", true, HOSPITAL_DA_RIA);
+        UUID id = vehicle("AVAILABLE", true, CLIENT);
         long version = version(id);
 
         MockHttpServletResponse response =
@@ -206,7 +206,7 @@ class VehicleRemovalIT extends LifecycleITSupport {
 
     @Test
     void aDeactivationThatLosesToAStateChangeIsAVersionConflict() throws Exception {
-        UUID id = vehicle("AVAILABLE", true, HOSPITAL_DA_RIA);
+        UUID id = vehicle("AVAILABLE", true, CLIENT);
         long version = version(id);
 
         MockHttpServletResponse response =
@@ -246,7 +246,7 @@ class VehicleRemovalIT extends LifecycleITSupport {
 
     @Test
     void aStaleConfirmationAndAMissingVersionAreRefused() throws Exception {
-        UUID id = vehicle("RETIRED", false, HOSPITAL_DA_RIA);
+        UUID id = vehicle("RETIRED", false, CLIENT);
 
         MockHttpServletResponse stale = operate(fleet, id, "confirm-removal", version(id) - 1);
         assertThat(stale.getStatus()).isEqualTo(409);
@@ -256,7 +256,7 @@ class VehicleRemovalIT extends LifecycleITSupport {
         assertThat(missing.getStatus()).isEqualTo(422);
         assertThat(operate(fleet, UUID.randomUUID(), "confirm-removal", 0).getStatus())
                 .isEqualTo(404);
-        assertThat(stored(id)).startsWith("RETIRED/false/" + HOSPITAL_DA_RIA);
+        assertThat(stored(id)).startsWith("RETIRED/false/" + CLIENT);
     }
 
     private interface Call {

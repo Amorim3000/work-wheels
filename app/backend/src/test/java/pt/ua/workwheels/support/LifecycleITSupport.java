@@ -67,8 +67,11 @@ public abstract class LifecycleITSupport {
         }
     }
 
-    public static final UUID HOSPITAL_DA_RIA =
-            UUID.fromString("c5a995de-49f9-4541-9e48-57186f68e851");
+    /**
+     * An organization of these tests only. Never the seeded one: vehicles left there fill its hubs
+     * and break the data loader tests, which share the database.
+     */
+    public static final UUID CLIENT = UUID.randomUUID();
 
     @Autowired protected MockMvc mvc;
     @Autowired private Environment environment;
