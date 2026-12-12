@@ -1,4 +1,4 @@
-> Status: Draft — review consolidated 2026-12-07; not approved. Pending: XD-06 (AC rewording, PO); optional guard needs developer agreement.
+> Status: Draft, implemented 2026-12-12; not approved. Pending: XD-06 (AC rewording, PO); optional guard needs developer agreement.
 
 # Contract (owned by WW-13): vehicle allocation to a client organization — REST
 
@@ -22,7 +22,7 @@ Request:
 | Outcome | Status | Body |
 | --- | --- | --- |
 | Allocated | 200 | `{ "organizationId", "allocatedVehicleIds": [uuid…], "allocatedCount": 10, "allocatedVehiclesTotal": 60, "warnings": [] }` |
-| Allocated below the margin | 200 | as above with `"warnings": [{ "code": "HUB_MARGIN_LOW", "detail": "61 vehicles for 80 places; margin 0.75 recommends at most 60" }]` |
+| Allocated below the margin | 200 | as above with `"warnings": [{ "code": "HUB_MARGIN_LOW", "detail": "…", "sumEffectiveCapacity": 80, "allocatedVehicles": 61 }]` (same shape as the hub API; here `allocatedVehicles` is the total **after** the allocation, in the 409 problems it is the count **before**` |
 | BR23 would be broken | 409 | Problem `code: "HUB_CAPACITY_BELOW_FLEET"` (WW-105 code), extensions `sumEffectiveCapacity`, `allocatedVehicles`, `requested` |
 | Not enough eligible vehicles | 409 | Problem `code: "INSUFFICIENT_VEHICLES"`, extension `available` |
 | Allocated count changed since the form was shown | 409 | Problem `code: "ALLOCATION_CHANGED"`, extension `allocatedVehicles` (optional guard) |
@@ -46,4 +46,5 @@ Examples (C = sum of effective capacities, F = allocated before):
 
 - First client administrator: existing `POST /api/v1/invitations` with `role: "CLIENT_MANAGER", organizationId` (WW-85), as a separate step (Reviewer decision, RQ-4). Its errors (409 `IDENTITY_EXISTS` / `INVITATION_PENDING`, 502 `IDENTITY_PROVIDER_UNAVAILABLE` / `MAIL_UNAVAILABLE`) never affect the organization or its allocation.
 - `GET /api/v1/organizations` is unchanged; allocation data is not added to the `ADMIN` view (Reviewer decision, RQ-6).
-- Deallocation and reading the allocated count: not provided (the count is WW-105's).
+- Deallocation and reading the allocated count: not provided (the count is WW-105's). The UI counts the vehicles the operator already reads.
+- Large requests: one transaction lock is taken per vehicle examined. PostgreSQL's shared lock table (about 6 400 entries by default) bounds a single request well below 10 000; irrelevant at MVP fleet sizes, to revisit with bulk operations.

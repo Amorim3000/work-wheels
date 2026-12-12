@@ -67,3 +67,19 @@ Designed from the requirements before implementation; not executed, not approved
 | AC4 | "An invalid vehicle count is refused with a field error and nothing changes" (outline, 6 rows); "Allocation to an unknown or non-client organization is not found" (outline, 2 rows); "Invalid organization creation saves nothing (existing validation, unchanged)" (outline, 4 rows); "Organization names are unique case-sensitively"; `@pending_contract` "A repeated allocation with a stale expected count is refused" | I-3 | AT-US01-AC4 — Invalid input saves nothing |
 | AC5 | "Two organizations competing for the same supply" (`@concurrency`); "Two allocations to the same organization never break BR23 together" (`@concurrency`) | C-1, C-2, C-3, C-8, C-9 | AT-US01-AC5 — Concurrent allocations never share a vehicle |
 | AC6 | "Users without operator rights cannot create organizations or allocate vehicles" (outline, 8 rows); "A client manager sees neither other organizations nor unallocated vehicles"; "The platform admin sees organization names to invite client managers, but no allocation data"; "Allocated vehicles become visible to their organization only" | I-1, I-2, I-4, I-5 | AT-US01-AC6 — Non-operators cannot create, allocate or read other organizations |
+
+## Executable tests (2026-12-12)
+
+Automated, run locally; no Test keys and no Xray result exist yet.
+
+| Jira AC | What runs | Not demonstrated |
+| --- | --- | --- |
+| AC1 (staged wording) | `VehicleAllocationIT`, `VehicleAllocationEligibilityTest`, `organization-allocation.feature`, `allocation.spec.ts` | The literal Jira AC1 (create with a count), which BR23 makes impossible; waits for the PO (XD-06) |
+| AC2 | `VehicleAllocationIT`, the shortage scenario, `Allocation.test.ts` | — |
+| AC3 | `VehicleAllocationIT` (invitation and provider failure), the staged set-up scenario and browser journey | Delivery of the e-mail for the new organization is covered by `invitations.spec.ts`, not repeated here |
+| AC4 | `VehicleAllocationIT` (invalid bodies, unknown or operator organization) | — |
+| AC5 | `VehicleAllocationConcurrencyIT` (real PostgreSQL) | Allocation against initial placement and a mixed load watch (design C-8, C-9) |
+| AC6 | `VehicleAllocationIT` (role matrix, visibility before and after) | — |
+| BR23 on allocation | `VehicleAllocationIT`, the outline 10/11/30/31 | Rule capacity and already-below-BR23 cases are covered at WW-105's level (`HubCapacityIT`), not through this route |
+
+The design scenario "in ascending id order" and case I-3 "lowest eligible" no longer match FR-006 as amended (lock-key order).
