@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
+import { AllocationPanel } from "./Allocation";
 import { FleetDashboard } from "./Dashboard";
 import { DepartmentsPanel } from "./Departments";
 import { HubsPanel } from "./Hubs";
@@ -63,11 +64,19 @@ function Stats({ path, title }: { path: string; title: string }) {
   );
 }
 
-function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
+function InviteForm({
+  roles,
+  orgs,
+  initialOrganizationId = "",
+}: {
+  roles: string[];
+  orgs?: Org[];
+  initialOrganizationId?: string;
+}) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState(roles[0]);
-  const [organizationId, setOrganizationId] = useState("");
+  const [organizationId, setOrganizationId] = useState(initialOrganizationId);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const needsOrg = role === "CLIENT_MANAGER" && !!orgs;
 
@@ -147,16 +156,16 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
   );
 }
 
-function CreateOrg({ onCreated }: { onCreated: () => void }) {
+function CreateOrg({ onCreated }: { onCreated: (organization: Org) => void }) {
   const [name, setName] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   async function submit(event: FormEvent) {
     event.preventDefault();
     setMsg(null);
     try {
-      await api("/api/v1/organizations", { method: "POST", body: { name } });
+      const created = await api<Org>("/api/v1/organizations", { method: "POST", body: { name } });
       setName("");
-      onCreated();
+      onCreated(created);
       setMsg("Organization created.");
     } catch (e) {
       setMsg(
@@ -294,6 +303,12 @@ export function FleetArea() {
   const { hasRole } = useSession();
   // While a vehicle save is in flight the side menu is held: leaving the section would drop its answer.
   const [saving, setSaving] = useState(false);
+  // The organization being set up (created, allocated to): kept across the sections that act on it.
+  const [chosen, setChosen] = useState("");
+  const created = (organization: Org) => {
+    setChosen(organization.id);
+    reload();
+  };
   return (
     <SectionedArea
       locked={saving}
@@ -321,10 +336,10 @@ export function FleetArea() {
               />
               <TechnicalMetricsPanel />
               <FleetOverview orgs={orgs} orgsError={orgsError} />
-              <CreateOrg onCreated={reload} />
+              <CreateOrg onCreated={created} />
               <Orgs orgs={orgs} error={orgsError} />
-              <HubsPanel orgs={orgs} />
-              <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
+              <HubsPanel orgs={orgs} initialOrganizationId={chosen} />
+              <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} initialOrganizationId={chosen} />
               {/* An administrator who is also a fleet manager does this from the account list. */}
               {!hasRole("ROLE_ADMIN") && <RoleTargetsPanel />}
             </>
@@ -347,17 +362,33 @@ export function FleetArea() {
           label: "Organizations",
           summary: "The client organizations the fleet serves.",
           element: (
-            <div className="split">
-              <Orgs orgs={orgs} error={orgsError} />
-              <CreateOrg onCreated={reload} />
-            </div>
+            <>
+              <div className="split">
+                <Orgs orgs={orgs} error={orgsError} />
+                <CreateOrg onCreated={created} />
+              </div>
+              <AllocationPanel
+                orgs={orgs}
+                selected={chosen}
+                onSelect={setChosen}
+                onInvite={(id) => {
+                  setChosen(id);
+                  go("/app/fleet/people");
+                }}
+                onHubs={(id) => {
+                  setChosen(id);
+                  go("/app/fleet");
+                }}
+                onSavingChange={setSaving}
+              />
+            </>
           ),
         },
         {
           slug: "people",
           label: "People",
           summary: "Invite Client Managers and Technicians. They receive an email to create their account.",
-          element: <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />,
+          element: <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} initialOrganizationId={chosen} />,
         },
       ]}
     />

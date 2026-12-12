@@ -81,9 +81,17 @@ function Message({ result }: { result: Result | null }) {
   );
 }
 
-function RegisterHub({ orgs, onSaved }: { orgs: Org[]; onSaved: () => void }) {
+function RegisterHub({
+  orgs,
+  onSaved,
+  initialOrganizationId,
+}: {
+  orgs: Org[];
+  onSaved: () => void;
+  initialOrganizationId: string;
+}) {
   const empty = { organizationId: "", name: "", location: "", latitude: "", longitude: "", physicalCapacity: "" };
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState({ ...empty, organizationId: initialOrganizationId });
   const [result, setResult] = useState<Result | null>(null);
   const set = (k: keyof typeof empty) => (e: { target: { value: string } }) =>
     setForm({ ...form, [k]: e.target.value });
@@ -205,7 +213,7 @@ function CapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
 }
 
 /** Operator hub page (WW-105 FR-020): list, register, change physical capacity. */
-export function HubsPanel({ orgs }: { orgs: Org[] }) {
+export function HubsPanel({ orgs, initialOrganizationId = "" }: { orgs: Org[]; initialOrganizationId?: string }) {
   const [hubs, setHubs] = useState<Hub[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -262,7 +270,7 @@ export function HubsPanel({ orgs }: { orgs: Org[] }) {
           <CapacityForm key={h.id} hub={h} onSaved={load} />
         ))}
       </section>
-      <RegisterHub orgs={orgs} onSaved={load} />
+      <RegisterHub orgs={orgs} onSaved={load} initialOrganizationId={initialOrganizationId} />
     </>
   );
 }
