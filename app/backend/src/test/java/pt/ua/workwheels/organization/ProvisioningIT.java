@@ -59,8 +59,14 @@ class ProvisioningIT {
         given(authentik.userExists(anyString())).willReturn(false);
         given(authentik.createInvitation(anyString(), any(), any()))
                 .willAnswer(i -> UUID.randomUUID());
-        var a = organizations.createClient("Client A " + suffix);
-        var b = organizations.createClient("Client B " + suffix);
+        // Organization creation runs under the operator scope in production (POST /organizations is
+        // FLEET_MANAGER only); the rules-of-use row it creates is under row-level security (WW-23).
+        var a =
+                pt.ua.workwheels.organization.api.TenantContext.system(
+                        () -> organizations.createClient("Client A " + suffix));
+        var b =
+                pt.ua.workwheels.organization.api.TenantContext.system(
+                        () -> organizations.createClient("Client B " + suffix));
         clientA = a.id();
         clientB = b.id();
         departmentA = a.defaultDepartmentId();
