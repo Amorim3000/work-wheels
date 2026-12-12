@@ -43,7 +43,8 @@ const UNAVAILABLE = "Unavailable — try again later.";
 function CurrentSection({ rows }: { rows: CurrentRow[] }) {
   if (rows.length === 0) return <p className="muted">No departments yet.</p>;
   return (
-    <div className="table-wrap">
+    // A wide table scrolls on a narrow screen, so the keyboard must be able to reach it.
+    <div className="table-wrap" tabIndex={0} role="group" aria-label="Current usage by department">
       <table className="table">
         <thead>
           <tr>
@@ -94,7 +95,8 @@ function CurrentSection({ rows }: { rows: CurrentRow[] }) {
 function HistoricalSection({ rows }: { rows: HistoricalRow[] }) {
   if (rows.length === 0) return <p className="muted">No departments yet.</p>;
   return (
-    <div className="table-wrap">
+    // A wide table scrolls on a narrow screen, so the keyboard must be able to reach it.
+    <div className="table-wrap" tabIndex={0} role="group" aria-label="Usage in the period by department">
       <table className="table">
         <thead>
           <tr>
