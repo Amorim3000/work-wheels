@@ -72,6 +72,13 @@ Note: `~/.m2` has root-owned folders on the author's machine, so Maven ran with 
 - Stack propagation: merge into `WW-86-account-foundation` (#120, `V14__account` → `V15`) and then `WW-22-departments` (#110, `V15` → `V16`); the integrated stack runs WW-22's RLS on `organization`/`department` with these queries.
 - WW-30: snapshot (XD-09), quota enforcement and AC5 are its tests.
 
+## 6. Follow-up fixes from the WW-86 session (2026-12-12)
+
+- **Development seed not atomic (fixed).** `DevSeeder` created a client organization in one statement and its default rules in a second transaction; a failure in between left an organization without rules until the next run. Both now run in one system-scope transaction (the same shape WW-22 already had, so the stack merges cleanly). Regression test `DevSeederIT.aClientOrganizationIsNeverLeftWithoutItsRules`, failing before the fix (`expected: 0L`, the organization had been committed) and passing after.
+- **`HUB_MARGIN_LOW` built twice (refactor).** The hub and rule-capacity responses now share one package-level `Warning` record with one factory. The OpenAPI schema keeps the name `Warning` and the same fields; `OpenApiIT`, `HubCapacityIT`, `RulesApiIT` and the Cucumber suite pass unchanged.
+- **Rule capacity without optimistic version (proposal, not implemented).** `PUT /api/v1/hubs/{hubId}/rule-capacity` takes `{ruleCapacity}` without a `version`, unlike the physical capacity. Every write is still checked under the organization and hub locks, so BR11/BR23 and "rule ≤ physical" can never be broken; what can happen is a lost update of intent: two client managers editing the same hub from stale screens, and the second silently replaces the first. Proposal for the reviewer: an optional `version` field (409 `HUB_VERSION_CONFLICT` on mismatch, the code the physical capacity already uses), and the page sends the version it read. It changes the HTTP contract (`contracts/rules-http-api.md`), so it waits for the reviewer's decision; nothing was changed.
+- Initialization of rules, quotas and restrictions still never overwrites a value a client manager changed (`DevSeederIT.clientOrganizationsGetTheDefaultRulesAndARerunKeepsAChangedValue`, unchanged and passing).
+
 ### AI assistance
 
 Claude Code (Opus 5.5) wrote the code, tests, documents and this handoff under the implementation owner's direction. The independent checks so far are AI only (four review subagents without write access, and Codex CLI). A human review is required before merge.
