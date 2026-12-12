@@ -33,6 +33,16 @@ The integration branch (below) includes the final code and its own end-to-end ru
 - **Cardinality** (local stack, 100 synthetic vehicles, 3 organizations, simulator on, `k6-dashboards.js` 25 VUs for 2 min plus requests by five roles): 364 samples per scrape with organization figures off. With the label switched on in that throwaway stack only, each organization (and `none`) adds 28 series; the label stays **off** in the project until XD-18.
 - **SLO5 is not demonstrated.** Dashboard p95 was about 10 ms on a laptop with an almost empty ticket table. WW-164 stays open for a reference environment.
 
+Negative controls, each in a throwaway checkout of `d1d2a25` (`TechnicalMetrics*IT` plus the reporting unit tests); every mutation made tests fail:
+
+| Protection removed | Failing tests |
+|---|---|
+| Role rule on the route and in reporting access | 3 in `TechnicalMetricsApiIT` |
+| A client manager's scope (treated as platform) | 3 in `TechnicalMetricsApiIT`, 2 errors in `TechnicalMetricsOrganizationScopeIT` |
+| Organization selector in the queries | 1 in `TechnicalMetricsOrganizationScopeIT` |
+| Global figures kept from a client manager (service) | 2 in `TechnicalMetricsServiceTest` |
+| No forbidden identifier in labels (`user` tag added) | 1 in `TechnicalMetricsApiIT` |
+
 ## 3. Reviews
 
 Two read-only subagents and one Codex review (`codex review --base origin/WW-26-operator-fleet-dashboard`, no actionable findings; it ran after the first two fixes).
