@@ -184,7 +184,11 @@ public class PrometheusMetricsSource implements TechnicalMetricsSource {
         try {
             JsonNode body = JSON.readTree(response.body());
             JsonNode result = body.path("data").path("result");
-            if (!"success".equals(body.path("status").asString("")) || !result.isArray()) {
+            // Every query aggregates to one instant sample; anything else is not the answer asked.
+            if (!"success".equals(body.path("status").asString(""))
+                    || !"vector".equals(body.path("data").path("resultType").asString(""))
+                    || !result.isArray()
+                    || result.size() > 1) {
                 return null;
             }
             if (result.isEmpty()) {

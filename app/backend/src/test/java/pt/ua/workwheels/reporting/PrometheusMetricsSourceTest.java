@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import pt.ua.workwheels.reporting.adapter.prometheus.PrometheusMetricsSource;
 import pt.ua.workwheels.reporting.domain.AvailabilityPolicy;
@@ -91,6 +92,28 @@ class PrometheusMetricsSourceTest {
 
     private static Map<MetricKind, SourceReading> read() {
         return source().read(HOUR, new MetricsScope.Platform());
+    }
+
+    /** Every query is an aggregation: two series, or a range vector, is not the answer asked for. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":["
+                        + "{\"value\":[1,\"0.25\"]},{\"value\":[1,\"0.5\"]}]}}",
+                "{\"status\":\"success\",\"data\":{\"resultType\":\"matrix\",\"result\":["
+                        + "{\"value\":[1,\"0.25\"]}]}}"
+            })
+    void anAnswerOfTheWrongShapeIsNotAValue(String body) {
+        healthy();
+        PROMETHEUS.stubFor(
+                query("histogram_quantile")
+                        .willReturn(
+                                aResponse()
+                                        .withHeader("Content-Type", "application/json")
+                                        .withBody(body)));
+
+        assertThat(read().get(MetricKind.API_LATENCY_P95))
+                .isInstanceOf(SourceReading.Unreachable.class);
     }
 
     @Test
