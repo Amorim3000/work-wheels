@@ -370,6 +370,10 @@ class AccountConcurrencyIT {
 
     @Test
     void aRoleChangeAndADeactivationOfTheSamePersonAreSerialized() throws Exception {
+        // Serialization only (no deadlock, no error, one consistent end state). The refusal of a
+        // change to a deactivated account is pinned deterministically by
+        // AccountAdminApiIT.refusalsOfTheSharedServicePassThroughWithTheirCodes (409
+        // ACCOUNT_DEACTIVATED); this race cannot tell the two orders apart on its own.
         Set<Role> adminRoles = EnumSet.of(Role.ADMIN);
         // Another active client manager, so that a person who became one first can still leave.
         clientManager();
@@ -401,7 +405,9 @@ class AccountConcurrencyIT {
     }
 
     @Test
-    void adminProvisioningNeverRevivesAnAccountBeingDeactivated() throws Exception {
+    void adminProvisioningNeverGivesAdminToAClientAccountBeingDeactivated() throws Exception {
+        // A client account: ADMIN is refused whatever the order (WW-22 invariant). The account
+        // status check under the lock is exercised by the operator variant below.
         for (int i = 0; i < ROUNDS; i++) {
             String person = employee();
             List<Object> outcome =
@@ -429,6 +435,45 @@ class AccountConcurrencyIT {
             if (adminAdded) {
                 assertThat(codeOf(outcome.get(0))).isEqualTo(Code.TARGET_NOT_ALLOWED);
             }
+        }
+    }
+
+    @Test
+    void anAccountThatJoinsAnOrganizationDuringItsDeactivationKeepsTheLastClientManagerGuard()
+            throws Exception {
+        // Review finding: the lookup saw no organization, the transaction ran with no scope, and
+        // the guard could not see the client-manager row the binding had just committed.
+        for (int i = 0; i < ROUNDS; i++) {
+            Org own = db.client("Joining " + i);
+            String person = "join-" + UUID.randomUUID();
+            String email = person + "@example.test";
+            UUID invitation = UUID.randomUUID();
+            db.system(() -> {
+                jdbc.sql("INSERT INTO account (subject) VALUES (?)").param(person).update();
+                jdbc.sql(
+                                """
+                                INSERT INTO invitation (id, authentik_invitation, email, role, organization_id, department_id, invited_by, status, expires_at)
+                                VALUES (?, ?, ?, 'CLIENT_MANAGER', ?, ?, 'test', 'PENDING', now() + interval '1 hour')\
+                                """)
+                        .params(invitation, invitation, email, own.id(), own.defaultDepartment())
+                        .update();
+                return null;
+            });
+
+            List<Object> outcome =
+                    race(
+                            () -> accounts.deactivate(admin, person),
+                            () ->
+                                    memberships.bindInvitation(
+                                            person,
+                                            invitation.toString(),
+                                            "CLIENT_MANAGER",
+                                            email));
+
+            boolean bound = db.rows(person).stream().anyMatch(r -> r.startsWith("CLIENT_MANAGER:"));
+            assertThat(bound && deactivated(person))
+                    .as("round %d: the only client manager was deactivated: %s", i, outcome)
+                    .isFalse();
         }
     }
 

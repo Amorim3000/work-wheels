@@ -224,8 +224,22 @@ public class AccountAdministration {
             throw new MembershipRefusal(
                     Code.TARGET_NOT_ALLOWED, "This account cannot be deactivated here");
         }
-        Deactivation local =
-                inScopeOf(target.organizationId(), () -> deactivateLocally(actor, subject));
+        Deactivation local = null;
+        for (int attempt = 0; local == null; attempt++) {
+            UUID scope = target.organizationId();
+            try {
+                local = inScopeOf(scope, () -> deactivateLocally(actor, subject, scope));
+            } catch (ScopeChanged e) {
+                // The account joined an organization between the lookup and the lock (an account
+                // without one gets it at its first membership, V17): run again in the right scope,
+                // so the last-Client-Manager guard and the booking effects see its rows.
+                if (attempt == 2) {
+                    throw new IllegalStateException(
+                            "organization of " + subject + " kept changing");
+                }
+                target = lookup(subject);
+            }
+        }
         if ("DEACTIVATED".equals(local.status())) {
             return local;
         }
@@ -238,7 +252,14 @@ public class AccountAdministration {
                 local.cancelledBookings());
     }
 
-    private Deactivation deactivateLocally(String actor, String subject) {
+    /** The account's organization differs from the scope the transaction was opened with. */
+    private static final class ScopeChanged extends RuntimeException {
+        ScopeChanged() {
+            super(null, null, false, false);
+        }
+    }
+
+    private Deactivation deactivateLocally(String actor, String subject, UUID scope) {
         return tx.execute(status -> {
             Target locked =
                     jdbc.sql(
@@ -262,8 +283,11 @@ public class AccountAdministration {
             if (!"ACTIVE".equals(locked.status())) {
                 return new Deactivation(subject, locked.status(), 0);
             }
-            // The organization is fixed for the account (V17), so the scope chosen before the
-            // transaction is still the right one.
+            // Once set, the organization never changes (V17); it can still go from none to one
+            // before this lock, and then this scope would hide the account's rows.
+            if (!java.util.Objects.equals(locked.organizationId(), scope)) {
+                throw new ScopeChanged();
+            }
             if (locked.organizationId() != null && holdsClientManager(subject)) {
                 // D-WW22-02 (Pending PO approval): locks the organization after the account.
                 memberships.requireAnotherActiveClientManager(locked.organizationId(), subject);

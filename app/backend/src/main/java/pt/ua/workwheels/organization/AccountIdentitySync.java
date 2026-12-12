@@ -100,8 +100,18 @@ public class AccountIdentitySync {
                                 """
                                 SELECT subject, idp_attempts, idp_last_attempt_at FROM account
                                 WHERE idp_sync = 'PENDING'
+                                  AND (idp_last_attempt_at IS NULL
+                                       OR idp_last_attempt_at <= CAST(:now AS timestamptz) - make_interval(secs =>
+                                            GREATEST(:lease, CASE WHEN idp_attempts <= 0 THEN 0
+                                                     ELSE LEAST(:max, :base * power(2, LEAST(idp_attempts - 1, 30))) END)))
                                 ORDER BY idp_last_attempt_at NULLS FIRST, subject LIMIT 50\
                                 """)
+                        // Only rows that are due fill the batch, so rows failing at the cap never
+                        // starve newer ones (the Java check below stays as the claim's guard).
+                        .param("now", java.sql.Timestamp.from(now))
+                        .param("lease", (double) lease.toSeconds())
+                        .param("base", (double) base.toSeconds())
+                        .param("max", (double) max.toSeconds())
                         .query((rs, n) ->
                                 new Due(
                                         rs.getString(1),
