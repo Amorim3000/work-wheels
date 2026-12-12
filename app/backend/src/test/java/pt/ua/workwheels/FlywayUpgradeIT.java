@@ -71,11 +71,11 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(8);
+        assertThat(result.migrationsExecuted).isEqualTo(9);
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV8() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV9() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -98,7 +98,7 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(4); // V5, V6, V7, V8
+        assertThat(result.migrationsExecuted).isEqualTo(5); // V5, V6, V7, V8, V9
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(

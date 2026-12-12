@@ -5,7 +5,10 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.fleet.api.VehicleSnapshot;
+import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
 import pt.ua.workwheels.organization.api.TenantContext;
 
 /**
@@ -16,6 +19,7 @@ import pt.ua.workwheels.organization.api.TenantContext;
  */
 @Service
 class SystemFleetApi implements FleetApi {
+    private static final int MAINTENANCE_ATTEMPTS = 5;
     private final VehicleService vehicles;
 
     SystemFleetApi(VehicleService vehicles) {
@@ -28,17 +32,57 @@ class SystemFleetApi implements FleetApi {
     }
 
     @Override
+    public Optional<VehicleSnapshot> findById(UUID vehicleId) {
+        return TenantContext.system(() -> vehicles.snapshot(vehicleId));
+    }
+
+    /**
+     * Joins the caller's transaction when there is one (see {@link FleetApi#findByIdForUpdate}).
+     */
+    @Override
+    public Optional<VehicleSnapshot> findByIdForUpdate(UUID vehicleId) {
+        return TenantContext.system(() -> vehicles.snapshotForUpdate(vehicleId));
+    }
+
+    @Override
     public VehicleRef registerIfAbsent(
             String identifier, String type, Map<String, String> attributes, UUID organizationId) {
         return TenantContext.system(
                 () -> vehicles.registerIfAbsent(identifier, type, attributes, organizationId));
     }
 
+    /**
+     * Idempotent, including under concurrency: when another caller changed the same vehicle first
+     * (optimistic lock), the vehicle is read again and the rule re-applied, so a second caller
+     * finds it already in maintenance and does nothing. Each attempt is its own transaction.
+     */
     @Override
     public void markUnderMaintenance(UUID vehicleId) {
-        TenantContext.system(() -> {
-            vehicles.markUnderMaintenance(vehicleId);
-            return null;
-        });
+        retrying(() -> vehicles.markUnderMaintenance(vehicleId));
+    }
+
+    /**
+     * The state is checked inside the same attempt as the update, and a conflict re-reads it, so a
+     * vehicle that starts a trip meanwhile is seen as IN_USE and left alone.
+     */
+    @Override
+    public void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+        retrying(() -> vehicles.markUnderMaintenanceUnlessInUse(vehicleId));
+    }
+
+    private static void retrying(Runnable attempt) {
+        for (int n = 1; ; n++) {
+            try {
+                TenantContext.system(() -> {
+                    attempt.run();
+                    return null;
+                });
+                return;
+            } catch (VehicleVersionConflictException conflict) {
+                if (n == MAINTENANCE_ATTEMPTS) {
+                    throw new VehicleBusyException();
+                }
+            }
+        }
     }
 }

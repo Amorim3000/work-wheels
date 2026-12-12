@@ -6,11 +6,13 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.ua.workwheels.organization.api.ClientDirectory;
+import pt.ua.workwheels.organization.api.ClientOrganization;
 import pt.ua.workwheels.organization.web.Conflict;
 
 /** Minimal organization persistence for provisioning; full management belongs to US01/US02. */
 @Service
-public class Organizations {
+public class Organizations implements ClientDirectory {
     public record OrganizationView(UUID id, String name, String kind, UUID defaultDepartmentId) {}
 
     private final JdbcClient jdbc;
@@ -55,6 +57,12 @@ public class Organizations {
      */
     public List<OrganizationView> listClients() {
         return query(null, true);
+    }
+
+    /** {@link ClientDirectory}: the same list as {@link #listClients}, without the department. */
+    @Override
+    public List<ClientOrganization> clients() {
+        return listClients().stream().map(o -> new ClientOrganization(o.id(), o.name())).toList();
     }
 
     private List<OrganizationView> query(UUID only, boolean clientsOnly) {
