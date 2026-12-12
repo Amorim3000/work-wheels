@@ -1,13 +1,14 @@
 package pt.ua.workwheels.iam;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import pt.ua.workwheels.organization.api.Membership;
@@ -15,21 +16,35 @@ import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
 
 /**
- * The single place where verified claims become application authorities. A signed token only says
- * who the caller is and which roles Authentik claims; a business role is granted solely when a
- * local membership with that same role exists (or is created here from a valid invitation, or from
- * Authentik's admin group). An identity may hold several roles, each a separate membership, and
- * gets every role that is both held locally and claimed by Authentik: no role implies another,
- * ADMIN least of all. No membership: no authorities, so every endpoint but the public ones denies
- * the call, whether it arrives through the browser session, a bearer token, `/api/v1/me` or
- * directly.
+ * The single place where verified claims become application authorities, on the bearer path and,
+ * through {@link ProvisionedSessionFilter}, on every browser-session request. A signed token only
+ * says who the caller is and which roles Authentik claims; authority comes from the subject's local
+ * account and memberships, read again on every request:
+ *
+ * <ul>
+ *   <li>A deactivated account has no memberships for this lookup, and invitation binding and ADMIN
+ *       provisioning refuse it inside their own transaction (WW-86 FR-011): stale claims, an old
+ *       invitation or an old session give nothing.
+ *   <li>Provisioning runs only for an identity with no membership: first the invitation named by
+ *       the token, otherwise ADMIN from the Authentik admin group, and the latter only when no
+ *       account exists yet (WW-86, coordinator decision 2026-12-07). A removed ADMIN is never
+ *       re-created by a token that still claims the group.
+ *   <li>ADMIN needs both the local membership and the group claim; no role implies another.
+ *   <li>Business roles follow {@link BusinessRoleAuthority}.
+ * </ul>
  */
 public final class ProvisionedJwtConverter implements Converter<Jwt, AbstractAuthenticationToken> {
     private final MembershipService memberships;
+    private final BusinessRoleAuthority authority;
     private final AuthentikAuthoritiesConverter claims = new AuthentikAuthoritiesConverter();
 
     public ProvisionedJwtConverter(MembershipService memberships) {
+        this(memberships, BusinessRoleAuthority.CLAIMS_AND_MEMBERSHIPS);
+    }
+
+    public ProvisionedJwtConverter(MembershipService memberships, BusinessRoleAuthority authority) {
         this.memberships = memberships;
+        this.authority = authority;
     }
 
     @Override
@@ -42,25 +57,35 @@ public final class ProvisionedJwtConverter implements Converter<Jwt, AbstractAut
      * browser sign-in.
      */
     public List<GrantedAuthority> authorities(Jwt jwt) {
-        List<GrantedAuthority> claimed = List.copyOf(claims.convert(jwt));
-        Set<String> held =
-                membershipsOf(jwt, claimed).stream()
-                        .map(m -> m.role().authority())
-                        .collect(Collectors.toSet());
-        return claimed.stream().filter(a -> held.contains(a.getAuthority())).toList();
+        Set<String> claimed =
+                claims.convert(jwt).stream()
+                        .map(GrantedAuthority::getAuthority)
+                        .collect(java.util.stream.Collectors.toSet());
+        Set<Role> held = EnumSet.noneOf(Role.class);
+        membershipsOf(jwt, claimed).forEach(m -> held.add(m.role()));
+        List<GrantedAuthority> granted = new ArrayList<>();
+        for (Role role : held) {
+            boolean needsClaim =
+                    role == Role.ADMIN || authority == BusinessRoleAuthority.CLAIMS_AND_MEMBERSHIPS;
+            if (!needsClaim || claimed.contains(role.authority())) {
+                granted.add(new SimpleGrantedAuthority(role.authority()));
+            }
+        }
+        return granted;
     }
 
-    private List<Membership> membershipsOf(Jwt jwt, List<GrantedAuthority> claimed) {
+    private List<Membership> membershipsOf(Jwt jwt, Set<String> claimed) {
         String subject = jwt.getSubject();
         List<Membership> held = new ArrayList<>(memberships.findBySubject(subject));
-        if (held.isEmpty()) {
-            invitation(jwt).ifPresent(held::add);
+        if (!held.isEmpty()) {
+            return held;
         }
-        // The Authentik admin group is the explicit assignment; ADMIN never follows from another
-        // role.
-        boolean claimsAdmin =
-                claimed.stream().anyMatch(a -> a.getAuthority().equals(Role.ADMIN.authority()));
-        if (claimsAdmin && held.stream().noneMatch(m -> m.role() == Role.ADMIN)) {
+        Optional<Membership> invited = invitation(jwt);
+        if (invited.isPresent()) {
+            held.add(invited.get());
+        } else if (claimed.contains(Role.ADMIN.authority())) {
+            // The Authentik admin group is the explicit assignment; ADMIN never follows from
+            // another role, and is provisioned only for a subject without an account.
             memberships.provisionAdmin(subject).ifPresent(held::add);
         }
         return held;
