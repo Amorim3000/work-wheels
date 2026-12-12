@@ -280,13 +280,18 @@ public class VehicleService {
                                 Vehicle.register(identifier, type, attributes)
                                         .allocatedTo(organizationId),
                                 null));
-        // Identifiers are globally unique: an existing vehicle of another organization must never
-        // be silently adopted.
-        if (!Objects.equals(v.organizationId(), organizationId)) {
+        // Identifiers are globally unique: a vehicle of another dataset must never be silently
+        // adopted. What identifies the dataset is the organization the vehicle was registered
+        // into, not the one it is in now: removal (WW-91) and allocation (WW-13) move it.
+        UUID origin =
+                history.originOf(v.id())
+                        .orElse(new VehicleLifecycleLog.Origin(v.organizationId()))
+                        .organizationId();
+        if (!Objects.equals(origin, organizationId)) {
             throw new IllegalStateException(
-                    "Vehicle " + identifier + " already exists in another organization");
+                    "Vehicle " + identifier + " was registered into another organization");
         }
-        // Same owner is not enough: an existing vehicle edited by a user (type or attributes) is
+        // Same origin is not enough: an existing vehicle edited by a user (type or attributes) is
         // not the seeded inventory, and the loader must not report success over drifted data.
         if (!v.type().name().equals(type) || !v.attributes().equals(attributes)) {
             throw new IllegalStateException(
@@ -316,9 +321,8 @@ public class VehicleService {
                             LifecycleCause.ACTIVATE,
                             null);
         }
-        // An existing vehicle's current hub and active flag are operational state (trips,
-        // relocation,
-        // withdrawal), not seed identity: a restart must not fail because a vehicle moved.
+        // An existing vehicle's organization, current hub, state and active flag are operational
+        // state (allocation, trips, relocation, withdrawal): never checked and never restored.
         return new VehicleRef(v.id(), v.identifier());
     }
 

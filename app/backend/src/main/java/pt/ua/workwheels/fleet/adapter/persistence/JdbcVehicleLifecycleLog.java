@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -66,6 +67,17 @@ class JdbcVehicleLifecycleLog implements VehicleLifecycleLog, VehicleLifecycleHi
                 .param("to", Timestamp.from(to))
                 .query(JdbcVehicleLifecycleLog::change)
                 .list();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Origin> originOf(UUID vehicleId) {
+        return jdbc.sql(
+                        "SELECT organization_id FROM vehicle_lifecycle_change WHERE vehicle_id = :vehicle"
+                                + " ORDER BY vehicle_version LIMIT 1")
+                .param("vehicle", vehicleId)
+                .query((rs, n) -> new Origin(rs.getObject("organization_id", UUID.class)))
+                .optional();
     }
 
     @Override

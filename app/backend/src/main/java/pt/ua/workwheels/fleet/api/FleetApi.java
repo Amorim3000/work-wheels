@@ -56,7 +56,8 @@ public interface FleetApi {
      * Idempotent by identifier (synthetic data loading only): returns the existing vehicle
      * untouched, else registers it allocated to {@code organizationId} (may be null) and, when
      * {@code hubId} is given, places it there under BR11 and activates it. An existing vehicle
-     * whose organization, type, attributes, hub or active flag differ fails the load.
+     * registered into another organization, or with another type or attributes, fails the load; its
+     * current allocation, hub, state and active flag are operational and are left as they are.
      */
     VehicleRef registerIfAbsent(
             String identifier,
