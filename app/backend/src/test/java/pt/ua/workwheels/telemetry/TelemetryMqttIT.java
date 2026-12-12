@@ -103,6 +103,7 @@ class TelemetryMqttIT {
     @Test
     void validMessageUpdatesLatestState() throws Exception {
         double applied = count(IngestOutcome.APPLIED);
+        long timed = meters.get("telemetry.lag").timer().count();
         send(bike.identifier(), json(bike.identifier(), now.minusSeconds(5), 87));
         LatestTelemetry state =
                 awaitState(bike, () -> query.findByVehicleId(bike.id()).isPresent());
@@ -115,6 +116,10 @@ class TelemetryMqttIT {
                 .isEqualTo(now.minusSeconds(5).truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         assertThat(state.receivedAt()).isAfter(now.minusSeconds(1));
         assertThat(count(IngestOutcome.APPLIED)).isEqualTo(applied + 1);
+        // WW-117: every applied message, and only those, has its lag timed (over a real broker).
+        assertThat(meters.get("telemetry.lag").timer().count()).isEqualTo(timed + 1);
+        assertThat(meters.get("telemetry.lag").timer().max(java.util.concurrent.TimeUnit.SECONDS))
+                .isGreaterThanOrEqualTo(5);
         assertThat(fleet.maintenanceCalls()).doesNotContain(bike.id());
     }
 
@@ -243,8 +248,8 @@ class TelemetryMqttIT {
                                         == 90);
         barrier();
         assertThat(state.faultCodes()).isEmpty();
-        // Telemetry has no way to leave MAINTENANCE: FleetApi offers only markUnderMaintenance, and
-        // it was called exactly once.
+        // Telemetry never leaves MAINTENANCE: FakeFleet fails the test if it asks for the release
+        // (WW-35), and markUnderMaintenance was called exactly once.
         assertThat(fleet.maintenanceCalls()).containsExactly(bike.id());
         assertThat(fleet.underMaintenance(bike.id())).isTrue();
     }

@@ -1,13 +1,13 @@
 # Register of unresolved gaps
 
-Status on 2026-11-19. Each gap names the exact blocker and the action that closes it. Nothing here is hidden in a *Partial* row of the [quality manual](quality-manual.md).
+Status on 2026-11-19, with later closures marked in the row (G-03, G-04). Each gap names the exact blocker and the action that closes it. Nothing here is hidden in a *Partial* row of the [quality manual](quality-manual.md).
 
 | ID | Gap | Blocker (verified) | Closing action | Owner | Practice |
 |---|----------------|--------------------------------|---------------------------|-------|-----|
 | G-01 | No real Xray Test Execution | No Xray Cloud API key: repository secrets list returns 0 secrets; the Atlassian MCP offers no Xray key tool; the GitHub account is not admin so it cannot add secrets | A Jira admin creates an Xray API key (Jira → Apps → Xray → Global settings → API keys) and a repo admin stores `XRAY_CLIENT_ID` and `XRAY_CLIENT_SECRET` as Actions secrets. A Jira API token is **not** an Xray key | Nuno + Jira admin | PM5, T1 |
 | G-02 | No Xray Test Plan, Test Execution or Test Set exists | JQL `issuetype in ("Test Plan","Test Execution","Test Set")` returns none | Create a Test Plan for I2 once G-01 is closed | Nuno | PM5 |
-| G-03 | WW-25 not implemented | `main` has no vehicle code or persistence; no WW-25 branch; the assignee's agent was not reachable | Implement WW-25; then run the Cucumber scenarios of PR WW-56 | Afonso (assignee) | T1, AI4 |
-| G-04 | Vehicle `type` and required attributes undefined | US05 and Jira WW-25 only say "type and attributes" | Product Owner defines the enum and mandatory attributes (README mentions electric and cargo bikes) | Afonso | T1 |
+| G-03 | ~~WW-25 not implemented~~ **Closed 2026-12-01:** implemented (backend PR #43 and #67; screens on branch `WW-25-register-and-edit-vehicles`, in review in PR #79); evidence in [WW-25 acceptance](ww-25-acceptance.md) | `main` has no vehicle code or persistence; no WW-25 branch; the assignee's agent was not reachable | Implement WW-25; then run the Cucumber scenarios of PR WW-56 | Afonso (assignee) | T1, AI4 |
+| G-04 | ~~Vehicle `type` and required attributes undefined~~ **Closed 2026-11-27:** the Product Owner approved H1 (types) and H4/H5 (required `model`, optional details) in the [vehicle contract](../requirements/vehicle-contract.md) | US05 and Jira WW-25 only say "type and attributes" | Product Owner defines the enum and mandatory attributes (README mentions electric and cargo bikes) | Afonso | T1 |
 | G-05 | Authentication not on `main` | OIDC/roles work exists only in unpushed local commits | Merge it, then replace the pending auth step in the Cucumber steps | Francisco | T1 |
 | G-06 | Jira and repository acceptance criteria differ | WW-26…WW-35 have 5–6 criteria, repository has 7 for all; WW-25 numbering differs | Pick one source of truth, update the other | Afonso + Nuno | PM2 |
 | G-07 | Xray Tests are collections, not atomic Tests | Done only for WW-25 (WW-60…WW-66 created from WW-40). The other 15 Test issues hold 4–6 scenarios each | Split the rest as each story is implemented | Nuno | PM5 |

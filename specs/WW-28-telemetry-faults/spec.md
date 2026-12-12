@@ -1,0 +1,43 @@
+# Feature Specification: WW-28 — React to telemetry faults and low battery
+
+**Feature branch:** `WW-28-telemetry-faults`
+**Created:** 2026-12-11 | **Status:** Draft for approval, first slice implemented | **Owner:** Nuno Costa
+**Input:** [WW-28](https://work-wheels-tqs.atlassian.net/browse/WW-28) acceptance criteria AT-US08-AC1 to AC7 (Jira text, as drafted for Xray in the owner's import files), [US08](../../doc/content/requirements/user-stories/us08.md), [product baseline](../../doc/content/requirements/product-baseline.md) BR5, BR6, BR16, BR18; [ADR 0006](../../doc/content/architecture/decisions/0006-simulator-integration.md) (single ingestion port), [ADR 0013](../../doc/content/architecture/decisions/0013-vehicle-availability-faults-and-maintenance.md); WW-107 decisions D-04 (fault during a trip) and D-12 (unknown codes block); WW-153 register decisions E2 (outbox, accepted by the owner in PR #106) and E6 (open a ticket atomically, PR #84). Xray: umbrella Test [WW-43](https://work-wheels-tqs.atlassian.net/browse/WW-43), unexecuted; it must be split per criterion before Cucumber scenarios can carry `@TEST_` keys (T002).
+
+**Scope of this first slice.** A fault reported by telemetry takes the vehicle out of service (blocking faults) and gets a maintenance ticket with its SLA deadline (every fault), exactly once, whatever the source. **Not in this slice** (each depends on work that does not exist yet): AC1 (organization minimum battery, WW-23), the booking move of AC2 (WW-30), AC6 (offline and abnormal-behaviour alerts; movement without a trip needs trips, WW-31).
+
+## Acceptance criteria and status
+
+| Criterion | This slice | Evidence |
+|---|---|---|
+| AC1 — below the organization's minimum battery, the vehicle stays AVAILABLE and is not offered | **not started**: blocked by WW-23 (minimum per organization) and booking search (WW-30) | — |
+| AC2 — blocking fault: UNDER_MAINTENANCE and one unresolved ticket with its SLA; cosmetic: ticket only; future booking moved | **done except the booking move** (WW-30) | `TelemetryFaultTicketIT.ac2…`, `TelemetryFaultTicketsTest.ac2…` |
+| AC3 — same message, redelivery or same timestamp has no second effect | **done** (the booking half waits for WW-30) | `TelemetryFaultTicketIT.ac3…`, `TelemetryServiceTest.ww28ARepeatedOrOlderReading…` |
+| AC4 — a message older than the stored reading is ignored | **done** | `TelemetryFaultTicketIT.ac4…` |
+| AC5 — a fault that disappears keeps the vehicle restricted until its ticket is resolved | **done** (release rule of WW-35) | `TelemetryFaultTicketIT.ac5…` |
+| AC6 — offline vehicle, battery-drop and movement-without-trip alerts | **not started** (W28-D3) | — |
+| AC7 — a second telemetry source passes the same contract with no business-code change | **done** | `TelemetryFaultTicketIT.ac7…` |
+
+## Requirements (this slice)
+
+- **FR-001:** An applied reading with fault codes records one waiting fault per category in `telemetry_fault_outbox`, in the same transaction as the reading and the vehicle block. An unlisted code is category `UNKNOWN` and blocking (D-12). A duplicate, out-of-order or future reading records nothing.
+- **FR-002:** Telemetry never writes or calls maintenance (decision E2). Maintenance reads the waiting faults through `telemetry.api.PendingFaults`, so the module graph stays acyclic and `FaultCategories` stays where it is.
+- **FR-003:** Maintenance opens each waiting fault through `TicketService.open`: kind `REPAIR`, the fault's category and blocking flag, priority by W28-D1, created by `telemetry`, description with the fault code, category, hub and reading time. The BR6 rule (one unresolved ticket per vehicle and category), the D8 raise and the E6 lock and transaction apply unchanged.
+- **FR-004:** A waiting fault is removed only after its ticket exists, and only if no newer reading replaced it meanwhile. A failed attempt keeps it, counts the attempt and records the reason; it is retried on the next run, after the faults that have not failed. A fault of a vehicle that no longer exists or is retired is dropped and logged.
+- **FR-005:** The job runs in the background at start-up and then every `work-wheels.maintenance.telemetry-ticket-interval` (default 5 s), up to `telemetry-ticket-batch` (default 50) faults per run; `work-wheels.maintenance.telemetry-tickets=false` turns it off (tests do, and run it explicitly).
+- **FR-006:** A fault that disappears never releases the vehicle; only resolving its ticket does (BR18, WW-35).
+
+## Decisions
+
+- **E2 (accepted by the owner, PR #106, 2026-12-11):** outbox table; ticket opened by maintenance after the reading commits.
+- **W28-D2 (owner, 2026-12-11): maintenance reads the outbox** rather than a telemetry dispatcher calling maintenance. Reason: no module cycle and no move of `FaultCategories`, which Francisco left open in the register.
+- **W28-D1 (owner's proposal, 2026-12-11; pending the Product Owner):** priority of a telemetry ticket by category: BRAKES, SAFETY, UNKNOWN → P1 (4 h); BATTERY, MOTOR → P2 (24 h); COSMETIC_BODY, COSMETIC_SADDLE → P3 (72 h). No document sets it; BR16 gives only the hours per priority. Pinned by `TelemetryFaultTicketsTest.w28d1…`.
+- **W28-D3 (pending, Product Owner):** AC6 thresholds: the staleness limit for "offline" (WW-34 uses 50 s for display), what counts as an abnormal battery drop, and where the operator sees the alerts.
+- **Open question to the PO (PR #106, 2026-12-10, unanswered):** must a vehicle blocked by telemetry show a fresh reading without the fault before it is released? Today WW-35 keeps it in maintenance only while the latest reading still has a blocking fault.
+
+## Edge cases
+
+- A fault keeps being reported after its ticket was resolved: the next reading records it again and a **new** ticket opens. The vehicle stays restricted (WW-35 re-check), so it never sits in maintenance without a ticket.
+- An operator's non-blocking ticket of the same category exists: the telemetry fault raises it (blocking, more urgent priority) instead of adding a second one (D8).
+- A vehicle in use when the fault arrives: the block follows D-04 (not interrupted); the ticket opens as usual.
+- The block fails (fleet error): the reading's transaction rolls back, so no outbox row exists either; the next reading tries again.
