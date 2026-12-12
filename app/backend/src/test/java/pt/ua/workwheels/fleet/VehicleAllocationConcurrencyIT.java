@@ -1,6 +1,7 @@
 package pt.ua.workwheels.fleet;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.jayway.jsonpath.JsonPath;
@@ -335,23 +336,31 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
     @Test
     void aTicketResolutionWaitsForTheAllocationThatSkippedItsVehicle() throws Exception {
         UUID organization = client(80);
-        List<UUID> pool = pool(2);
-        MockHttpServletResponse opened = openBlockingTicket(pool.getFirst());
-        UUID ticket = UUID.fromString(read(opened, "$.id"));
-        jdbc().sql("UPDATE vehicle SET state = 'AVAILABLE' WHERE id = ?")
-                .param(pool.getFirst())
-                .update();
+        // The ticketed vehicle is first in lock order, so the allocation locks it and skips it.
+        UUID ticketed = inLockOrder(pool(3)).getFirst();
+        UUID ticket = UUID.fromString(read(openTicket(ticketed), "$.id"));
 
-        MockHttpServletResponse assigned =
-                whileHolding(
-                        () -> allocation.allocate(organization, 1, null, "first"),
-                        () -> {
-                            resolve(ticket, "carlos.mendes");
-                            return allocate(organization, 1);
-                        });
+        whileHolding(
+                () -> allocation.allocate(organization, 2, null, "first"),
+                () -> {
+                    resolve(ticket, "carlos.mendes");
+                    return new org.springframework.mock.web.MockHttpServletResponse();
+                });
 
-        assertThat(assigned.getStatus()).as(assigned.getContentAsString()).isEqualTo(200);
         assertThat(countOf(organization)).isEqualTo(2);
+        assertThat(stored(ticketed)).isEqualTo("AVAILABLE/true/-/-");
+        allocated(organization, 1);
+    }
+
+    /** Non-blocking, so the vehicle stays AVAILABLE. */
+    private MockHttpServletResponse openTicket(UUID vehicle) throws Exception {
+        return send(
+                post("/api/v1/tickets"),
+                fleet,
+                "{\"vehicleId\":\""
+                        + vehicle
+                        + "\",\"kind\":\"REPAIR\",\"priority\":\"P3\",\"blocking\":false,"
+                        + "\"faultCategory\":\"BRAKES\",\"description\":\"Synthetic\"}");
     }
 
     private UUID fixtureVehicle(UUID id) {
