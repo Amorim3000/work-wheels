@@ -78,18 +78,23 @@ class DevSeeder implements ApplicationRunner {
                 authentik
                         .userUuid(persona.username())
                         .ifPresentOrElse(
-                                sub ->
-                                        jdbc.sql(
-                                                        """
-                                                        INSERT INTO membership (subject, role, organization_id, department_id) VALUES (?, ?, ?, ?)
-                                                        ON CONFLICT (subject, role) DO NOTHING\
-                                                        """)
-                                                .params(
-                                                        sub,
-                                                        persona.role(),
-                                                        persona.organization(),
-                                                        persona.department())
-                                                .update(),
+                                sub -> {
+                                    jdbc.sql(
+                                                    "INSERT INTO account (subject) VALUES (?) ON CONFLICT (subject) DO NOTHING")
+                                            .param(sub)
+                                            .update();
+                                    jdbc.sql(
+                                                    """
+                                                    INSERT INTO membership (subject, role, organization_id, department_id) VALUES (?, ?, ?, ?)
+                                                    ON CONFLICT (subject, role) DO NOTHING\
+                                                    """)
+                                            .params(
+                                                    sub,
+                                                    persona.role(),
+                                                    persona.organization(),
+                                                    persona.department())
+                                            .update();
+                                },
                                 () ->
                                         LOG.warn(
                                                 "Seed persona {} does not exist in Authentik",

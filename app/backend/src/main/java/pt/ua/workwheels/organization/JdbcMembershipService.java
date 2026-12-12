@@ -112,6 +112,7 @@ public class JdbcMembershipService implements MembershipService {
                     ? findBySubjectAndRole(subject, Role.valueOf(role))
                     : Optional.empty();
         }
+        ensureAccount(subject);
         jdbc.sql(
                         """
                         INSERT INTO membership (subject, role, organization_id, department_id)
@@ -126,10 +127,21 @@ public class JdbcMembershipService implements MembershipService {
     @Override
     @Transactional
     public Optional<Membership> provisionAdmin(String subject) {
+        ensureAccount(subject);
         jdbc.sql(
                         "INSERT INTO membership (subject, role) VALUES (?, 'ADMIN') ON CONFLICT (subject, role) DO NOTHING")
                 .param(subject)
                 .update();
         return findBySubjectAndRole(subject, Role.ADMIN);
+    }
+
+    /**
+     * WW-86 foundation: every provisioned subject has its account (status ACTIVE), created in the
+     * same transaction as its first membership; the membership's foreign key requires it.
+     */
+    private void ensureAccount(String subject) {
+        jdbc.sql("INSERT INTO account (subject) VALUES (?) ON CONFLICT (subject) DO NOTHING")
+                .param(subject)
+                .update();
     }
 }
