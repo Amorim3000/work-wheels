@@ -442,4 +442,105 @@ class UseRulesConcurrencyIT {
             fx.assertInvariants(org);
         }
     }
+
+    private Supplier<String> rule(UUID hub, int value) {
+        return () -> {
+            ruleCapacity.change(hub, false, BigDecimal.valueOf(value));
+            return OK;
+        };
+    }
+
+    /** Allocation stand-in that only adds the vehicles when admitted (BR23 refusal adds none). */
+    private Supplier<String> allocateIfAdmitted(UUID org, int n) {
+        return () -> {
+            CapacityDecision decision = capacity.admitAllocation(org, n);
+            if (decision.accepted()) {
+                fx.vehicles(n, org, null);
+            }
+            return decision.outcome().name();
+        };
+    }
+
+    @Test
+    void c6_ruleDecreasesOnTwoHubsOfOneOrganizationAreSerializedByTheOrganizationRow()
+            throws Exception {
+        for (boolean northFirst : new boolean[] {true, false}) {
+            UUID org = fx.clientOrganization("C6");
+            UUID north = fx.hub(org, "North", 50);
+            UUID south = fx.hub(org, "South", 40);
+            fx.vehicles(60, org, null);
+            // Alone: C = 70 or 75, both kept with the margin warning. Together: 55 < F = 60.
+            List<String> r =
+                    northFirst
+                            ? forced(
+                                    Scope.of(org),
+                                    rule(north, 30),
+                                    false,
+                                    Scope.of(org),
+                                    rule(south, 25))
+                            : forced(
+                                    Scope.of(org),
+                                    rule(south, 25),
+                                    false,
+                                    Scope.of(org),
+                                    rule(north, 30));
+            assertThat(r).containsExactly(OK, "BELOW_ALLOCATED_FLEET");
+            assertThat(fx.sumEffective(org)).isEqualTo(northFirst ? 70 : 75);
+            fx.assertInvariants(org);
+        }
+    }
+
+    @Test
+    void c7_ruleCapacityAndPhysicalCapacityOnOneHubNeverEndInverted_bothOrders() throws Exception {
+        for (boolean ruleFirst : new boolean[] {true, false}) {
+            UUID org = fx.clientOrganization("C7");
+            UUID hub = fx.hub(org, "North", 20);
+            Supplier<String> physical =
+                    () -> capacity.changePhysicalCapacity(hub, 12).outcome().name();
+            List<String> r =
+                    ruleFirst
+                            ? forced(Scope.of(org), rule(hub, 15), false, Scope.ALL, physical)
+                            : forced(Scope.ALL, physical, false, Scope.of(org), rule(hub, 15));
+            // Refused by the service with its own outcome, never by the database CHECK (23514).
+            if (ruleFirst) {
+                assertThat(r).containsExactly(OK, "BELOW_RULE_CAPACITY");
+                assertThat(List.of(fx.physical(hub), fx.rule(hub))).containsExactly(20, 15);
+            } else {
+                assertThat(r).containsExactly("ACCEPTED", "RULE_ABOVE_PHYSICAL");
+                assertThat(fx.physical(hub)).isEqualTo(12);
+                assertThat(fx.rule(hub)).isNull();
+            }
+            fx.assertInvariants(org);
+        }
+    }
+
+    @Test
+    void c8_ruleDecreaseAndAnAllocationNeverLeaveFAboveC_bothOrders() throws Exception {
+        for (boolean ruleFirst : new boolean[] {true, false}) {
+            UUID org = fx.clientOrganization("C8");
+            UUID north = fx.hub(org, "North", 50);
+            fx.hub(org, "South", 30);
+            fx.vehicles(60, org, null);
+            // C 80 -> 60 with F 60 is allowed; F 60 -> 70 with C 80 is allowed; both: 60 < 70.
+            List<String> r =
+                    ruleFirst
+                            ? forced(
+                                    Scope.of(org),
+                                    rule(north, 30),
+                                    false,
+                                    Scope.ALL,
+                                    allocateIfAdmitted(org, 10))
+                            : forced(
+                                    Scope.ALL,
+                                    allocateIfAdmitted(org, 10),
+                                    false,
+                                    Scope.of(org),
+                                    rule(north, 30));
+            assertThat(r)
+                    .containsExactly(
+                            ruleFirst ? OK : "ACCEPTED_WITH_MARGIN_WARNING",
+                            "BELOW_ALLOCATED_FLEET");
+            fx.assertInvariants(org);
+        }
+    }
 }
