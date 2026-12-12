@@ -502,6 +502,41 @@ class ProvisioningIT {
                 .isEmpty();
     }
 
+    /**
+     * WW-86 US5 (T070): a duplicate address is refused before anything is sent. No Authentik
+     * invitation, no e-mail and no new row.
+     */
+    @Test
+    void aDuplicateAddressIsRefusedWithoutAnAuthentikInvitationOrAnEmail() {
+        String existing = "taken-" + suffix + "@example.test";
+        given(authentik.userExists(existing)).willReturn(true);
+        assertThatThrownBy(() ->
+                        invite(
+                                managerA,
+                                Set.of(Role.CLIENT_MANAGER),
+                                new Command(existing, "Taken", Role.EMPLOYEE, null, null)))
+                .isInstanceOfSatisfying(
+                        Conflict.class,
+                        e -> assertThat(e.getMessage()).isEqualTo("IDENTITY_EXISTS"));
+
+        Command pending = cmd(Role.EMPLOYEE, null, null);
+        invite(managerA, Set.of(Role.CLIENT_MANAGER), pending);
+        org.mockito.Mockito.clearInvocations(authentik, mailer);
+        assertThatThrownBy(() -> invite(managerA, Set.of(Role.CLIENT_MANAGER), pending))
+                .isInstanceOfSatisfying(
+                        Conflict.class,
+                        e -> assertThat(e.getMessage()).isEqualTo("INVITATION_PENDING"));
+
+        verify(authentik, never()).createInvitation(anyString(), any(), any());
+        verify(mailer, never()).send(anyString(), anyString(), any());
+        assertThat(
+                        jdbc.sql("SELECT count(*) FROM invitation WHERE lower(email) IN (?, ?)")
+                                .params(existing, pending.email().toLowerCase())
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(1L);
+    }
+
     @Test
     void anExpiredInvitationOfAnotherOrganizationDoesNotBlockTheAddress() {
         // Regression found in review: with RLS the client manager's scope hid the operator's
