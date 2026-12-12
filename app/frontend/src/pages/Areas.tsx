@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { FleetDashboard } from "./Dashboard";
+import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
 
 interface Org {
@@ -253,6 +254,7 @@ export function FleetArea() {
           </SectionLink>
         }
       />
+      <TechnicalMetricsPanel />
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />
       <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
@@ -265,6 +267,7 @@ export function ClientArea() {
     <>
       <h1>Client organization</h1>
       <Stats path="/api/v1/demo/client" title="Organization overview" />
+      <TechnicalMetricsPanel />
       <Orgs orgs={orgs} />
       <InviteForm roles={["EMPLOYEE"]} />
     </>

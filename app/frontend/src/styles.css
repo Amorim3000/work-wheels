@@ -327,3 +327,12 @@ th[scope="row"] {
   font-size: 0.9rem;
   color: var(--ink);
 }
+
+/* WW-117: labels keep their units as written; the reason under each value wraps with it. */
+.technical-metrics .stats dt {
+  text-transform: none;
+}
+.technical-metrics .stats dd.metric-detail {
+  font-size: 0.875rem;
+  font-weight: normal;
+}
