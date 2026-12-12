@@ -79,7 +79,12 @@ public class HubSteps {
         // here from the real beans, so an observation goes through the production code path.
         this.telemetry =
                 new TelemetryService(
-                        fleet, store, metrics, Clock.systemUTC(), Duration.ofMinutes(5));
+                        fleet,
+                        store,
+                        metrics,
+                        Clock.systemUTC(),
+                        Duration.ofMinutes(5),
+                        Runnable::run);
     }
 
     @After
