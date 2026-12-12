@@ -173,8 +173,12 @@ public class BrowserSecurityConfiguration {
             if (authentication.getPrincipal()
                     instanceof org.springframework.security.oauth2.core.oidc.user.OidcUser user) {
                 try {
-                    memberships.recordProfile(
-                            user.getSubject(), user.getEmail(), user.getFullName());
+                    // A signed claim is not a verified one: users may edit their Authentik
+                    // e-mail, so it is stored only when Authentik marks it verified; otherwise
+                    // the invitation's e-mail (V18, binding) stays (security review 2026-12-12).
+                    String email =
+                            Boolean.TRUE.equals(user.getEmailVerified()) ? user.getEmail() : null;
+                    memberships.recordProfile(user.getSubject(), email, user.getFullName());
                 } catch (RuntimeException e) {
                     LOG.warn("Could not record the sign-in profile: {}", e.toString());
                 }

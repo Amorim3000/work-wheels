@@ -193,6 +193,11 @@ public class AuthentikClient {
                         ? Optional.empty()
                         : users.stream().filter(u -> subject.equals(u.get("uuid"))).findFirst();
         if (user.isEmpty()) {
+            if (users != null && !users.isEmpty()) {
+                // Results that do not match mean the uuid filter was not applied: never report
+                // the user as gone, keep the synchronization pending (fail closed).
+                throw new IllegalStateException("Authentik ignored the uuid filter");
+            }
             return DisableResult.NO_SUCH_USER;
         }
         if (Boolean.FALSE.equals(user.get().get("is_active"))) {
