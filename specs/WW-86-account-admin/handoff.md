@@ -101,8 +101,8 @@ Three subagents reviewed security, concurrency, and architecture plus test quali
 | `IDENTITY_EXISTS` path not checked for "nothing sent"; a weak repeat assertion; a weak E2E refusal | tests | fixed |
 | A race test cannot tell its two orders apart; the client-account variant tests the wrong rule | tests | documented in the tests; the guard is pinned deterministically elsewhere |
 | Race tests never show that both orderings happened | tests | open (would need latches per round) |
-| `change_user` is global on the backend token | security | open: see risks |
-| Role checkboxes ignore the target's organization kind (the backend refuses) | security | open, UI only |
+| `change_user` is global on the backend token | security | narrowed on 2026-12-12, see the follow-up |
+| Role checkboxes ignore the target's organization kind (the backend refuses) | security | fixed on 2026-12-12 |
 | Lease and backoff use each instance's clock | concurrency | open, harmless (idempotent call) |
 
 ### Risks and known limits
@@ -112,7 +112,7 @@ Three subagents reviewed security, concurrency, and architecture plus test quali
   - The real scenarios stay pending (T045). The contract was posted to the booking owner on #102.
 - **Authentik permission.** A leaked backend token could now change any Authentik user, including their groups. Under the rule in force, adding a user to `work-wheels-admin` provisions ADMIN for an active operator account. Mitigations are to scope the permission (if Authentik allows it) and to protect and rotate the token.
 - **Editable profile.** Authentik's user-settings flow lets users edit their name. Only the e-mail is protected (verified only); the name shown is what the user typed.
-- **Fleet managers** can call the role endpoint but have no list to act from in the page.
+- **Fleet managers** choose accounts through the role-target search (follow-up).
 - **Test-design disagreements.** Three are left for the test designer:
   - `ACCOUNT_NOT_FOUND` versus the contract's `MEMBER_NOT_FOUND`.
   - The official-rule oracle for removing a person's only role versus the provisional `LAST_ROLE`.
@@ -156,6 +156,27 @@ Three subagents reviewed security, concurrency, and architecture plus test quali
   - ADMIN provisioning: account `FOR UPDATE OF a` first.
   - All of these are compatible with `lockQuota` (organization `FOR SHARE` → department).
 </details>
+
+## Follow-up of 2026-12-12 (after the handoff above)
+
+Implemented on the same branch, not reviewed by a person.
+
+| Item | Result |
+|---|---|
+| Fleet managers had no way to pick an account for the role change | `GET /api/v1/role-targets` (search only, active non-admin accounts) and a "Change someone's roles" panel; the administrator's list stays ADMIN only |
+| Role checkboxes offered combinations the organization cannot hold | filtered by `organizationKind`; the backend still decides |
+| `change_user` was global on the backend token | replaced by a per-user grant at sign-in, enrollment and recovery; see the limits below |
+| Race tests did not show both orders | four forced interleavings (lock held, second operation proven to wait) |
+| Intermittent `session.spec.ts` | **not reproduced** (56 repeats of the file and 3 full suites with traces); nothing changed |
+
+**Authentik permission, measured on 2026.8.7.** With the old global permission the service token could change anyone's e-mail, the superuser's included, and add users to `work-wheels-admin`. With per-user grants the superuser, administrators and people who never signed in answer 403, and deactivation still works on the real stack.
+
+Limits that remain:
+
+- On a granted user the token can still change the e-mail or add them to `work-wheels-admin`; Authentik has no field-level permission. Protect and rotate the token.
+- A grant is revoked only at that person's next sign-in, so someone promoted to administrator stays reachable until then.
+- Accounts that existed before this change get the grant at their next sign-in. Until then a deactivation stays `DEACTIVATED_SYNC_PENDING` (Work Wheels already refuses them, but Authentik does not). There is no backfill.
+- The role-target search still lets a fleet manager find accounts by guessing name fragments; they may change those accounts anyway.
 
 ## 4. Sign-off
 

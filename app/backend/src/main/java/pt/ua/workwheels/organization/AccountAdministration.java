@@ -200,12 +200,14 @@ public class AccountAdministration {
                                 FROM account a JOIN organization o ON o.id = a.organization_id
                                 WHERE a.status = 'ACTIVE' AND NOT a.holds_admin AND a.subject <> :actor
                                   AND (lower(coalesce(a.display_name, '')) LIKE :pattern ESCAPE '\\'
-                                       OR lower(coalesce(a.email, '')) LIKE :pattern ESCAPE '\\')
+                                       OR lower(split_part(coalesce(a.email, ''), '@', 1)) LIKE :pattern ESCAPE '\\'
+                                       OR lower(a.email) = :exact)
                                 ORDER BY lower(coalesce(a.display_name, a.email, a.subject)), a.subject
                                 LIMIT :limit OFFSET :offset\
                                 """)
                         .param("actor", actor)
                         .param("pattern", pattern)
+                        .param("exact", query.strip().toLowerCase(Locale.ROOT))
                         .param("limit", pageSize)
                         .param("offset", (long) pageNumber * pageSize)
                         .query((rs, n) -> {

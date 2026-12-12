@@ -713,4 +713,31 @@ class AccountAdminApiIT {
         // The administrator's list stays the administrator's.
         assertThat(send(get("/api/v1/admin/accounts"), fm, null).getStatus()).isEqualTo(403);
     }
+
+    @Test
+    void theRoleTargetSearchCannotListPeopleByTheirEmailDomain() throws Exception {
+        String marker = "d" + UUID.randomUUID().toString().substring(0, 8);
+        db.system(() ->
+                jdbc.sql("UPDATE account SET email = ?, display_name = ? WHERE subject = ?")
+                        .params(marker + ".person@shared-domain.test", "Someone", technician)
+                        .update());
+        String fm = token(fleetManager, Role.FLEET_MANAGER);
+
+        for (String domain : List.of("@shared", "shared-domain", ".test")) {
+            var found = targets(fm, domain);
+            assertThat(
+                            (List<String>)
+                                    JsonPath.read(found.getContentAsString(), "$.items[*].subject"))
+                    .as(domain)
+                    .doesNotContain(technician);
+        }
+        for (String known : List.of(marker, marker + ".person@shared-domain.test")) {
+            var found = targets(fm, known);
+            assertThat(
+                            (List<String>)
+                                    JsonPath.read(found.getContentAsString(), "$.items[*].subject"))
+                    .as(known)
+                    .containsExactly(technician);
+        }
+    }
 }
