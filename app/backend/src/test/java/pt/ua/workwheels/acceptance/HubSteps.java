@@ -95,6 +95,35 @@ public class HubSteps {
         organizations.put(b, fx.clientOrganization(b));
     }
 
+    // ---- shared with RulesSteps (WW-23), which builds on the same scenario organizations ------
+
+    /** The scenario organization of that alias. */
+    public UUID organizationId(String alias) {
+        return org(alias);
+    }
+
+    /** Every organization this scenario created, by alias. */
+    public java.util.Map<String, UUID> organizations() {
+        return java.util.Collections.unmodifiableMap(organizations);
+    }
+
+    public void registerOrganization(String alias, UUID id) {
+        organizations.put(alias, id);
+    }
+
+    public UUID hubId(String name) {
+        return hub(name);
+    }
+
+    public boolean hasHub(String name) {
+        return hubs.containsKey(name);
+    }
+
+    /** A signed token for a client-side persona of the scenario organization. */
+    public String clientPersonaToken(Role role, String organization) {
+        return persona(role, organization);
+    }
+
     private UUID org(String alias) {
         UUID id = organizations.get(alias);
         assertThat(id).as("organization %s", alias).isNotNull();

@@ -24,6 +24,8 @@ class OpenApiConfiguration {
                     + " HUB_VERSION_CONFLICT, HUB_CAPACITY_BELOW_OCCUPANCY,"
                     + " HUB_CAPACITY_BELOW_RULE, RULE_CAPACITY_ABOVE_PHYSICAL,"
                     + " HUB_CAPACITY_BELOW_FLEET, VEHICLE_NOT_PLACEABLE)";
+    private static final String RULES_CONFLICTS =
+            "Refused by the current state (code QUOTA_ABOVE_ALLOCATION, USE_RULES_VERSION_CONFLICT)";
 
     @Bean
     OpenAPI workWheelsOpenApi() {
@@ -90,6 +92,31 @@ class OpenApiConfiguration {
                                             operation
                                                     .getResponses()
                                                     .addApiResponse("409", problem(HUB_CONFLICTS));
+                                        }
+                                    });
+                        }
+                    });
+            // WW-23: rules of use, quotas and vehicle types (contracts/rules-http-api.md).
+            openApi.getPaths()
+                    .forEach((route, path) -> {
+                        if (route.endsWith("/rules")
+                                || route.endsWith("/quota")
+                                || route.endsWith("/vehicle-types")
+                                || route.equals("/api/v1/rules-of-use")) {
+                            path.readOperations()
+                                    .forEach(operation -> {
+                                        operation
+                                                .getResponses()
+                                                .addApiResponse(
+                                                        "404",
+                                                        problem(
+                                                                "Not found or another organization's (code ORGANIZATION_NOT_FOUND, DEPARTMENT_NOT_FOUND)"));
+                                        if (operation.getRequestBody() != null
+                                                && !route.endsWith("/vehicle-types")) {
+                                            operation
+                                                    .getResponses()
+                                                    .addApiResponse(
+                                                            "409", problem(RULES_CONFLICTS));
                                         }
                                     });
                         }

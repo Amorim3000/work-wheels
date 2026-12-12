@@ -12,6 +12,7 @@ import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import pt.ua.workwheels.organization.api.RuleDefaults;
 
 /**
  * Migration paths on their own PostgreSQL 18 (no Spring): clean boot, upgrade from the schema
@@ -95,11 +96,11 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(10);
+        assertThat(result.migrationsExecuted).isEqualTo(11);
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV13() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV14() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -122,8 +123,8 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        // V5, V6, V7, V8, V12, V13 (V9-V11 are reserved by the open PRs #84, #106, #119)
-        assertThat(result.migrationsExecuted).isEqualTo(6);
+        // V5, V6, V7, V8, V12, V13, V14 (V9-V11 are reserved by the open PRs #84, #106, #119)
+        assertThat(result.migrationsExecuted).isEqualTo(7);
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -291,5 +292,79 @@ class FlywayUpgradeIT {
                                 "quota_upgrade",
                                 "UPDATE department SET quota = -1 WHERE id = '00000000-0000-0000-0000-0000000000d1'"))
                 .hasMessageContaining("ck_department_quota");
+    }
+
+    @Test
+    void
+            upgradeToV14GivesEveryClientOrganizationTheTable31RulesAndTiesRestrictionsToTheirOrganization()
+                    throws Exception {
+        // WW-23 T007/T008: use_rules backfilled with the RuleDefaults values for client
+        // organizations only, row-level security forced on both new tables, and the composite key
+        // that keeps a restriction inside its department's organization (finding F-02).
+        flywayAsOwner("rules_upgrade", "13").migrate();
+        String ownerSql =
+                """
+                SET app.cross_organization = 'on';
+                INSERT INTO organization (id, name, kind) VALUES
+                  ('00000000-0000-0000-0000-0000000000a1', 'Client A', 'CLIENT'),
+                  ('00000000-0000-0000-0000-0000000000b1', 'Client B', 'CLIENT');
+                INSERT INTO department (id, organization_id, name, is_default, quota) VALUES
+                  ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a1', 'General', true, 0),
+                  ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000b1', 'General', true, 0)\
+                """;
+        try (Connection c =
+                        DriverManager.getConnection(POSTGRES.getJdbcUrl(), "ww_owner", "owner");
+                Statement st = c.createStatement()) {
+            st.execute("SET search_path TO rules_upgrade");
+            st.execute(ownerSql);
+        }
+
+        var result = flywayAsOwner("rules_upgrade", "14").migrate();
+
+        assertThat(result.success).isTrue();
+        String expected =
+                RuleDefaults.MAX_DURATION.toMinutes()
+                        + "/"
+                        + RuleDefaults.MIN_BATTERY_PERCENT
+                        + "/"
+                        + RuleDefaults.TURNAROUND.toMinutes()
+                        + "/"
+                        + RuleDefaults.NO_SHOW.toMinutes()
+                        + "/0";
+        assertThat(
+                        scalar(
+                                "rules_upgrade",
+                                "SELECT string_agg(DISTINCT max_duration_minutes || '/' || min_battery_percent || '/' || turnaround_minutes || '/' || no_show_minutes || '/' || version, ',') FROM use_rules"))
+                .isEqualTo(expected);
+        assertThat(
+                        scalar(
+                                "rules_upgrade",
+                                "SELECT count(*) FROM use_rules u JOIN organization o ON o.id = u.organization_id WHERE o.kind = 'CLIENT'"))
+                .isEqualTo("2");
+        assertThat(
+                        scalar(
+                                "rules_upgrade",
+                                "SELECT count(*) FROM use_rules u JOIN organization o ON o.id = u.organization_id WHERE o.kind = 'OPERATOR'"))
+                .as("the operator organization does not book: no rules row")
+                .isEqualTo("0");
+        assertThat(
+                        scalar(
+                                "rules_upgrade",
+                                "SELECT string_agg(relname || ':' || relrowsecurity || relforcerowsecurity, ',' ORDER BY relname) FROM pg_class WHERE relname IN ('use_rules', 'department_vehicle_type_restriction') AND relnamespace = 'rules_upgrade'::regnamespace"))
+                .isEqualTo("department_vehicle_type_restriction:truetrue,use_rules:truetrue");
+        // F-02: a restriction claiming organization A for B's department is refused by the key.
+        assertThatThrownBy(() ->
+                        sql(
+                                "rules_upgrade",
+                                "INSERT INTO department_vehicle_type_restriction VALUES ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000a1', 'CARGO_BIKE')"))
+                .hasMessageContaining("fk_restriction_department");
+        sql(
+                "rules_upgrade",
+                "INSERT INTO department_vehicle_type_restriction VALUES ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a1', 'CARGO_BIKE')");
+        assertThatThrownBy(() ->
+                        sql(
+                                "rules_upgrade",
+                                "UPDATE use_rules SET min_battery_percent = 101 WHERE organization_id = '00000000-0000-0000-0000-0000000000a1'"))
+                .hasMessageContaining("ck_use_rules_min_battery");
     }
 }
