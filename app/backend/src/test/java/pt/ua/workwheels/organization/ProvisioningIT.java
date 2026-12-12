@@ -519,6 +519,9 @@ class ProvisioningIT {
                         Conflict.class,
                         e -> assertThat(e.getMessage()).isEqualTo("IDENTITY_EXISTS"));
 
+        verify(authentik, never()).createInvitation(anyString(), any(), any());
+        verify(mailer, never()).send(anyString(), anyString(), any());
+
         Command pending = cmd(Role.EMPLOYEE, null, null);
         invite(managerA, Set.of(Role.CLIENT_MANAGER), pending);
         org.mockito.Mockito.clearInvocations(authentik, mailer);

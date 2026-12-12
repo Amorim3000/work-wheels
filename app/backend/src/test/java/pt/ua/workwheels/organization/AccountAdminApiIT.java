@@ -510,10 +510,12 @@ class AccountAdminApiIT {
                                         "$.status"))
                 .isEqualTo("DEACTIVATED_SYNC_PENDING");
         assertThat(status(employeeA)).isEqualTo("DEACTIVATED:PENDING");
-        // The idempotent repeat reports the current state (pending); the retry finishes it.
-        deactivate(adminToken(admin), employeeA);
-        sync.retryDueNow();
+        // The idempotent repeat tries Authentik again right away and finishes it.
+        var repeat = deactivate(adminToken(admin), employeeA);
+        assertThat((String) JsonPath.read(repeat.getContentAsString(), "$.status"))
+                .isEqualTo("DEACTIVATED");
         assertThat(status(employeeA)).isEqualTo("DEACTIVATED:DONE");
+        assertThat(sync.retryDueNow()).as("nothing left to retry").isZero();
         assertThat(memberships.findBySubject(employeeA)).isEmpty();
     }
 
@@ -537,6 +539,19 @@ class AccountAdminApiIT {
                         JsonPath.<List<String>>read(
                                 fleetRemovesClientManager.getContentAsString(), "$.roles"))
                 .containsExactly("EMPLOYEE");
+    }
+
+    @Test
+    void anAdminGrantsAndRemovesFleetManagerOnAnOperatorAccount() throws Exception {
+        var granted = roles(adminToken(admin), technician, "[\"FLEET_MANAGER\"]");
+        assertThat(granted.getStatus()).as(granted.getContentAsString()).isEqualTo(200);
+        assertThat(JsonPath.<List<String>>read(granted.getContentAsString(), "$.roles"))
+                .containsExactly("FLEET_MANAGER", "TECHNICIAN");
+
+        var removed = roles(adminToken(admin), technician, "[]");
+        assertThat(removed.getStatus()).isEqualTo(200);
+        assertThat(JsonPath.<List<String>>read(removed.getContentAsString(), "$.roles"))
+                .containsExactly("TECHNICIAN");
     }
 
     @Test

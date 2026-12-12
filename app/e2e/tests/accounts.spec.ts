@@ -42,7 +42,8 @@ test('the administrator finds a new employee, deactivates them and Authentik sto
   const again = await browser.newContext();
   const retry = await again.newPage();
   await signIn(retry, person.email, person.password);
-  await expect(retry.getByTestId('who')).toHaveCount(0, { timeout: 10_000 });
+  await expect(retry.getByRole('alert')).toBeVisible();
+  await expect(retry.getByTestId('who')).toHaveCount(0);
   await expect(retry).not.toHaveURL(/\/app(\/|$)/);
   await again.close();
 });

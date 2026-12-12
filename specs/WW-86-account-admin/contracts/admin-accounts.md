@@ -18,8 +18,10 @@ All routes under `/api/v1/admin/**`: `hasRole("ADMIN")`, except `PUT /api/v1/adm
   { "kind": "ACCOUNT", "subject": "uuid", "email": "…", "name": "…",
     "roles": ["EMPLOYEE"], "organizationId": "uuid", "organizationName": "…",
     "status": "ACTIVE | DEACTIVATED | DEACTIVATED_SYNC_PENDING" }
-], "page": 0, "total": 42 }
+], "page": 0, "size": 20, "total": 42 }
 ```
+
+*(2026-12-12, implementation: `size` is the page size actually applied, 1–100, default 20; `query` is at most 200 characters; an unknown `status` or a size outside 1–100 is `422 VALIDATION_FAILED`. Absent fields (`id` on an account, `subject` and `name` on an invitation, `expiresAt` on an account) are left out.)*
 
 One database query per page; no per-row Authentik call. Name and e-mail origin: review question Q16. Runs as a bounded, read-only system-scope read opened after the role check and before any transaction (research R4).
 

@@ -13,8 +13,13 @@
 #     a request-counting stub; AccountAdminApiIT verifies that the list makes no Authentik call at all);
 #   - AC2 "identity-provider failure ... retried" (needs a backend restart; AccountAdminApiIT drives the retry from a
 #     fresh component over the persisted state); AC2 sessions/stale claims (AccountAdminApiIT, real session chain);
-#   - every @AC3 scenario: DEC-09/WW86-D01 (role authority) is pending the ADR 0014 amendment; AccountAdminApiIT and
-#     LocalRoleAuthorityIT cover both rules;
+#   - AC3 "An added role applies from the next request" (@depends_DEC-09): WW86-D01 waits for the ADR 0014 amendment;
+#     LocalRoleAuthorityIT covers it under the switch, AccountAdminApiIT pins the rule in force;
+#   - AC3 "Removing a person's only role" (@pending_po): its official-rule oracle (200, no role left) disagrees with the
+#     shared service's provisional 409 LAST_ROLE (WW-22 Q14), as in WW-22's own feature;
+#   - AC5 outline "The broader existing refusals" and "An expired invitation does not block ...": they have the admin
+#     invite an EMPLOYEE, which the invitation matrix (WW-85) refuses with 403 before any duplicate check. Question for
+#     the test designer; ProvisioningIT covers both refusals and the expired case with an inviter allowed to invite;
 #   - Examples row "admin | unknown-subject | 404 | ACCOUNT_NOT_FOUND": the test design expects ACCOUNT_NOT_FOUND, the
 #     contract (contracts/admin-accounts.md, XD-14) MEMBER_NOT_FOUND. Open question for the test designer; the
 #     implementation follows the contract.
@@ -157,3 +162,120 @@ Feature: Account administration (US17)
       | actor | target         | status | code               |
       | admin | admin          | 403    | TARGET_NOT_ALLOWED |
       | admin | duo            | 403    | TARGET_NOT_ALLOWED |
+
+  @TEST_pending @AC3
+  Scenario: A removed role stops applying from the next request on both paths
+    Given "paula" has an open browser session and a bearer token issued before the change
+    And I am signed in as "admin"
+    When I set the roles of account "paula" to ""
+    Then the response status is 200
+    And the response lists roles "EMPLOYEE"
+    And on the next request through the browser session "paula" is refused with 403 on "GET /api/v1/demo/client"
+    And on the next request with the bearer token "paula" is refused with 403 on "GET /api/v1/demo/client"
+    And on the next request through the browser session "paula" is allowed "GET /api/v1/demo/employee"
+
+  @TEST_pending @AC3
+  Scenario: A fleet manager grants CLIENT_MANAGER inside the account's own organization; other roles stay untouched
+    Given I am signed in as "ines"
+    When I set the roles of account "marta" to "CLIENT_MANAGER"
+    Then the response status is 200
+    And the response lists roles "CLIENT_MANAGER, EMPLOYEE"
+    And the CLIENT_MANAGER membership of "marta" belongs to "Org A"
+    And the EMPLOYEE membership of "marta" is unchanged
+
+  @TEST_pending @AC3
+  Scenario: Repeating the same role change returns the current state
+    Given I am signed in as "admin"
+    When I set the roles of account "marta" to "CLIENT_MANAGER"
+    And I set the roles of account "marta" to "CLIENT_MANAGER"
+    Then both responses have status 200 and the same body
+    And "marta" has exactly 1 membership row with role "CLIENT_MANAGER"
+
+  @TEST_pending @AC3
+  Scenario Outline: The shared policy refusals pass through unchanged and change nothing
+    # Codes defined once in WW-22 contracts/departments-api.md; WW-22 owns the full matrix unit test.
+    Given I am signed in as "<actor>"
+    When I set the roles of account "<target>" to "<roles>"
+    Then the response status is 403
+    And the error code is "TARGET_NOT_ALLOWED"
+    And the membership rows of "<target>" are unchanged
+
+    Examples:
+      | actor | target | roles                        |
+      | admin | marta  | ADMIN                        |
+      | admin | marta  | EMPLOYEE                     |
+      | admin | carlos | TECHNICIAN                   |
+      | admin | duo    | FLEET_MANAGER                |
+      | ines  | marta  | FLEET_MANAGER                |
+      | ines  | marta  | EMPLOYEE                     |
+      | ines  | marta  | ADMIN                        |
+      | ines  | duo    | CLIENT_MANAGER               |
+      | ines  | ines   | TECHNICIAN                   |
+      | duo   | duo    | CLIENT_MANAGER               |
+
+  @TEST_pending @AC3
+  Scenario Outline: A role change that would move an account to another organization is refused and changes nothing
+    # FR-022 / ADR 0016: client roles only inside the account's client organization; operator roles in the operator
+    # organization. The refusal code is not specified (README finding F-86-04); only "refused, nothing changed" is asserted.
+    Given I am signed in as "<actor>"
+    When I set the roles of account "<target>" to "<roles>"
+    Then the response status is a 4xx
+    And the membership rows of "<target>" are unchanged
+    And the account "<target>" still belongs to "<organization>"
+
+    Examples:
+      | actor | target | roles          | organization |
+      | admin | marta  | FLEET_MANAGER  | Org A        |
+      | ines  | marta  | TECHNICIAN     | Org A        |
+      | admin | carlos | CLIENT_MANAGER | Work Wheels  |
+      | ines  | carlos | CLIENT_MANAGER | Work Wheels  |
+
+  @TEST_pending @AC3
+  Scenario Outline: Unknown, deactivated or malformed targets
+    Given the account of "marta" is deactivated
+    And I am signed in as "admin"
+    When I send PUT "/api/v1/admin/accounts/<subject>/roles" with body "<body>"
+    Then the response status is <status>
+    And the error code is "<code>"
+
+    Examples:
+      | subject         | body                                          | status | code                |
+      | unknown-subject | {"roles": ["CLIENT_MANAGER"]}                 | 404    | MEMBER_NOT_FOUND    |
+      | {marta}         | {"roles": ["CLIENT_MANAGER"]}                 | 409    | ACCOUNT_DEACTIVATED |
+      | {rui}           | {"roles": ["SUPERVISOR"]}                     | 422    | VALIDATION_FAILED   |
+      | {rui}           | {"roles": ["CLIENT_MANAGER", "CLIENT_MANAGER"]} | 422  | VALIDATION_FAILED   |
+      | {rui}           | {"role": "CLIENT_MANAGER"}                    | 422    | VALIDATION_FAILED   |
+      | {rui}           | not json                                      | 422    | VALIDATION_FAILED   |
+
+  @TEST_pending @AC3 @pending_po
+  Scenario: Removing CLIENT_MANAGER from the last active client manager (XD-15a)
+    # Official rule: none. Sofia gets EMPLOYEE first so that LAST_ROLE cannot apply (see WW-22 finding F-22-05).
+    # Proposal D-WW22-02 — oracle if accepted: 409 LAST_CLIENT_MANAGER; "sofia" keeps "CLIENT_MANAGER, EMPLOYEE".
+    Given "sofia" also holds the role "EMPLOYEE" in "Org B"
+    And I am signed in as "admin"
+    When I set the roles of account "sofia" to ""
+    Then the outcome is exactly one of these, with no partial change:
+      | outcome |
+      | the response status is 200 and "sofia" holds exactly the roles "EMPLOYEE" |
+      | the request is refused and "sofia" still holds exactly the roles "CLIENT_MANAGER, EMPLOYEE" |
+
+  @TEST_pending @AC4
+  Scenario: The FLEET_MANAGER + ADMIN identity gets platform administration and fleet operations, and nothing of a client
+    Given I am signed in as "duo"
+    When I send "GET /api/v1/admin/accounts"
+    Then the response status is 200
+    When I send "GET /api/v1/demo/fleet"
+    Then the response status is 200
+    When I send "GET /api/v1/demo/client"
+    Then the response status is 403
+
+  @TEST_pending @AC5
+  Scenario: Inviting an e-mail that already has an active account in the organization is refused before anything is sent
+    Given "marta" has the e-mail "marta@example.test"
+    And I am signed in as "admin"
+    When I invite "marta@example.test" as "CLIENT_MANAGER" of "Org A"
+    Then the response status is 409
+    And the error code is "IDENTITY_EXISTS"
+    And the error has a human-readable detail
+    And the identity provider received no "create invitation" request
+    And no e-mail to "marta@example.test" was sent

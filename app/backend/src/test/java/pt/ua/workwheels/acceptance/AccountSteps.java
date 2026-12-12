@@ -36,6 +36,7 @@ public class AccountSteps {
     private final ApiClient api;
     private final DepartmentSteps people;
     private final AuthentikClient authentik;
+    private final org.springframework.context.ApplicationContext context;
     private final JdbcClient appJdbc;
     private final JdbcClient verify;
     private List<Map<String, Object>> listed = List.of();
@@ -47,11 +48,13 @@ public class AccountSteps {
             ApiClient api,
             DepartmentSteps people,
             AuthentikClient authentik,
+            org.springframework.context.ApplicationContext context,
             JdbcClient appJdbc,
             Environment environment) {
         this.api = api;
         this.people = people;
         this.authentik = authentik;
+        this.context = context;
         this.appJdbc = appJdbc;
         this.verify = SystemJdbc.client(environment);
     }
@@ -70,6 +73,24 @@ public class AccountSteps {
         admin("admin", false);
         admin("duo", true);
         accountsAtStart = accounts();
+        // The doubles are shared by the whole suite: start each scenario from a clean record.
+        org.mockito.Mockito.clearInvocations(authentik);
+        pt.ua.workwheels.organization.MailerProbe.clear(context);
+        given(authentik.userExists(anyString())).willReturn(false);
+        given(
+                        authentik.createInvitation(
+                                anyString(),
+                                org.mockito.ArgumentMatchers.any(),
+                                org.mockito.ArgumentMatchers.any()))
+                .willAnswer(i -> UUID.randomUUID());
+    }
+
+    @io.cucumber.java.After("@REQ_WW-86")
+    public void forgetIdentityProviderState() {
+        given(authentik.userExists(anyString())).willReturn(false);
+        org.mockito.BDDMockito.willReturn(DisableResult.DISABLED)
+                .given(authentik)
+                .disableUser(anyString());
     }
 
     private void operator(String person, Role role) {
@@ -103,7 +124,9 @@ public class AccountSteps {
 
     @Given("the identity provider stub accepts every request")
     public void identityProviderAccepts() {
-        given(authentik.disableUser(anyString())).willReturn(DisableResult.DISABLED);
+        org.mockito.BDDMockito.willReturn(DisableResult.DISABLED)
+                .given(authentik)
+                .disableUser(anyString());
     }
 
     @Given("the identity provider stub fails every {string} request")
@@ -228,19 +251,130 @@ public class AccountSteps {
 
     @Then("the outcome is exactly one of these, with no partial change:")
     public void exactlyOneOutcome(DataTable outcomes) {
-        // The two outcomes of the table, evaluated on the stored rows: deactivated with its
-        // memberships kept, or refused with the account active and its memberships unchanged.
+        // The table's two outcomes, evaluated on the stored rows for the request just sent: the
+        // deactivation of sofia, or the removal of her CLIENT_MANAGER role (sofia also holds
+        // EMPLOYEE there). Either it happened completely, or it was refused and nothing changed.
         assertThat(outcomes.asList()).hasSize(3);
         String subject = people.subjectOf("sofia");
         int code = api.last().statusCode();
-        List<String> memberships = memberships(subject);
-        assertThat(memberships).containsExactly("CLIENT_MANAGER");
+        boolean roleChange = api.last().request().uri().getPath().endsWith("/roles");
+        List<String> roles = memberships(subject);
         if (code == 200) {
-            assertThat(status(subject)).isEqualTo("DEACTIVATED");
+            if (roleChange) {
+                assertThat(roles).containsExactly("EMPLOYEE");
+            } else {
+                assertThat(status(subject)).isEqualTo("DEACTIVATED");
+                assertThat(roles).containsExactly("CLIENT_MANAGER");
+            }
         } else {
             assertThat(code).as(api.last().body()).isGreaterThanOrEqualTo(400);
             assertThat(status(subject)).isEqualTo("ACTIVE");
+            assertThat(roles)
+                    .containsExactlyElementsOf(
+                            roleChange
+                                    ? List.of("CLIENT_MANAGER", "EMPLOYEE")
+                                    : List.of("CLIENT_MANAGER"));
         }
+    }
+
+    // ---- role change (AC3) ----
+
+    @When("I set the roles of account {string} to {string}")
+    public void setRoles(String person, String roles) {
+        String json =
+                roles.isBlank()
+                        ? "[]"
+                        : java.util.Arrays.stream(roles.split(","))
+                                .map(r -> "\"" + r.strip() + "\"")
+                                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        people.sendWithBody(
+                "PUT",
+                "/api/v1/admin/accounts/{" + person + "}/roles",
+                "{\"roles\": " + json + "}");
+    }
+
+    @Then("the CLIENT_MANAGER membership of {string} belongs to {string}")
+    public void clientManagerBelongsTo(String person, String org) {
+        assertThat(
+                        verify.sql(
+                                        "SELECT organization_id FROM membership WHERE subject = ? AND role = 'CLIENT_MANAGER'")
+                                .param(people.subjectOf(person))
+                                .query(UUID.class)
+                                .single())
+                .isEqualTo(people.organizationIdOf(org));
+    }
+
+    @Then("the EMPLOYEE membership of {string} is unchanged")
+    public void employeeUnchanged(String person) {
+        assertThat(
+                        verify.sql(
+                                        "SELECT d.name FROM membership m JOIN department d ON d.id = m.department_id WHERE m.subject = ? AND m.role = 'EMPLOYEE'")
+                                .param(people.subjectOf(person))
+                                .query(String.class)
+                                .list())
+                .containsExactly("General");
+    }
+
+    @Then("the response status is a 4xx")
+    public void anyClientError() {
+        assertThat(api.last().statusCode()).as(api.last().body()).isBetween(400, 499);
+    }
+
+    @Then("the account {string} still belongs to {string}")
+    public void stillBelongsTo(String person, String org) {
+        UUID expected = "Work Wheels".equals(org) ? OPERATOR : people.organizationIdOf(org);
+        assertThat(
+                        verify.sql("SELECT organization_id FROM account WHERE subject = ?")
+                                .param(people.subjectOf(person))
+                                .query(UUID.class)
+                                .single())
+                .isEqualTo(expected);
+    }
+
+    // ---- duplicate invitation (AC5) ----
+
+    @Given("{string} has the e-mail {string}")
+    public void hasEmail(String person, String email) {
+        verify.sql("UPDATE account SET email = ? WHERE subject = ?")
+                .params(email, people.subjectOf(person))
+                .update();
+        // Authentik is where the identity lives: the double now knows a user with this e-mail.
+        given(authentik.userExists(email)).willReturn(true);
+    }
+
+    @When("I invite {string} as {string} of {string}")
+    public void invite(String email, String role, String org) {
+        api.send(
+                "POST",
+                "/api/v1/invitations",
+                "{\"email\": \""
+                        + email
+                        + "\", \"name\": \"Invited Person\", \"role\": \""
+                        + role
+                        + "\", \"organizationId\": \""
+                        + people.organizationIdOf(org)
+                        + "\"}");
+    }
+
+    @Then("the error has a human-readable detail")
+    public void humanDetail() {
+        String detail = JsonPath.read(api.last().body(), "$.detail");
+        assertThat(detail).isNotBlank();
+    }
+
+    @Then("the identity provider received no {string} request")
+    public void noIdentityProviderRequest(String request) {
+        assertThat(request).isEqualTo("create invitation");
+        org.mockito.Mockito.verify(authentik, org.mockito.Mockito.never())
+                .createInvitation(
+                        anyString(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any());
+    }
+
+    @Then("no e-mail to {string} was sent")
+    public void noEmail(String email) {
+        pt.ua.workwheels.organization.MailerProbe.verifyNoMailTo(context, email);
     }
 
     @Then("no account changed")
