@@ -37,3 +37,8 @@ public record VehicleWithdrawn(
 
 - Booking (WW-30): runs the reassignment (C4) in its own transaction, binding `organizationId` as tenant context before the transaction starts (XD-16).
 - No other consumer in I4.
+
+## As implemented (2026-12-12)
+
+- Published with Spring's `ApplicationEventPublisher` after the fleet transaction commits. Listen with `@TransactionalEventListener`; a listener that writes must open its own transaction (`REQUIRES_NEW`), because the publishing one has already committed. A failing listener is logged and does not undo the change or fail the request.
+- There is **no consumer yet**: booking (WW-30) does not exist, so no booking is moved and no one is notified. The recovery sweep is also booking's and is pending.

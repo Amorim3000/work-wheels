@@ -53,3 +53,7 @@ Removal confirmation (FR-006a) has its own order, because it requires Retired in
 ## Not provided
 
 There is no history endpoint (Q11 e). History is read through C3.
+
+## As implemented (2026-12-12)
+
+The removal confirmation treats as "already removed" only a **Retired** vehicle without organization and hub (FR-006a). A vehicle that was never allocated and is not Retired gets `409 VEHICLE_LIFECYCLE_CONFLICT`.

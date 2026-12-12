@@ -46,7 +46,8 @@ Notes:
 | `organization_id` | uuid NULL | Organization at the time of the change; drives RLS. DEALLOCATED stores the organization the vehicle leaves (not null), so the old organization keeps seeing the row and WW-90 can close its period (test-design finding F-03) |
 | `changed_at` | timestamptz NOT NULL | From the injected `Clock` |
 | `actor_kind` | varchar(8) NOT NULL, CHECK IN ('USER','SYSTEM') | |
-| `actor_subject` | varchar(64) NULL | OIDC subject when USER; CHECK (actor_kind <> 'USER' OR actor_subject IS NOT NULL) |
+| `actor_subject` | varchar(255) NULL | OIDC subject when USER; CHECK (actor_kind <> 'USER' OR actor_subject IS NOT NULL) |
+| `ticket_id` | uuid NULL | Ticket behind `BLOCKING_FAULT` / `MAINTENANCE_RELEASED` |
 | `cause` | varchar(32) NOT NULL | ACTIVATE, DEACTIVATE, RETIRE, REGISTER, BASELINE, ALLOCATED (organization change, written by WW-91 inside WW-13's allocation), or the cause from other stories (e.g. BLOCKING_FAULT, TRIP_START, BOOKING_REASSIGNED) |
 | `from_state` / `to_state` | varchar(32) | Same CHECK set as `vehicle.state`; `from_state` NULL only for REGISTER/BASELINE |
 | `from_active` / `to_active` | boolean | `from_active` NULL only for REGISTER/BASELINE |

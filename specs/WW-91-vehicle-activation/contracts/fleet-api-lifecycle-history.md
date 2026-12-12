@@ -39,3 +39,10 @@ States are plain strings, as in PR #84's `VehicleSnapshot`, so callers do not de
 - **Tenant scope:** an organization-scoped caller sees only rows of its organization at the time of the change. Operator and system scope see all rows (V7 policy pattern).
 - **No personal data beyond the OIDC subject.** WW-90 must not expose it in KPI output.
 - **KPIs it supports (ADR 0013, unchanged):** utilization = time in use during active periods ÷ time active; availability = time available during active periods ÷ time active; uses per vehicle-day = trips started ÷ active vehicle-days. Time before a vehicle's first entry is unknown, never zero. These are not WW-24's quota usage.
+
+## As implemented (2026-12-12)
+
+- The record also has `UUID ticketId`, after `actorSubject`: the ticket behind `BLOCKING_FAULT` and `MAINTENANCE_RELEASED`, else null.
+- `changedAt` is stamped by fleet when it writes the entry, so it follows the version order. `actorSubject` null means `SYSTEM`.
+- **`actorSubject` and `ticketId` are operator-only.** Row-level security limits which rows an organization sees, not which columns: a report shown to a client organization must drop both.
+- `ALLOCATED` is reserved: no allocation operation exists yet (WW-13).

@@ -88,3 +88,12 @@
 - T023 needs WW-30 code and the agreed C4.
 - T024 and T025 need T021 and T023.
 - T026 and T027 need PR #79.
+
+## Implementation status (2026-12-12)
+
+The specification is still **not approved** (§2.3). The implementation went ahead with the implementer's authorization; see [handoff.md](handoff.md).
+
+- **Done:** T006 to T016 (history tests are in `VehicleLifecycleApiIT`, and the RLS check is there and in `VehicleRemovalIT`), T017 (as fixed interleavings in `VehicleRemovalIT`), T018 (`@TEST_pending`), T019, T019a, T019b, T020, T021, T022 (the rule covers `maintenance` and `booking` only), T026, T028.
+- **Partial:** T027 (journey added, no axe scan: the project has no axe dependency), T029 (handoff and checks done; review and merge are human).
+- **Pending:** T001 to T004 (PO and team agreements, QA Test keys), T003a (needs WW-13), T005 (not rebased on main: built on the integration base #121), T023 to T025 (need WW-30 and C4).
+- **TDD:** the decision table was written before the domain code, from the data model, but no RED run of it was recorded. The integration tests were written after the code.

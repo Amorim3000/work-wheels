@@ -26,7 +26,7 @@ public interface FleetApi {
 
     /**
      * Idempotent. Moves AVAILABLE, RESERVED or IN_USE to MAINTENANCE; no-op for MAINTENANCE and
-     * RETIRED.
+     * RETIRED, so a late fault of a retired vehicle changes nothing and is not an error.
      */
     void markUnderMaintenance(UUID vehicleId);
 
