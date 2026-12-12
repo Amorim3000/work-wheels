@@ -147,3 +147,54 @@ describe("department usage panel (WW-24)", () => {
     expect(urls.at(-1)).toBe("/api/v1/department-usage?from=2026-10-01&to=2026-10-26");
   });
 });
+
+describe("department usage after a period change (WW-24)", () => {
+  /** The first call answers at once; the second is answered by the returned function. */
+  function twoCalls() {
+    let second!: (status: number, body: unknown) => void;
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        if (++calls === 1) return new Response(JSON.stringify(answer), { status: 200 });
+        return new Promise<Response>((resolve) => {
+          second = (status, body) => resolve(new Response(JSON.stringify(body), { status }));
+        });
+      }),
+    );
+    return async (status: number, body: unknown) => {
+      await act(async () => second(status, body));
+    };
+  }
+
+  async function changePeriod(host: HTMLElement) {
+    const select = host.querySelector("select")!;
+    await act(async () => {
+      select.value = "LAST_7_DAYS";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  it("never shows the figures of the previous period under the new one", async () => {
+    twoCalls();
+    const host = await render();
+    await changePeriod(host);
+
+    expect(host.textContent).not.toContain("4.5");
+    expect(host.textContent).toContain("Loading");
+    // The current usage does not depend on the period.
+    expect(cells(host, 0)).toHaveLength(4);
+  });
+
+  it("keeps the current usage when the new period is refused", async () => {
+    const respond = twoCalls();
+    const host = await render();
+    await changePeriod(host);
+    await respond(422, { code: "VALIDATION_FAILED", fields: [{ field: "to", message: "is in the future" }] });
+
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe("The period is not valid: to is in the future.");
+    expect(cells(host, 0)).toHaveLength(4);
+    expect(host.querySelectorAll("table")).toHaveLength(1);
+    expect(host.textContent).not.toContain("Loading");
+  });
+});

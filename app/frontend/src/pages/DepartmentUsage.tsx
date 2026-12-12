@@ -125,20 +125,21 @@ export function DepartmentUsagePanel() {
   // Custom dates are both days included, as a person writes them; applied only on submit.
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
-  const [data, setData] = useState<DepartmentUsage | null>(null);
+  // The last answer and the period it answers: the history is only shown under that period.
+  const [data, setData] = useState<(DepartmentUsage & { range: Range }) | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true; // a slower answer for an earlier period is dropped
+    setError(null);
     api<DepartmentUsage>(`/api/v1/department-usage?from=${range.from}&to=${range.to}`)
       .then((answer) => {
         if (!current) return;
-        setData(answer);
-        setError(null);
+        setData({ ...answer, range });
       })
       .catch((e) => {
         if (!current) return;
-        setData(null);
+        // The current usage does not depend on the period, so the last one read stays (FR-010).
         setError(
           e instanceof ApiError && e.code === "VALIDATION_FAILED"
             ? `The period is not valid: ${e.fields.map((f) => `${f.field} ${f.message}`).join(", ")}.`
@@ -149,6 +150,8 @@ export function DepartmentUsagePanel() {
       current = false;
     };
   }, [range]);
+
+  const history = data?.range === range ? data.historical : null;
 
   const choose = (next: Preset) => {
     setPreset(next);
@@ -209,10 +212,11 @@ export function DepartmentUsagePanel() {
         </form>
       )}
       <p>{periodText(range)}</p>
-      {data &&
-        (data.historical.available ? (
+      {!history && !error && data && <p className="muted">Loading…</p>}
+      {history &&
+        (history.available ? (
           <>
-            <HistoricalSection rows={data.historical.departments ?? []} />
+            <HistoricalSection rows={history.departments ?? []} />
             <p className="muted">Recovered (unreturned) trips are not included.</p>
           </>
         ) : (
