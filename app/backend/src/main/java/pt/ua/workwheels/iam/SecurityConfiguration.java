@@ -144,6 +144,16 @@ public class SecurityConfiguration {
                 // other roles out.
                 .requestMatchers(HttpMethod.POST, "/api/v1/invitations")
                 .hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
+                // WW-23 rules of use, quotas, vehicle-type restrictions and hub rule capacity:
+                // client manager only, reads included (Jira AC6, RQ-12); the organization comes
+                // from the caller's membership. No method given, so HEAD is covered as well.
+                .requestMatchers(
+                        "/api/v1/rules-of-use",
+                        "/api/v1/organizations/*/rules",
+                        "/api/v1/departments/*/quota",
+                        "/api/v1/departments/*/vehicle-types",
+                        "/api/v1/hubs/*/rule-capacity")
+                .hasRole("CLIENT_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/organizations")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.GET, "/api/v1/organizations")

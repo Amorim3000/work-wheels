@@ -25,6 +25,7 @@ class DevSeederIT {
     @Autowired private JdbcClient jdbc;
     @Autowired private pt.ua.workwheels.organization.api.HubOccupancy occupancy;
     @Autowired private org.springframework.transaction.support.TransactionTemplate tx;
+    @Autowired private pt.ua.workwheels.organization.api.UseRulesProvisioning useRules;
     @MockitoBean private AuthentikClient authentik;
     @MockitoBean private InvitationMailer mailer;
 
@@ -37,7 +38,7 @@ class DevSeederIT {
         given(authentik.userUuid(anyString()))
                 .willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
 
-        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
+        new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
 
         assertThat(
                         count(
@@ -74,11 +75,11 @@ class DevSeederIT {
     void runningTheSeedAgainChangesNothing() {
         given(authentik.userUuid(anyString()))
                 .willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
-        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
+        new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
         long memberships = count("SELECT count(*) FROM membership");
         long departments = count("SELECT count(*) FROM department");
 
-        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
+        new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
 
         assertThat(count("SELECT count(*) FROM membership")).isEqualTo(memberships);
         assertThat(count("SELECT count(*) FROM department")).isEqualTo(departments);
@@ -92,7 +93,7 @@ class DevSeederIT {
                 .willThrow(new IllegalStateException("Authentik unavailable"));
         given(authentik.userUuid("carlos.mendes")).willReturn(Optional.empty());
 
-        new DevSeeder(jdbc, authentik, occupancy, tx).run(null);
+        new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
 
         assertThat(
                         count(
@@ -100,5 +101,46 @@ class DevSeederIT {
                 .isZero();
         assertThat(count("SELECT count(*) FROM membership WHERE subject = 'uuid2-of-sofia.lima'"))
                 .isEqualTo(1);
+    }
+
+    /** use_rules has row-level security: read and write it in the explicit system scope. */
+    private <T> T system(java.util.function.Supplier<T> work) {
+        return pt.ua.workwheels.organization.api.TenantContext.system(
+                () -> tx.execute(status -> work.get()));
+    }
+
+    @Test
+    void clientOrganizationsGetTheDefaultRulesAndARerunKeepsAChangedValue() {
+        // WW-23: the seed initializes the rules but never overwrites a client manager's change.
+        given(authentik.userUuid(anyString()))
+                .willAnswer(i -> Optional.of("uuid3-of-" + i.getArgument(0)));
+        new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
+        long rows =
+                system(() ->
+                        count(
+                                "SELECT count(*) FROM use_rules WHERE organization_id IN (?, ?)",
+                                DevSeeder.HOSPITAL,
+                                DevSeeder.UNIVERSITY));
+        assertThat(rows).isEqualTo(2);
+        system(() ->
+                jdbc.sql(
+                                "UPDATE use_rules SET turnaround_minutes = 25, version = version + 1 WHERE organization_id = ?")
+                        .param(DevSeeder.HOSPITAL)
+                        .update());
+        try {
+            new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
+            long turnaround =
+                    system(() ->
+                            count(
+                                    "SELECT turnaround_minutes FROM use_rules WHERE organization_id = ?",
+                                    DevSeeder.HOSPITAL));
+            assertThat(turnaround).isEqualTo(25);
+        } finally {
+            system(() ->
+                    jdbc.sql(
+                                    "UPDATE use_rules SET turnaround_minutes = 10 WHERE organization_id = ?")
+                            .param(DevSeeder.HOSPITAL)
+                            .update());
+        }
     }
 }

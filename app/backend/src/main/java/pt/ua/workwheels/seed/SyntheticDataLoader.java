@@ -15,6 +15,7 @@ import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.organization.api.DepartmentQuotaRule;
 import pt.ua.workwheels.organization.api.HubOccupancy;
 import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.organization.api.UseRulesProvisioning;
 
 /**
  * Loads {@link SyntheticDataset} (WW-77; real hubs since WW-105, profile
@@ -38,13 +39,19 @@ public class SyntheticDataLoader implements ApplicationRunner {
     private final FleetApi fleet;
     private final TransactionTemplate tx;
     private final HubOccupancy occupancy;
+    private final UseRulesProvisioning useRules;
 
     SyntheticDataLoader(
-            JdbcClient jdbc, FleetApi fleet, TransactionTemplate tx, HubOccupancy occupancy) {
+            JdbcClient jdbc,
+            FleetApi fleet,
+            TransactionTemplate tx,
+            HubOccupancy occupancy,
+            UseRulesProvisioning useRules) {
         this.jdbc = jdbc;
         this.fleet = fleet;
         this.tx = tx;
         this.occupancy = occupancy;
+        this.useRules = useRules;
     }
 
     @Override
@@ -79,6 +86,11 @@ public class SyntheticDataLoader implements ApplicationRunner {
                     o.id(),
                     o.name(),
                     o.kind());
+            if ("CLIENT".equals(o.kind())) {
+                // WW-23 default rules in the same transaction; rules a client manager changed are
+                // operational settings, kept and never compared.
+                useRules.ensureDefaultRules(o.id());
+            }
         }
         // Hubs before vehicles (FR-019): each placement goes through the BR11 check. BR23 is not
         // checked per vehicle (the seed allocates directly), so it is checked once after loading.

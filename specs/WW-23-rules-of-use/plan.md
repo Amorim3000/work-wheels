@@ -44,7 +44,7 @@ app/backend/src/main/java/pt/ua/workwheels/organization/
 │   ├── UseRules.java
 │   ├── DepartmentQuota.java      # configured, allocated (F), effective
 │   ├── RuleDefaults.java         # single source of Table 3.1 Organisation-scope defaults
-│   └── VehicleType.java          # type catalogue moved from fleet.domain (contract with fleet owner)
+│   └── VehicleTypeCatalogue.java # port to the fleet's VehicleType catalogue (implemented 2026-12-12 instead of the move; fleet owner to confirm)
 ├── domain/                        # new; no Spring/JPA
 │   ├── QuotaPolicy.java           # 0 ≤ configured ≤ F; effective = min(configured, F)
 │   ├── RuleChange.java            # technical domain now; product limits after RQ-01..04
@@ -52,7 +52,7 @@ app/backend/src/main/java/pt/ua/workwheels/organization/
 ├── UseRulesService.java           # implements UseRulesApi, JdbcClient, @Transactional
 ├── HubRuleCapacityService.java    # calls WW-105 HubCapacity.changeRuleCapacity, maps outcomes to codes
 └── web/RulesController.java       # contracts/rules-http-api.md
-app/backend/src/main/resources/db/migration/V<next free at rebase>__rules_of_use.sql
+app/backend/src/main/resources/db/migration/V13__department_quota.sql + V14__rules_of_use.sql   # numbers fixed 2026-12-12 (foundation.md)
 app/frontend/src/pages/ClientRules.tsx (or inside Areas.tsx ClientArea, following the existing pattern)
 ```
 

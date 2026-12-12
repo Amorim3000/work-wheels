@@ -2,7 +2,7 @@
 
 # Traceability: WW-23
 
-**These are planned test designs, not executed tests.** No Xray execution exists for WW-23. Per-criterion Tests are proposed titles only, to be created by QA; their keys are "pending". Tags follow the QA Manual: `@REQ_WW-23 @TEST_<key>`.
+**The tables below are the planned test design.** No Xray execution exists for WW-23. Local execution on 2026-12-12 is recorded in the last section; it is not an Xray result. Per-criterion Tests are proposed titles only, to be created by QA; their keys are "pending". Tags follow the QA Manual: `@REQ_WW-23 @TEST_<key>`.
 
 Umbrella Xray Test: [WW-38](https://work-wheels-tqs.atlassian.net/browse/WW-38) "AT-US03 — Department quota validation and concurrent booking" (To Do, not executed, no `split-per-ac` label).
 
@@ -44,3 +44,21 @@ Designed from the requirements before implementation; not executed, not approved
 | AC4 | "Rule capacity at most the physical capacity" (outline 5/6/−1); "Rule capacity never below the vehicles parked at the hub (BR11)" (outline 5/4/0); "Rule capacity change against 60 allocated vehicles (Product Specification §3.2.4)" (outline 80/79/70/60/59); "Rule capacity 0 only for an empty hub, and only if BR23 still holds" (outline, 3 rows); "Clearing the rule capacity makes the effective capacity the physical one, still warning if the margin is low" | C-5, C-6, C-7, C-8 | AT-US03-AC4 — Rule capacity above physical or below occupancy refused; BR23 refusal and margin warning |
 | AC5 | `@needs_WW-30` "A quota lowered below current use is saved and existing bookings are untouched" | C-1 | AT-US03-AC5 — Quota lowered below use is saved; existing bookings untouched |
 | AC6 | "Callers other than the organization's client manager are refused and nothing changes" (outline, 12 rows); "Another organization's ids give the same not found as random ids" (outline, 4 rows) | I-1, I-2, I-3, I-4, I-5 | AT-US03-AC6 — Only the organization's client manager can change rules; two-tenant isolation |
+
+## Executed locally (2026-12-12, before the §2.3 approval; not Xray)
+
+Run on branch `WW-23-rules-of-use` (commands and counts in [handoff.md](handoff.md)). Tags stay `@TEST_pending` until QA creates the per-criterion Tests.
+
+| AC | Executed | Where |
+| --- | --- | --- |
+| AC1 | quota 0 / F / F + 1, refusal names F, malformed quota, F counts every state, sum may exceed F, configured vs effective (`@pending_po` XD-07, provisional behaviour), General at 0 (`@pending_po`) | `rules-of-use.feature`; `QuotaPolicyTest`; `UseRulesIT`; C-1, C-2, C-3, C-10 in `UseRulesConcurrencyIT`; Playwright `rules-of-use.spec.ts` |
+| AC2 (partial) | defaults, change with new version, technical domain (11 rows), all-or-nothing, stale version, deposit unchanged (`@pending_po` RQ-05). **Not run:** "applies only to new bookings" (WW-30) | `rules-of-use.feature`; `RuleChangeTest`; `RuleDefaultsTest` (against Table 3.1 of the baseline); `UseRulesIT`; C-4; Playwright |
+| AC3 (partial) | restrictions resolve to the allowed set (`@pending_po` RQ-08, deny-list as provisional), isolation between departments, unknown type, idempotent repeat, fail-closed eligibility. **Not run:** the Jira AC3 sentence itself, "a member never sees or gets" a restricted type (WW-29/WW-30); only the published allowed set is proven | `rules-of-use.feature`; `EligibilityTest`; `UseRulesIT`; C-9 |
+| AC4 | rule ≤ physical, ≥ parked, §3.2.4 80/79/70/60/59, 0 only on an empty hub, clear | `rules-of-use.feature`; `UseRulesIT`; C-5, C-6, C-7, C-8; Playwright (rule above physical, set, clear) |
+| AC5 | **not executed** (needs WW-30 booking rows) | test design only |
+| AC6 | role × organization matrix (12 rows), other organization's ids = random ids, nothing changes after a refusal | `rules-of-use.feature`; `UseRulesIT` I-1, I-3, I-5, I-6; `RulesApiIT` (malformed numbers and overlong types are 422); Playwright (other organization 404, employee and fleet manager 403, nothing applied) |
+
+Stay in the test design, not executed: "A department created later starts with quota F…" (`@needs_WW-22`; runs in the integrated stack on #110 through WW-22's own scenario), "A rule change applies only to bookings accepted after it" (`@needs_WW-30`), "A member never sees or gets a vehicle of a type not allowed" (`@needs_WW-29 @needs_WW-30`), "A quota lowered below current use is saved and existing bookings are untouched" (`@needs_WW-30`). C-10 (mixed-load lock-order watch, 30 s) runs as `UseRulesConcurrencyIT.c10_mixedLoadOnOneOrganizationNeverDeadlocks`.
+
+WW-13 allocation and WW-30 booking do not exist yet: the concurrency cases stand them in with their contracts (`HubCapacity.admitAllocation` plus vehicle rows; `UseRulesApi.lockQuota`). This proves the contracts, not an integration with those stories.
+
