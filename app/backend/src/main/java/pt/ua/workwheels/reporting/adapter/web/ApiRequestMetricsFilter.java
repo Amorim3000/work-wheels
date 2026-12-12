@@ -25,6 +25,27 @@ public class ApiRequestMetricsFilter extends OncePerRequestFilter {
     public ApiRequestMetricsFilter(MeterRegistry registry, boolean organizationTag) {
         this.registry = registry;
         this.organizationTag = organizationTag;
+        register("none");
+    }
+
+    /**
+     * Both {@code server_error} series, at zero until used: {@code increase()} ignores what a
+     * series already holds at its first scrape, so one born with the first 500 would hide it.
+     */
+    private void register(String organization) {
+        timer(false, organization);
+        timer(true, organization);
+    }
+
+    private Timer timer(boolean serverError, String organization) {
+        Timer.Builder timer =
+                Timer.builder("workwheels.api.requests")
+                        .tag("server_error", Boolean.toString(serverError))
+                        .serviceLevelObjectives(SLO_BUCKETS);
+        if (organizationTag) {
+            timer.tag("organization", organization);
+        }
+        return timer.register(registry);
     }
 
     @Override
@@ -49,18 +70,13 @@ public class ApiRequestMetricsFilter extends OncePerRequestFilter {
     }
 
     private void record(HttpServletRequest request, boolean serverError, long nanos) {
-        Timer.Builder timer =
-                Timer.builder("workwheels.api.requests")
-                        .tag("server_error", Boolean.toString(serverError))
-                        .serviceLevelObjectives(SLO_BUCKETS);
-        if (organizationTag) {
-            timer.tag(
-                    "organization",
-                    request.getAttribute(ReportingAccess.CALLER_ORGANIZATION) instanceof UUID id
-                            ? id.toString()
-                            : "none");
-        }
-        timer.register(registry).record(nanos, TimeUnit.NANOSECONDS);
+        String organization =
+                request.getAttribute(ReportingAccess.CALLER_ORGANIZATION) instanceof UUID id
+                        ? id.toString()
+                        : "none";
+        // Organizations are only known once they call, so their first scrape interval stays a gap.
+        register(organization);
+        timer(serverError, organization).record(nanos, TimeUnit.NANOSECONDS);
     }
 
     /** The SLO1/2/5 thresholds (500, 300, 800 ms) are bucket edges. */
