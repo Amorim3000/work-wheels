@@ -42,10 +42,11 @@ import pt.ua.workwheels.organization.domain.UseRulesVersionConflictException;
  *
  * <p>Locks, in the global order of XD-17 ({@code organization → department → … → hub}): a quota
  * decision (a change here or {@link #lockQuota} for booking) takes the organization row {@code FOR
- * SHARE}, then the department row {@code FOR UPDATE}, and only then reads F; allocation and
- * deallocation change F under the organization row {@code FOR UPDATE}, so F cannot move while a
- * quota decision is open. Restrictions take the department row; rules use their own row and an
- * optimistic version.
+ * SHARE}, then the department row {@code FOR UPDATE}, and only then reads F. A writer of F that
+ * takes the organization row {@code FOR UPDATE} (today {@code HubCapacity.admitAllocation}) waits
+ * for an open quota decision; WW-13 allocation and WW-91 deallocation must do the same (obligation
+ * recorded in the contract, not enforced here). Restrictions take the department row; rules use
+ * their own row and an optimistic version.
  */
 @Service
 @Transactional

@@ -54,7 +54,13 @@ class RuleChangeTest {
         String turn = field.equals("turnaroundMinutes") ? value : "10";
         String noShow = field.equals("noShowMinutes") ? value : "15";
         if (accepted) {
-            assertThat(change(max, battery, turn, noShow)).isNotNull();
+            assertThat(change(max, battery, turn, noShow))
+                    .isEqualTo(
+                            new RuleChange.Values(
+                                    Integer.parseInt(max),
+                                    Integer.parseInt(battery),
+                                    Integer.parseInt(turn),
+                                    Integer.parseInt(noShow)));
         } else {
             assertThatThrownBy(() -> change(max, battery, turn, noShow))
                     .isInstanceOfSatisfying(

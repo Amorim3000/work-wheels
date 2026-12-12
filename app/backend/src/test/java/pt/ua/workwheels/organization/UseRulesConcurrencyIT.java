@@ -18,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
@@ -128,12 +129,14 @@ class UseRulesConcurrencyIT {
         }
     }
 
-    private void awaitBlockedBackend() throws InterruptedException {
+    /** Waits until some backend is blocked by the first transaction's backend specifically. */
+    private void awaitBlockedBackend(int firstPid) throws InterruptedException {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(5));
         while (Instant.now().isBefore(deadline)) {
             Long waiting =
                     jdbc.sql(
-                                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+                                    "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))")
+                            .param(firstPid)
                             .query(Long.class)
                             .single();
             if (waiting > 0) {
@@ -157,6 +160,7 @@ class UseRulesConcurrencyIT {
             throws Exception {
         CountDownLatch decided = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger firstPid = new AtomicInteger();
         Future<String> one =
                 pool.submit(() ->
                         inTransaction(
@@ -164,6 +168,10 @@ class UseRulesConcurrencyIT {
                                 rollbackFirst,
                                 () -> {
                                     String result = first.get();
+                                    firstPid.set(
+                                            jdbc.sql("SELECT pg_backend_pid()")
+                                                    .query(Integer.class)
+                                                    .single());
                                     decided.countDown();
                                     try {
                                         assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
@@ -174,7 +182,7 @@ class UseRulesConcurrencyIT {
                                 }));
         assertThat(decided.await(10, TimeUnit.SECONDS)).isTrue();
         Future<String> two = pool.submit(() -> inTransaction(secondScope, false, second));
-        awaitBlockedBackend();
+        awaitBlockedBackend(firstPid.get());
         release.countDown();
         return List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
     }
@@ -246,7 +254,7 @@ class UseRulesConcurrencyIT {
     }
 
     @Test
-    void c1_aRefusedQuotaChangeThatRollsBackLeavesTheBookingTheOldValue() throws Exception {
+    void c1_aQuotaChangeThatRollsBackLeavesTheBookingTheOldValue() throws Exception {
         Org o = organization(5, 3);
         Scope s = Scope.of(o.id());
         List<String> r =
@@ -342,6 +350,7 @@ class UseRulesConcurrencyIT {
             List<String> r =
                     race(2, i -> () -> inTransaction(s, false, () -> quota(o.department(), i + 2)));
             assertThat(r).as("run %d", run).containsExactly(OK, OK);
+            // A sanity race (no error, no lost row); the lock itself is proven by the forced C-1.
             assertThat(storedQuota(o.department())).isIn(2, 3);
         }
     }
@@ -542,5 +551,88 @@ class UseRulesConcurrencyIT {
                             "BELOW_ALLOCATED_FLEET");
             fx.assertInvariants(org);
         }
+    }
+
+    // ---- C-10 lock-order watch ----------------------------------------------------------------
+
+    /**
+     * Mixed load on one organization for 30 s: quota saves, lockQuota holders, rule-capacity
+     * changes, allocations and physical changes. Any 40P01 fails (the harness turns it into an
+     * AssertionError); the invariants must hold afterwards. Not a proof of deadlock freedom
+     * (XD-17).
+     */
+    @Test
+    void c10_mixedLoadOnOneOrganizationNeverDeadlocks() throws Exception {
+        Org o = organization(20, 5);
+        UUID north = fx.hub(o.id(), "North", 60);
+        Scope s = Scope.of(o.id());
+        Instant end = Instant.now().plus(Duration.ofSeconds(30));
+        List<Future<Integer>> workers = new ArrayList<>();
+        for (int w = 0; w < 6; w++) {
+            int kind = w;
+            workers.add(
+                    pool.submit(() -> {
+                        int done = 0;
+                        java.util.Random random = new java.util.Random(kind);
+                        while (Instant.now().isBefore(end)) {
+                            String result =
+                                    switch (kind) {
+                                        case 0 ->
+                                                inTransaction(
+                                                        s,
+                                                        false,
+                                                        () ->
+                                                                quota(
+                                                                        o.department(),
+                                                                        random.nextInt(20)));
+                                        case 1 ->
+                                                inTransaction(
+                                                        s,
+                                                        false,
+                                                        () -> q(api.lockQuota(o.department())));
+                                        case 2 ->
+                                                inTransaction(
+                                                        s,
+                                                        false,
+                                                        rule(north, 40 + random.nextInt(20)));
+                                        case 3 ->
+                                                inTransaction(
+                                                        Scope.ALL,
+                                                        false,
+                                                        () ->
+                                                                capacity.changePhysicalCapacity(
+                                                                                north,
+                                                                                60
+                                                                                        + random
+                                                                                                .nextInt(
+                                                                                                        5))
+                                                                        .outcome()
+                                                                        .name());
+                                        case 4 ->
+                                                inTransaction(
+                                                        Scope.ALL,
+                                                        false,
+                                                        allocateIfAdmitted(o.id(), 1));
+                                        default ->
+                                                inTransaction(
+                                                        s,
+                                                        false,
+                                                        () -> {
+                                                            api.lockQuota(o.department());
+                                                            service.changeRestrictions(
+                                                                    o.department(), List.of());
+                                                            return OK;
+                                                        });
+                                    };
+                            assertThat(result).as("worker %d", kind).doesNotContain("Exception");
+                            done++;
+                        }
+                        return done;
+                    }));
+        }
+        for (Future<Integer> f : workers) {
+            assertThat(f.get(90, TimeUnit.SECONDS)).isPositive();
+        }
+        fx.assertInvariants(o.id());
     }
 }

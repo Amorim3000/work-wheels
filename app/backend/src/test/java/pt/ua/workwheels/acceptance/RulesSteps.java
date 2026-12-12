@@ -493,9 +493,12 @@ public class RulesSteps {
 
     @Then("the hub {string} has effective capacity {int}")
     public void hasEffective(String hub, int effective) {
-        UUID id = hubs.hubId(hub);
-        Integer rule = fx.rule(id);
-        assertThat(rule == null ? fx.physical(id) : rule).isEqualTo(effective);
+        // Read from the product (WW-105's hub read), never recomputed from the stored columns.
+        HttpResponse<String> r =
+                api.copyWithToken(currentToken())
+                        .send("GET", "/api/v1/hubs/" + hubs.hubId(hub), null);
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        assertThat((int) JsonPath.read(r.body(), "$.effectiveCapacity")).isEqualTo(effective);
     }
 
     // ---- access (AC6) ---------------------------------------------------------------------------

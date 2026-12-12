@@ -177,9 +177,11 @@ class OpenApiIT {
             assertThat((Object) JsonPath.read(docs, operation)).as(operation).isNotNull();
         }
         assertThat((String) JsonPath.read(docs, quota + ".put.responses['409'].description"))
-                .contains("QUOTA_ABOVE_ALLOCATION");
+                .contains("QUOTA_ABOVE_ALLOCATION")
+                .doesNotContain("USE_RULES_VERSION_CONFLICT");
         assertThat((String) JsonPath.read(docs, rules + ".put.responses['409'].description"))
-                .contains("USE_RULES_VERSION_CONFLICT");
+                .contains("USE_RULES_VERSION_CONFLICT")
+                .doesNotContain("QUOTA_ABOVE_ALLOCATION");
         assertThat((String) JsonPath.read(docs, quota + ".get.responses['404'].description"))
                 .contains("DEPARTMENT_NOT_FOUND");
         assertThat((String) JsonPath.read(docs, rules + ".get.responses['404'].description"))

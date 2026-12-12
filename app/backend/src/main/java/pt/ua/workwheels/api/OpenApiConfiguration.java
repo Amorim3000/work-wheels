@@ -24,8 +24,10 @@ class OpenApiConfiguration {
                     + " HUB_VERSION_CONFLICT, HUB_CAPACITY_BELOW_OCCUPANCY,"
                     + " HUB_CAPACITY_BELOW_RULE, RULE_CAPACITY_ABOVE_PHYSICAL,"
                     + " HUB_CAPACITY_BELOW_FLEET, VEHICLE_NOT_PLACEABLE)";
+    private static final String QUOTA_CONFLICTS =
+            "Refused: the quota is above the organization's allocated vehicles (code QUOTA_ABOVE_ALLOCATION)";
     private static final String RULES_CONFLICTS =
-            "Refused by the current state (code QUOTA_ABOVE_ALLOCATION, USE_RULES_VERSION_CONFLICT)";
+            "Refused: the rules changed since they were read (code USE_RULES_VERSION_CONFLICT)";
 
     @Bean
     OpenAPI workWheelsOpenApi() {
@@ -116,7 +118,11 @@ class OpenApiConfiguration {
                                             operation
                                                     .getResponses()
                                                     .addApiResponse(
-                                                            "409", problem(RULES_CONFLICTS));
+                                                            "409",
+                                                            problem(
+                                                                    route.endsWith("/quota")
+                                                                            ? QUOTA_CONFLICTS
+                                                                            : RULES_CONFLICTS));
                                         }
                                     });
                         }

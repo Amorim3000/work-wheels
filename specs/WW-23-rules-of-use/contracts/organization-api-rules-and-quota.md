@@ -82,6 +82,13 @@ Published in `organization.api`. Differences from the draft above, each an engin
 | — | `UseRulesProvisioning.ensureDefaultRules(org)` (`MANDATORY`): inserts the Table 3.1 row if absent, never overwrites | used by `Organizations.createClient`, `DevSeeder` and the synthetic loader |
 | — | `RuleDefaults.rulesFor(org)` gives the defaults as a `UseRules` at version 0 | |
 
+Obligations and caveats (from the independent reviews of 2026-12-12):
+
+- F is stable during `lockQuota` only against writers that take the organization row `FOR UPDATE`. WW-105's `admitAllocation` does; WW-13 (allocation) and WW-91 (deallocation, which needs no capacity check) have no product caller yet and **must** change F under that lock. To be agreed with their owners; WW-23 cannot enforce it.
+- After `lockQuota`, a caller must not take the organization row `FOR UPDATE` in the same transaction (`admitAllocation`, hub registration, capacity or rule-capacity changes, `changeHub`): two bookings doing that upgrade deadlock (40P01).
+- Several departments in one transaction: lock in ascending id order.
+- `lockQuota` needs a read-write transaction; `DepartmentNotFoundException` from `lockQuota` or `eligibleTypes` marks the caller's transaction rollback-only (WW-30 should treat it as a refusal of the whole booking).
+
 Lock order with WW-23 in it: `organization (FOR SHARE: quota change, lockQuota; FOR UPDATE: allocation, hub capacity) → department (FOR UPDATE) → … → hub`. A quota change, a restriction change and `lockQuota` take the same department row; a rule change locks only its `use_rules` row; a hub rule capacity change is WW-105's `changeRuleCapacity` (organization → hub).
 
 ## Behaviour guarantees

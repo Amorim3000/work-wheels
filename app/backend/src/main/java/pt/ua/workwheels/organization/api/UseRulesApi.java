@@ -29,11 +29,19 @@ public interface UseRulesApi {
     /**
      * Locks the department for a quota decision and returns configured quota, F and the effective
      * quota. Must run inside the caller's transaction ({@code Propagation.MANDATORY}). Locks, in
-     * the global order of XD-17: the organization row {@code FOR SHARE} (F cannot change until the
-     * caller ends: allocation and deallocation take it {@code FOR UPDATE}), then the department row
+     * the global order of XD-17: the organization row {@code FOR SHARE}, then the department row
      * {@code FOR UPDATE} (a concurrent booking or quota change in the department waits, ADR 0003).
-     * The caller must not take the organization row {@code FOR UPDATE} afterwards in the same
-     * transaction, nor call this while already holding a booking, trip, vehicle or hub lock.
+     * F stays fixed until the caller ends only for writers that take the organization row {@code
+     * FOR UPDATE}: today {@code HubCapacity.admitAllocation}. Allocation (WW-13) and deallocation
+     * (WW-91) must change F under that lock; neither has a product caller yet, so this is an
+     * obligation on those stories, not something WW-23 enforces.
+     *
+     * <p>Caller rules: do not take the organization row {@code FOR UPDATE} afterwards in the same
+     * transaction (no {@code admitAllocation}, hub registration, capacity or rule-capacity change
+     * after this: upgrading a shared lock deadlocks against another booking); do not call this
+     * while holding a booking, trip, vehicle or hub lock; when locking several departments, lock
+     * them in ascending id order. The caller's transaction must not be read-only ({@code FOR SHARE}
+     * is refused there). An exception thrown here marks the caller's transaction rollback-only.
      *
      * @throws DepartmentNotFoundException outside the caller's scope or for an unknown id
      */

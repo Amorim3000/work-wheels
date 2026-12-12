@@ -21,6 +21,8 @@ public final class Eligibility {
     }
 
     /** The requested deny-list as a sorted set; an unknown or missing type is a 422 on it. */
+    private static final int MAX_ECHO = 32;
+
     public static SortedSet<String> requireKnown(
             Set<String> catalogue, Collection<String> requested) {
         if (requested == null) {
@@ -31,7 +33,14 @@ public final class Eligibility {
         SortedSet<String> unknown = new TreeSet<>();
         for (String type : requested) {
             if (type == null || !catalogue.contains(type)) {
-                unknown.add(String.valueOf(type));
+                // Echo only short names back (the column holds 32 characters); never unbounded
+                // input.
+                unknown.add(
+                        type == null
+                                ? "null"
+                                : type.length() > MAX_ECHO
+                                        ? type.substring(0, MAX_ECHO) + "…"
+                                        : type);
             } else {
                 result.add(type);
             }

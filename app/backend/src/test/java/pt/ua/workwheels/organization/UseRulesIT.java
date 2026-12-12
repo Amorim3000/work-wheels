@@ -109,6 +109,19 @@ class UseRulesIT {
     // ---- environment --------------------------------------------------------------------------
 
     @Test
+    void theHubMarginInUseDefaultsToTheSameValueAsRuleDefaults() {
+        // RuleDefaults.HUB_MARGIN_DEFAULT is checked against Table 3.1; the value applied is the
+        // V12 column default of organization.hub_margin. Both must stay equal.
+        String columnDefault =
+                jdbc.sql(
+                                "SELECT column_default FROM information_schema.columns WHERE table_name = 'organization' AND column_name = 'hub_margin'")
+                        .query(String.class)
+                        .single();
+        assertThat(new BigDecimal(columnDefault.replaceAll("[^0-9.]", "")))
+                .isEqualByComparingTo(RuleDefaults.HUB_MARGIN_DEFAULT);
+    }
+
+    @Test
     void theApplicationRoleIsSubjectToRowLevelSecurity() {
         assertThat(
                         fx.system(() ->

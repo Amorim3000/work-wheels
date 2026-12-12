@@ -263,7 +263,7 @@ class RulesController {
         }
         JsonNode value = body.get("ruleCapacity");
         boolean clear = value.isNull();
-        if (!clear && !value.isNumber()) {
+        if (!clear && (!value.isNumber() || !finite(value))) {
             throw UseRulesValidationException.of(
                     "ruleCapacity", "must be a whole number of at least 0, or null to clear");
         }
@@ -314,11 +314,19 @@ class RulesController {
         if (value == null || value.isNull()) {
             return null;
         }
-        if (!value.isNumber()) {
+        if (!value.isNumber() || !finite(value)) {
             errors.add(new FieldError(field, "must be a number"));
             return null;
         }
         return value.decimalValue();
+    }
+
+    /**
+     * A JSON number read as a double can be infinite (e.g. 1e400); it has no decimal value and must
+     * be a field error, not a 500.
+     */
+    private static boolean finite(JsonNode value) {
+        return !value.isFloatingPointNumber() || Double.isFinite(value.doubleValue());
     }
 
     private static List<String> strings(JsonNode body, String field) {
