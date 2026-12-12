@@ -35,21 +35,21 @@ entries:
       name: work-wheels-admin
     attrs:
       name: work-wheels-admin
-  # Least privilege: exactly what the backend calls (read the invitation flow, create, read back and delete invitations, look users up,
-  # and, for WW-86 account deactivation, mark a user inactive).
+  # Least privilege: exactly what the backend calls (read the invitation flow, create, read back and delete invitations, look users up).
+  # Marking a user inactive (WW-86 deactivation) needs change_user, which is NOT granted here: globally it would let the token change
+  # anyone, the superuser included. It is granted per user, at sign-in, by the policy ww_grant_deactivation below.
   - model: authentik_rbac.role
     id: ww_backend_role
     identifiers:
-      name: work-wheels-backend-service
+      name: work-wheels-backend
     attrs:
-      name: work-wheels-backend-service
+      name: work-wheels-backend
       permissions:
         - authentik_flows.view_flow
         - authentik_stages_invitation.add_invitation
         - authentik_stages_invitation.view_invitation
         - authentik_stages_invitation.delete_invitation
         - authentik_core.view_user
-        - authentik_core.change_user
   - model: authentik_core.group
     id: ww_backend_group
     identifiers:
@@ -58,6 +58,11 @@ entries:
       name: work-wheels-backend-service
       is_superuser: false  # explicit: databases created before the least-privilege role still hold the old superuser flag
       roles: [!KeyOf ww_backend_role]
+  # The role used before had change_user on everyone, and re-applying a blueprint never takes a permission away: remove it.
+  - model: authentik_rbac.role
+    state: absent
+    identifiers:
+      name: work-wheels-backend-service
   - model: authentik_core.user
     id: ww_backend
     identifiers:
@@ -206,6 +211,42 @@ entries:
       target: !KeyOf ww_login_flow
       stage: !KeyOf ww_user_login
       order: 100
+  # ---- WW-86: the backend may deactivate exactly the Work Wheels people who have signed in (never administrators). ----
+  # A stage that is always skipped; only its policy runs, so a failure here never blocks a sign-in.
+  - model: authentik_stages_dummy.dummystage
+    id: ww_grant_stage
+    identifiers:
+      name: ww-grant-deactivation
+  - model: authentik_policies_expression.expressionpolicy
+    id: ww_grant_deactivation
+    identifiers:
+      name: ww-grant-deactivation
+    attrs:
+      expression: |
+        from authentik.rbac.models import Role
+        user = request.context.get("pending_user")
+        if user and user.pk:
+            names = set(user.groups.values_list("name", flat=True))
+            # Invited people carry their role in an attribute; seeded operators carry a group.
+            manageable = (
+                (bool(user.attributes.get("ww_role")) or any(n.startswith("work-wheels-") for n in names))
+                and "work-wheels-admin" not in names
+                and not user.is_superuser
+            )
+            role = Role.objects.get(name="work-wheels-backend")
+            (role.assign_perms if manageable else role.remove_perms)("authentik_core.change_user", user)
+        return False
+  - model: authentik_flows.flowstagebinding
+    id: ww_login_grant
+    identifiers:
+      target: !KeyOf ww_login_flow
+      stage: !KeyOf ww_grant_stage
+      order: 90
+    attrs:
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf ww_login_grant, policy: !KeyOf ww_grant_deactivation, order: 0}
   # ---- Invitation-only enrollment. Identity, role and organization come from the invitation's fixed_data,
   # which only the backend can create; the invitee only chooses a password. ----
   - model: authentik_flows.flow
@@ -236,6 +277,14 @@ entries:
     identifiers: {target: !KeyOf ww_invitation_flow, stage: !KeyOf ww_set_password, order: 20}
   - model: authentik_flows.flowstagebinding
     identifiers: {target: !KeyOf ww_invitation_flow, stage: !KeyOf ww_invitation_write, order: 30}
+  - model: authentik_flows.flowstagebinding
+    id: ww_invitation_grant
+    identifiers: {target: !KeyOf ww_invitation_flow, stage: !KeyOf ww_grant_stage, order: 90}
+    attrs:
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+  - model: authentik_policies.policybinding
+    identifiers: {target: !KeyOf ww_invitation_grant, policy: !KeyOf ww_grant_deactivation, order: 0}
   - model: authentik_flows.flowstagebinding
     identifiers: {target: !KeyOf ww_invitation_flow, stage: !KeyOf ww_user_login, order: 100}
   # ---- Logout: ends the Authentik session (the default provider invalidation flow only says "logged out of the app") ----
