@@ -21,3 +21,16 @@ Notes
 - Repeating a valid write with the same values returns 200 with the current state (XD-14).
 - A hub rule capacity read is part of WW-105's hub resource; no separate GET here.
 - OpenAPI is generated from the code (ADR 0016); examples use synthetic data only.
+
+## As implemented (2026-12-12)
+
+- Extra read for the client manager's screen: `GET /api/v1/rules-of-use` → `{organizationId, rules, departments: [{id, name, isDefault, quota, vehicleTypes}]}` for the caller's own organization (the department list WW-22 does not have on this branch yet).
+- Path variables are named `{organizationId}`, `{departmentId}`, `{hubId}` in the OpenAPI document.
+- 404 codes: `ORGANIZATION_NOT_FOUND` (rules), `DEPARTMENT_NOT_FOUND` (quota, vehicle types; the same code WW-22 uses), `HUB_NOT_FOUND` (rule capacity). A malformed path id is the same 404 as an unknown one.
+- The caller's organization comes from their `CLIENT_MANAGER` membership; every request runs under that organization's scope, so another organization's ids are not found (row-level security plus an explicit organization filter on `department` and `organization`, which have no RLS on this branch).
+- `PUT …/rules` needs `version` (422 when missing). A body with `depositAmountCents` is accepted and the field is ignored: the deposit is not editable in WW-23 (RQ-05, test-design finding F-06).
+- `PUT /hubs/{hubId}/rule-capacity` needs the `ruleCapacity` field (422 when absent); `null` clears. 200 body: `{hubId, ruleCapacity, physicalCapacity, effectiveCapacity, currentCount, version, warnings}`. Refusals also include `HUB_CAPACITY_BELOW_FLEET` with `sumEffectiveCapacity` and `allocatedVehicles`.
+- `QUOTA_ABOVE_ALLOCATION` carries `allocatedVehicles` next to the detail.
+- `vehicle-types` accepts at most 50 entries; duplicates are merged.
+- Malformed JSON: 400 `MALFORMED_REQUEST` (as WW-105).
+

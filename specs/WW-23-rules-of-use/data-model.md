@@ -2,7 +2,7 @@
 
 # Data model: WW-23 (Engineering recommendation unless labelled)
 
-Migration `rules_of_use`: **next free Flyway number at rebase time** (XD-20); runs after WW-105's hub migration. It does **not** touch the `hub` table: `hub.rule_capacity` is added by WW-105's migration and WW-23 only writes it (Developer contract with WW-105, coordinator resolution 2026-12-07).
+Migrations (numbers fixed 2026-12-12, see [foundation.md](foundation.md)): `V13__department_quota.sql` (quota column and backfill) and `V14__rules_of_use.sql` (`use_rules`, restrictions, `UNIQUE (id, organization_id)` on `department`). Originally: next free Flyway number at rebase time (XD-20); runs after WW-105's hub migration. It does **not** touch the `hub` table: `hub.rule_capacity` is added by WW-105's migration and WW-23 only writes it (Developer contract with WW-105, coordinator resolution 2026-12-07).
 
 ## `use_rules` (new, organization module)
 
@@ -40,7 +40,7 @@ Migration `rules_of_use`: **next free Flyway number at rebase time** (XD-20); ru
 | `department_id` | uuid NOT NULL | |
 | `organization_id` | uuid NOT NULL | for RLS; equal to the department's organization, enforced by the composite FK below |
 | FK | (`department_id`, `organization_id`) → `department(id, organization_id)` ON DELETE CASCADE | needs a `UNIQUE (id, organization_id)` on `department`; a row can never point at another organization's department |
-| `vehicle_type` | varchar(32) NOT NULL | a value of the shared `VehicleType` catalogue, validated by the service (no CHECK list, so a new type needs no migration) |
+| `vehicle_type` | varchar(32) NOT NULL | a value of the fleet's `VehicleType` catalogue, read through the `organization.api.VehicleTypeCatalogue` port and validated by the service (no CHECK list, so a new type needs no migration) |
 | PK | (`department_id`, `vehicle_type`) | |
 
 - A row means "this department may not use this type". No rows = every catalogue type allowed. All types restricted = none allowed (Reviewer decision, listed for PO confirmation (WW-153); Pending PO approval because it changes Jira AC3 (removal of the Q10 reference), RQ-08).
