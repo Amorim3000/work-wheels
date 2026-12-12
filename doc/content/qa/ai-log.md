@@ -292,3 +292,16 @@ Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #114, asked b
 | W91-F-06 | No consumer moves bookings or recovers lost events (Codex, P1) | not fixed: WW-30 does not exist | pending, needs WW-30 |
 | W91-F-07 | A retired, still allocated vehicle can be placed at a hub | not changed: WW-105 behaviour, open question | pending |
 | W91-F-08 | A telemetry fault reading can fail and be redelivered when a lifecycle operation overlaps it | not changed, documented in the handoff | pending |
+
+## 15. WW-13 implementation (2026-12-12)
+
+Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #116, asked by the implementer, on a specification and plan that were still not approved (§2.3). Four read-only subagents (architecture, concurrency, security, test quality) and one Codex review checked it. Nothing here is a human approval; every disposition stays **pending**.
+
+| ID | Finding | Outcome | Disposition |
+|---|---|---|---|
+| W13-F-01 | Pick order is the maintenance lock key, not the vehicle id of FR-006 (Codex, P2; also test review) | code kept, because id order can deadlock unless the whole pool is locked; spec amended and marked not approved | pending |
+| W13-F-02 | The allocation panel lost its figures when the selection changed while a request was in flight | fixed with a failing test first | pending |
+| W13-F-03 | Weak tests: a rollback check that could pass for another failure, no positive visibility check, a deadlock test without a controlled order | tightened | pending |
+| W13-F-04 | Comments and a contract still said "ascending id" for vehicle locks | corrected | pending |
+| W13-F-05 | A vehicle returning to the pool during a waiting request is not counted; a request of thousands of vehicles would exhaust the lock table | not changed, documented | pending |
+| W13-F-06 | Design cases not executed: allocation against initial placement, mixed-load lock watch | not done, listed in traceability | pending |
