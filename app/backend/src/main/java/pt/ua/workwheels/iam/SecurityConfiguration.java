@@ -153,6 +153,12 @@ public class SecurityConfiguration {
                 .requestMatchers(
                         HttpMethod.HEAD, "/api/v1/dashboard/fleet", "/api/v1/dashboard/tickets")
                 .hasRole("FLEET_MANAGER")
+                // WW-117 technical metrics (RQ7): employees and technicians are refused; what each
+                // allowed role sees is resolved by TenantContextFilter. HEAD too.
+                .requestMatchers(HttpMethod.GET, "/api/v1/reporting/technical-metrics")
+                .hasAnyRole("CLIENT_MANAGER", "FLEET_MANAGER", "ADMIN")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/reporting/technical-metrics")
+                .hasAnyRole("CLIENT_MANAGER", "FLEET_MANAGER", "ADMIN")
                 // Who may invite whom is decided by InvitationService; the route gate only keeps
                 // other roles out.
                 .requestMatchers(HttpMethod.POST, "/api/v1/invitations")

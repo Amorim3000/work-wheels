@@ -1,0 +1,141 @@
+# WW-117: the panel's PromQL on deterministic series (R = 3600 s, scrape 15 s). Run with `make promtool`.
+# The expressions are golden strings: PromQueriesTest renders the adapter's queries and requires each one here.
+# Window (0, 1h]: a counter rising by k per scrape has increase() = 240k.
+# Organization A: 2400 requests, 240 of them 5xx. B: 4800, none failed. none: 240. No organization C.
+rule_files: []
+evaluation_interval: 15s
+fuzzy_compare: true
+tests:
+  - name: platform and organization figures
+    interval: 15s
+    input_series:
+      - series: 'workwheels_api_requests_seconds_count{job="backend",organization="11111111-1111-1111-1111-111111111111",server_error="false"}'
+        values: '0+9x240'
+      - series: 'workwheels_api_requests_seconds_count{job="backend",organization="11111111-1111-1111-1111-111111111111",server_error="true"}'
+        values: '0+1x240'
+      - series: 'workwheels_api_requests_seconds_count{job="backend",organization="22222222-2222-2222-2222-222222222222",server_error="false"}'
+        values: '0+20x240'
+      - series: 'workwheels_api_requests_seconds_count{job="backend",organization="none",server_error="false"}'
+        values: '0+1x240'
+      - series: 'workwheels_api_requests_seconds_bucket{job="backend",organization="11111111-1111-1111-1111-111111111111",server_error="false",le="0.1"}'
+        values: '0+5x240'
+      - series: 'workwheels_api_requests_seconds_bucket{job="backend",organization="11111111-1111-1111-1111-111111111111",server_error="false",le="0.2"}'
+        values: '0+10x240'
+      - series: 'workwheels_api_requests_seconds_bucket{job="backend",organization="11111111-1111-1111-1111-111111111111",server_error="false",le="+Inf"}'
+        values: '0+10x240'
+      - series: 'workwheels_api_requests_seconds_bucket{job="backend",organization="22222222-2222-2222-2222-222222222222",server_error="false",le="0.1"}'
+        values: '0+20x240'
+      - series: 'workwheels_api_requests_seconds_bucket{job="backend",organization="22222222-2222-2222-2222-222222222222",server_error="false",le="0.2"}'
+        values: '0+20x240'
+      - series: 'workwheels_api_requests_seconds_bucket{job="backend",organization="22222222-2222-2222-2222-222222222222",server_error="false",le="+Inf"}'
+        values: '0+20x240'
+      - series: 'telemetry_lag_seconds_bucket{job="backend",le="1.0"}'
+        values: '0+1x240'
+      - series: 'telemetry_lag_seconds_bucket{job="backend",le="2.0"}'
+        values: '0+2x240'
+      - series: 'telemetry_lag_seconds_bucket{job="backend",le="+Inf"}'
+        values: '0+2x240'
+      - series: 'telemetry_lag_seconds_count{job="backend"}'
+        values: '0+2x240'
+      - series: 'workwheels_technical_metrics_instrumentation{job="backend"}'
+        values: '1x240'
+      - series: 'telemetry_mqtt_subscribed{job="backend"}'
+        values: '1x240'
+    promql_expr_test:
+      # platform
+      - expr: 'histogram_quantile(0.95, sum by (le) (increase(workwheels_api_requests_seconds_bucket{job="backend"}[3600s])))'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0.17}]
+      - expr: 'sum(increase(workwheels_api_requests_seconds_count{job="backend"}[3600s])) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 7440}]
+      - expr: '(sum(increase(workwheels_api_requests_seconds_count{job="backend",server_error="true"}[3600s])) or vector(0)) / sum(increase(workwheels_api_requests_seconds_count{job="backend"}[3600s]))'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0.03225806451612903}]
+      - expr: 'histogram_quantile(0.95, sum by (le) (increase(telemetry_lag_seconds_bucket{job="backend"}[3600s])))'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 1.9}]
+      - expr: 'sum(increase(telemetry_lag_seconds_count{job="backend"}[3600s])) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 480}]
+      - expr: 'clamp_max(sum(count_over_time(workwheels_technical_metrics_instrumentation{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'clamp_max(sum(sum_over_time(telemetry_mqtt_subscribed{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 1}]
+      # organization A sees only its own samples
+      - expr: 'histogram_quantile(0.95, sum by (le) (increase(workwheels_api_requests_seconds_bucket{job="backend",organization="11111111-1111-1111-1111-111111111111"}[3600s])))'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0.19}]
+      - expr: 'sum(increase(workwheels_api_requests_seconds_count{job="backend",organization="11111111-1111-1111-1111-111111111111"}[3600s])) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 2400}]
+      - expr: '(sum(increase(workwheels_api_requests_seconds_count{job="backend",organization="11111111-1111-1111-1111-111111111111",server_error="true"}[3600s])) or vector(0)) / sum(increase(workwheels_api_requests_seconds_count{job="backend",organization="11111111-1111-1111-1111-111111111111"}[3600s]))'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0.1}]
+      # organization B: a real 0 % although its server_error series never existed
+      - expr: 'histogram_quantile(0.95, sum by (le) (increase(workwheels_api_requests_seconds_bucket{job="backend",organization="22222222-2222-2222-2222-222222222222"}[3600s])))'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0.095}]
+      - expr: 'sum(increase(workwheels_api_requests_seconds_count{job="backend",organization="22222222-2222-2222-2222-222222222222"}[3600s])) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 4800}]
+      - expr: '(sum(increase(workwheels_api_requests_seconds_count{job="backend",organization="22222222-2222-2222-2222-222222222222",server_error="true"}[3600s])) or vector(0)) / sum(increase(workwheels_api_requests_seconds_count{job="backend",organization="22222222-2222-2222-2222-222222222222"}[3600s]))'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0}]
+      # an organization without requests: count 0, never a 0 % error rate or a 0 latency
+      - expr: 'sum(increase(workwheels_api_requests_seconds_count{job="backend",organization="33333333-3333-3333-3333-333333333333"}[3600s])) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0}]
+      - expr: 'histogram_quantile(0.95, sum by (le) (increase(workwheels_api_requests_seconds_bucket{job="backend",organization="33333333-3333-3333-3333-333333333333"}[3600s])))'
+        eval_time: 1h
+        exp_samples: []
+      - expr: '(sum(increase(workwheels_api_requests_seconds_count{job="backend",organization="33333333-3333-3333-3333-333333333333",server_error="true"}[3600s])) or vector(0)) / sum(increase(workwheels_api_requests_seconds_count{job="backend",organization="33333333-3333-3333-3333-333333333333"}[3600s]))'
+        eval_time: 1h
+        exp_samples: []
+  - name: a backend restart resets the counters, increase() keeps counting
+    interval: 15s
+    input_series:
+      - series: 'workwheels_api_requests_seconds_count{job="backend",server_error="false"}'
+        values: '0+10x120 0+10x119'
+    promql_expr_test:
+      # 10..1200 is 1190; the restart adds the post-reset 0; 0..1190 is 1190. 2380 sampled over 3585 s, extrapolated to 3600 s.
+      - expr: 'sum(increase(workwheels_api_requests_seconds_count{job="backend"}[3600s])) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 2389.958158995816}]
+  - name: a scrape gap of more than 10 % and a partly unsubscribed consumer lower the coverage
+    interval: 15s
+    input_series:
+      - series: 'workwheels_technical_metrics_instrumentation{job="backend"}'
+        values: '1x200 _x40'
+      - series: 'telemetry_mqtt_subscribed{job="backend"}'
+        values: '0x59 1x180'
+    promql_expr_test:
+      - expr: 'clamp_max(sum(count_over_time(workwheels_technical_metrics_instrumentation{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0.8333333333333334}]
+      - expr: 'clamp_max(sum(sum_over_time(telemetry_mqtt_subscribed{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0.7541666666666667}]
+  - name: before the release that added the meters nothing was collected
+    interval: 15s
+    input_series:
+      - series: 'up{job="backend"}'
+        values: '1x240'
+    promql_expr_test:
+      - expr: 'clamp_max(sum(count_over_time(workwheels_technical_metrics_instrumentation{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0}]
+      - expr: 'clamp_max(sum(sum_over_time(telemetry_mqtt_subscribed{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0}]
+      - expr: 'sum(increase(workwheels_api_requests_seconds_count{job="backend"}[3600s])) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0}]
+      - expr: '(sum(increase(workwheels_api_requests_seconds_count{job="backend",server_error="true"}[3600s])) or vector(0)) / sum(increase(workwheels_api_requests_seconds_count{job="backend"}[3600s]))'
+        eval_time: 1h
+        exp_samples: []
+      - expr: 'sum(increase(telemetry_lag_seconds_count{job="backend"}[3600s])) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0}]

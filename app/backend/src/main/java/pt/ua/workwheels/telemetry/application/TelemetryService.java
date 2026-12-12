@@ -66,6 +66,8 @@ public class TelemetryService implements TelemetryIngestion {
             case DUPLICATE -> IngestOutcome.DUPLICATE;
             case STALE -> IngestOutcome.STALE;
             case APPLIED -> {
+                // Read again: the single-statement upsert has committed when it returns.
+                metrics.lag(Duration.between(observation.observedAt(), clock.instant()));
                 log.info(
                         "Telemetry applied vehicle={} battery={}% hub={} locked={} faults={} observedAt={}",
                         ref.identifier(),
