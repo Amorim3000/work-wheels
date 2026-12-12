@@ -9,9 +9,12 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import pt.ua.workwheels.api.Problems;
+import pt.ua.workwheels.fleet.domain.VehicleHasUnresolvedTicketsException;
 import pt.ua.workwheels.fleet.domain.VehicleIdentifierTakenException;
+import pt.ua.workwheels.fleet.domain.VehicleLifecycleConflictException;
 import pt.ua.workwheels.fleet.domain.VehicleNotEditableException;
 import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
+import pt.ua.workwheels.fleet.domain.VehicleState;
 import pt.ua.workwheels.fleet.domain.VehicleTypeLockedException;
 import pt.ua.workwheels.fleet.domain.VehicleValidationException;
 import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
@@ -39,7 +42,25 @@ class VehicleExceptionHandler {
 
     @ExceptionHandler(VehicleNotEditableException.class)
     ResponseEntity<ProblemDetail> notEditable(VehicleNotEditableException e) {
-        return error(HttpStatus.CONFLICT, "VEHICLE_NOT_EDITABLE", e.getMessage());
+        // Only a retired vehicle refuses an edit (AC4: the error states the current state).
+        ProblemDetail problem =
+                Problems.of(HttpStatus.CONFLICT, "VEHICLE_NOT_EDITABLE", e.getMessage());
+        problem.setProperty("currentState", VehicleState.RETIRED.name());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+    }
+
+    @ExceptionHandler(VehicleLifecycleConflictException.class)
+    ResponseEntity<ProblemDetail> lifecycle(VehicleLifecycleConflictException e) {
+        ProblemDetail problem =
+                Problems.of(HttpStatus.CONFLICT, "VEHICLE_LIFECYCLE_CONFLICT", e.getMessage());
+        problem.setProperty("currentState", e.currentState().name());
+        problem.setProperty("active", e.active());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+    }
+
+    @ExceptionHandler(VehicleHasUnresolvedTicketsException.class)
+    ResponseEntity<ProblemDetail> unresolvedTickets(VehicleHasUnresolvedTicketsException e) {
+        return error(HttpStatus.CONFLICT, "VEHICLE_HAS_UNRESOLVED_TICKETS", e.getMessage());
     }
 
     @ExceptionHandler(VehicleTypeLockedException.class)
