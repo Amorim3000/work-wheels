@@ -25,12 +25,6 @@ public interface VehicleJpaRepository extends JpaRepository<VehicleEntity, UUID>
     @Query("select v from VehicleEntity v where lower(v.identifier) = lower(:identifier)")
     Optional<VehicleEntity> findByIdentifier(@Param("identifier") String identifier);
 
-    /** SELECT ... FOR UPDATE: the row stays locked until the caller's transaction ends. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Transactional
-    @Query("select v from VehicleEntity v where v.id = :id")
-    Optional<VehicleEntity> findByIdForUpdate(@Param("id") UUID id);
-
     @Query("select v.organizationId from VehicleEntity v where v.id = :id")
     Optional<UUID> findOrganizationIdById(@Param("id") UUID id);
 

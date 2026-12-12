@@ -1,5 +1,7 @@
 package pt.ua.workwheels.fleet.adapter.persistence;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
@@ -21,9 +23,11 @@ import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
 class PostgresVehicleRepository implements VehicleRepository {
     private static final String IDENTIFIER_CONSTRAINT = "uq_vehicle_identifier_ci";
     private final VehicleJpaRepository jpa;
+    private final EntityManager entityManager;
 
-    PostgresVehicleRepository(VehicleJpaRepository jpa) {
+    PostgresVehicleRepository(VehicleJpaRepository jpa, EntityManager entityManager) {
         this.jpa = jpa;
+        this.entityManager = entityManager;
     }
 
     @Override
@@ -63,7 +67,14 @@ class PostgresVehicleRepository implements VehicleRepository {
 
     @Override
     public Optional<Vehicle> findByIdForUpdate(UUID id) {
-        return jpa.findByIdForUpdate(id).map(PostgresVehicleRepository::toDomain);
+        // The caller's transaction may have read this vehicle already (telemetry finds it by
+        // identifier first). refresh() reads it again under the lock: a locking query would hand
+        // back the cached state, and the update would then lose to whoever committed meanwhile.
+        return jpa.findById(id)
+                .map(entity -> {
+                    entityManager.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
+                    return toDomain(entity);
+                });
     }
 
     @Override

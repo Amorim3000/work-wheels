@@ -328,7 +328,7 @@ public class VehicleService {
 
     /** Same rule as {@link #markUnderMaintenance} except that a vehicle in use is left alone. */
     public void markUnderMaintenanceUnlessInUse(UUID vehicleId, MaintenanceChange cause) {
-        Vehicle current = vehicles.findById(vehicleId).orElseThrow(VehicleNotFoundException::new);
+        Vehicle current = locked(vehicleId);
         if (current.state() == VehicleState.IN_USE) {
             return;
         }
@@ -362,7 +362,7 @@ public class VehicleService {
     }
 
     public void markUnderMaintenance(UUID vehicleId) {
-        Vehicle current = vehicles.findById(vehicleId).orElseThrow(VehicleNotFoundException::new);
+        Vehicle current = locked(vehicleId);
         change(current, current.markUnderMaintenance(), LifecycleCause.BLOCKING_FAULT, null);
     }
 }
