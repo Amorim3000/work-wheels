@@ -23,7 +23,20 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 @SpringBootTest
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class DevSeederIT {
-    @Autowired private JdbcClient jdbc;
+    @Autowired private JdbcClient appJdbc;
+    @Autowired private org.springframework.core.env.Environment environment;
+
+    /**
+     * Fixtures and checks on persisted rows go through a cross-organization verification
+     * connection: the organization tables have row-level security (WW-22).
+     */
+    private JdbcClient jdbc;
+
+    @org.junit.jupiter.api.BeforeEach
+    void verificationConnection() {
+        jdbc = pt.ua.workwheels.support.SystemJdbc.client(environment);
+    }
+
     @Autowired private pt.ua.workwheels.organization.api.HubOccupancy occupancy;
     @Autowired private org.springframework.transaction.support.TransactionTemplate tx;
     @Autowired private pt.ua.workwheels.organization.api.UseRulesProvisioning useRules;
@@ -39,7 +52,7 @@ class DevSeederIT {
         given(authentik.userUuid(anyString()))
                 .willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
 
-        new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
+        new DevSeeder(appJdbc, authentik, occupancy, tx, useRules).run(null);
 
         assertThat(
                         count(
@@ -76,11 +89,11 @@ class DevSeederIT {
     void runningTheSeedAgainChangesNothing() {
         given(authentik.userUuid(anyString()))
                 .willAnswer(i -> Optional.of("uuid-of-" + i.getArgument(0)));
-        new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
+        new DevSeeder(appJdbc, authentik, occupancy, tx, useRules).run(null);
         long memberships = count("SELECT count(*) FROM membership");
         long departments = count("SELECT count(*) FROM department");
 
-        new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
+        new DevSeeder(appJdbc, authentik, occupancy, tx, useRules).run(null);
 
         assertThat(count("SELECT count(*) FROM membership")).isEqualTo(memberships);
         assertThat(count("SELECT count(*) FROM department")).isEqualTo(departments);
@@ -94,7 +107,7 @@ class DevSeederIT {
                 .willThrow(new IllegalStateException("Authentik unavailable"));
         given(authentik.userUuid("carlos.mendes")).willReturn(Optional.empty());
 
-        new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
+        new DevSeeder(appJdbc, authentik, occupancy, tx, useRules).run(null);
 
         assertThat(
                         count(
@@ -115,7 +128,7 @@ class DevSeederIT {
         // WW-23: the seed initializes the rules but never overwrites a client manager's change.
         given(authentik.userUuid(anyString()))
                 .willAnswer(i -> Optional.of("uuid3-of-" + i.getArgument(0)));
-        new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
+        new DevSeeder(appJdbc, authentik, occupancy, tx, useRules).run(null);
         long rows =
                 system(() ->
                         count(
@@ -129,7 +142,7 @@ class DevSeederIT {
                         .param(DevSeeder.HOSPITAL)
                         .update());
         try {
-            new DevSeeder(jdbc, authentik, occupancy, tx, useRules).run(null);
+            new DevSeeder(appJdbc, authentik, occupancy, tx, useRules).run(null);
             long turnaround =
                     system(() ->
                             count(
@@ -154,7 +167,7 @@ class DevSeederIT {
                 id -> {
                     throw new IllegalStateException("rules unavailable");
                 };
-        DevSeeder seeder = new DevSeeder(jdbc, authentik, occupancy, tx, failing);
+        DevSeeder seeder = new DevSeeder(appJdbc, authentik, occupancy, tx, failing);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> seeder.org(organization, "Atomic seed test", "CLIENT"))

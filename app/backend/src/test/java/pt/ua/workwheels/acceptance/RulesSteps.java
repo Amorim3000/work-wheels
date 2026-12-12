@@ -89,7 +89,12 @@ public class RulesSteps {
         departments.put(name, id);
     }
 
-    @Given("{string} has the departments {string} and {string}")
+    /**
+     * WW-23 fixture for "{string} has the departments {string} and {string}". The step text is
+     * shared with WW-22's features, so the single step definition is WW-22's ({@code
+     * DepartmentSteps.hasDepartments}), which calls this for organizations created by the WW-105/
+     * WW-23 fixtures.
+     */
     public void departments(String organization, String first, String second) {
         // Every scenario organization is a client organization with its default rules (T009).
         hubs.organizations()

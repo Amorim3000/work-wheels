@@ -1,0 +1,203 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { api, ApiError } from "../api";
+
+// WW-22: the client manager's departments and members (contracts/departments-api.md). The organization is always the
+// caller's own; the backend never takes it from the request.
+
+export interface Department {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface Member {
+  subject: string;
+  name: string | null;
+  email: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  roles: string[];
+  status: string;
+}
+
+const REFUSALS: Record<string, string> = {
+  DEPARTMENT_EXISTS: "A department with this name already exists.",
+  VALIDATION_FAILED: "The name must have between 1 and 120 characters.",
+  MEMBER_NOT_FOUND: "This person is not a member of your organization.",
+  DEPARTMENT_NOT_FOUND: "This department does not exist in your organization.",
+  TARGET_NOT_ALLOWED: "You cannot make this change (only the employee role of other people).",
+  ACCOUNT_DEACTIVATED: "This account is deactivated and cannot be changed.",
+  LAST_ROLE: "This would leave the person with no role. Deactivate the account instead.",
+  LAST_CLIENT_MANAGER: "The organization must keep at least one active client manager.",
+  ACTIVE_TRIP: "This person has a trip in progress; try again after it ends.",
+  ACCESS_DENIED: "You are not allowed to do this.",
+};
+
+export function refusalText(code: string): string {
+  return REFUSALS[code] ?? "The change could not be saved.";
+}
+
+/** The declarative placement body: the department and the employee role, nothing else (D-WW22-01). */
+export function placementBody(departmentId: string, employee: boolean) {
+  return { departmentId, roles: employee ? ["EMPLOYEE"] : [] };
+}
+
+type Result = { ok: boolean; text: string };
+const failure = (e: unknown): Result => ({ ok: false, text: refusalText(e instanceof ApiError ? e.code : "ERROR") });
+
+function Message({ result }: { result: Result | null }) {
+  if (!result) return null;
+  return (
+    <p role={result.ok ? "status" : "alert"} className={result.ok ? "ok" : "error"}>
+      {result.text}
+    </p>
+  );
+}
+
+const label = (m: Member) => m.name ?? m.email ?? m.subject;
+
+export function DepartmentsPanel() {
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = () => {
+    Promise.all([api<Department[]>("/api/v1/departments"), api<Member[]>("/api/v1/memberships")])
+      .then(([d, m]) => {
+        setDepartments(d);
+        setMembers(m);
+        setError(null);
+      })
+      .catch((e) => setError(refusalText(e instanceof ApiError ? e.code : "ERROR")));
+  };
+  useEffect(reload, []);
+
+  return (
+    <>
+      <section className="panel" aria-label="Departments">
+        <h2>Departments</h2>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <ul>
+          {departments.map((d) => (
+            <li key={d.id}>
+              {d.name} {d.isDefault && <span className="muted">(default)</span>}
+            </li>
+          ))}
+        </ul>
+        <CreateDepartment onCreated={reload} />
+      </section>
+      <section className="panel" aria-label="Members">
+        <h2>Members</h2>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">E-mail</th>
+              <th scope="col">Roles</th>
+              <th scope="col">Status</th>
+              <th scope="col">Department and employee role</th>
+            </tr>
+          </thead>
+          <tbody>
+            {members.map((m) => (
+              <tr key={m.subject}>
+                <th scope="row">{label(m)}</th>
+                <td>{m.email ?? ""}</td>
+                <td>{m.roles.join(", ")}</td>
+                <td>{m.status.toLowerCase()}</td>
+                <td>
+                  <Placement member={m} departments={departments} onSaved={reload} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </>
+  );
+}
+
+function CreateDepartment({ onCreated }: { onCreated: () => void }) {
+  const [name, setName] = useState("");
+  const [result, setResult] = useState<Result | null>(null);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setResult(null);
+    try {
+      const created = await api<Department>("/api/v1/departments", { method: "POST", body: { name } });
+      setName("");
+      setResult({ ok: true, text: `Department ${created.name} created.` });
+      onCreated();
+    } catch (e) {
+      setResult(failure(e));
+    }
+  }
+  return (
+    <form onSubmit={submit} aria-label="Create a department">
+      <label>
+        New department
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />
+      </label>
+      <button>Create</button>
+      <Message result={result} />
+    </form>
+  );
+}
+
+function Placement({
+  member,
+  departments,
+  onSaved,
+}: {
+  member: Member;
+  departments: Department[];
+  onSaved: () => void;
+}) {
+  const [departmentId, setDepartmentId] = useState(member.departmentId ?? "");
+  const [employee, setEmployee] = useState(member.roles.includes("EMPLOYEE"));
+  const [result, setResult] = useState<Result | null>(null);
+  const deactivated = member.status !== "ACTIVE";
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setResult(null);
+    try {
+      await api(`/api/v1/memberships/${encodeURIComponent(member.subject)}`, {
+        method: "PUT",
+        body: placementBody(departmentId, employee),
+      });
+      setResult({ ok: true, text: "Saved." });
+      onSaved();
+    } catch (e) {
+      setResult(failure(e));
+    }
+  }
+  return (
+    <form onSubmit={submit} aria-label={`Placement of ${label(member)}`}>
+      <label>
+        Department
+        <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} disabled={deactivated}>
+          {departments.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={employee}
+          onChange={(e) => setEmployee(e.target.checked)}
+          disabled={deactivated}
+        />
+        Employee
+      </label>
+      <button disabled={deactivated}>Save</button>
+      <Message result={result} />
+    </form>
+  );
+}

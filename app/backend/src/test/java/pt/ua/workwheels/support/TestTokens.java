@@ -74,6 +74,25 @@ public final class TestTokens {
                         .build());
     }
 
+    /**
+     * An access token with extra claims (an invitation's first sign-in: ww_invite, ww_role, email).
+     */
+    public static String tokenWithClaims(
+            String username, java.util.Map<String, Object> extra, String... groups) {
+        Instant now = Instant.now();
+        JWTClaimsSet.Builder claims =
+                new JWTClaimsSet.Builder()
+                        .issuer(ISSUER)
+                        .subject(username)
+                        .audience(AUDIENCE)
+                        .issueTime(Date.from(now))
+                        .expirationTime(Date.from(now.plusSeconds(300)))
+                        .claim("groups", List.of(groups))
+                        .claim("scope", "openid profile email");
+        extra.forEach(claims::claim);
+        return sign(claims.build());
+    }
+
     public static String token(String username, String... groups) {
         try {
             Instant now = Instant.now();

@@ -96,11 +96,11 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(12);
+        assertThat(result.migrationsExecuted).isEqualTo(14);
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV15() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV17() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -123,8 +123,9 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        // V5, V6, V7, V8, V12, V13, V14, V15 (V9-V11 are reserved by the open PRs #84, #106, #119)
-        assertThat(result.migrationsExecuted).isEqualTo(8);
+        // V5, V6, V7, V8, V12, V13, V14, V15, V16, V17 (V9-V11 are reserved by the open PRs #84,
+        // #106, #119)
+        assertThat(result.migrationsExecuted).isEqualTo(10);
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -275,7 +276,7 @@ class FlywayUpgradeIT {
         }
 
         var result = flywayAsOwner("quota_upgrade", "13").migrate();
-        // (V14 and V15 are checked on their own below.)
+        // (V14, V15 and V16 are checked on their own below.)
 
         assertThat(result.success).isTrue();
         assertThat(
@@ -403,5 +404,103 @@ class FlywayUpgradeIT {
                                 "account_upgrade",
                                 "UPDATE account SET status = 'DEACTIVATED' WHERE subject = 'sub-cm'"))
                 .hasMessageContaining("ck_account_deactivation");
+    }
+
+    @Test
+    void v16PutsTheFourOrganizationTablesUnderForcedRowLevelSecurity() throws Exception {
+        // WW-22 (FR-014, XD-16): ENABLE and FORCE on each table, so the owner is filtered too.
+        flyway("org_rls", "16").migrate();
+        assertThat(
+                        scalar(
+                                "org_rls",
+                                "SELECT string_agg(relname || ':' || relrowsecurity || relforcerowsecurity, ',' ORDER BY relname) FROM pg_class WHERE relnamespace = 'org_rls'::regnamespace AND relname IN ('organization', 'department', 'membership', 'invitation')"))
+                .isEqualTo(
+                        "department:truetrue,invitation:truetrue,membership:truetrue,organization:truetrue");
+    }
+
+    @Test
+    void v16RefusesDepartmentNamesThatDifferOnlyByCaseAndChangesNothing() throws Exception {
+        // DEC-14: the case-insensitive unique index cannot be built over existing case-only
+        // duplicates; the migration says so explicitly instead of failing on an index name.
+        flyway("dept_case", "15").migrate();
+        sql(
+                "dept_case",
+                """
+                INSERT INTO organization (id, name, kind) VALUES ('00000000-0000-0000-0000-0000000000a9', 'Case Client', 'CLIENT');
+                INSERT INTO department (id, organization_id, name, quota) VALUES
+                  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000a9', 'Cardiology', 0),
+                  ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000a9', 'cardiology', 0)\
+                """);
+        assertThatThrownBy(() -> flyway("dept_case", "latest").migrate())
+                .hasMessageContaining("differing only by case");
+        assertThat(
+                        scalar(
+                                "dept_case",
+                                "SELECT relrowsecurity::text FROM pg_class WHERE relname = 'department' AND relnamespace = 'dept_case'::regnamespace"))
+                .isEqualTo("false");
+    }
+
+    private static void asOwner(String schema, String statement) throws Exception {
+        try (Connection c =
+                        DriverManager.getConnection(POSTGRES.getJdbcUrl(), "ww_owner", "owner");
+                Statement st = c.createStatement()) {
+            st.execute("SET search_path TO " + schema);
+            st.execute("SET app.cross_organization = 'on'");
+            st.execute(statement);
+        }
+    }
+
+    private static final String V17_DATA =
+            """
+            INSERT INTO organization (id, name, kind) VALUES ('00000000-0000-0000-0000-0000000000e1', 'V17 Client', 'CLIENT');
+            INSERT INTO department (id, organization_id, name, quota) VALUES
+              ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000e1', 'General', 0);
+            INSERT INTO account (subject) VALUES ('sub-fm-admin'), ('sub-employee');
+            INSERT INTO membership (subject, role, organization_id, department_id) VALUES
+              ('sub-fm-admin', 'FLEET_MANAGER', 'bf1e5b18-4b4e-42df-874e-899838608531', 'b9d0a4dd-3527-4fdd-88e9-9291c503a0f1'),
+              ('sub-fm-admin', 'ADMIN', NULL, NULL),
+              ('sub-employee', 'EMPLOYEE', '00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000f1')\
+            """;
+
+    @Test
+    void upgradeToV17GivesEveryAccountItsOrganizationAndAdminFlag() throws Exception {
+        // WW-22 follow-up: backfilled as the owner under RLS (XD-20), then enforced on every write.
+        flywayAsOwner("acct_org", "16").migrate();
+        asOwner("acct_org", V17_DATA);
+
+        assertThat(flywayAsOwner("acct_org", "17").migrate().success).isTrue();
+
+        assertThat(
+                        scalar(
+                                "acct_org",
+                                "SELECT string_agg(subject || ':' || coalesce(organization_id::text, '-') || ':' || holds_admin, ',' ORDER BY subject) FROM account"))
+                .isEqualTo(
+                        "sub-employee:00000000-0000-0000-0000-0000000000e1:false,"
+                                + "sub-fm-admin:bf1e5b18-4b4e-42df-874e-899838608531:true");
+        assertThatThrownBy(() ->
+                        asOwner(
+                                "acct_org",
+                                "INSERT INTO membership (subject, role, organization_id, department_id) VALUES ('sub-employee', 'CLIENT_MANAGER', 'bf1e5b18-4b4e-42df-874e-899838608531', 'b9d0a4dd-3527-4fdd-88e9-9291c503a0f1')"))
+                .hasMessageContaining("does not belong");
+    }
+
+    @Test
+    void v17RefusesAnAccountInTwoOrganizationsAndChangesNothing() throws Exception {
+        flywayAsOwner("acct_two", "16").migrate();
+        asOwner("acct_two", V17_DATA);
+        asOwner(
+                "acct_two",
+                """
+                INSERT INTO organization (id, name, kind) VALUES ('00000000-0000-0000-0000-0000000000e2', 'V17 Other', 'CLIENT');
+                INSERT INTO membership (subject, role, organization_id) VALUES ('sub-employee', 'CLIENT_MANAGER', '00000000-0000-0000-0000-0000000000e2')\
+                """);
+
+        assertThatThrownBy(() -> flywayAsOwner("acct_two", "17").migrate())
+                .hasMessageContaining("two organizations");
+        assertThat(
+                        scalar(
+                                "acct_two",
+                                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'acct_two' AND table_name = 'account' AND column_name = 'holds_admin'"))
+                .isEqualTo("0");
     }
 }

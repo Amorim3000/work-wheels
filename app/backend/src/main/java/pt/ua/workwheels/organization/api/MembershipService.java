@@ -14,6 +14,15 @@ public interface MembershipService {
     /** The subject's membership in that organization; AccessDenied when it holds none there. */
     Membership requireMembership(String subject, UUID organizationId);
 
+    /**
+     * WW-22, BR19: the department a booking accepted now for this subject is attributed to. Empty
+     * when the subject has no EMPLOYEE role. Booking (WW-30) stores it at acceptance and never
+     * changes it (contracts/organization-api.md).
+     */
+    default Optional<UUID> bookingDepartmentOf(String subject) {
+        return findBySubjectAndRole(subject, Role.EMPLOYEE).map(Membership::departmentId);
+    }
+
     default Optional<Membership> findBySubjectAndRole(String subject, Role role) {
         return findBySubject(subject).stream().filter(m -> m.role() == role).findFirst();
     }
