@@ -68,7 +68,7 @@ test('the fleet manager sets up a new client organization and allocates vehicles
   // The first Client Manager is invited through the existing flow, with the organization preselected.
   await panel.getByRole('button', { name: 'Invite a Client Manager' }).click();
   const invite = page.getByRole('form', { name: 'Invite a user' });
-  await expect(invite.getByLabel('Organization')).toHaveValue(/.+/);
+  await expect(invite.getByLabel('Organization').locator('option:checked')).toHaveText(name);
   await invite.getByLabel('Full name').fill('E2E First Manager');
   await invite.getByLabel('Email').fill(`e2e-first-${Date.now().toString(36)}@example.test`);
   await invite.getByRole('button', { name: 'Send invitation' }).click();

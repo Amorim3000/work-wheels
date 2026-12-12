@@ -1,6 +1,7 @@
 package pt.ua.workwheels.fleet;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -229,11 +230,9 @@ class VehicleAllocationIT extends AllocationITSupport implements IdentityProvide
                 .param(last)
                 .update();
 
-        try {
-            allocate(organization, 3);
-        } catch (Exception expected) {
-            // MockMvc rethrows an unmapped server error.
-        }
+        // MockMvc rethrows an unmapped server error: the planted history row is what failed.
+        assertThatThrownBy(() -> allocate(organization, 3))
+                .hasStackTraceContaining("vehicle_lifecycle_change");
 
         assertThat(countOf(organization)).isZero();
         assertThat(eligible()).isEqualTo(3);
@@ -380,6 +379,39 @@ class VehicleAllocationIT extends AllocationITSupport implements IdentityProvide
 
         assertThat(allocate(token, organization, "{\"vehicleCount\":1}").getStatus())
                 .isEqualTo(200);
+    }
+
+    @Test
+    void allocatedVehiclesBecomeVisibleToTheirOrganizationOnly() throws Exception {
+        UUID organization = client(80);
+        List<UUID> pool = pool(3);
+        String own = clientManagerOf(organization);
+        String other = clientManagerOf(client(80));
+        assertThat(send(get("/api/v1/vehicles"), own, null).getContentAsString()).isEqualTo("[]");
+
+        allocated(organization, 3);
+
+        List<String> seen =
+                JsonPath.read(
+                        send(get("/api/v1/vehicles"), own, null).getContentAsString(), "$[*].id");
+        assertThat(seen)
+                .containsExactlyInAnyOrderElementsOf(pool.stream().map(UUID::toString).toList());
+        assertThat(send(get("/api/v1/vehicles"), other, null).getContentAsString()).isEqualTo("[]");
+    }
+
+    private String clientManagerOf(UUID organization) {
+        String subject = "allocation-cm-" + UUID.randomUUID().toString().substring(0, 8);
+        FleetTestConfiguration.SCENARIO_MEMBERSHIPS.put(
+                subject,
+                List.of(
+                        new pt.ua.workwheels.organization.api.Membership(
+                                subject,
+                                pt.ua.workwheels.organization.api.Role.CLIENT_MANAGER,
+                                organization,
+                                UUID.randomUUID(),
+                                "Allocation",
+                                "Synthetic")));
+        return TestTokens.token(subject, "work-wheels-client-manager");
     }
 
     @Test

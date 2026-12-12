@@ -100,7 +100,8 @@ public class VehicleAllocationService {
             }
         }
         if (picked.size() < count) {
-            // Every candidate was locked and checked: this is the number that could be allocated.
+            // Every candidate was locked and checked. A vehicle that joined the pool after the
+            // candidates were read is not counted: taking its lock now could break the lock order.
             throw new AllocationRefusedException.NotEnoughVehicles(picked.size());
         }
         return picked;

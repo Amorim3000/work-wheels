@@ -236,16 +236,19 @@ class SyntheticDataLoaderIT {
         });
         var attributes = java.util.Map.of("model", "M");
 
-        register(identifier, attributes, null);
+        try {
+            register(identifier, attributes, null);
 
-        assertThatThrownBy(() -> register(identifier, attributes, SyntheticDataset.HOSPITAL))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining(identifier);
-        system(() ->
-                jdbc.sql(
-                                "UPDATE vehicle SET organization_id = NULL, state = 'RESERVED' WHERE id = ?")
-                        .param(id)
-                        .update());
+            assertThatThrownBy(() -> register(identifier, attributes, SyntheticDataset.HOSPITAL))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(identifier);
+        } finally {
+            system(() ->
+                    jdbc.sql(
+                                    "UPDATE vehicle SET organization_id = NULL, state = 'RESERVED' WHERE id = ?")
+                            .param(id)
+                            .update());
+        }
     }
 
     private String restoreStatement(UUID id) {

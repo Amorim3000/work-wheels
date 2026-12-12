@@ -25,7 +25,8 @@ Semantics:
 - Eligible = `organization_id IS NULL` and state `AVAILABLE`, any `active` flag (Reviewer decision, RQ-3), and no unresolved maintenance ticket (FR-014, PO decision in PR #84; checked through the `VehicleTicketGuard` port that `maintenance` implements, see plan.md).
 - All or nothing; no partial result.
 - Changes only `organization_id` and `version`; never state, `active` or `current_hub_id`.
-- Vehicles picked and locked in ascending id after the organization lock and after their maintenance advisory locks, which are taken in ascending key order (XD-17).
+- Vehicles are picked in the order their maintenance advisory locks are taken (ascending lock key, the vehicle id breaking a tie between colliding keys; `VehicleTicketGuard.inLockOrder`): organization lock, then advisory locks, then vehicle rows in that same order. Any other writer of several vehicles must use that order. Ascending id was the earlier wording and is not safe: it does not match the key order and can deadlock (engineering change found during implementation; not approved).
+- Only the vehicles needed are locked, not the whole pool.
 - Not idempotent: see plan.md, "Retries".
 
 ## What WW-13 consumes (Developer contract with WW-105)
@@ -48,4 +49,4 @@ WW-13 relies on these properties; they must hold in the published version:
 6. Mapping to HTTP (XD-14): `BELOW_ALLOCATED_FLEET` → `409 HUB_CAPACITY_BELOW_FLEET`; `ACCEPTED_WITH_MARGIN_WARNING` → warning `HUB_MARGIN_LOW` in the 200 body.
 7. `CapacityDecision.allocatedVehicles` is F **before** the addition (not F + k). WW-13's optional double-submit guard compares it with `expectedAllocatedCount`. Confirmed: WW-105 states it in `contracts/capacity-check.md` §4 (WW-105 commit 4f4e0d3).
 
-Until WW-105 publishes this interface on main, WW-13 implementation is blocked; no stub in production code.
+Implemented against WW-105's `organization.api.HubCapacity` on the integration base (not yet on main); no stub in production code.

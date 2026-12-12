@@ -272,9 +272,10 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
     }
 
     /**
-     * Two vehicles can share a maintenance lock key. The first vehicle by id has the higher key and
-     * an unresolved ticket, so a small allocation has to look further while a larger one has it in
-     * its first step: locking the pool in id order would deadlock the two (XD-17).
+     * The first vehicle by id has the higher lock key and an unresolved ticket, and its lock is
+     * held. In key order the small allocation takes the other vehicle and finishes; the large one
+     * waits and then finds too few. Choosing candidates in id order would make each of the two hold
+     * the lock the other needs (XD-17).
      */
     @Test
     void allocationsThatHaveToLookFurtherDoNotDeadlock() throws Exception {
@@ -304,8 +305,9 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
 
             assertThat(responses)
                     .extracting(MockHttpServletResponse::getStatus)
-                    .doesNotContain(500);
-            assertThat(countOf(small) + countOf(large)).isLessThanOrEqualTo(1);
+                    .containsExactly(200, 409);
+            assertThat(countOf(small)).isEqualTo(1);
+            assertThat(countOf(large)).isZero();
             drainThePool();
         }
     }

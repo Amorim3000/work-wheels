@@ -103,6 +103,10 @@ export function AllocationPanel({
     }
   }, [selected]);
 
+  // The selection can change while a request is in flight: what is read afterwards is the current one.
+  const reload = useRef(load);
+  reload.current = load;
+
   useEffect(() => {
     setResult(null);
     setCount("");
@@ -133,7 +137,7 @@ export function AllocationPanel({
       setResult({ ok: false, text: refusal(e, organization.name) });
     }
     // Whatever happened, the figures may no longer hold; submitting stays held until they are read.
-    await load();
+    await reload.current();
     sending.current = false;
     setBusy(false);
     onSavingChange?.(false);

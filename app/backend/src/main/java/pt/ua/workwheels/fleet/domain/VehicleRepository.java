@@ -24,10 +24,10 @@ public interface VehicleRepository {
      * caller's update cannot lose an optimistic race (WW-35 release) and what it read holds until
      * commit (WW-116 open, W116-F-26).
      */
+    Optional<Vehicle> findByIdForUpdate(UUID id);
+
     /** Ids of the pool vehicles that look eligible for allocation now; takes no lock. */
     List<UUID> idsEligibleForAllocation();
-
-    Optional<Vehicle> findByIdForUpdate(UUID id);
 
     Optional<Vehicle> findByIdentifier(String identifier);
 

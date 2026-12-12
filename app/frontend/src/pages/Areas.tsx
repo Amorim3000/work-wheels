@@ -338,8 +338,13 @@ export function FleetArea() {
               <FleetOverview orgs={orgs} orgsError={orgsError} />
               <CreateOrg onCreated={created} />
               <Orgs orgs={orgs} error={orgsError} />
-              <HubsPanel orgs={orgs} initialOrganizationId={chosen} />
-              <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} initialOrganizationId={chosen} />
+              <HubsPanel key={`hubs-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
+              <InviteForm
+                key={`invite-${chosen}`}
+                roles={["CLIENT_MANAGER", "TECHNICIAN"]}
+                orgs={orgs}
+                initialOrganizationId={chosen}
+              />
               {/* An administrator who is also a fleet manager does this from the account list. */}
               {!hasRole("ROLE_ADMIN") && <RoleTargetsPanel />}
             </>

@@ -198,6 +198,21 @@ describe("vehicle allocation (WW-13)", () => {
     expect(facts()["Allocated vehicles"]).toBe("0");
   });
 
+  it("shows the new selection's figures when it changed while an allocation was in flight", async () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    server([{ status: 200, body: { allocatedCount: 1, allocatedVehiclesTotal: 2, warnings: [] } }], { gate });
+    const select = await render("o1");
+    await allocate("1");
+    // The create form of the same section selects the organization it creates.
+    await select("o2");
+    await settle();
+    await act(async () => answer());
+    await settle();
+    expect(facts()["Hub places"]).toBe("0 in 0 hubs");
+    expect(host.querySelector<HTMLButtonElement>("form button")!.disabled).toBe(false);
+  });
+
   it("offers the next steps for the selected organization", async () => {
     server([]);
     const onInvite = vi.fn();

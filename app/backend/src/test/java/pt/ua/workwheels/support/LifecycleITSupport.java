@@ -260,9 +260,17 @@ public abstract class LifecycleITSupport {
                                         return null;
                                     })));
             int holderPid = taken.get(30, TimeUnit.SECONDS);
-            List<Future<MockHttpServletResponse>> waiting =
-                    calls.stream().map(call -> pool.submit(call::run)).toList();
-            boolean waited = waitsForTheHolder(holderPid, blocked, Duration.ofSeconds(10));
+            // One at a time: each is waiting on a lock (or done) before the next starts, so the
+            // queue behind the holder is in the order of {@code calls}.
+            List<Future<MockHttpServletResponse>> waiting = new ArrayList<>();
+            for (Call call : calls) {
+                waiting.add(pool.submit(call::run));
+                waitsForTheHolder(
+                        holderPid,
+                        () -> (int) waiting.stream().filter(f -> !f.isDone()).count(),
+                        Duration.ofSeconds(10));
+            }
+            boolean waited = waitsForTheHolder(holderPid, () -> blocked, Duration.ofSeconds(10));
             commit.countDown();
             try {
                 holding.get(30, TimeUnit.SECONDS);
@@ -284,7 +292,8 @@ public abstract class LifecycleITSupport {
         }
     }
 
-    private boolean waitsForTheHolder(int holderPid, int callers, Duration limit)
+    private boolean waitsForTheHolder(
+            int holderPid, java.util.function.IntSupplier callers, Duration limit)
             throws InterruptedException {
         Instant deadline = Instant.now().plus(limit);
         while (Instant.now().isBefore(deadline)) {
@@ -296,7 +305,7 @@ public abstract class LifecycleITSupport {
                                     + " SELECT count(*) FROM w",
                             Long.class,
                             holderPid);
-            if (blocked >= callers) {
+            if (blocked >= callers.getAsInt()) {
                 return true;
             }
             Thread.sleep(20);
