@@ -1,5 +1,13 @@
 > Status: Draft — review consolidated 2026-12-07, team answers incorporated 2026-12-11; not approved (QA Manual §2.3 approval of spec and plan pending). Pending: XD-06 (AC rewording, PO), XD-07 (General quota, PO), XD-04 (PO via WW-105), XD-01/XD-02/XD-17 (WW-105 capacity contract, developer contract), WW-15/WW-36 Xray correction (QA).
 
+## As built (2026-12-12; read before the plan below, which is kept as written)
+
+- `VehicleAllocationService` in fleet: client check → `HubCapacity.admitAllocation` (locks the organization) → optional count guard → candidates ordered by `VehicleTicketGuard.inLockOrder` → maintenance locks and row locks in chunks, only as many as needed → one `VehicleService.allocate` per vehicle, which writes the `ALLOCATED` history entry. There is **no bulk update**: it would skip the history that WW-91 introduced.
+- The port has a second method, `inLockOrder`, which takes no lock.
+- No migration and no new `fleet.api` method besides it.
+- The body is read as a JSON tree so that 1.5 is refused instead of truncated.
+- Frontend: an allocation panel in Fleet → Organizations.
+
 # Implementation Plan: WW-13 — Create client organizations and allocate vehicles
 
 **Branch:** `WW-13-client-organizations` | **Date:** 2026-12-07 | **Spec:** [spec.md](spec.md)
