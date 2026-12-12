@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -126,6 +127,16 @@ public class VehicleService {
             throw new VehicleHasUnresolvedTicketsException();
         }
         return change(current, removed, LifecycleCause.DEALLOCATED, actorSubject);
+    }
+
+    /**
+     * WW-13: one allocated vehicle, through the same path as every change, so its row and its
+     * {@code ALLOCATED} history entry commit together. The caller holds the vehicle's row lock and
+     * has checked eligibility and capacity.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void allocate(Vehicle locked, UUID organizationId, String actorSubject) {
+        change(locked, locked.allocatedTo(organizationId), LifecycleCause.ALLOCATED, actorSubject);
     }
 
     private Vehicle locked(UUID id) {

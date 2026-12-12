@@ -247,6 +247,9 @@ public class SecurityConfiguration {
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/organizations")
                 .hasRole("FLEET_MANAGER")
+                // WW-13 allocation of pool vehicles to a client organization.
+                .requestMatchers(HttpMethod.POST, "/api/v1/organizations/*/vehicle-allocations")
+                .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.GET, "/api/v1/organizations")
                 .hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
                 .anyRequest()

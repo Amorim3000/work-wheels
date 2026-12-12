@@ -1,6 +1,8 @@
 package pt.ua.workwheels.maintenance.adapter.persistence;
 
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -19,6 +21,14 @@ class PostgresVehicleTicketGuard implements VehicleTicketGuard {
 
     PostgresVehicleTicketGuard(TicketJpaRepository jpa) {
         this.jpa = jpa;
+    }
+
+    /** By lock key; the id only makes the order of two vehicles sharing a key stable. */
+    @Override
+    public List<UUID> inLockOrder(Collection<UUID> vehicleIds) {
+        return vehicleIds.stream()
+                .sorted(Comparator.<UUID>comparingInt(UUID::hashCode).thenComparing(id -> id))
+                .toList();
     }
 
     @Override
