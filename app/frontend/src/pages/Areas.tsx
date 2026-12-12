@@ -307,6 +307,8 @@ export function AdminArea() {
           platform; business data stays with the business roles.
         </p>
       </section>
+      {/* WW-86 AC6 / WW-117: platform health (and the technical metrics) without a route to /actuator. */}
+      <TechnicalMetricsPanel />
       <AccountsPanel />
       <AdminInvite />
     </>

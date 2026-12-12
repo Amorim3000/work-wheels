@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.api.Membership;
@@ -105,7 +106,9 @@ public class JdbcMembershipService implements MembershipService {
                 .list();
     }
 
+    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
     @Override
+    @Transactional(readOnly = true)
     public List<Membership> findByRole(Role role) {
         return jdbc.sql(SELECT_BY_ROLE)
                 .param(role.name())
@@ -120,7 +123,9 @@ public class JdbcMembershipService implements MembershipService {
                 .list();
     }
 
+    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
     @Override
+    @Transactional(readOnly = true)
     public List<Membership> findOperatorMembersByRole(Role role) {
         return jdbc.sql(SELECT_OPERATOR_BY_ROLE)
                 .param(role.name())
