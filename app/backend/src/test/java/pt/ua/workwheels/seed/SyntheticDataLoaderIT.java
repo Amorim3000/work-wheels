@@ -425,9 +425,132 @@ class SyntheticDataLoaderIT {
                             .update());
             system(() ->
                     jdbc.sql(
-                                    "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                                    "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, ?, ?, 0) ON CONFLICT DO NOTHING")
                             .params(dept.id(), dept.organizationId(), dept.name(), dept.isDefault())
                             .update());
+        }
+    }
+
+    @Test
+    void aDepartmentTheLoadCreatesStartsWithTheOrganizationsAllocatedVehicles() {
+        // WW-23 initial-quota rule (XD-07): quota = F at creation, F read across organizations.
+        loader.load();
+        UUID dept = SyntheticDataset.RESEARCH_LOGISTICS;
+        system(() -> jdbc.sql("DELETE FROM department WHERE id = ?").param(dept).update());
+
+        loader.load();
+
+        assertThat(count("SELECT quota FROM department WHERE id = '" + dept + "'"))
+                .isEqualTo(
+                        count(
+                                "SELECT count(*) FROM vehicle WHERE organization_id = '"
+                                        + SyntheticDataset.UNIVERSITY
+                                        + "'"))
+                .isPositive();
+    }
+
+    @Test
+    void everyLoadedClientOrganizationHasTheDefaultRulesOfUse() {
+        // WW-23 T009: the loader initializes the rules of every client organization it writes.
+        loader.load();
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM use_rules WHERE organization_id IN ('"
+                                        + SyntheticDataset.HOSPITAL
+                                        + "','"
+                                        + SyntheticDataset.UNIVERSITY
+                                        + "')"))
+                .isEqualTo(2);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM use_rules WHERE organization_id = '"
+                                        + SyntheticDataset.WORK_WHEELS
+                                        + "'"))
+                .as("the operator does not book, so it has no rules row")
+                .isZero();
+    }
+
+    @Test
+    void restartsAfterRulesQuotaAndRestrictionsWereLegitimatelyChangedAndKeepsThem() {
+        // WW-23: a client manager's rules, quotas and restrictions are operational settings; a
+        // restart must neither fail on them nor overwrite them.
+        loader.load();
+        UUID hospital = SyntheticDataset.HOSPITAL;
+        UUID dept = SyntheticDataset.REHABILITATION;
+        system(() -> {
+            jdbc.sql(
+                            "UPDATE use_rules SET max_duration_minutes = 45, version = version + 3 WHERE organization_id = ?")
+                    .param(hospital)
+                    .update();
+            jdbc.sql("UPDATE department SET quota = 0 WHERE id = ?").param(dept).update();
+            return jdbc.sql(
+                            "INSERT INTO department_vehicle_type_restriction (department_id, organization_id, vehicle_type)"
+                                    + " VALUES (?, ?, 'CARGO_BIKE')")
+                    .params(dept, hospital)
+                    .update();
+        });
+        try {
+            loader.load();
+
+            assertThat(
+                            count(
+                                    "SELECT max_duration_minutes FROM use_rules WHERE organization_id = '"
+                                            + hospital
+                                            + "'"))
+                    .isEqualTo(45);
+            assertThat(count("SELECT quota FROM department WHERE id = '" + dept + "'")).isZero();
+            assertThat(
+                            count(
+                                    "SELECT count(*) FROM department_vehicle_type_restriction WHERE department_id = '"
+                                            + dept
+                                            + "'"))
+                    .isEqualTo(1);
+        } finally {
+            system(() -> {
+                jdbc.sql("DELETE FROM department_vehicle_type_restriction WHERE department_id = ?")
+                        .param(dept)
+                        .update();
+                return jdbc.sql(
+                                "UPDATE use_rules SET max_duration_minutes = 120 WHERE organization_id = ?")
+                        .param(hospital)
+                        .update();
+            });
+        }
+    }
+
+    @Test
+    void aRefusedLoadCreatesNoRulesRowEither() {
+        // Atomicity of the load (WW-105) extends to the WW-23 rows written in it.
+        loader.load();
+        UUID university = SyntheticDataset.UNIVERSITY;
+        String where =
+                " WHERE attribute_name = 'model' AND vehicle_id = (SELECT id FROM vehicle WHERE identifier = 'bike-002')";
+        String original =
+                system(() ->
+                        jdbc.sql("SELECT attribute_value FROM vehicle_attribute" + where)
+                                .query(String.class)
+                                .single());
+        system(() ->
+                jdbc.sql("DELETE FROM use_rules WHERE organization_id = ?")
+                        .param(university)
+                        .update());
+        system(() ->
+                jdbc.sql("UPDATE vehicle_attribute SET attribute_value = 'edited'" + where)
+                        .update());
+        try {
+            assertThatThrownBy(loader::load).isInstanceOf(IllegalStateException.class);
+            assertThat(
+                            count(
+                                    "SELECT count(*) FROM use_rules WHERE organization_id = '"
+                                            + university
+                                            + "'"))
+                    .isZero();
+        } finally {
+            system(() ->
+                    jdbc.sql("UPDATE vehicle_attribute SET attribute_value = ?" + where)
+                            .param(original)
+                            .update());
+            loader.load();
         }
     }
 }

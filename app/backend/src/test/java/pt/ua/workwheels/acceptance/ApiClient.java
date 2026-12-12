@@ -88,6 +88,16 @@ public class ApiClient {
         return last;
     }
 
+    /** The response later Then steps read, when a step sent several requests (WW-23). */
+    void setLast(HttpResponse<String> response) {
+        this.last = response;
+    }
+
+    /** The bearer token of the signed-in caller, or null when anonymous. */
+    String currentToken() {
+        return persona != null ? persona.token() : token;
+    }
+
     /**
      * A separate driver with the same server and the given token (concurrent calls, side reads).
      */

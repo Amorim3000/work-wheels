@@ -59,8 +59,14 @@ class ProvisioningIT {
         given(authentik.userExists(anyString())).willReturn(false);
         given(authentik.createInvitation(anyString(), any(), any()))
                 .willAnswer(i -> UUID.randomUUID());
-        var a = organizations.createClient("Client A " + suffix);
-        var b = organizations.createClient("Client B " + suffix);
+        // Organization creation runs under the operator scope in production (POST /organizations is
+        // FLEET_MANAGER only); the rules-of-use row it creates is under row-level security (WW-23).
+        var a =
+                pt.ua.workwheels.organization.api.TenantContext.system(
+                        () -> organizations.createClient("Client A " + suffix));
+        var b =
+                pt.ua.workwheels.organization.api.TenantContext.system(
+                        () -> organizations.createClient("Client B " + suffix));
         clientA = a.id();
         clientB = b.id();
         departmentA = a.defaultDepartmentId();
@@ -267,7 +273,8 @@ class ProvisioningIT {
         UUID first =
                 UUID.fromString(
                         "00000000-0000-0000-0000-" + UUID.randomUUID().toString().substring(24));
-        jdbc.sql("INSERT INTO department (id, organization_id, name) VALUES (?, ?, 'Aaa ' || ?)")
+        jdbc.sql(
+                        "INSERT INTO department (id, organization_id, name, quota) VALUES (?, ?, 'Aaa ' || ?, 0)")
                 .params(first, clientB, suffix)
                 .update();
         UUID general = organizations.find(clientB).orElseThrow().defaultDepartmentId();
@@ -380,7 +387,7 @@ class ProvisioningIT {
     void theDatabaseRefusesASecondDefaultDepartmentInAnOrganization() {
         assertThatThrownBy(() ->
                         jdbc.sql(
-                                        "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, 'Second ' || ?, true)")
+                                        "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, 'Second ' || ?, true, 0)")
                                 .params(UUID.randomUUID(), clientA, suffix)
                                 .update())
                 .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
