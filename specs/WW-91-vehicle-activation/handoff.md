@@ -35,12 +35,19 @@ Two earlier e2e runs, before the review fixes, each had one failure. The vehicle
 
 ## Known limits
 
-- A telemetry reading that reports a blocking fault while an operator changes the same vehicle is rolled back and redelivered: the ingestion transaction keeps the old vehicle in memory, so the retries cannot succeed. The structure predates WW-91, which adds writers.
 - The history foreign key and the append-only trigger mean a vehicle with history cannot be deleted. The e2e cleanup lifts the trigger for its own fixtures.
+
+## Fixed on 2026-12-12, after the first review of this branch
+
+- **Restart after a removal.** The synthetic loader identified its vehicles by their current organization, so a confirmed removal stopped the next start. It now uses the organization in the first history entry; current allocation, hub, state and flag are left as they are. Vehicles of another dataset are still refused.
+- **Maintenance move against a stale vehicle.** A change committed during a telemetry ingestion left the cached entity stale; the retry then "succeeded" on the mutated cache and the commit failed with `UnexpectedRollbackException`. The move now locks the row and reads it again, with no retry inside a transaction (`TelemetryVehicleRaceIT`).
+- **Faults during a trip (WW-28 code, in the integration).** Ingestion moved a vehicle `IN_USE` to maintenance, against WW-107 D-04 and the WW-28 specification. It now uses the guarded move; the fault still waits in the outbox. Nothing on the WW-28 branch changed. WW-88 must move the vehicle after the return, and the ticket may not exist yet if the outbox has not been processed.
+- **History contract.** A DEALLOCATED entry keeps the organization the vehicle left, so consumers ask `allocatedOrganizationId()`; `actorSubject` and `ticketId` are null outside the operator's scope.
+- **Withdrawal event.** A test consumer shows delivery after commit, once, nothing on rollback (also of a surrounding transaction), and that a failing consumer does not fail the request. No production consumer exists: reassignment and the recovery sweep are booking's.
 
 ## For the next stories
 
-- **WW-13:** write `ALLOCATED` history in the allocation; lock the organization first (`FleetSizeLock`), then `VehicleTicketGuard`, then vehicle rows.
-- **WW-24 / WW-90:** read `VehicleLifecycleHistory`; time before a vehicle's first entry is unknown, not zero; drop `actorSubject` and `ticketId` for client organizations.
+- **WW-13:** a move from one organization to another needs two versions (DEALLOCATED for the old one, then ALLOCATED): the history holds one entry per version, and without the first the old organization never sees the end. Write `ALLOCATED` history in the allocation; lock the organization first (`FleetSizeLock`), then `VehicleTicketGuard`, then vehicle rows.
+- **WW-24 / WW-90:** read `VehicleLifecycleHistory`; time before a vehicle's first entry is unknown, not zero.
 - **WW-30:** consume `VehicleWithdrawn` (see contract C2) and add the recovery sweep.
 - **WW-33:** a retired vehicle stays in its organization and hub until removal is confirmed.
