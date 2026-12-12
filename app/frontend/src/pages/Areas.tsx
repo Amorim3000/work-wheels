@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { DepartmentsPanel } from "./Departments";
+import { HubsPanel } from "./Hubs";
+import { RulesOfUsePanel } from "./RulesOfUse";
 
 interface Org {
   id: string;
@@ -202,6 +205,7 @@ export function FleetArea() {
       <Stats path="/api/v1/demo/fleet" title="Fleet overview" />
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />
+      <HubsPanel orgs={orgs} />
       <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
     </>
   );
@@ -213,6 +217,8 @@ export function ClientArea() {
       <h1>Client organization</h1>
       <Stats path="/api/v1/demo/client" title="Organization overview" />
       <Orgs orgs={orgs} />
+      <DepartmentsPanel />
+      <RulesOfUsePanel />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
   );

@@ -7,10 +7,12 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.Role;
+import pt.ua.workwheels.organization.api.TenantContext;
 
 /**
  * Memberships keyed by the Authentik `sub` (the user's immutable UUID) and role, never by username
@@ -29,14 +31,41 @@ public class JdbcMembershipService implements MembershipService {
             """;
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final TransactionTemplate tx;
 
-    public JdbcMembershipService(JdbcClient jdbc, Clock clock) {
+    public JdbcMembershipService(JdbcClient jdbc, Clock clock, TransactionTemplate tx) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.tx = tx;
     }
 
+    /**
+     * Identity lookup keyed by the authenticated subject (research R6, XD-16). From authentication,
+     * the tenant filter and /me it runs before any tenant is known, so it is a bounded, read-only
+     * system-scope read of that one subject's rows. Inside a running transaction it reads in the
+     * caller's scope instead (a client manager sees his own rows).
+     */
     @Override
     public List<Membership> findBySubject(String subject) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return select(subject);
+        }
+        return inSystemScope(() -> select(subject));
+    }
+
+    /**
+     * The system scope opens its own transaction: never inside a running one, where the scope of
+     * the running transaction would silently apply instead.
+     */
+    private <T> T inSystemScope(java.util.function.Supplier<T> work) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(
+                    "Identity provisioning runs in its own system-scope transaction");
+        }
+        return TenantContext.system(() -> tx.execute(status -> work.get()));
+    }
+
+    private List<Membership> select(String subject) {
         return jdbc.sql(SELECT)
                 .param(subject)
                 .query((rs, n) ->
@@ -66,9 +95,18 @@ public class JdbcMembershipService implements MembershipService {
                                 "The requested organization is outside the caller's tenant"));
     }
 
+    /**
+     * First sign-in after an invitation, before any tenant is known: a system-scope transaction
+     * bounded to the invitation named by the verified token and to the token's subject (research
+     * R6).
+     */
     @Override
-    @Transactional
     public Optional<Membership> bindInvitation(
+            String subject, String invitationId, String role, String email) {
+        return inSystemScope(() -> bind(subject, invitationId, role, email));
+    }
+
+    private Optional<Membership> bind(
             String subject, String invitationId, String role, String email) {
         UUID id;
         try {
@@ -112,6 +150,7 @@ public class JdbcMembershipService implements MembershipService {
                     ? findBySubjectAndRole(subject, Role.valueOf(role))
                     : Optional.empty();
         }
+        ensureAccount(subject);
         jdbc.sql(
                         """
                         INSERT INTO membership (subject, role, organization_id, department_id)
@@ -123,13 +162,31 @@ public class JdbcMembershipService implements MembershipService {
         return findBySubjectAndRole(subject, Role.valueOf(role));
     }
 
+    /**
+     * ADMIN has no organization (its row is visible only in the cross-organization scope): a
+     * system-scope transaction bounded to the token's subject (research R6).
+     */
     @Override
-    @Transactional
     public Optional<Membership> provisionAdmin(String subject) {
+        return inSystemScope(() -> provisionAdminRow(subject));
+    }
+
+    private Optional<Membership> provisionAdminRow(String subject) {
+        ensureAccount(subject);
         jdbc.sql(
                         "INSERT INTO membership (subject, role) VALUES (?, 'ADMIN') ON CONFLICT (subject, role) DO NOTHING")
                 .param(subject)
                 .update();
         return findBySubjectAndRole(subject, Role.ADMIN);
+    }
+
+    /**
+     * WW-86 foundation: every provisioned subject has its account (status ACTIVE), created in the
+     * same transaction as its first membership; the membership's foreign key requires it.
+     */
+    private void ensureAccount(String subject) {
+        jdbc.sql("INSERT INTO account (subject) VALUES (?) ON CONFLICT (subject) DO NOTHING")
+                .param(subject)
+                .update();
     }
 }

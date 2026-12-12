@@ -29,9 +29,13 @@ class SystemFleetApi implements FleetApi {
 
     @Override
     public VehicleRef registerIfAbsent(
-            String identifier, String type, Map<String, String> attributes, UUID organizationId) {
-        return TenantContext.system(
-                () -> vehicles.registerIfAbsent(identifier, type, attributes, organizationId));
+            String identifier,
+            String type,
+            Map<String, String> attributes,
+            UUID organizationId,
+            UUID hubId) {
+        return TenantContext.system(() ->
+                vehicles.registerIfAbsent(identifier, type, attributes, organizationId, hubId));
     }
 
     @Override

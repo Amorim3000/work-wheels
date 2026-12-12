@@ -6,6 +6,11 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.organization.api.DepartmentQuotaRule;
+import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.organization.api.UseRulesProvisioning;
 import pt.ua.workwheels.organization.web.Conflict;
 
 /** Minimal organization persistence for provisioning; full management belongs to US01/US02. */
@@ -14,9 +19,13 @@ public class Organizations {
     public record OrganizationView(UUID id, String name, String kind, UUID defaultDepartmentId) {}
 
     private final JdbcClient jdbc;
+    private final TransactionTemplate tx;
+    private final UseRulesProvisioning useRules;
 
-    Organizations(JdbcClient jdbc) {
+    Organizations(JdbcClient jdbc, TransactionTemplate tx, UseRulesProvisioning useRules) {
         this.jdbc = jdbc;
+        this.tx = tx;
+        this.useRules = useRules;
     }
 
     @Transactional
@@ -30,10 +39,14 @@ public class Organizations {
         } catch (DuplicateKeyException e) {
             throw new Conflict("ORGANIZATION_EXISTS");
         }
+        // WW-23 initial-quota rule: quota = F; a new organization has no vehicle yet, so F = 0
+        // (XD-07).
         jdbc.sql(
-                        "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, 'General', true)")
-                .params(department, id)
+                        "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, 'General', true, ?)")
+                .params(department, id, DepartmentQuotaRule.initialQuota(0))
                 .update();
+        // WW-23: the Table 3.1 default rules, in the same transaction (T009).
+        useRules.ensureDefaultRules(id);
         return new OrganizationView(id, name.strip(), "CLIENT", department);
     }
 
@@ -45,6 +58,8 @@ public class Organizations {
             ORDER BY o.name\
             """;
 
+    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
+    @Transactional(readOnly = true)
     public List<OrganizationView> list(UUID onlyOrganization) {
         return query(onlyOrganization, false);
     }
@@ -54,7 +69,12 @@ public class Organizations {
      * operator.
      */
     public List<OrganizationView> listClients() {
-        return query(null, true);
+        // ADMIN has no tenant scope (ADR 0016): bounded system-scope read no. 3 of research R6,
+        // reached only through the ADMIN route rule, read-only, client organizations only.
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("The client list opens its own system-scope read");
+        }
+        return TenantContext.system(() -> tx.execute(status -> query(null, true)));
     }
 
     private List<OrganizationView> query(UUID only, boolean clientsOnly) {
@@ -70,10 +90,14 @@ public class Organizations {
                 .list();
     }
 
+    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
+    @Transactional(readOnly = true)
     public java.util.Optional<OrganizationView> find(UUID id) {
         return list(id).stream().findFirst();
     }
 
+    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
+    @Transactional(readOnly = true)
     public boolean departmentBelongsTo(UUID departmentId, UUID organizationId) {
         return jdbc.sql("SELECT count(*) FROM department WHERE id = ? AND organization_id = ?")
                         .params(departmentId, organizationId)
@@ -82,6 +106,8 @@ public class Organizations {
                 > 0;
     }
 
+    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
+    @Transactional(readOnly = true)
     public UUID operatorOrganization() {
         return jdbc.sql("SELECT id FROM organization WHERE kind = 'OPERATOR' ORDER BY name LIMIT 1")
                 .query(UUID.class)

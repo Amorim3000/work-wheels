@@ -119,6 +119,19 @@ public class SecurityConfiguration {
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
                 .hasRole("FLEET_MANAGER")
+                // WW-105 initial placement and hub management: fleet manager only (D-WW105-17).
+                .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*/current-hub")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/hubs")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/hubs/*/capacity")
+                .hasRole("FLEET_MANAGER")
+                // Reads: operator roles see every hub, client roles their organization's (row-level
+                // security on hub); ADMIN alone has no business permission (XD-15).
+                .requestMatchers(HttpMethod.GET, "/api/v1/hubs", "/api/v1/hubs/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN", "CLIENT_MANAGER", "EMPLOYEE")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/hubs", "/api/v1/hubs/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN", "CLIENT_MANAGER", "EMPLOYEE")
                 // Client managers are further limited to their own organization inside the
                 // controller.
                 // HEAD is served by the GET handlers; it needs its own rule or any authenticated
@@ -131,6 +144,22 @@ public class SecurityConfiguration {
                 // other roles out.
                 .requestMatchers(HttpMethod.POST, "/api/v1/invitations")
                 .hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
+                // WW-22 departments and members: client manager of the caller's own organization
+                // only (FR-017, DEC-15). Fleet managers and admins change roles through WW-86's
+                // own route. HEAD needs its own rule (see the vehicle routes).
+                .requestMatchers(
+                        "/api/v1/departments", "/api/v1/memberships", "/api/v1/memberships/*")
+                .hasRole("CLIENT_MANAGER")
+                // WW-23 rules of use, quotas, vehicle-type restrictions and hub rule capacity:
+                // client manager only, reads included (Jira AC6, RQ-12); the organization comes
+                // from the caller's membership. No method given, so HEAD is covered as well.
+                .requestMatchers(
+                        "/api/v1/rules-of-use",
+                        "/api/v1/organizations/*/rules",
+                        "/api/v1/departments/*/quota",
+                        "/api/v1/departments/*/vehicle-types",
+                        "/api/v1/hubs/*/rule-capacity")
+                .hasRole("CLIENT_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/organizations")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.GET, "/api/v1/organizations")

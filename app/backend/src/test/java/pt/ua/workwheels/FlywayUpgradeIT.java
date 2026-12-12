@@ -12,6 +12,7 @@ import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import pt.ua.workwheels.organization.api.RuleDefaults;
 
 /**
  * Migration paths on their own PostgreSQL 18 (no Spring): clean boot, upgrade from the schema
@@ -35,6 +36,30 @@ class FlywayUpgradeIT {
     private static Flyway flyway(String schema, String target) {
         return Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .schemas(schema)
+                .defaultSchema(schema)
+                .target(target)
+                .load();
+    }
+
+    /**
+     * Flyway as a schema owner that is not a superuser: row-level security then applies to the
+     * migration as it does in the deployment (V7 FORCEs it on the owner), unlike the container's
+     * superuser, which bypasses it.
+     */
+    private static Flyway flywayAsOwner(String schema, String target) throws Exception {
+        sql(
+                "public",
+                """
+                DO $$ BEGIN
+                  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ww_owner') THEN
+                    CREATE ROLE ww_owner LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'owner';
+                  END IF;
+                END $$;
+                GRANT CREATE ON DATABASE test TO ww_owner\
+                """);
+        return Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), "ww_owner", "owner")
                 .schemas(schema)
                 .defaultSchema(schema)
                 .target(target)
@@ -71,11 +96,11 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(8);
+        assertThat(result.migrationsExecuted).isEqualTo(13);
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV8() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV16() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -98,7 +123,9 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(4); // V5, V6, V7, V8
+        // V5, V6, V7, V8, V12, V13, V14, V15, V16 (V9-V11 are reserved by the open PRs #84, #106,
+        // #119)
+        assertThat(result.migrationsExecuted).isEqualTo(9);
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -160,5 +187,256 @@ class FlywayUpgradeIT {
                                 "collision",
                                 "SELECT count(*) FROM pg_constraint WHERE conname = 'uq_vehicle_identifier' AND connamespace = 'collision'::regnamespace"))
                 .isEqualTo("1");
+    }
+
+    @Test
+    void upgradeToV12KeepsVehiclesAtNoHubAndGivesEveryOrganizationTheDefaultMargin()
+            throws Exception {
+        flyway("hubs_upgrade", "8").migrate();
+        sql(
+                "hubs_upgrade",
+                """
+                INSERT INTO organization (id, name, kind) VALUES
+                  ('00000000-0000-0000-0000-0000000000e1', 'Client Before Hubs', 'CLIENT');
+                INSERT INTO vehicle (id, identifier, type, state, version, active, organization_id) VALUES
+                  ('00000000-0000-0000-0000-000000000021', 'WW-PRE-HUB', 'ELECTRIC_BIKE', 'IN_USE', 2, true,
+                   '00000000-0000-0000-0000-0000000000e1')\
+                """);
+
+        var result = flyway("hubs_upgrade", "12").migrate();
+
+        assertThat(result.success).isTrue();
+        assertThat(result.migrationsExecuted).isEqualTo(1);
+        assertThat(
+                        scalar(
+                                "hubs_upgrade",
+                                "SELECT coalesce(current_hub_id::text, 'none') || ':' || state || ':' || version FROM vehicle"))
+                .isEqualTo("none:IN_USE:2");
+        assertThat(scalar("hubs_upgrade", "SELECT DISTINCT hub_margin::text FROM organization"))
+                .isEqualTo("0.75");
+        assertThat(
+                        scalar(
+                                "hubs_upgrade",
+                                "SELECT relrowsecurity::text || relforcerowsecurity::text FROM pg_class WHERE relname = 'hub' AND relnamespace = 'hubs_upgrade'::regnamespace"))
+                .isEqualTo("truetrue");
+        // I3: an unallocated vehicle can never be at a hub, and a hub of another organization is
+        // refused.
+        sql(
+                "hubs_upgrade",
+                """
+                INSERT INTO organization (id, name, kind) VALUES
+                  ('00000000-0000-0000-0000-0000000000e2', 'Other Client', 'CLIENT');
+                INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity) VALUES
+                  ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000e2', 'H', 'L', 0, 0, 5)\
+                """);
+        assertThatThrownBy(() ->
+                        sql(
+                                "hubs_upgrade",
+                                "UPDATE vehicle SET current_hub_id = '00000000-0000-0000-0000-0000000000f2'"))
+                .hasMessageContaining("fk_vehicle_current_hub");
+        assertThatThrownBy(() ->
+                        sql(
+                                "hubs_upgrade",
+                                "UPDATE vehicle SET organization_id = NULL, current_hub_id = '00000000-0000-0000-0000-0000000000f2'"))
+                .hasMessageContaining("ck_vehicle_hub_requires_allocation");
+        // I4 backstop.
+        assertThatThrownBy(() ->
+                        sql(
+                                "hubs_upgrade",
+                                "UPDATE hub SET rule_capacity = 6 WHERE id = '00000000-0000-0000-0000-0000000000f2'"))
+                .hasMessageContaining("ck_hub_rule_capacity");
+    }
+
+    @Test
+    void upgradeToV13BackfillsEveryDepartmentQuotaWithItsOrganizationsAllocatedVehicles()
+            throws Exception {
+        // WW-23 foundation (XD-07): quota = F at migration time, read across organizations even
+        // though V7 forces row-level security on the owner that runs the migration.
+        flywayAsOwner("quota_upgrade", "12").migrate();
+        String ownerSql =
+                """
+                SET app.cross_organization = 'on';
+                INSERT INTO organization (id, name, kind) VALUES
+                  ('00000000-0000-0000-0000-0000000000c1', 'Client With Vehicles', 'CLIENT'),
+                  ('00000000-0000-0000-0000-0000000000c2', 'Client Without Vehicles', 'CLIENT');
+                INSERT INTO department (id, organization_id, name, is_default) VALUES
+                  ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', 'General', true),
+                  ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000c1', 'Cardiology', false),
+                  ('00000000-0000-0000-0000-0000000000d3', '00000000-0000-0000-0000-0000000000c2', 'General', true);
+                INSERT INTO vehicle (id, identifier, type, state, version, active, organization_id) VALUES
+                  ('00000000-0000-0000-0000-000000000031', 'WW-Q-1', 'ELECTRIC_BIKE', 'AVAILABLE', 0, false, '00000000-0000-0000-0000-0000000000c1'),
+                  ('00000000-0000-0000-0000-000000000032', 'WW-Q-2', 'CARGO_BIKE', 'RETIRED', 0, false, '00000000-0000-0000-0000-0000000000c1'),
+                  ('00000000-0000-0000-0000-000000000033', 'WW-Q-3', 'ELECTRIC_BIKE', 'AVAILABLE', 0, false, NULL)\
+                """;
+        try (Connection c =
+                        DriverManager.getConnection(POSTGRES.getJdbcUrl(), "ww_owner", "owner");
+                Statement st = c.createStatement()) {
+            st.execute("SET search_path TO quota_upgrade");
+            st.execute(ownerSql);
+        }
+
+        var result = flywayAsOwner("quota_upgrade", "13").migrate();
+        // (V14, V15 and V16 are checked on their own below.)
+
+        assertThat(result.success).isTrue();
+        assertThat(
+                        scalar(
+                                "quota_upgrade",
+                                "SELECT string_agg(name || '=' || quota, ',' ORDER BY id) FROM department WHERE organization_id IN ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000c2')"))
+                .isEqualTo("General=2,Cardiology=2,General=0");
+        assertThat(
+                        scalar(
+                                "quota_upgrade",
+                                "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'quota_upgrade' AND table_name = 'department' AND column_name = 'quota'"))
+                .isEqualTo("NO");
+        assertThatThrownBy(() ->
+                        sql(
+                                "quota_upgrade",
+                                "UPDATE department SET quota = -1 WHERE id = '00000000-0000-0000-0000-0000000000d1'"))
+                .hasMessageContaining("ck_department_quota");
+    }
+
+    @Test
+    void
+            upgradeToV14GivesEveryClientOrganizationTheTable31RulesAndTiesRestrictionsToTheirOrganization()
+                    throws Exception {
+        // WW-23 T007/T008: use_rules backfilled with the RuleDefaults values for client
+        // organizations only, row-level security forced on both new tables, and the composite key
+        // that keeps a restriction inside its department's organization (finding F-02).
+        flywayAsOwner("rules_upgrade", "13").migrate();
+        String ownerSql =
+                """
+                SET app.cross_organization = 'on';
+                INSERT INTO organization (id, name, kind) VALUES
+                  ('00000000-0000-0000-0000-0000000000a1', 'Client A', 'CLIENT'),
+                  ('00000000-0000-0000-0000-0000000000b1', 'Client B', 'CLIENT');
+                INSERT INTO department (id, organization_id, name, is_default, quota) VALUES
+                  ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a1', 'General', true, 0),
+                  ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000b1', 'General', true, 0)\
+                """;
+        try (Connection c =
+                        DriverManager.getConnection(POSTGRES.getJdbcUrl(), "ww_owner", "owner");
+                Statement st = c.createStatement()) {
+            st.execute("SET search_path TO rules_upgrade");
+            st.execute(ownerSql);
+        }
+
+        var result = flywayAsOwner("rules_upgrade", "14").migrate();
+
+        assertThat(result.success).isTrue();
+        String expected =
+                RuleDefaults.MAX_DURATION.toMinutes()
+                        + "/"
+                        + RuleDefaults.MIN_BATTERY_PERCENT
+                        + "/"
+                        + RuleDefaults.TURNAROUND.toMinutes()
+                        + "/"
+                        + RuleDefaults.NO_SHOW.toMinutes()
+                        + "/0";
+        assertThat(
+                        scalar(
+                                "rules_upgrade",
+                                "SELECT string_agg(DISTINCT max_duration_minutes || '/' || min_battery_percent || '/' || turnaround_minutes || '/' || no_show_minutes || '/' || version, ',') FROM use_rules"))
+                .isEqualTo(expected);
+        assertThat(
+                        scalar(
+                                "rules_upgrade",
+                                "SELECT count(*) FROM use_rules u JOIN organization o ON o.id = u.organization_id WHERE o.kind = 'CLIENT'"))
+                .isEqualTo("2");
+        assertThat(
+                        scalar(
+                                "rules_upgrade",
+                                "SELECT count(*) FROM use_rules u JOIN organization o ON o.id = u.organization_id WHERE o.kind = 'OPERATOR'"))
+                .as("the operator organization does not book: no rules row")
+                .isEqualTo("0");
+        assertThat(
+                        scalar(
+                                "rules_upgrade",
+                                "SELECT string_agg(relname || ':' || relrowsecurity || relforcerowsecurity, ',' ORDER BY relname) FROM pg_class WHERE relname IN ('use_rules', 'department_vehicle_type_restriction') AND relnamespace = 'rules_upgrade'::regnamespace"))
+                .isEqualTo("department_vehicle_type_restriction:truetrue,use_rules:truetrue");
+        // F-02: a restriction claiming organization A for B's department is refused by the key.
+        assertThatThrownBy(() ->
+                        sql(
+                                "rules_upgrade",
+                                "INSERT INTO department_vehicle_type_restriction VALUES ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000a1', 'CARGO_BIKE')"))
+                .hasMessageContaining("fk_restriction_department");
+        sql(
+                "rules_upgrade",
+                "INSERT INTO department_vehicle_type_restriction VALUES ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a1', 'CARGO_BIKE')");
+        assertThatThrownBy(() ->
+                        sql(
+                                "rules_upgrade",
+                                "UPDATE use_rules SET min_battery_percent = 101 WHERE organization_id = '00000000-0000-0000-0000-0000000000a1'"))
+                .hasMessageContaining("ck_use_rules_min_battery");
+    }
+
+    @Test
+    void upgradeToV15GivesEverySubjectWithAMembershipOneActiveAccount() throws Exception {
+        // WW-86 foundation: backfill from the distinct membership subjects, as the owner (RLS
+        // applies to it, XD-20), and from then on no membership without its account.
+        flywayAsOwner("account_upgrade", "14").migrate();
+        try (Connection c =
+                        DriverManager.getConnection(POSTGRES.getJdbcUrl(), "ww_owner", "owner");
+                Statement st = c.createStatement()) {
+            st.execute("SET search_path TO account_upgrade");
+            st.execute(
+                    """
+                    INSERT INTO membership (subject, role) VALUES ('sub-admin', 'ADMIN'), ('sub-admin', 'FLEET_MANAGER'),
+                      ('sub-cm', 'CLIENT_MANAGER')\
+                    """);
+        }
+
+        var result = flywayAsOwner("account_upgrade", "15").migrate();
+
+        assertThat(result.success).isTrue();
+        assertThat(
+                        scalar(
+                                "account_upgrade",
+                                "SELECT string_agg(subject || ':' || status || ':' || idp_sync, ',' ORDER BY subject) FROM account"))
+                .isEqualTo("sub-admin:ACTIVE:NONE,sub-cm:ACTIVE:NONE");
+        assertThatThrownBy(() ->
+                        sql(
+                                "account_upgrade",
+                                "INSERT INTO membership (subject, role) VALUES ('no-account', 'ADMIN')"))
+                .hasMessageContaining("fk_membership_account");
+        assertThatThrownBy(() ->
+                        sql(
+                                "account_upgrade",
+                                "UPDATE account SET status = 'DEACTIVATED' WHERE subject = 'sub-cm'"))
+                .hasMessageContaining("ck_account_deactivation");
+    }
+
+    @Test
+    void v16PutsTheFourOrganizationTablesUnderForcedRowLevelSecurity() throws Exception {
+        // WW-22 (FR-014, XD-16): ENABLE and FORCE on each table, so the owner is filtered too.
+        flyway("org_rls", "16").migrate();
+        assertThat(
+                        scalar(
+                                "org_rls",
+                                "SELECT string_agg(relname || ':' || relrowsecurity || relforcerowsecurity, ',' ORDER BY relname) FROM pg_class WHERE relnamespace = 'org_rls'::regnamespace AND relname IN ('organization', 'department', 'membership', 'invitation')"))
+                .isEqualTo(
+                        "department:truetrue,invitation:truetrue,membership:truetrue,organization:truetrue");
+    }
+
+    @Test
+    void v16RefusesDepartmentNamesThatDifferOnlyByCaseAndChangesNothing() throws Exception {
+        // DEC-14: the case-insensitive unique index cannot be built over existing case-only
+        // duplicates; the migration says so explicitly instead of failing on an index name.
+        flyway("dept_case", "15").migrate();
+        sql(
+                "dept_case",
+                """
+                INSERT INTO organization (id, name, kind) VALUES ('00000000-0000-0000-0000-0000000000a9', 'Case Client', 'CLIENT');
+                INSERT INTO department (id, organization_id, name, quota) VALUES
+                  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000a9', 'Cardiology', 0),
+                  ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000a9', 'cardiology', 0)\
+                """);
+        assertThatThrownBy(() -> flyway("dept_case", "latest").migrate())
+                .hasMessageContaining("differing only by case");
+        assertThat(
+                        scalar(
+                                "dept_case",
+                                "SELECT relrowsecurity::text FROM pg_class WHERE relname = 'department' AND relnamespace = 'dept_case'::regnamespace"))
+                .isEqualTo("false");
     }
 }
