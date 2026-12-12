@@ -24,6 +24,7 @@ public class JdbcMembershipService implements MembershipService {
             """
             SELECT m.subject, m.role, m.organization_id, m.department_id, o.name AS organization_name, d.name AS department_name
             FROM membership m
+            JOIN account a ON a.subject = m.subject AND a.status = 'ACTIVE'
             LEFT JOIN organization o ON o.id = m.organization_id
             LEFT JOIN department d ON d.id = m.department_id
             WHERE m.subject = ?
@@ -40,10 +41,15 @@ public class JdbcMembershipService implements MembershipService {
     }
 
     /**
-     * Identity lookup keyed by the authenticated subject (research R6, XD-16). From authentication,
-     * the tenant filter and /me it runs before any tenant is known, so it is a bounded, read-only
-     * system-scope read of that one subject's rows. Inside a running transaction it reads in the
-     * caller's scope instead (a client manager sees his own rows).
+     * Authority lookup (role gate, tenant filter, /me): the memberships of an ACTIVE account only.
+     * A deactivated account keeps its memberships (WW86-E01) but this lookup returns none, so it
+     * gets no authority from the next request (WW-86 FR-011). Management reads that must still list
+     * a deactivated person read the account status themselves.
+     *
+     * <p>Identity lookup keyed by the authenticated subject (research R6, XD-16). From
+     * authentication, the tenant filter and /me it runs before any tenant is known, so it is a
+     * bounded, read-only system-scope read of that one subject's rows. Inside a running transaction
+     * it reads in the caller's scope instead (a client manager sees his own rows).
      */
     @Override
     public List<Membership> findBySubject(String subject) {
@@ -114,6 +120,12 @@ public class JdbcMembershipService implements MembershipService {
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
+        // WW-86 FR-011: an existing account is locked first (XD-17: account before anything else)
+        // and a deactivated one is never provisioned again, whatever invitation the token names.
+        // The lock also serializes this binding with a concurrent deactivation of the subject.
+        if (lockedStatus(subject).filter("DEACTIVATED"::equals).isPresent()) {
+            return Optional.empty();
+        }
         // Single-use: only a PENDING, unexpired invitation whose role and email match the token's
         // claims can be consumed.
         int consumed =
@@ -150,7 +162,7 @@ public class JdbcMembershipService implements MembershipService {
                     ? findBySubjectAndRole(subject, Role.valueOf(role))
                     : Optional.empty();
         }
-        ensureAccount(subject);
+        ensureAccount(subject, email);
         jdbc.sql(
                         """
                         INSERT INTO membership (subject, role, organization_id, department_id)
@@ -171,22 +183,70 @@ public class JdbcMembershipService implements MembershipService {
         return inSystemScope(() -> provisionAdminRow(subject));
     }
 
+    /**
+     * WW-86 (coordinator decision 2026-12-07, Q12): ADMIN comes from the Authentik group only at
+     * first provisioning, when the subject has no account yet. An existing account (with ADMIN
+     * removed, never granted, or deactivated) gets nothing from a token that still claims the
+     * group. Two concurrent first requests of a new admin: the second waits on the account key,
+     * then finds the ADMIN membership the first committed.
+     */
     private Optional<Membership> provisionAdminRow(String subject) {
-        ensureAccount(subject);
-        jdbc.sql(
-                        "INSERT INTO membership (subject, role) VALUES (?, 'ADMIN') ON CONFLICT (subject, role) DO NOTHING")
-                .param(subject)
-                .update();
+        int created =
+                jdbc.sql(
+                                "INSERT INTO account (subject) VALUES (?) ON CONFLICT (subject) DO NOTHING")
+                        .param(subject)
+                        .update();
+        if (created == 1) {
+            jdbc.sql("INSERT INTO membership (subject, role) VALUES (?, 'ADMIN')")
+                    .param(subject)
+                    .update();
+        } else {
+            lockedStatus(subject);
+        }
         return findBySubjectAndRole(subject, Role.ADMIN);
     }
 
     /**
      * WW-86 foundation: every provisioned subject has its account (status ACTIVE), created in the
-     * same transaction as its first membership; the membership's foreign key requires it.
+     * same transaction as its first membership; the membership's foreign key requires it. The
+     * e-mail is the one the invitation was sent to and the verified token carries (Q16, proposal A:
+     * profile from verified sources only).
      */
-    private void ensureAccount(String subject) {
-        jdbc.sql("INSERT INTO account (subject) VALUES (?) ON CONFLICT (subject) DO NOTHING")
-                .param(subject)
+    private void ensureAccount(String subject, String email) {
+        jdbc.sql(
+                        "INSERT INTO account (subject, email) VALUES (?, ?) ON CONFLICT (subject) DO NOTHING")
+                .params(subject, email)
                 .update();
+    }
+
+    /** The account row locked FOR UPDATE, first in the XD-17 order; empty when none exists. */
+    private Optional<String> lockedStatus(String subject) {
+        return jdbc.sql("SELECT status FROM account WHERE subject = ? FOR UPDATE")
+                .param(subject)
+                .query(String.class)
+                .optional();
+    }
+
+    /**
+     * Q16, proposal A (Open, owner WW-85 with WW-86): the admin list shows the name and e-mail of
+     * the last verified sign-in. Only claims of a token Authentik signed reach here; nothing is
+     * written when they did not change, and a claim that is absent never erases a stored value.
+     */
+    @Override
+    public void recordProfile(String subject, String email, String name) {
+        if (email == null && name == null) {
+            return;
+        }
+        inSystemScope(() ->
+                jdbc.sql(
+                                """
+                                UPDATE account SET email = coalesce(:email, email), display_name = coalesce(:name, display_name)
+                                WHERE subject = :subject
+                                  AND (email IS DISTINCT FROM coalesce(:email, email) OR display_name IS DISTINCT FROM coalesce(:name, display_name))\
+                                """)
+                        .param("email", email)
+                        .param("name", name)
+                        .param("subject", subject)
+                        .update());
     }
 }

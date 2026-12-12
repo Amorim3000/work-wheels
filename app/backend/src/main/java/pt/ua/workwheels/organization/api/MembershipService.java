@@ -44,4 +44,10 @@ public interface MembershipService {
     default Optional<Membership> provisionAdmin(String subject) {
         return Optional.empty();
     }
+
+    /**
+     * Stores the profile (name, e-mail) of a verified sign-in on the subject's existing account,
+     * for the admin list (WW-86 Q16, proposal A). Never creates an account.
+     */
+    default void recordProfile(String subject, String email, String name) {}
 }

@@ -10,10 +10,11 @@ import pt.ua.workwheels.api.Problems;
 import pt.ua.workwheels.organization.domain.MembershipRefusal;
 
 /**
- * RFC 9457 Problem Details with the codes of contracts/departments-api.md (XD-14). An unknown and a
- * foreign id get the same body; the detail never names the id.
+ * RFC 9457 Problem Details with the codes of contracts/departments-api.md (XD-14), shared by the
+ * WW-22 member routes and the WW-86 account administration routes (one code set, XD-15). An unknown
+ * and a foreign id get the same body; the detail never names the id.
  */
-@RestControllerAdvice(assignableTypes = DepartmentsController.class)
+@RestControllerAdvice(assignableTypes = {DepartmentsController.class, AccountAdminController.class})
 class DepartmentsExceptionHandler {
     @ExceptionHandler(MembershipRefusal.class)
     ResponseEntity<ProblemDetail> refused(MembershipRefusal e) {
