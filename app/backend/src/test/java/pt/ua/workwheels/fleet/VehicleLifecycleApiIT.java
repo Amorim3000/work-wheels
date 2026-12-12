@@ -44,6 +44,8 @@ import pt.ua.workwheels.support.TestTokens;
     LifecycleITSupport.Consumer.class
 })
 class VehicleLifecycleApiIT extends LifecycleITSupport {
+    @Autowired private org.springframework.transaction.support.TransactionTemplate transaction;
+    @Autowired private pt.ua.workwheels.fleet.application.VehicleService vehicles;
     @Autowired private Withdrawals withdrawals;
     @Autowired private VehicleLifecycleHistory history;
     @Autowired private TicketService tickets;
@@ -271,6 +273,23 @@ class VehicleLifecycleApiIT extends LifecycleITSupport {
         assertThat(withdrawals.of(id)).isEmpty();
     }
 
+    /** C2: a consumer never hears of a change that a surrounding transaction then rolls back. */
+    @Test
+    void aRolledBackCallersTransactionPublishesNothing() throws Exception {
+        UUID id = register();
+        long version = version(id);
+
+        TenantContext.system(() ->
+                transaction.execute(status -> {
+                    vehicles.retire(id, version, "ines.duarte");
+                    status.setRollbackOnly();
+                    return null;
+                }));
+
+        assertThat(withdrawals.of(id)).isEmpty();
+        assertThat(stored(id)).startsWith("AVAILABLE/");
+    }
+
     @Test
     void theHistoryIsAppendOnlyEvenForAConnectionThatMayWriteEveryTable() throws Exception {
         UUID id = register();
@@ -313,6 +332,42 @@ class VehicleLifecycleApiIT extends LifecycleITSupport {
                 .filteredOn(e -> e.vehicleId().equals(mine))
                 .singleElement()
                 .satisfies(e -> assertThat(e.toActive()).isTrue());
+    }
+
+    @Test
+    void aPeriodAfterTheRemovalShowsTheAllocationAsOverAndKeepsOperatorDataFromTheClient()
+            throws Exception {
+        UUID id = vehicle("RETIRED", false, CLIENT);
+        Instant beforeRemoval = Instant.now();
+        assertThat(operate(id, "confirm-removal").getStatus()).isEqualTo(200);
+        Instant afterRemoval = Instant.now().plusSeconds(60);
+        TenantContext.Scope client = TenantContext.Scope.of(CLIENT);
+
+        // Before the removal nothing the client may see exists: unknown, not "no vehicles".
+        assertThat(TenantContext.call(client, () -> history.latestBefore(beforeRemoval)))
+                .noneMatch(e -> e.vehicleId().equals(id));
+        assertThat(TenantContext.call(client, () -> history.latestBefore(afterRemoval)))
+                .filteredOn(e -> e.vehicleId().equals(id))
+                .singleElement()
+                .satisfies(e -> {
+                    assertThat(e.organizationId()).isEqualTo(CLIENT);
+                    assertThat(e.endsAllocation()).isTrue();
+                    assertThat(e.allocatedOrganizationId()).isNull();
+                    assertThat(e.toState()).isEqualTo("RETIRED");
+                    assertThat(e.actorSubject()).isNull();
+                    assertThat(e.ticketId()).isNull();
+                });
+        assertThat(
+                        TenantContext.call(
+                                client, () -> history.changesBetween(beforeRemoval, afterRemoval)))
+                .filteredOn(e -> e.vehicleId().equals(id))
+                .extracting(VehicleLifecycleChange::actorSubject)
+                .containsOnlyNulls();
+        // The operator keeps the actor.
+        assertThat(TenantContext.system(() -> history.latestBefore(afterRemoval)))
+                .filteredOn(e -> e.vehicleId().equals(id))
+                .extracting(VehicleLifecycleChange::actorSubject)
+                .containsExactly("ines.duarte");
     }
 
     /** FR-010: what no person asked for is recorded as the system, never as a made-up user. */

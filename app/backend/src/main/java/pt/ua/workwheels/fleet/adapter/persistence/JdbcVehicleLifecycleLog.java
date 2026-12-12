@@ -26,6 +26,22 @@ class JdbcVehicleLifecycleLog implements VehicleLifecycleLog, VehicleLifecycleHi
     private static final String COLUMNS =
             "vehicle_id, organization_id, vehicle_version, changed_at, actor_kind, actor_subject, "
                     + "ticket_id, cause, from_state, to_state, from_active, to_active";
+
+    /**
+     * What a read returns: who acted and on which ticket exist only for the operator (the
+     * cross-organization scope). A client's scope gets null, so no report can pass them on.
+     */
+    private static final String READ_COLUMNS =
+            COLUMNS.replace("actor_subject", operatorOnly("actor_subject"))
+                    .replace("ticket_id", operatorOnly("ticket_id"));
+
+    private static String operatorOnly(String column) {
+        return "CASE WHEN current_setting('app.cross_organization', true) = 'on' THEN "
+                + column
+                + " END AS "
+                + column;
+    }
+
     private final JdbcClient jdbc;
 
     JdbcVehicleLifecycleLog(JdbcClient jdbc) {
@@ -57,20 +73,6 @@ class JdbcVehicleLifecycleLog implements VehicleLifecycleLog, VehicleLifecycleHi
 
     @Override
     @Transactional(readOnly = true)
-    public List<VehicleLifecycleChange> changesBetween(Instant from, Instant to) {
-        return jdbc.sql(
-                        "SELECT "
-                                + COLUMNS
-                                + " FROM vehicle_lifecycle_change WHERE changed_at >= :from AND changed_at < :to"
-                                + " ORDER BY vehicle_id, vehicle_version")
-                .param("from", Timestamp.from(from))
-                .param("to", Timestamp.from(to))
-                .query(JdbcVehicleLifecycleLog::change)
-                .list();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Optional<Origin> originOf(UUID vehicleId) {
         return jdbc.sql(
                         "SELECT organization_id FROM vehicle_lifecycle_change WHERE vehicle_id = :vehicle"
@@ -82,10 +84,24 @@ class JdbcVehicleLifecycleLog implements VehicleLifecycleLog, VehicleLifecycleHi
 
     @Override
     @Transactional(readOnly = true)
+    public List<VehicleLifecycleChange> changesBetween(Instant from, Instant to) {
+        return jdbc.sql(
+                        "SELECT "
+                                + READ_COLUMNS
+                                + " FROM vehicle_lifecycle_change WHERE changed_at >= :from AND changed_at < :to"
+                                + " ORDER BY vehicle_id, vehicle_version")
+                .param("from", Timestamp.from(from))
+                .param("to", Timestamp.from(to))
+                .query(JdbcVehicleLifecycleLog::change)
+                .list();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<VehicleLifecycleChange> latestBefore(Instant at) {
         return jdbc.sql(
                         "SELECT DISTINCT ON (vehicle_id) "
-                                + COLUMNS
+                                + READ_COLUMNS
                                 + " FROM vehicle_lifecycle_change WHERE changed_at < :at"
                                 + " ORDER BY vehicle_id, vehicle_version DESC")
                 .param("at", Timestamp.from(at))
