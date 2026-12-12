@@ -10,7 +10,7 @@ Feature: Activate, deactivate and retire vehicles (US22)
   Background:
     Given I am signed in as a fleet manager
 
-  @TEST_pending @AC1
+  @TEST_pending @AC1-partial
   Scenario: Activating a newly registered vehicle leaves it available
     Given a registered vehicle with identifier "WW-LC-1", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     When I activate vehicle "WW-LC-1"
@@ -26,7 +26,7 @@ Feature: Activate, deactivate and retire vehicles (US22)
     And the vehicle "WW-LC-2" is active
     And the vehicle "WW-LC-2" has state "MAINTENANCE"
 
-  @TEST_pending @AC3
+  @TEST_pending @AC3-partial
   Scenario: Deactivating clears the flag and keeps the state
     Given a vehicle "WW-LC-3" in state "RESERVED"
     And I activate vehicle "WW-LC-3"

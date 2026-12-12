@@ -1,7 +1,6 @@
 package pt.ua.workwheels.fleet.adapter.web;
 
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -71,8 +70,7 @@ class VehicleExceptionHandler {
 
     @ExceptionHandler({
         VehicleVersionConflictException.class,
-        OptimisticLockingFailureException.class,
-        PessimisticLockingFailureException.class
+        OptimisticLockingFailureException.class
     })
     ResponseEntity<ProblemDetail> versionConflict(RuntimeException e) {
         return error(

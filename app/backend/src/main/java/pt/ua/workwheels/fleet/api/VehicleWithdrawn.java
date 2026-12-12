@@ -8,6 +8,9 @@ import java.util.UUID;
  * transaction commits. The event is not the guarantee: the durable record is the vehicle's state
  * and the history entry with the same version, which a recovery sweep reads (FR-018).
  *
+ * <p>Listen with {@code @TransactionalEventListener}; a listener that writes must open its own
+ * transaction ({@code REQUIRES_NEW}), because the publishing one has already committed.
+ *
  * @param organizationId at the time of the change; null when unallocated
  * @param vehicleVersion the version after the change: an unambiguous transition id
  */

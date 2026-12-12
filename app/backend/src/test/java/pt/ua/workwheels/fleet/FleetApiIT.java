@@ -153,8 +153,7 @@ class FleetApiIT {
             UUID id = register(identifier, "CARGO_BIKE").id();
             db.setState(identifier, from);
 
-            fleetApi.markUnderMaintenanceUnlessInUse(
-                    id, new MaintenanceChange(null, null, java.time.Instant.EPOCH));
+            fleetApi.markUnderMaintenanceUnlessInUse(id, new MaintenanceChange(null, null));
 
             assertThat(db.stored(identifier).getState())
                     .as("from %s", from)
@@ -166,8 +165,7 @@ class FleetApiIT {
             db.setState(identifier, untouched);
             long version = db.stored(identifier).getVersion();
 
-            fleetApi.markUnderMaintenanceUnlessInUse(
-                    id, new MaintenanceChange(null, null, java.time.Instant.EPOCH));
+            fleetApi.markUnderMaintenanceUnlessInUse(id, new MaintenanceChange(null, null));
 
             assertThat(db.stored(identifier).getState())
                     .as("from %s", untouched)
@@ -176,8 +174,7 @@ class FleetApiIT {
         }
         assertThatThrownBy(() ->
                         fleetApi.markUnderMaintenanceUnlessInUse(
-                                UUID.randomUUID(),
-                                new MaintenanceChange(null, null, java.time.Instant.EPOCH)))
+                                UUID.randomUUID(), new MaintenanceChange(null, null)))
                 .isInstanceOf(VehicleNotFoundException.class);
     }
 
@@ -191,9 +188,7 @@ class FleetApiIT {
             db.setState(identifier, "MAINTENANCE");
             db.setActive(identifier, active);
 
-            assertThat(
-                            fleetApi.releaseFromMaintenance(
-                                    id, new MaintenanceChange(null, null, java.time.Instant.EPOCH)))
+            assertThat(fleetApi.releaseFromMaintenance(id, new MaintenanceChange(null, null)))
                     .isTrue();
 
             assertThat(db.stored(identifier).getState()).isEqualTo("AVAILABLE");
@@ -211,9 +206,7 @@ class FleetApiIT {
             db.setState(identifier, untouched);
             long version = db.stored(identifier).getVersion();
 
-            assertThat(
-                            fleetApi.releaseFromMaintenance(
-                                    id, new MaintenanceChange(null, null, java.time.Instant.EPOCH)))
+            assertThat(fleetApi.releaseFromMaintenance(id, new MaintenanceChange(null, null)))
                     .as("from %s", untouched)
                     .isFalse();
 
@@ -222,8 +215,7 @@ class FleetApiIT {
         }
         assertThatThrownBy(() ->
                         fleetApi.releaseFromMaintenance(
-                                UUID.randomUUID(),
-                                new MaintenanceChange(null, null, java.time.Instant.EPOCH)))
+                                UUID.randomUUID(), new MaintenanceChange(null, null)))
                 .isInstanceOf(VehicleNotFoundException.class);
     }
 }

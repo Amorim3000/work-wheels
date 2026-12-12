@@ -67,13 +67,8 @@ class PostgresVehicleRepository implements VehicleRepository {
     }
 
     @Override
-    public Optional<Allocation> allocationOf(UUID id) {
-        return jpa.findAllocationById(id)
-                .map(r ->
-                        new Allocation(
-                                r.getOrganizationId(),
-                                VehicleState.valueOf(r.getState()),
-                                Boolean.TRUE.equals(r.getActive())));
+    public Optional<UUID> organizationOf(UUID id) {
+        return jpa.findOrganizationIdById(id);
     }
 
     @Override

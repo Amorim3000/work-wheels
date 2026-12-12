@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -14,10 +15,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletResponse;
+import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleLifecycleChange;
 import pt.ua.workwheels.fleet.api.VehicleLifecycleChange.ActorKind;
 import pt.ua.workwheels.fleet.api.VehicleLifecycleHistory;
 import pt.ua.workwheels.fleet.api.VehicleWithdrawn;
+import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
+import pt.ua.workwheels.maintenance.application.TelemetryFaultTickets;
+import pt.ua.workwheels.maintenance.application.TicketService;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.LifecycleITSupport;
@@ -41,6 +46,8 @@ import pt.ua.workwheels.support.TestTokens;
 class VehicleLifecycleApiIT extends LifecycleITSupport {
     @Autowired private Withdrawals withdrawals;
     @Autowired private VehicleLifecycleHistory history;
+    @Autowired private TicketService tickets;
+    @Autowired private FleetApi fleetApi;
 
     @AfterEach
     void healTheConsumer() {
@@ -79,7 +86,19 @@ class VehicleLifecycleApiIT extends LifecycleITSupport {
             assertThat(last.cause()).isEqualTo(operation.toUpperCase());
             assertThat(last.vehicleVersion()).isEqualTo(version(id)).isGreaterThan(before);
             assertThat(last.actorKind()).isEqualTo(ActorKind.USER);
-            assertThat(last.actorSubject()).isNotBlank();
+            assertThat(last.actorSubject()).isEqualTo("ines.duarte");
+            assertThat(last.fromActive() + ">" + last.toActive())
+                    .isEqualTo(
+                            operation.equals("activate")
+                                    ? "false>true"
+                                    : operation.equals("deactivate")
+                                            ? "true>false"
+                                            : "false>false");
+            assertThat(last.fromState() + ">" + last.toState())
+                    .isEqualTo(
+                            operation.equals("retire")
+                                    ? "AVAILABLE>RETIRED"
+                                    : "AVAILABLE>AVAILABLE");
         }
         assertThat(entries(id)).hasSize(4);
         assertThat(stored(id)).isEqualTo("RETIRED/false/-/-");
@@ -204,7 +223,15 @@ class VehicleLifecycleApiIT extends LifecycleITSupport {
                             .isEqualTo(VehicleWithdrawn.Reason.DEACTIVATED);
                     assertThat(seen.event().vehicleVersion()).isEqualTo(version(id));
                     assertThat(seen.committedVersion()).isEqualTo(seen.event().vehicleVersion());
+                    assertThat(seen.event().organizationId()).isNull();
+                    assertThat(seen.event().occurredAt())
+                            .isBetween(Instant.now().minusSeconds(60), Instant.now());
                 });
+
+        UUID allocated = vehicle("AVAILABLE", true, HOSPITAL_DA_RIA);
+        assertThat(operate(allocated, "deactivate").getStatus()).isEqualTo(200);
+        assertThat(withdrawals.of(allocated).getLast().event().organizationId())
+                .isEqualTo(HOSPITAL_DA_RIA);
 
         assertThat(operate(id, "retire").getStatus()).isEqualTo(200);
         assertThat(withdrawals.of(id)).hasSize(2);
@@ -287,5 +314,60 @@ class VehicleLifecycleApiIT extends LifecycleITSupport {
                 .filteredOn(e -> e.vehicleId().equals(mine))
                 .singleElement()
                 .satisfies(e -> assertThat(e.toActive()).isTrue());
+    }
+
+    /** FR-010: what no person asked for is recorded as the system, never as a made-up user. */
+    @Test
+    void movesWithNoPersonBehindThemAreRecordedAsTheSystem() throws Exception {
+        UUID byTelemetry = register();
+        var opened =
+                TenantContext.system(() ->
+                        tickets.open(
+                                new OpenTicketCommand(
+                                        byTelemetry,
+                                        "REPAIR",
+                                        "P1",
+                                        true,
+                                        "BRAKES",
+                                        "Synthetic fault",
+                                        TelemetryFaultTickets.CREATED_BY)));
+        UUID direct = register();
+        TenantContext.system(() -> {
+            fleetApi.markUnderMaintenance(direct);
+            return null;
+        });
+
+        for (UUID id : new UUID[] {byTelemetry, direct}) {
+            VehicleLifecycleChange last = entries(id).getLast();
+            assertThat(last.cause()).isEqualTo("BLOCKING_FAULT");
+            assertThat(last.actorKind()).isEqualTo(ActorKind.SYSTEM);
+            assertThat(last.actorSubject()).isNull();
+        }
+        assertThat(entries(byTelemetry).getLast().ticketId()).isEqualTo(opened.ticket().id());
+    }
+
+    @Test
+    void aSeededVehicleHasSystemEntriesOnceHoweverOftenItIsSeeded() throws Exception {
+        String identifier = "LC-SEED-" + UUID.randomUUID().toString().substring(0, 8);
+        UUID id = null;
+        for (int run = 0; run < 2; run++) {
+            id =
+                    TenantContext.system(() ->
+                                    fleetApi.registerIfAbsent(
+                                            identifier,
+                                            "ELECTRIC_BIKE",
+                                            Map.of("model", "M"),
+                                            HOSPITAL_DA_RIA,
+                                            null))
+                            .id();
+        }
+
+        assertThat(entries(id))
+                .extracting(e -> e.cause() + "/" + e.actorKind())
+                .first()
+                .isEqualTo("REGISTER/SYSTEM");
+        assertThat(entries(id))
+                .allSatisfy(e -> assertThat(e.actorKind()).isEqualTo(ActorKind.SYSTEM));
+        assertThat(entries(id)).extracting(VehicleLifecycleChange::cause).doesNotHaveDuplicates();
     }
 }

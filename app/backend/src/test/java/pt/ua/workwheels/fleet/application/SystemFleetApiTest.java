@@ -19,8 +19,7 @@ class SystemFleetApiTest {
     private final VehicleService vehicles = mock(VehicleService.class);
     private final SystemFleetApi fleet = new SystemFleetApi(vehicles);
     private final UUID id = UUID.randomUUID();
-    private final MaintenanceChange change =
-            new MaintenanceChange(UUID.randomUUID(), "tech-1", java.time.Instant.EPOCH);
+    private final MaintenanceChange change = new MaintenanceChange(UUID.randomUUID(), "tech-1");
 
     @Test
     void aConflictThatClearsIsRetriedAndTheCallerNeverSeesIt() {

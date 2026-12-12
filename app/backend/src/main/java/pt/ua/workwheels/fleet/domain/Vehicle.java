@@ -180,13 +180,6 @@ public record Vehicle(
         return new Vehicle(id, identifier, type, state, active, attributes, null, null, version);
     }
 
-    /** Why a vehicle that is not retired cannot be removed: validation before the state. */
-    public static RuntimeException removalRefused(
-            Long expectedVersion, VehicleState state, boolean active) {
-        requireVersion(expectedVersion);
-        return new VehicleLifecycleConflictException(state, active);
-    }
-
     /** Order (contract C1): validation, retired, stale version; then no-op and state guard. */
     private void requireOperable(Long expectedVersion) {
         requireVersion(expectedVersion);

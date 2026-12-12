@@ -11,13 +11,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.event.TransactionalEventListener;
 import pt.ua.workwheels.fleet.api.VehicleLifecycleChange;
 import pt.ua.workwheels.fleet.api.VehicleWithdrawn;
 
@@ -38,7 +38,8 @@ public abstract class LifecycleITSupport {
             this.committed = committed;
         }
 
-        @EventListener
+        // The listener style WW-30 is expected to use: delivered only if the change committed.
+        @TransactionalEventListener
         public void on(VehicleWithdrawn event) {
             // A new connection: it sees only what has been committed.
             long version =

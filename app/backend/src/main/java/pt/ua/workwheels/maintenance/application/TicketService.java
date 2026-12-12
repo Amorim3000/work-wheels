@@ -309,7 +309,7 @@ public class TicketService implements TicketSummaryQuery {
             // Telemetry's tickets have no person behind them: the history records the system.
             String actor = TelemetryFaultTickets.CREATED_BY.equals(requester) ? null : requester;
             fleet.markUnderMaintenanceUnlessInUse(
-                    vehicle.id(), new MaintenanceChange(ticket.id(), actor, clock.instant()));
+                    vehicle.id(), new MaintenanceChange(ticket.id(), actor));
         }
     }
 }

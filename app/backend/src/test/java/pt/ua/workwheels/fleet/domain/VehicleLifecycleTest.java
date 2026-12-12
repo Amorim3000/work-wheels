@@ -116,4 +116,12 @@ class VehicleLifecycleTest {
         assertThatThrownBy(() -> vehicle(state, false).confirmRemoval(3L))
                 .isInstanceOf(VehicleLifecycleConflictException.class);
     }
+
+    @Test
+    void confirmingRemovalWithAStaleVersionIsAConflict() {
+        Vehicle retired = vehicle(VehicleState.AVAILABLE, true).retire(3L);
+
+        assertThatThrownBy(() -> retired.confirmRemoval(2L))
+                .isInstanceOf(VehicleVersionConflictException.class);
+    }
 }

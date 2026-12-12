@@ -31,10 +31,8 @@ public interface VehicleJpaRepository extends JpaRepository<VehicleEntity, UUID>
     @Query("select v from VehicleEntity v where v.id = :id")
     Optional<VehicleEntity> findByIdForUpdate(@Param("id") UUID id);
 
-    @Query(
-            "select v.id as id, v.type as type, v.state as state, v.active as active,"
-                    + " v.organizationId as organizationId from VehicleEntity v where v.id = :id")
-    Optional<StatusRow> findAllocationById(@Param("id") UUID id);
+    @Query("select v.organizationId from VehicleEntity v where v.id = :id")
+    Optional<UUID> findOrganizationIdById(@Param("id") UUID id);
 
     List<VehicleEntity> findAllByOrderByIdentifierAsc();
 

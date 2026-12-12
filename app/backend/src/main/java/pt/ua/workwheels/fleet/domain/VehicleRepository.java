@@ -38,8 +38,6 @@ public interface VehicleRepository {
      */
     List<VehicleStatus> findAllStatuses();
 
-    /** Read without loading the vehicle, so that a later locked read is fresh. */
-    Optional<Allocation> allocationOf(UUID id);
-
-    record Allocation(UUID organizationId, VehicleState state, boolean active) {}
+    /** The organization only, without loading the vehicle (a later locked read must be fresh). */
+    Optional<UUID> organizationOf(UUID id);
 }

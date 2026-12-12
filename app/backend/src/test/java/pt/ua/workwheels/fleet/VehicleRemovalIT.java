@@ -1,11 +1,14 @@
 package pt.ua.workwheels.fleet;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -221,27 +224,39 @@ class VehicleRemovalIT extends LifecycleITSupport {
     }
 
     @Test
-    void twoConfirmationsOfTheSameVehicleDeallocateItOnce() throws Exception {
+    void twoOverlappingConfirmationsDeallocateTheVehicleOnce() throws Exception {
         UUID organization = hubs().clientOrganization("Double");
         UUID id = hubs().vehicle(organization, "RETIRED", false, null);
-        CountDownLatch start = new CountDownLatch(1);
-        List<Future<MockHttpServletResponse>> calls = new java.util.ArrayList<>();
-        for (int i = 0; i < 4; i++) {
-            calls.add(
-                    pool.submit(() -> {
-                        start.await();
-                        return operate(fleet, id, "confirm-removal", 0);
-                    }));
-        }
-        start.countDown();
+        Call confirm = () -> operate(fleet, id, "confirm-removal", 0);
 
-        for (Future<MockHttpServletResponse> call : calls) {
-            MockHttpServletResponse response = call.get(30, TimeUnit.SECONDS);
-            assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
-        }
+        // Both have read the organization and queue for its lock before either can write.
+        List<MockHttpServletResponse> responses =
+                whileHolding(
+                        () ->
+                                holder.queryForList(
+                                        "SELECT id FROM organization WHERE id = ? FOR SHARE",
+                                        organization),
+                        List.of(confirm, confirm));
+
+        assertThat(responses).allSatisfy(r -> assertThat(r.getStatus()).isEqualTo(200));
         assertThat(entries(id))
                 .extracting(VehicleLifecycleChange::cause)
                 .containsExactly("DEALLOCATED");
+    }
+
+    @Test
+    void aStaleConfirmationAndAMissingVersionAreRefused() throws Exception {
+        UUID id = vehicle("RETIRED", false, HOSPITAL_DA_RIA);
+
+        MockHttpServletResponse stale = operate(fleet, id, "confirm-removal", version(id) - 1);
+        assertThat(stale.getStatus()).isEqualTo(409);
+        assertThat(read(stale, "$.code")).isEqualTo("VEHICLE_VERSION_CONFLICT");
+        MockHttpServletResponse missing =
+                send(post("/api/v1/vehicles/" + id + "/confirm-removal"), fleet, "{}");
+        assertThat(missing.getStatus()).isEqualTo(422);
+        assertThat(operate(fleet, UUID.randomUUID(), "confirm-removal", 0).getStatus())
+                .isEqualTo(404);
+        assertThat(stored(id)).startsWith("RETIRED/false/" + HOSPITAL_DA_RIA);
     }
 
     private interface Call {
@@ -250,7 +265,12 @@ class VehicleRemovalIT extends LifecycleITSupport {
 
     /** Takes a lock in another transaction, sees the call wait for it, then commits. */
     private MockHttpServletResponse whileHolding(Runnable take, Call call) throws Exception {
-        CountDownLatch taken = new CountDownLatch(1);
+        return whileHolding(take, List.of(call)).getFirst();
+    }
+
+    private List<MockHttpServletResponse> whileHolding(Runnable take, List<Call> calls)
+            throws Exception {
+        CompletableFuture<Integer> taken = new CompletableFuture<>();
         CountDownLatch commit = new CountDownLatch(1);
         try {
             Future<?> holding =
@@ -258,7 +278,9 @@ class VehicleRemovalIT extends LifecycleITSupport {
                             TenantContext.system(() ->
                                     transaction.execute(status -> {
                                         take.run();
-                                        taken.countDown();
+                                        taken.complete(
+                                                holder.queryForObject(
+                                                        "SELECT pg_backend_pid()", Integer.class));
                                         try {
                                             commit.await(30, TimeUnit.SECONDS);
                                         } catch (InterruptedException e) {
@@ -266,23 +288,36 @@ class VehicleRemovalIT extends LifecycleITSupport {
                                         }
                                         return null;
                                     })));
-            assertThat(taken.await(30, TimeUnit.SECONDS)).as("the holder has its lock").isTrue();
-            Future<MockHttpServletResponse> waiting = pool.submit(call::run);
-            boolean waited = waitsForALock(Duration.ofSeconds(10));
+            int holderPid = taken.get(30, TimeUnit.SECONDS);
+            List<Future<MockHttpServletResponse>> waiting =
+                    calls.stream().map(call -> pool.submit(call::run)).toList();
+            boolean waited = waitsForTheHolder(holderPid, calls.size(), Duration.ofSeconds(10));
             commit.countDown();
             holding.get(30, TimeUnit.SECONDS);
-            assertThat(waited).as("the operation waits for the holder").isTrue();
-            return waiting.get(30, TimeUnit.SECONDS);
+            assertThat(waited).as("every operation waits for the holder").isTrue();
+            List<MockHttpServletResponse> responses = new ArrayList<>();
+            for (Future<MockHttpServletResponse> response : waiting) {
+                responses.add(response.get(30, TimeUnit.SECONDS));
+            }
+            return responses;
         } finally {
             commit.countDown();
         }
     }
 
-    private boolean waitsForALock(Duration limit) throws InterruptedException {
+    private boolean waitsForTheHolder(int holderPid, int callers, Duration limit)
+            throws InterruptedException {
         Instant deadline = Instant.now().plus(limit);
         while (Instant.now().isBefore(deadline)) {
-            if (holder.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Long.class)
-                    > 0) {
+            // Blocked by the holder, directly or queued behind another caller it blocks.
+            long blocked =
+                    holder.queryForObject(
+                            "WITH RECURSIVE w(pid) AS (SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))"
+                                    + " UNION SELECT a.pid FROM pg_stat_activity a JOIN w ON w.pid = ANY(pg_blocking_pids(a.pid)))"
+                                    + " SELECT count(*) FROM w",
+                            Long.class,
+                            holderPid);
+            if (blocked >= callers) {
                 return true;
             }
             Thread.sleep(20);

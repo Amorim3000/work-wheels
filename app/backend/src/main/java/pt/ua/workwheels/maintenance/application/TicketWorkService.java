@@ -140,8 +140,7 @@ public class TicketWorkService {
         if (hasActiveBlockingFault(resolved.vehicleId())) {
             return VehicleRelease.KEPT_BY_FAULT;
         }
-        MaintenanceChange cause =
-                new MaintenanceChange(resolved.id(), resolved.assigneeSubject(), clock.instant());
+        MaintenanceChange cause = new MaintenanceChange(resolved.id(), resolved.assigneeSubject());
         return fleet.releaseFromMaintenance(resolved.vehicleId(), cause)
                 ? VehicleRelease.RELEASED
                 : VehicleRelease.NOT_IN_MAINTENANCE;
@@ -214,8 +213,7 @@ public class TicketWorkService {
     private VehicleRelease recheckFault(UUID vehicleId, VehicleRelease released) {
         try {
             if (hasActiveBlockingFault(vehicleId)) {
-                fleet.markUnderMaintenanceUnlessInUse(
-                        vehicleId, new MaintenanceChange(null, null, clock.instant()));
+                fleet.markUnderMaintenanceUnlessInUse(vehicleId, new MaintenanceChange(null, null));
                 return VehicleRelease.KEPT_BY_FAULT;
             }
             return released;

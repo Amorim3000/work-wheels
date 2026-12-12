@@ -1,7 +1,6 @@
 package pt.ua.workwheels.fleet.application;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -106,18 +105,11 @@ public class VehicleService {
 
     /**
      * FR-006a (XD-12, XD-17): organization (F changes) → maintenance lock of the vehicle → vehicle
-     * row. Only a retired vehicle reaches the locks, and retirement is terminal. The initial
-     * placement (WW-105) locks the vehicle before the organization: placing a retired vehicle while
-     * its removal is confirmed can deadlock, and PostgreSQL then aborts one of the two, which the
-     * web layer answers as a retryable conflict.
+     * row. The organization is read first without loading the vehicle, so that the row read under
+     * the lock is the committed one.
      */
     public Vehicle confirmRemoval(UUID id, Long expectedVersion, String actorSubject) {
-        VehicleRepository.Allocation seen =
-                vehicles.allocationOf(id).orElseThrow(VehicleNotFoundException::new);
-        if (seen.state() != VehicleState.RETIRED) {
-            throw Vehicle.removalRefused(expectedVersion, seen.state(), seen.active());
-        }
-        UUID organization = seen.organizationId();
+        UUID organization = vehicles.organizationOf(id).orElse(null);
         if (organization != null) {
             fleetSize.lockForFleetSizeChange(organization);
         }
@@ -150,27 +142,28 @@ public class VehicleService {
 
     private Vehicle change(
             Vehicle before, Vehicle after, LifecycleCause cause, String actorSubject) {
-        return change(before, after, cause, actorSubject, null, clock.instant());
+        return change(before, after, cause, actorSubject, null);
     }
 
     /**
      * The one path that changes a vehicle's state, flag or organization: the row and its history
-     * entry are written in the same transaction (FR-010). An unchanged vehicle writes neither.
+     * entry are written in the same transaction (FR-010). An unchanged vehicle writes neither. The
+     * time is taken here, after the vehicle was read, so it follows the version order.
      */
     private Vehicle change(
             Vehicle before,
             Vehicle after,
             LifecycleCause cause,
             String actorSubject,
-            UUID ticketId,
-            Instant at) {
+            UUID ticketId) {
         if (after == before) {
             return before;
         }
         Vehicle saved = vehicles.update(after);
         if (LifecycleTransition.recorded(before, saved)) {
             history.append(
-                    LifecycleTransition.of(before, saved, cause, actorSubject, ticketId, at));
+                    LifecycleTransition.of(
+                            before, saved, cause, actorSubject, ticketId, clock.instant()));
         }
         return saved;
     }
@@ -340,8 +333,7 @@ public class VehicleService {
                 current.markUnderMaintenance(),
                 LifecycleCause.BLOCKING_FAULT,
                 cause.actorSubject(),
-                cause.ticketId(),
-                cause.at());
+                cause.ticketId());
     }
 
     /**
@@ -361,8 +353,7 @@ public class VehicleService {
                 released,
                 LifecycleCause.MAINTENANCE_RELEASED,
                 cause.actorSubject(),
-                cause.ticketId(),
-                cause.at());
+                cause.ticketId());
         return true;
     }
 
