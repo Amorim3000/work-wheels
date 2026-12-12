@@ -29,7 +29,7 @@ Counted as failed: network errors and any HTTP status other than 200, 201, 409 a
 
 ### SLO5: dashboard endpoints
 
-`app/load/k6-dashboards.js` (Jira WW-164) reads `GET /api/v1/dashboard/fleet` and `GET /api/v1/dashboard/tickets` with 25 users and fails above p95 800 ms. The server side of the same window can be read from Prometheus (WW-117 buckets):
+`app/load/k6-dashboards.js` (Jira WW-164) reads `GET /api/v1/dashboard/fleet` and `GET /api/v1/dashboard/tickets` with 25 users and fails above p95 800 ms. With `CLIENT_TOKENS` it also reads `GET /api/v1/department-usage`, with and without a period (WW-24). That endpoint's SLO5 cannot be measured until booking exists: today its sections are unavailable. The server side of the same window can be read from Prometheus (WW-117 buckets):
 
 ```promql
 histogram_quantile(0.95, sum by (le, uri) (increase(http_server_requests_seconds_bucket{job="backend",uri=~"/api/v1/dashboard/.*"}[5m])))
