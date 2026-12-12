@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
@@ -44,9 +45,16 @@ class TechnicalMetricsApiIT {
         registry.add("work-wheels.reporting.prometheus.base-url", PrometheusStub::baseUrl);
     }
 
+    @Autowired
+    private org.springframework.boot.health.actuate.endpoint.HealthEndpoint healthEndpoint;
+
     @BeforeEach
     void healthy() {
         PrometheusStub.healthy();
+        // The first aggregated health of a cold JVM can take longer than the endpoint allows it,
+        // and
+        // it then honestly answers UNKNOWN. These tests are about who sees the verdict.
+        healthEndpoint.health();
     }
 
     private HttpResponse<String> get(String path, String token) throws Exception {
