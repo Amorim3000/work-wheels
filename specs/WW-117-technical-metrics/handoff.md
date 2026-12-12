@@ -26,6 +26,13 @@ The spec, plan and tasks are **not approved** (QA Manual §2.3). On 2026-12-12 t
 
 The integration branch (below) includes the final code and its own end-to-end run.
 
+### Follow-up of 2026-12-12 (monitoring)
+
+- **Overlay:** `compose.monitoring.yml` now opens the management port itself, unpublished. `app/scripts/monitoring-overlay.test.sh` (part of `make monitoring-test`) fails on the previous file. With a real Prometheus on development compose + monitoring only: target `backend:8081` up, `/actuator/prometheus` on the public port answers 401, Prometheus publishes no port.
+- **Coverage** used to add up all instances. **Adapter** used to take the first sample of any answer; it now needs a vector of at most one. Both with regression tests.
+- **Cardinality** (local stack, 100 synthetic vehicles, 3 organizations, simulator on, `k6-dashboards.js` 25 VUs for 2 min plus requests by five roles): 364 samples per scrape with organization figures off. With the label switched on in that throwaway stack only, each organization (and `none`) adds 28 series; the label stays **off** in the project until XD-18.
+- **SLO5 is not demonstrated.** Dashboard p95 was about 10 ms on a laptop with an almost empty ticket table. WW-164 stays open for a reference environment.
+
 ## 3. Reviews
 
 Two read-only subagents and one Codex review (`codex review --base origin/WW-26-operator-fleet-dashboard`, no actionable findings; it ran after the first two fixes).
@@ -42,8 +49,7 @@ Two read-only subagents and one Codex review (`codex review --base origin/WW-26-
 - An organization's error series is created with its first request, so its first scrape interval is a gap (only relevant once organization figures are on).
 - Both error series reset with the process; `increase()` handles the reset, but errors in the last unscraped interval before a crash are lost.
 - The first health computation after a start can exceed the deadline and read `UNKNOWN`.
-- Coverage assumes one backend instance.
-- The monitoring overlay scrapes port 8081, which only the deployment overlay opens; on a development stack with just the monitoring overlay every figure reads unavailable.
+- **One backend instance is supported.** Prometheus scrapes `backend:8081` by name, so replicas would be sampled at random. Coverage is computed per instance and the worst one counts (never added up); an instance with no sample at all in the period is still invisible.
 
 **Open decisions:** §2.3 approval (a reviewer other than the author); XD-18 with its ADR 0008 amendment and AC5/AC6 (team, PO); whether fleet managers may pick an organization (PO); the `fleet.api` contract of T003.
 

@@ -58,10 +58,10 @@ tests:
       - expr: 'sum(increase(telemetry_lag_seconds_count{job="backend"}[3600s])) or vector(0)'
         eval_time: 1h
         exp_samples: [{labels: '{}', value: 480}]
-      - expr: 'clamp_max(sum(count_over_time(workwheels_technical_metrics_instrumentation{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+      - expr: 'clamp_max(min(sum by (instance) (count_over_time(workwheels_technical_metrics_instrumentation{job="backend"}[3600s]))) * 15 / 3600, 1) or vector(0)'
         eval_time: 1h
         exp_samples: [{labels: '{}', value: 1}]
-      - expr: 'clamp_max(sum(sum_over_time(telemetry_mqtt_subscribed{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+      - expr: 'clamp_max(min(sum by (instance) (sum_over_time(telemetry_mqtt_subscribed{job="backend"}[3600s]))) * 15 / 3600, 1) or vector(0)'
         eval_time: 1h
         exp_samples: [{labels: '{}', value: 1}]
       # organization A sees only its own samples
@@ -112,22 +112,35 @@ tests:
       - series: 'telemetry_mqtt_subscribed{job="backend"}'
         values: '0x59 1x180'
     promql_expr_test:
-      - expr: 'clamp_max(sum(count_over_time(workwheels_technical_metrics_instrumentation{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+      - expr: 'clamp_max(min(sum by (instance) (count_over_time(workwheels_technical_metrics_instrumentation{job="backend"}[3600s]))) * 15 / 3600, 1) or vector(0)'
         eval_time: 1h
         exp_samples: [{labels: '{}', value: 0.8333333333333334}]
-      - expr: 'clamp_max(sum(sum_over_time(telemetry_mqtt_subscribed{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+      - expr: 'clamp_max(min(sum by (instance) (sum_over_time(telemetry_mqtt_subscribed{job="backend"}[3600s]))) * 15 / 3600, 1) or vector(0)'
         eval_time: 1h
         exp_samples: [{labels: '{}', value: 0.7541666666666667}]
+  - name: two instances are not added up, the one with the gap decides the coverage; a new release is the same instance
+    interval: 15s
+    input_series:
+      - series: 'workwheels_technical_metrics_instrumentation{job="backend",instance="a",release="1"}'
+        values: '1x119 _x121'
+      - series: 'workwheels_technical_metrics_instrumentation{job="backend",instance="a",release="2"}'
+        values: '_x120 1x120'
+      - series: 'workwheels_technical_metrics_instrumentation{job="backend",instance="b",release="2"}'
+        values: '1x120 _x120'
+    promql_expr_test:
+      - expr: 'clamp_max(min(sum by (instance) (count_over_time(workwheels_technical_metrics_instrumentation{job="backend"}[3600s]))) * 15 / 3600, 1) or vector(0)'
+        eval_time: 1h
+        exp_samples: [{labels: '{}', value: 0.5}]
   - name: before the release that added the meters nothing was collected
     interval: 15s
     input_series:
       - series: 'up{job="backend"}'
         values: '1x240'
     promql_expr_test:
-      - expr: 'clamp_max(sum(count_over_time(workwheels_technical_metrics_instrumentation{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+      - expr: 'clamp_max(min(sum by (instance) (count_over_time(workwheels_technical_metrics_instrumentation{job="backend"}[3600s]))) * 15 / 3600, 1) or vector(0)'
         eval_time: 1h
         exp_samples: [{labels: '{}', value: 0}]
-      - expr: 'clamp_max(sum(sum_over_time(telemetry_mqtt_subscribed{job="backend"}[3600s])) * 15 / 3600, 1) or vector(0)'
+      - expr: 'clamp_max(min(sum by (instance) (sum_over_time(telemetry_mqtt_subscribed{job="backend"}[3600s]))) * 15 / 3600, 1) or vector(0)'
         eval_time: 1h
         exp_samples: [{labels: '{}', value: 0}]
       - expr: 'sum(increase(workwheels_api_requests_seconds_count{job="backend"}[3600s])) or vector(0)'

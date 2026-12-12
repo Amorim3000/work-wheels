@@ -88,13 +88,15 @@ public final class PromQueries {
 
     private static String coverage(
             String function, String series, MeasurementPeriod period, Duration scrapeInterval) {
-        return "clamp_max(sum("
+        // Per instance first (a release changes the tags, not the instance), then the worst
+        // instance: two instances are never added up into one full period.
+        return "clamp_max(min(sum by (instance) ("
                 + function
                 + "("
                 + series
                 + "{job=\"backend\"}["
                 + period.rangeSeconds()
-                + "s])) * "
+                + "s]))) * "
                 + scrapeInterval.toSeconds()
                 + " / "
                 + period.rangeSeconds()
