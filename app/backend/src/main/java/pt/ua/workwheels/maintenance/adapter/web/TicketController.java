@@ -17,8 +17,10 @@ import pt.ua.workwheels.iam.Identity;
 import pt.ua.workwheels.maintenance.application.OpenResult;
 import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
 import pt.ua.workwheels.maintenance.application.TicketService;
+import pt.ua.workwheels.maintenance.application.TicketWorkService;
 import pt.ua.workwheels.maintenance.domain.FieldError;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
+import pt.ua.workwheels.organization.api.PersonDirectory;
 import pt.ua.workwheels.telemetry.api.CategorySeverity;
 import pt.ua.workwheels.telemetry.api.FaultCategories;
 
@@ -27,9 +29,13 @@ import pt.ua.workwheels.telemetry.api.FaultCategories;
 @RequestMapping("/api/v1/tickets")
 class TicketController {
     private final TicketService tickets;
+    private final TicketWorkService work;
+    private final PersonDirectory people;
 
-    TicketController(TicketService tickets) {
+    TicketController(TicketService tickets, TicketWorkService work, PersonDirectory people) {
         this.tickets = tickets;
+        this.work = work;
+        this.people = people;
     }
 
     /**
@@ -86,11 +92,25 @@ class TicketController {
     }
 
     @PutMapping("/{id}/assignee")
-    TicketResponse assign(@PathVariable UUID id, @RequestBody AssignRequest request) {
+    TicketResponse assign(
+            @PathVariable UUID id,
+            @RequestBody AssignRequest request,
+            Authentication authentication) {
         if (request.version() == null) {
             throw new TicketValidationException(
                     List.of(new FieldError("version", "must be given")));
         }
-        return TicketResponse.of(tickets.assign(id, request.technician(), request.version()));
+        return TicketResponse.of(
+                tickets.assign(
+                        id,
+                        request.technician(),
+                        request.version(),
+                        Identity.subject(authentication)));
+    }
+
+    /** WW-35 AC5 (W35-D9): the history of any ticket, for the operator. */
+    @GetMapping("/{id}/history")
+    List<TicketEventResponse> history(@PathVariable UUID id) {
+        return TicketEventResponse.of(work.history(id), people);
     }
 }

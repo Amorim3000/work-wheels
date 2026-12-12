@@ -271,7 +271,7 @@ class TicketServiceTest {
         UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
         Ticket open = service.open(command(vehicle, "P1", true, "BRAKES")).ticket();
 
-        Ticket assigned = service.assign(open.id(), "carlos.mendes", open.version());
+        Ticket assigned = service.assign(open.id(), "carlos.mendes", open.version(), "ines.duarte");
 
         assertThat(assigned.status()).isEqualTo(TicketStatus.ASSIGNED);
         assertThat(assigned.assigneeSubject()).isEqualTo("carlos.mendes");
@@ -283,9 +283,10 @@ class TicketServiceTest {
         UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
         Ticket open = service.open(command(vehicle, "P1", true, "BRAKES")).ticket();
 
-        assertThatThrownBy(() -> service.assign(open.id(), "marta.oliveira", open.version()))
+        assertThatThrownBy(() ->
+                        service.assign(open.id(), "marta.oliveira", open.version(), "ines.duarte"))
                 .isInstanceOf(NotATechnicianException.class);
-        assertThatThrownBy(() -> service.assign(open.id(), "nobody", open.version()))
+        assertThatThrownBy(() -> service.assign(open.id(), "nobody", open.version(), "ines.duarte"))
                 .isInstanceOf(NotATechnicianException.class);
         assertThat(tickets.findById(open.id()).orElseThrow().status()).isEqualTo(TicketStatus.OPEN);
     }
@@ -294,9 +295,9 @@ class TicketServiceTest {
     void aRetriedAssignmentToTheSameTechnicianIsIdempotent() {
         UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
         Ticket open = service.open(command(vehicle, "P1", true, "BRAKES")).ticket();
-        Ticket first = service.assign(open.id(), "carlos.mendes", open.version());
+        Ticket first = service.assign(open.id(), "carlos.mendes", open.version(), "ines.duarte");
 
-        Ticket retry = service.assign(open.id(), "carlos.mendes", open.version());
+        Ticket retry = service.assign(open.id(), "carlos.mendes", open.version(), "ines.duarte");
 
         assertThat(retry.id()).isEqualTo(first.id());
         assertThat(retry.assigneeSubject()).isEqualTo("carlos.mendes");
@@ -307,9 +308,10 @@ class TicketServiceTest {
     void aStaleVersionOnAnotherTechnicianIsAConflict() {
         UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
         Ticket open = service.open(command(vehicle, "P1", true, "BRAKES")).ticket();
-        service.assign(open.id(), "carlos.mendes", open.version());
+        service.assign(open.id(), "carlos.mendes", open.version(), "ines.duarte");
 
-        assertThatThrownBy(() -> service.assign(open.id(), "other.tech", open.version()))
+        assertThatThrownBy(() ->
+                        service.assign(open.id(), "other.tech", open.version(), "ines.duarte"))
                 .isInstanceOf(TicketVersionConflictException.class);
     }
 
@@ -317,9 +319,9 @@ class TicketServiceTest {
     void d5AnAssignedTicketCanBeReassignedWithTheCurrentVersion() {
         UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
         Ticket open = service.open(command(vehicle, "P1", true, "BRAKES")).ticket();
-        Ticket first = service.assign(open.id(), "carlos.mendes", open.version());
+        Ticket first = service.assign(open.id(), "carlos.mendes", open.version(), "ines.duarte");
 
-        Ticket second = service.assign(open.id(), "other.tech", first.version());
+        Ticket second = service.assign(open.id(), "other.tech", first.version(), "ines.duarte");
 
         assertThat(second.assigneeSubject()).isEqualTo("other.tech");
     }
@@ -328,11 +330,11 @@ class TicketServiceTest {
     void d5AnInProgressTicketCannotBeReassigned() {
         UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
         Ticket open = service.open(command(vehicle, "P1", true, "BRAKES")).ticket();
-        Ticket assigned = service.assign(open.id(), "carlos.mendes", open.version());
+        Ticket assigned = service.assign(open.id(), "carlos.mendes", open.version(), "ines.duarte");
         tickets.update(inProgress(assigned));
         long current = tickets.findById(open.id()).orElseThrow().version();
 
-        assertThatThrownBy(() -> service.assign(open.id(), "other.tech", current))
+        assertThatThrownBy(() -> service.assign(open.id(), "other.tech", current, "ines.duarte"))
                 .isInstanceOf(TicketNotAssignableException.class);
     }
 
@@ -356,7 +358,8 @@ class TicketServiceTest {
 
     @Test
     void assigningAnUnknownTicketIsNotFound() {
-        assertThatThrownBy(() -> service.assign(UUID.randomUUID(), "carlos.mendes", 0))
+        assertThatThrownBy(
+                        () -> service.assign(UUID.randomUUID(), "carlos.mendes", 0, "ines.duarte"))
                 .isInstanceOf(TicketNotFoundException.class);
     }
 
@@ -397,7 +400,7 @@ class TicketServiceTest {
         UUID assignedVehicle = fleet.add("AVAILABLE", ORGANIZATION);
         Ticket unassigned = service.open(command(unassignedVehicle, "P1", true, "BRAKES")).ticket();
         Ticket other = service.open(command(assignedVehicle, "P1", true, "MOTOR")).ticket();
-        service.assign(other.id(), "carlos.mendes", other.version());
+        service.assign(other.id(), "carlos.mendes", other.version(), "ines.duarte");
 
         // Exactly one hour before both 4 h deadlines: 25% of the window.
         List<TicketView> views = serviceAt(NOW.plus(Duration.ofHours(3))).listUnresolved();
@@ -499,7 +502,7 @@ class TicketServiceTest {
     void d8AnEscalatedAssignedTicketKeepsItsTechnician() {
         UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
         Ticket first = service.open(command(vehicle, "P3", false, "MOTOR")).ticket();
-        service.assign(first.id(), "carlos.mendes", first.version());
+        service.assign(first.id(), "carlos.mendes", first.version(), "ines.duarte");
 
         OpenResult again = service.open(command(vehicle, "P2", true, "MOTOR"));
 
@@ -539,7 +542,8 @@ class TicketServiceTest {
         UUID vehicle = fleet.add("AVAILABLE", ORGANIZATION);
         Ticket ticket = service.open(command(vehicle, "P2", false, "BRAKES")).ticket();
 
-        assertThatThrownBy(() -> service.assign(ticket.id(), "client.tech", ticket.version()))
+        assertThatThrownBy(() ->
+                        service.assign(ticket.id(), "client.tech", ticket.version(), "ines.duarte"))
                 .isInstanceOf(NotATechnicianException.class);
         assertThat(tickets.findById(ticket.id()).orElseThrow().assigneeSubject()).isNull();
     }
@@ -715,7 +719,8 @@ class TicketServiceTest {
                         SlaPolicy.defaults(),
                         0.25);
 
-        Ticket answered = racingService.assign(first.id(), "carlos.mendes", first.version());
+        Ticket answered =
+                racingService.assign(first.id(), "carlos.mendes", first.version(), "ines.duarte");
 
         assertThat(answered.status()).isEqualTo(TicketStatus.ASSIGNED);
         assertThat(answered.assigneeSubject()).isEqualTo("carlos.mendes");
@@ -743,7 +748,9 @@ class TicketServiceTest {
                         SlaPolicy.defaults(),
                         0.25);
 
-        assertThatThrownBy(() -> racingService.assign(first.id(), "carlos.mendes", first.version()))
+        assertThatThrownBy(() ->
+                        racingService.assign(
+                                first.id(), "carlos.mendes", first.version(), "ines.duarte"))
                 .isInstanceOf(TicketVersionConflictException.class);
     }
 }

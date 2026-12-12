@@ -8,6 +8,7 @@ import { HubsPanel } from "./Hubs";
 import { RulesOfUsePanel } from "./RulesOfUse";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
+import { MyTickets } from "./MyTickets";
 
 interface Org {
   id: string;
@@ -292,7 +293,7 @@ export const EmployeeArea = () => (
 export const TechnicianArea = () => (
   <>
     <h1>Field service</h1>
-    <Stats path="/api/v1/demo/technician" title="My tickets" />
+    <MyTickets />
   </>
 );
 export function AdminArea() {

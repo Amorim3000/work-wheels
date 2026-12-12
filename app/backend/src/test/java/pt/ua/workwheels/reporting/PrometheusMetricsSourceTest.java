@@ -18,8 +18,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import pt.ua.workwheels.reporting.adapter.prometheus.PrometheusMetricsSource;
 import pt.ua.workwheels.reporting.domain.AvailabilityPolicy;
 import pt.ua.workwheels.reporting.domain.MeasurementPeriod;
@@ -94,7 +94,9 @@ class PrometheusMetricsSourceTest {
         return source().read(HOUR, new MetricsScope.Platform());
     }
 
-    /** Every query is an aggregation: two series, or a range vector, is not the answer asked for. */
+    /**
+     * Every query is an aggregation: two series, or a range vector, is not the answer asked for.
+     */
     @ParameterizedTest
     @ValueSource(
             strings = {

@@ -72,7 +72,8 @@ public class HubSteps {
             TransactionTemplate tx,
             FleetApi fleet,
             LatestTelemetryStore store,
-            TelemetryMetrics metrics) {
+            TelemetryMetrics metrics,
+            pt.ua.workwheels.telemetry.domain.FaultOutbox faults) {
         this.api = api;
         this.fx = new HubFixtures(jdbc, tx);
         // The MQTT consumer is off in tests; the same ingestion service the consumer calls is built
@@ -81,6 +82,7 @@ public class HubSteps {
                 new TelemetryService(
                         fleet,
                         store,
+                        faults,
                         metrics,
                         Clock.systemUTC(),
                         Duration.ofMinutes(5),

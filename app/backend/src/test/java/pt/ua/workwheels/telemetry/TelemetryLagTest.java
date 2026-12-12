@@ -53,6 +53,7 @@ class TelemetryLagTest {
         return new TelemetryService(
                 fleet,
                 store,
+                mock(pt.ua.workwheels.telemetry.domain.FaultOutbox.class),
                 new TelemetryMetrics(registry),
                 clock,
                 Duration.ofMinutes(5),

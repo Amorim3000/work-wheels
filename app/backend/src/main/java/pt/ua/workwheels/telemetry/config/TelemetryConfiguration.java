@@ -17,12 +17,14 @@ import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.telemetry.adapter.mqtt.MqttHealthIndicator;
 import pt.ua.workwheels.telemetry.adapter.mqtt.MqttTelemetryConsumer;
 import pt.ua.workwheels.telemetry.adapter.mqtt.TelemetryMessageParser;
+import pt.ua.workwheels.telemetry.adapter.persistence.JdbcFaultOutbox;
 import pt.ua.workwheels.telemetry.adapter.persistence.JdbcLatestTelemetryStore;
 import pt.ua.workwheels.telemetry.api.FreshnessPolicy;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.application.LatestTelemetryService;
 import pt.ua.workwheels.telemetry.application.TelemetryMetrics;
 import pt.ua.workwheels.telemetry.application.TelemetryService;
+import pt.ua.workwheels.telemetry.domain.FaultOutbox;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
 
@@ -32,6 +34,15 @@ class TelemetryConfiguration {
     @Bean
     LatestTelemetryStore latestTelemetryStore(JdbcClient jdbc) {
         return new JdbcLatestTelemetryStore(jdbc);
+    }
+
+    /**
+     * The fault outbox (WW-28, decision E2); also published as {@code telemetry.api.PendingFaults}
+     * for maintenance. Its table is not tenant-owned, so it needs no scope.
+     */
+    @Bean
+    JdbcFaultOutbox faultOutbox(JdbcClient jdbc) {
+        return new JdbcFaultOutbox(jdbc);
     }
 
     @Bean
@@ -74,6 +85,7 @@ class TelemetryConfiguration {
         TelemetryIngestion telemetryIngestion(
                 FleetApi fleet,
                 LatestTelemetryStore store,
+                FaultOutbox faults,
                 TelemetryMetrics metrics,
                 TelemetryProperties properties,
                 TransactionTemplate transaction) {
@@ -81,11 +93,12 @@ class TelemetryConfiguration {
                     new TelemetryService(
                             fleet,
                             store,
+                            faults,
                             metrics,
                             Clock.systemUTC(),
                             properties.maxFutureSkew(),
                             MqttIngestion::afterCommit);
-            // The upsert and the maintenance call commit or roll back together.
+            // The upsert, the fault outbox rows and the vehicle block commit or roll back together.
             // The MQTT thread has no caller, so it states its scope explicitly (ADR 0016); it must
             // be bound before the transaction begins.
             return observation ->
