@@ -13,6 +13,7 @@ import pt.ua.workwheels.fleet.domain.VehicleIdentifierTakenException;
 import pt.ua.workwheels.fleet.domain.VehicleNotFoundException;
 import pt.ua.workwheels.fleet.domain.VehicleRepository;
 import pt.ua.workwheels.fleet.domain.VehicleState;
+import pt.ua.workwheels.fleet.domain.VehicleStatus;
 import pt.ua.workwheels.fleet.domain.VehicleType;
 import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
 
@@ -61,6 +62,11 @@ class PostgresVehicleRepository implements VehicleRepository {
     }
 
     @Override
+    public Optional<Vehicle> findByIdForUpdate(UUID id) {
+        return jpa.findByIdForUpdate(id).map(PostgresVehicleRepository::toDomain);
+    }
+
+    @Override
     public Optional<Vehicle> findByIdentifier(String identifier) {
         return jpa.findByIdentifier(identifier).map(PostgresVehicleRepository::toDomain);
     }
@@ -79,11 +85,25 @@ class PostgresVehicleRepository implements VehicleRepository {
                 .toList();
     }
 
+    @Override
+    public List<VehicleStatus> findAllStatuses() {
+        return jpa.findAllStatusRows().stream()
+                .map(r ->
+                        new VehicleStatus(
+                                r.getId(),
+                                VehicleType.valueOf(r.getType()),
+                                VehicleState.valueOf(r.getState()),
+                                Boolean.TRUE.equals(r.getActive()),
+                                r.getOrganizationId()))
+                .toList();
+    }
+
     private static void copyMutable(Vehicle vehicle, VehicleEntity entity) {
         entity.setType(vehicle.type().name());
         entity.setState(vehicle.state().name());
         entity.setActive(vehicle.active());
         entity.setOrganizationId(vehicle.organizationId());
+        entity.setCurrentHubId(vehicle.currentHubId());
         // Replace only when different, so an unchanged edit does not bump the version.
         if (!entity.getAttributes().equals(vehicle.attributes())) {
             entity.getAttributes().clear();
@@ -100,6 +120,7 @@ class PostgresVehicleRepository implements VehicleRepository {
                 entity.isActive(),
                 new HashMap<>(entity.getAttributes()),
                 entity.getOrganizationId(),
+                entity.getCurrentHubId(),
                 entity.getVersion());
     }
 }

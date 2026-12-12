@@ -27,6 +27,16 @@ Counted as failed: network errors and any HTTP status other than 200, 201, 409 a
 
 **Approval.** Agreed by the Product Owner (Afonso) on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)); record it also as a Jira comment on WW-57. The numbers are working figures to be recalibrated after the first baseline run on representative data (I4).
 
+### SLO5: dashboard endpoints
+
+`app/load/k6-dashboards.js` (Jira WW-164) reads `GET /api/v1/dashboard/fleet` and `GET /api/v1/dashboard/tickets` with 25 users and fails above p95 800 ms. The server side of the same window can be read from Prometheus (WW-117 buckets):
+
+```promql
+histogram_quantile(0.95, sum by (le, uri) (increase(http_server_requests_seconds_bucket{job="backend",uri=~"/api/v1/dashboard/.*"}[5m])))
+```
+
+A run on a developer machine is recorded as a local measurement; SLO5 is only met or missed on the reference environment above.
+
 ## 2. Business KPIs versus technical metrics
 
 | Kind | Metric | Definition | Source | Owner |
