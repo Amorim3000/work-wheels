@@ -104,6 +104,18 @@ Claude Code (Opus 5.5) wrote the code, tests and this handoff, under the impleme
 
 A human review is still required before merge.
 
+## 5. Follow-up fixes from the WW-86 session (2026-12-12)
+
+Requested by the implementation owner when WW-86 started; each with a regression test that failed first (evidence kept with the WW-86 handoff).
+
+- **An account holding ADMIN could be changed by the shared service.** `MembershipPolicy.mayChange` sees the actor's roles, not the target's; an ADMIN or FLEET_MANAGER could change the rows of a FLEET_MANAGER + ADMIN account. The service now refuses any target holding ADMIN with `403 TARGET_NOT_ALLOWED` (contract: "a target outside the actor's authority"). Because the ADMIN row has no organization and a client scope cannot see it, the account carries `holds_admin` (kept by a trigger, V17).
+- **One organization per account was not enforced, and `ON CONFLICT DO NOTHING` could hide it.** V17 adds `account.organization_id` (set by the first membership, never changed) and a composite foreign key `membership (subject, organization_id) → account (subject, organization_id)`: a membership in another organization is refused by the database, whatever the writer. The service no longer uses `ON CONFLICT DO NOTHING`; it inserts only the roles the person does not hold, so a conflict fails the change instead of reporting success.
+- **Roles in the wrong kind of organization.** An ADMIN could have set FLEET_MANAGER on a client employee (the row would have landed in the client organization). The service refuses roles that do not fit the organization kind (`403 TARGET_NOT_ALLOWED`); V17's trigger refuses operator roles outside the operator organization, client roles outside a client one, an organization on ADMIN, and ADMIN on a client account.
+- **Multi-role actors** (FLEET_MANAGER + ADMIN): tested; the actor gets the union of its rows and nothing more.
+- **DEC-20** ("a new department starts with quota = F") now runs in `departments.feature` through WW-23's quota endpoint.
+- V17 refuses to run, with an explicit message and no change, if existing data already breaks one of these rules (`FlywayUpgradeIT`).
+- Merge fix: the WW-23 seed regression test uses the application connection here, not the verification connection (which is outside the transaction).
+
 ## 4. Sign-off
 
 - **Author handoff:** completed on 2026-12-11 (head SHA in PR #110).

@@ -113,7 +113,7 @@ class DevSeeder implements ApplicationRunner {
         LOG.info("Development seed applied ({} personas)", PERSONAS.size());
     }
 
-    private void org(UUID id, String name, String kind) {
+    void org(UUID id, String name, String kind) {
         // One system-scope transaction: the organization (WW-22 RLS) and, for a client, its WW-23
         // default rules; a row a client manager already changed is kept.
         TenantContext.system(() ->

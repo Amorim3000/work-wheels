@@ -122,8 +122,6 @@ class RulesController {
         }
     }
 
-    record Warning(String code, String detail, long sumEffectiveCapacity, int allocatedVehicles) {}
-
     record RuleCapacityResponse(
             UUID hubId,
             Integer ruleCapacity,
@@ -134,19 +132,7 @@ class RulesController {
             List<Warning> warnings) {
         static RuleCapacityResponse of(HubDetails details, CapacityDecision decision) {
             var h = details.hub();
-            List<Warning> warnings =
-                    decision.marginWarning()
-                            ? List.of(
-                                    new Warning(
-                                            "HUB_MARGIN_LOW",
-                                            "Fewer than the margin of places would stay free: "
-                                                    + decision.sumEffectiveCapacity()
-                                                    + " effective places for "
-                                                    + decision.allocatedVehicles()
-                                                    + " allocated vehicles",
-                                            decision.sumEffectiveCapacity(),
-                                            decision.allocatedVehicles()))
-                            : List.of();
+            List<Warning> warnings = Warning.of(decision);
             return new RuleCapacityResponse(
                     h.id(),
                     h.ruleCapacity(),
