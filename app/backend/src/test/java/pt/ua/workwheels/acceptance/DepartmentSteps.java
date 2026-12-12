@@ -63,6 +63,7 @@ public class DepartmentSteps {
     private JdbcClient verify;
     private final Map<String, Org> orgs = new LinkedHashMap<>();
     private final RulesSteps rules;
+    private final HubSteps hubs;
     private final Map<String, String> people = new HashMap<>();
     private final Map<String, String> orgOf = new HashMap<>();
     private final Map<String, List<String>> personSnapshot = new HashMap<>();
@@ -81,8 +82,10 @@ public class DepartmentSteps {
             Environment environment,
             MembershipService memberships,
             AuthentikClient authentik,
-            RulesSteps rules) {
+            RulesSteps rules,
+            HubSteps hubs) {
         this.rules = rules;
+        this.hubs = hubs;
         this.api = api;
         this.appJdbc = appJdbc;
         this.tx = tx;
@@ -101,6 +104,9 @@ public class DepartmentSteps {
         verify = SystemJdbc.client(environment);
         orgs.put(a, db.client(a));
         orgs.put(b, db.client(b));
+        // The WW-105/WW-23 vehicle steps ("{org} has {n} allocated vehicles") use these too.
+        hubs.registerOrganization(a, orgs.get(a).id());
+        hubs.registerOrganization(b, orgs.get(b).id());
     }
 
     @Given("{string} is the only active client manager of {string}")
@@ -235,6 +241,20 @@ public class DepartmentSteps {
             throw new IllegalStateException(e);
         }
         record(api.send("POST", "/api/v1/departments", body));
+    }
+
+    /** DEC-20: read through WW-23's quota endpoint, as the signed-in client manager. */
+    @Then("the quota of department {string} is {int}")
+    public void quotaOf(String name, int quota) {
+        HttpResponse<String> list = api.send("GET", "/api/v1/departments", null);
+        assertThat(list.statusCode()).as(list.body()).isEqualTo(200);
+        List<String> ids =
+                JsonPath.read(list.body(), "$[?(@.name == '" + expandName(name) + "')].id");
+        assertThat(ids).as("department %s", name).hasSize(1);
+        HttpResponse<String> read =
+                api.send("GET", "/api/v1/departments/" + ids.get(0) + "/quota", null);
+        assertThat(read.statusCode()).as(read.body()).isEqualTo(200);
+        assertThat((int) JsonPath.read(read.body(), "$.configuredQuota")).isEqualTo(quota);
     }
 
     @When("I list the departments")

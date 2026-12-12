@@ -5,7 +5,6 @@
 #
 # Only the scenarios that can run now are here: the CI quality gate refuses skipped tests, so nothing is tagged @wip.
 # These stay in the test design (not executed) until their dependency exists:
-#   - Scenario: A new department starts with quota equal to the organization's allocated vehicles (DEC-20)
 #   - Scenario: Granting EMPLOYEE takes effect from the next request, without a new sign-in
 #   - Scenario: Removing CLIENT_MANAGER from one of two client managers is allowed (positive control for the guard)
 #   - Scenario: Removing the last active client manager's role (XD-15a)
@@ -16,7 +15,7 @@
 #   - Scenario: Existing bookings keep their department after a move; new bookings use the new one
 #   - Scenario: A booking that ends exactly at the move instant is not counted after it ends
 #   - Examples row: only bookings in the past
-# Why each one waits: WW-23's quota endpoint; DEC-09 (role authority, ADR amendment); WW-86's admin endpoint for the
+# Why each one waits: DEC-09 (role authority, ADR amendment); WW-86's admin endpoint for the
 # DEC-08 role removal (LastClientManagerIT covers the shared guard); Q14, whose official-rule oracle disagrees with the
 # plan's provisional 409 LAST_ROLE (DepartmentsApiIT covers the provisional rule); WW-30/31/87 for bookings and trips.
 # The "browser session" steps send an access token issued before the change: this suite talks HTTP and cannot sign in to
@@ -60,6 +59,15 @@ Feature: Manage departments and employees (US02)
     And the response has name "Cardiology" and isDefault false
     And the department list of "Org A" contains "Cardiology" exactly 1 time
     And the department list of "Org B" does not contain "Cardiology"
+
+  @TEST_pending @AC1
+  Scenario: A new department starts with quota equal to the organization's allocated vehicles (DEC-20)
+    # Developer contract with WW-23 (initial-quota rule, XD-07). The quota is read through WW-23's endpoint.
+    Given "Org A" has 12 allocated vehicles
+    And I am signed in as "rui"
+    When I create the department "Oncology"
+    Then the response status is 201
+    And the quota of department "Oncology" is 12
 
   @TEST_pending @AC1
   Scenario: The list holds only the caller's departments, ordered by name, with one default
