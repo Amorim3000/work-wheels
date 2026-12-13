@@ -43,6 +43,6 @@ Second look on 2026-12-08 at http://localhost:3020: the stack was rebuilt from a
 ## W26-D1 after the Product Owner decision (2026-12-13)
 
 - Change: `TicketService.summary()` counts every unresolved ticket within the WW-116 time threshold; the ticket list still highlights only unassigned ones. The time rule is one private method, `isWithinDeadlineThreshold`, used by both.
-- Local, on the rebased-on-`main` head: `TicketSummaryTest` 5/5, `TicketServiceTest` 44/44, `SlaPolicyTest` 15/15, `FleetDashboardServiceTest` 10/10; `DashboardApiIT` 19/19, `TicketApiIT` 35/35, `AcceptanceIT` 39/39 (feature AC4 now expects 2 more near-deadline tickets).
+- Local, on `40a86fd` plus this change: `TicketSummaryTest` 5/5, `TicketServiceTest` 44/44, `SlaPolicyTest` 15/15, `FleetDashboardServiceTest` 10/10; `DashboardApiIT` 19/19, `TicketApiIT` 35/35, `AcceptanceIT` 39/39 (feature AC4 now expects 2 more near-deadline tickets).
 - Negative control: with the summary back on the old "unassigned only" rule, `TicketSummaryTest` fails 1 of 5 (expected 3). Code restored.
 - Not run locally: the e2e suite (only the bound in `dashboard.spec.ts` changed: near deadline ≤ open, no longer ≤ unassigned); it runs in CI.
