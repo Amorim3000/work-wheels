@@ -306,7 +306,7 @@ function RuleCapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
 }
 
 /** Client manager page (WW-23): rules of use, department quotas and types, hub rule capacities. */
-export function RulesOfUsePanel() {
+export function RulesOfUsePanel({ reloadKey }: { reloadKey?: number }) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [hubs, setHubs] = useState<Hub[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -319,7 +319,8 @@ export function RulesOfUsePanel() {
       })
       .catch((e: unknown) => setError(e instanceof ApiError ? e.code : "NETWORK_ERROR"));
   }, []);
-  useEffect(load, [load]);
+  // reloadKey changes when another panel changed departments.
+  useEffect(load, [load, reloadKey]);
 
   if (error)
     return (

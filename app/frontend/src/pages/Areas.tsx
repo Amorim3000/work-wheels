@@ -212,13 +212,14 @@ export function FleetArea() {
 }
 export function ClientArea() {
   const { orgs } = useOrgs();
+  const [departmentChanges, setDepartmentChanges] = useState(0);
   return (
     <>
       <h1>Client organization</h1>
       <Stats path="/api/v1/demo/client" title="Organization overview" />
       <Orgs orgs={orgs} />
-      <DepartmentsPanel />
-      <RulesOfUsePanel />
+      <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
+      <RulesOfUsePanel reloadKey={departmentChanges} />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
   );
