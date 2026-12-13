@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type FieldError } from "../api";
 import type { Hub } from "./Hubs";
+import { useBusy } from "../useBusy";
 
 /** Rules of use as the client manager API returns them (WW-23, contracts/rules-http-api.md). */
 export interface Rules {
@@ -59,7 +60,7 @@ export function refusalText(code: string, allocatedVehicles?: number): string {
       allocatedVehicles === undefined
         ? "The quota cannot exceed the organization's allocated vehicles."
         : `The quota cannot exceed the organization's ${allocatedVehicles} allocated vehicles.`,
-    USE_RULES_VERSION_CONFLICT: "Someone else changed the rules. Reload and try again.",
+    USE_RULES_VERSION_CONFLICT: "Someone else changed the rules. They were reloaded: check them and try again.",
     RULE_CAPACITY_ABOVE_PHYSICAL: "Refused: the rule capacity cannot exceed the hub's physical capacity.",
     HUB_CAPACITY_BELOW_OCCUPANCY: "Refused: more vehicles are parked at this hub than the new rule capacity.",
     HUB_CAPACITY_BELOW_FLEET: "Refused: your hubs would have fewer places than your allocated vehicles.",
@@ -112,9 +113,19 @@ function RulesForm({ rules, onSaved }: { rules: Rules; onSaved: () => void }) {
   const set = (k: keyof typeof initial) => (e: { target: { value: string } }) =>
     setForm({ ...form, [k]: e.target.value });
   const invalid = (field: string) => result?.fields?.some((f) => f.field === field) || undefined;
+  const [busy, run] = useBusy();
+  // A newer version (our save, or a reload after a conflict) replaces the values shown.
+  useEffect(() => {
+    setVersion(rules.version);
+    setForm(initial);
+  }, [rules.version]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await run(save);
+  }
+
+  async function save() {
     setResult(null);
     try {
       const saved = await api<Rules>(`/api/v1/organizations/${rules.organizationId}/rules`, {
@@ -132,6 +143,7 @@ function RulesForm({ rules, onSaved }: { rules: Rules; onSaved: () => void }) {
       onSaved();
     } catch (e) {
       setResult(failure(e));
+      if (e instanceof ApiError && e.code === "USE_RULES_VERSION_CONFLICT") onSaved();
     }
   }
 
@@ -152,7 +164,7 @@ function RulesForm({ rules, onSaved }: { rules: Rules; onSaved: () => void }) {
       <p className="muted">
         Deposit: {(rules.depositAmountCents / 100).toFixed(2)} {rules.depositCurrency} (set by the operator)
       </p>
-      <button>Save rules</button>
+      <button disabled={busy}>Save rules</button>
       <Message result={result} />
     </form>
   );
@@ -161,8 +173,12 @@ function RulesForm({ rules, onSaved }: { rules: Rules; onSaved: () => void }) {
 function QuotaForm({ department, onSaved }: { department: Department; onSaved: () => void }) {
   const [value, setValue] = useState(String(department.quota.configuredQuota));
   const [result, setResult] = useState<Result | null>(null);
+  const [busy, run] = useBusy();
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await run(save);
+  }
+  async function save() {
     setResult(null);
     try {
       const saved = await api<Quota>(`/api/v1/departments/${department.id}/quota`, {
@@ -186,7 +202,7 @@ function QuotaForm({ department, onSaved }: { department: Department; onSaved: (
           aria-invalid={result?.fields?.some((f) => f.field === "quota") || undefined}
         />
       </label>
-      <button>Save quota</button>
+      <button disabled={busy}>Save quota</button>
       <Message result={result} />
     </form>
   );
@@ -202,8 +218,12 @@ function TypesForm({ department, onSaved }: { department: Department; onSaved: (
     else next.add(type);
     setRestricted(next);
   };
+  const [busy, run] = useBusy();
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await run(save);
+  }
+  async function save() {
     setResult(null);
     try {
       const saved = await api<VehicleTypes>(`/api/v1/departments/${department.id}/vehicle-types`, {
@@ -232,7 +252,7 @@ function TypesForm({ department, onSaved }: { department: Department; onSaved: (
           </label>
         ))}
       </fieldset>
-      <button>Save vehicle types</button>
+      <button disabled={busy}>Save vehicle types</button>
       <Message result={result} />
     </form>
   );
@@ -241,7 +261,9 @@ function TypesForm({ department, onSaved }: { department: Department; onSaved: (
 function RuleCapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
   const [value, setValue] = useState(hub.ruleCapacity === null ? "" : String(hub.ruleCapacity));
   const [result, setResult] = useState<Result | null>(null);
-  async function send(ruleCapacity: number | null | undefined) {
+  const [busy, run] = useBusy();
+  const send = (ruleCapacity: number | null | undefined) => run(() => save(ruleCapacity));
+  async function save(ruleCapacity: number | null | undefined) {
     setResult(null);
     try {
       const saved = await api<Hub>(`/api/v1/hubs/${hub.id}/rule-capacity`, {
@@ -274,8 +296,8 @@ function RuleCapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
         Rule capacity for {hub.name} (physical {hub.physicalCapacity})
         <input inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} />
       </label>
-      <button>Save rule capacity</button>
-      <button type="button" onClick={() => void send(null)}>
+      <button disabled={busy}>Save rule capacity</button>
+      <button type="button" disabled={busy} onClick={() => void send(null)}>
         Clear rule capacity
       </button>
       <Message result={result} />
@@ -295,7 +317,7 @@ export function RulesOfUsePanel() {
         setHubs(h);
         setError(null);
       })
-      .catch((e: ApiError) => setError(e.code));
+      .catch((e: unknown) => setError(e instanceof ApiError ? e.code : "NETWORK_ERROR"));
   }, []);
   useEffect(load, [load]);
 
