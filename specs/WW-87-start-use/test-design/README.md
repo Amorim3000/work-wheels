@@ -106,7 +106,7 @@ WW-94 has 6 approved items for 8 ACs and mixes behaviours. It must be split into
 | Mutation targets | yes | no | no | no | no |
 | Stripe test-mode scenarios (T.01–T.07) | yes | no | **no, opt-in, never now** | no | no |
 
-Gherkin syntax: no Gherkin parser is installed (`python3 -I -c "import gherkin"` fails) and nothing was installed. Structure was checked by a local script (keywords, table column counts, outline placeholders versus example headers); it is not a parser. A real parse is a first step of implementation.
+Gherkin syntax & consolidation: parsed with `io.cucumber:gherkin:43.0.0` (1 file, 132 scenarios, 239 pickles, 0 parse errors). Audit note (2026-12-13): 13 scenarios (`A1.04` polling, `A2.06/07`, `A3.02..05`, `A4.02`, `A6.10/11`, `L.03/04` harness self-tests, and 7 bloat pickles in `A8b.01`/`A8c.01`) are flagged for consolidation (target 119 scenarios / 193 pickles) upon QA sign-off; split `-X` by layer before Xray import. Note also line 25 count: 97 `@behaviour` scenarios (`97+26+7+2 = 132`).
 
 ## FINDINGS
 

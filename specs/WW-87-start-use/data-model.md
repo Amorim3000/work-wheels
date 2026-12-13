@@ -25,6 +25,8 @@ Both tables: `organization_id uuid NOT NULL`, `ENABLE` + `FORCE ROW LEVEL SECURI
 
 Constraints and indexes
 - `UNIQUE (booking_id) WHERE status <> 'START_FAILED'` — at most one live attempt or trip per booking; "one booking produces zero or one trip" (Spec §3.1).
+- `UNIQUE (vehicle_id) WHERE status IN ('IN_PROGRESS', 'OVERDUE')` (`uq_trip_active_vehicle`) — DB safeguard for `(I-T2)`, preventing two active trips on the same vehicle.
+- **No FKs from `trip` or `ledger_entry` to `organization` or `department`:** prevents implicit PostgreSQL `FOR KEY SHARE` locks on `organization`/`department` after `booking`/`vehicle` locks (deadlock freedom).
 - `CHECK (status <> 'IN_PROGRESS' OR (actual_start IS NOT NULL AND planned_end IS NOT NULL AND start_hub_id IS NOT NULL))`.
 - For WW-88: FK `(end_hub_id, organization_id) → hub (id, organization_id)`; `CHECK (status <> 'COMPLETED' OR (actual_end IS NOT NULL AND end_hub_id IS NOT NULL AND actual_end >= actual_start))`; `CHECK (full_hub_extension_at IS NULL OR status IN ('IN_PROGRESS','OVERDUE','COMPLETED','RECOVERED'))` (as requested in branch `WW-88-end-use`, `specs/WW-88-end-use/data-model.md`).
 - `INDEX (status, planned_end) WHERE status IN ('IN_PROGRESS','OVERDUE')` for WW-118; `INDEX (subject, actual_start DESC)`; `INDEX (organization_id, actual_end) WHERE status='COMPLETED'` for the reporting read; `INDEX (booking_id)`.
@@ -37,7 +39,7 @@ Invariants (checked by tests, enforced where marked): (I-T1) `IN_PROGRESS` impli
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid PK | |
-| `organization_id`, `department_id` | uuid | BR15 attribution; no invoice |
+| `organization_id`, `department_id` | uuid | BR15 attribution; no invoice; **no FK to `organization` or `department`** (prevents lock-order inversion) |
 | `trip_id` | uuid NOT NULL | **no FK**: billing must not depend on booking's tables, and the ledger outlives a rolled-back attempt row. Integrity checked by an after-run query. |
 | `kind` | text CHECK in (`DEPOSIT_HOLD`,`DEPOSIT_RELEASE`,`DEPOSIT_CAPTURE`,`OVERTIME`) | D-08. This story writes `DEPOSIT_HOLD` and `DEPOSIT_RELEASE`; WW-88/WW-118 use the others. |
 | `idempotency_key` | text NOT NULL UNIQUE | `trip:{tripId}:{kind}` (D-08; ≤ 255 chars) |

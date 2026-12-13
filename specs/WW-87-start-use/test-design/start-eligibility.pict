@@ -23,7 +23,7 @@ Time:         before_start, at_start, mid_window, last_second, at_deadline
 Reading:      fresh_19, fresh_20, fresh_100, unknown, stale_just_over, stale_at_limit
 VehicleState: RESERVED, AVAILABLE, IN_USE, MAINTENANCE, RETIRED
 Active:       yes, no
-Location:     at_hub, in_transit, other_hub
+Location:     at_hub, in_transit, other_hub, none
 Alternative:  none, eligible, ineligible_battery, ineligible_hub
 Hold:         accept, refuse, timeout_executed, timeout_not_executed
 
@@ -32,9 +32,10 @@ IF [Caller] <> "owner" THEN [Time] = "mid_window" AND [Reading] = "fresh_100" AN
 IF [Time] IN {"before_start", "at_deadline"} THEN [Reading] = "fresh_100" AND [VehicleState] = "RESERVED" AND [Active] = "yes" AND [Location] = "at_hub" AND [Hold] = "accept";
 # stale_at_limit is the boundary instant and is pending PO: keep it only in owner / mid_window cases.
 IF [Reading] = "stale_at_limit" THEN [Time] = "mid_window" AND [Caller] = "owner";
-# Physical consistency of the fixture.
-IF [VehicleState] = "IN_USE" THEN [Location] = "other_hub";
+# Physical consistency of the fixture (D-05: IN_USE and in_transit vehicles have no currentHub -> Location = "none").
+IF [VehicleState] = "IN_USE" THEN [Location] = "none";
 IF [VehicleState] = "RETIRED" THEN [Active] = "no";
 IF [Location] = "in_transit" THEN [VehicleState] <> "IN_USE";
+# Note: L31 collapses non-owner Callers to mid_window/fresh_100; evaluate { Caller, Time, Reading } @ 3 in a dedicated submodel without L31 if precedence is fixed.
 # The hold is only reachable when a vehicle can be used; keep one Hold value when the start is refused earlier.
 IF [Caller] <> "owner" THEN [Hold] = "accept";

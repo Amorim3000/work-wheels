@@ -47,7 +47,7 @@ Key rules: derived from the ledger row only; ≤ 255 characters (S5); parameters
 | `4xx` parameter error (`400`, `401`, `403`) | our bug or misconfiguration; Stripe did not execute or saved the same error | stays PENDING, alert; after N attempts FAILED with `PAYMENT_UNRESOLVED` | `503`/`PAYMENT_PENDING` per cause; never silently ignored |
 | `409` | same key still executing (S11) | PENDING | `PAYMENT_PENDING`; retry same key |
 | `429` | rate limited (Stripe: 25 requests per second per endpoint and in sandbox, 100 in live mode, S25) | PENDING, backoff; metric `workwheels.billing.provider.calls{outcome=RATE_LIMITED}` + alert | `PAYMENT_PENDING` |
-| `5xx` (incl. `500`) | indeterminate (S10); the saved result may be an error replayed for 24 h (S6) | PENDING; resolve by **retrieve** before anything else | `PAYMENT_PENDING` |
+| `5xx` (incl. `500`) | indeterminate (S10); **Stripe saves `500` responses for 24 h under the same `Idempotency-Key` (S6)**. On `confirm`, first `retrieve`: if `requires_capture` → `SUCCEEDED`; if declined → `FAILED`; if still unconfirmed (`requires_payment_method`/`requires_confirmation`) and `500` was returned, mark attempt `START_FAILED` + `requestRelease` so the user's next tap uses a new `tripId` instead of looping on a 24 h replayed `500`. Same on explicit `create` `500` with null `provider_ref` | `START_FAILED` (explicit `5xx` body) / `PENDING` (unknown) | `PAYMENT_PENDING` / retry opens fresh attempt |
 | timeout, reset, DNS | unknown | PENDING | `PAYMENT_PENDING` |
 | retrieve says `requires_capture` | hold exists | SUCCEEDED | next retry activates |
 | retrieve says `canceled` | no hold (expired, cancelled by us) | FAILED if we never wanted it cancelled, CLOSED if the booking ended | |
