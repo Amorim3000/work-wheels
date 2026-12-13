@@ -210,6 +210,11 @@ class FlywayUpgradeIT {
         // V19 (WW-91): one BASELINE per vehicle with its values at the upgrade, no invented past.
         assertThat(scalar("upgrade", BASELINES))
                 .isEqualTo("RESERVED/false/3:SYSTEM,MAINTENANCE/false/0:SYSTEM");
+        assertThat(
+                        scalar(
+                                "upgrade",
+                                "SELECT relrowsecurity::text || relforcerowsecurity::text FROM pg_class WHERE relname = 'vehicle_lifecycle_change' AND relnamespace = 'upgrade'::regnamespace"))
+                .isEqualTo("truetrue");
         assertThat(scalar("upgrade", "SELECT role FROM membership WHERE subject = 'sub-1'"))
                 .isEqualTo("FLEET_MANAGER");
         assertThat(
