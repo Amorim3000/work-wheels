@@ -17,7 +17,7 @@ Most behaviour already has tests. The work is (1) to prove each acceptance crite
 | End to end | Playwright + axe | Landing per role, sign-in refusal page, registration page (new) |
 | Security | optional ZAP baseline (Jira says optional) against the registration route in isolation | Not claimed as planned until authorized |
 | Mutation | PIT on `EmailAddress`, `RegistrationPolicy` | Planned, per WW-104 method; goal at least 80% for critical Java modules (team objective, QA Manual §3.3, not a Sonar threshold), every survivor classified, thresholds never changed to pass |
-| Concurrency | JUnit + threads/latches | Two requests for one e-mail; domain removal versus binding; deactivation versus binding (exists as `AccountConcurrencyIT` on the stack) |
+| Concurrency | JUnit + threads/latches | Two requests for one e-mail; domain removal versus binding; domain removal versus the registration worker; deactivation versus binding (exists as `AccountConcurrencyIT` on the stack) |
 | Load | k6 | Not applicable (no SLO on registration); throttle behaviour checked functionally |
 
 Oracle ownership: expected statuses and codes come from this spec and `contracts/`, written by QA/test designer; a developer may not weaken them. Isolation tests use two organizations and the non-BYPASSRLS role (XD-16).
@@ -102,7 +102,7 @@ Rows are the callers; columns are the checks of AC3 and AC4. "Existing" lists te
 
 ## Concurrency, isolation, restart risks
 
-Binding is idempotent for the same subject (`ProvisioningIT.concurrentFirstRequestsOfTheSameIdentityBothGetTheMembership`, stack `AccountConcurrencyIT`). New: domain allocation race (PK), domain removal versus binding, registration duplicates. The session store is in memory, so a backend restart signs browsers out (silently while Authentik lives); a test of this is not planned (known limitation in `authentication.md`).
+Binding is idempotent for the same subject (`ProvisioningIT.concurrentFirstRequestsOfTheSameIdentityBothGetTheMembership`, stack `AccountConcurrencyIT`). New: domain allocation race (PK), domain removal versus binding, domain removal versus the registration worker (removal commits between the worker's insert and its Authentik call or mail: no link is sent, the invitation ends REVOKED and the Authentik invitation is deleted; removal committing first: the worker inserts nothing; scenario to be designed and approved by QA), registration duplicates. The session store is in memory, so a backend restart signs browsers out (silently while Authentik lives); a test of this is not planned (known limitation in `authentication.md`).
 
 ## Planned for later sessions
 

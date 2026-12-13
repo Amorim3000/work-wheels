@@ -28,10 +28,10 @@ Constant work on the request thread (`RegistrationController`): parse the body (
 Worker (`RegistrationService.register(rawEmail, name)`), system scope (the lookup runs before any tenant; XD-16), **no database transaction held across a remote call**:
 
 1. Normalize again; refuse malformed as "not eligible".
-2. Short system-scope read of `organization_domain` by exact domain, own transaction, closed. Not found: stop.
+2. Short system-scope read of `organization_domain` by exact domain, own transaction, closed. Not found: stop. (This read is only a fast exit; the decisive check is in step 4.)
 3. `authentik.userExists(email)` and local check (`account.email`, any status; stack V15/V18): exists: stop. (Remote call, no transaction open.)
-4. Short transaction: `INSERT invitation (source DOMAIN, EMPLOYEE, org, default dept, invited_by 'system:domain-registration', PENDING, expires_at +72 h)`, commit. On `DuplicateKeyException` (a pending invitation exists, or a concurrent request won): stop. This also gives precedence to an explicit invitation (W85-Q5).
-5. Outside any transaction: create the Authentik invitation, store `authentik_invitation` (short transaction), send the mail. The compensation helpers of `InvitationService` (`withdrawOnRollback`, deterministic name `ww-<id>`) are reused; the transaction shape is not (`invite()` keeps its single transaction, unchanged). This difference is a design point to agree with Afonso (W85-Q13).
+4. Short transaction: `SELECT ... FROM organization_domain WHERE domain = ? FOR KEY SHARE` (or `FOR SHARE`); no row: stop. In the same transaction `INSERT invitation (source DOMAIN, EMPLOYEE, org, default dept, invited_by 'system:domain-registration', PENDING, expires_at +72 h)`, commit. Domain removal takes `FOR UPDATE` on the same row first, so the two serialize: either the invitation is inserted before the removal (and the removal revokes it) or the worker finds no row and stops. On `DuplicateKeyException` (a pending invitation exists, or a concurrent request won): stop. This also gives precedence to an explicit invitation (W85-Q5).
+5. Outside any transaction: re-check the domain row and that the invitation is still PENDING (short read) immediately before the Authentik call and again before sending the mail; if the domain vanished or the invitation was revoked, compensate (revoke the local row if still PENDING, delete the Authentik invitation by name) and send nothing. Then create the Authentik invitation, store `authentik_invitation` (short transaction), send the mail. The compensation helpers of `InvitationService` (`withdrawOnRollback`, deterministic name `ww-<id>`) are reused; the transaction shape is not (`invite()` keeps its single transaction, unchanged). This difference is a design point to agree with Afonso (W85-Q13).
 6. Any `RestClientException` or `MailException`: revoke the local row in a short transaction, delete the Authentik invitation by name, log and count the failure. The caller already has its 202 (W85-Q6).
 
 Residual, accepted for the first version (PO, W85-Q6): items on the queue are lost on a restart; the person repeats the request.
@@ -56,12 +56,12 @@ Global order: `account (SHARE for the acting user, UPDATE for admin) -> membersh
 | --- | --- | --- |
 | Bind invitation (existing) | `account` row `FOR UPDATE` (`lockedStatus`), `invitation` row (UPDATE), `membership` insert (trigger updates `account`) | stack `JdbcMembershipService.java:178-229, 299-304` |
 | Provision ADMIN (existing) | `account` `FOR UPDATE OF a` | stack `:254-283` |
-| Registration worker | none on `account` (no row yet); unique index on pending e-mail serializes duplicates; each transaction is short and none spans a remote call | new |
-| Allocate or remove domain | `organization` row `FOR UPDATE`, then `organization_domain`, `invitation` | new, consistent with the order |
+| Registration worker | none on `account` (no row yet); `organization_domain` row `FOR KEY SHARE` in the transaction that inserts the invitation (a new leaf lock, taken after the `organization` lock in the global order; the worker holds no `organization` lock, so it takes the domain row alone); unique index on pending e-mail serializes duplicates; each transaction is short and none spans a remote call | new |
+| Allocate or remove domain | `organization` row `FOR UPDATE`, then `organization_domain` row `FOR UPDATE` (before the delete and before revoking), then `invitation` | new, consistent with the order |
 | Sign-in refusal check | none (read only of `account.status`) | new method |
 | Deactivation (WW-86, consumed) | `account` exclusive first | `AccountAdministration.deactivate` |
 
-Race to check: deactivation versus first binding (already serialized by the account lock, `AccountConcurrencyIT`); removal of a domain versus binding of a DOMAIN invitation (binding consumes an invitation that removal revoked in the same transaction: the UPDATE sees REVOKED and affects zero rows).
+Races to check: removal of a domain versus the registration worker (lookup, insert invitation, Authentik call, mail): serialized by the domain row lock above, and the re-checks before the Authentik call and before the mail close the window after the insert; deactivation versus first binding (already serialized by the account lock, `AccountConcurrencyIT`); removal of a domain versus binding of a DOMAIN invitation (binding consumes an invitation that removal revoked in the same transaction: the UPDATE sees REVOKED and affects zero rows).
 
 ## Deactivated sign-in (AC5)
 

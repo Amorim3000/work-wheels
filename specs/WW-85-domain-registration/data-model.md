@@ -65,4 +65,4 @@ stateDiagram-v2
 3. `organization_domain.domain` is globally unique and ASCII lower case.
 4. A domain is never re-evaluated after binding: `account.organization_id` is fixed by its first membership (stack V17).
 5. A DEACTIVATED account is never given a membership by any path (binding returns empty; stack `JdbcMembershipService.java:181`).
-6. A DOMAIN invitation whose domain is removed from the organization is REVOKED in the same transaction as the removal.
+6. A DOMAIN invitation whose domain is removed from the organization is REVOKED in the same transaction as the removal. The registration worker inserts a DOMAIN invitation only while holding `FOR KEY SHARE` on the `organization_domain` row, and removal locks that row `FOR UPDATE` first, so no DOMAIN invitation can be created after the removal commits.

@@ -46,7 +46,7 @@ Side effects only when eligible, produced by the worker after the response: one 
 | `PUT /api/v1/organizations/{id}/email-domains` | FLEET_MANAGER | Replaces the list; CSRF required on the browser chain; `If-Match`/version as WW-13's organization update (to agree) |
 | (HEAD) | as GET | own rule in `routes()` |
 
-Errors for PUT: 401 no credential; 403 other roles incl. ADMIN and Client Manager; 404 unknown or non-client organization; 409 `DOMAIN_TAKEN` (shown to operators only, who see every organization); 422 `VALIDATION_FAILED` with field `domains[i]` (malformed, not ASCII-LDH after normalization, denied public-mailbox domain, more than N domains, N Proposed 10). Removing a domain revokes its pending DOMAIN invitations in the same transaction.
+Errors for PUT: 401 no credential; 403 other roles incl. ADMIN and Client Manager; 404 unknown or non-client organization; 409 `DOMAIN_TAKEN` (shown to operators only, who see every organization); 422 `VALIDATION_FAILED` with field `domains[i]` (malformed, not ASCII-LDH after normalization, denied public-mailbox domain, more than N domains, N Proposed 10). Removing a domain revokes its pending DOMAIN invitations in the same transaction, after locking the domain row so that a concurrent registration cannot create or send a link afterwards.
 
 Matrix rows these routes add (and for the public route: invalid bearer header 401, switch off 401/403, cookie without CSRF 202): anonymous 401; bearer and cookie wrong role 403; cookie without CSRF 403; client of B reading A's list 404; two-organization RLS check on `organization_domain`.
 
