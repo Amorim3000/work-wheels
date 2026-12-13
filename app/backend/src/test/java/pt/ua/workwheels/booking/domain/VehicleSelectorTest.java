@@ -15,15 +15,11 @@ class VehicleSelectorTest {
         UUID id3 = UUID.fromString("00000000-0000-0000-0000-000000000003");
         UUID id4 = UUID.fromString("00000000-0000-0000-0000-000000000004");
 
-        var unlimitedLowBat =
-                new VehicleSelector.Candidate(id4, "WW-004", null, 30, false);
+        var unlimitedLowBat = new VehicleSelector.Candidate(id4, "WW-004", null, 30, false);
         var smallSlackHighBat =
-                new VehicleSelector.Candidate(
-                        id1, "WW-001", Duration.ofMinutes(15), 100, false);
-        var unlimitedUnknownBat =
-                new VehicleSelector.Candidate(id2, "WW-002", null, null, true);
-        var unlimitedHighBat =
-                new VehicleSelector.Candidate(id3, "WW-003", null, 80, false);
+                new VehicleSelector.Candidate(id1, "WW-001", Duration.ofMinutes(15), 100, false);
+        var unlimitedUnknownBat = new VehicleSelector.Candidate(id2, "WW-002", null, null, true);
+        var unlimitedHighBat = new VehicleSelector.Candidate(id3, "WW-003", null, 80, false);
 
         List<VehicleSelector.Candidate> ranked =
                 VehicleSelector.rank(

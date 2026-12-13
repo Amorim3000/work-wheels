@@ -12,8 +12,7 @@ class RefusalClassifierTest {
         UUID v1 = UUID.randomUUID();
         assertThat(
                         RefusalClassifier.classify(
-                                true,
-                                Map.of(v1, Availability.ExclusionReason.TIME_CONFLICT)))
+                                true, Map.of(v1, Availability.ExclusionReason.TIME_CONFLICT)))
                 .isEqualTo(BookingRefusalCode.QUOTA_EXCEEDED);
     }
 
@@ -37,8 +36,7 @@ class RefusalClassifierTest {
         UUID v1 = UUID.randomUUID();
         assertThat(
                         RefusalClassifier.classify(
-                                false,
-                                Map.of(v1, Availability.ExclusionReason.BATTERY)))
+                                false, Map.of(v1, Availability.ExclusionReason.BATTERY)))
                 .isEqualTo(BookingRefusalCode.VEHICLE_UNAVAILABLE);
         assertThat(RefusalClassifier.classify(false, Map.of()))
                 .isEqualTo(BookingRefusalCode.VEHICLE_UNAVAILABLE);
