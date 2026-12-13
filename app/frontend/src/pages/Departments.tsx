@@ -153,7 +153,7 @@ function CreateDepartment({ onCreated }: { onCreated: () => void }) {
         New department
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />
       </label>
-      <button disabled={busy}>Create</button>
+      <button aria-disabled={busy}>Create</button>
       <Message result={result} />
     </form>
   );
@@ -211,7 +211,9 @@ function Placement({
         />
         Employee
       </label>
-      <button disabled={deactivated || busy}>Save</button>
+      <button disabled={deactivated} aria-disabled={busy}>
+        Save
+      </button>
       <Message result={result} />
     </form>
   );
