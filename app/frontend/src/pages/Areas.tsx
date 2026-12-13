@@ -160,7 +160,7 @@ function InviteForm({
           {result.text}
         </p>
       )}
-      <button disabled={busy}>Send invitation</button>
+      <button aria-disabled={busy}>Send invitation</button>
     </form>
   );
 }

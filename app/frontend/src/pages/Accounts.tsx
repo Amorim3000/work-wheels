@@ -280,11 +280,16 @@ function AccountActions({
               {role.replace("_", " ").toLowerCase()}
             </label>
           ))}
-          <button disabled={busy}>Save roles</button>
+          <button aria-disabled={busy}>Save roles</button>
         </form>
       )}
       {canDeactivate && active && !confirming && (
-        <button type="button" disabled={busy} aria-label={`Deactivate ${label}`} onClick={() => setConfirming(true)}>
+        <button
+          type="button"
+          aria-disabled={busy}
+          aria-label={`Deactivate ${label}`}
+          onClick={() => setConfirming(true)}
+        >
           Deactivate
         </button>
       )}
