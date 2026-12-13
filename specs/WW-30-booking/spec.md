@@ -197,6 +197,7 @@ EMPLOYEE only. Tenant scope is bound before the transaction (`TenantTransactionM
 | RQ-28 | Xray corrections: WW-110 fixture, WW-111/112/114 codes, splits | QA |
 | RQ-29 | roles other than EMPLOYEE | PO |
 | RQ-30 | composite foreign keys; per-subject limit on refusals | Francisco, Nuno |
+| RQ-31 | re-allocating a vehicle with live bookings | Francisco |
 
 ## 11. Success criteria
 - **SC-001** Every Jira AC maps to a planned Test (traceability.md); the gaps are named.

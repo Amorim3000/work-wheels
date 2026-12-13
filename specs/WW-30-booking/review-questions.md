@@ -37,6 +37,7 @@
 | RQ-28 | Xray corrections and splits | QA | WW-110..WW-114, traceability |
 | RQ-29 | Roles other than EMPLOYEE | PO | SCN_AC1_13, AC8_09/10 |
 | RQ-30 | Composite foreign keys; per-subject limit on refusals | Francisco, Nuno | data-model §3, alternatives |
+| RQ-31 | Re-allocating a vehicle with live bookings | Francisco | data-model §3, R18, booking-reassignment |
 
 ---
 
@@ -152,6 +153,13 @@
 - **Per-subject rate limit** on `POST /bookings` refusals and `GET /availability` (a refusal triggers a search), and the same budget and "advice only" failure rule on WW-29's route. Recommendation: reuse the limiter that WW-85/WW-87 introduce (429 `TOO_MANY_REQUESTS`). **Owner Nuno** (proxy and limiter), Afonso.
 
 ---
+
+## RQ-31 — Re-allocation of a vehicle that still has live bookings
+- **Context.** `booking_no_overlap` is tenant-independent (R18), so a vehicle moved to another organization keeps blocking its old `CONFIRMED`/`STARTED` bookings for the new organization, and RLS hides them. Until the reassignment sweep runs, the new organization may see the vehicle in a search and be refused at booking.
+- **Recommendation (NEEDS-DEVELOPER-AGREEMENT).** WW-13/WW-91, when they re-allocate a vehicle that has live bookings, call `VehicleBookingsQuery` (WW-33) and trigger WW-30's reassignment before the allocation change, or in the same transaction.
+- **Consequence if not agreed.** The new organization sees a vehicle it cannot book, with an `OVERLAP` it cannot explain, until the 60 s sweep has moved or flagged the old bookings. Nothing is double-booked and nothing leaks.
+- **Example.** Vehicle V is allocated to org A with a booking 10:00-11:00 tomorrow. V moves to org B. B searches 10:30-11:30: V is listed; B's booking is refused with `OVERLAP` (or another vehicle is chosen) until A's booking is reassigned.
+- **Owner Francisco.** Proposed, not decided.
 
 ## Cross-story contracts to confirm
 Each is written here as the owner's text; the consumers point to it (branch + path under `specs/`).
