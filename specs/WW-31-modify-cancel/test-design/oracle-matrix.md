@@ -19,7 +19,7 @@ Levels: U unit/domain, P property (jqwik), I integration (Testcontainers Postgre
 | BR22 | AC2 | own old buffer ignored | split 2 | I | 14:10 within old 15:10 | PS BR1 (one *other* active booking) | 200 |
 | BR19 | AC2 | department fixed at acceptance | split 2 | I | owner moved to Ops | PS BR19 | counted in Sales |
 | BR1 | AC2 | cancelled booking of another does not block | split 2 | I | | PS BR1 ("active booking") | 200 |
-| BR1, BR22 | AC2 | overlap + 10-minute buffer ±1 min (10:09 refused, 10:10 accepted) | WW-46 sc3 → split 3 | I, P | other ends 10:00 | PS BR22 + example "10:00→10:10 not 10:09" | 409 VEHICLE_UNAVAILABLE / 200 |
+| BR1, BR22 | AC2 | overlap + 10-minute buffer ±1 min (10:09 refused, 10:10 accepted) | WW-46 sc3 → split 3 | I, P | other ends 10:00 | PS BR22 + example "10:00→10:10 not 10:09" | 409 OVERLAP (`@pending_po`; was VEHICLE_UNAVAILABLE) / 200 |
 | BR1, BR22 | AC2 | buffer before a following booking (11:50 ok, 11:51 refused) | split 3 | I | next starts 12:00 | PS BR22 symmetric | 200 / 409 |
 | D-09, SC-002 | AC2 | refusal leaves every column and `version` | split 3 | I | snapshot | J AC2 "unchanged"; D-09 | identical |
 | BR2 | AC2 | quota simultaneity boundary (adjacent ok, overlap refused) | split 4 | I, P | quota 2 | PS BR2 "adjacent not simultaneous", "N accepted, N+1 QUOTA_EXCEEDED" | 409 QUOTA_EXCEEDED / 200 |

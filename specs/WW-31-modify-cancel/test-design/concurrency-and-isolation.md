@@ -22,9 +22,9 @@
 | # | Pair | Setup | Attempts / sync | Allowed outcomes (oracle) | Not allowed |
 | ---: | --- | --- | --- | --- | --- |
 | C1 | cancel ‖ cancel (N = 50) | one CONFIRMED booking, quota 1 of 1 | 50 threads, one latch, 20 repetitions | all 200 with equal bodies; one transition; usage 0 | usage < 0; two `cancelledAt`; 2 release effects; 40P01 |
-| C2 | cancel ‖ create same vehicle and slot | single vehicle, quota 1 | 100 × both orders | cancel 200; create accepted, or refused VEHICLE_UNAVAILABLE / QUOTA_EXCEEDED; a retry after both succeeds | I1/I2 broken; the creator accepted while the old booking still active |
+| C2 | cancel ‖ create same vehicle and slot | single vehicle, quota 1 | 100 × both orders | cancel 200; create accepted, or refused OVERLAP (`@pending_po`; was VEHICLE_UNAVAILABLE) / QUOTA_EXCEEDED; a retry after both succeeds | I1/I2 broken; the creator accepted while the old booking still active |
 | C3 | cancel ‖ create, other vehicle, same department at quota | two vehicles, quota 1 | 100 | same as C2 | quota exceeded at any instant |
-| C4 | change ‖ create onto the same target slot | single vehicle | 100 × both orders | exactly one holds the vehicle at the target; the other 409 VEHICLE_UNAVAILABLE | both hold; the booking lost both old and new |
+| C4 | change ‖ create onto the same target slot | single vehicle | 100 × both orders | exactly one holds the vehicle at the target; the other 409 OVERLAP (`@pending_po`; was VEHICLE_UNAVAILABLE) | both hold; the booking lost both old and new |
 | C5 | change ‖ create onto the last quota slot | quota 1 at target, two vehicles | 100 | exactly one succeeds; other QUOTA_EXCEEDED | simultaneity 2 |
 | C6 | change ‖ quota lowered by the client manager | quota 2→1 | 100 × both orders | (change 200, quota 1, booking kept) or (change 409, original) | change accepted after the lowered quota was visible to it; existing bookings cancelled by the lowering |
 | C7 | change ‖ vehicle withdrawn (maintenance/deactivation) | vehicle of booking, an equivalent exists | 100 | change moves to equivalent or refuses; booking never ends on a withdrawn vehicle without a warning/reassignment mark | I1; silent loss |

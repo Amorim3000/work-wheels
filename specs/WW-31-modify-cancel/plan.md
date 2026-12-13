@@ -84,12 +84,12 @@ WW-30 builds and tests the adapter; this is the lock sequence it shares with `ca
 | Pair | Outcome | Mechanism |
 |---|---|---|
 | cancel vs cancel (same booking) | one transition, the rest replay 200 | second waits on the booking lock, sees `CANCELLED` (step 3) |
-| cancel vs create (same vehicle) | create first: create holds V, its exclusion check sees B still `CONFIRMED` (cancel has only locked B), create refuses `VEHICLE_UNAVAILABLE`, releases V, cancel proceeds. Cancel first: create waits for V, then sees `CANCELLED` and may take it | I1: cancel writes only after it holds V; create never holds a booking row lock |
+| cancel vs create (same vehicle) | create first: create holds V, its exclusion check sees B still `CONFIRMED` (cancel has only locked B), create refuses with `OVERLAP` (time-blocked only, official BR1), releases V, cancel proceeds. Cancel first: create waits for V, then sees `CANCELLED` and may take it | I1: cancel writes only after it holds V; create never holds a booking row lock |
 | cancel vs start (WW-87) | exactly one: cancel wins, start refused; or start wins, cancel 409 `BOOKING_IN_PROGRESS`; or start Tx1 committed (`STARTING`), cancel fails the trip | both lock account SHARE → booking → trip → vehicle in that order |
 | cancel vs no-show job | exactly one of `CANCELLED` / `RELEASED` | both lock the booking first; loser re-reads status |
 | cancel vs window-opening job | job re-reads under the booking lock, sees `CANCELLED`, does not reserve | WW-87 requirement (dependencies contract) |
 | cancel vs reassignment (swap) | serialised on the booking; `reassignBooking` (`REQUIRES_NEW`, called with no lock held) sees `CANCELLED` → `SKIPPED` | booking → vehicles ascending in both |
-| change vs create | one gets the vehicle slot, the other `VEHICLE_UNAVAILABLE` or `QUOTA_EXCEEDED`; same department serialises on the department lock before any vehicle lock | dept lock; vehicles ascending; exclusion constraint |
+| change vs create | one gets the vehicle slot, the other `OVERLAP` (or another vehicle if one fits) or `QUOTA_EXCEEDED`; same department serialises on the department lock before any vehicle lock | dept lock; vehicles ascending; exclusion constraint |
 | change vs change (same booking) | serialised on booking; second validates against the first's result, or `BOOKING_VERSION_CONFLICT` | booking lock |
 | change vs quota change (WW-23: organization SHARE → department UPDATE) | serialised on the department: the change is judged by whichever quota committed first; existing bookings are kept (BR2) | same order, no inversion |
 | change vs allocation or removal (organization UPDATE → advisory → vehicle) | allocation waits until the change commits (it holds organization SHARE) | `lockQuota` rule: the change never upgrades to organization UPDATE |
