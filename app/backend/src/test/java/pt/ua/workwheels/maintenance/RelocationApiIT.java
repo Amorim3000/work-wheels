@@ -20,6 +20,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.maintenance.RelocationFixture.Answer;
+import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
+import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.organization.api.TenantContext.Scope;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
@@ -36,6 +38,9 @@ import pt.ua.workwheels.support.TestTokens;
 @AutoConfigureMockMvc
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
 class RelocationApiIT {
+    @org.springframework.beans.factory.annotation.Autowired
+    private pt.ua.workwheels.maintenance.application.TicketService tickets;
+
     @Autowired private MockMvc mvc;
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
@@ -412,6 +417,33 @@ class RelocationApiIT {
                 post("/api/v1/vehicles/" + vehicle + "/" + operation),
                 f.manager,
                 "{\"version\":" + version + "}");
+    }
+
+    /** Without its route a relocation could be completed and move nothing. */
+    @Test
+    void noPathCanStoreANewRelocationTicketWithoutItsRoute() {
+        UUID bike = f.parked();
+
+        assertThatThrownBy(() ->
+                        TenantContext.system(() ->
+                                tickets.open(
+                                        new OpenTicketCommand(
+                                                bike,
+                                                "RELOCATION",
+                                                "P2",
+                                                false,
+                                                "RELOCATION",
+                                                "Move it",
+                                                "ines.duarte"))))
+                .hasStackTraceContaining("relocation ticket needs a route");
+        assertThat(
+                        f.fx.system(() ->
+                                jdbc.sql(
+                                                "SELECT count(*) FROM maintenance_ticket WHERE vehicle_id = ?")
+                                        .param(bike)
+                                        .query(Long.class)
+                                        .single()))
+                .isZero();
     }
 
     /** A RELOCATION ticket opened before WW-33 has no route: it moves nothing. */

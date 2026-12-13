@@ -143,7 +143,7 @@ export function MyTickets() {
         setGrouped={setGrouped}
         openId={openId}
         setOpenId={setOpenId}
-        onGone={load}
+        onStale={load}
         onResolved={onResolved}
         onStarted={onStarted}
         onStartFailed={onStartFailed}
@@ -159,7 +159,7 @@ function Body({
   setGrouped,
   openId,
   setOpenId,
-  onGone,
+  onStale,
   onResolved,
   onStarted,
   onStartFailed,
@@ -170,7 +170,8 @@ function Body({
   setGrouped: (value: boolean) => void;
   openId: string | null;
   setOpenId: (id: string | null) => void;
-  onGone: () => void;
+  /** Reloads the list: the ticket left it, or changed while staying in it. */
+  onStale: () => void;
   onResolved: (message: string, relocation?: Relocation) => void;
   onStarted: (message: string) => void;
   onStartFailed: (message: string, reload: boolean) => void;
@@ -195,7 +196,7 @@ function Body({
       openId={openId}
       relocations={relocations}
       setOpenId={setOpenId}
-      onGone={onGone}
+      onStale={onStale}
       onResolved={onResolved}
       onStarted={onStarted}
       onStartFailed={onStartFailed}
@@ -229,7 +230,7 @@ function TicketCards({
   relocations,
   openId,
   setOpenId,
-  onGone,
+  onStale,
   onResolved,
   onStarted,
   onStartFailed,
@@ -238,7 +239,8 @@ function TicketCards({
   relocations: Record<string, Relocation | null>;
   openId: string | null;
   setOpenId: (id: string | null) => void;
-  onGone: () => void;
+  /** Reloads the list: the ticket left it, or changed while staying in it. */
+  onStale: () => void;
   onResolved: (message: string, relocation?: Relocation) => void;
   onStarted: (message: string) => void;
   onStartFailed: (message: string, reload: boolean) => void;
@@ -297,7 +299,7 @@ function TicketCards({
                   // The card stays on screen, so keyboard and screen-reader users land back on their button.
                   document.getElementById(`details-${t.id}`)?.focus();
                 }}
-                onGone={onGone}
+                onStale={onStale}
                 onResolved={onResolved}
               />
             )}
@@ -358,12 +360,13 @@ function StartWork({
 function Detail({
   id,
   onClose,
-  onGone,
+  onStale,
   onResolved,
 }: {
   id: string;
   onClose: () => void;
-  onGone: () => void;
+  /** Reloads the list: the ticket left it, or changed while staying in it. */
+  onStale: () => void;
   onResolved: (message: string, relocation?: Relocation) => void;
 }) {
   const [detail, setDetail] = useState<TicketDetail | null>(null);
@@ -406,7 +409,7 @@ function Detail({
         const code = e instanceof ApiError ? e.code : undefined;
         setError(ticketErrorMessage(code, "technician"));
         // A ticket that is no longer yours (reassigned) leaves the list on the next load.
-        if (code === "TICKET_NOT_FOUND") onGone();
+        if (code === "TICKET_NOT_FOUND") onStale();
       });
     // WW-35 AC5: the history is secondary; if it cannot be loaded the panel says so and stays usable.
     api<HistoryEntry[]>(`/api/v1/technician/tickets/${id}/history`)
@@ -419,7 +422,7 @@ function Detail({
     return () => {
       current = false;
     };
-  }, [id, onGone, reloads]);
+  }, [id, onStale, reloads]);
 
   // WW-35: start work or resolve. While the request runs the button is aria-disabled and change() ignores taps (a
   // disabled button would drop the keyboard focus), so a double tap sends one request; after a
@@ -451,13 +454,17 @@ function Detail({
       }
       setNotice(detail.kind === "RELOCATION" ? "Relocation started. The vehicle is in transit." : "Work started.");
       setReloads((n) => n + 1);
+      onStale();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
       setError(ticketErrorMessage(code, "technician"));
       // A ticket that is no longer yours leaves the list; any other conflict reloads this ticket in place (it keeps its
       // message on screen, even when the ticket was resolved elsewhere) so the next try uses the current version.
-      if (code === "TICKET_NOT_FOUND") onGone();
-      else if (reloadsListAfter(code)) setReloads((n) => n + 1);
+      if (code === "TICKET_NOT_FOUND") onStale();
+      else if (reloadsListAfter(code)) {
+        setReloads((n) => n + 1);
+        onStale();
+      }
     } finally {
       setBusy(false);
     }

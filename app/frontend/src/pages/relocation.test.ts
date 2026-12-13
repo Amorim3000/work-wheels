@@ -211,4 +211,33 @@ describe("relocation in the technician's list", () => {
     expect(summary.textContent).toContain("At South");
     expect(host.textContent).toContain("No tickets assigned to you");
   });
+
+  it("updates the card when the move is started from the details panel", async () => {
+    let status = "ASSIGNED";
+    server({
+      "GET /api/v1/technician/tickets": () => ({ status: 200, body: [ticket(status)] }),
+      "GET /api/v1/technician/tickets/t1": () => ({ status: 200, body: ticket(status) }),
+      "GET /api/v1/technician/tickets/t1/history": ok([]),
+      "GET /api/v1/relocations/t1": () => ({
+        status: 200,
+        body: status === "ASSIGNED" ? route("ASSIGNED", "North") : route("IN_PROGRESS", null),
+      }),
+      "PUT /api/v1/technician/tickets/t1/status": () => {
+        status = "IN_PROGRESS";
+        return { status: 200, body: { ticket: { status, version: 3 } } };
+      },
+    });
+    await render(MyTickets);
+    await click("Details for WW-1, P2");
+    const panel = host.querySelector("#detail-t1")!;
+    const start = [...panel.querySelectorAll("button")].find((b) => b.textContent!.startsWith("Start"))!;
+    await act(async () => start.click());
+    await settle();
+
+    // The card itself, without the panel it contains.
+    const card = host.querySelector("#details-t1")!.closest("li")!.cloneNode(true) as HTMLElement;
+    card.querySelector("#detail-t1")?.remove();
+    expect(card.textContent).toContain("In transit to South");
+    expect(host.querySelector("#detail-t1")).not.toBeNull();
+  });
 });
