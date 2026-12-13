@@ -30,7 +30,7 @@ IF [Actor] = "unauthenticated" THEN [State] = "confirmed-future";
 # 5. Owner, confirmed-future, otherwise valid input: refused iff ANY of
 #       NewDuration = max-plus-1                              (MAX_DURATION)
 #       QuotaState in {full-overlap, over-after-lowering}     (QUOTA_EXCEEDED; over-after-lowering with a shortening is @pending_po Q6)
-#       VehicleFree in {blocked-by-buffer-minus-1min, overlap, blocked-no-alternative}   (VEHICLE_UNAVAILABLE)
+#       VehicleFree in {blocked-by-buffer-minus-1min, overlap, blocked-no-alternative}   (OVERLAP, BR1 official text, @pending_po; was VEHICLE_UNAVAILABLE)
 #    else accepted (200): including within-own-buffer, blocked-by-buffer-exact-ok, blocked-alternative-exists (vehicle swapped, VEHICLE_CHANGED, @pending_afonso).
 # 6. When exactly one refusing condition holds, the code must equal the one named; when several hold, any one of the named codes is acceptable
 #    (the check order is a proposed contract, not a requirement).
