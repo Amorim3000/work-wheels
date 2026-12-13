@@ -22,5 +22,19 @@ All runs are local, on the branch head before the first push (2026-12-13). CI ev
 ## Not done
 
 - Xray import (no API key, G-01) and the split of WW-47 (T002).
-- Manual browser check (T010), to be recorded by the owner.
 - The e2e AC1 and AC5 checks use a stubbed answer, because allocation (WW-13) has no API yet and the e2e stack cannot give the employee's organization a vehicle; AC1, AC5 and AC6 against the real backend are covered by `FaultReportApiIT` and the feature.
+
+## Manual check by the owner (T010), 2026-12-13
+
+Run by Nuno Costa in the browser on the isolated stack (`make up ENV=e2e`, synthetic data, head `7e29f06`), as `marta.oliveira` (employee, Hospital da Ria) and checked as `ines.duarte` (fleet manager). `bike-008` was put in `IN_USE` by SQL, because trips do not exist yet. Reported by the owner: every step behaved as expected.
+
+| Step | Result reported by the owner |
+|---|---|
+| AC1, AC2: `bike-001`, Brakes, with a note | confirmation with the ticket reference and the vehicle; P1 blocking ticket in the operator list |
+| AC2: `bike-002`, cosmetic | P3 ticket, not blocking |
+| AC5: `bike-001`, Brakes again | same ticket; the operator list still has one Brakes ticket for `bike-001` |
+| AC3: `bike-008` (in use), Brakes | P1 blocking ticket |
+| AC6: `bike-004` (other organization), `bike-003` (unallocated), `bike-999` | refused; no ticket for them in the operator list |
+| Phone width | the form fits; the owner found the top bar poor on a phone, which is the narrow-phone bar fixed in PR #108 (WW-166), not on this branch's base |
+
+The operator list (screenshot shared by the owner) showed exactly three open tickets: `bike-001` P1 blocking Brakes, `bike-008` P1 blocking Brakes, `bike-002` P3 cosmetic.

@@ -11,4 +11,4 @@
 - [x] T007 Employee form in "My mobility"; vitest and e2e tests.
 - [ ] T008 Product Owner decisions W32-D1 to W32-D3 (and W28-D1).
 - [ ] T009 Booking move (AC2) and the owner's notice (AC4), after WW-91 and WW-30.
-- [ ] T010 Manual check in the browser, recorded by the owner.
+- [x] T010 Manual check in the browser by the owner (2026-12-13, see evidence).
