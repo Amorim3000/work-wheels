@@ -139,21 +139,22 @@ Feature: End a trip at a hub (US19)
     Then the response status is 200
     And hub "South" holds 4 of 4
 
-  @TEST_TBD-new-split-of-WW-95 @AC1 @pending_po
+  @TEST_TBD-new-split-of-WW-95 @AC1 @pending_po @wip
   Scenario: A blocking fault reported in an old telemetry reading still blocks (Q88-5)
     # PROPOSAL (Q88-5): any age counts, unknown codes block. Official: stale data is never presented as fresh (§3.2.5), final fault-code mapping open.
+    # Marked @wip until Q88-5 is answered so it never runs as a tautological 200-only check.
     Given vehicle "WW-TEST-8801" has an active blocking fault in a telemetry reading older than 5 publish intervals
     When I end trip "T1" at hub "Far"
     Then the response status is 200
-    # the state asserted is the Q88-5 answer: MAINTENANCE (proposal) or AVAILABLE (alternative)
+    And vehicle "WW-TEST-8801" has operational state "MAINTENANCE" (or "AVAILABLE" if Q88-5 rejects stale telemetry)
 
   @TEST_TBD-new-split-of-WW-95 @AC1 @pending_po
-  Scenario: An early return frees quota and the vehicle block at the actual end (XD-22)
-    # PROPOSAL (XD-22): counted quota range ends at the actual end; vehicle block ends at actual end + turnaround.
+  Scenario: An early return frees quota at the actual end while keeping the vehicle blocked until planned end + turnaround (XD-22)
+    # PROPOSAL (XD-22): counted quota range (quota_end) ends at the actual end; blocked_until NEVER shrinks.
     # Official reading: no rule. Steps below assert only what holds in both readings.
     When I end trip "T1" at hub "Far"
     Then trip "T1" has status "COMPLETED"
-    And the booking of trip "T1" keeps its planned interval 09:00-10:00 as a record
+    And the booking of trip "T1" keeps its planned interval 09:00-10:00 and its blocked_until unchanged
     And exactly 1 deposit release exists for trip "T1"
 
   # ---------------------------------------------------------------------------------------------------------------------------
@@ -530,7 +531,7 @@ Feature: End a trip at a hub (US19)
     And the provider recovers and the release is retried <retries> times
     Then the provider received the release for trip "T1" with one idempotency key built from trip and kind
     And the net effect at the provider is exactly 1 release
-    And exactly 1 deposit release exists for trip "T1" and its state is "RELEASED"
+    And exactly 1 deposit release exists for trip "T1" and its state is "SUCCEEDED"
 
     Examples:
       | failure                                                 | retries |
@@ -549,7 +550,7 @@ Feature: End a trip at a hub (US19)
   Scenario: A restart between the commit and the provider call still ends in one release
     Given I ended trip "T1" at hub "South" and the application stopped before the provider was called
     When the application restarts
-    Then the deposit release of trip "T1" is sent to the provider exactly once, and its state becomes "RELEASED"
+    Then the deposit release of trip "T1" is sent to the provider exactly once, and its state becomes "SUCCEEDED"
     And trip "T1" is still "COMPLETED" once
 
   @TEST_WW-95 @AC5 @critical
@@ -650,12 +651,13 @@ Feature: End a trip at a hub (US19)
       | 2026-12-14T10:10:00Z   | no      |
       | 2026-12-14T10:10:01Z   | yes     |
 
-  @TEST_TBD-new-split-of-WW-95 @AC6 @pending_po
+  @TEST_TBD-new-split-of-WW-95 @AC6 @pending_po @wip
   Scenario: Reminders every 15 minutes while overtime runs (BR13, Q88-9)
-    # Product Spec BR13 lists them; Jira AC6 lists only two warnings. Whether they are in WW-88 is open.
+    # Product Spec BR13 lists them; Jira AC6 lists only two warnings. Marked @wip until Q88-9 is answered.
     Given the clock is fixed at "2026-12-14T10:25:00Z"
     When I read trip "T1"
     Then the response status is 200
+    And the warnings include the 15-minute overtime reminder if Q88-9 is in scope for WW-88
 
   @TEST_TBD-new-split-of-WW-95 @AC6
   Scenario: Warnings are computed from the clock, with no hidden state

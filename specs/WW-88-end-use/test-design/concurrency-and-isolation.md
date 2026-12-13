@@ -24,7 +24,7 @@
 | C7 (AC3) | South and East each with 1 free place | 1 return each, barrier | liveness | both 200 (no cross-hub blocking; watch for deadlock: run with a 10 s lock timeout and fail on it) |
 | C8 | T1 and the overdue job | return + `markOverdue`, both orders, barrier | trip never lost; I2 | return first -> `markOverdue` not applicable; overdue first -> return still completes (Q88-3 pending for the deposit) |
 | C9 | 20 trips, 20 distinct hubs, same org | all return | no deadlock, all 200 | 20 completions |
-| C10 | Two returns to the same hub plus a relocation start and a capacity change | random mix, 100 rounds, seeded | I1-I6 | model-based check (section E) |
+| C10 | Two returns to the same hub plus a relocation start and a capacity change | random mix, 100 rounds, seeded | I1-I6 | model-based check (section G) |
 
 Deadlock check: C5, C7, C9 and C10 combine different entry points (return, relocation, capacity change, booking reassignment after maintenance). A deadlock shows as a database error or a timeout; the test fails on either. This tests the lock order without naming it.
 

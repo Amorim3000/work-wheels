@@ -6,7 +6,7 @@ Designed before any implementation, from requirements and public contracts only.
 
 | File | What |
 | --- | --- |
-| [features/WW-88-end-use.feature](features/WW-88-end-use.feature) | 78 scenarios (outlines counted once, 59 example rows) for AC1-AC6, the hand-off and isolation |
+| [features/WW-88-end-use.feature](features/WW-88-end-use.feature) | 78 scenarios (outlines counted once, 45 example rows = 112 pickles) for AC1-AC6, the hand-off and isolation |
 | [oracle-matrix.md](oracle-matrix.md) | requirement -> AC -> scenario -> Xray -> level -> data -> oracle -> expected result |
 | [concurrency-and-isolation.md](concurrency-and-isolation.md) | race, failure-injection and isolation designs; ArchUnit and contract-level check for "capacity rule not re-implemented"; jqwik properties; metamorphic and model-based sketches; PIT targets |
 | [return-matrix.pict](return-matrix.pict) | PICT model for the return outcome matrix and its expected-outcome rule |
@@ -16,7 +16,7 @@ Designed before any implementation, from requirements and public contracts only.
 Read: Product Specification (live document, read 2026-12-13), Quality Manual (rules only), Jira WW-88 and the Xray Tests of its links (read 2026-12-13), the decisions of PR #80 and PR #102, this story's `spec.md` and `contracts/` (public), the shape of Francisco's WW-33 test design.
 Not read: `plan.md`, `research.md`, `data-model.md`, `test-strategy.md`, `tasks.md`, `quickstart.md`, `handoff.md`, `review-questions.md`, `traceability.md`, `checklists/` of this story, other stories' plans. No code was read or run.
 Caveat: `contracts/` is written by the spec author. Where a contract proposes a code, field or number that no official source fixes (error codes, `returnBy` formula, `alternatives` ordering) the scenario says so and the oracle is flagged for human approval below.
-Gherkin syntax: the `gherkin` Python module is not installed; structure was checked by hand and with a small script (every scenario has an AC tag, outline example tables are balanced). Not parser-validated.
+Gherkin syntax & consolidation: parsed with `io.cucumber:gherkin:43.0.0` (1 file, 78 scenarios, 112 pickles, 0 parse errors). Audit note (2026-12-13): 5 scenarios (`L0366` ArchUnit -> `ArchitectureTest`, `L0488` 10x duplica `L0480`, `L0654`, `L0716` WW-118, `L0730` WW-24) are flagged for consolidation (target 73 scenarios / 107 pickles) upon QA sign-off; split `@TEST_TBD-new-split-of-WW-95` into 5+ distinct AC tags before Xray import.
 
 ## Method
 

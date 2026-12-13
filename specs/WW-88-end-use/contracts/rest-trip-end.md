@@ -14,7 +14,7 @@ Role `EMPLOYEE`. Body `{ "hubId": "<uuid>" }`. Optional header `Idempotency-Key`
 | 401 | `UNAUTHENTICATED` | no session |
 | 403 | `ACCESS_DENIED` | role is not EMPLOYEE, or the token's account is deactivated (the role gate gives it no authority; `end` takes no account lock, so no 409 `ACCOUNT_DEACTIVATED` here) |
 | 404 | `TRIP_NOT_FOUND` | unknown id, another subject's trip, other organization, trip `STARTING` or `START_FAILED` |
-| 404 | `HUB_NOT_FOUND` | hub unknown, outside scope or another organization (identical body); malformed `hubId` too (WW-105 precedent) |
+| 404 | `HUB_NOT_FOUND` | well-formed UUID unknown, outside scope or another organization (identical body). Malformed (non-UUID) `hubId` returns `422 VALIDATION_FAILED` (consistent with `WW-29` and `WW-30`) |
 | 409 | `HUB_FULL` | hub has no free place now. Trip unchanged except the extension |
 | 409 | `TRIP_NOT_ACTIVE` | trip is `RECOVERED` |
 | 409 | `TRIP_COMPLETED_AT_OTHER_HUB` | trip completed at a different hub than the one requested (Q88-2) |
@@ -51,11 +51,10 @@ The body never exposes ledger or provider data (the release outcome of `requestR
 
 ### Steps inside the call (for implementers; the lock order is in `plan.md`)
 
-1. Read the trip (unlocked) for `booking_id` and `vehicle_id` (immutable). Lock booking, then trip (re-read).
-2. Status: `COMPLETED` → same hub: 200 stored result; other hub: 409. `RECOVERED` → 409. `IN_PROGRESS`/`OVERDUE` → continue.
-3. Hub in scope (`Hubs.find`) else 404 (before the status checks of step 2 for ordering: see check order; implementation does the hub lookup before locking).
-4. Lock the vehicle through `parkAtReturn` (step 6); but first, **after the vehicle lock and before the park**: `blocked = MaintenanceApi.hasUnresolvedBlockingTicket(vehicleId) OR latest telemetry has a blocking fault code` (`FaultCategories.forCode(code).blocking()`, unknown codes block; any age of reading; Q88-5). In practice `parkAtReturn` is called with a `blocked` supplier evaluated under the vehicle lock: implementation detail in `plan.md` (the vehicle lock is taken by `FleetApi.findByIdForUpdate` first and is re-entrant within the transaction).
-5. `parkAtReturn(vehicleId, hubId, blocked)` ([contract](fleet-park-at-return.md)).
+1. Read the trip (unlocked) for `booking_id` and `vehicle_id` (immutable; 404 `TRIP_NOT_FOUND` if missing, other owner, other org, `STARTING`, or `START_FAILED`).
+2. Hub in scope (`Hubs.find`, 404 `HUB_NOT_FOUND` if missing/other org — before status checks per Check order line 26).
+3. Lock booking, then trip (`FOR UPDATE`); re-check status: `COMPLETED` → same hub: 200 stored result; other hub: 409. `RECOVERED` → 409. `IN_PROGRESS`/`OVERDUE` → continue.
+4. Call `parkAtReturn(vehicleId, hubId, blockedSupplier)` ([contract](fleet-park-at-return.md)): locks the vehicle once (`HubVehicles.lockById` / `lockVehicle`), then under that vehicle lock evaluates `blocked = MaintenanceApi.hasUnresolvedBlockingTicket(vehicleId) OR latest telemetry has a blocking fault code` (`FaultCategories.forCode(code).blocking()`, unknown codes block; any age of reading; Q88-5). No double vehicle lock.
 6. `HUB_FULL`: set `full_hub_extension_at = now` only if null; commit; answer 409 (alternatives read after commit in a read-only transaction).
 7. `PARKED` / `PARKED_IN_MAINTENANCE`: trip `COMPLETED`, `actual_end = now` (injected `Clock`), `end_hub_id`; `Settlement.onTripEnded` ([hand-off](ww118-handoff.md)) calls `Deposits.requestRelease(tripId, TRIP_ENDED)`, which inserts `DEPOSIT_RELEASE PENDING` when a hold exists (`NOTHING_HELD` is an anomaly: metric and alert, the return is not blocked); XD-22 shrink (`quota_end` only) only if accepted; commit; answer 200. After commit billing sends the release (not part of this contract) and the `VehicleWithdrawn(BLOCKED)` event, if any, triggers reassignment (WW-30).
 

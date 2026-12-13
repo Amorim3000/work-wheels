@@ -14,7 +14,7 @@
 | WW-118 operator flow → booking | `TripLifecycle.closeAfterRecovery(UUID tripId, Instant at)` | same | operator closes after recovery | booking transaction: trip row only |
 | billing → provider | release / overtime / capture execution | WW-87 | after commit, by billing's worker and reconciler | **no** transaction, no locks |
 
-booking never calls WW-118 code directly; WW-118's job and operator flow call booking's `api`. Billing never reads booking tables or `booking.api` (it depends only on `organization.api.TenantContext` and the JDK `Clock`; no shared-kernel package exists, and a `BillingArchitectureTest` is planned in WW-87 to forbid billing → booking), so everything it needs is in `TripEndFacts`.
+booking never calls WW-118 code directly; WW-118's job and operator flow call booking's `api` (if `WW-118` lives in `maintenance`, avoid a `booking <-> maintenance` module cycle by either hosting the overdue/recovery orchestrator in `booking` calling `MaintenanceApi` or using domain events, and enforce `!maintenance.. -> booking..` in `MaintenanceArchitectureTest`). Billing never reads booking tables or `booking.api` (it depends only on `organization.api.TenantContext` and the JDK `Clock`; no shared-kernel package exists, and a `BillingArchitectureTest` is planned in WW-87 to forbid billing → booking), so everything it needs is in `TripEndFacts`.
 
 ## What WW-88 does with `onTripEnded`
 
@@ -31,7 +31,7 @@ booking never calls WW-118 code directly; WW-118's job and operator flow call bo
 Signatures, `TransitionOutcome {TRANSITIONED, UNCHANGED, NOT_ACTIVE}` (`UNCHANGED` = already in the target state) are in WW-87's `trip-lifecycle.md`; the `OverdueCandidate` record is `OverdueCandidate(tripId, organizationId, plannedEnd, bookedDuration, fullHubExtensionGrantedAt)` (five fields; the shape is pending Nuno, Q88-4) because the job must run under each row's organization. WW-88:
 
 - implements `markOverdue` (`IN_PROGRESS → OVERDUE`) and `closeAfterRecovery` (`OVERDUE → RECOVERED`; department usage then excludes it, XD-19), conditional update on status, **trip row lock only**; a return that committed first wins and `markOverdue` answers `NOT_ACTIVE`; a return after `markOverdue` is still accepted (Q88-3, `OVERDUE → COMPLETED`, pending Nuno);
-- implements `TripReads.overdueCandidates` (`IN_PROGRESS` with `planned_end < now`, index `(status, planned_end)`; WW-118 applies the factor F; the extension does not move the threshold, D-06) and adds `TripReads.historyOf(String subject, cursor, int size)` for WW-89 (owner subject only, newest first);
+- implements `TripReads.overdueCandidates` (`IN_PROGRESS` with `planned_end < now`, index `(status, planned_end)`; WW-118 applies the factor F; the extension does not move the threshold, D-06) and adds `TripReads.historyOf(String subject, @Nullable Instant cursorActualStart, @Nullable UUID cursorTripId, int limit)` returning `TripHistoryPage` ordered by `actual_start DESC, id DESC` for WW-89 (owner subject only);
 - does not touch the vehicle, the hub or the ledger in the two transitions.
 
 **Scope pattern for WW-118's job (request to Nuno):** the listing runs in its own short read-only transaction in system scope (`TenantContext.system(() -> tx.execute(...))`, pattern of `JdbcMembershipService.inSystemScope`); each row is then processed in a new transaction opened under `TenantContext.call(Scope.of(row.organizationId()), …)`; the organization comes from the listed row, never from a payload; system scope is not authorization (XD-16).
