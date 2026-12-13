@@ -1,0 +1,38 @@
+# Draft / Pending independent approval. Approver: none.
+# PICT model: PATCH /bookings/{id} (change of start and/or duration). Designed only; not generated or run.
+# Generate pairwise: pict change-matrix.pict /o:2 ; order-3 for the critical block (Actor, State, Quota, Vehicle).
+# Each generated row is one test case; the expected outcome is computed by the RULE at the end (independent oracle, not an implementation).
+
+Actor:          owner, same-org-colleague, other-org-user, non-employee-role, unauthenticated
+State:          confirmed-future, confirmed-window-open, started-trip-in-progress, cancelled, released
+Field:          start-only, duration-only, both
+NewStart:       earlier-free, later-free, same, within-own-buffer, past, beyond-horizon-1s, at-horizon, now
+NewDuration:    same, shorter, longer-to-max, max-plus-1, zero, negative
+VehicleFree:    free, blocked-by-buffer-minus-1min, blocked-by-buffer-exact-ok, overlap, blocked-no-alternative, blocked-alternative-exists
+QuotaState:     free, full-overlap, full-adjacent, over-after-lowering
+OtherBookingStateOnSlot: active, cancelled
+
+# constraints (combinations that cannot occur)
+IF [Field] = "start-only" THEN [NewDuration] = "same";
+IF [Field] = "duration-only" THEN [NewStart] = "same";
+IF [NewStart] = "same" AND [NewDuration] = "same" THEN [Field] = "both";
+IF [OtherBookingStateOnSlot] = "cancelled" THEN [VehicleFree] <> "overlap" AND [QuotaState] <> "full-overlap";
+IF [Actor] = "unauthenticated" THEN [State] = "confirmed-future";
+
+# EXPECTED-OUTCOME RULE (an oracle independent of any implementation; official sources in oracle-matrix.md)
+# 1. Actor = unauthenticated -> 401. Actor = non-employee-role -> 403 ACCESS_DENIED.
+# 2. Actor in {same-org-colleague, other-org-user} -> denial that reveals nothing (404 BOOKING_NOT_FOUND if Q7 = 404). Booking unchanged.
+# 3. Owner, input check: NewDuration in {zero, negative}, NewStart in {past, now, beyond-horizon-1s} -> 422 VALIDATION_FAILED, unchanged;
+#    when a state refusal (rule 4) also applies, either of the two applicable refusals is acceptable (the check order is only a proposal, rule 6).
+#    (past/now: "now" is @pending_afonso)
+# 4. Owner, State: started-trip-in-progress -> 409 BOOKING_IN_PROGRESS; cancelled -> 409 BOOKING_CANCELLED; released -> 409 BOOKING_RELEASED;
+#    confirmed-window-open -> 409 BOOKING_WINDOW_OPEN. Booking unchanged.
+# 5. Owner, confirmed-future, otherwise valid input: refused iff ANY of
+#       NewDuration = max-plus-1                              (MAX_DURATION)
+#       QuotaState in {full-overlap, over-after-lowering}     (QUOTA_EXCEEDED; over-after-lowering with a shortening is @pending_po Q6)
+#       VehicleFree in {blocked-by-buffer-minus-1min, overlap, blocked-no-alternative}   (VEHICLE_UNAVAILABLE)
+#    else accepted (200): including within-own-buffer, blocked-by-buffer-exact-ok, blocked-alternative-exists (vehicle swapped, VEHICLE_CHANGED, @pending_afonso).
+# 6. When exactly one refusing condition holds, the code must equal the one named; when several hold, any one of the named codes is acceptable
+#    (the check order is a proposed contract, not a requirement).
+# 7. On every refusal: all booking columns, vehicle blocked intervals and department usage are identical to before. On acceptance: id, owner,
+#    department unchanged; usage counted on the new interval only; no overlap on the vehicle including buffer.
