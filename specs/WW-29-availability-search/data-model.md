@@ -29,7 +29,7 @@ WW-29 **adds no table, column, index or migration.** It reads existing tables th
 
 - Columns `start_at`, `blocked_until` (end plus the turnaround read at acceptance; never shrinks), `quota_end` (= `end_at`; shrinks only by the XD-22 early-return rule, if accepted), `status` in (`CONFIRMED`, `STARTED`, `CANCELLED`, `RELEASED`).
 - **No generated range columns.** Every query repeats the two exact expressions `tstzrange(start_at, blocked_until, '[)')` (vehicle blocking) and `tstzrange(start_at, quota_end, '[)')` (department quota) so that the indexes are used.
-- `booking_no_overlap`: `EXCLUDE USING gist (organization_id WITH =, vehicle_id WITH =, tstzrange(start_at, blocked_until, '[)') WITH &&) WHERE (status IN ('CONFIRMED','STARTED'))`. Serves the overlap read.
+- `booking_no_overlap`: `EXCLUDE USING gist (vehicle_id WITH =, tstzrange(start_at, blocked_until, '[)') WITH &&) WHERE (status IN ('CONFIRMED','STARTED'))`. Serves the overlap read (the explicit organization predicate stays in the query; the index is tenant-independent, WW-30 R18). The search may list a vehicle blocked by another organization's leftover booking; booking refuses it, search stays advisory.
 - `booking_quota`: GiST `(department_id, tstzrange(start_at, quota_end, '[)'))` partial on the same statuses. Serves the quota read.
 - `booking_vehicle_previous`: btree `(vehicle_id, blocked_until DESC)` partial on the same statuses. Serves the previous-booking (slack) read. It is in WW-30's index list, so WW-29 adds no migration.
 - Existing indexes used on the other side: `ix_vehicle_current_hub (current_hub_id)`, `ix_vehicle_organization (organization_id)`, `uq_hub_name_ci`.

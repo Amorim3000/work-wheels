@@ -80,7 +80,7 @@ sequenceDiagram
 | rules, eligible types, quota | `rulesFor`, `eligibleTypes`, `quotaOf` | 1 each | primary keys |
 | hub | `Hubs.find` | 1 | hub primary key |
 | candidates | fleet read by hub and type | at most about 15 vehicles of one hub (60 vehicles over 4 hubs), fewer per type | `ix_vehicle_current_hub` (V12); `ix_vehicle_organization` |
-| overlap | `booking WHERE organization_id = :org AND vehicle_id = ANY(:ids) AND status IN (…) AND tstzrange(start_at, blocked_until,'[)') && :rb` | only bookings near the interval, not the ~170 per vehicle of history | `booking_no_overlap` GiST `(organization_id, vehicle_id, tstzrange(start_at, blocked_until,'[)'))` partial on status (WW-30) |
+| overlap | `booking WHERE organization_id = :org AND vehicle_id = ANY(:ids) AND status IN (…) AND tstzrange(start_at, blocked_until,'[)') && :rb` | only bookings near the interval, not the ~170 per vehicle of history | `booking_no_overlap` GiST `(vehicle_id, tstzrange(start_at, blocked_until,'[)'))` partial on status (WW-30; tenant-independent, the explicit `organization_id` predicate is a filter) |
 | previous booking (slack) | latest `blocked_until <= :start` per vehicle | one row per candidate | `booking_vehicle_previous (vehicle_id, blocked_until DESC)` partial, in WW-30's index list (RQ-15 only if `EXPLAIN` asks for more) |
 | quota maximum simultaneity | overlapping department bookings | a handful | `booking_quota` GiST `(department_id, tstzrange(start_at, quota_end,'[)'))` partial (WW-30) |
 | telemetry | `findByVehicleId` per surviving candidate | at most about 15 | telemetry state primary key; batch read (A7 of WW-30's `required-api-additions.md`) only if measured |
