@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.jayway.jsonpath.JsonPath;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -274,7 +275,7 @@ class VehicleAllocationIT extends AllocationITSupport implements IdentityProvide
                 "{\"vehicleCount\":1.0}",
                 "{\"vehicleCount\":\"1\"}",
                 "{\"vehicleCount\":true}",
-                "{\"vehicleCount\":10001}",
+                "{\"vehicleCount\":1001}",
                 "{\"vehicleCount\":4294967297}",
                 "{\"vehicleCount\":99999999999999999999}",
                 "{\"vehicleCount\":1e400}",
@@ -293,6 +294,52 @@ class VehicleAllocationIT extends AllocationITSupport implements IdentityProvide
         assertThat(JsonPath.<List<Object>>read(response.getContentAsString(), "$.fields"))
                 .isNotEmpty();
         assertThat(countOf(organization)).isZero();
+    }
+
+    /** The most one operation takes; a larger fleet is allocated in several operations. */
+    @Test
+    void theLargestRequestPassesValidationAndIsJudgedOnSupply() throws Exception {
+        UUID organization = client(2000);
+        pool(2);
+
+        MockHttpServletResponse response = allocate(organization, 1000);
+
+        assertThat(read(response, "$.code")).isEqualTo("INSUFFICIENT_VEHICLES");
+    }
+
+    /** What the operator is shown is what an allocation could take: the same rule, counted now. */
+    @Test
+    void thePoolCountLeavesOutWhatAnAllocationWouldRefuse() throws Exception {
+        List<UUID> pool = pool(4);
+        assertThat(openBlockingTicket(pool.get(0)).getStatus()).isEqualTo(201);
+        jdbc().sql("UPDATE vehicle SET state = 'RESERVED' WHERE id = ?")
+                .param(pool.get(1))
+                .update();
+        allocatedAlready(client(80), 1);
+
+        MockHttpServletResponse response = send(get("/api/v1/vehicle-pool"), fleet, null);
+
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
+        assertThat(read(response, "$.availableVehicles")).isEqualTo("2");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "work-wheels-client-manager, maria",
+        "work-wheels-employee, rui",
+        "work-wheels-technician, carlos.mendes",
+        "work-wheels-admin, ana"
+    })
+    void onlyTheFleetManagerReadsThePoolCount(String group, String subject) throws Exception {
+        String token = TestTokens.token(subject, group);
+
+        assertThat(send(get("/api/v1/vehicle-pool"), token, null).getStatus()).isEqualTo(403);
+        assertThat(send(head("/api/v1/vehicle-pool"), token, null).getStatus()).isEqualTo(403);
+    }
+
+    @Test
+    void thePoolCountNeedsAuthentication() throws Exception {
+        assertThat(send(get("/api/v1/vehicle-pool"), null, null).getStatus()).isEqualTo(401);
     }
 
     @Test

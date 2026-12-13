@@ -236,7 +236,7 @@ class OpenApiConfiguration {
                         "vehicleCount",
                         new IntegerSchema()
                                 .minimum(java.math.BigDecimal.ONE)
-                                .maximum(java.math.BigDecimal.valueOf(10_000)))
+                                .maximum(java.math.BigDecimal.valueOf(1_000)))
                 .addProperty(
                         "expectedAllocatedCount",
                         new IntegerSchema()

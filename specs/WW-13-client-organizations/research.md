@@ -16,7 +16,7 @@ Engineering findings behind plan.md, and the decision register for this story. P
 | W13-04 | New operation: allocate a positive whole number to an existing organization. | Reviewer decision | RQ-1, RQ-2 |
 | W13-05 | All or nothing; on shortage show the eligible count; organizations and hubs untouched. | Official requirement | Jira AC2, AC5; RQ-5 |
 | W13-06 | Eligible = `organization_id IS NULL` and state `AVAILABLE`, any `active` flag. | Reviewer decision | RQ-3; ADR 0013 |
-| W13-07 | Deterministic automatic pick (ascending id); no manual pick, no per-type quotas, no optimisation. | Reviewer decision | RQ-8 |
+| W13-07 | Deterministic automatic pick (ascending maintenance lock key, then id; amended 2026-12-13, FR-006); no manual pick, no per-type quotas, no optimisation. | Reviewer decision | RQ-8 |
 | W13-08 | Allocation changes only the organization (and version); `currentHub`, state and `active` kept. | Reviewer decision, consistent with D-05 (WW-107, PR #80 not merged yet) and ADR 0013 | XD-13 |
 | W13-09 | First client administrator = `CLIENT_MANAGER`, invited through the existing flow, separate step, no Authentik/SMTP in the allocation transaction. | Reviewer decision | RQ-4; XD-15 |
 | W13-10 | `ADMIN` keeps the read-only organization metadata list; no creation, allocation or business data. | Reviewer decision | RQ-6; ADR 0014; XD-15 |
@@ -25,7 +25,7 @@ Engineering findings behind plan.md, and the decision register for this story. P
 | W13-13 | WW-13 stays in I4. | PO decision D-14 (WW-107, PR #80 not merged yet) | — |
 | W13-14 | BR23 only through WW-105's `HubCapacity.admitAllocation`; no WW-13 counter; F per XD-02. | Developer contract with WW-105 | BR23; XD-01, XD-02 |
 | W13-15 | Allocation lives in `fleet`, not in an organization orchestrator. | Engineering recommendation | Table 4.4 (R2) |
-| W13-16 | Lock order organization → vehicles ascending id; plain `FOR UPDATE`, no `SKIP LOCKED`. | Engineering recommendation | XD-17 (agreed with WW-105/WW-23 as part of their contracts); R3 |
+| W13-16 | Lock order organization → maintenance locks → vehicle rows, ascending lock key (amended 2026-12-13); plain `FOR UPDATE`, no `SKIP LOCKED`. | Engineering recommendation | XD-17 (agreed with WW-105/WW-23 as part of their contracts); R3 |
 | W13-17 | HTTP: 409 `INSUFFICIENT_VEHICLES`, 409 `HUB_CAPACITY_BELOW_FLEET`, 422 `VALIDATION_FAILED`, 404 unknown organization, warnings array with `HUB_MARGIN_LOW`. | Engineering recommendation | ADR 0016; XD-14 |
 | W13-18 | Optional `expectedAllocatedCount` guard against accidental double submit. | Engineering recommendation | R8 |
 | W13-19 | General quota after allocation: option (a) keep / (b) raise to new F when still equal to old F; WW-13 does not touch department quotas until decided. | Pending PO approval | XD-07 |

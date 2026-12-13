@@ -19,6 +19,13 @@ public interface VehicleTicketGuard {
      */
     List<UUID> inLockOrder(Collection<UUID> vehicleIds);
 
-    /** The vehicles, of those asked about, that have a ticket not resolved. */
+    /**
+     * The vehicles, of those asked about, that have a ticket not resolved now; takes no lock, so
+     * the answer can change. Use it to avoid locking vehicles that would be refused anyway, and
+     * confirm the others with {@link #lockAndFindWithUnresolvedTickets}.
+     */
+    Set<UUID> findWithUnresolvedTickets(Collection<UUID> vehicleIds);
+
+    /** The vehicles, of those asked about, that have a ticket not resolved, under their locks. */
     Set<UUID> lockAndFindWithUnresolvedTickets(Collection<UUID> vehicleIds);
 }

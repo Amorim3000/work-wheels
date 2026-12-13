@@ -57,7 +57,7 @@ This file is history. The original questions and text (written 2026-12-07, befor
 
 
 **Outcome (2026-12-07).**
-- Decision: "Q10" is dropped as a reference. The real references are Appendix B ("how unallocated inventory is represented"), D-05 and BR23. Creation takes no count (meaning (c)); the allocation step takes a whole number 1 ≤ n ≤ 10 000 (the upper bound only guards arithmetic; real limits are supply and BR23). Unallocated = `organization_id IS NULL`.
+- Decision: "Q10" is dropped as a reference. The real references are Appendix B ("how unallocated inventory is represented"), D-05 and BR23. Creation takes no count (meaning (c)); the allocation step takes a whole number 1 ≤ n ≤ 10 000 (the upper bound only guards arithmetic; real limits are supply and BR23). *Superseded 2026-12-13: the bound is 1 000, from measured lock usage (contract "Large requests").* Unallocated = `organization_id IS NULL`.
 - Provenance: Reviewer decision (count ≥ 1, no count at creation); Engineering recommendation (upper bound 10 000). Jira text fix: Pending PO approval.
 - Evidence: Product Specification Appendix B (no Q identifiers); V1, V7.
 - Status: Decided by reviewer, pending PO approval of the Jira reference fix. Not blocking implementation.

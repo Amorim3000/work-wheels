@@ -16,7 +16,7 @@ Request:
 { "vehicleCount": 10, "expectedAllocatedCount": 50 }
 ```
 
-- `vehicleCount`: required whole number, 1 ≤ n ≤ 10 000 (upper bound only guards arithmetic; the real limits are supply and BR23). Engineering recommendation.
+- `vehicleCount`: required whole number, 1 ≤ n ≤ 1 000 (limit of one atomic operation, see "Large requests"; the business limits are supply and BR23). Engineering recommendation.
 - `expectedAllocatedCount`: optional whole number ≥ 0; the F the operator saw (double-submit guard, Engineering recommendation pending developer agreement). The UI always sends it.
 
 | Outcome | Status | Body |
@@ -47,4 +47,22 @@ Examples (C = sum of effective capacities, F = allocated before):
 - First client administrator: existing `POST /api/v1/invitations` with `role: "CLIENT_MANAGER", organizationId` (WW-85), as a separate step (Reviewer decision, RQ-4). Its errors (409 `IDENTITY_EXISTS` / `INVITATION_PENDING`, 502 `IDENTITY_PROVIDER_UNAVAILABLE` / `MAIL_UNAVAILABLE`) never affect the organization or its allocation.
 - `GET /api/v1/organizations` is unchanged; allocation data is not added to the `ADMIN` view (Reviewer decision, RQ-6).
 - Deallocation and reading the allocated count: not provided (the count is WW-105's). The UI counts the vehicles the operator already reads.
-- Large requests: one transaction lock is taken per vehicle examined. PostgreSQL's shared lock table (about 6 400 entries by default) bounds a single request well below 10 000; irrelevant at MVP fleet sizes, to revisit with bulk operations.
+
+## `GET /api/v1/vehicle-pool` — what could be allocated now
+
+Fleet manager only (401/403 otherwise). Response 200 `{ "availableVehicles": n }`: unallocated `AVAILABLE` vehicles without an unresolved maintenance ticket, counted with the same step the allocation uses to choose candidates. Informative only: nothing is locked and the allocation decides again.
+
+`available` in `INSUFFICIENT_VEHICLES` and this count describe the pool as read at one moment. A vehicle that enters the pool afterwards (returned, or its ticket resolved) is not taken and not counted; a new request finds it. There are no automatic retries.
+
+## Large requests
+
+Each allocated vehicle holds one advisory lock until commit, in PostgreSQL's shared lock table (about 6 400 entries with the defaults this project runs: `max_locks_per_transaction` 64 × `max_connections` 100, unchanged). Vehicles that already have a ticket are left out before locking. Local measurements (2026-12-13, PostgreSQL 18 in a container, one laptop; not a capacity or performance result):
+
+| Pool | With tickets | Requested | Time | Advisory locks |
+| --- | --- | --- | --- | --- |
+| 10 000 | 0 | 1 | 0.2 s | 1 |
+| 10 000 | 0 | 1 000 | 2.6 s | 1 000 |
+| 10 000 | 9 000 | 1 000 | 2.0 s | 1 000 |
+| 20 000 | 19 000 | 1 000 | 1.8 s | 1 000 |
+
+Before this change: 10 000 vehicles took 75 s and 10 000 locks, and 1 000 requested from a pool of 20 000 with 19 000 ticketed failed with `out of shared memory`. The organization row stays locked for the duration of the request.

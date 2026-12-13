@@ -10,6 +10,8 @@ const orgs = [
   { id: "o2", name: "Beta", kind: "CLIENT" },
   { id: "op", name: "Work Wheels", kind: "OPERATOR" },
 ];
+// The server's answer for what is eligible now; the list above cannot show tickets.
+const eligible = 1;
 const vehicle = (id: string, organizationId: string | null, state = "AVAILABLE") => ({ id, organizationId, state });
 const fleet = [vehicle("v1", "o1"), vehicle("v2", null), vehicle("v3", null), vehicle("v4", null, "MAINTENANCE")];
 const hubs = { o1: [{ effectiveCapacity: 8 }, { effectiveCapacity: 2 }], o2: [] };
@@ -22,7 +24,10 @@ interface Call {
 }
 
 /** GETs are answered from the fixtures; each POST takes the next reply, after `gate` when one is given. */
-function server(replies: Reply[], options: { gate?: Promise<void>; holdHubsOf?: [string, Promise<void>] } = {}) {
+function server(
+  replies: Reply[],
+  options: { gate?: Promise<void>; holdHubsOf?: [string, Promise<void>]; poolFails?: boolean[] } = {},
+) {
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
@@ -33,6 +38,10 @@ function server(replies: Reply[], options: { gate?: Promise<void>; holdHubsOf?: 
       calls.push({ url, method, body: init.body ? JSON.parse(String(init.body)) : undefined });
       if (method === "GET") {
         if (url === "/api/v1/vehicles") return new Response(JSON.stringify(fleet), { status: 200 });
+        if (url === "/api/v1/vehicle-pool") {
+          if (options.poolFails?.shift()) return new Response(JSON.stringify({ code: "INTERNAL" }), { status: 500 });
+          return new Response(JSON.stringify({ availableVehicles: eligible }), { status: 200 });
+        }
         const organization = url.split("=")[1] as "o1" | "o2";
         if (options.holdHubsOf?.[0] === organization) await options.holdHubsOf[1];
         return new Response(JSON.stringify(hubs[organization]), { status: 200 });
@@ -95,7 +104,7 @@ describe("vehicle allocation (WW-13)", () => {
     expect(facts()).toEqual({
       "Allocated vehicles": "1",
       "Hub places": "10 in 2 hubs",
-      "Unallocated and available": "2",
+      "Available to allocate": "1",
     });
     expect([...host.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Select…", "Acme", "Beta"]);
   });
@@ -156,7 +165,7 @@ describe("vehicle allocation (WW-13)", () => {
     ],
     [
       { status: 422, body: { code: "VALIDATION_FAILED", fields: [] } },
-      "Enter a whole number from 1 to 10000. (VALIDATION_FAILED)",
+      "Enter a whole number from 1 to 1000. (VALIDATION_FAILED)",
     ],
     ["offline" as const, "The outcome is unknown. Check the allocated vehicles before trying again. (NETWORK_ERROR)"],
   ])("explains a refusal and reads the figures again %#", async (reply, text) => {
@@ -211,6 +220,20 @@ describe("vehicle allocation (WW-13)", () => {
     await settle();
     expect(facts()["Hub places"]).toBe("0 in 0 hubs");
     expect(host.querySelector<HTMLButtonElement>("form button")!.disabled).toBe(false);
+  });
+
+  it("offers to read the figures again when they could not be read", async () => {
+    server([], { poolFails: [true, false] });
+    await render("o1");
+    expect(alertText()).toContain("The figures are unavailable (INTERNAL).");
+    expect(host.querySelector<HTMLButtonElement>("form button[type=submit], form button:not([type])")!.disabled).toBe(
+      true,
+    );
+    const retry = [...host.querySelectorAll("button")].find((b) => b.textContent === "Read again")!;
+    await act(async () => retry.click());
+    await settle();
+    expect(facts()["Available to allocate"]).toBe("1");
+    expect(alertText()).toBeUndefined();
   });
 
   it("offers the next steps for the selected organization", async () => {

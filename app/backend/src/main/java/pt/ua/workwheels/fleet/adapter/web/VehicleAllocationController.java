@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,8 +21,12 @@ import tools.jackson.databind.JsonNode;
  */
 @RestController
 class VehicleAllocationController {
-    /** Guards arithmetic and lock usage; the real limits are supply and BR23. */
-    static final int MAX_VEHICLES = 10_000;
+    /**
+     * The most one atomic operation takes: each vehicle holds a lock until commit. Measured locally
+     * (2026-12-13): 1 000 take about 2 s; 10 000 took 75 s and outgrew PostgreSQL's default shared
+     * lock table of about 6 400 entries. A larger fleet is allocated in several operations.
+     */
+    static final int MAX_VEHICLES = 1_000;
 
     private final VehicleAllocationService allocation;
 
@@ -38,6 +43,14 @@ class VehicleAllocationController {
             int allocatedCount,
             int allocatedVehiclesTotal,
             List<AllocationWarning> warnings) {}
+
+    record VehiclePoolResponse(int availableVehicles) {}
+
+    /** What the pool could give now; the allocation is what decides. */
+    @GetMapping("/api/v1/vehicle-pool")
+    VehiclePoolResponse pool() {
+        return new VehiclePoolResponse(allocation.availableInPool());
+    }
 
     @PostMapping("/api/v1/organizations/{id}/vehicle-allocations")
     AllocationResponse allocate(
