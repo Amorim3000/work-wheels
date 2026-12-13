@@ -99,8 +99,8 @@ public class HubService {
         if (organization == null) {
             return "must be the id of an existing client organization";
         }
-        // The organization table has no row-level security: an organization outside the caller's
-        // scope must look exactly like an unknown id, before its kind is read.
+        // An organization outside the caller's scope looks exactly like an unknown id, before its
+        // kind is read. Row-level security enforces it too (V16); this is the second layer.
         TenantContext.Scope scope = TenantContext.current();
         if (scope == null) {
             throw new IllegalStateException("Hub registration needs a tenant scope");
