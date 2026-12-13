@@ -111,9 +111,11 @@ public class MembershipAdministration {
             // from the organization; deactivation (WW-86) is the way to do that.
             throw new MembershipRefusal(Code.LAST_ROLE, "The person would hold no role");
         }
-        if (removed.contains(Role.EMPLOYEE)) {
-            employeeRemoved(subject);
-        }
+        // Write membership rows BEFORE employeeRemoved(subject): INSERT/UPDATE membership takes an
+        // implicit PostgreSQL FK FOR KEY SHARE on department(id), so running it after
+        // employeeRemoved (which locks booking -> vehicle) would invert the global lock order
+        // (department -> booking -> vehicle) and deadlock with concurrent bookings. If
+        // employeeRemoved throws ACTIVE_TRIP, @Transactional rolls back all membership writes.
         for (Role role : removed) {
             jdbc.sql(
                             "DELETE FROM membership WHERE subject = ? AND role = ? AND organization_id = ?")
@@ -138,6 +140,9 @@ public class MembershipAdministration {
                         "UPDATE membership SET department_id = ? WHERE subject = ? AND organization_id = ?")
                 .params(department, subject, organizationId)
                 .update();
+        if (removed.contains(Role.EMPLOYEE)) {
+            employeeRemoved(subject);
+        }
         return find(organizationId, subject).orElseThrow();
     }
 
