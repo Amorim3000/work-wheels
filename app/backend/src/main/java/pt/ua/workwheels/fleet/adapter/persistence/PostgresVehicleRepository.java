@@ -1,7 +1,10 @@
 package pt.ua.workwheels.fleet.adapter.persistence;
 
+import jakarta.persistence.EntityManager;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
@@ -20,9 +23,11 @@ import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
 class PostgresVehicleRepository implements VehicleRepository {
     private static final String IDENTIFIER_CONSTRAINT = "uq_vehicle_identifier_ci";
     private final VehicleJpaRepository jpa;
+    private final EntityManager entityManager;
 
-    PostgresVehicleRepository(VehicleJpaRepository jpa) {
+    PostgresVehicleRepository(VehicleJpaRepository jpa, EntityManager entityManager) {
         this.jpa = jpa;
+        this.entityManager = entityManager;
     }
 
     @Override
@@ -61,6 +66,22 @@ class PostgresVehicleRepository implements VehicleRepository {
     }
 
     @Override
+    public Optional<Vehicle> findByIdForUpdate(UUID id) {
+        // Lock the row without touching an entity this transaction may already hold, then read it:
+        // a locking read of a versioned entity would insist on the version it cached, and fail if
+        // another writer committed in between.
+        entityManager
+                .createNativeQuery("SELECT id FROM vehicle WHERE id = ?1 FOR NO KEY UPDATE")
+                .setParameter(1, id)
+                .getResultList();
+        return jpa.findById(id)
+                .map(entity -> {
+                    entityManager.refresh(entity);
+                    return toDomain(entity);
+                });
+    }
+
+    @Override
     public Optional<Vehicle> findByIdentifier(String identifier) {
         return jpa.findByIdentifier(identifier).map(PostgresVehicleRepository::toDomain);
     }
@@ -77,6 +98,22 @@ class PostgresVehicleRepository implements VehicleRepository {
         return jpa.findByOrganizationIdOrderByIdentifierAsc(organizationId).stream()
                 .map(PostgresVehicleRepository::toDomain)
                 .toList();
+    }
+
+    @Override
+    public Map<UUID, Integer> countByHub(Collection<UUID> hubIds) {
+        Map<UUID, Integer> counts = new HashMap<>();
+        if (!hubIds.isEmpty()) {
+            for (Object[] row : jpa.countByCurrentHub(hubIds)) {
+                counts.put((UUID) row[0], Math.toIntExact((Long) row[1]));
+            }
+        }
+        return counts;
+    }
+
+    @Override
+    public long countByOrganization(UUID organizationId) {
+        return jpa.countByOrganizationId(organizationId);
     }
 
     private static void copyMutable(Vehicle vehicle, VehicleEntity entity) {

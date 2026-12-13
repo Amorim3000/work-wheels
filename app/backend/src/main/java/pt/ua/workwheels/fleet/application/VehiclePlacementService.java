@@ -5,8 +5,6 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import pt.ua.workwheels.fleet.adapter.persistence.VehicleEntity;
-import pt.ua.workwheels.fleet.adapter.persistence.VehicleJpaRepository;
 import pt.ua.workwheels.fleet.api.PlacementResult;
 import pt.ua.workwheels.fleet.api.PlacementResult.Outcome;
 import pt.ua.workwheels.fleet.api.VehicleHubs;
@@ -19,22 +17,19 @@ import pt.ua.workwheels.organization.api.HubView;
 import pt.ua.workwheels.organization.api.Hubs;
 
 /**
- * Current-hub operations (contracts/vehicle-current-hub.md). The shared primitives {@link
- * #assignHub} and {@link #clearHub} are package-private; WW-87, WW-88 and WW-33 add their public
- * operations on top of them. Lock order: vehicle row here, then the hub row inside {@link
- * HubCapacity#admitVehicle} (XD-17). The caller's transaction and scope apply.
+ * Current-hub operations (contracts/vehicle-current-hub.md). The shared primitive {@link
+ * #assignHub} is package-private; WW-87, WW-88 and WW-33 add their public operations on top of it.
+ * Lock order: vehicle row here, then the hub row inside {@link HubCapacity#admitVehicle} (XD-17).
+ * The caller's transaction and scope apply.
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 class VehiclePlacementService implements VehicleHubs {
-    private final VehicleJpaRepository jpa;
     private final VehicleRepository vehicles;
     private final HubCapacity capacity;
     private final Hubs hubs;
 
-    VehiclePlacementService(
-            VehicleJpaRepository jpa, VehicleRepository vehicles, HubCapacity capacity, Hubs hubs) {
-        this.jpa = jpa;
+    VehiclePlacementService(VehicleRepository vehicles, HubCapacity capacity, Hubs hubs) {
         this.vehicles = vehicles;
         this.capacity = capacity;
         this.hubs = hubs;
@@ -85,13 +80,6 @@ class VehiclePlacementService implements VehicleHubs {
         return hubs.find(hubId).map(h -> assignHub(lockedVehicle, h)).orElse(Outcome.HUB_NOT_FOUND);
     }
 
-    /** Shared primitive: leaves the current hub. No capacity check (it only frees a place). */
-    void clearHub(Vehicle lockedVehicle) {
-        if (lockedVehicle.currentHubId() != null) {
-            vehicles.update(lockedVehicle.withoutHub());
-        }
-    }
-
     @Override
     @Transactional(readOnly = true)
     public Optional<VehiclePlacement> placement(UUID vehicleId) {
@@ -109,8 +97,6 @@ class VehiclePlacementService implements VehicleHubs {
     }
 
     Optional<Vehicle> lockVehicle(UUID vehicleId) {
-        Optional<VehicleEntity> row = jpa.findLockedById(vehicleId);
-        // Re-read through the repository's mapping; the row is now locked by this transaction.
-        return row.flatMap(r -> vehicles.findById(r.getId()));
+        return vehicles.findByIdForUpdate(vehicleId);
     }
 }
