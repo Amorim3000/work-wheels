@@ -87,7 +87,9 @@ button {
 button:hover {
   background: var(--brand-dark);
 }
-button:disabled {
+/* aria-disabled marks a request in flight: a disabled button would drop the keyboard focus. */
+button:disabled,
+button[aria-disabled="true"] {
   opacity: 0.6;
   cursor: wait;
 }
