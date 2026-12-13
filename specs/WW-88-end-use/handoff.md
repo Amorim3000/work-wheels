@@ -54,8 +54,8 @@ No code, no tests, no Jira or Google Doc access beyond the collected copies; cod
 
 ## Checks to run later
 
-`make test`, `make integration`, `make frontend-build`, `make verify`; `make docs-build` for the docs (not run here: may need network installs).
+`make test`, `make integration`, `make frontend-build`, `make verify`; `make docs-build` for the docs (strict build run once on a preparation worktree: exit 0; the CI job MkDocs strict runs on the PR).
 
 ## Not done in this phase
 
-No implementation, no `/speckit-implement`, no tests written or run, no Xray Tests created or imported, no oracle approval, nothing committed, no change to Jira, ADRs, the Product Specification or other branches.
+No implementation, no `/speckit-implement`, no tests written or run, no Xray Tests created or imported, no oracle approval, no change to Jira, ADRs, the Product Specification or other branches.
