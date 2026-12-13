@@ -16,8 +16,9 @@ Waiting for someone else:
 | Vehicles with unresolved tickets are not allocated (FR-014, E5) | PO (engineering recommendation) |
 | BR23 for inventory seeded without hubs (XD-04) | PO |
 | Capacity, counting and lock-order decisions (XD-01, XD-02, XD-17) | developers |
-| Pick order changed from vehicle id to lock-key order (FR-006) | reviewer |
-| New method `VehicleTicketGuard.inLockOrder`, implemented in maintenance | maintenance owner |
+| Pick order changed from vehicle id to lock-key order (FR-006; technical direction of the person responsible, 2026-12-13) | reviewer |
+| At most 1 000 vehicles per operation (FR-006a) | reviewer |
+| `VehicleTicketGuard.inLockOrder` and `findWithUnresolvedTickets`, implemented in maintenance | maintenance owner |
 | Per-criterion Test keys and WW-15 / WW-36 corrections | QA |
 
 ## Integration and merge order
@@ -26,8 +27,9 @@ Developed on `WW-91-vehicle-activation` (#114), which contains WW-105, WW-23, WW
 
 ## Limits known
 
-- A vehicle that returns to the pool while an allocation is waiting is not counted in `available`; a retry picks it up.
-- Very large requests are bounded by PostgreSQL's shared lock table (contract).
+- `available` is the pool as read when the operation started: a vehicle that returns to it meanwhile (including a ticket resolved meanwhile) is not taken or counted; a new request picks it up.
+- One operation takes at most 1 000 vehicles; the organization row is locked while it runs (about 2.5 s for 1 000 on a laptop).
+- Each allocated vehicle still costs about seven SQL statements. Acceptable at this limit; batching is not justified yet.
 - Hub places shown in the UI are the sum of effective capacities at the time of reading; the server decides.
 
 ## AI assistance

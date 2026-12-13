@@ -43,7 +43,7 @@ Format: `[ID] [P?] [Story] Description` — `[P]` = can run in parallel.
 
 ## Phase 5: User Story 3 — invalid input and access (P1)
 
-- [x] T050 [P] [US3] Validation tests: count missing/0/negative/non-integer/above 10 000 → 422, nothing changed; organization creation keeps its current tests.
+- [x] T050 [P] [US3] Validation tests: count missing/0/negative/non-integer/above 1 000 → 422, nothing changed; organization creation keeps its current tests.
 - [x] T051 [P] [US3] Security tests: CLIENT_MANAGER, EMPLOYEE, TECHNICIAN, ADMIN → 403 on create/allocate; two-tenant visibility via RLS; ADMIN organization list has no allocation data.
 - [x] T052 [US3] ArchUnit: no `organization` class imports `fleet` (allocation stays in fleet).
 

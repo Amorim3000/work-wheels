@@ -26,7 +26,8 @@ Semantics:
 - All or nothing; no partial result.
 - Changes only `organization_id` and `version`; never state, `active` or `current_hub_id`.
 - Vehicles are picked in the order their maintenance advisory locks are taken (ascending lock key, the vehicle id breaking a tie between colliding keys; `VehicleTicketGuard.inLockOrder`): organization lock, then advisory locks, then vehicle rows in that same order. Any other writer of several vehicles must use that order. Ascending id was the earlier wording and is not safe: it does not match the key order and can deadlock (engineering change found during implementation; not approved).
-- Only the vehicles needed are locked, not the whole pool.
+- Only the vehicles needed are locked, not the whole pool. Vehicles that already have an unresolved ticket are left out first, by a read without locks (`VehicleTicketGuard.findWithUnresolvedTickets`); a ticket opened after that read is still seen under the vehicle's lock.
+- At most 1 000 vehicles per operation.
 - Not idempotent: see plan.md, "Retries".
 
 ## What WW-13 consumes (Developer contract with WW-105)
