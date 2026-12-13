@@ -241,17 +241,28 @@ a {
   }
   .bar > strong {
     order: 1;
+    flex: none;
+    white-space: nowrap;
   }
+  /* A wrapping flex line breaks before it shrinks, so the menu starts at zero width and takes what the brand leaves: a long
+     name is cut by the ellipsis instead of pushing the control onto a row of its own. */
   .user-menu {
     order: 2;
-    margin-left: auto;
+    flex: 1 1 0;
     min-width: 0;
+    display: flex;
+    justify-content: flex-end;
   }
   .user-button {
     max-width: 100%;
+    min-width: 0;
     min-height: 2.75rem;
   }
+  .user-button .avatar {
+    flex: none;
+  }
   .user-button [data-testid="who"] {
+    min-width: 0;
     max-width: 9rem;
     overflow: hidden;
     text-overflow: ellipsis;

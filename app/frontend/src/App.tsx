@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SessionProvider, useSession } from "./auth/session";
 import FlowPage from "./flow/FlowPage";
+import { isPlainClick } from "./links";
 import { AdminArea, ClientArea, EmployeeArea, FleetArea, FleetTicketsPage, TechnicianArea } from "./pages/Areas";
 import "./styles.css";
 
@@ -118,8 +119,9 @@ function UserMenu({ path, go }: { path: string; go: (to: string) => void }) {
             href={ACCOUNT_PATH}
             aria-current={path === ACCOUNT_PATH ? "page" : undefined}
             onClick={(e) => {
-              e.preventDefault();
               setOpen(false);
+              if (!isPlainClick(e)) return;
+              e.preventDefault();
               go(ACCOUNT_PATH);
             }}
           >
@@ -148,6 +150,7 @@ function Shell({ children, path, go }: { children: ReactNode; path: string; go: 
               href={a.path}
               aria-current={path === a.path || path.startsWith(`${a.path}/`) ? "page" : undefined}
               onClick={(e) => {
+                if (!isPlainClick(e)) return;
                 e.preventDefault();
                 go(a.path);
               }}
@@ -165,10 +168,15 @@ function Shell({ children, path, go }: { children: ReactNode; path: string; go: 
 
 function AccountPage() {
   const { me } = useSession();
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Opening the page moves focus to its title, so keyboard and screen reader users start on the new content.
+  useEffect(() => heading.current?.focus(), [me]);
   if (!me) return null;
   return (
     <>
-      <h1>Account</h1>
+      <h1 ref={heading} tabIndex={-1}>
+        Account
+      </h1>
       <Profile />
     </>
   );
