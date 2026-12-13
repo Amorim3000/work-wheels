@@ -11,7 +11,7 @@ Request:
 { "hubId": "uuid", "type": "ELECTRIC_BIKE", "start": "now" | "2026-12-14T14:00:00+01:00",
   "durationMinutes": 120, "destinationHubId": "uuid (optional)" }
 ```
-Header `Idempotency-Key` optional (Proposed, RQ-08), format `[A-Za-z0-9_-]{1,64}` (a UUID fits), else 422 `VALIDATION_FAILED` with field `Idempotency-Key`. Storage: `booking.client_request_id` plus `request_fingerprint` = SHA-256 of route + canonical body, one namespace per `(organization_id, subject)`. The lookup runs after authentication and syntax checks, inside the transaction after the quota lock, and **before** the "start in the past" check: with a key present, that one check moves after the lookup, so a retry of an explicit-start request after its start time still replays. Logs carry only a hash of the key. `POST /trips` (WW-87) shares the namespace; the route is part of the fingerprint, so one key on both routes is `IDEMPOTENCY_KEY_REUSED`.
+Header `Idempotency-Key` optional (Proposed, RQ-08), format `[A-Za-z0-9_-]{1,64}` (a UUID fits), else 422 `VALIDATION_FAILED` with field `Idempotency-Key`. Storage: `booking.client_request_id` plus `request_fingerprint` = SHA-256 of route + canonical body, one namespace per `(organization_id, subject)`. A fast read-only lookup runs after syntax and key-format checks (**before** `MAX_DURATION`, `start in past`, and `lockQuota`), and is repeated inside the transaction after `lockQuota` (still **before** `MAX_DURATION` recheck and `"start in the past"`), so retries after `maxDuration` drops or past start times still replay. On `23505`, roll back the aborted transaction and re-read in a fresh read-only transaction (never query in an aborted `25P02` tx). Logs carry only a hash of the key. `POST /trips` (WW-87) shares the namespace; the route is part of the fingerprint, so one key on both routes is `IDEMPOTENCY_KEY_REUSED`.
 
 Success **201** `Location: /api/v1/bookings/{id}`:
 ```json
@@ -21,7 +21,7 @@ Success **201** `Location: /api/v1/bookings/{id}`:
 ```
 For `CANCELLED` rows the body also carries `cancelledAt` (= `status_changed_at`) and `cancelReason` (`USER` or `PERSON_UNAVAILABLE`); for `RELEASED` and `STARTED` rows, `statusChangedAt` is not exposed. `GET /bookings` and `GET /bookings/{id}` return the same body.
 
-Replay of the same `Idempotency-Key` with the same fingerprint: **200**, same body, header `Idempotent-Replayed: true`. Refusals are never stored, so the same key is decided again once the cause is gone.
+Replay of the same `Idempotency-Key` with the same fingerprint: **200**, current booking representation (if cancelled/swapped since creation, reflects current `status` / `vehicle` — clarify with PO/QA if an immutable initial-response snapshot is required instead), header `Idempotent-Replayed: true`. Refusals are never stored, so the same key is decided again once the cause is gone.
 
 ### Refusals, in the order they are decided (first failure wins)
 

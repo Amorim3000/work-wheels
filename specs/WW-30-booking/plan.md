@@ -49,22 +49,21 @@ sequenceDiagram
     participant T as telemetry.api
     participant DB as PostgreSQL
     C->>B: POST /bookings
-    B->>B: validate (policy, no locks); rulesFor(org) once
-    B->>O: hub find (404 if foreign)
+    B->>B: syntax + key format; read-only idempotency lookup (before MAX_DURATION/locks)
+    B->>O: hub & destinationHub find (404 if foreign)
     B->>DB: BEGIN (tenant scope bound)
-    B->>O: AccountGuard.requireActiveShared (account FOR SHARE)
-    B->>O: bookingDepartmentOf, eligibleTypes
+    B->>O: AccountGuard.requireActiveShared (account FOR SHARE) + EMPLOYEE role check
+    B->>O: bookingDepartmentOf
     B->>O: lockQuota (org SHARE, dept UPDATE)
-    B->>DB: idempotency lookup (after the dept lock)
+    B->>O: re-read rulesFor(org) & eligibleTypes(dept) under lockQuota
+    B->>DB: idempotency re-check (still before MAX_DURATION/start-in-past); validate policy
     B->>DB: overlapping department rows, QuotaPolicy.peak
-    B->>F: candidates(hub,type) ids (no lock)
-    B->>F: findByIdForUpdate, ids ascending
-    B->>F: candidates(hub,type) again (fresh), keep locked ids
-    B->>T: battery (only for "now" and ranking)
+    B->>F: HubVehicles.lockByIds(hub, type) (1 SQL query, ascending id FOR NO KEY UPDATE)
+    B->>T: LatestTelemetryQuery.findByVehicleIds (1 batch query, only for "now" and ranking)
     B->>DB: blocked rows and previous slack for locked ids
     B->>B: classify / rank
-    B->>DB: INSERT booking (exclusion constraint = last guard)
-    B->>DB: COMMIT
+    B->>DB: INSERT booking per candidate under SAVEPOINT (23P01 -> next candidate)
+    B->>DB: COMMIT (linearization point of acceptance)
     B-->>C: 201 (refusal: ROLLBACK, then alternatives, 409)
 ```
 
@@ -102,7 +101,7 @@ sequenceDiagram
 - Business refusal: rollback, then (separate read-only transaction, no locks, 150 ms budget, ≤ 20 probe points) the alternatives. A failure of the alternatives search is swallowed and logged: the refusal still returns. WW-29's route should follow the same budget and "advice only" rule (RQ-30).
 - `DepartmentNotFoundException`, any `lockQuota` exception: the transaction is rollback-only; map to 403 `ACCESS_DENIED` (department) or 500 (unexpected). A non-`ACTIVE` account found by A5: 409 `ACCOUNT_DEACTIVATED`.
 - SQLSTATE 55P03 (lock timeout) and 40P01 (deadlock), through Spring's locking exceptions: 503 `BOOKING_BUSY`. A `VehicleBusyException` from an optimistic version conflict is 409 `VEHICLE_BUSY`.
-- SQLSTATE 23P01 (exclusion violation) raised after the classifier accepted: returned as 409 `OVERLAP`, counted by `workwheels.booking.exclusion_violations` (should be about 0; a non-zero value means I1 broke **or** a leftover booking of another organization blocked the vehicle after a re-allocation, RQ-31; investigate, do not disclose that row). With `booking_no_overlap` tenant-independent, a 23P01 from a row the caller cannot see is classified like any time-blocked vehicle: the candidate loop moves on, `OVERLAP` when none is left. A 23P01 aborts the PostgreSQL transaction, so each candidate insert runs under its own savepoint (or the whole attempt restarts with that vehicle excluded); the mechanism is chosen in the implementation plan and covered by a spike test together with the lock-only behaviour of I1. SQLSTATE 23505 on `booking_idempotency`: re-read and replay (should not happen because the in-transaction lookup comes first).
+- SQLSTATE 23P01 (exclusion violation) raised after the classifier accepted: returned as 409 `OVERLAP`, counted by `workwheels.booking.exclusion_violations` only when an overlapping row exists in the caller's visible organization or no candidate remains (a 23P01 from an RLS-invisible row of another organization after re-allocation is handled by the candidate savepoint loop without leaking that row). Each candidate insert runs under its own `SAVEPOINT` (validated in the PostgreSQL 18 spike: rolling back to the savepoint clears `23P01` without aborting the transaction so the next candidate can insert). SQLSTATE 23505 on `booking_idempotency` (possible when concurrent requests span a department transfer): **never** query inside the aborted `25P02` transaction — roll back the transaction and re-read in a fresh read-only transaction (validated in the PostgreSQL 18 spike).
 - Crash mid-transaction: PostgreSQL rolls back; nothing is stored. There is no outbox for create.
 - Listener or sweep failure: logged, retried by the next sweep; never blocks the publishing transaction.
 
@@ -110,7 +109,7 @@ sequenceDiagram
 One Flyway file named `booking` (btree_gist, table, constraints, RLS, indexes). First free number in C is V22 (no remote branch uses it); **take the number at rebase**, and update `FlywayUpgradeIT` counts. Risks: unmerged stacks (WW-28 head V11, Francisco's V12-V21) move the number; a database already above V11 refuses lower versions without `outOfOrder`; the migration role must be allowed `CREATE EXTENSION btree_gist` (trusted since PostgreSQL 13) on the Testcontainers image (`postgres:18-alpine`) and on the VM: verify before coding (RQ-19). The exclusion constraint and `booking_quota` use the range expression; check with `EXPLAIN` on the 10 000-booking dataset.
 
 ## 6. Alternatives, availability, performance
-Per create: 1 fleet read (A1) + ≤ N vehicle locks (N = vehicles of one type at one hub) + 1 fleet re-read + 1 overlap query (`vehicle_id = ANY(:ids)` served by the exclusion index) + 1 slack query (`booking_vehicle_previous`) + N telemetry reads (battery for "now" and ranking; A7 batching only if measured) + 1 quota query. Budget target: lock hold time < 20 ms per transaction at the SLO1 load. Past bookings are outside every range predicate. The alternatives search is outside every lock.
+Per create: 1 fast-fail hub/destinationHub read + 1 `HubVehicles.lockByIds(hub, type)` batch lock query (replacing `candidates` + `N × findByIdForUpdate` + `candidates`, avoiding `3N+2` round-trips) + 1 overlap query (`vehicle_id = ANY(:ids)` served by the exclusion index) + 1 slack query (`booking_vehicle_previous`) + 1 batched `LatestTelemetryQuery.findByVehicleIds` (A7, battery for "now" and ranking) + 1 quota query. Budget target: lock hold time < 20 ms per transaction at the SLO1 load. Past bookings are outside every range predicate. The alternatives search is outside every lock.
 
 ## 7. Security and tenancy
 EMPLOYEE role gate; tenant scope bound before the transaction; RLS on `booking`; foreign ids 404 (`HUB_NOT_FOUND`, `BOOKING_NOT_FOUND`); `PersonBookingsPort` and the sweep filter by `organization_id`; jobs: the listing runs in its own short read-only system-scope transaction (`TenantContext.system(() -> tx.execute(...))`, pattern of `JdbcMembershipService.inSystemScope`), each row is then processed in a new transaction under `TenantContext.call(Scope.of(row.organizationId()), …)`, the organization comes from the listed row or event, never from a payload; system scope is not authorization (XD-16). CSRF as for other browser writes.

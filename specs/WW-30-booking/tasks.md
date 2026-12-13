@@ -64,9 +64,9 @@
 
 ## Phase 6 — Closure
 - [ ] T060 `make test`, `make integration`, `make frontend-build`, `make verify` at the PR head; main CI run.
-- [ ] T061 Xray execution imported with the 8 Tests (WW-45 excluded) on the integrated revision; new Tests created by QA for the gaps; every `TBD-new-...` tag replaced by the real key first (xray-preflight.py).
-- [ ] T062 AI declaration (tool, model, what it produced) in the PR; handoff-contract §3 AI assistance filled.
-- [ ] T063 Agent PR with the implementation SHA, agent and model log, initial and corrected outputs (plan.md AI4 chain, rows 2-3, 7).
-- [ ] T064 Independent AI review against the approved criteria; human disposition of every finding recorded in the PR (row 5-6).
-- [ ] T065 Convergence step: corrected commit and final CI run on the final SHA (row 7).
+- [ ] T061 AI declaration (tool, model, what it produced) in the PR; handoff-contract §3 AI assistance filled.
+- [ ] T062 Agent PR with the implementation SHA, agent and model log, initial and corrected outputs (plan.md AI4 chain, rows 2-3, 7).
+- [ ] T063 Independent AI review against the approved criteria; human disposition of every finding recorded in the PR (row 5-6).
+- [ ] T064 Convergence step: corrected commit and final CI run on the final SHA (row 7).
+- [ ] T065 Human merge of the PR into `main`, then Xray execution imported with the 8 Tests (WW-45 excluded) on the integrated `main` revision (`xray-preflight.py` requires `push` on `main`); new Tests created by QA for the gaps and every `TBD-new-...` tag replaced by the real key before moving features to `app/`.
 - [ ] T066 PO and QA acceptance. A merge alone does not close the story.

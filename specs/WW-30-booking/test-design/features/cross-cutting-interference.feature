@@ -139,7 +139,7 @@ Feature: Booking creation next to other operations: rollback, maintenance, quota
     Given a vehicle available at hub "Outpatient Clinic" and employee "marta"
     When the account of "marta" is deactivated and "marta" books for tomorrow 10:00 for 60 minutes, in both orders and 100 free races
     Then afterwards "marta" has no CONFIRMED booking without a started trip
-    And the booking either was never created (403 ACCOUNT_DEACTIVATED) or was cancelled by the deactivation
+    And the booking either was never created (403 ACCESS_DENIED on role gate or 409 ACCOUNT_DEACTIVATED in race) or was cancelled by the deactivation
     And the vehicle and the quota are free for other people
 
   @TEST_TBD-new-WW-30-1 @XC @SCN_XC_10 @critical

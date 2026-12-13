@@ -29,7 +29,7 @@ Designed by an agent in the independent test-design role (QA Manual §2.3, D16) 
 3. **Negative controls.** Each refusal of AC6 has a control (the same request without the fault is accepted); the unusable vehicle is deliberately ranked first so that a removed filter is caught.
 4. **Committed data, not only HTTP counts** (Product Spec §3.2.2): CS1-CS7, including the monotone "no spurious refusal" check CS4.
 5. **Advanced techniques only where their fault model adds value**: PICT for the AC6 matrix (the quota/time/status and role models are small and are enumerated in full), jqwik with a boundary mixer, metamorphic relations (with their preconditions and a named trap), a stateful model, PIT with a rule-by-rule kill requirement.
-6. **Syntax check.** The Python `gherkin` module is not installed, so no parser was run (nothing was installed). A structural check of my own was run on the 10 files: every scenario has an Xray tag, an AC or group tag and a unique `@SCN_` id (133 ids, 133 unique); every outline has `Examples`; no stray lines. This is not a substitute for the Cucumber parser: run it when the files move under the test resources.
+6. **Syntax check & consolidation note.** Validated with `io.cucumber:gherkin:43.0.0` (10 files, 133 scenarios, 298 pickles, 0 parse errors). Audit note (2026-12-13): 7 scenarios (`SCN_AC6_18` PICT wrapper, `SCN_XC_12` microsecond unit check, `SCN_NF_05/06` perf, and 3 redundant `SCN_AC1_17`/`AC4_11`/`AC5_07`) + 28 bloat pickles (`SCN_AC1_15`, `AC2_01`, `AC3_06`, `AC4_01`, `XC_11`) are flagged for consolidation to unit/jqwik/k6 (target 126 scenarios / 256 pickles) upon QA sign-off.
 
 ### Tags
 

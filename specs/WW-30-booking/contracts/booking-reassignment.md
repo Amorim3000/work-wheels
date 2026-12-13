@@ -1,8 +1,8 @@
 > Status: Draft / Pending independent approval; approver: none. **Proposed** developer contract. Owner: WW-30 (booking module); this is the single text. Behaviour asked for by WW-91 (draft `contracts/booking-api-reassignment.PROPOSED.md` on branch `WW-91-vehicle-activation`, itself "not an agreed contract"). No Java type exists today.
 
-# Contract: `booking.api.BookingReassignment`
+# Contract: `booking.application.BookingReassignment`
 
-One operation moves a booking to an equivalent vehicle. It is reason-agnostic and idempotent. WW-30 writes the booking side; WW-91, WW-28, WW-32 and WW-87 consume it.
+One operation moves a booking to an equivalent vehicle. It is reason-agnostic and idempotent. `BookingReassignment` is internal to `booking.application` (no external module depends on `booking`: `fleet`/`maintenance` emit `VehicleWithdrawn` and `booking` listens to it); WW-87 calls it inside `booking`.
 
 ```java
 public interface BookingReassignment {
@@ -15,7 +15,7 @@ public record Outcome(UUID bookingId, Kind kind, UUID newVehicleId) {
 ```
 (Shape from the WW-91 draft; final shape is agreed on the PR, RQ-18.) A technical failure is **not** an outcome: the per-booking transaction rolls back and the sweep retries.
 
-**Calling rule.** `reassignBooking` runs `REQUIRES_NEW`, must be called with **no booking, trip or vehicle lock held**, binds the booking's organization, and takes its own locks in this order: booking `FOR UPDATE` → (from WW-87) the booking's `STARTING` attempt → old vehicle ∪ candidate vehicles ascending by id → re-read → write. A caller that holds locks (the WW-87 clock, start Tx1 and Tx2) ends its transaction first, then calls; the restart rules are in `branch WW-87-start-use, specs/WW-87-start-use/plan.md`. Nothing else swaps a vehicle.
+**Calling rule.** `reassignBooking` is a non-transactional orchestrator that binds `TenantContext.call(Scope.of(orgId), () -> txRequiresNew.execute(...))` **before** opening `REQUIRES_NEW` (so `TenantTransactionManager.doBegin` binds the booking's organization instead of the caller's scope — `@Transactional(REQUIRES_NEW)` on a method that sets `TenantContext` inside the body is a no-op for RLS!). It must be called with **no booking, trip or vehicle lock held**, and takes its own locks in this order: booking `FOR UPDATE` → (from WW-87) the booking's `STARTING` attempt → old vehicle ∪ candidate vehicles ascending by id → re-read → write (per-candidate `SAVEPOINT` on `23P01`). A caller that holds locks (the WW-87 clock, start Tx1 and Tx2) ends its transaction first, then calls; the restart rules are in `branch WW-87-start-use, specs/WW-87-start-use/plan.md`. Nothing else swaps a vehicle.
 
 ## Who triggers it
 | Trigger | Story | Mechanism |
@@ -37,7 +37,7 @@ public record Outcome(UUID bookingId, Kind kind, UUID newVehicleId) {
 8. Tenancy: candidates only from the booking's organization (BR17); never switch to system scope inside a running transaction.
 
 ## Recovery sweep (WW-30 delivers and schedules it)
-Runs at start-up and every 60 s (configurable). The listing runs in its own short read-only transaction in system scope (`TenantContext.system(() -> tx.execute(...))`, pattern of `JdbcMembershipService.inSystemScope`); each row is then processed in a new transaction opened under `TenantContext.call(Scope.of(row.organizationId()), …)`; the organization comes from the listed row or event, never from a payload; system scope is not authorization (XD-16). It lists the `CONFIRMED` future bookings whose vehicle is inactive, retired, in `MAINTENANCE`, **not allocated to the booking's organization**, not at the booking's hub, or relocating. Idempotent. A listing outside a transaction would see zero rows under forced row-level security (`TenantTransactionManager`: scope is bound only in `doBegin`).
+Runs at start-up and every 60 s (configurable). The listing runs in its own short read-only transaction in system scope (`TenantContext.system(() -> tx.execute(...))`, pattern of `JdbcMembershipService.inSystemScope`); each row is then processed in a new transaction opened under `TenantContext.call(Scope.of(row.organizationId()), …)`; the organization comes from the listed row or event, never from a payload; system scope is not authorization (XD-16). It lists the `CONFIRMED` bookings with `no_show_deadline > now` (including open-window bookings covered by Rule 1) whose vehicle is inactive, retired, in `MAINTENANCE`, **not allocated to the booking's organization**, not at the booking's hub, or relocating. Idempotent. A listing outside a transaction would see zero rows under forced row-level security (`TenantTransactionManager`: scope is bound only in `doBegin`).
 **Deviation from the WW-91 draft:** its rule 9 leaves maintenance to WW-28/WW-32. Until A6 exists, the sweep is the only guarantee for maintenance (RQ-18).
 Planned test: two organizations, no web scope, both organizations' rows found, each processed with only its own scope.
 
