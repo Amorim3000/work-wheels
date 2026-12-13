@@ -30,4 +30,4 @@ The sibling specs (WW-30, WW-87, WW-29) were aligned by the cross-story rulings 
 
 ## Not done in this phase
 
-No implementation, no `/speckit-implement`, no executed tests, no Xray changes, no Jira or official-doc edits, no commit. Nothing is approved. `specs/README.md` is not edited here (no I4 PR updates it); a row for this folder is added when the spec is merged. Requests for others (Xray corrections for OVERLAP, XD-14 amendment, CORS) are in review-questions.md, not done.
+No implementation, no `/speckit-implement`, no executed tests, no Xray changes, no Jira or official-doc edits. Nothing is approved. `specs/README.md` is not edited here (no I4 PR updates it); a row for this folder is added when the spec is merged. Requests for others (Xray corrections for OVERLAP, XD-14 amendment, CORS) are in review-questions.md, not done.
