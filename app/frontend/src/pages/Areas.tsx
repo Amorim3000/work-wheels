@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
+import { useBusy } from "../useBusy";
 import { DepartmentsPanel } from "./Departments";
 import { HubsPanel } from "./Hubs";
 import { RulesOfUsePanel } from "./RulesOfUse";
@@ -56,7 +57,8 @@ function Stats({ path, title }: { path: string; title: string }) {
   );
 }
 
-function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
+function InviteForm({ roles, orgs, onInvited }: { roles: string[]; orgs?: Org[]; onInvited?: () => void }) {
+  const [busy, run] = useBusy();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState(roles[0]);
@@ -66,6 +68,10 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await run(invite);
+  }
+
+  async function invite() {
     setResult(null);
     try {
       await api("/api/v1/invitations", {
@@ -75,6 +81,7 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
       setResult({ ok: true, text: `Invitation sent to ${email}.` });
       setEmail("");
       setName("");
+      onInvited?.();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "ERROR";
       setResult({
@@ -135,7 +142,7 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
           {result.text}
         </p>
       )}
-      <button>Send invitation</button>
+      <button disabled={busy}>Send invitation</button>
     </form>
   );
 }
@@ -242,6 +249,7 @@ export const TechnicianArea = () => (
 );
 export function AdminArea() {
   const { me } = useSession();
+  const [invitations, setInvitations] = useState(0);
   return (
     <>
       <h1>Platform administration</h1>
@@ -252,14 +260,14 @@ export function AdminArea() {
           platform; business data stays with the business roles.
         </p>
       </section>
-      <AccountsPanel />
-      <AdminInvite />
+      <AccountsPanel reloadKey={invitations} />
+      <AdminInvite onInvited={() => setInvitations((n) => n + 1)} />
     </>
   );
 }
 
 // The administrator invites Fleet Managers directly and Client Managers into an organization chosen from the list.
-function AdminInvite() {
+function AdminInvite({ onInvited }: { onInvited: () => void }) {
   const { orgs } = useOrgs();
-  return <InviteForm roles={["FLEET_MANAGER", "CLIENT_MANAGER"]} orgs={orgs} />;
+  return <InviteForm roles={["FLEET_MANAGER", "CLIENT_MANAGER"]} orgs={orgs} onInvited={onInvited} />;
 }

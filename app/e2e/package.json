@@ -1,6 +1,11 @@
 {
   "name": "work-wheels-e2e",
   "private": true,
-  "scripts": {"test": "playwright test"},
-  "devDependencies": {"@playwright/test": "1.65.1"}
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.65.1"
+  }
 }
