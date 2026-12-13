@@ -7,7 +7,7 @@
 | Item | Value |
 | --- | --- |
 | Interface | `organization.api.MembershipService` (existing; stack `MembershipService.java:7-80`) |
-| New method | `default boolean isDeactivated(String subject) { return false; }` |
+| New method | `boolean isDeactivated(String subject);` (abstract — **never** `default boolean ... { return false; }`, which fails open on unimplemented stubs/mocks; if a stacked transition forces a default, throw `UnsupportedOperationException`) |
 | Semantics | true only when an `account` row exists for the subject with status DEACTIVATED. False for an unknown subject (an invited person not yet bound is not deactivated) |
 | Implementation | `JdbcMembershipService` in system scope, one read of `account.status` (same `inSystemScope` helper as `findBySubject`, stack `:75-93`) |
 | Transaction | its own (system scope never joins a running transaction, `:87-93`) |

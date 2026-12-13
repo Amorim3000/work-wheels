@@ -81,7 +81,7 @@ WW-92 (AT-US16) into AC1a, AC1b, AC2a, AC2b, AC3a, AC3b, AC3c, AC4, AC5, AC6 (or
 
 ## Syntax check
 
-No Gherkin parser is installed (`import gherkin` fails) and nothing was installed. I checked by a small script (keyword structure, `@AC` and `@TEST_` tags on every scenario, consistent table columns, every `<placeholder>` present in an Examples header): no error reported. This is not a parser run.
+Validated with `io.cucumber:gherkin:43.0.0` (5 files, 115 scenarios, 295 pickles, 0 parse errors). Audit note (2026-12-13): 3 scenarios (`ac3:336` `@completeness` -> IT + 2 redundant) and 18 bloat/prose pickles (`ac1:184`, `ac3:65-71` & `ac3:184-188` non-runnable prose rows) are flagged for consolidation (target 112 scenarios / 274 pickles, delegating exhaustive `route × role × method` to parameterized `SecurityApiTest`).
 
 ## Changes after the cross-story review (spec side, not the oracles)
 

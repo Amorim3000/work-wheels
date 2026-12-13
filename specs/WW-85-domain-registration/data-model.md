@@ -43,7 +43,7 @@ No `account` column (V15 and V17 hold what is needed); no registration-request t
 
 ## Normalization (service, not SQL)
 
-Input e-mail → `strip`, split at the single `@`, local part kept as typed but lower-cased with `Locale.ROOT` (as invitations do), domain → ASCII lower case. Refuse: empty parts, whitespace, control characters, `"`, `(`, `)`, `,`, `;`, `<`, `>`, a trailing dot, length above 254 (address) or 253 (domain) or 63 (label), a label starting or ending with `-`. IDN: see [research.md](research.md) R4. A refused input behaves like an unknown domain (neutral answer). The **throttle key** is derived separately: lower-case domain + local part cut at the first `+`; the address itself is never rewritten (the invitation and mail go to the address as entered, and `a+b@x` stays a distinct invitation address).
+Input e-mail → `strip`, split at the single `@`, local part lower-cased with `Locale.ROOT` and validated against safe characters (rejecting whitespace, control chars, CRLF, `%0A`/`%0D`, leading/trailing/consecutive dots, `"`, `(`, `)`, `,`, `;`, `<`, `>`), domain → ASCII punycode lower case (`IDN.toASCII(..., USE_STD3_ASCII_RULES)`). The canonical persisted/emailed/Authentik address uses the normalized local part + ASCII punycode domain (matching `bindInvitation` and SMTP without requiring SMTPUTF8). Length caps: ≤ 254 (address), ≤ 253 (domain), ≤ 63 (label), no label starting/ending with `-`. A refused input behaves like an unknown domain (neutral answer). The **throttle key** is derived separately: lower-case ASCII domain + local part cut at the first `+` (`a+b@x` stays a distinct invitation address).
 
 ## States
 

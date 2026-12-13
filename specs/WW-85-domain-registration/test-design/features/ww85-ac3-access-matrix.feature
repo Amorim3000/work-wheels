@@ -59,16 +59,8 @@ Feature: 401, 403 and CSRF across every protected route group (AC3)
       | GET    | /actuator/env                 |
       | GET    | /actuator/metrics             |
 
-    @needs_WW-22 @needs_WW-86 @needs_WW-30 @needs_WW-87 @needs_WW-88 @needs_WW-116 @needs_WW-105
-    Examples: other stories (route paths are the paths of each story's contract, one row per route and method)
-      | method | path                                   |
-      | GET    | every route of departments and memberships |
-      | POST   | every route of accounts administration (/api/v1/admin/**) |
-      | GET    | every route of tickets and technician tickets |
-      | GET    | every route of hubs                    |
-      | POST   | every route of bookings                |
-      | POST   | every route of trips                   |
-      | GET    | every route of dashboards and reporting |
+    # Exhaustive route × method matrix for other stories (departments, admin, tickets, hubs, bookings, trips, reporting)
+    # is generated dynamically in parameterized SecurityApiTest via RequestMappingHandlerMapping (never prose rows in Gherkin).
 
   @TEST_TBD-new-split-of-WW-92-AC3a @AC3
   Scenario Outline: The public routes need no credential and expose no business data
@@ -178,14 +170,7 @@ Feature: 401, 403 and CSRF across every protected route group (AC3)
       | GET    | /api/v1/organizations/{id}/email-domains | FLEET_MANAGER, CLIENT_MANAGER (own organization only) |
       | PUT    | /api/v1/organizations/{id}/email-domains | FLEET_MANAGER                             |
 
-    @needs_WW-22 @needs_WW-86 @needs_WW-30 @needs_WW-31 @needs_WW-87 @needs_WW-88 @needs_WW-116 @needs_WW-105
-    Examples: other stories (the owning story supplies method, path and allowed set; WW-85 supplies the rule and the check)
-      | method | path                                        | allowed                       |
-      | any    | every account administration route          | as WW-86 AC                   |
-      | any    | every department and membership route       | as WW-22 AC                   |
-      | any    | every booking route (create, modify, cancel, search) | as WW-29, WW-30, WW-31 AC |
-      | any    | every trip route (start, end)               | as WW-87, WW-88 AC            |
-      | any    | every ticket, technician and hub route      | as WW-105, WW-116 AC          |
+    # Exhaustive route × role matrix for other stories is verified in parameterized SecurityApiTest via RequestMappingHandlerMapping.
 
   @TEST_TBD-new-split-of-WW-92-AC3b @AC3 @critical
   Scenario: ADMIN is a technical role and gets no business permission, and no business role gets admin permission
