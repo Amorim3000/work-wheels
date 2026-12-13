@@ -14,6 +14,7 @@ async function accessible(page: Page) {
 
 test('the account list and its confirmation dialog have no automatically detectable barriers', async ({ page }) => {
   await signIn(page, FLEET_MANAGER_ADMIN.username, env.password);
+  await expect(page.getByTestId('who')).toHaveText(FLEET_MANAGER_ADMIN.name);
   await page.goto('/app/admin');
   const accounts = page.getByRole('region', { name: 'Accounts' });
   await expect(accounts.getByRole('rowheader').first()).toBeVisible();
