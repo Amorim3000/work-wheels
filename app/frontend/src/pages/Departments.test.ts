@@ -99,6 +99,22 @@ describe("client manager departments and members (WW-22)", () => {
     expect((form.querySelector("select") as HTMLSelectElement).disabled).toBe(true);
   });
 
+  it("shows loading instead of an empty list, creates once on a double press and announces the change", async () => {
+    const calls = server({ status: 200, body: [general] }, { status: 200, body: [] }, { status: 201, body: general });
+    const changed = vi.fn();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    act(() => createRoot(host).render(createElement(DepartmentsPanel, { onChanged: changed })));
+    expect(host.textContent).toContain("Loading departments…");
+    await act(async () => {});
+    const form = host.querySelector('form[aria-label="Create a department"]') as HTMLFormElement;
+    await act(async () => {
+      for (let i = 0; i < 2; i++) form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(calls.filter((c) => c.init.method === "POST")).toHaveLength(1);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
   it("maps every refusal code of the contract to a message and falls back for unknown codes", () => {
     for (const code of [
       "DEPARTMENT_EXISTS",

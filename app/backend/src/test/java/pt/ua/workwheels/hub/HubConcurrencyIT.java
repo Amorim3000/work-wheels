@@ -572,4 +572,34 @@ class HubConcurrencyIT {
         }
         fx.assertInvariants(org);
     }
+
+    /**
+     * The caller may have read the vehicle before placing it (telemetry reads, then moves). The
+     * locked read must come from the row, not from the persistence context.
+     */
+    @Test
+    void placementAfterAReadInTheSameTransactionSeesTheCommittedVehicle() throws Exception {
+        UUID organization = fx.clientOrganization("Stale");
+        UUID hub = fx.hub(organization, "Main", 3);
+        UUID vehicle = fx.vehicle(organization, "AVAILABLE", true, null);
+
+        String outcome =
+                inTransaction(() -> {
+                    vehicleHubs.placement(vehicle).orElseThrow();
+                    try {
+                        pool.submit(() ->
+                                        fx.system(() ->
+                                                jdbc.sql(
+                                                                "UPDATE vehicle SET version = version + 1 WHERE id = ?")
+                                                        .param(vehicle)
+                                                        .update()))
+                                .get(10, TimeUnit.SECONDS);
+                    } catch (Exception e) {
+                        throw new AssertionError(e);
+                    }
+                    return vehicleHubs.placeFromOperatorLocation(vehicle, hub).outcome().name();
+                });
+
+        assertThat(outcome).isEqualTo("PLACED");
+    }
 }
