@@ -236,6 +236,55 @@ class FlywayUpgradeIT {
                 .isEqualTo("3");
     }
 
+    /**
+     * WW-33 (V20): existing vehicles and relocation tickets opened before it are kept as they are:
+     * no vehicle is in transit, no route is invented, and the transit rules hold from then on.
+     */
+    @Test
+    void upgradeToV20KeepsVehiclesAndOldRelocationTicketsAndAddsTheTransitRules() throws Exception {
+        flyway("relocation_upgrade", "19").migrate();
+        sql(
+                "relocation_upgrade",
+                """
+                INSERT INTO organization (id, name, kind) VALUES
+                  ('00000000-0000-0000-0000-0000000000a9', 'Client Before Relocations', 'CLIENT');
+                INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity) VALUES
+                  ('00000000-0000-0000-0000-0000000000f9', '00000000-0000-0000-0000-0000000000a9', 'H', 'L', 0, 0, 5);
+                INSERT INTO vehicle (id, identifier, type, state, version, active, organization_id, current_hub_id) VALUES
+                  ('00000000-0000-0000-0000-000000000091', 'WW-PRE-RELOC', 'ELECTRIC_BIKE', 'AVAILABLE', 4, true,
+                   '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000f9');
+                INSERT INTO maintenance_ticket (id, vehicle_id, organization_id, kind, priority, blocking, fault_category,
+                  description, status, created_at, deadline, created_by) VALUES
+                  ('00000000-0000-0000-0000-0000000000b9', '00000000-0000-0000-0000-000000000091',
+                   '00000000-0000-0000-0000-0000000000a9', 'RELOCATION', 'P3', false, 'RELOCATION', 'old', 'OPEN',
+                   '2026-12-01T09:00:00Z', '2026-12-08T09:00:00Z', 'ines.duarte')\
+                """);
+
+        var result = flyway("relocation_upgrade", "latest").migrate();
+
+        assertThat(result.success).isTrue();
+        assertThat(result.migrationsExecuted).isEqualTo(1);
+        assertThat(
+                        scalar(
+                                "relocation_upgrade",
+                                "SELECT state || ':' || version || ':' || (current_hub_id IS NOT NULL)::text"
+                                        + " || ':' || (relocating_to_hub_id IS NULL)::text FROM vehicle"))
+                .isEqualTo("AVAILABLE:4:true:true");
+        assertThat(scalar("relocation_upgrade", "SELECT count(*) FROM relocation_route"))
+                .isEqualTo("0");
+        assertThat(
+                        scalar(
+                                "relocation_upgrade",
+                                "SELECT relrowsecurity::text || relforcerowsecurity::text FROM pg_class WHERE relname = 'relocation_route' AND relnamespace = 'relocation_upgrade'::regnamespace"))
+                .isEqualTo("truetrue");
+        // In transit means at no hub.
+        assertThatThrownBy(() ->
+                        sql(
+                                "relocation_upgrade",
+                                "UPDATE vehicle SET relocating_to_hub_id = current_hub_id"))
+                .hasMessageContaining("ck_vehicle_transit");
+    }
+
     @Test
     void identifiersCollidingIgnoringCaseFailV5ExplicitlyAndChangeNothing() throws Exception {
         flyway("collision", "4").migrate();

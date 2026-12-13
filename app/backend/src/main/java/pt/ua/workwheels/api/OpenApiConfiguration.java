@@ -38,6 +38,15 @@ class OpenApiConfiguration {
             "Refused, nothing allocated (code INSUFFICIENT_VEHICLES with `available`,"
                     + " HUB_CAPACITY_BELOW_FLEET, ALLOCATION_CHANGED)";
 
+    private static final String RELOCATION_CONFLICTS =
+            "Refused, nothing changed (code RELOCATION_ALREADY_OPEN, VEHICLE_IN_TRIP,"
+                    + " VEHICLE_NOT_RELOCATABLE, HUB_NOT_IN_VEHICLE_ORGANIZATION, ORIGIN_MISMATCH)";
+    private static final String STATUS_CONFLICTS =
+            "Refused, nothing changed (code TICKET_VERSION_CONFLICT, TICKET_TRANSITION_INVALID;"
+                    + " for a relocation also VEHICLE_IN_TRIP, VEHICLE_NOT_RELOCATABLE,"
+                    + " VEHICLE_HAS_BOOKINGS, ORIGIN_MISMATCH, HUB_FULL,"
+                    + " HUB_NOT_IN_VEHICLE_ORGANIZATION)";
+
     @Bean
     OpenAPI workWheelsOpenApi() {
         return new OpenAPI()
@@ -194,6 +203,20 @@ class OpenApiConfiguration {
                         .addApiResponse(
                                 "422",
                                 problem("Validation failed (code VALIDATION_FAILED, `fields`)"));
+            }
+            // WW-33 (contracts/relocation-api.md): creating, reading, and the ticket's own
+            // start and completion, which for a relocation also move the vehicle.
+            var relocations = openApi.getPaths().get("/api/v1/relocations");
+            if (relocations != null) {
+                relocations
+                        .getPost()
+                        .getResponses()
+                        .addApiResponse("404", problem("Code VEHICLE_NOT_FOUND or HUB_NOT_FOUND"))
+                        .addApiResponse("409", problem(RELOCATION_CONFLICTS));
+            }
+            var status = openApi.getPaths().get("/api/v1/technician/tickets/{id}/status");
+            if (status != null) {
+                status.getPut().getResponses().addApiResponse("409", problem(STATUS_CONFLICTS));
             }
             // WW-22: the department and membership routes name their refusal codes
             // (contracts/departments-api.md). After the shared responses, which they refine.
