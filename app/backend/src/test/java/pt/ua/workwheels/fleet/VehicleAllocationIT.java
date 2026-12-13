@@ -274,7 +274,7 @@ class VehicleAllocationIT extends AllocationITSupport implements IdentityProvide
                 "{\"vehicleCount\":1.0}",
                 "{\"vehicleCount\":\"1\"}",
                 "{\"vehicleCount\":true}",
-                "{\"vehicleCount\":10001}",
+                "{\"vehicleCount\":1001}",
                 "{\"vehicleCount\":4294967297}",
                 "{\"vehicleCount\":99999999999999999999}",
                 "{\"vehicleCount\":1e400}",
@@ -293,6 +293,17 @@ class VehicleAllocationIT extends AllocationITSupport implements IdentityProvide
         assertThat(JsonPath.<List<Object>>read(response.getContentAsString(), "$.fields"))
                 .isNotEmpty();
         assertThat(countOf(organization)).isZero();
+    }
+
+    /** The most one operation takes; a larger fleet is allocated in several operations. */
+    @Test
+    void theLargestRequestPassesValidationAndIsJudgedOnSupply() throws Exception {
+        UUID organization = client(2000);
+        pool(2);
+
+        MockHttpServletResponse response = allocate(organization, 1000);
+
+        assertThat(read(response, "$.code")).isEqualTo("INSUFFICIENT_VEHICLES");
     }
 
     @Test

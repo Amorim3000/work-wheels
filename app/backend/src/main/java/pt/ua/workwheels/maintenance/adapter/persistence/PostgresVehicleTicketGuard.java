@@ -2,6 +2,7 @@ package pt.ua.workwheels.maintenance.adapter.persistence;
 
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -27,15 +28,26 @@ class PostgresVehicleTicketGuard implements VehicleTicketGuard {
     @Override
     public List<UUID> inLockOrder(Collection<UUID> vehicleIds) {
         return vehicleIds.stream()
-                .sorted(Comparator.<UUID>comparingInt(UUID::hashCode).thenComparing(id -> id))
+                .sorted(
+                        Comparator.<UUID>comparingInt(PostgresTicketRepository::lockKey)
+                                .thenComparing(id -> id))
                 .toList();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Set<UUID> findWithUnresolvedTickets(Collection<UUID> vehicleIds) {
+        // One read of all of them: unresolved tickets are few, the vehicles asked about many.
+        Set<UUID> ticketed = new HashSet<>(jpa.findVehicleIdsWithUnresolved());
+        ticketed.retainAll(new HashSet<>(vehicleIds));
+        return ticketed;
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Set<UUID> lockAndFindWithUnresolvedTickets(Collection<UUID> vehicleIds) {
         vehicleIds.stream()
-                .mapToInt(UUID::hashCode)
+                .mapToInt(PostgresTicketRepository::lockKey)
                 .sorted()
                 .distinct()
                 .forEach(key -> jpa.lockVehicle(PostgresTicketRepository.VEHICLE_LOCK, key));

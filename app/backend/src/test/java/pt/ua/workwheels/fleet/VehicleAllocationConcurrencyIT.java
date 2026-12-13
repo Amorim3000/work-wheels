@@ -23,6 +23,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import pt.ua.workwheels.fleet.application.VehicleAllocationService;
 import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
 import pt.ua.workwheels.maintenance.application.TicketService;
+import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.organization.api.TenantContext.Scope;
 import pt.ua.workwheels.support.AllocationITSupport;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.LifecycleITSupport;
@@ -272,10 +274,11 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
     }
 
     /**
-     * The first vehicle by id has the higher lock key and an unresolved ticket, and its lock is
-     * held. In key order the small allocation takes the other vehicle and finishes; the large one
-     * waits and then finds too few. Choosing candidates in id order would make each of the two hold
-     * the lock the other needs (XD-17).
+     * The first vehicle by id has the higher lock key, and a ticket for it is being opened: not yet
+     * committed, so both allocations still see it as a candidate and only learn of the ticket under
+     * its lock. In key order the small allocation takes the other vehicle; the large one waits and
+     * then finds too few. Choosing candidates in id order would make each of the two hold the lock
+     * the other needs (XD-17).
      */
     @Test
     void allocationsThatHaveToLookFurtherDoNotDeadlock() throws Exception {
@@ -284,22 +287,19 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
             UUID ticketed = fixtureVehicle(new UUID(0x10L + run, (0x10L + run) ^ (low + 1)));
             UUID free = fixtureVehicle(new UUID(0x1000L + run, (0x1000L + run) ^ low));
             assertThat(free.hashCode()).isLessThan(ticketed.hashCode());
-            jdbc().sql(
-                            "INSERT INTO maintenance_ticket (id, vehicle_id, kind, priority, blocking, fault_category, description, status, created_by, created_at, deadline)"
-                                    + " VALUES (gen_random_uuid(), ?, 'REPAIR', 'P3', false, 'BRAKES', 'Synthetic', 'OPEN', 'test', now(), now() + interval '1 day')")
-                    .param(ticketed)
-                    .update();
             UUID small = client(80);
             UUID large = client(80);
 
             List<MockHttpServletResponse> responses =
                     whileHolding(
-                            () ->
-                                    holder.queryForObject(
-                                            "select count(*) from (select pg_advisory_xact_lock(?, ?)) as held",
-                                            Long.class,
-                                            VEHICLE_LOCK,
-                                            ticketed.hashCode()),
+                            () -> {
+                                holder.queryForObject(
+                                        "select count(*) from (select pg_advisory_xact_lock(?, ?)) as held",
+                                        Long.class,
+                                        VEHICLE_LOCK,
+                                        ticketed.hashCode());
+                                insertOpenTicket(holder::update, ticketed);
+                            },
                             List.of(() -> allocate(small, 1), () -> allocate(large, 2)),
                             1);
 
@@ -310,6 +310,32 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
             assertThat(countOf(large)).isZero();
             drainThePool();
         }
+    }
+
+    /**
+     * Vehicles that already have an unresolved ticket are left out before anything is locked: each
+     * lock takes a slot of PostgreSQL's shared lock table until the transaction ends, so a pool with
+     * many ticketed vehicles must not grow the number of locks.
+     */
+    @Test
+    void vehiclesAlreadyTicketedAreNotLocked() {
+        UUID organization = client(80);
+        List<UUID> pool = inLockOrder(pool(4));
+        pool.subList(0, 3).forEach(id -> insertOpenTicket(jdbcUpdate(), id));
+
+        Long locks =
+                TenantContext.call(
+                        Scope.ALL,
+                        () ->
+                                transaction.execute(status -> {
+                                    allocation.allocate(organization, 1, null, "first");
+                                    return holder.queryForObject(
+                                            "select count(*) from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()",
+                                            Long.class);
+                                }));
+
+        assertThat(locks).isEqualTo(1);
+        assertThat(countOf(organization)).isEqualTo(1);
     }
 
     @Test
@@ -334,20 +360,33 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
         }
     }
 
-    /** A resolution takes the vehicle's maintenance lock too; neither side deadlocks. */
+    /** The allocation holds no lock of a ticketed vehicle, so its resolution does not wait. */
     @Test
-    void aTicketResolutionWaitsForTheAllocationThatSkippedItsVehicle() throws Exception {
+    void aTicketOfAVehicleLeftOutCanBeResolvedWhileTheAllocationRuns() throws Exception {
         UUID organization = client(80);
-        // The ticketed vehicle is first in lock order, so the allocation locks it and skips it.
         UUID ticketed = inLockOrder(pool(3)).getFirst();
         UUID ticket = UUID.fromString(read(openTicket(ticketed), "$.id"));
-
-        whileHolding(
-                () -> allocation.allocate(organization, 2, null, "first"),
-                () -> {
-                    resolve(ticket, "carlos.mendes");
-                    return new org.springframework.mock.web.MockHttpServletResponse();
-                });
+        ExecutorService other = Executors.newSingleThreadExecutor();
+        try {
+            TenantContext.call(
+                    Scope.ALL,
+                    () ->
+                            transaction.execute(status -> {
+                                allocation.allocate(organization, 2, null, "first");
+                                Future<?> resolution =
+                                        other.submit(() -> {
+                                            resolve(ticket, "carlos.mendes");
+                                            return null;
+                                        });
+                                try {
+                                    return resolution.get(20, TimeUnit.SECONDS);
+                                } catch (Exception e) {
+                                    throw new AssertionError("the resolution had to wait", e);
+                                }
+                            }));
+        } finally {
+            other.shutdownNow();
+        }
 
         assertThat(countOf(organization)).isEqualTo(2);
         assertThat(stored(ticketed)).isEqualTo("AVAILABLE/true/-/-");
@@ -363,6 +402,21 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
                         + vehicle
                         + "\",\"kind\":\"REPAIR\",\"priority\":\"P3\",\"blocking\":false,"
                         + "\"faultCategory\":\"BRAKES\",\"description\":\"Synthetic\"}");
+    }
+
+    private interface Update {
+        int update(String sql, Object... args);
+    }
+
+    private Update jdbcUpdate() {
+        return (sql, args) -> jdbc().sql(sql).params(args).update();
+    }
+
+    private void insertOpenTicket(Update database, UUID vehicle) {
+        database.update(
+                "INSERT INTO maintenance_ticket (id, vehicle_id, kind, priority, blocking, fault_category, description, status, created_by, created_at, deadline)"
+                        + " VALUES (gen_random_uuid(), ?, 'REPAIR', 'P3', false, 'BRAKES', 'Synthetic', 'OPEN', 'test', now(), now() + interval '1 day')",
+                vehicle);
     }
 
     private UUID fixtureVehicle(UUID id) {

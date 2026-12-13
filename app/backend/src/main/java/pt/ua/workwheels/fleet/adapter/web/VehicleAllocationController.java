@@ -20,8 +20,12 @@ import tools.jackson.databind.JsonNode;
  */
 @RestController
 class VehicleAllocationController {
-    /** Guards arithmetic and lock usage; the real limits are supply and BR23. */
-    static final int MAX_VEHICLES = 10_000;
+    /**
+     * The most one atomic operation takes: each vehicle holds a lock until commit. Measured locally
+     * (2026-12-13): 1 000 take about 2 s; 10 000 took 75 s and outgrew PostgreSQL's default shared
+     * lock table of about 6 400 entries. A larger fleet is allocated in several operations.
+     */
+    static final int MAX_VEHICLES = 1_000;
 
     private final VehicleAllocationService allocation;
 

@@ -38,7 +38,7 @@ function refusal(e: unknown, organization: string): string {
     INSUFFICIENT_VEHICLES: `Nothing was allocated: only ${p.available} vehicles can be allocated.`,
     HUB_CAPACITY_BELOW_FLEET: `Nothing was allocated: ${organization}'s hubs have ${p.sumEffectiveCapacity} places and it already has ${p.allocatedVehicles} vehicles.`,
     ALLOCATION_CHANGED: `Nothing was allocated: ${organization} now has ${p.allocatedVehicles} allocated vehicles. Check the figures and submit again.`,
-    VALIDATION_FAILED: "Enter a whole number from 1 to 10000.",
+    VALIDATION_FAILED: "Enter a whole number from 1 to 1000.",
     ORGANIZATION_NOT_FOUND: "This organization no longer exists.",
     ACCESS_DENIED: "Your role cannot allocate vehicles.",
   };

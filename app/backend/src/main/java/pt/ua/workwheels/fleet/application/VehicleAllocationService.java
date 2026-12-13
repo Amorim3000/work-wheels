@@ -21,7 +21,11 @@ import pt.ua.workwheels.organization.api.HubCapacity;
  * <p>Lock order (XD-17): the organization row (taken by the BR23 check), then the vehicles'
  * maintenance locks in {@link VehicleTicketGuard#inLockOrder lock order}, then their rows. Only as
  * many vehicles as are still missing are locked at each step, so the rest of the pool stays free
- * for ticket writes. Because every allocation walks the pool in the same lock order, taking more
+ * for ticket writes, and vehicles already ticketed are not locked at all.
+ *
+ * <p>The pool is the one read when the operation starts: a vehicle that enters it later (including
+ * one whose ticket is resolved meanwhile) is not taken and not counted as available; a new request
+ * finds it. Because every allocation walks the pool in the same lock order, taking more
  * after finding some ineligible cannot deadlock with another allocation. No {@code SKIP LOCKED}: a
  * vehicle that is busy is waited for, never counted as missing.
  */
@@ -81,7 +85,13 @@ public class VehicleAllocationService {
 
     /** Exactly {@code count} eligible vehicles, locked; or the refusal that says how many are. */
     private List<Vehicle> pickAndLock(int count) {
-        List<UUID> candidates = tickets.inLockOrder(vehicles.idsEligibleForAllocation());
+        List<UUID> eligible = vehicles.idsEligibleForAllocation();
+        // Ticketed vehicles are left out before locking: every lock holds a slot of PostgreSQL's
+        // shared lock table until commit, and a pool can hold many vehicles waiting for repair.
+        Set<UUID> ticketedBefore = tickets.findWithUnresolvedTickets(eligible);
+        List<UUID> candidates =
+                tickets.inLockOrder(
+                        eligible.stream().filter(id -> !ticketedBefore.contains(id)).toList());
         List<Vehicle> picked = new ArrayList<>();
         int next = 0;
         while (picked.size() < count && next < candidates.size()) {
@@ -102,6 +112,7 @@ public class VehicleAllocationService {
         if (picked.size() < count) {
             // Every candidate was locked and checked. A vehicle that joined the pool after the
             // candidates were read is not counted: taking its lock now could break the lock order.
+            // "available" is therefore the count at that reading, not a later snapshot.
             throw new AllocationRefusedException.NotEnoughVehicles(picked.size());
         }
         return picked;

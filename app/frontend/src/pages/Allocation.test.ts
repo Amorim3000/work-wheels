@@ -156,7 +156,7 @@ describe("vehicle allocation (WW-13)", () => {
     ],
     [
       { status: 422, body: { code: "VALIDATION_FAILED", fields: [] } },
-      "Enter a whole number from 1 to 10000. (VALIDATION_FAILED)",
+      "Enter a whole number from 1 to 1000. (VALIDATION_FAILED)",
     ],
     ["offline" as const, "The outcome is unknown. Check the allocated vehicles before trying again. (NETWORK_ERROR)"],
   ])("explains a refusal and reads the figures again %#", async (reply, text) => {
