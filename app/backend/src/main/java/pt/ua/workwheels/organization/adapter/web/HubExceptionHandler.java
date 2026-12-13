@@ -46,28 +46,7 @@ class HubExceptionHandler {
 
     @ExceptionHandler(HubCapacityRefusedException.class)
     ResponseEntity<ProblemDetail> refused(HubCapacityRefusedException e) {
-        var d = e.decision();
-        String code =
-                switch (d.outcome()) {
-                    case HUB_FULL -> "HUB_FULL";
-                    case BELOW_HUB_OCCUPANCY -> "HUB_CAPACITY_BELOW_OCCUPANCY";
-                    case BELOW_RULE_CAPACITY -> "HUB_CAPACITY_BELOW_RULE";
-                    case RULE_ABOVE_PHYSICAL -> "RULE_CAPACITY_ABOVE_PHYSICAL";
-                    case BELOW_ALLOCATED_FLEET -> "HUB_CAPACITY_BELOW_FLEET";
-                    default -> throw new IllegalStateException("Not a refusal: " + d.outcome());
-                };
-        ProblemDetail problem =
-                Problems.of(
-                        HttpStatus.CONFLICT,
-                        code,
-                        "The capacity change was refused (" + code + ")");
-        if (d.outcome()
-                == pt.ua.workwheels.organization.api.CapacityDecision.Outcome
-                        .BELOW_ALLOCATED_FLEET) {
-            problem.setProperty("sumEffectiveCapacity", d.sumEffectiveCapacity());
-            problem.setProperty("allocatedVehicles", d.allocatedVehicles());
-        }
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+        return CapacityRefusals.response(e, "capacity");
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
