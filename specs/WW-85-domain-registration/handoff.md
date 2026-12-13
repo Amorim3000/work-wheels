@@ -44,7 +44,7 @@ Public mail route (constant-work queue, abuse limits and proxy source key to agr
 
 ## Checks to run
 
-`make test`, `make integration`, `make frontend-build`, `make verify`; `make docs-build` for documentation (not run here because it may need network installs).
+`make test`, `make integration`, `make frontend-build`, `make verify`; `make docs-build` for documentation (strict build run once on a preparation worktree: exit 0; the CI job MkDocs strict runs on the PR).
 
 ## AI assistance and sign-off
 
@@ -60,4 +60,4 @@ All code claims were checked with `git show` and `git grep` at the refs above; n
 
 ## Not done in this phase
 
-No code, no migration, no test, no commit, no Jira edit, no ADR edit, no Xray key created, no `/speckit-implement`, no `make docs-build`; test-design scenarios are designed only, not implemented or executed; no approval by anyone.
+No code, no migration, no test, no Jira edit, no ADR edit, no Xray key created, no `/speckit-implement`; test-design scenarios are designed only, not implemented or executed; no approval by anyone.
