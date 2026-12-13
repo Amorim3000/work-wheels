@@ -1,0 +1,61 @@
+> Status: Draft / Pending independent approval. Approver: none. For a fresh implementation session. Format follows `qa/handoff-contract.md` in spirit; facts only, nothing executed.
+
+# Handoff: WW-88 — End a trip at a hub
+
+## Where
+
+- Worktree `worktrees/WW-88-end-use`, branch `WW-88-end-use`, base `origin/main` 20e7711. Feature folder `specs/WW-88-end-use/`, selected with `SPECIFY_FEATURE_DIRECTORY=specs/WW-88-end-use` (never commit a feature pointer).
+- The folder was created by hand with `mkdir`: the Spec Kit script was not run because it can create or switch git branches.
+- Implementation must start from a composed local branch (WW-105 + WW-33 + WW-24 + WW-30 + WW-87), never pushed over shared branches. Spec Kit folder created by hand; no migration is added by this story.
+
+## Dependency heads (checked 2026-12-13, `git fetch origin`)
+
+| Item | Ref |
+| --- | --- |
+| WW-105 hubs and `HubCapacity` | branch `WW-105-hubs`, PR #109, head 88539de |
+| WW-33 relocation (composed base) | `WW-33-relocate-vehicles` a797945 |
+| WW-24 department usage (`CompletedTripSource` port) | `WW-24-department-usage` 00954d9 |
+| Decisions D-xx, P-x, ADR 0019/0020 | PR #80, `WW-107-open-product-decisions-for-i-4`, a1670bd (not merged) |
+| Register XD-xx | PR #102, `WW-153-consolidated-review-decisions`, c1d6ae5 (pending PO) |
+| WW-30 spec: booking table (`data-model.md`), A1..A8 (`contracts/required-api-additions.md`), `reassignBooking` (`contracts/booking-reassignment.md`) | branch `WW-30-booking`, `specs/WW-30-booking/` |
+| WW-87 spec: `trip-lifecycle.md` (`TripReads`, `TripLifecycle`, `GET /trips/{id}`), `billing-ledger-and-deposits.md` (`requestRelease`, `Settlement`, `TripEndFacts`), `data-model.md` (trip table, `trip_and_ledger`) | branch `WW-87-start-use`, `specs/WW-87-start-use/` |
+| WW-31 (reads trip status of a booking) | branch `WW-31-modify-cancel`, `specs/WW-31-modify-cancel/` |
+| WW-29 (availability; no direct contract with this story) | branch `WW-29-availability-search`, `specs/WW-29-availability-search/` |
+
+None of the code dependencies is on `main`.
+
+## Document map
+
+`spec.md` what and why; `plan.md` how and lock order; `research.md` alternatives; `data-model.md`; `contracts/fleet-park-at-return.md`, `rest-trip-end.md`, `ww118-handoff.md`, `completed-trip-facts.md`; `quickstart.md`; `test-strategy.md`; `traceability.md`; `review-questions.md`; `checklists/requirements.md`; `tasks.md`; `test-design/` (independent design: feature file, oracle matrix, concurrency and isolation, PICT; its README lists the changes after the cross-story review).
+
+## Approvals needed before coding
+
+1. Checkpoint 1 (QA Manual §2.3): the Product Owner approves `spec.md` and `plan.md`; QA approves the test oracles. The AI author, the story assignee approving their own proposals, and the co-preparing developer do not count as approval. Who the independent PO is: pending.
+2. Test oracles for this critical story: designed independently, approval by QA pending (§2.3); WW-95 split by QA first.
+3. Developer yes: Francisco (`parkAtReturn`, fleet, XD-17 text, Table 4.4), Nuno (hand-off, Q88-4, Q88-5), the WW-87 developer (trip table, route, billing call), WW-30 developer (booking columns, reassignment).
+4. PO: XD-05 (pending, nothing built), XD-22, XD-19, XD-15b/c, Q88-1, Q88-3, Q88-11, PR #80 Q2.
+5. Requests outside this spec (nobody here edits them): XD-17 register text (booking first, ledger last); WW-105 `vehicle-current-hub.md:41-42` (state change moves into `parkAtReturn`); `SecurityConfiguration` role entry for `POST /trips/{id}/end`; Table 4.4 (booking → maintenance/telemetry); Nuno: `OverdueCandidate` shape (five fields, with `organizationId`), `onTripEnded` extension, Q88-4.
+
+## Implementation order position
+
+Build order WW-30 (first PR) → WW-29, WW-31, WW-87 → **WW-88** → WW-118 (it needs the hooks). Slices in `plan.md`; `tasks.md` follows them.
+
+## Known risks
+
+Dependencies unmerged and renumbering of migrations (XD-20); hand-off with WW-118 undefined; `parkAtReturn` unagreed; a WW-118 defect inside `onTripEnded` would block returns; stale alternatives; locks measured only in tests, no real load figures.
+
+## AI assistance and sign-off
+
+This package was written by an AI agent (tool and model: to be filled in by the human who ran it; not guessed here), and its test design by a second, independent agent session. Independent review of the package: pending. Sign-off: pending, never filled in by the author or an agent. `specs/README.md` is not edited here: a row for this folder is added when the package is merged.
+
+## Limits of the agent that wrote this
+
+No code, no tests, no Jira or Google Doc access beyond the collected copies; code facts read from branch heads, not run; Stripe behaviour not checked (billing's plan must); Figure 3.4 not available as text; D-12 and D-15 content not read; the sibling specs were being corrected in parallel: names here follow the agreed rulings, check them against the sibling files at review.
+
+## Checks to run later
+
+`make test`, `make integration`, `make frontend-build`, `make verify`; `make docs-build` for the docs (not run here: may need network installs).
+
+## Not done in this phase
+
+No implementation, no `/speckit-implement`, no tests written or run, no Xray Tests created or imported, no oracle approval, nothing committed, no change to Jira, ADRs, the Product Specification or other branches.
