@@ -21,6 +21,7 @@ Waiting for someone else:
 | Bookings block the start (Q2); a full destination keeps the move open (Q4); only available vehicles move (Q5) | PO |
 | A vehicle retired before departure is stuck: assigned for good and not removable (Q12) | PO |
 | Vehicle retired in transit and removal with unresolved tickets (Q11, WW-91 Q16) | PO |
+| A technician deactivated with a ticket in progress leaves it, and the vehicle, stuck (Q13) | PO, WW-35 and WW-86 owners |
 | `VehicleBookingsQuery`: implement it, locking the vehicle row when booking | WW-30 developer |
 | A trip start must refuse a vehicle with `relocating_to_hub_id` set | WW-87 developer |
 | The `onStart`/`onResolve` hook (`TicketKindEffects`) was added by this story to the ticket workflow | WW-35 owner |

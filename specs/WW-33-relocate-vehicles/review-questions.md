@@ -163,6 +163,15 @@ Options: refuse retirement while a relocation is unresolved; let the technician 
 with no effect on the vehicle; or add cancellation. **Open, PO decision.** The implementation keeps the current
 behaviour and pins it with `RelocationApiIT.aVehicleRetiredBeforeDepartureCannotStartAndIsNotRemovable`.
 
+## Q13. The assigned technician loses access while the relocation is in progress (added 2026-12-13, integration review)
+
+A ticket in progress cannot be reassigned and only its assignee resolves it (WW-35). Deactivating the account or
+removing the technician role (WW-86) does not look at tickets, so the ticket stays in progress for good and, for a
+relocation, the vehicle stays in transit. The same happens to a repair, with the vehicle left in maintenance.
+
+Options: refuse the deactivation or role change while the person has tickets in progress; or let a Fleet Manager
+reassign them. **Open:** it changes WW-35/WW-86 rules, so it needs the PO and both owners.
+
 ## Inconsistencies found
 
 | # | Between | Finding |
