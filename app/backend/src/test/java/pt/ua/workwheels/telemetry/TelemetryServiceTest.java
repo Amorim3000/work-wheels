@@ -33,6 +33,7 @@ class TelemetryServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-19T10:00:00Z");
     private final UUID bikeId = UUID.randomUUID();
     private final List<UUID> maintenanceCalls = new ArrayList<>();
+    private String bikeState = "AVAILABLE";
     private final FleetApi fleet =
             new FleetApi() {
                 public Optional<VehicleRef> findByIdentifier(String identifier) {
@@ -43,7 +44,11 @@ class TelemetryServiceTest {
 
                 public Optional<pt.ua.workwheels.fleet.api.VehicleSnapshot> findById(
                         UUID vehicleId) {
-                    return Optional.empty();
+                    return vehicleId.equals(bikeId)
+                            ? Optional.of(
+                                    new pt.ua.workwheels.fleet.api.VehicleSnapshot(
+                                            bikeId, "bike-001", bikeState, true, null))
+                            : Optional.empty();
                 }
 
                 public void markUnderMaintenance(UUID vehicleId) {
@@ -153,6 +158,20 @@ class TelemetryServiceTest {
         service.ingest(obs("bike-001", NOW.minusSeconds(20), 50, "E42")); // duplicate
         service.ingest(obs("bike-001", NOW.minusSeconds(40), 50, "E43")); // stale
         assertThat(maintenanceCalls).containsExactly(bikeId);
+    }
+
+    @Test
+    void aBlockingFaultDuringATripLeavesTheVehicleInUseButStillWaitsForItsTicket() {
+        bikeState = "IN_USE";
+
+        assertThat(service.ingest(obs("bike-001", NOW.minusSeconds(20), 50, "E10")))
+                .isEqualTo(IngestOutcome.APPLIED);
+
+        assertThat(maintenanceCalls).isEmpty();
+        assertThat(outbox)
+                .containsExactly(
+                        new Recorded(
+                                bikeId, "E10", "BRAKES", true, "hub-001", NOW.minusSeconds(20)));
     }
 
     @Test
