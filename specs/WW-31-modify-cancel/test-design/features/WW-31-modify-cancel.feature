@@ -182,7 +182,7 @@ Feature: Modify or cancel a booking (US11)
       | 2026-12-15T09:30:00Z | 409 with code OVERLAP                | "B1" is unchanged at "2026-12-15T14:00:00Z"     |
       | 2026-12-15T08:00:00Z | 409 with code OVERLAP                | "B1" is unchanged at "2026-12-15T14:00:00Z"     |
 
-  @AC2 @TEST_TBD-new-split-of-WW-46-3 @pending_po
+  @AC2 @TEST_TBD-new-split-of-WW-46-3 @pending_po @pending_po
   Scenario Outline: AC2 - buffer boundary before a following booking
     Given vehicle "WW-TEST-3101" is the only E-bike at "North" and "Sales" has quota 5
     And joao has a CONFIRMED booking of "WW-TEST-3101" from "2026-12-15T12:00:00Z" for 60 minutes
@@ -195,7 +195,7 @@ Feature: Modify or cancel a booking (US11)
       | 110      | 200                               |
       | 111      | 409 with code OVERLAP |
 
-  @AC2 @TEST_TBD-new-split-of-WW-46-3 @pending_po
+  @AC2 @TEST_TBD-new-split-of-WW-46-3 @pending_po @pending_po
   Scenario: AC2 - refusal because of overlap changes nothing at all, including the version
     Given vehicle "WW-TEST-3101" is the only E-bike at "North" and "Sales" has quota 5
     And joao has a CONFIRMED booking of "WW-TEST-3101" from "2026-12-15T15:00:00Z" for 60 minutes
@@ -344,14 +344,14 @@ Feature: Modify or cancel a booking (US11)
     And "WW-TEST-3101" is free again from "2026-12-15T14:00:00Z" to "2026-12-15T15:00:00Z"
     And "WW-TEST-3102" is not available to others from "2026-12-15T16:00:00Z" to "2026-12-15T17:10:00Z"
 
-  @AC2 @TEST_TBD-new-split-of-WW-46-3
+  @AC2 @TEST_TBD-new-split-of-WW-46-3 @pending_po
   Scenario: AC2 - the vehicle is not swapped when the current one is free
     Given "North" has E-bikes "WW-TEST-3101" and "WW-TEST-3102" and "Sales" has quota 5
     And marta has a CONFIRMED booking "B1" of "WW-TEST-3101" from "2026-12-15T14:00:00Z" for 60 minutes
     When marta changes "B1" with start "2026-12-15T15:00:00Z"
     Then "B1" is on "WW-TEST-3101" and the response has no warning "VEHICLE_CHANGED"
 
-  @AC2 @TEST_TBD-new-split-of-WW-46-3
+  @AC2 @TEST_TBD-new-split-of-WW-46-3 @pending_po
   Scenario: AC2 - no vehicle fits: refusal, and the old vehicle and interval are still held
     Given "North" has E-bikes "WW-TEST-3101" and "WW-TEST-3102" and "Sales" has quota 5
     And joao has CONFIRMED bookings of "WW-TEST-3101" and of "WW-TEST-3102" from "2026-12-15T16:00:00Z" for 60 minutes
@@ -361,7 +361,7 @@ Feature: Modify or cancel a booking (US11)
     Then the response is 409 with code OVERLAP
     And "B1" is on "WW-TEST-3101" at "2026-12-15T14:00:00Z" and no other vehicle gained or lost a booking
 
-  @AC2 @TEST_TBD-new-split-of-WW-46-3 @isolation @pending_po
+  @AC2 @TEST_TBD-new-split-of-WW-46-3 @pending_po @isolation @pending_po
   Scenario: AC2 - a swap never uses a vehicle of another organization, hub or type
     Given "North" has only E-bike "WW-TEST-3101" and "Org-B" hub "B-North" has an E-bike "WW-TEST-3190" free at every time
     And "Sales" of Org-A has another vehicle "WW-TEST-3105" of type "Scooter" at "North" free at every time
@@ -630,7 +630,7 @@ Feature: Modify or cancel a booking (US11)
     And never are two ACTIVE bookings overlapping on the vehicle, and never do "Sales" bookings exceed 1 at any instant
     And after both finished, if joao was refused, a retry of joao's booking succeeds
 
-  @critical @concurrency @AC2 @TEST_TBD-new-split-of-WW-46-11 @pending_po
+  @critical @concurrency @AC2 @contract_proposal @TEST_TBD-new-split-of-WW-46-11 @pending_po
   Scenario: Change versus create - the target slot goes to exactly one of them
     Given "WW-TEST-3101" is the only E-bike, "Sales" quota 5, marta's "B1" at 14:00-15:00 and the slot 16:00-17:00 is free
     When marta changes "B1" to 16:00-17:00 and joao books 16:00-17:00 on "WW-TEST-3101" at the same instant, both orders, 100 times
@@ -638,21 +638,21 @@ Feature: Modify or cancel a booking (US11)
     And if the change was refused, "B1" is still 14:00-15:00 on "WW-TEST-3101"
     And no two ACTIVE bookings overlap on the vehicle including the buffer
 
-  @critical @concurrency @AC2 @TEST_TBD-new-split-of-WW-46-11
+  @critical @concurrency @AC2 @contract_proposal @TEST_TBD-new-split-of-WW-46-11
   Scenario: Change versus create at the quota limit - the last slot goes to exactly one
     Given "Sales" quota 1 held by nobody at 16:00, two vehicles free, marta's "B1" at 14:00 belongs to "Sales" and has quota 1 at 14:00 only
     When marta changes "B1" to 16:00 and joao books 16:00 in "Sales" at the same instant, 100 times
     Then "Sales" simultaneous bookings at 16:00 are never above 1 in committed data
     And exactly one succeeded and the other got QUOTA_EXCEEDED
 
-  @critical @concurrency @AC2 @TEST_TBD-new-split-of-WW-46-11
+  @critical @concurrency @AC2 @contract_proposal @TEST_TBD-new-split-of-WW-46-11
   Scenario: Change versus a quota change by the client manager (BR2)
     Given "Sales" quota 2 with one booking at 16:00, and marta's "B1" at 14:00
     When marta changes "B1" to 16:00 while the client manager lowers the quota of "Sales" to 1, both orders, 100 times
     Then either the change was accepted and the quota is 1 (existing bookings are kept, BR2), or the change was refused with QUOTA_EXCEEDED and "B1" is at 14:00
     And never is the change accepted on the strength of the old quota after the new quota is visible to a later request
 
-  @critical @concurrency @AC2 @TEST_TBD-new-split-of-WW-46-11
+  @critical @concurrency @AC2 @contract_proposal @TEST_TBD-new-split-of-WW-46-11
   Scenario: Cancel versus change of the same booking
     Given marta's "B1" at 14:00 and a free slot at 16:00
     When two requests of marta, a cancel and a change to 16:00, are released at the same instant, both orders, 100 times
@@ -675,14 +675,14 @@ Feature: Modify or cancel a booking (US11)
     Then the database reports no deadlock (SQLSTATE 40P01) and each request ends with 200 or a refusal code
     And no two ACTIVE bookings overlap on the vehicle
 
-  @critical @concurrency @AC3 @noshow @TEST_TBD-new-split-of-WW-46-12
+  @critical @concurrency @AC3 @noshow @contract_proposal @TEST_TBD-new-split-of-WW-46-12
   Scenario: Cancel versus the start of the trip
     Given marta's CONFIRMED booking at 14:00 with its start window open and the account able to pay
     When marta cancels it and her start-trip request arrives at the same instant, both orders, 100 times
     Then the final committed state is exactly one of: (a) booking CANCELLED, no trip in progress, no deposit held, or (b) booking STARTED, trip IN_PROGRESS, and the cancel answered 409 BOOKING_IN_PROGRESS
     And never CANCELLED with a trip IN_PROGRESS, and never a deposit held without a trip in progress or pending
 
-  @critical @concurrency @AC1 @noshow @TEST_TBD-new-split-of-WW-46-12
+  @critical @concurrency @AC1 @noshow @contract_proposal @TEST_TBD-new-split-of-WW-46-12
   Scenario: Cancel versus the no-show release at the deadline (BR21)
     Given marta's CONFIRMED booking from 14:00 and the no-show deadline 14:15
     When marta cancels at 14:15 and the no-show job runs at 14:15 at the same instant, 100 times
