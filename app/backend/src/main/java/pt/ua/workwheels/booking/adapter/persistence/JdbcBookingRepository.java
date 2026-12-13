@@ -272,6 +272,7 @@ public class JdbcBookingRepository implements BookingStore {
                 .list();
     }
 
+    @Transactional(readOnly = true)
     public Optional<Booking> findByIdForOwner(UUID id, String subject) {
         return jdbc.sql(SELECT_BOOKING + " WHERE b.id = ? AND b.subject = ?")
                 .params(id, subject)
@@ -279,6 +280,7 @@ public class JdbcBookingRepository implements BookingStore {
                 .optional();
     }
 
+    @Transactional(readOnly = true)
     public List<Booking> listMine(UUID organizationId, String subject, int limit, int offset) {
         return jdbc.sql(
                         SELECT_BOOKING
