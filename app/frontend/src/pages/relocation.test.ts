@@ -212,7 +212,7 @@ describe("relocation in the technician's list", () => {
     expect(host.textContent).toContain("No tickets assigned to you");
   });
 
-  it("updates the card when the move is started from the details panel", async () => {
+  it("keeps the panel while open and updates the card when it closes", async () => {
     let status = "ASSIGNED";
     server({
       "GET /api/v1/technician/tickets": () => ({ status: 200, body: [ticket(status)] }),
@@ -234,10 +234,10 @@ describe("relocation in the technician's list", () => {
     await act(async () => start.click());
     await settle();
 
-    // The card itself, without the panel it contains.
-    const card = host.querySelector("#details-t1")!.closest("li")!.cloneNode(true) as HTMLElement;
-    card.querySelector("#detail-t1")?.remove();
-    expect(card.textContent).toContain("In transit to South");
-    expect(host.querySelector("#detail-t1")).not.toBeNull();
+    expect(panel.textContent).toContain("Relocation started.");
+
+    await click("Details for WW-1, P2"); // closes the panel
+    expect(host.querySelector("#detail-t1")).toBeNull();
+    expect(host.textContent).toContain("In transit to South");
   });
 });

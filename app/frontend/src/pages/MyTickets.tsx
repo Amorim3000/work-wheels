@@ -453,8 +453,8 @@ function Detail({
         return;
       }
       setNotice(detail.kind === "RELOCATION" ? "Relocation started. The vehicle is in transit." : "Work started.");
+      stale.current = true;
       setReloads((n) => n + 1);
-      onStale();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
       setError(ticketErrorMessage(code, "technician"));
@@ -462,13 +462,23 @@ function Detail({
       // message on screen, even when the ticket was resolved elsewhere) so the next try uses the current version.
       if (code === "TICKET_NOT_FOUND") onStale();
       else if (reloadsListAfter(code)) {
+        stale.current = true;
         setReloads((n) => n + 1);
-        onStale();
       }
     } finally {
       setBusy(false);
     }
   };
+
+  // The card behind this panel is out of date after a change, but reloading the list now could move the card to another
+  // group or drop it, taking the panel and its message with it. So the list is read again when the panel closes.
+  const stale = useRef(false);
+  useEffect(
+    () => () => {
+      if (stale.current) onStale();
+    },
+    [onStale],
+  );
 
   // The panel opens inside the tapped card: move the reading position to it.
   useEffect(() => {
