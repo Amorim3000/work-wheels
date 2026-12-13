@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -641,6 +642,11 @@ class AccountAdminApiIT {
     /** What the BFF session holds after a real sign-in (as in BrowserSessionTest). */
     private org.springframework.test.web.servlet.request.RequestPostProcessor sessionOf(
             String subject, String... groups) {
+        return sessionSignedInAt(Instant.now(), subject, groups);
+    }
+
+    private org.springframework.test.web.servlet.request.RequestPostProcessor sessionSignedInAt(
+            Instant signedIn, String subject, String... groups) {
         return org.springframework.security.test.web.servlet.request
                 .SecurityMockMvcRequestPostProcessors.oidcLogin()
                 .clientRegistration(registrations.findByRegistrationId("authentik"))
@@ -651,9 +657,40 @@ class AccountAdminApiIT {
                                                 .SimpleGrantedAuthority("OIDC_USER")),
                                 new org.springframework.security.oauth2.core.oidc.OidcIdToken(
                                         "id-token",
-                                        Instant.now(),
-                                        Instant.now().plusSeconds(60),
+                                        signedIn,
+                                        signedIn.plusSeconds(60),
                                         Map.of("sub", subject, "groups", List.of(groups)))));
+    }
+
+    /**
+     * Group claims are those of the sign-in. Removing someone from the admin group in Authentik
+     * reaches Work Wheels only when they sign in again, so a session cannot live indefinitely.
+     */
+    @Test
+    void aBrowserSessionOlderThanItsMaximumAgeMustSignInAgain() throws Exception {
+        String subject = adminAccount();
+        Instant now = Instant.now();
+
+        mvc.perform(
+                        get("/api/v1/admin/accounts")
+                                .with(
+                                        sessionSignedInAt(
+                                                now.minus(Duration.ofHours(7)),
+                                                subject,
+                                                "work-wheels-admin")))
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.status()
+                                .isOk());
+        mvc.perform(
+                        get("/api/v1/admin/accounts")
+                                .with(
+                                        sessionSignedInAt(
+                                                now.minus(Duration.ofHours(9)),
+                                                subject,
+                                                "work-wheels-admin")))
+                .andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.status()
+                                .isUnauthorized());
     }
 
     // ---- role targets: the Fleet Manager's way to choose an account (WW-86) ----

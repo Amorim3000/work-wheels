@@ -3,6 +3,7 @@ package pt.ua.workwheels.organization.application;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
@@ -42,11 +43,10 @@ import pt.ua.workwheels.organization.domain.UseRulesVersionConflictException;
  *
  * <p>Locks, in the global order of XD-17 ({@code organization → department → … → hub}): a quota
  * decision (a change here or {@link #lockQuota} for booking) takes the organization row {@code FOR
- * SHARE}, then the department row {@code FOR UPDATE}, and only then reads F. A writer of F that
- * takes the organization row {@code FOR UPDATE} (today {@code HubCapacity.admitAllocation}) waits
- * for an open quota decision; WW-13 allocation and WW-91 deallocation must do the same (obligation
- * recorded in the contract, not enforced here). Restrictions take the department row; rules use
- * their own row and an optimistic version.
+ * SHARE}, then the department row {@code FOR UPDATE}, and only then reads F. Writers of F
+ * (allocation, removal) take the organization row {@code FOR UPDATE}, so they wait for an open
+ * quota decision. Restrictions take the department row; rules use their own row and an optimistic
+ * version.
  */
 @Service
 @Transactional
@@ -98,6 +98,18 @@ public class UseRulesService implements UseRulesApi, DepartmentQuotaQuery, UseRu
             return Optional.empty();
         }
         return repository.findDepartment(departmentId, visible.only()).map(this::quota);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DepartmentQuota> quotasOf(UUID organizationId) {
+        if (visibleOrganization(organizationId).isEmpty()) {
+            return List.of();
+        }
+        int allocated = occupancy.vehiclesAllocatedTo(organizationId);
+        return repository.departmentsOf(organizationId).stream()
+                .map(d -> quota(d.id(), organizationId, d.quota(), allocated))
+                .toList();
     }
 
     @Override
@@ -174,12 +186,7 @@ public class UseRulesService implements UseRulesApi, DepartmentQuotaQuery, UseRu
                                     d.id(),
                                     d.name(),
                                     d.isDefault(),
-                                    new DepartmentQuota(
-                                            d.id(),
-                                            organizationId,
-                                            d.quota(),
-                                            allocated,
-                                            QuotaPolicy.effective(d.quota(), allocated)),
+                                    quota(d.id(), organizationId, d.quota(), allocated),
                                     vehicleTypes(row));
                         })
                         .toList();
@@ -200,12 +207,7 @@ public class UseRulesService implements UseRulesApi, DepartmentQuotaQuery, UseRu
         if (quota != locked.quota()) {
             repository.updateQuota(departmentId, quota);
         }
-        return new DepartmentQuota(
-                departmentId,
-                locked.organizationId(),
-                quota,
-                allocated,
-                QuotaPolicy.effective(quota, allocated));
+        return quota(departmentId, locked.organizationId(), quota, allocated);
     }
 
     @Transactional(readOnly = true)
@@ -242,13 +244,21 @@ public class UseRulesService implements UseRulesApi, DepartmentQuotaQuery, UseRu
     }
 
     private DepartmentQuota quota(DepartmentRow d) {
-        int allocated = occupancy.vehiclesAllocatedTo(d.organizationId());
-        return new DepartmentQuota(
+        return quota(
                 d.id(),
                 d.organizationId(),
                 d.quota(),
+                occupancy.vehiclesAllocatedTo(d.organizationId()));
+    }
+
+    private static DepartmentQuota quota(
+            UUID departmentId, UUID organizationId, int configured, int allocated) {
+        return new DepartmentQuota(
+                departmentId,
+                organizationId,
+                configured,
                 allocated,
-                QuotaPolicy.effective(d.quota(), allocated));
+                QuotaPolicy.effective(configured, allocated));
     }
 
     private VehicleTypes vehicleTypes(DepartmentRow department) {

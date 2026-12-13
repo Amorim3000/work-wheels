@@ -32,9 +32,8 @@ public interface UseRulesApi {
      * the global order of XD-17: the organization row {@code FOR SHARE}, then the department row
      * {@code FOR UPDATE} (a concurrent booking or quota change in the department waits, ADR 0003).
      * F stays fixed until the caller ends only for writers that take the organization row {@code
-     * FOR UPDATE}: today {@code HubCapacity.admitAllocation}. Allocation (WW-13) and deallocation
-     * (WW-91) must change F under that lock; neither has a product caller yet, so this is an
-     * obligation on those stories, not something WW-23 enforces.
+     * FOR UPDATE}: allocation (WW-13, through {@code HubCapacity.admitAllocation}) and removal
+     * (WW-91, through {@code FleetSizeLock}) both do. Any new writer of F must do the same.
      *
      * <p>Caller rules: do not take the organization row {@code FOR UPDATE} afterwards in the same
      * transaction (no {@code admitAllocation}, hub registration, capacity or rule-capacity change

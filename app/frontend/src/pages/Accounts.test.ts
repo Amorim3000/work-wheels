@@ -1,4 +1,4 @@
-import { act, createElement } from "react";
+import { act, createElement, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "../auth/session";
@@ -64,7 +64,7 @@ function server(handler: Handler) {
   return calls;
 }
 
-async function render(panel: () => ReturnType<typeof AccountsPanel> = AccountsPanel) {
+async function render(panel: ComponentType = AccountsPanel) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   await act(async () => createRoot(host).render(createElement(SessionProvider, null, createElement(panel))));
@@ -120,6 +120,25 @@ describe("AccountsPanel", () => {
     });
     await click(button(host, "Search"));
     expect(calls.map((c) => c.url)).toContain("/api/v1/admin/accounts?page=0&size=20&query=marta&status=ACTIVE");
+  });
+
+  it("drops the answer of a search that was overtaken by a newer one", async () => {
+    const waiting: ((value: Response) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/v1/me") return new Response(JSON.stringify(me), { status: 200 });
+        return new Promise<Response>((resolve) => waiting.push(resolve));
+      }),
+    );
+    const host = await render();
+    await click(button(host, "Search")); // second request, same filters
+    const page = (name: string) =>
+      new Response(JSON.stringify({ items: [{ ...marta, name }], page: 0, size: 20, total: 1 }), { status: 200 });
+    await act(async () => waiting[1](page("Newer Result")));
+    await act(async () => waiting[0](page("Older Result")));
+    expect(host.textContent).toContain("Newer Result");
+    expect(host.textContent).not.toContain("Older Result");
   });
 
   it("asks for confirmation before deactivating and shows the specific refusal", async () => {

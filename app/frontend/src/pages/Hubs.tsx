@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type FieldError } from "../api";
+import { useBusy } from "../useBusy";
 
 /** One hub as the operator API returns it (WW-105, contracts/hubs-rest-api.md). */
 export interface Hub {
@@ -40,7 +41,7 @@ export function refusalText(code: string): string {
     HUB_CAPACITY_BELOW_FLEET: "Refused: the organization's hubs would have fewer places than its allocated vehicles.",
     HUB_CAPACITY_BELOW_OCCUPANCY: "Refused: more vehicles are parked at this hub than the new capacity.",
     HUB_CAPACITY_BELOW_RULE: "Refused: the client's rule capacity for this hub is higher than the new capacity.",
-    HUB_VERSION_CONFLICT: "Someone else changed this hub. Reload and try again.",
+    HUB_VERSION_CONFLICT: "Someone else changed this hub. The list was reloaded: check it and try again.",
     HUB_NOT_FOUND: "This hub no longer exists or is not visible to you.",
     ACCESS_DENIED: "Your role cannot change hubs.",
   };
@@ -97,9 +98,14 @@ function RegisterHub({
     setForm({ ...form, [k]: e.target.value });
   const invalid = (field: string) => result?.fields?.some((f) => f.field === field) || undefined;
   const num = (v: string) => (v.trim() === "" ? undefined : Number(v));
+  const [busy, run] = useBusy();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await run(register);
+  }
+
+  async function register() {
     setResult(null);
     try {
       const hub = await api<Hub>("/api/v1/hubs", {
@@ -173,7 +179,7 @@ function RegisterHub({
         />
       </label>
       <Message result={result} />
-      <button>Register hub</button>
+      <button disabled={busy}>Register hub</button>
     </form>
   );
 }
@@ -183,8 +189,12 @@ function CapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
   const [result, setResult] = useState<Result | null>(null);
   // A saved change reloads the list with a new version: show the new capacity, keep the message.
   useEffect(() => setValue(String(hub.physicalCapacity)), [hub.physicalCapacity, hub.version]);
+  const [busy, run] = useBusy();
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await run(change);
+  }
+  async function change() {
     setResult(null);
     try {
       const saved = await api<Hub>(`/api/v1/hubs/${hub.id}/capacity`, {
@@ -198,6 +208,7 @@ function CapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
       onSaved();
     } catch (e) {
       setResult(failure(e));
+      if (e instanceof ApiError && e.code === "HUB_VERSION_CONFLICT") onSaved(); // fetch the current version
     }
   }
   return (
@@ -206,7 +217,7 @@ function CapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
         New physical capacity for {hub.name}
         <input inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} />
       </label>
-      <button>Change capacity</button>
+      <button disabled={busy}>Change capacity</button>
       <Message result={result} />
     </form>
   );
@@ -222,7 +233,7 @@ export function HubsPanel({ orgs, initialOrganizationId = "" }: { orgs: Org[]; i
         setHubs(list);
         setError(null);
       })
-      .catch((e: ApiError) => setError(e.code));
+      .catch((e: unknown) => setError(e instanceof ApiError ? e.code : "NETWORK_ERROR"));
   }, []);
   useEffect(load, [load]);
   const orgName = (id: string) => orgs.find((o) => o.id === id)?.name ?? id;
