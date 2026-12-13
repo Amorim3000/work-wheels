@@ -17,7 +17,7 @@ Read: Jira WW-29 and the umbrella WW-44 (read 2026-12-13), the live Product Spec
 
 ## Method
 Gherkin per acceptance criterion with concrete times and counts; boundary-value and equivalence-class outlines; a golden-master check for the inventory route; an agreement test that runs the same state through search and booking; PICT pairwise/3-way with an independent oracle; jqwik properties and metamorphic relations; a stateful sketch; PIT targets by rule; SLO2 design.
-Gherkin syntax: the `gherkin` Python package is not installed (`python3 -I -c "import gherkin"` fails) and nothing was installed. Structure was checked by hand and with a small script that counted scenarios and example rows. Steps are new vocabulary (the existing steps cover only the vehicle inventory); the step definitions are an implementation task.
+Gherkin syntax & consolidation: validated with `io.cucumber:gherkin:43.0.0` (3 files, 74 scenarios, 160 pickles, 0 parse errors). Audit note (2026-12-13): 9 redundant scenarios (`L0130`, `L0191`, `L0202`, `L0215`, `L0253`, `L0479`, `L0501`, `L0543`, `L0613`) + 13 bloat pickles are flagged for consolidation with `WW-30` (target 65 scenarios / 134 pickles) upon QA sign-off. Steps are new vocabulary (the existing steps cover only the vehicle inventory); the step definitions are an implementation task.
 
 ## Coverage (scenarios / example rows)
 | AC | Scenarios | Rows | Notes |

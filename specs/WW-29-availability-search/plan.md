@@ -83,10 +83,10 @@ sequenceDiagram
 | overlap | `booking WHERE organization_id = :org AND vehicle_id = ANY(:ids) AND status IN (…) AND tstzrange(start_at, blocked_until,'[)') && :rb` | only bookings near the interval, not the ~170 per vehicle of history | `booking_no_overlap` GiST `(vehicle_id, tstzrange(start_at, blocked_until,'[)'))` partial on status (WW-30; tenant-independent, the explicit `organization_id` predicate is a filter) |
 | previous booking (slack) | latest `blocked_until <= :start` per vehicle | one row per candidate | `booking_vehicle_previous (vehicle_id, blocked_until DESC)` partial, in WW-30's index list (RQ-15 only if `EXPLAIN` asks for more) |
 | quota maximum simultaneity | overlapping department bookings | a handful | `booking_quota` GiST `(department_id, tstzrange(start_at, quota_end,'[)'))` partial (WW-30) |
-| telemetry | `findByVehicleId` per surviving candidate | at most about 15 | telemetry state primary key; batch read (A7 of WW-30's `required-api-additions.md`) only if measured |
+| telemetry | `LatestTelemetryQuery.findByVehicleIds` (A7 batch read, single query) | at most about 15 | telemetry state primary key; required upfront for SLO2 (`performance-slo2-design.md:30` forbids N+1) |
 | alternatives (empty results only) | up to 20 probe evaluations, up to 10 hubs | bounded | same indexes |
 
-Round trips for a non-empty search: about 8 plus one per candidate for telemetry. Empty results cost more (bounded by the constants in [contracts/availability-query.md](contracts/availability-query.md) §3.7). The test plan therefore includes an empty-heavy scenario.
+Round trips for a non-empty search: constant `O(1)` (~8–9 statements total, zero N+1). Empty results skip telemetry in `otherHubs` when `!startsNow` and batch `findByVehicleIds` when `startsNow` (bounded by the constants in [contracts/availability-query.md](contracts/availability-query.md) §3.7). The test plan therefore includes an empty-heavy scenario.
 
 ## Transactions, locks and failure behaviour
 

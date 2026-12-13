@@ -69,8 +69,8 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes
     Then the listed vehicles are none
 
-  @REQ_WW-29 @AC1 @derived @TEST_TBD-new-split-of-WW-44-AC1
-  Scenario: A type the department may not use gives an empty answer without alternatives, same as an unknown type
+  @REQ_WW-29 @AC1 @derived @contract_proposal @TEST_TBD-new-split-of-WW-44-AC1
+  Scenario: A type the department may not use gives an empty answer without alternatives (while an unknown type returns 422 VALIDATION_FAILED)
     Given the department "Rehabilitation" may use only the type "ELECTRIC_BIKE"
     And "Outpatient Clinic" holds the vehicle "CB-1" of type "CARGO_BIKE", state "AVAILABLE", active, battery 80, fresh reading
     When I search the hub "Outpatient Clinic", type "CARGO_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes
@@ -78,7 +78,6 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     And the listed vehicles are none
     And the response reason is "NO_VEHICLE_AVAILABLE"
     And the response has no alternatives
-    And the body of this response equals the body of a search for the well-formed unknown type "UNICYCLE" except for the type echo
 
   @REQ_WW-29 @AC1 @TEST_TBD-new-split-of-WW-44-AC1
   Scenario Outline: Overlap with a CONFIRMED or STARTED booking removes the vehicle; other statuses do not
@@ -593,7 +592,7 @@ Feature: Search available vehicles by hub, type and time (WW-29)
 
   @REQ_WW-29 @AC6 @isolation @TEST_TBD-new-split-of-WW-44-AC6
   Scenario: The organization of the request comes from the caller, never from a parameter
-    When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes with the extra parameters "organizationId=<Camara de Vale Verde id>" and "departmentId=<other department id>"
+    When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes with the extra parameters "organizationId=FIXTURE_CAMARA_ORG_ID" and "departmentId=FIXTURE_OTHER_DEPT_ID"
     Then the result is identical to the search without the extra parameters
 
   @REQ_WW-29 @AC6 @critical @isolation @TEST_TBD-new-split-of-WW-44-AC6

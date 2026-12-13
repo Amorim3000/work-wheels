@@ -7,7 +7,7 @@
 **Route conflict (README F-01)**: the official SLO names the inventory route, which must not change and ignores these parameters; the spec proposes `GET /api/v1/availability` (RQ-01, pending PO). The test is parameterised by the route; until the PO decides, the measured route is undefined. Run **only** against the route that carries the search; never accept SLO2 as met by measuring the parameterless inventory list.
 
 ## Dataset (to be built by WW-84, deterministic, synthetic)
-- 60 vehicles over 4 hubs (15 per hub), at least 2 types, at least 2 organizations (A with 45 vehicles, B with 15) so tenant filtering is exercised; a documented split of the 10 000 bookings per organization (e.g. 7 500 / 2 500).
+- 60 vehicles over 4 hubs (15 per hub), at least 2 types, 3 organizations and 6 departments (matching Product Spec Table 4.2 population) so tenant filtering and department quotas are exercised; a documented split of the 10 000 bookings per organization.
 - 10 000 bookings: mostly COMPLETED/CANCELLED in the past (the realistic majority, ~80 percent), ~20 percent CONFIRMED/STARTED across the next 30 days with intervals that never violate V1; fixed random seed recorded; dataset hash recorded.
 - 50 employees (one per virtual user), spread over departments with ample and with tight quota (to exercise the quota read), 10 percent with a type their department may not use.
 - Telemetry: fresh for ~70 percent, stale for ~20 percent, never reported for ~10 percent.
