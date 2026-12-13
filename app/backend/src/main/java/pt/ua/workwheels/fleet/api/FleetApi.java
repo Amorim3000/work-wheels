@@ -42,6 +42,11 @@ public interface FleetApi {
                 .ifPresent(v -> markUnderMaintenance(vehicleId));
     }
 
+    /** Backwards-compatible overload for callers not yet passing {@link MaintenanceChange}. */
+    default void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+        markUnderMaintenanceUnlessInUse(vehicleId, new MaintenanceChange(null, null));
+    }
+
     /**
      * WW-35 (BR18): moves a vehicle in MAINTENANCE to AVAILABLE and leaves every other state alone
      * (a retired vehicle stays retired, a vehicle in use is not touched). The active flag is never
@@ -51,6 +56,11 @@ public interface FleetApi {
      * when the vehicle was moved. Unknown ids fail like {@link #markUnderMaintenance}.
      */
     boolean releaseFromMaintenance(UUID vehicleId, MaintenanceChange cause);
+
+    /** Backwards-compatible overload for callers not yet passing {@link MaintenanceChange}. */
+    default boolean releaseFromMaintenance(UUID vehicleId) {
+        return releaseFromMaintenance(vehicleId, new MaintenanceChange(null, null));
+    }
 
     /**
      * Idempotent by identifier (synthetic data loading only): returns the existing vehicle
@@ -65,4 +75,10 @@ public interface FleetApi {
             Map<String, String> attributes,
             UUID organizationId,
             UUID hubId);
+
+    /** Backwards-compatible overload without hub placement. */
+    default VehicleRef registerIfAbsent(
+            String identifier, String type, Map<String, String> attributes, UUID organizationId) {
+        return registerIfAbsent(identifier, type, attributes, organizationId, null);
+    }
 }
