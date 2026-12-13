@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
+import { useBusy } from "../useBusy";
 
 // WW-22: the client manager's departments and members (contracts/departments-api.md). The organization is always the
 // caller's own; the backend never takes it from the request.
@@ -56,9 +57,9 @@ function Message({ result }: { result: Result | null }) {
 
 const label = (m: Member) => m.name ?? m.email ?? m.subject;
 
-export function DepartmentsPanel() {
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [members, setMembers] = useState<Member[]>([]);
+export function DepartmentsPanel({ onChanged }: { onChanged?: () => void }) {
+  const [departments, setDepartments] = useState<Department[] | null>(null);
+  const [members, setMembers] = useState<Member[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const reload = () => {
@@ -71,6 +72,10 @@ export function DepartmentsPanel() {
       .catch((e) => setError(refusalText(e instanceof ApiError ? e.code : "ERROR")));
   };
   useEffect(reload, []);
+  const saved = () => {
+    reload();
+    onChanged?.();
+  };
 
   return (
     <>
@@ -81,17 +86,19 @@ export function DepartmentsPanel() {
             {error}
           </p>
         )}
+        {!departments && !error && <p className="muted">Loading departments…</p>}
         <ul>
-          {departments.map((d) => (
+          {departments?.map((d) => (
             <li key={d.id}>
               {d.name} {d.isDefault && <span className="muted">(default)</span>}
             </li>
           ))}
         </ul>
-        <CreateDepartment onCreated={reload} />
+        <CreateDepartment onCreated={saved} />
       </section>
       <section className="panel" aria-label="Members">
         <h2>Members</h2>
+        {!members && !error && <p className="muted">Loading members…</p>}
         <table>
           <thead>
             <tr>
@@ -103,14 +110,14 @@ export function DepartmentsPanel() {
             </tr>
           </thead>
           <tbody>
-            {members.map((m) => (
+            {members?.map((m) => (
               <tr key={m.subject}>
                 <th scope="row">{label(m)}</th>
                 <td>{m.email ?? ""}</td>
                 <td>{m.roles.join(", ")}</td>
                 <td>{m.status.toLowerCase()}</td>
                 <td>
-                  <Placement member={m} departments={departments} onSaved={reload} />
+                  <Placement member={m} departments={departments ?? []} onSaved={saved} />
                 </td>
               </tr>
             ))}
@@ -124,8 +131,12 @@ export function DepartmentsPanel() {
 function CreateDepartment({ onCreated }: { onCreated: () => void }) {
   const [name, setName] = useState("");
   const [result, setResult] = useState<Result | null>(null);
+  const [busy, run] = useBusy();
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await run(create);
+  }
+  async function create() {
     setResult(null);
     try {
       const created = await api<Department>("/api/v1/departments", { method: "POST", body: { name } });
@@ -142,7 +153,7 @@ function CreateDepartment({ onCreated }: { onCreated: () => void }) {
         New department
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />
       </label>
-      <button>Create</button>
+      <button disabled={busy}>Create</button>
       <Message result={result} />
     </form>
   );
@@ -161,8 +172,12 @@ function Placement({
   const [employee, setEmployee] = useState(member.roles.includes("EMPLOYEE"));
   const [result, setResult] = useState<Result | null>(null);
   const deactivated = member.status !== "ACTIVE";
+  const [busy, run] = useBusy();
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await run(save);
+  }
+  async function save() {
     setResult(null);
     try {
       await api(`/api/v1/memberships/${encodeURIComponent(member.subject)}`, {
@@ -196,7 +211,7 @@ function Placement({
         />
         Employee
       </label>
-      <button disabled={deactivated}>Save</button>
+      <button disabled={deactivated || busy}>Save</button>
       <Message result={result} />
     </form>
   );

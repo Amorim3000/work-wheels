@@ -213,4 +213,23 @@ describe("client manager rules of use page (WW-23)", () => {
       expect(text).not.toContain("could not be completed");
     }
   });
+
+  it("sends one request when a save is pressed twice", async () => {
+    const calls = server({ status: 200, body: overview.rules });
+    const host = await render();
+    const form = host.querySelector('form[aria-label="Rules of use"]') as HTMLFormElement;
+    await act(async () => {
+      for (let i = 0; i < 2; i++) form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(calls.filter((c) => c.init.method === "PUT")).toHaveLength(1);
+  });
+
+  it("says the page is unavailable when the request never reaches the server", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("offline"))),
+    );
+    const host = await render();
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain("NETWORK_ERROR");
+  });
 });

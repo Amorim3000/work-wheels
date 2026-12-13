@@ -3,6 +3,7 @@ import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
 import { FleetDashboard } from "./Dashboard";
+import { useBusy } from "../useBusy";
 import { DepartmentsPanel } from "./Departments";
 import { DepartmentUsagePanel } from "./DepartmentUsage";
 import { HubsPanel } from "./Hubs";
@@ -64,7 +65,8 @@ function Stats({ path, title }: { path: string; title: string }) {
   );
 }
 
-function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
+function InviteForm({ roles, orgs, onInvited }: { roles: string[]; orgs?: Org[]; onInvited?: () => void }) {
+  const [busy, run] = useBusy();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState(roles[0]);
@@ -74,6 +76,10 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await run(invite);
+  }
+
+  async function invite() {
     setResult(null);
     try {
       await api("/api/v1/invitations", {
@@ -83,6 +89,7 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
       setResult({ ok: true, text: `Invitation sent to ${email}.` });
       setEmail("");
       setName("");
+      onInvited?.();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "ERROR";
       setResult({
@@ -143,7 +150,7 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
           {result.text}
         </p>
       )}
-      <button>Send invitation</button>
+      <button disabled={busy}>Send invitation</button>
     </form>
   );
 }
@@ -367,6 +374,7 @@ export function FleetArea() {
 
 export function ClientArea() {
   const { orgs, error } = useOrgs();
+  const [departmentChanges, setDepartmentChanges] = useState(0);
   return (
     <>
       <h1>Client organization</h1>
@@ -374,9 +382,9 @@ export function ClientArea() {
       <VehicleInventory orgs={orgs} />
       <TechnicalMetricsPanel />
       <Orgs orgs={orgs} error={error} />
-      <DepartmentUsagePanel />
-      <DepartmentsPanel />
-      <RulesOfUsePanel />
+      <DepartmentUsagePanel reloadKey={departmentChanges} />
+      <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
+      <RulesOfUsePanel reloadKey={departmentChanges} />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
   );
@@ -395,6 +403,7 @@ export const TechnicianArea = () => (
 );
 export function AdminArea() {
   const { me } = useSession();
+  const [invitations, setInvitations] = useState(0);
   return (
     <>
       <h1>Platform administration</h1>
@@ -407,14 +416,14 @@ export function AdminArea() {
       </section>
       {/* WW-86 AC6 / WW-117: platform health (and the technical metrics) without a route to /actuator. */}
       <TechnicalMetricsPanel />
-      <AccountsPanel />
-      <AdminInvite />
+      <AccountsPanel reloadKey={invitations} />
+      <AdminInvite onInvited={() => setInvitations((n) => n + 1)} />
     </>
   );
 }
 
 // The administrator invites Fleet Managers directly and Client Managers into an organization chosen from the list.
-function AdminInvite() {
+function AdminInvite({ onInvited }: { onInvited: () => void }) {
   const { orgs } = useOrgs();
-  return <InviteForm roles={["FLEET_MANAGER", "CLIENT_MANAGER"]} orgs={orgs} />;
+  return <InviteForm roles={["FLEET_MANAGER", "CLIENT_MANAGER"]} orgs={orgs} onInvited={onInvited} />;
 }

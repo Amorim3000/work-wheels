@@ -119,7 +119,8 @@ function HistoricalSection({ rows }: { rows: HistoricalRow[] }) {
   );
 }
 
-export function DepartmentUsagePanel() {
+/** reloadKey changes when departments do, so the figures are read again for the period on screen. */
+export function DepartmentUsagePanel({ reloadKey = 0 }: { reloadKey?: number }) {
   const [preset, setPreset] = useState<Preset>("LAST_MONTH");
   const [range, setRange] = useState<Range>(() => presetRange("LAST_MONTH", new Date()));
   // Custom dates are both days included, as a person writes them; applied only on submit.
@@ -149,7 +150,7 @@ export function DepartmentUsagePanel() {
     return () => {
       current = false;
     };
-  }, [range]);
+  }, [range, reloadKey]);
 
   const history = data?.range === range ? data.historical : null;
 

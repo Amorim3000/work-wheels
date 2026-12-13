@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import pt.ua.workwheels.api.Problems;
-import pt.ua.workwheels.organization.api.CapacityDecision.Outcome;
 import pt.ua.workwheels.organization.api.DepartmentNotFoundException;
 import pt.ua.workwheels.organization.domain.HubCapacityRefusedException;
 import pt.ua.workwheels.organization.domain.HubNotFoundException;
@@ -81,25 +80,7 @@ class RulesExceptionHandler {
     /** WW-105's outcomes of changeRuleCapacity, mapped to the codes of FR-014/FR-015. */
     @ExceptionHandler(HubCapacityRefusedException.class)
     ResponseEntity<ProblemDetail> capacityRefused(HubCapacityRefusedException e) {
-        var d = e.decision();
-        String code =
-                switch (d.outcome()) {
-                    case RULE_ABOVE_PHYSICAL -> "RULE_CAPACITY_ABOVE_PHYSICAL";
-                    case BELOW_HUB_OCCUPANCY -> "HUB_CAPACITY_BELOW_OCCUPANCY";
-                    case BELOW_ALLOCATED_FLEET -> "HUB_CAPACITY_BELOW_FLEET";
-                    default ->
-                            throw new IllegalStateException("Not a rule refusal: " + d.outcome());
-                };
-        ProblemDetail problem =
-                Problems.of(
-                        HttpStatus.CONFLICT,
-                        code,
-                        "The rule capacity change was refused (" + code + ")");
-        if (d.outcome() == Outcome.BELOW_ALLOCATED_FLEET) {
-            problem.setProperty("sumEffectiveCapacity", d.sumEffectiveCapacity());
-            problem.setProperty("allocatedVehicles", d.allocatedVehicles());
-        }
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+        return CapacityRefusals.response(e, "rule capacity");
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

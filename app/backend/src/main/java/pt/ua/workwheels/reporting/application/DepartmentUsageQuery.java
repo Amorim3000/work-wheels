@@ -5,8 +5,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionOperations;
@@ -76,35 +78,60 @@ public class DepartmentUsageQuery {
     private List<CurrentDepartmentUsage> current(
             QuotaUsageSource source, UUID organizationId, Instant asOf) {
         Map<UUID, Integer> counted = source.usageAt(organizationId, asOf);
-        return departments.departmentsOf(organizationId).stream()
-                .map(department -> current(department, counted))
+        List<DepartmentRef> listed = departments.departmentsOf(organizationId);
+        requireKnown(listed, counted.keySet());
+        if (counted.values().stream().anyMatch(count -> count < 0)) {
+            throw new IllegalStateException("The usage source answered a negative count");
+        }
+        Map<UUID, DepartmentQuota> byDepartment =
+                quotas.quotasOf(organizationId).stream()
+                        .collect(Collectors.toMap(DepartmentQuota::departmentId, q -> q));
+        return listed.stream()
+                .map(department -> {
+                    DepartmentQuota quota = byDepartment.get(department.id());
+                    if (quota == null) {
+                        throw new IllegalStateException("A department has no quota");
+                    }
+                    return new CurrentDepartmentUsage(
+                            department.id(),
+                            department.name(),
+                            counted.getOrDefault(department.id(), 0),
+                            quota.effectiveQuota(),
+                            quota.configuredQuota());
+                })
                 .toList();
-    }
-
-    private CurrentDepartmentUsage current(DepartmentRef department, Map<UUID, Integer> counted) {
-        DepartmentQuota quota =
-                quotas.quotaOf(department.id())
-                        .orElseThrow(() -> new IllegalStateException("A department has no quota"));
-        return new CurrentDepartmentUsage(
-                department.id(),
-                department.name(),
-                counted.getOrDefault(department.id(), 0),
-                quota.effectiveQuota(),
-                quota.configuredQuota());
     }
 
     private List<HistoricalDepartmentUsage> historical(
             CompletedTripSource source, UUID organizationId, UsagePeriod period) {
         List<CompletedTrip> completed =
                 source.completedBetween(organizationId, period.fromInstant(), period.toInstant());
-        return departments.departmentsOf(organizationId).stream()
+        List<DepartmentRef> listed = departments.departmentsOf(organizationId);
+        if (completed.stream().anyMatch(t -> t.actualEnd().isBefore(t.actualStart()))) {
+            throw new IllegalStateException(
+                    "The trip source answered a trip ending before it began");
+        }
+        Map<UUID, List<CompletedTrip>> byDepartment =
+                completed.stream().collect(Collectors.groupingBy(CompletedTrip::departmentId));
+        requireKnown(listed, byDepartment.keySet());
+        return listed.stream()
                 .map(department ->
                         HistoricalDepartmentUsage.of(
                                 department.id(),
                                 department.name(),
-                                completed,
+                                byDepartment.getOrDefault(department.id(), List.of()),
                                 period.fromInstant(),
                                 period.toInstant()))
                 .toList();
+    }
+
+    /**
+     * Departments are never deleted, so an unknown one means the source answered something else.
+     */
+    private static void requireKnown(List<DepartmentRef> listed, Set<UUID> answered) {
+        Set<UUID> known = listed.stream().map(DepartmentRef::id).collect(Collectors.toSet());
+        if (!known.containsAll(answered)) {
+            throw new IllegalStateException("The source answered an unknown department");
+        }
     }
 }

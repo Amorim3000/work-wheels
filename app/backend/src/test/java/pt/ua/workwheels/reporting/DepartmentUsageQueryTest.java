@@ -16,6 +16,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.api.DepartmentQuery;
 import pt.ua.workwheels.organization.api.DepartmentQuota;
+import pt.ua.workwheels.organization.api.DepartmentQuotaQuery;
 import pt.ua.workwheels.organization.api.DepartmentRef;
 import pt.ua.workwheels.reporting.application.DepartmentUsageQuery;
 import pt.ua.workwheels.reporting.domain.CompletedTrip;
@@ -64,12 +65,23 @@ class DepartmentUsageQueryTest {
                             public void rollback(
                                     org.springframework.transaction.TransactionStatus status) {}
                         });
+        DepartmentQuotaQuery quotas =
+                new DepartmentQuotaQuery() {
+                    @Override
+                    public Optional<DepartmentQuota> quotaOf(UUID id) {
+                        throw new AssertionError("one read per department does not scale");
+                    }
+
+                    @Override
+                    public List<DepartmentQuota> quotasOf(UUID id) {
+                        return List.of(
+                                new DepartmentQuota(general.id(), organization, 5, 4, 0),
+                                new DepartmentQuota(radiology.id(), organization, 5, 4, 4));
+                    }
+                };
         return new DepartmentUsageQuery(
                 departments,
-                id ->
-                        Optional.of(
-                                new DepartmentQuota(
-                                        id, organization, 5, 4, id.equals(radiology.id()) ? 4 : 0)),
+                quotas,
                 Optional.ofNullable(usage),
                 Optional.ofNullable(trips),
                 Clock.fixed(NOW, ZoneOffset.UTC),
@@ -127,6 +139,32 @@ class DepartmentUsageQueryTest {
         assertThat(noUsage.historical()).isPresent();
         assertThat(noTrips.current()).isPresent();
         assertThat(noTrips.historical()).isEmpty();
+    }
+
+    /** An answer that cannot be true is not shown as a number. */
+    @Test
+    void anImpossibleAnswerMakesItsSectionUnavailable() {
+        for (Map<UUID, Integer> usage :
+                List.of(Map.of(radiology.id(), -1), Map.of(UUID.randomUUID(), 1))) {
+            assertThat(
+                            query((org, asOf) -> usage, NO_TRIPS)
+                                    .report(organization, null, null)
+                                    .current())
+                    .as("usage %s", usage)
+                    .isEmpty();
+        }
+        Instant noon = Instant.parse("2026-11-10T12:00:00Z");
+        for (CompletedTrip trip :
+                List.of(
+                        new CompletedTrip(radiology.id(), noon, noon.minusSeconds(1)),
+                        new CompletedTrip(UUID.randomUUID(), noon, noon.plusSeconds(60)))) {
+            assertThat(
+                            query((org, asOf) -> Map.of(), (org, from, to) -> List.of(trip))
+                                    .report(organization, "2026-11-01", "2026-11-30")
+                                    .historical())
+                    .as("trip %s", trip)
+                    .isEmpty();
+        }
     }
 
     @Test
