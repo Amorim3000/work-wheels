@@ -1,0 +1,79 @@
+> Status: Draft / Pending independent approval. Approver: none.
+
+# Data model: WW-29
+
+WW-29 **adds no table, column, index or migration.** It reads existing tables through module APIs and one adapter that reads the `booking` table created by WW-30 (the adapter ships in WW-30's first pull request together with the `Availability` service; see [plan.md](plan.md)). Instants are `timestamptz`; ranges are half-open `[)`. The domain model has no Spring or JPA.
+
+## Read model (not stored)
+
+| Object | Fields | Source |
+|---|---|---|
+| `AvailabilityRequest` | organization, department, hub, type, start, duration, startsNow, now, excludeBookingId, eligibility mode | caller and parameters |
+| `VehicleFacts` | id, identifier, type, state, active, organizationId, currentHubId, relocating | fleet candidate read (proposed) |
+| `BlockedInterval` | vehicleId, start_at, blocked_until | `booking` rows `CONFIRMED`/`STARTED` |
+| `AssignResult` | ranked vehicles, excluded vehicle id to first failing reason | see the query contract |
+| `BatteryView` | percent or null, unknown, observedAt | latest telemetry + freshness policy |
+| `AvailabilityResult` | see [contracts/availability-query.md](contracts/availability-query.md) | computed |
+
+## Tables read
+
+| Table | Owner | Columns used | Notes |
+|---|---|---|---|
+| `vehicle` | fleet (V1, V5, V12) | id, identifier, type, state, active, organization_id, current_hub_id, relocating_to_hub_id | through the fleet read; RLS forced since V7 |
+| `hub` | organization (V12) | id, organization_id, name, latitude, longitude | through `Hubs`; RLS |
+| `department`, `use_rules`, `department_vehicle_type_restriction` | organization (V13, V14) | quota, rules, deny-list | through `DepartmentQuotaQuery`, `UseRulesApi` |
+| `telemetry_state` | telemetry (V2) | battery_percent, observed_at, received_at | through `LatestTelemetryQuery` |
+| `booking` | **WW-30** (column list in branch `WW-30-booking`, `specs/WW-30-booking/data-model.md`) | `id`, `organization_id`, `vehicle_id`, `department_id`, `status`, `start_at`, `blocked_until`, `quota_end` | read by the adapter; must have RLS enabled and forced with a tenant policy |
+
+## What the design relies on from the `booking` table (list owned by WW-30; not restated here)
+
+- Columns `start_at`, `blocked_until` (end plus the turnaround read at acceptance; never shrinks), `quota_end` (= `end_at`; shrinks only by the XD-22 early-return rule, if accepted), `status` in (`CONFIRMED`, `STARTED`, `CANCELLED`, `RELEASED`).
+- **No generated range columns.** Every query repeats the two exact expressions `tstzrange(start_at, blocked_until, '[)')` (vehicle blocking) and `tstzrange(start_at, quota_end, '[)')` (department quota) so that the indexes are used.
+- `booking_no_overlap`: `EXCLUDE USING gist (organization_id WITH =, vehicle_id WITH =, tstzrange(start_at, blocked_until, '[)') WITH &&) WHERE (status IN ('CONFIRMED','STARTED'))`. Serves the overlap read.
+- `booking_quota`: GiST `(department_id, tstzrange(start_at, quota_end, '[)'))` partial on the same statuses. Serves the quota read.
+- `booking_vehicle_previous`: btree `(vehicle_id, blocked_until DESC)` partial on the same statuses. Serves the previous-booking (slack) read. It is in WW-30's index list, so WW-29 adds no migration.
+- Existing indexes used on the other side: `ix_vehicle_current_hub (current_hub_id)`, `ix_vehicle_organization (organization_id)`, `uq_hub_name_ci`.
+
+## The three reads (shape, not final SQL)
+
+```sql
+-- overlap: bookings that block the candidates in the requested blocked interval
+SELECT vehicle_id FROM booking
+ WHERE organization_id = :org AND vehicle_id = ANY(:candidateIds) AND status IN ('CONFIRMED','STARTED')
+   AND tstzrange(start_at, blocked_until, '[)') && tstzrange(:start, :end + :turnaround, '[)')
+   AND id IS DISTINCT FROM :excludeBookingId;
+
+-- previous booking per candidate (slack for ranking)
+SELECT vehicle_id, max(blocked_until) FROM booking
+ WHERE vehicle_id = ANY(:candidateIds) AND status IN ('CONFIRMED','STARTED') AND blocked_until <= :start
+   AND id IS DISTINCT FROM :excludeBookingId
+ GROUP BY vehicle_id;
+
+-- quota maximum simultaneity (the BR2 predicate shared with WW-30 and WW-24)
+WITH o AS (SELECT start_at, quota_end FROM booking
+            WHERE department_id = :d AND status IN ('CONFIRMED','STARTED')
+              AND tstzrange(start_at, quota_end, '[)') && tstzrange(:start, :end, '[)') AND id IS DISTINCT FROM :excludeBookingId)
+SELECT coalesce(max((SELECT count(*) FROM o WHERE o.start_at <= p AND p < o.quota_end)), 0)
+FROM (SELECT :start AS p UNION SELECT start_at FROM o WHERE start_at > :start) pts;
+```
+
+The effective quota is `min(configured quota, allocated vehicles F)` from `DepartmentQuotaQuery.quotaOf`. The maximum-simultaneity fragment must exist once and be reused by WW-30 enforcement and the WW-24 usage read (contract with those stories).
+
+## Invariants the search must preserve
+
+1. A listed vehicle belongs to the caller's organization and sits at the requested hub (the hub-organization link is enforced by the vehicle foreign key `(current_hub_id, organization_id)` of WW-105).
+2. No listed vehicle has a `CONFIRMED` or `STARTED` booking whose blocked range overlaps the request's blocked range.
+3. Nothing is written, locked or counted by a search.
+4. The same inputs and the same state give the same list and the same order (deterministic tie-break).
+
+## Seed data the performance test needs (planned; WW-84 owns the dataset)
+
+| Item | Needed | Why |
+|---|---|---|
+| Organizations, departments | 3 and 6 | mixed-organization load; tenant policy active |
+| Hubs | 4 (for example 2, 1, 1 per organization) | `GET /api/v1/hubs` per token as the k6 script does |
+| Vehicles | 60 in 2 types, about 15 per hub; most active and AVAILABLE; a few inactive, in MAINTENANCE, RESERVED, in transit (no hub) | exercises every filter |
+| Bookings | 10,000 rows with a stated status mix; the large majority in the past (`STARTED`, `CANCELLED`, `RELEASED`), **plus a documented number of future `CONFIRMED` bookings** spread over the 30-day horizon (proposal: at least 5 percent of rows, so that some searches overlap and some return empty) | an all-past dataset never exercises the overlap read |
+| Quota | at least one department at quota for some periods | exercises `QUOTA_EXCEEDED` |
+| Telemetry | readings for all 60 vehicles, refreshed during the run (the simulator or a refresh step), a small share never reported or silent for over 50 s | otherwise the 50-second freshness limit turns every reading to "unknown" within a minute of seeding |
+| Tokens | one EMPLOYEE token per organization | the route is EMPLOYEE only |
