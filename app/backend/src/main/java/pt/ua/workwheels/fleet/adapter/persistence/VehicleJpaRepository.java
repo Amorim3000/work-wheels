@@ -1,12 +1,10 @@
 package pt.ua.workwheels.fleet.adapter.persistence;
 
-import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,20 +23,9 @@ public interface VehicleJpaRepository extends JpaRepository<VehicleEntity, UUID>
     @Query("select v from VehicleEntity v where lower(v.identifier) = lower(:identifier)")
     Optional<VehicleEntity> findByIdentifier(@Param("identifier") String identifier);
 
-    /** SELECT ... FOR UPDATE: the row stays locked until the caller's transaction ends. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Transactional
-    @Query("select v from VehicleEntity v where v.id = :id")
-    Optional<VehicleEntity> findByIdForUpdate(@Param("id") UUID id);
-
     List<VehicleEntity> findAllByOrderByIdentifierAsc();
 
     List<VehicleEntity> findByOrganizationIdOrderByIdentifierAsc(UUID organizationId);
-
-    /** {@code SELECT … FOR UPDATE}: the vehicle row lock of the XD-17 order. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select v from VehicleEntity v where v.id = :id")
-    Optional<VehicleEntity> findLockedById(@Param("id") UUID id);
 
     /** Occupancy (D-05): rows {hubId, count}, any state or active flag. */
     @Query(

@@ -129,4 +129,14 @@ class ArchitectureTest {
                 .as("the booking module must implement PersonBookingsPort (DEC-10, D-10)")
                 .isTrue();
     }
+
+    @ArchTest
+    static final ArchRule applicationLayersDoNotDependOnAdapters =
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels..application..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage("pt.ua.workwheels..adapter..")
+                    .because("application code reaches persistence and the web through ports");
 }

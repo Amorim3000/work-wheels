@@ -187,13 +187,15 @@ public class AuthentikClient {
                         .retrieve()
                         .body(Map.class);
         List<Map<String, Object>> users =
-                page == null ? List.of() : (List<Map<String, Object>>) page.get("results");
+                page == null ? null : (List<Map<String, Object>>) page.get("results");
+        if (users == null) {
+            // Not a user list: unknown is not "gone", so the synchronization stays pending.
+            throw new IllegalStateException("Authentik sent no result list");
+        }
         Optional<Map<String, Object>> user =
-                users == null
-                        ? Optional.empty()
-                        : users.stream().filter(u -> subject.equals(u.get("uuid"))).findFirst();
+                users.stream().filter(u -> subject.equals(u.get("uuid"))).findFirst();
         if (user.isEmpty()) {
-            if (users != null && !users.isEmpty()) {
+            if (!users.isEmpty()) {
                 // Results that do not match mean the uuid filter was not applied: never report
                 // the user as gone, keep the synchronization pending (fail closed).
                 throw new IllegalStateException("Authentik ignored the uuid filter");

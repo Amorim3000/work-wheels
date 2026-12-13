@@ -8,9 +8,9 @@ import java.util.UUID;
 /**
  * Persistence port of WW-23. Every method runs in the caller's transaction and tenant scope
  * (row-level security on {@code use_rules} and the restriction table). {@code onlyOrganization}
- * repeats the scope as an explicit filter on {@code organization} and {@code department}, whose
- * row-level security arrives later in the stack (WW-22); null means every organization (operator or
- * system scope).
+ * repeats the scope as an explicit filter on {@code organization} and {@code department}, a second
+ * layer over their row-level security (V16); null means every organization (operator or system
+ * scope).
  */
 public interface UseRulesRepository {
     record StoredRules(

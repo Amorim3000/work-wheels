@@ -271,13 +271,15 @@ public class MembershipAdministration {
         List<Member> result = new ArrayList<>();
         jdbc.sql(
                         """
+                        SELECT p.*, d.name AS department_name FROM (
                         SELECT m.subject, a.display_name, a.email, a.status,
                                (array_agg(m.department_id ORDER BY (m.role = 'EMPLOYEE') DESC, m.role))[1] AS department_id,
                                array_agg(m.role ORDER BY m.role) AS roles
                         FROM membership m JOIN account a ON a.subject = m.subject
                         WHERE m.organization_id = :org AND (CAST(:only AS varchar) IS NULL OR m.subject = :only)
                         GROUP BY m.subject, a.display_name, a.email, a.status
-                        ORDER BY lower(coalesce(a.display_name, a.email, m.subject)), m.subject\
+                        ) p LEFT JOIN department d ON d.id = p.department_id AND d.organization_id = :org
+                        ORDER BY lower(coalesce(p.display_name, p.email, p.subject)), p.subject\
                         """)
                 .param("org", organizationId)
                 .param("only", onlySubject, java.sql.Types.VARCHAR)
@@ -293,12 +295,7 @@ public class MembershipAdministration {
                                     rs.getString("display_name"),
                                     rs.getString("email"),
                                     department,
-                                    department == null
-                                            ? null
-                                            : departments
-                                                    .findIn(organizationId, department)
-                                                    .map(d -> d.name())
-                                                    .orElse(null),
+                                    rs.getString("department_name"),
                                     List.copyOf(roles),
                                     rs.getString("status")));
                     return null;
