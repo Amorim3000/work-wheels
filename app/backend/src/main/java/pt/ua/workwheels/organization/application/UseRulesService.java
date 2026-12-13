@@ -3,6 +3,7 @@ package pt.ua.workwheels.organization.application;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
@@ -101,6 +102,18 @@ public class UseRulesService implements UseRulesApi, DepartmentQuotaQuery, UseRu
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<DepartmentQuota> quotasOf(UUID organizationId) {
+        if (visibleOrganization(organizationId).isEmpty()) {
+            return List.of();
+        }
+        int allocated = occupancy.vehiclesAllocatedTo(organizationId);
+        return repository.departmentsOf(organizationId).stream()
+                .map(d -> quota(d.id(), organizationId, d.quota(), allocated))
+                .toList();
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public DepartmentQuota lockQuota(UUID departmentId) {
         return quota(lockForQuota(visibleDepartment(departmentId)));
@@ -174,12 +187,7 @@ public class UseRulesService implements UseRulesApi, DepartmentQuotaQuery, UseRu
                                     d.id(),
                                     d.name(),
                                     d.isDefault(),
-                                    new DepartmentQuota(
-                                            d.id(),
-                                            organizationId,
-                                            d.quota(),
-                                            allocated,
-                                            QuotaPolicy.effective(d.quota(), allocated)),
+                                    quota(d.id(), organizationId, d.quota(), allocated),
                                     vehicleTypes(row));
                         })
                         .toList();
@@ -200,12 +208,7 @@ public class UseRulesService implements UseRulesApi, DepartmentQuotaQuery, UseRu
         if (quota != locked.quota()) {
             repository.updateQuota(departmentId, quota);
         }
-        return new DepartmentQuota(
-                departmentId,
-                locked.organizationId(),
-                quota,
-                allocated,
-                QuotaPolicy.effective(quota, allocated));
+        return quota(departmentId, locked.organizationId(), quota, allocated);
     }
 
     @Transactional(readOnly = true)
@@ -242,13 +245,21 @@ public class UseRulesService implements UseRulesApi, DepartmentQuotaQuery, UseRu
     }
 
     private DepartmentQuota quota(DepartmentRow d) {
-        int allocated = occupancy.vehiclesAllocatedTo(d.organizationId());
-        return new DepartmentQuota(
+        return quota(
                 d.id(),
                 d.organizationId(),
                 d.quota(),
+                occupancy.vehiclesAllocatedTo(d.organizationId()));
+    }
+
+    private static DepartmentQuota quota(
+            UUID departmentId, UUID organizationId, int configured, int allocated) {
+        return new DepartmentQuota(
+                departmentId,
+                organizationId,
+                configured,
                 allocated,
-                QuotaPolicy.effective(d.quota(), allocated));
+                QuotaPolicy.effective(configured, allocated));
     }
 
     private VehicleTypes vehicleTypes(DepartmentRow department) {

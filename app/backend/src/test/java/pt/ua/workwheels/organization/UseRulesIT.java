@@ -563,4 +563,18 @@ class UseRulesIT {
         assertThat(TenantContext.system(() -> api.eligibleTypes(adminB))).hasSize(2);
         assertThat(TenantContext.system(() -> api.rulesFor(UUID.randomUUID()))).isEmpty();
     }
+
+    @Test
+    void allQuotasOfAnOrganizationMatchTheSingleReadsAndStayInsideTheTenant() {
+        fx.vehicle(a, "AVAILABLE", true, null);
+
+        var all = as(a, () -> quotaQuery.quotasOf(a));
+
+        assertThat(all)
+                .containsExactlyInAnyOrder(
+                        as(a, () -> quotaQuery.quotaOf(generalA)).orElseThrow(),
+                        as(a, () -> quotaQuery.quotaOf(adminA)).orElseThrow());
+        assertThat(as(b, () -> quotaQuery.quotasOf(a))).isEmpty();
+        assertThat(quotaQuery.quotasOf(a)).isEmpty();
+    }
 }
