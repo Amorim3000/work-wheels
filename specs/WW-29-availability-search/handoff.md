@@ -3,7 +3,7 @@
 # Handoff: WW-29 — Search available vehicles
 
 ## 1. Input and scope
-- **Jira / branch / base:** WW-29 / `WW-29-availability-search` / `origin/main` 20e7711. No pull request yet. Nothing committed by this phase.
+- **Jira / branch / base:** WW-29 / `WW-29-availability-search` / `origin/main` 20e7711. Committed and pushed as documents only; Draft PR opened for review.
 - **Inputs:** Jira WW-29 (read 2026-12-13), Product Specification (Google Doc, live revision of 27 Nov 2026), ADRs 0002, 0003, 0010, 0011, 0013, 0016, 0017 on `main`, WW-107 decisions (PR #80, unmerged), cross-story register (PR #102, pending PO).
 - **Documents:** [spec.md](spec.md) (what), [plan.md](plan.md) (how), [research.md](research.md), [data-model.md](data-model.md), [contracts/availability-search-rest-api.md](contracts/availability-search-rest-api.md), [contracts/availability-query.md](contracts/availability-query.md), [quickstart.md](quickstart.md), [test-strategy.md](test-strategy.md), [traceability.md](traceability.md), [review-questions.md](review-questions.md), [tasks.md](tasks.md), [checklists/requirements.md](checklists/requirements.md). `test-design/` was written independently and is not edited by the author beyond citations and renames.
 - **Feature folder:** created by hand with `mkdir`, because the Spec Kit script would name the folder `029-availability-search` and a branch of that name.
@@ -37,10 +37,10 @@ Build order: WW-30, then WW-29, WW-31 and WW-87, then WW-88; WW-85 independent. 
 - Contract assumptions about the other stories are in RQ-18 (branch and path cited, contents not claimed). Open questions from the cross-story review: RQ-19 to RQ-23. No code was run; no SLO, test or approval is claimed.
 
 ## 6. Checks to run when implemented
-`make test`, `make integration`, `make frontend-build`, `make verify`; `make docs-build` for documents (not run here: it may need network installs). Plus the k6 and `EXPLAIN` steps of [test-strategy.md](test-strategy.md).
+`make test`, `make integration`, `make frontend-build`, `make verify`; `make docs-build` for documents (strict build run once on a preparation worktree: exit 0; the CI job MkDocs strict runs on the PR). Plus the k6 and `EXPLAIN` steps of [test-strategy.md](test-strategy.md).
 
 ## 7. Not done in this phase
-No implementation, no `/speckit-implement`, no migration, no test execution, no Xray import, no Jira change (the link direction is a request), no commit. The constitution was not touched. Not done: the `Availability` code (WW-30's first pull request), the split of WW-44 (QA), the k6 and `slo-and-load.md` change (RQ-13), the SLO2 run (WW-84).
+No implementation, no `/speckit-implement`, no migration, no test execution, no Xray import, no Jira change (the link direction is a request). The constitution was not touched. Not done: the `Availability` code (WW-30's first pull request), the split of WW-44 (QA), the k6 and `slo-and-load.md` change (RQ-13), the SLO2 run (WW-84).
 
 ## 8. AI assistance and sign-off
 - **AI assistance:** the package was written by an AI agent (tool and model: to be filled in by the human who ran it, not guessed here); the test design by a second, independent agent session. Review of both: pending.
