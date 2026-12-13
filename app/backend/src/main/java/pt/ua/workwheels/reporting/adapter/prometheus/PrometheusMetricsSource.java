@@ -43,10 +43,7 @@ public class PrometheusMetricsSource implements TechnicalMetricsSource {
 
     /** A blank base URL means no source: every reading is unreachable. */
     public PrometheusMetricsSource(String baseUrl, Duration timeout, Duration scrapeInterval) {
-        this.endpoint =
-                baseUrl == null || baseUrl.isBlank()
-                        ? null
-                        : URI.create(baseUrl.replaceAll("/+$", "") + "/api/v1/query");
+        this.endpoint = endpoint(baseUrl);
         this.timeout = timeout;
         this.scrapeInterval = scrapeInterval;
         this.http =
@@ -54,6 +51,24 @@ public class PrometheusMetricsSource implements TechnicalMetricsSource {
                         .version(HttpClient.Version.HTTP_1_1)
                         .connectTimeout(timeout)
                         .build();
+    }
+
+    private static URI endpoint(String baseUrl) {
+        if (baseUrl == null || baseUrl.isBlank()) {
+            return null;
+        }
+        int end = baseUrl.length();
+        while (end > 0 && baseUrl.charAt(end - 1) == '/') {
+            end--;
+        }
+        URI uri = URI.create(baseUrl.substring(0, end) + "/api/v1/query");
+        if (uri.getHost() == null
+                || !("http".equalsIgnoreCase(uri.getScheme())
+                        || "https".equalsIgnoreCase(uri.getScheme()))) {
+            throw new IllegalArgumentException(
+                    "The Prometheus URL must be an http(s) URL with a host");
+        }
+        return uri;
     }
 
     @Override
@@ -184,7 +199,11 @@ public class PrometheusMetricsSource implements TechnicalMetricsSource {
         try {
             JsonNode body = JSON.readTree(response.body());
             JsonNode result = body.path("data").path("result");
-            if (!"success".equals(body.path("status").asString("")) || !result.isArray()) {
+            // Every query aggregates to one instant sample; anything else is not the answer asked.
+            if (!"success".equals(body.path("status").asString(""))
+                    || !"vector".equals(body.path("data").path("resultType").asString(""))
+                    || !result.isArray()
+                    || result.size() > 1) {
                 return null;
             }
             if (result.isEmpty()) {
