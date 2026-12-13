@@ -3,6 +3,7 @@ import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
+import { FaultReportForm } from "./FaultReport";
 
 interface Org {
   id: string;
@@ -268,6 +269,7 @@ export const EmployeeArea = () => (
   <>
     <h1>My mobility</h1>
     <Stats path="/api/v1/demo/employee" title="Available vehicles" />
+    <FaultReportForm />
   </>
 );
 export const TechnicianArea = () => (

@@ -27,6 +27,7 @@ test('the API enforces the same matrix, independent of the UI', async ({ browser
     '/api/v1/tickets': ['FLEET_MANAGER'],
     '/api/v1/tickets/categories': ['FLEET_MANAGER'],
     '/api/v1/technicians': ['FLEET_MANAGER'],
+    '/api/v1/fault-reports/categories': ['EMPLOYEE'],
     '/api/v1/organizations': ['ADMIN', 'FLEET_MANAGER', 'CLIENT_MANAGER'],
   };
   for (const role of Object.keys(PERSONAS) as RoleName[]) {

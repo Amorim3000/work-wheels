@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.maintenance.application.FaultReportService;
 import pt.ua.workwheels.maintenance.application.TechnicianTicketService;
 import pt.ua.workwheels.maintenance.application.TelemetryFaultTickets;
 import pt.ua.workwheels.maintenance.application.TicketService;
@@ -55,6 +56,11 @@ class MaintenanceConfiguration {
             Clock clock,
             MaintenanceProperties properties) {
         return new TicketWorkService(tickets, fleet, telemetry, clock);
+    }
+
+    @Bean
+    FaultReportService faultReportService(FleetApi fleet, TicketService tickets) {
+        return new FaultReportService(fleet, tickets);
     }
 
     @Bean
