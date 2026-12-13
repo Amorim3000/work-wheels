@@ -305,3 +305,18 @@ Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #116, asked b
 | W13-F-04 | Comments and a contract still said "ascending id" for vehicle locks | corrected | pending |
 | W13-F-05 | A vehicle returning to the pool during a waiting request is not counted; a request of thousands of vehicles would exhaust the lock table | not changed, documented | pending |
 | W13-F-06 | Design cases not executed: allocation against initial placement, mixed-load lock watch | not done, listed in traceability | pending |
+
+## 16. Cross-story audit of the I4 work (2026-12-13)
+
+Claude Code (Sonnet 5.5) audited the nine I4 pull requests together, asked by the implementer, and changed code, tests and documents on the branch that owns each problem. Read-only subagents (architecture, frontend, performance and database, test quality, security, concurrency, then two reviewers of the changes) and one Codex review checked it. Nothing here is a human approval and the §2.3 deviation still stands; every disposition is **pending**.
+
+| ID | Finding | Outcome | Disposition |
+|---|---|---|---|
+| AUD-01 | A browser session had no maximum age, so a removed Authentik administrator stayed one | sessions end 8 hours after sign-in; the value needs confirmation | pending |
+| AUD-02 | An Authentik answer without a user list was read as "no such user" | the deactivation stays pending | pending |
+| AUD-03 | Two ways to lock a vehicle; one failed after an earlier read in the same transaction | one method on the port, with a test that failed first | pending |
+| AUD-04 | An internal path could store a relocation ticket without a route | refused by the database (V21) | pending |
+| AUD-05 | Screens: lost network errors, double submits, stale answers, version conflicts never reloaded | fixed with tests | pending |
+| AUD-06 | Department usage asked one quota per department and showed impossible booking answers | one read; the section is unavailable instead | pending |
+| AUD-07 | The audit's own first frontend fix hid refusal messages and dropped keyboard focus (review of the changes) | corrected before publishing | pending |
+| AUD-08 | Behaviour that needs a product decision (stuck tickets of deactivated technicians, permanent admin mark, Client Manager role without effect) | not changed, recorded in the pull requests | pending |
