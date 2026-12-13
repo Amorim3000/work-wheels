@@ -106,4 +106,14 @@ class ArchitectureTest {
                             "pt.ua.workwheels.organization.adapter..",
                             "pt.ua.workwheels.organization.web..")
                     .because("ADR 0001: modules expose only their api package");
+
+    @ArchTest
+    static final ArchRule applicationLayersDoNotDependOnAdapters =
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels..application..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage("pt.ua.workwheels..adapter..")
+                    .because("application code reaches persistence and the web through ports");
 }
