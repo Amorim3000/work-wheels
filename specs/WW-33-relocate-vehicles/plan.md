@@ -24,6 +24,24 @@ Each step is one local transaction; a refusal rolls back that step only (XD-13).
 - **WW-35 (in progress, Nuno Costa):** transitions IN_PROGRESS/RESOLVED by the assigned technician, history entries, idempotent retries.
 - **Not on main:** WW-105 hubs/`currentHub`/capacity check; booking module (WW-30); trips (WW-87/88).
 
+## Implementation record (2026-12-13)
+
+Implemented before this plan and the spec were approved (QA Manual §2.3), on the responsible person's explicit
+authorization; the approval is still pending and this is a recorded process deviation. Where the code differs from the
+plan below:
+
+- **WW-35 hook.** The `onStart`/`onResolve` interface agreed for WW-35 was not in the code, so this story added it
+  (`maintenance.application.TicketKindEffects`), implemented by `RelocationService`.
+- **Booking query.** `booking.api` does not exist. The consumer owns the port,
+  `maintenance.api.VehicleBookingsQuery`, as `organization.api.PersonBookingsPort` already does. There is no
+  production implementation; an architecture test fails once booking classes exist without one. FR-008 and FR-009 are
+  **not demonstrated**: only the consumer is tested, with a source controlled by the test.
+- **Generic ticket endpoint.** The refusal of kind `RELOCATION` is in the web adapter (`TicketController`), the only
+  caller besides telemetry, which opens repairs only.
+- **Where the sections below say `booking.api`,** read `maintenance.api.VehicleBookingsQuery`.
+- **Tests.** Tenant isolation is checked inside `RelocationApiIT`; there is no separate `RelocationTenantIsolationIT`.
+- **Trip start.** There are no trips yet. A trip start must refuse a vehicle with a transit marker (WW-87).
+
 ## Constitution check
 
 | Principle | Status |

@@ -3,7 +3,7 @@
 # Tasks: WW-33 — Relocate vehicles between hubs
 
 **Input:** [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md), [contracts/](contracts/), [test-strategy.md](test-strategy.md).
-**All implementation tasks are blocked** until the PO approves (or rejects) the AC2/AC3 rewording and Q2/Q4/Q5, the developer contracts are agreed, and WW-105, WW-116 (PR #84) and WW-35 are merged. Selective TDD: the critical rules (BR11 under concurrency, idempotent steps, start vs trip/booking race) get tests first with RED evidence kept.
+**Implemented on 2026-12-13 although the gate below is still open** (see the implementation record in [plan.md](plan.md)); T001–T005 are not done. Originally: all implementation tasks were blocked until the PO approves (or rejects) the AC2/AC3 rewording and Q2/Q4/Q5, the developer contracts are agreed, and WW-105, WW-116 (PR #84) and WW-35 are merged. Selective TDD: the critical rules (BR11 under concurrency, idempotent steps, start vs trip/booking race) get tests first with RED evidence kept.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -20,44 +20,44 @@
 
 ## Phase 1: Foundational
 
-- [ ] T006 Migration "relocation route" (next free number at rebase, XD-20): route side table, checks, FKs, RLS ENABLE + FORCE; vehicle column `relocating_to_hub_id` (uuid NULL, FK → hub; transit marker, Developer contract with WW-105).
-- [ ] T006a Guard in WW-105's `VehicleHubs.placeFromOperatorLocation`: refuse a vehicle with `relocating_to_hub_id` set (`VEHICLE_NOT_PLACEABLE`), plus its IT (RED first). WW-33 owns it because it adds the column (coordinator, 2026-12-07); before WW-33 no vehicle can be in transit.
-- [ ] T007 [P] Extend `FlywayUpgradeIT` for the new migration.
-- [ ] T008 [P] Two-tenant RLS IT for `relocation_route` (write first) `maintenance/RelocationTenantIsolationIT.java`.
-- [ ] T009 `findByIdForUpdate` on the vehicle, only if WW-105/WW-30 have not added it.
+- [x] T006 Migration "relocation route" (next free number at rebase, XD-20): route side table, checks, FKs, RLS ENABLE + FORCE; vehicle column `relocating_to_hub_id` (uuid NULL, FK → hub; transit marker, Developer contract with WW-105).
+- [x] T006a Guard in WW-105's `VehicleHubs.placeFromOperatorLocation`: refuse a vehicle with `relocating_to_hub_id` set (`VEHICLE_NOT_PLACEABLE`), plus its IT (RED first). WW-33 owns it because it adds the column (coordinator, 2026-12-07); before WW-33 no vehicle can be in transit.
+- [x] T007 [P] Extend `FlywayUpgradeIT` for the new migration.
+- [x] T008 [P] Two-tenant RLS IT for `relocation_route` (write first) `maintenance/RelocationTenantIsolationIT.java`. — done: inside `RelocationApiIT`.
+- [x] T009 `findByIdForUpdate` on the vehicle, only if WW-105/WW-30 have not added it. — done: already there (WW-105).
 
 ## Phase 2: US1 + US4 — Create and assign
 
-- [ ] T010 [P] [US1] Unit tests `RelocationRouteTest` (origin ≠ destination).
-- [ ] T011 [P] [US1][US4] Unit tests `RelocationServiceTest.create` with fakes: hub of another organization, origin mismatch, `IN_USE`, `RESERVED`/`MAINTENANCE`/`RETIRED`, identical repeat, different route.
-- [ ] T012 [US1] `RelocationRoute`, repository port, persistence adapter.
-- [ ] T013 [US1] `RelocationService.create`: ticket (non-blocking) + route in one transaction.
-- [ ] T014 [US1] `RelocationController` create/read, Problem Details codes, gates in `iam/SecurityConfiguration.java`.
-- [ ] T015 [P] [US1] Cucumber `relocation.feature` for AC1 and AC4 at creation (`@REQ_WW-33 @TEST_<key>`).
+- [x] T010 [P] [US1] Unit tests `RelocationRouteTest` (origin ≠ destination). — done: covered by `VehicleRelocationTest` and `RelocationApiIT`; the record also refuses equal hubs.
+- [x] T011 [P] [US1][US4] Unit tests `RelocationServiceTest.create` with fakes: hub of another organization, origin mismatch, `IN_USE`, `RESERVED`/`MAINTENANCE`/`RETIRED`, identical repeat, different route. — done: covered through the API by `RelocationApiIT`.
+- [x] T012 [US1] `RelocationRoute`, repository port, persistence adapter.
+- [x] T013 [US1] `RelocationService.create`: ticket (non-blocking) + route in one transaction.
+- [x] T014 [US1] `RelocationController` create/read, Problem Details codes, gates in `iam/SecurityConfiguration.java`.
+- [x] T015 [P] [US1] Cucumber `relocation.feature` for AC1 and AC4 at creation (`@REQ_WW-33 @TEST_<key>`).
 
 ## Phase 3: US2 + US3 + US4 — Start and complete
 
-- [ ] T016 [P] [US3] Concurrency IT (write first): N completions into the last free place → exactly one; relocation vs WW-88-style return to the last place.
-- [ ] T017 [P] [US3] Concurrency IT (write first): same completion N times → one effect, one history entry; same for start.
-- [ ] T018 [P] [US4] Concurrency IT (write first): start vs trip start (`IN_USE`) on one vehicle → exactly one wins.
-- [ ] T019 [P] [US2] IT: start vs booking creation on one vehicle → never a booking on a vehicle in transit (needs WW-30; until then a stub of the booking query).
-- [ ] T020 [P] [US2] IT: OPEN/ASSIGNED keeps the vehicle at origin; start clears `currentHub`, sets `relocating_to_hub_id` = destination and origin count −1 in one commit.
-- [ ] T021 [P] [US3] IT: destination full → `HUB_FULL`, ticket stays IN_PROGRESS, `currentHub` null, marker kept; retry after a place frees succeeds and clears `relocating_to_hub_id`.
-- [ ] T022 [P] [US3] IT: completion vs destination capacity reduction → occupancy never above effective capacity.
-- [ ] T023 [US2][US3] `VehicleHubs.startRelocation`/`completeRelocation` (WW-105's `fleet.api` interface) per [contracts/fleet-relocation-port.md](contracts/fleet-relocation-port.md).
-- [ ] T024 [US2][US3] `RelocationService` start/complete effects called by WW-35 for kind `RELOCATION`: ticket lock, idempotent return, booking query, fleet call.
-- [ ] T025 [P] [US2][US3] Cucumber scenarios for AC2, AC3, AC5.
-- [ ] T026 [P] Architecture test: maintenance → `fleet.api`/`booking.api`/`organization.api` only; fleet does not import maintenance or booking.
+- [x] T016 [P] [US3] Concurrency IT (write first): N completions into the last free place → exactly one; relocation vs WW-88-style return to the last place.
+- [x] T017 [P] [US3] Concurrency IT (write first): same completion N times → one effect, one history entry; same for start.
+- [x] T018 [P] [US4] Concurrency IT (write first): start vs trip start (`IN_USE`) on one vehicle → exactly one wins. — done: trip start simulated; WW-87 does not exist.
+- [x] T019 [P] [US2] IT: start vs booking creation on one vehicle → never a booking on a vehicle in transit (needs WW-30; until then a stub of the booking query). — done: booking source controlled by the test; not evidence for FR-008/FR-009.
+- [x] T020 [P] [US2] IT: OPEN/ASSIGNED keeps the vehicle at origin; start clears `currentHub`, sets `relocating_to_hub_id` = destination and origin count −1 in one commit.
+- [x] T021 [P] [US3] IT: destination full → `HUB_FULL`, ticket stays IN_PROGRESS, `currentHub` null, marker kept; retry after a place frees succeeds and clears `relocating_to_hub_id`.
+- [x] T022 [P] [US3] IT: completion vs destination capacity reduction → occupancy never above effective capacity.
+- [x] T023 [US2][US3] `VehicleHubs.startRelocation`/`completeRelocation` (WW-105's `fleet.api` interface) per [contracts/fleet-relocation-port.md](contracts/fleet-relocation-port.md).
+- [x] T024 [US2][US3] `RelocationService` start/complete effects called by WW-35 for kind `RELOCATION`: ticket lock, idempotent return, booking query, fleet call.
+- [x] T025 [P] [US2][US3] Cucumber scenarios for AC2, AC3, AC5.
+- [x] T026 [P] Architecture test: maintenance → `fleet.api`/`booking.api`/`organization.api` only; fleet does not import maintenance or booking.
 
 ## Phase 4: UI
 
-- [ ] T027 [US1] Route fields on the WW-116 ticket page `app/frontend/src/pages/Tickets.tsx`; "in transit" shown for IN_PROGRESS relocations.
-- [ ] T028 [US3] Refusal messages for relocation codes on the WW-35 start/complete actions.
-- [ ] T029 [P] Playwright `app/e2e/tests/relocations.spec.ts`: create, assign, start, complete, full-hub refusal and retry; axe check.
+- [x] T027 [US1] Route fields on the WW-116 ticket page `app/frontend/src/pages/Tickets.tsx`; "in transit" shown for IN_PROGRESS relocations.
+- [x] T028 [US3] Refusal messages for relocation codes on the WW-35 start/complete actions.
+- [x] T029 [P] Playwright `app/e2e/tests/relocations.spec.ts`: create, assign, start, complete, full-hub refusal and retry; axe check. — done: `relocation.spec.ts`.
 
 ## Phase 5: Handoff
 
-- [ ] T030 Handoff per `qa/handoff-contract.md` with real command results; QA applies the WW-48 refinement (traceability.md) and creates per-criterion Tests.
+- [x] T030 Handoff per `qa/handoff-contract.md` with real command results; QA applies the WW-48 refinement (traceability.md) and creates per-criterion Tests. — done: [handoff.md](handoff.md); Xray keys pending.
 
 ## Dependencies
 

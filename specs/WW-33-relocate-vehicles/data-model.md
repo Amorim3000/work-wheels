@@ -14,11 +14,12 @@ Engineering recommendation (research R1). Only `relocation_route` is owned by th
 | `destination_hub_id` | uuid NOT NULL, FK → hub | hub of `organization_id`; `CHECK (destination_hub_id <> origin_hub_id)` | AC1, FR-004 |
 
 - The vehicle id, status, priority, deadline, assignee, times and history are on the WW-116 ticket and in the WW-35 history; they are not duplicated.
-- The route is immutable once created (changing the destination is not requested).
-- Hub FKs reference WW-105's hub table (name per WW-105).
+- The route is immutable once created (changing the destination is not requested): a trigger refuses updates.
+- Hub FKs are composite, `(hub id, organization_id)`, like `vehicle.current_hub_id` (V12). No operation removes hubs
+  today; a future one must decide what happens to the routes that point at them.
 - RLS: ENABLE + FORCE, same policy as `vehicle` (V7) and `maintenance_ticket` (V9, PR #84).
 - One unresolved relocation per vehicle comes from WW-116's `uq_ticket_unresolved (vehicle_id, fault_category)`.
-- Migration: "relocation route", next free Flyway number at rebase time (XD-20).
+- Migration: `V20__relocation_route.sql`. No open colleague branch adds a migration above V11 (checked 2026-12-13).
 
 ## Domain object `RelocationRoute` (pure Java)
 
@@ -37,7 +38,10 @@ start on IN_PROGRESS / complete on RESOLVED ──▶ no effect, returns current
 
 | Column | Type | Meaning | Source |
 |---|---|---|---|
-| `relocating_to_hub_id` | uuid NULL, FK → hub | set when the technician starts a relocation, cleared on completion; lets fleet refuse initial placement of a vehicle in transit | XD-13, developer contract with WW-105 |
+| `relocating_to_hub_id` | uuid NULL, FK `(hub, organization)` | set when the technician starts a relocation, cleared on completion or confirmed removal; `CHECK`: set only for an allocated vehicle at no hub | XD-13, developer contract with WW-105 |
+
+Hub changes are not vehicle lifecycle changes, so a relocation writes no row in the vehicle history (V19); its record
+is the ticket history.
 
 ## Consumed
 

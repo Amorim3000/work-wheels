@@ -153,6 +153,16 @@ Each section is one open decision. Recommendations are **recommendations only**,
 
 ---
 
+## Q12. Vehicle retired before the relocation starts (added 2026-12-13, found in review of the implementation)
+
+A vehicle retired while its relocation is `OPEN` or `ASSIGNED` can never start it (only `AVAILABLE` vehicles leave), no
+operation cancels a ticket, and a vehicle with an unresolved ticket cannot be removed. It keeps its organization and
+hub place for good. Retirement does not look at tickets (WW-22/WW-86, unchanged here).
+
+Options: refuse retirement while a relocation is unresolved; let the technician close a relocation that never left,
+with no effect on the vehicle; or add cancellation. **Open, PO decision.** The implementation keeps the current
+behaviour and pins it with `RelocationApiIT.aVehicleRetiredBeforeDepartureCannotStartAndIsNotRemovable`.
+
 ## Inconsistencies found
 
 | # | Between | Finding |

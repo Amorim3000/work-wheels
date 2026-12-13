@@ -2,7 +2,7 @@
 
 # Traceability: WW-33 — Relocate vehicles between hubs
 
-**Test designs only, not executed.** No Xray Test Execution exists for WW-33. Umbrella Test [WW-48](https://work-wheels-tqs.atlassian.net/browse/WW-48) "AT-US13 — Relocation authorization and atomic completion" (To Do, not executed, not split). Per-criterion Test keys are pending QA.
+**The design below was written before implementation; the implemented tests are listed at the end.** No Xray Test Execution exists for WW-33. Umbrella Test [WW-48](https://work-wheels-tqs.atlassian.net/browse/WW-48) "AT-US13 — Relocation authorization and atomic completion" (To Do, not executed, not split). Per-criterion Test keys are pending QA.
 
 | Jira AC | Requirements | Proposed Gherkin scenarios | Umbrella | Proposed per-criterion Test | Tags |
 | --- | --- | --- | --- | --- | --- |
@@ -46,3 +46,19 @@ Independent test design written from the requirements before any implementation,
 | AC3 | Completion: South 7/8 → 8/8, North 9/10, RESOLVED; full destination 409 `HUB_FULL`, ticket IN_PROGRESS, no history row, retry succeeds; location during refusal (`@pending_po` XD-13/Q4); effective capacity boundaries (outline ×4: 7/8 ok, 8/8 refused, rule 6: 5 ok, 6 refused); capacity lowered in transit; blocking fault kept; resolve without start refused; two completions into the last place; completion vs return; retired in transit (`@open_question` Q11) | K3–K6, K9–K11, K14 | AT-US13-AC3 Atomic completion respecting destination capacity | `@AC3 @BR11` |
 | AC4 | Creation refused `VEHICLE_IN_TRIP`; start refused after a trip started; Reserved / Maintenance / Retired (`@pending_po` Q5, outline ×3) | K7, K9 | AT-US13-AC4 Vehicle in an active trip cannot be relocated | `@AC4` |
 | AC5 | Repeat completion moves nothing; 5 concurrent completions → one effect, one RESOLVED row; 5 concurrent starts → one IN_PROGRESS row; repeat start (shared with AC2) | K1, K2 | AT-US13-AC5 Completing twice has no further effect | `@AC5` |
+
+## Implemented tests (2026-12-13)
+
+Run locally by the implementing agent; no Xray Test Execution exists and no result here is a Xray result. The table
+above is the design. AC2 and AC3 are tested as the **proposed** rewording (XD-13), not as written in Jira.
+
+| AC | Cucumber (`relocation.feature`) | Integration tests | Not covered |
+| --- | --- | --- | --- |
+| AC1 | creates and assigns | `RelocationApiIT` (creation, refusals, authorization, isolation, old route-less tickets) | client-sent `blocking`; P1/P3 SLA for relocations |
+| AC2 | start frees the origin | `RelocationApiIT`, `RelocationConcurrencyIT` (start vs trip, fault, repeats), `RelocationBookingIT` | real bookings and trips (WW-30, WW-87); start-first against a trip |
+| AC3 | arrival; full destination and retry | `RelocationApiIT`, `RelocationConcurrencyIT` (last place, capacity reduction, placement, retirement, removal) | free-race repetitions; five simultaneous arrivals; return of a real trip |
+| AC4 | unavailable vehicle outline | `RelocationApiIT`, `RelocationConcurrencyIT` (trip first) | a real trip |
+| AC5 | completing twice | `RelocationConcurrencyIT` (repeated starts and arrivals) | — |
+
+Browser journey (AC1–AC3 with accessibility and a narrow screen): `app/e2e/tests/relocation.spec.ts`.
+

@@ -53,7 +53,19 @@ Roles: `FLEET_MANAGER`; `TECHNICIAN` only for tickets assigned to them. 404 when
 { "ticketId": "uuid", "vehicleId": "uuid", "vehicleIdentifier": "string",
   "originHubId": "uuid", "destinationHubId": "uuid",
   "ticketStatus": "OPEN|ASSIGNED|IN_PROGRESS|RESOLVED", "assignee": "string|null",
-  "priority": "P1|P2|P3", "deadline": "instant", "createdAt": "instant" }
+  "priority": "P1|P2|P3", "deadline": "instant", "createdAt": "instant",
+  "originHubName": "string", "destinationHubName": "string",
+  "currentHubId": "uuid|null", "currentHubName": "string|null" }
 ```
 
+The names and the current hub were added on implementation (2026-12-13): the screens show fleet's location, never the
+last telemetry reading. A vehicle with no current hub while the ticket is `IN_PROGRESS` is in transit.
+
+A `RELOCATION` ticket opened through the generic endpoint before this story has no route: `GET` answers 404 for it,
+starting and resolving it have no effect on the vehicle, and creating a relocation for that vehicle answers
+`RELOCATION_ALREADY_OPEN` until it is resolved.
+
 Start/resolution times and actors come from the WW-35 ticket history.
+
+`VehicleResponse` (the vehicle endpoints) also carries `relocatingToHubId`: the destination while the vehicle is in
+transit, otherwise null.

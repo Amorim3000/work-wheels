@@ -4,6 +4,13 @@
 
 Engineering recommendation; Developer contract with WW-105 (it owns `currentHub` and the capacity check) and WW-35 (it calls these from its transitions). Added to `pt.ua.workwheels.fleet.api.VehicleHubs`, the interface WW-105 owns (not to `FleetApi`; coordinator resolution 2026-12-07). These are operation-specific methods built on WW-105's internal primitives (vehicle row lock, the one capacity check); they replace the earlier idea of a generic `relocate` or of reusing `placeAtHub`/`leaveHub` (XD-13, cross-story note C2).
 
+Implemented on 2026-12-13. A third operation was needed for creation:
+`assessRelocation(vehicleId, originHubId, destinationHubId)` locks the vehicle row, changes nothing and returns the
+vehicle's organization and the refusal that applies, if any (`RelocationAssessment`), so the vehicle rules stay in
+fleet. Every operation throws `RelocationRefusedException(RelocationOutcome)` and also reports `VEHICLE_NOT_FOUND`
+and `HUB_NOT_FOUND`. `startRelocation` also reports `HUB_NOT_IN_VEHICLE_ORGANIZATION`; `completeRelocation` reports a
+marker that does not name the destination as `VEHICLE_NOT_RELOCATABLE`.
+
 ```java
 /**
  * Relocation start (WW-33): requires currentHub = expectedOriginHubId and no transit marker;
@@ -36,4 +43,4 @@ void completeRelocation(UUID vehicleId, UUID destinationHubId);
 - **Transit marker (decided; Developer contract with WW-105, coordinator resolution 2026-12-07):** nullable `vehicle.relocating_to_hub_id` (FK → hub), added by WW-33's migration. If the PO rejects the AC2/AC3 rewording (XD-13), the vehicle never leaves the origin before completion and the marker is unnecessary. WW-105 initial placement refuses a vehicle whose marker is set; WW-30/WW-87 treat it as "at no hub". Both methods are written by WW-33 in `fleet` on WW-105's primitives (`assignHub`, `clearHub` and the capacity check), as the WW-105 spec states.
 - **BR23:** not checked; relocation changes neither `F` nor `C` (XD-01).
 - **Tenant scope:** runs under the caller's operator scope set before the transaction; never switches to `TenantContext.system(...)` inside it (XD-16).
-- **Read companion:** `VehicleSnapshot` (PR #84) with `currentHubId` — that field is WW-105's; WW-33 only reads it.
+- **Read companion:** `VehicleHubs.placement(vehicleId)` (WW-105) gives the current hub; WW-33 only reads it.
