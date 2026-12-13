@@ -214,7 +214,7 @@ describe("relocation in the technician's list", () => {
 
   it("keeps the panel while open and updates the card when it closes", async () => {
     let status = "ASSIGNED";
-    server({
+    const sent = server({
       "GET /api/v1/technician/tickets": () => ({ status: 200, body: [ticket(status)] }),
       "GET /api/v1/technician/tickets/t1": () => ({ status: 200, body: ticket(status) }),
       "GET /api/v1/technician/tickets/t1/history": ok([]),
@@ -235,9 +235,13 @@ describe("relocation in the technician's list", () => {
     await settle();
 
     expect(panel.textContent).toContain("Relocation started.");
+    // Reading the list now could move or drop the card under the message.
+    const listReads = () => sent.filter((c) => c.call === "GET /api/v1/technician/tickets").length;
+    expect(listReads()).toBe(1);
 
     await click("Details for WW-1, P2"); // closes the panel
     expect(host.querySelector("#detail-t1")).toBeNull();
+    expect(listReads()).toBe(2);
     expect(host.textContent).toContain("In transit to South");
   });
 });
