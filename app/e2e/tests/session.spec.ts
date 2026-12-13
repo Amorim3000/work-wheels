@@ -53,6 +53,9 @@ test('a new tab of a signed-in browser resumes the session without asking again'
 
 test('when the backend session ends the next call returns the user to sign in', async ({ context, page }) => {
   await signInAs(page, 'CLIENT_MANAGER');
+  // The page's panels are still loading at this point. One of their reads answering 401 would end the session before the
+  // form is used, so the cookie is removed only once they have all answered.
+  await page.waitForLoadState('networkidle');
   await context.clearCookies({ name: 'ww_session' });
   // A real mutation from the page: it carries the CSRF token but no session, so the API answers 401 and the app ends the session.
   const form = page.getByRole('form', { name: 'Invite a user' });

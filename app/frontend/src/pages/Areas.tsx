@@ -6,6 +6,7 @@ import { AllocationPanel } from "./Allocation";
 import { FleetDashboard } from "./Dashboard";
 import { useBusy } from "../useBusy";
 import { DepartmentsPanel } from "./Departments";
+import { DepartmentUsagePanel } from "./DepartmentUsage";
 import { HubsPanel } from "./Hubs";
 import { RulesOfUsePanel } from "./RulesOfUse";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
@@ -419,6 +420,7 @@ export function ClientArea() {
       <VehicleInventory orgs={orgs} />
       <TechnicalMetricsPanel />
       <Orgs orgs={orgs} error={error} />
+      <DepartmentUsagePanel reloadKey={departmentChanges} />
       <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
       <RulesOfUsePanel reloadKey={departmentChanges} />
       <InviteForm roles={["EMPLOYEE"]} />
