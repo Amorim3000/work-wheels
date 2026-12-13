@@ -55,9 +55,12 @@ export function Bookings() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [h, b] = await Promise.all([api<HubOption[]>("/api/v1/hubs"), api<BookingView[]>("/api/v1/bookings")]);
+      const [h, b] = await Promise.all([
+        api<HubOption[]>("/api/v1/hubs"),
+        api<{ items: BookingView[]; total: number }>("/api/v1/bookings"),
+      ]);
       setHubs(h);
-      setBookings(b);
+      setBookings(b.items);
       if (h.length > 0 && !hubId) setHubId(h[0].id);
     } catch {
       setError("Could not load hubs or bookings.");

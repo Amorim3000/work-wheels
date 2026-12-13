@@ -163,10 +163,16 @@ class CreateBookingIT {
                                 .content(bookingJson(hubId, "ELECTRIC_BIKE", exactAfterBuffer, 30)))
                 .andExpect(status().isCreated());
 
-        // GET /bookings lists both
+        // GET /bookings lists both and validates query parameters
         mvc.perform(get("/api/v1/bookings").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2));
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.total").value(2));
+        mvc.perform(
+                        get("/api/v1/bookings?mine=false&status=BOGUS")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         // Ports reflect the bookings
         TenantContext.call(

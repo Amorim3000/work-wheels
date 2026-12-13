@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingInterval;
+import pt.ua.workwheels.booking.domain.BookingStatus;
 
 public interface BookingStore {
     enum InsertOutcome {
@@ -37,7 +38,10 @@ public interface BookingStore {
 
     Optional<Booking> findByIdForOwner(UUID id, String subject);
 
-    List<Booking> listMine(UUID organizationId, String subject, int limit, int offset);
+    List<Booking> listMine(
+            UUID organizationId, String subject, BookingStatus status, int limit, int offset);
+
+    long countMine(UUID organizationId, String subject, BookingStatus status);
 
     boolean hasActiveTrip(String subject);
 

@@ -51,7 +51,9 @@ test('employee can submit a booking form and see confirmation and table row', as
       booked = true;
       return route.fulfill({ status: 201, json: createdBooking });
     }
-    return route.fulfill({ json: booked ? [createdBooking] : [] });
+    return route.fulfill({
+      json: booked ? { items: [createdBooking], total: 1 } : { items: [], total: 0 },
+    });
   });
 
   await signInAs(page, 'EMPLOYEE');

@@ -281,13 +281,38 @@ public class JdbcBookingRepository implements BookingStore {
     }
 
     @Transactional(readOnly = true)
-    public List<Booking> listMine(UUID organizationId, String subject, int limit, int offset) {
+    public List<Booking> listMine(
+            UUID organizationId, String subject, BookingStatus status, int limit, int offset) {
+        if (status == null) {
+            return jdbc.sql(
+                            SELECT_BOOKING
+                                    + " WHERE b.organization_id = ? AND b.subject = ? ORDER BY b.start_at DESC, b.id DESC LIMIT ? OFFSET ?")
+                    .params(organizationId, subject, limit, offset)
+                    .query(MAPPER)
+                    .list();
+        }
         return jdbc.sql(
                         SELECT_BOOKING
-                                + " WHERE b.organization_id = ? AND b.subject = ? ORDER BY b.start_at DESC, b.id DESC LIMIT ? OFFSET ?")
-                .params(organizationId, subject, limit, offset)
+                                + " WHERE b.organization_id = ? AND b.subject = ? AND b.status = ? ORDER BY b.start_at DESC, b.id DESC LIMIT ? OFFSET ?")
+                .params(organizationId, subject, status.name(), limit, offset)
                 .query(MAPPER)
                 .list();
+    }
+
+    @Transactional(readOnly = true)
+    public long countMine(UUID organizationId, String subject, BookingStatus status) {
+        if (status == null) {
+            return jdbc.sql(
+                            "SELECT COUNT(*) FROM booking WHERE organization_id = ? AND subject = ?")
+                    .params(organizationId, subject)
+                    .query(Long.class)
+                    .single();
+        }
+        return jdbc.sql(
+                        "SELECT COUNT(*) FROM booking WHERE organization_id = ? AND subject = ? AND status = ?")
+                .params(organizationId, subject, status.name())
+                .query(Long.class)
+                .single();
     }
 
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)

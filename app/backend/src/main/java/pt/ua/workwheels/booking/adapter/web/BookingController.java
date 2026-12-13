@@ -2,6 +2,7 @@ package pt.ua.workwheels.booking.adapter.web;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.workwheels.booking.application.BookingNotFoundException;
 import pt.ua.workwheels.booking.application.BookingStore;
+import pt.ua.workwheels.booking.application.BookingValidationException;
 import pt.ua.workwheels.booking.application.CreateBooking;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingStatus;
@@ -103,17 +105,50 @@ public class BookingController {
                 .body(response);
     }
 
+    public record BookingListResponse(List<BookingResponse> items, long total) {}
+
     @GetMapping
-    public List<BookingResponse> listMine(
+    public BookingListResponse listMine(
             @AuthenticationPrincipal Jwt jwt,
+            @RequestParam(defaultValue = "true") boolean mine,
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "50") int limit,
             @RequestParam(defaultValue = "0") int offset) {
+        List<BookingValidationException.FieldError> errors = new ArrayList<>();
+        if (!mine) {
+            errors.add(new BookingValidationException.FieldError("mine", "must be true"));
+        }
+        BookingStatus parsedStatus = null;
+        if (status != null && !status.isBlank()) {
+            try {
+                parsedStatus = BookingStatus.valueOf(status);
+            } catch (IllegalArgumentException e) {
+                errors.add(
+                        new BookingValidationException.FieldError(
+                                "status",
+                                "must be one of CONFIRMED, STARTED, CANCELLED, RELEASED"));
+            }
+        }
+        if (limit < 1 || limit > 200) {
+            errors.add(
+                    new BookingValidationException.FieldError(
+                            "limit", "must be between 1 and 200"));
+        }
+        if (offset < 0 || offset > 10_000) {
+            errors.add(
+                    new BookingValidationException.FieldError(
+                            "offset", "must be between 0 and 10000"));
+        }
+        if (!errors.isEmpty()) {
+            throw new BookingValidationException("VALIDATION_FAILED", "Validation failed", errors);
+        }
         UUID orgId = TenantContext.current().organizationId();
-        int clampedLimit = Math.min(Math.max(limit, 1), 200);
-        int clampedOffset = Math.min(Math.max(offset, 0), 10_000);
-        return repository.listMine(orgId, jwt.getSubject(), clampedLimit, clampedOffset).stream()
-                .map(BookingResponse::from)
-                .toList();
+        List<BookingResponse> items =
+                repository.listMine(orgId, jwt.getSubject(), parsedStatus, limit, offset).stream()
+                        .map(BookingResponse::from)
+                        .toList();
+        long total = repository.countMine(orgId, jwt.getSubject(), parsedStatus);
+        return new BookingListResponse(items, total);
     }
 
     @GetMapping("/{id}")
