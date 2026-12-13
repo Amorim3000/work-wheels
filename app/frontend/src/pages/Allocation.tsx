@@ -15,7 +15,7 @@ interface Figures {
   allocated: number;
   places: number;
   hubs: number;
-  pool: number;
+  available: number;
 }
 
 interface Allocated {
@@ -83,9 +83,10 @@ export function AllocationPanel({
     setError(null);
     if (!selected) return;
     try {
-      const [vehicles, hubs] = await Promise.all([
-        api<{ organizationId: string | null; state: string }[]>("/api/v1/vehicles"),
+      const [vehicles, hubs, pool] = await Promise.all([
+        api<{ organizationId: string | null }[]>("/api/v1/vehicles"),
         api<{ effectiveCapacity: number }[]>(`/api/v1/hubs?organizationId=${selected}`),
+        api<{ availableVehicles: number }>("/api/v1/vehicle-pool"),
       ]);
       // An answer for a selection that was left behind is dropped.
       if (request !== latest.current) return;
@@ -94,7 +95,7 @@ export function AllocationPanel({
         allocated: vehicles.filter((v) => v.organizationId === selected).length,
         places: hubs.reduce((sum, h) => sum + h.effectiveCapacity, 0),
         hubs: hubs.length,
-        pool: vehicles.filter((v) => !v.organizationId && v.state === "AVAILABLE").length,
+        available: pool.availableVehicles,
       });
     } catch (e) {
       if (request !== latest.current) return;
@@ -159,9 +160,14 @@ export function AllocationPanel({
           </select>
         </label>
         {error && (
-          <p role="alert" className="error">
-            The figures are unavailable ({error}).
-          </p>
+          <div>
+            <p role="alert" className="error">
+              The figures are unavailable ({error}).
+            </p>
+            <button type="button" className="secondary" onClick={() => void load()}>
+              Read again
+            </button>
+          </div>
         )}
         {current && (
           <dl className="stats">
@@ -176,8 +182,8 @@ export function AllocationPanel({
               </dd>
             </div>
             <div>
-              <dt>Unallocated and available</dt>
-              <dd>{current.pool}</dd>
+              <dt>Available to allocate</dt>
+              <dd>{current.available}</dd>
             </div>
           </dl>
         )}
@@ -203,7 +209,8 @@ export function AllocationPanel({
         </div>
       )}
       <p className="muted hint">
-        Vehicles with an unresolved maintenance ticket are not allocated, so fewer than shown may be available.
+        Counted when the figures were read, without vehicles that have an unresolved maintenance ticket. The server
+        decides again when you allocate.
       </p>
     </section>
   );

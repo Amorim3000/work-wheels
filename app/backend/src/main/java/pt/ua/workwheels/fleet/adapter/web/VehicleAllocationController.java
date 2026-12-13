@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -42,6 +43,14 @@ class VehicleAllocationController {
             int allocatedCount,
             int allocatedVehiclesTotal,
             List<AllocationWarning> warnings) {}
+
+    record VehiclePoolResponse(int availableVehicles) {}
+
+    /** What the pool could give now; the allocation is what decides. */
+    @GetMapping("/api/v1/vehicle-pool")
+    VehiclePoolResponse pool() {
+        return new VehiclePoolResponse(allocation.availableInPool());
+    }
 
     @PostMapping("/api/v1/organizations/{id}/vehicle-allocations")
     AllocationResponse allocate(

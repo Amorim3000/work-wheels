@@ -83,15 +83,27 @@ public class VehicleAllocationService {
         return new Allocation(picked.stream().map(Vehicle::id).toList(), decision);
     }
 
+    /**
+     * How many pool vehicles an allocation started now could take. Informative: nothing is locked,
+     * so the allocation itself decides again.
+     */
+    @Transactional(readOnly = true)
+    public int availableInPool() {
+        return eligibleNow().size();
+    }
+
+    /** The pool without the vehicles that have an unresolved ticket, read without locks. */
+    private List<UUID> eligibleNow() {
+        List<UUID> pool = vehicles.idsEligibleForAllocation();
+        Set<UUID> ticketed = tickets.findWithUnresolvedTickets(pool);
+        return pool.stream().filter(id -> !ticketed.contains(id)).toList();
+    }
+
     /** Exactly {@code count} eligible vehicles, locked; or the refusal that says how many are. */
     private List<Vehicle> pickAndLock(int count) {
-        List<UUID> eligible = vehicles.idsEligibleForAllocation();
         // Ticketed vehicles are left out before locking: every lock holds a slot of PostgreSQL's
         // shared lock table until commit, and a pool can hold many vehicles waiting for repair.
-        Set<UUID> ticketedBefore = tickets.findWithUnresolvedTickets(eligible);
-        List<UUID> candidates =
-                tickets.inLockOrder(
-                        eligible.stream().filter(id -> !ticketedBefore.contains(id)).toList());
+        List<UUID> candidates = tickets.inLockOrder(eligibleNow());
         List<Vehicle> picked = new ArrayList<>();
         int next = 0;
         while (picked.size() < count && next < candidates.size()) {
