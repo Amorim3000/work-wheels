@@ -1,0 +1,40 @@
+# Status: Draft / Pending independent approval. Designed, not generated, not executed, not approved.
+# PICT model for the start decision of WW-87 (AC1, AC2, AC5, AC6, AC8). Designed, not generated, not executed.
+# Strength: pairwise over all factors, plus 3-way over (Caller, Time, Reading) and (Reading, VehicleState, Alternative)
+# (QA Manual: high-risk triples role-tenant-operation and start-of-use battery-staleness-state).
+# Run (when allowed): pict start-eligibility.pict /o:3 > cases.tsv   (a person runs it; nothing is installed by this design)
+#
+# Expected-outcome rule (the oracle, applied by the test, independent of the implementation). First matching line wins.
+#   1  Caller in {manager, technician, admin}                     -> 403 ACCESS_DENIED, no side effect
+#   2  Caller in {colleague, other_org}                           -> 404 BOOKING_NOT_FOUND, no side effect
+#   3  Time = before_start                                        -> 409 START_WINDOW_NOT_OPEN, no side effect
+#   4  Time = at_deadline                                         -> 409 BOOKING_RELEASED, no side effect   [exact instant: pending PO, XD-09]
+#   5  usable := Reading in {fresh_20, fresh_100} AND VehicleState in {RESERVED, AVAILABLE} AND Active=yes AND Location=at_hub
+#      Not usable AND Alternative in {none, ineligible_battery, ineligible_hub}  -> 409 VEHICLE_UNAVAILABLE, no ledger row, no provider call
+#      Not usable AND Alternative = eligible                      -> continue with the alternative, vehicleSwapped = true
+#   6  Hold = accept                                              -> 201, trip active, exactly 1 hold, vehicle IN_USE, no current hub
+#      Hold = refuse                                              -> 409 PAYMENT_REFUSED, no trip, booking CONFIRMED, 0 funds held
+#      Hold = timeout_executed | timeout_not_executed             -> 409 PAYMENT_PENDING, no trip, entry PENDING; a retry yields exactly 1 hold
+# Order of rules 1-5 is the order of the scenarios, NOT a claim about the implementation: the constraints below remove every
+# combination whose precedence the sources do not state (finding F-17), so the rule is total on the generated cases.
+
+Caller:       owner, colleague, other_org, manager, technician, admin
+Time:         before_start, at_start, mid_window, last_second, at_deadline
+Reading:      fresh_19, fresh_20, fresh_100, unknown, stale_just_over, stale_at_limit
+VehicleState: RESERVED, AVAILABLE, IN_USE, MAINTENANCE, RETIRED
+Active:       yes, no
+Location:     at_hub, in_transit, other_hub
+Alternative:  none, eligible, ineligible_battery, ineligible_hub
+Hold:         accept, refuse, timeout_executed, timeout_not_executed
+
+# Precedence between authorization, window and vehicle outcomes is not stated: pin the lower-priority factors.
+IF [Caller] <> "owner" THEN [Time] = "mid_window" AND [Reading] = "fresh_100" AND [VehicleState] = "RESERVED" AND [Active] = "yes" AND [Location] = "at_hub" AND [Alternative] = "none" AND [Hold] = "accept";
+IF [Time] IN {"before_start", "at_deadline"} THEN [Reading] = "fresh_100" AND [VehicleState] = "RESERVED" AND [Active] = "yes" AND [Location] = "at_hub" AND [Hold] = "accept";
+# stale_at_limit is the boundary instant and is pending PO: keep it only in owner / mid_window cases.
+IF [Reading] = "stale_at_limit" THEN [Time] = "mid_window" AND [Caller] = "owner";
+# Physical consistency of the fixture.
+IF [VehicleState] = "IN_USE" THEN [Location] = "other_hub";
+IF [VehicleState] = "RETIRED" THEN [Active] = "no";
+IF [Location] = "in_transit" THEN [VehicleState] <> "IN_USE";
+# The hold is only reachable when a vehicle can be used; keep one Hold value when the start is refused earlier.
+IF [Caller] <> "owner" THEN [Hold] = "accept";
