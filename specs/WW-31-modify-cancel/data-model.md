@@ -37,7 +37,7 @@ Refused: change on `CANCELLED`/`RELEASED`/`STARTED`/window open; cancel on `RELE
 
 ## Invariants
 
-- **I-1** No two bookings in `CONFIRMED`/`STARTED` of one vehicle of one organization have overlapping `[start_at, blocked_until)` ranges (exclusion constraint `booking_no_overlap`, WW-30).
+- **I-1** No two bookings in `CONFIRMED`/`STARTED` of one vehicle, whatever the organization of the rows, have overlapping `[start_at, blocked_until)` ranges (exclusion constraint `booking_no_overlap`, WW-30).
 - **I-2** Per department, at every instant, simultaneous `CONFIRMED`/`STARTED` bookings (range `[start_at, quota_end)`, no buffer) do not exceed the effective quota at the time each was accepted or changed; lowering the quota keeps existing ones (BR2).
 - **I-3** A `CANCELLED` booking has `status_changed_at` and `cancel_reason` (CHECK `booking_cancel_reason_ok`) and no trip other than `START_FAILED`.
 - **I-4** Cancel is applied once: `status_changed_at` is written once and never changes.
