@@ -49,7 +49,7 @@ public interface BookingStore {
 
     Optional<Booking> lockByIdForUpdate(UUID bookingId);
 
-    void updateVehicle(UUID bookingId, UUID newVehicleId);
+    boolean updateVehicleWithSavepoint(UUID bookingId, UUID newVehicleId);
 
     List<ReassignableBooking> findWithdrawnConfirmedBookings(Instant now);
 

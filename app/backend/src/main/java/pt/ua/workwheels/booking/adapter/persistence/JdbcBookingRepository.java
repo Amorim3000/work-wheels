@@ -37,7 +37,7 @@ public class JdbcBookingRepository implements BookingStore {
                    b.deposit_cents, b.deposit_currency, b.client_request_id, b.request_fingerprint,
                    b.created_at, b.status_changed_at, b.version
             FROM booking b
-            JOIN vehicle v ON v.id = b.vehicle_id
+            LEFT JOIN vehicle v ON v.id = b.vehicle_id
             """;
 
     private static final RowMapper<Booking> MAPPER =
@@ -360,10 +360,31 @@ public class JdbcBookingRepository implements BookingStore {
                 .optional();
     }
 
-    public void updateVehicle(UUID bookingId, UUID newVehicleId) {
-        jdbc.sql("UPDATE booking SET vehicle_id = ?, version = version + 1 WHERE id = ?")
-                .params(newVehicleId, bookingId)
-                .update();
+    public boolean updateVehicleWithSavepoint(UUID bookingId, UUID newVehicleId) {
+        return Boolean.TRUE.equals(
+                jdbcTemplate.execute(
+                        (ConnectionCallback<Boolean>)
+                                conn -> {
+                                    Savepoint sp = conn.setSavepoint("sp_booking_reassign");
+                                    try (PreparedStatement ps =
+                                            conn.prepareStatement(
+                                                    "UPDATE booking SET vehicle_id = ?, version = version + 1 WHERE id = ?")) {
+                                        ps.setObject(1, newVehicleId);
+                                        ps.setObject(2, bookingId);
+                                        ps.executeUpdate();
+                                        conn.releaseSavepoint(sp);
+                                        return true;
+                                    } catch (SQLException e) {
+                                        conn.rollback(sp);
+                                        conn.releaseSavepoint(sp);
+                                        if ("23P01".equals(e.getSQLState())) {
+                                            return false;
+                                        }
+                                        throw new org.springframework.dao
+                                                .DataIntegrityViolationException(
+                                                "Failed to reassign booking vehicle", e);
+                                    }
+                                }));
     }
 
     public List<ReassignableBooking> findWithdrawnConfirmedBookings(Instant now) {

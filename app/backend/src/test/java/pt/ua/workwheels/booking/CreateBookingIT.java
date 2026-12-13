@@ -282,13 +282,62 @@ class CreateBookingIT {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OVERLAP"));
 
-        // Re-enable secondVehicleId and verify sweep runs cleanly without error
+        // Re-enable secondVehicleId: movedVehicleId hits 23P01, SAVEPOINT rolls back cleanly,
+        // and the booking succeeds (201) on secondVehicleId!
         db.system(() -> {
             jdbc.sql("UPDATE vehicle SET active = true WHERE id = ?")
                     .param(secondVehicleId)
                     .update();
             return null;
         });
+        String fallbackBody =
+                mvc.perform(
+                                post("/api/v1/bookings")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                bookingJson(
+                                                        hubId,
+                                                        "ELECTRIC_BIKE",
+                                                        start.toString(),
+                                                        60)))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.vehicle.id").value(secondVehicleId.toString()))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String fallbackBookingId = com.jayway.jsonpath.JsonPath.read(fallbackBody, "$.id");
+
+        // GET /api/v1/bookings/{id}: owner sees 200, another employee sees 404 BOOKING_NOT_FOUND.
+        mvc.perform(
+                        get("/api/v1/bookings/" + fallbackBookingId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(fallbackBookingId));
+        mvc.perform(
+                        get("/api/v1/bookings/" + fallbackBookingId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherTok))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("BOOKING_NOT_FOUND"));
+
+        // Reassignment sweep: register an equivalent vehicle in otherOrg at foreignHub, then run
+        // sweep -> otherOrg's booking moves from movedVehicleId to the equivalent vehicle!
+        UUID otherEquivalentId =
+                fleet.registerIfAbsent(
+                                "WW-EQ-" + UUID.randomUUID().toString().substring(0, 8),
+                                "ELECTRIC_BIKE",
+                                Map.of("model", "Model X"),
+                                otherOrg.id(),
+                                foreignHub)
+                        .id();
         sweep.runOnce();
+        UUID reassignedVehicle =
+                db.system(() ->
+                        jdbc.sql(
+                                        "SELECT vehicle_id FROM booking WHERE organization_id = ? AND status = 'CONFIRMED'")
+                                .param(otherOrg.id())
+                                .query(UUID.class)
+                                .single());
+        assertThat(reassignedVehicle).isEqualTo(otherEquivalentId);
     }
 }

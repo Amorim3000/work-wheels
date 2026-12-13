@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -114,11 +113,8 @@ public class BookingReassignment {
             if (candidate.id().equals(b.vehicleId())) {
                 continue;
             }
-            try {
-                repository.updateVehicle(b.id(), candidate.id());
+            if (repository.updateVehicleWithSavepoint(b.id(), candidate.id())) {
                 return new Outcome(bookingId, Outcome.Kind.MOVED, candidate.id());
-            } catch (DataIntegrityViolationException ignored) {
-                // 23P01 from an RLS-invisible cross-org booking: try next candidate
             }
         }
         return new Outcome(bookingId, Outcome.Kind.KEPT_NO_EQUIVALENT, null);
