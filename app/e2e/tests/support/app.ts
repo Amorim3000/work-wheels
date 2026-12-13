@@ -93,5 +93,6 @@ export function dbSql(sql: string) {
 
 export function createAuthentikUser(username: string, password: string, groups: string[] = []) {
   const j = JSON.stringify;
-  akShell(`from authentik.core.models import User, Group\nu = User.objects.create(username=${j(username)}, name=${j(username)}, email=${j(username)})\nu.set_password(${j(password)})\nu.save()\nfor g in ${j(groups)}: u.ak_groups.add(Group.objects.get(name=g))`);
+  // Authentik 2026.11 stores passwords in a PasswordDevice; User.set_password() now raises.
+  akShell(`from authentik.core.models import User, Group\nfrom authentik.stages.password.models import PasswordDevice\nu = User.objects.create(username=${j(username)}, name=${j(username)}, email=${j(username)})\nPasswordDevice.set_password(u, ${j(password)})\nfor g in ${j(groups)}: u.ak_groups.add(Group.objects.get(name=g))`);
 }
