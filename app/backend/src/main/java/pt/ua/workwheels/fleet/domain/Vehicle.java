@@ -9,9 +9,9 @@ import java.util.regex.Pattern;
 /**
  * Vehicle aggregate. Pure domain: no Spring, JPA or MQTT. Edits only ever touch type and
  * attributes; state, active flag and organization are carried over unchanged, so a metadata edit
- * cannot erase them. {@code active} (ADR 0013) is independent of {@code state}; there is no
- * activation operation yet (own story). Identifiers are trimmed here and unique case-insensitively
- * (database index on lower(identifier), PROPOSED H6).
+ * cannot erase them. {@code active} (ADR 0013) is independent of {@code state}: the lifecycle
+ * operations (WW-91) never make an unavailable vehicle available. Identifiers are trimmed here and
+ * unique case-insensitively (database index on lower(identifier), PROPOSED H6).
  */
 public record Vehicle(
         UUID id,
@@ -21,6 +21,7 @@ public record Vehicle(
         boolean active,
         Map<String, String> attributes,
         UUID organizationId,
+        UUID currentHubId,
         Long version) {
     static final Pattern IDENTIFIER_PATTERN = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*$");
     static final Pattern ATTRIBUTE_KEY_PATTERN = Pattern.compile("^[a-z][a-z0-9_]{0,31}$");
@@ -60,6 +61,7 @@ public record Vehicle(
                 VehicleState.AVAILABLE,
                 false,
                 attributes,
+                null,
                 null,
                 null);
     }
@@ -103,12 +105,171 @@ public record Vehicle(
                 active,
                 requestedAttributes,
                 organizationId,
+                currentHubId,
                 version);
     }
 
-    /** Allocation to an organization (US01); nothing else changes. */
+    /**
+     * Allocation to an organization (US01); nothing else changes. A vehicle at a hub must leave it
+     * before its allocation changes (I3: its hub belongs to its organization, XD-13).
+     */
     public Vehicle allocatedTo(UUID organization) {
-        return new Vehicle(id, identifier, type, state, active, attributes, organization, version);
+        if (currentHubId != null && !java.util.Objects.equals(organization, organizationId)) {
+            throw new IllegalStateException("A vehicle at a hub cannot change organization");
+        }
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                state,
+                active,
+                attributes,
+                organization,
+                currentHubId,
+                version);
+    }
+
+    /**
+     * WW-13 (FR-004): in the operator's pool and {@code AVAILABLE}, whatever its {@code active}
+     * flag. Unresolved tickets (FR-014) are maintenance's answer, asked separately.
+     */
+    public boolean eligibleForAllocation() {
+        return organizationId == null && state == VehicleState.AVAILABLE;
+    }
+
+    /**
+     * WW-91 (FR-001, FR-002): sets the flag and nothing else. A repeat returns this instance, as
+     * every lifecycle operation that has nothing to change.
+     */
+    public Vehicle activate(Long expectedVersion) {
+        requireOperable(expectedVersion);
+        return active ? this : withLifecycle(state, true);
+    }
+
+    /** FR-003: clears the flag; a vehicle in use is refused (P1/B). */
+    public Vehicle deactivate(Long expectedVersion) {
+        requireOperable(expectedVersion);
+        if (!active) {
+            return this;
+        }
+        if (state == VehicleState.IN_USE) {
+            throw conflict();
+        }
+        return withLifecycle(state, false);
+    }
+
+    /**
+     * FR-006: terminal, inactive, and nothing else: the vehicle stays allocated and at its hub
+     * until its removal is confirmed (XD-12).
+     */
+    public Vehicle retire(Long expectedVersion) {
+        requireOperable(expectedVersion);
+        if (state == VehicleState.RESERVED || state == VehicleState.IN_USE) {
+            throw conflict();
+        }
+        return withLifecycle(VehicleState.RETIRED, false);
+    }
+
+    /**
+     * FR-006a: a retired vehicle that physically left loses its organization and hub. Order:
+     * validation, no-op, not retired, stale version.
+     */
+    public Vehicle confirmRemoval(Long expectedVersion) {
+        requireVersion(expectedVersion);
+        if (organizationId == null && currentHubId == null && state == VehicleState.RETIRED) {
+            return this;
+        }
+        if (state != VehicleState.RETIRED) {
+            throw conflict();
+        }
+        if (!expectedVersion.equals(version)) {
+            throw new VehicleVersionConflictException();
+        }
+        return new Vehicle(id, identifier, type, state, active, attributes, null, null, version);
+    }
+
+    /** Order (contract C1): validation, retired, stale version; then no-op and state guard. */
+    private void requireOperable(Long expectedVersion) {
+        requireVersion(expectedVersion);
+        if (state == VehicleState.RETIRED) {
+            throw conflict();
+        }
+        if (!expectedVersion.equals(version)) {
+            throw new VehicleVersionConflictException();
+        }
+    }
+
+    private static void requireVersion(Long expectedVersion) {
+        if (expectedVersion == null) {
+            throw new VehicleValidationException(List.of(new FieldError("version", "is required")));
+        }
+    }
+
+    private VehicleLifecycleConflictException conflict() {
+        return new VehicleLifecycleConflictException(state, active);
+    }
+
+    private Vehicle withLifecycle(VehicleState newState, boolean newActive) {
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                newState,
+                newActive,
+                attributes,
+                organizationId,
+                currentHubId,
+                version);
+    }
+
+    /**
+     * Initial placement preconditions (FR-010, XD-13): allocated, at the operator's location (no
+     * current hub) and not in a trip. The relocation-transit guard is added by WW-33 with its
+     * column.
+     */
+    public boolean placeableFromOperatorLocation() {
+        return organizationId != null && currentHubId == null && state != VehicleState.IN_USE;
+    }
+
+    /**
+     * Parks the vehicle at a hub. Capacity (BR11) and the hub's organization are checked by the
+     * caller under the hub lock; here only the invariants of the vehicle itself.
+     */
+    public Vehicle atHub(UUID hubId) {
+        if (hubId == null) {
+            throw new IllegalArgumentException("A hub id is required");
+        }
+        if (organizationId == null) {
+            throw new IllegalStateException("An unallocated vehicle cannot be at a hub");
+        }
+        if (currentHubId != null && !currentHubId.equals(hubId)) {
+            throw new IllegalStateException("The vehicle is already at another hub");
+        }
+        return new Vehicle(
+                id, identifier, type, state, active, attributes, organizationId, hubId, version);
+    }
+
+    /** Leaves the current hub (trip start, relocation start); no capacity check is needed. */
+    public Vehicle withoutHub() {
+        return new Vehicle(
+                id, identifier, type, state, active, attributes, organizationId, null, version);
+    }
+
+    /**
+     * Seed-only activation (WW-105 FR-019, Reviewer decision D-WW105-21): the product activation
+     * operation is WW-91's; nothing but the synthetic seed calls this.
+     */
+    public Vehicle activatedForSeed() {
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                state,
+                true,
+                attributes,
+                organizationId,
+                currentHubId,
+                version);
     }
 
     /**
@@ -127,6 +288,29 @@ public record Vehicle(
                 active,
                 attributes,
                 organizationId,
+                currentHubId,
+                version);
+    }
+
+    /**
+     * WW-35 (BR18): MAINTENANCE becomes AVAILABLE; every other state stays as it is, so a retired
+     * vehicle stays retired. The active flag is never changed (ADR 0013): an inactive vehicle
+     * becomes available but stays inactive. Whether anything still blocks the vehicle is decided by
+     * the caller, not here.
+     */
+    public Vehicle releaseFromMaintenance() {
+        if (state != VehicleState.MAINTENANCE) {
+            return this;
+        }
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                VehicleState.AVAILABLE,
+                active,
+                attributes,
+                organizationId,
+                currentHubId,
                 version);
     }
 

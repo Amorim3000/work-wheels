@@ -9,6 +9,7 @@ import pt.ua.workwheels.fleet.adapter.persistence.VehicleEntity;
 import pt.ua.workwheels.fleet.adapter.persistence.VehicleJpaRepository;
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
+import pt.ua.workwheels.organization.api.PersonDirectory;
 import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.organization.api.TenantContext;
 
@@ -52,13 +53,39 @@ public class FleetTestConfiguration {
         return TestTokens.token(ORGLESS_CLIENT_MANAGER, "work-wheels-client-manager");
     }
 
+    /**
+     * WW-105 acceptance: client personas of organizations created per scenario. Synthetic subjects
+     * only; a subject registered here takes precedence over the fixed ones.
+     */
+    public static final java.util.Map<String, List<Membership>> SCENARIO_MEMBERSHIPS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * WW-22: subjects with this prefix are resolved by the real JDBC membership service, so their
+     * scenarios run against the database, its row-level security and the real role intersection.
+     */
+    public static final String DATABASE_SUBJECT_PREFIX = "db-";
+
     @Bean
     @Primary
-    MembershipService membershipsWithOtherClient() {
+    MembershipService membershipsWithOtherClient(
+            org.springframework.beans.factory.ObjectProvider<
+                            pt.ua.workwheels.organization.JdbcMembershipService>
+                    databaseProvider) {
+        // Lazy: the tenant filter is built while Tomcat starts, before the database is ready.
+        java.util.function.Supplier<pt.ua.workwheels.organization.JdbcMembershipService> database =
+                databaseProvider::getObject;
         InMemoryMemberships local = new InMemoryMemberships();
         return new MembershipService() {
             @Override
             public List<Membership> findBySubject(String subject) {
+                if (subject.startsWith(DATABASE_SUBJECT_PREFIX)) {
+                    return database.get().findBySubject(subject);
+                }
+                List<Membership> scenario = SCENARIO_MEMBERSHIPS.get(subject);
+                if (scenario != null) {
+                    return scenario;
+                }
                 if (OTHER_CLIENT_MANAGER.equals(subject)) {
                     return List.of(
                             new Membership(
@@ -76,11 +103,50 @@ public class FleetTestConfiguration {
                 return local.findBySubject(subject);
             }
 
+            /** As the JDBC service does from Authentik's admin group (WW-117 admin view). */
+            @Override
+            public java.util.Optional<Membership> provisionAdmin(String subject) {
+                return java.util.Optional.of(
+                        new Membership(subject, Role.ADMIN, null, null, null, null));
+            }
+
+            @Override
+            public List<Membership> findByRole(Role role) {
+                return local.findByRole(role);
+            }
+
+            @Override
+            public List<Membership> findOperatorMembersByRole(Role role) {
+                return local.findOperatorMembersByRole(role);
+            }
+
             @Override
             public Membership requireMembership(String subject, UUID organizationId) {
+                if (subject.startsWith(DATABASE_SUBJECT_PREFIX)) {
+                    return database.get().requireMembership(subject, organizationId);
+                }
                 return local.requireMembership(subject, organizationId);
             }
+
+            @Override
+            public java.util.Optional<Membership> bindInvitation(
+                    String subject, String invitationId, String role, String email) {
+                if (subject.startsWith(DATABASE_SUBJECT_PREFIX)) {
+                    return database.get().bindInvitation(subject, invitationId, role, email);
+                }
+                return MembershipService.super.bindInvitation(subject, invitationId, role, email);
+            }
         };
+    }
+
+    /** Names for the demonstration technicians; Authentik is not part of the integration tests. */
+    @Bean
+    @Primary
+    PersonDirectory personDirectory() {
+        return subjects ->
+                subjects.stream()
+                        .filter("carlos.mendes"::equals)
+                        .collect(java.util.stream.Collectors.toMap(s -> s, s -> "Carlos Mendes"));
     }
 
     @Bean

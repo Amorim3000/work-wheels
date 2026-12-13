@@ -7,11 +7,16 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import pt.ua.workwheels.acceptance.ApiClient.Persona;
+import pt.ua.workwheels.fleet.api.VehicleLifecycleChange;
+import pt.ua.workwheels.fleet.api.VehicleLifecycleHistory;
+import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.FleetTestConfiguration.VehicleFixtures;
 
@@ -24,8 +29,11 @@ public class VehicleSteps {
     private final ApiClient api;
     private final VehicleFixtures fixtures;
 
+    private final VehicleLifecycleHistory lifecycle;
+
     @Autowired
-    VehicleSteps(ApiClient api, VehicleFixtures fixtures) {
+    VehicleSteps(ApiClient api, VehicleFixtures fixtures, VehicleLifecycleHistory lifecycle) {
+        this.lifecycle = lifecycle;
         this.api = api;
         this.fixtures = fixtures;
     }
@@ -92,6 +100,72 @@ public class VehicleSteps {
                 body(identifier, type, attributes, "\"version\":" + version));
     }
 
+    // ---- WW-91 lifecycle ----
+
+    @When("I activate vehicle {string}")
+    public void activate(String identifier) {
+        operate(identifier, "activate");
+    }
+
+    @When("I deactivate vehicle {string}")
+    public void deactivate(String identifier) {
+        operate(identifier, "deactivate");
+    }
+
+    @When("I retire vehicle {string}")
+    public void retire(String identifier) {
+        operate(identifier, "retire");
+    }
+
+    /**
+     * A caller who may not read the vehicle still sends the operation: id and version are read as
+     * the fleet manager.
+     */
+    private void operate(String identifier, String operation) {
+        String vehicle =
+                api.copyWithToken(Persona.FLEET_MANAGER.token()).send("GET", VEHICLES, null).body();
+        List<Map<String, Object>> matches =
+                JsonPath.read(vehicle, "$[?(@.identifier == '" + identifier + "')]");
+        assertThat(matches).hasSize(1);
+        api.send(
+                "POST",
+                VEHICLES + "/" + matches.get(0).get("id") + "/" + operation,
+                "{\"version\":" + matches.get(0).get("version") + "}");
+    }
+
+    @Then("the vehicle {string} is active")
+    public void isActive(String identifier) {
+        assertThat((Boolean) JsonPath.read(find(identifier), "$.active")).isTrue();
+    }
+
+    @Then("the error says the current state is {string}")
+    public void currentState(String state) {
+        assertThat((String) JsonPath.read(api.last().body(), "$.currentState")).isEqualTo(state);
+    }
+
+    @Then("the lifecycle history of vehicle {string} is {string}")
+    public void historyIs(String identifier, String causes) {
+        assertThat(history(identifier))
+                .extracting(VehicleLifecycleChange::cause)
+                .containsExactly(causes.split(","));
+    }
+
+    @Then("every entry of vehicle {string} names the signed-in user")
+    public void historyNamesTheUser(String identifier) {
+        assertThat(history(identifier))
+                .allSatisfy(entry -> assertThat(entry.actorSubject()).isNotBlank());
+    }
+
+    /** C3, the read contract of WW-90, in the system scope. */
+    private List<VehicleLifecycleChange> history(String identifier) {
+        UUID id = UUID.fromString(JsonPath.read(find(identifier), "$.id"));
+        return TenantContext.system(() ->
+                        lifecycle.changesBetween(Instant.EPOCH, Instant.now().plusSeconds(60)))
+                .stream()
+                .filter(entry -> entry.vehicleId().equals(id))
+                .toList();
+    }
+
     @When("I list the vehicles")
     public void list() {
         api.send("GET", VEHICLES, null);
@@ -104,6 +178,11 @@ public class VehicleSteps {
 
     @Then("the error code is {string}")
     public void errorCode(String code) {
+        if (code.equals("(none)")) {
+            // WW-105 examples: "(none)" means a success response without an error code.
+            assertThat(api.last().statusCode()).as("body: %s", api.last().body()).isLessThan(400);
+            return;
+        }
         assertThat((String) JsonPath.read(api.last().body(), "$.code")).isEqualTo(code);
     }
 

@@ -45,28 +45,36 @@ Table `vehicle_telemetry_state` (migration `V2__telemetry_state.sql`): `vehicle_
 
 | Outcome (`telemetry.messages{result=...}`) | Cause | Effect |
 | --- | --- | --- |
-| `applied` | valid, known vehicle, newer | latest state updated; if `fault_codes` holds a **blocking** (or unknown) code, `FleetApi.markUnderMaintenance(vehicleId)` is called in the same transaction; cosmetic-only codes are stored and do not block |
+| `applied` | valid, known vehicle, newer | latest state updated; each fault category in `fault_codes` is recorded in `telemetry_fault_outbox` for its maintenance ticket (WW-28); if a code is **blocking** (or unknown), `FleetApi.markUnderMaintenance(vehicleId)` is called; all in the same transaction. Cosmetic-only codes do not block |
 | `duplicate`, `stale` | not newer | ignored |
 | `invalid` | malformed JSON, missing or mistyped field, range, `schema_version`, topic/payload id mismatch, oversize | one WARN line (topic and reason, never the payload), acknowledged, no retry loop |
 | `unknown_vehicle` | no vehicle with that identifier | dropped (DEBUG log) |
 | `future` | beyond the allowed skew | rejected, WARN |
 | `error` | unexpected failure (for example database down) | logged, counted, message left unacknowledged and redelivered after reconnect (see Delivery below) |
 
+### Lag and freshness (WW-117)
+
+`telemetry.lag` times `observed_at` to the **committed** latest-state update, for `applied` messages only; a negative duration increments `telemetry.lag.invalid` and is not timed. Both clocks are involved, so device clock drift shows in the figure.
+
+Whether a stored reading still counts for an operational decision is one shared rule, `telemetry.api.FreshnessPolicy` (`work-wheels.telemetry.stale-after`, default `PT50S`, BR5): the age is the worse of `now - observed_at` and `now - received_at`, never negative; older than the limit is stale, exactly at the limit is not. A stale reading keeps its value and age for diagnosis. Consumers use the policy instead of their own arithmetic.
+
 ### Fault severity (ADR 0013)
 
 A blocking category makes the vehicle unavailable at once; a non-blocking (cosmetic) one must not. `telemetry.domain.FaultCatalog` holds the table. **The table, including the rule that unknown codes block, was approved by the Product Owner on 2026-11-27** (only `E42` comes from the simulator default).
 
-| Code | Category | Blocks |
-| --- | --- | --- |
-| `E10` | brakes | yes |
-| `E20` | battery | yes |
-| `E30` | motor | yes |
-| `E42` | generic safety fault (simulator default) | yes |
-| `C01` | cosmetic: paint or body | no |
-| `C02` | cosmetic: saddle, grip or accessory wear | no |
-| any other code | unknown | **yes** (fail-safe) |
+| Code | Category | Category key | Blocks |
+| --- | --- | --- | --- |
+| `E10` | brakes | `BRAKES` | yes |
+| `E20` | battery | `BATTERY` | yes |
+| `E30` | motor | `MOTOR` | yes |
+| `E42` | generic safety fault (simulator default) | `SAFETY` | yes |
+| `C01` | cosmetic: paint or body | `COSMETIC_BODY` | no |
+| `C02` | cosmetic: saddle, grip or accessory wear | `COSMETIC_SADDLE` | no |
+| any other code | unknown | `UNKNOWN` | **yes** (fail-safe) |
 
-Matching ignores case and surrounding spaces. With several codes, one blocking or unknown code blocks. Idempotency is unchanged (only an `applied` message acts; duplicates and stale ones do not). Opening a ticket for a cosmetic fault belongs to US08 and is not implemented.
+The category keys were added for maintenance tickets (WW-116); they name the categories above and change no blocking result. Other modules read them through `telemetry.api.FaultCategories`; the ticket form lists the same keys (`REPAIR_CATEGORIES` in `ticketFormat.ts`, kept by hand until an endpoint exposes them).
+
+Matching ignores case and surrounding spaces. With several codes, one blocking or unknown code blocks. Idempotency is unchanged (only an `applied` message acts; duplicates and stale ones do not). An operator can open a ticket by hand for any category (WW-116). Telemetry faults get a ticket automatically (WW-28): maintenance reads `telemetry.api.PendingFaults` every few seconds and opens each one with the same rules as an operator's ticket; telemetry never calls maintenance (decision E2). A ticket from a user report (WW-32) is not implemented.
 
 A recovered battery or an empty `fault_codes` **never clears maintenance**: leaving `MAINTENANCE` is a human decision of the fleet module. Telemetry has no API to do it.
 
@@ -97,7 +105,7 @@ Simulator knobs (compose `SIM_*` variables): `SEED`, `FLEET_COUNT`, `INTERVAL_SE
 ## Not implemented (gaps, on purpose)
 
 - **History**: there is no `TelemetryHistory` writer and no TimescaleDB. ADR 0005 stays a decision; only the latest state exists.
-- **Maintenance tickets** (US08): a blocking fault only moves the vehicle to maintenance. No ticket is opened or deduplicated, and a cosmetic fault leaves no trace except the stored fault codes.
+- **Maintenance tickets** (US08): implemented in WW-28's first slice (see `specs/WW-28-telemetry-faults/`); the booking move, the organization battery minimum and the AC6 alerts are not.
 - **Booking**: no booking code consumes `LatestTelemetryQuery` yet.
 - **Poison messages**: a message that keeps failing for a persistent reason is redelivered after every reconnect (with backoff from 2 s up to 30 s while failures continue) and counted as `error` each time; there is no dead-letter handling. Invalid messages are counted and acknowledged.
 - No telemetry REST endpoint and no authentication on the broker (local development only).

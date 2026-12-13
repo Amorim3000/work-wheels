@@ -184,6 +184,8 @@ class ProvisionedJwtConverterTest {
 
     @Test
     void theAuthentikAdminGroupAddsAdminToAnIdentityThatAlreadyHoldsAnotherRole() {
+        // The rule in force (ADR 0014). Whether the service adds it is its own decision: never for
+        // a deactivated or client account.
         given(memberships.findBySubject("ines"))
                 .willReturn(List.of(membership("ines", Role.FLEET_MANAGER)));
         given(memberships.provisionAdmin("ines"))
@@ -199,6 +201,105 @@ class ProvisionedJwtConverterTest {
                                                         List.of(
                                                                 "work-wheels-fleet-manager",
                                                                 "work-wheels-admin")))))
+                .containsExactlyInAnyOrder("ROLE_FLEET_MANAGER", "ROLE_ADMIN");
+    }
+
+    @Test
+    void underLocalAuthorityAStaleAdminClaimNeverRecreatesAdminForAnExistingAccount() {
+        // Q12 option A (open, with the ADR 0014 amendment): ADMIN from the group only at first
+        // provisioning; an account that exists without ADMIN does not get it back.
+        var local = new ProvisionedJwtConverter(memberships, BusinessRoleAuthority.MEMBERSHIPS);
+        given(memberships.findBySubject("ines"))
+                .willReturn(List.of(membership("ines", Role.FLEET_MANAGER)));
+        var token =
+                jwt(
+                        "ines",
+                        b ->
+                                b.claim(
+                                        "groups",
+                                        List.of("work-wheels-fleet-manager", "work-wheels-admin")));
+        assertThat(local.authorities(token).stream().map(a -> a.getAuthority()))
+                .containsExactly("ROLE_FLEET_MANAGER");
+        verify(memberships, never()).provisionAdmin("ines");
+        verify(memberships, never()).provisionFirstAdmin("ines");
+    }
+
+    @Test
+    void anIdentityWithoutMembershipsNeitherBindsNorProvisionsWhenTheServiceRefuses() {
+        // A deactivated account: the lookup hides its memberships and both provisioning paths
+        // refuse inside their own transaction, whatever the token claims (FR-011).
+        given(memberships.findBySubject("gone")).willReturn(List.of());
+        given(memberships.bindInvitation("gone", "inv-9", "EMPLOYEE", "g@example.test"))
+                .willReturn(Optional.empty());
+        given(memberships.provisionAdmin("gone")).willReturn(Optional.empty());
+        assertThat(
+                        roles(
+                                jwt(
+                                        "gone",
+                                        b ->
+                                                b.claim("ww_invite", "inv-9")
+                                                        .claim("ww_role", "EMPLOYEE")
+                                                        .claim("email", "g@example.test")
+                                                        .claim(
+                                                                "groups",
+                                                                List.of(
+                                                                        "work-wheels-admin",
+                                                                        "work-wheels-employee")))))
+                .isEmpty();
+    }
+
+    @Test
+    void underLocalAuthorityABusinessRoleHeldLocallyIsGrantedWithoutAClaim() {
+        // WW86-D01, isolated behind business-role-authority=memberships until the ADR 0014
+        // amendment is approved: a role added by an administrator applies from the next request.
+        var local = new ProvisionedJwtConverter(memberships, BusinessRoleAuthority.MEMBERSHIPS);
+        given(memberships.findBySubject("rui"))
+                .willReturn(
+                        List.of(
+                                membership("rui", Role.EMPLOYEE),
+                                membership("rui", Role.CLIENT_MANAGER)));
+        assertThat(
+                        local
+                                .convert(
+                                        jwt(
+                                                "rui",
+                                                b ->
+                                                        b.claim(
+                                                                "groups",
+                                                                List.of("work-wheels-employee"))))
+                                .getAuthorities()
+                                .stream()
+                                .map(GrantedAuthority::getAuthority))
+                .containsExactlyInAnyOrder("ROLE_EMPLOYEE", "ROLE_CLIENT_MANAGER");
+    }
+
+    @Test
+    void underLocalAuthorityAdminStillNeedsBothTheMembershipAndTheGroupClaim() {
+        var local = new ProvisionedJwtConverter(memberships, BusinessRoleAuthority.MEMBERSHIPS);
+        given(memberships.findBySubject("root"))
+                .willReturn(
+                        List.of(
+                                membership("root", Role.FLEET_MANAGER),
+                                new Membership("root", Role.ADMIN, null, null, null, null)));
+        assertThat(
+                        local
+                                .convert(jwt("root", b -> b.claim("groups", List.of())))
+                                .getAuthorities()
+                                .stream()
+                                .map(GrantedAuthority::getAuthority))
+                .containsExactly("ROLE_FLEET_MANAGER");
+        assertThat(
+                        local
+                                .convert(
+                                        jwt(
+                                                "root",
+                                                b ->
+                                                        b.claim(
+                                                                "groups",
+                                                                List.of("work-wheels-admin"))))
+                                .getAuthorities()
+                                .stream()
+                                .map(GrantedAuthority::getAuthority))
                 .containsExactlyInAnyOrder("ROLE_FLEET_MANAGER", "ROLE_ADMIN");
     }
 
