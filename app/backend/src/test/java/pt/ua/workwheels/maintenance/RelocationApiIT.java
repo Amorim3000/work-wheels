@@ -234,6 +234,22 @@ class RelocationApiIT {
         assertThat(f.history(ticket)).containsExactly("OPENED", "ASSIGNED");
     }
 
+    /** A vehicle that is no longer travelling there must not be put there by a late completion. */
+    @Test
+    void anArrivalIsRefusedWhenTheVehicleIsNoLongerInTransit() {
+        UUID bike = f.parked();
+        String ticket = f.inTransit(bike);
+        f.sql("UPDATE vehicle SET relocating_to_hub_id = NULL WHERE id = ?", bike);
+        var before = f.row(bike);
+
+        Answer refused = f.complete(ticket);
+
+        assertThat(refused.status()).as(refused.body()).isEqualTo(409);
+        assertThat(refused.code()).isEqualTo("VEHICLE_NOT_RELOCATABLE");
+        assertThat(f.row(bike)).isEqualTo(before);
+        assertThat(f.ticketStatus(ticket)).isEqualTo("IN_PROGRESS");
+    }
+
     /** BR11 binds on arrival, at the effective capacity of that moment (rule capacity, WW-23). */
     @Test
     void aFullDestinationKeepsTheRelocationInProgressAndTheSameRequestWorksLater() {
