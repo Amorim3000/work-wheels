@@ -1,8 +1,10 @@
 package pt.ua.workwheels.fleet.adapter.persistence;
 
 import jakarta.persistence.EntityManager;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
@@ -116,6 +118,22 @@ class PostgresVehicleRepository implements VehicleRepository {
                                 Boolean.TRUE.equals(r.getActive()),
                                 r.getOrganizationId()))
                 .toList();
+    }
+
+    @Override
+    public Map<UUID, Integer> countByHub(Collection<UUID> hubIds) {
+        Map<UUID, Integer> counts = new HashMap<>();
+        if (!hubIds.isEmpty()) {
+            for (Object[] row : jpa.countByCurrentHub(hubIds)) {
+                counts.put((UUID) row[0], Math.toIntExact((Long) row[1]));
+            }
+        }
+        return counts;
+    }
+
+    @Override
+    public long countByOrganization(UUID organizationId) {
+        return jpa.countByOrganizationId(organizationId);
     }
 
     private static void copyMutable(Vehicle vehicle, VehicleEntity entity) {

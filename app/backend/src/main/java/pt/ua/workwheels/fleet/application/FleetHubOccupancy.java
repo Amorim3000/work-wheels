@@ -1,13 +1,12 @@
 package pt.ua.workwheels.fleet.application;
 
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import pt.ua.workwheels.fleet.adapter.persistence.VehicleJpaRepository;
+import pt.ua.workwheels.fleet.domain.VehicleRepository;
 import pt.ua.workwheels.organization.api.HubOccupancy;
 
 /**
@@ -19,26 +18,19 @@ import pt.ua.workwheels.organization.api.HubOccupancy;
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 class FleetHubOccupancy implements HubOccupancy {
-    private final VehicleJpaRepository vehicles;
+    private final VehicleRepository vehicles;
 
-    FleetHubOccupancy(VehicleJpaRepository vehicles) {
+    FleetHubOccupancy(VehicleRepository vehicles) {
         this.vehicles = vehicles;
     }
 
     @Override
     public Map<UUID, Integer> vehiclesAt(Collection<UUID> hubIds) {
-        Map<UUID, Integer> counts = new HashMap<>();
-        if (hubIds.isEmpty()) {
-            return counts;
-        }
-        for (Object[] row : vehicles.countByCurrentHub(hubIds)) {
-            counts.put((UUID) row[0], Math.toIntExact((Long) row[1]));
-        }
-        return counts;
+        return vehicles.countByHub(hubIds);
     }
 
     @Override
     public int vehiclesAllocatedTo(UUID organizationId) {
-        return Math.toIntExact(vehicles.countByOrganizationId(organizationId));
+        return Math.toIntExact(vehicles.countByOrganization(organizationId));
     }
 }

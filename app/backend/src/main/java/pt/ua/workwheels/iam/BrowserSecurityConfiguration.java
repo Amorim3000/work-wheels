@@ -3,6 +3,7 @@ package pt.ua.workwheels.iam;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -60,7 +61,9 @@ public class BrowserSecurityConfiguration {
             MembershipService memberships,
             @Value("${work-wheels.public-url}") String publicUrl,
             @Value("${work-wheels.security.business-role-authority:CLAIMS_AND_MEMBERSHIPS}")
-                    BusinessRoleAuthority authority)
+                    BusinessRoleAuthority authority,
+            // The claims of a session are those of its sign-in; 8 h is the Authentik session.
+            @Value("${work-wheels.security.browser-session-max-age:PT8H}") Duration sessionMaxAge)
             throws Exception {
         var authorizationRequests =
                 new DefaultOAuth2AuthorizationRequestResolver(
@@ -157,7 +160,7 @@ public class BrowserSecurityConfiguration {
                 // membership gate as bearer tokens.
                 .addFilterBefore(
                         new ProvisionedSessionFilter(
-                                new ProvisionedJwtConverter(memberships, authority)),
+                                new ProvisionedJwtConverter(memberships, authority), sessionMaxAge),
                         AuthorizationFilter.class)
                 .build();
     }
