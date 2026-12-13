@@ -231,4 +231,14 @@ class ArchitectureTest {
                     .dependOnClassesThat()
                     .resideInAnyPackage(
                             "pt.ua.workwheels.maintenance..", "pt.ua.workwheels.booking..");
+
+    @ArchTest
+    static final ArchRule applicationLayersDoNotDependOnAdapters =
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels..application..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage("pt.ua.workwheels..adapter..")
+                    .because("application code reaches persistence and the web through ports");
 }

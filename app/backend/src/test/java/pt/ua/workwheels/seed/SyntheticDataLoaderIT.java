@@ -1,6 +1,7 @@
 package pt.ua.workwheels.seed;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
@@ -477,7 +478,7 @@ class SyntheticDataLoaderIT {
                                 .params(id, "extra-" + id, SyntheticDataset.HOSPITAL)
                                 .update());
             }
-            loader.load();
+            assertThatCode(loader::load).doesNotThrowAnyException();
         } finally {
             extra.forEach(id ->
                     system(() -> jdbc.sql("DELETE FROM vehicle WHERE id = ?").param(id).update()));
@@ -516,7 +517,7 @@ class SyntheticDataLoaderIT {
                         .params(hub.physicalCapacity() + 5, hub.physicalCapacity(), hub.id())
                         .update());
         try {
-            loader.load();
+            assertThatCode(loader::load).doesNotThrowAnyException();
         } finally {
             system(() ->
                     jdbc.sql(
@@ -547,7 +548,7 @@ class SyntheticDataLoaderIT {
                 jdbc.sql("UPDATE vehicle SET current_hub_id = NULL, active = false" + where)
                         .update());
         try {
-            loader.load();
+            assertThatCode(loader::load).doesNotThrowAnyException();
         } finally {
             system(() ->
                     jdbc.sql("UPDATE vehicle SET current_hub_id = ?, active = true" + where)

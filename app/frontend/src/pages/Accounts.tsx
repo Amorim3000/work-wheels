@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { useBusy } from "../useBusy";
 
 // WW-86: the administrator's account list, deactivation and role change (contracts/admin-accounts.md). The list is one
 // backend query per page; Authentik is never asked per row.
@@ -90,7 +91,7 @@ function Message({ result }: { result: Result | null }) {
   );
 }
 
-export function AccountsPanel() {
+export function AccountsPanel({ reloadKey }: { reloadKey?: number }) {
   const { me, hasRole, refresh } = useSession();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
@@ -99,21 +100,31 @@ export function AccountsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState({ query: "", status: "" });
 
+  const latest = useRef(0);
   const load = useCallback(() => {
+    const request = ++latest.current; // an earlier answer arriving late is dropped
     const params = new URLSearchParams({ page: String(page), size: "20" });
     if (filters.query) params.set("query", filters.query);
     if (filters.status) params.set("status", filters.status);
     api<Page>(`/api/v1/admin/accounts?${params}`)
       .then((p) => {
+        if (request !== latest.current) return;
+        // The last row of this page left the filter: show the previous one.
+        if (p.items.length === 0 && p.page > 0) return setPage(p.page - 1);
         setData(p);
         setError(null);
       })
-      .catch((e) => setError(refusalText(codeOf(e))));
+      .catch((e) => {
+        if (request === latest.current) setError(refusalText(codeOf(e)));
+      });
   }, [page, filters]);
-  useEffect(load, [load]);
+  useEffect(load, [load, reloadKey]);
 
+  // A save can finish after the page or the search changed: reload what is shown now.
+  const current = useRef(load);
+  current.current = load;
   const changed = () => {
-    load();
+    current.current();
     void refresh();
   };
 
@@ -220,9 +231,14 @@ function AccountActions({
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const subject = encodeURIComponent(keyOf(entry));
+  const [busy, run] = useBusy();
 
   async function saveRoles(event: FormEvent) {
     event.preventDefault();
+    await run(putRoles);
+  }
+
+  async function putRoles() {
     setResult(null);
     try {
       await api(`/api/v1/admin/accounts/${subject}/roles`, { method: "PUT", body: rolesBody(checked, manageable) });
@@ -233,7 +249,9 @@ function AccountActions({
     }
   }
 
-  async function deactivate() {
+  const deactivate = () => run(postDeactivation);
+
+  async function postDeactivation() {
     setResult(null);
     setConfirming(false);
     try {
@@ -262,11 +280,11 @@ function AccountActions({
               {role.replace("_", " ").toLowerCase()}
             </label>
           ))}
-          <button>Save roles</button>
+          <button disabled={busy}>Save roles</button>
         </form>
       )}
       {canDeactivate && active && !confirming && (
-        <button type="button" onClick={() => setConfirming(true)}>
+        <button type="button" disabled={busy} aria-label={`Deactivate ${label}`} onClick={() => setConfirming(true)}>
           Deactivate
         </button>
       )}
@@ -279,7 +297,8 @@ function AccountActions({
           <button type="button" onClick={deactivate}>
             Confirm deactivation
           </button>
-          <button type="button" onClick={() => setConfirming(false)}>
+          {/* Focus moves into the dialog, on the choice that changes nothing. */}
+          <button type="button" autoFocus onClick={() => setConfirming(false)}>
             Cancel
           </button>
         </div>
@@ -299,14 +318,18 @@ export function RoleTargetsPanel() {
   const [data, setData] = useState<Page | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const latest = useRef(0);
   const load = useCallback((text: string, page: number) => {
+    const request = ++latest.current;
     const params = new URLSearchParams({ query: text, page: String(page), size: "20" });
     api<Page>(`/api/v1/role-targets?${params}`)
       .then((p) => {
+        if (request !== latest.current) return;
         setData(p);
         setError(null);
       })
       .catch((e) => {
+        if (request !== latest.current) return;
         setData(null);
         setError(refusalText(codeOf(e)));
       });

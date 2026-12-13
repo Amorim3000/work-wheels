@@ -594,8 +594,8 @@ export function VehicleInventory({
         )}
         {canManage && (
           <p className="muted">
-            New vehicles are registered inactive. Activate them when they are ready; allocating them to organizations is
-            not available yet.
+            New vehicles are registered inactive. Activate them when they are ready, and allocate them to client
+            organizations in Organizations.
           </p>
         )}
       </section>

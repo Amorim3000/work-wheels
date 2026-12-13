@@ -83,6 +83,8 @@ class AuthentikClientTest {
                         // An Authentik that ignored the filter: the first page of every user.
                         json =
                                 "{\"results\":[{\"pk\":9,\"uuid\":\"someone-else\",\"is_active\":true}]}";
+                    } else if (path.equals("/api/v3/core/users/?uuid=sub-not-a-list")) {
+                        json = "{}";
                     } else if (path.startsWith("/api/v3/core/users/")) {
                         json = "{\"results\":[]}";
                     }
@@ -155,6 +157,13 @@ class AuthentikClientTest {
                         () -> client.disableUser("sub-unfiltered"))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(requests).noneMatch(r -> r.startsWith("PATCH"));
+    }
+
+    @Test
+    void disableUserKeepsTheSynchronizationPendingWhenTheAnswerIsNotAUserList() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> client.disableUser("sub-not-a-list"))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

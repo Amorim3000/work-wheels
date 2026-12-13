@@ -162,8 +162,8 @@ public class HubCapacityService implements HubCapacity {
     }
 
     /**
-     * Organization-level checks lock the organization row, which row-level security does not guard,
-     * and count vehicles under the caller's scope: a client scope may only act on its own
+     * Organization-level checks lock the organization row (row-level security since V16 guards it
+     * too) and count vehicles under the caller's scope: a client scope may only act on its own
      * organization, or the counts would be incomplete. Outside the scope is "not found".
      */
     private Optional<BigDecimal> lockOrganization(UUID organizationId) {
