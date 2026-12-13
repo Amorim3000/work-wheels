@@ -20,6 +20,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletResponse;
+import pt.ua.workwheels.fleet.api.PlacementResult;
+import pt.ua.workwheels.fleet.api.VehicleHubs;
+import pt.ua.workwheels.fleet.api.VehicleLifecycleChange;
 import pt.ua.workwheels.fleet.application.VehicleAllocationService;
 import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
 import pt.ua.workwheels.maintenance.application.TicketService;
@@ -49,6 +52,7 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
 
     @Autowired private VehicleAllocationService allocation;
     @Autowired private TicketService ticketService;
+    @Autowired private VehicleHubs vehicleHubs;
 
     @Test
     void twoOrganizationsSharingTheSupplyNeverGetTheSameVehicle() throws Exception {
@@ -391,6 +395,83 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
         assertThat(countOf(organization)).isEqualTo(2);
         assertThat(stored(ticketed)).isEqualTo("AVAILABLE/true/-/-");
         allocated(organization, 1);
+    }
+
+    /** Allocation first: the placement waits for the row and keeps the new organization. */
+    @Test
+    void aPlacementWaitsForTheAllocationAndKeepsTheNewOrganization() throws Exception {
+        UUID organization = client(0);
+        UUID hub = fixtures().hub(organization, "North", 5);
+        UUID id = pool(1).getFirst();
+
+        MockHttpServletResponse placement =
+                whileHolding(
+                        () -> allocation.allocate(organization, 1, null, "first"),
+                        () -> place(id, hub));
+
+        assertThat(placement.getStatus()).as(placement.getContentAsString()).isEqualTo(200);
+        assertThat(stored(id)).isEqualTo("AVAILABLE/true/" + organization + "/" + hub);
+        assertThat(version(id)).isEqualTo(2);
+        // The hub is not part of the lifecycle history; the allocation is its only entry.
+        assertThat(entries(id)).extracting(VehicleLifecycleChange::cause)
+                .containsExactly("ALLOCATED");
+        fixtures().assertInvariants(organization);
+    }
+
+    /** Placement first: a pool vehicle cannot be parked; the allocation then takes it, unparked. */
+    @Test
+    void aPoolVehicleCannotBeParkedBeforeItIsAllocated() throws Exception {
+        UUID organization = client(0);
+        UUID hub = fixtures().hub(organization, "North", 5);
+        UUID id = pool(1).getFirst();
+        List<PlacementResult.Outcome> outcomes = new ArrayList<>();
+
+        MockHttpServletResponse response =
+                whileHolding(
+                        () ->
+                                outcomes.add(
+                                        vehicleHubs.placeFromOperatorLocation(id, hub).outcome()),
+                        () -> allocate(organization, 1));
+
+        assertThat(outcomes).containsExactly(PlacementResult.Outcome.VEHICLE_NOT_PLACEABLE);
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
+        assertThat(stored(id)).isEqualTo("AVAILABLE/true/" + organization + "/-");
+    }
+
+    /** Whoever wins, a vehicle is never at a hub of an organization it is not allocated to. */
+    @Test
+    void racingAllocationsAndPlacementsNeverCrossOrganizations() throws Exception {
+        for (int run = 0; run < 15; run++) {
+            UUID acme = client(0);
+            UUID own = fixtures().hub(acme, "North", 5);
+            UUID foreign = fixtures().hub(client(0), "North", 5);
+            UUID id = pool(1).getFirst();
+
+            List<MockHttpServletResponse> responses =
+                    together(
+                            List.of(
+                                    () -> allocate(acme, 1),
+                                    () -> place(id, own),
+                                    () -> place(id, foreign)));
+
+            assertThat(responses.get(0).getStatus()).isEqualTo(200);
+            assertThat(responses.get(1).getStatus()).isIn(200, 409);
+            assertThat(responses.get(2).getStatus()).isEqualTo(409);
+            assertThat(stored(id))
+                    .isIn(
+                            "AVAILABLE/true/" + acme + "/" + own,
+                            "AVAILABLE/true/" + acme + "/-");
+            assertThat(countOf(acme)).isEqualTo(1);
+            fixtures().assertInvariants(acme);
+            drainThePool();
+        }
+    }
+
+    private MockHttpServletResponse place(UUID vehicle, UUID hub) throws Exception {
+        return send(
+                put("/api/v1/vehicles/" + vehicle + "/current-hub"),
+                fleet,
+                "{\"hubId\":\"" + hub + "\"}");
     }
 
     /** Non-blocking, so the vehicle stays AVAILABLE. */
