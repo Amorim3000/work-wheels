@@ -298,6 +298,24 @@ class RelocationApiIT {
 
         assertThat(routesVisibleTo(Scope.of(f.org), ticket)).isEqualTo(1);
         assertThat(routesVisibleTo(Scope.of(other), ticket)).isZero();
+        // No tenant context: fail closed.
+        assertThat(jdbc.sql("SELECT count(*) FROM relocation_route").query(Integer.class).single())
+                .isZero();
+        // One organization cannot write a route for another.
+        assertThatThrownBy(() ->
+                        f.fx.in(
+                                Scope.of(other),
+                                () ->
+                                        jdbc.sql(
+                                                        "INSERT INTO relocation_route (ticket_id, organization_id,"
+                                                                + " origin_hub_id, destination_hub_id) VALUES (?, ?, ?, ?)")
+                                                .params(
+                                                        UUID.fromString(ticket),
+                                                        f.org,
+                                                        f.north,
+                                                        f.south)
+                                                .update()))
+                .hasStackTraceContaining("row-level security");
         assertThatThrownBy(() ->
                         f.sql(
                                 "UPDATE relocation_route SET destination_hub_id = origin_hub_id WHERE ticket_id = ?",
@@ -394,5 +412,41 @@ class RelocationApiIT {
                 post("/api/v1/vehicles/" + vehicle + "/" + operation),
                 f.manager,
                 "{\"version\":" + version + "}");
+    }
+
+    /** A RELOCATION ticket opened before WW-33 has no route: it moves nothing. */
+    @Test
+    void anOldRelocationTicketWithoutARouteHasNoEffectOnTheVehicle() {
+        UUID bike = f.parked();
+        String ticket = f.assigned(bike);
+        f.sql("DELETE FROM relocation_route WHERE ticket_id = ?", UUID.fromString(ticket));
+        var before = f.row(bike);
+
+        assertThat(f.read(ticket, f.manager).status()).isEqualTo(404);
+        assertThat(f.create(bike, f.north, f.south).code()).isEqualTo("RELOCATION_ALREADY_OPEN");
+        assertThat(f.start(ticket).status()).isEqualTo(200);
+        assertThat(f.complete(ticket).status()).isEqualTo(200);
+        assertThat(f.row(bike)).isEqualTo(before);
+    }
+
+    /**
+     * Current behaviour, not a decision: a vehicle retired before departure leaves its relocation
+     * assigned for good (no operation cancels a ticket), so it cannot be removed either. Open for
+     * the Product Owner.
+     */
+    @Test
+    void aVehicleRetiredBeforeDepartureCannotStartAndIsNotRemovable() {
+        UUID bike = f.parked();
+        String ticket = f.assigned(bike);
+        f.sql("UPDATE vehicle SET state = 'RETIRED', active = false WHERE id = ?", bike);
+
+        assertThat(f.start(ticket).code()).isEqualTo("VEHICLE_NOT_RELOCATABLE");
+        Answer removal =
+                f.send(
+                        post("/api/v1/vehicles/" + bike + "/confirm-removal"),
+                        f.manager,
+                        "{\"version\":0}");
+        assertThat(removal.status()).as(removal.body()).isEqualTo(409);
+        assertThat(f.row(bike).organization()).isEqualTo(f.org);
     }
 }

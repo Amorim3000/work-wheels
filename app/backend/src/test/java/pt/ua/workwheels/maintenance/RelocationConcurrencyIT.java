@@ -149,6 +149,8 @@ class RelocationConcurrencyIT extends LifecycleITSupport {
         List<MockHttpServletResponse> responses = whileHolding(() -> hold("hub", f.south), calls);
 
         assertThat(statuses(responses)).containsExactly(200, 409);
+        assertThat(code(responses.get(1)))
+                .isEqualTo(arrivalFirst ? "HUB_CAPACITY_BELOW_OCCUPANCY" : "HUB_FULL");
         assertThat(f.fx.occupancy(f.south)).isEqualTo(arrivalFirst ? 2 : 1);
         assertThat(f.fx.physical(f.south)).isEqualTo(arrivalFirst ? 10 : 1);
         f.fx.assertInvariants(f.org);
@@ -253,7 +255,11 @@ class RelocationConcurrencyIT extends LifecycleITSupport {
         assertThat(f.row(bike).transit()).isNull();
     }
 
-    /** A retired vehicle in transit: whatever the order, no marker or ticket is left behind. */
+    /**
+     * A retired vehicle in transit. Arrival first: the removal, sent with the version the arrival
+     * leaves, takes the vehicle off the destination. Removal first: refused while the relocation is
+     * unresolved. Either way no marker is left behind.
+     */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void anArrivalAndAPhysicalRemovalSerialize(boolean arrivalFirst) throws Exception {
@@ -262,7 +268,7 @@ class RelocationConcurrencyIT extends LifecycleITSupport {
         jdbc().sql("UPDATE vehicle SET state = 'RETIRED', active = false WHERE id = ?")
                 .param(bike)
                 .update();
-        long version = version(bike);
+        long version = version(bike) + (arrivalFirst ? 1 : 0);
         Call removal =
                 () ->
                         send(
@@ -277,9 +283,56 @@ class RelocationConcurrencyIT extends LifecycleITSupport {
         List<MockHttpServletResponse> responses = whileHolding(() -> hold("vehicle", bike), calls);
 
         assertThat(statuses(responses))
-                .containsExactlyElementsOf(arrivalFirst ? List.of(200, 409) : List.of(409, 200));
-        assertThat(f.row(bike).organization()).isEqualTo(f.org);
+                .as(responses.get(1).getContentAsString())
+                .containsExactlyElementsOf(arrivalFirst ? List.of(200, 200) : List.of(409, 200));
+        assertThat(f.row(bike).organization()).isEqualTo(arrivalFirst ? null : f.org);
+        assertThat(f.row(bike).hub()).isEqualTo(arrivalFirst ? null : f.south);
+        assertThat(f.row(bike).transit()).isNull();
+        assertThat(f.ticketStatus(ticket)).isEqualTo("RESOLVED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void anArrivalAndARetirementSerializeOnTheVehicle(boolean arrivalFirst) throws Exception {
+        UUID bike = f.parked();
+        String ticket = f.inTransit(bike);
+        long version = version(bike) + (arrivalFirst ? 1 : 0);
+        Call retire = () -> operate(fleet, bike, "retire", version);
+        List<Call> calls =
+                arrivalFirst
+                        ? List.of(arriving(ticket), retire)
+                        : List.of(retire, arriving(ticket));
+
+        List<MockHttpServletResponse> responses = whileHolding(() -> hold("vehicle", bike), calls);
+
+        assertThat(statuses(responses))
+                .as(responses.get(1).getContentAsString())
+                .containsExactly(200, 200);
+        assertThat(f.row(bike).state()).isEqualTo("RETIRED");
         assertThat(f.row(bike).hub()).isEqualTo(f.south);
         assertThat(f.row(bike).transit()).isNull();
+    }
+
+    /** Initial placement must never put a vehicle on a hub while it is on its way. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void anArrivalAndAnInitialPlacementOfTheSameVehicleNeverDoubleIt(boolean arrivalFirst)
+            throws Exception {
+        UUID bike = f.parked();
+        String ticket = f.inTransit(bike);
+        List<Call> calls =
+                arrivalFirst
+                        ? List.of(arriving(ticket), placing(bike, f.north))
+                        : List.of(placing(bike, f.north), arriving(ticket));
+
+        List<MockHttpServletResponse> responses = whileHolding(() -> hold("vehicle", bike), calls);
+
+        assertThat(responses.get(arrivalFirst ? 0 : 1).getStatus()).isEqualTo(200);
+        MockHttpServletResponse placement = responses.get(arrivalFirst ? 1 : 0);
+        assertThat(placement.getStatus()).as(placement.getContentAsString()).isEqualTo(409);
+        assertThat(code(placement)).isEqualTo("VEHICLE_NOT_PLACEABLE");
+        assertThat(f.row(bike).hub()).isEqualTo(f.south);
+        assertThat(f.row(bike).transit()).isNull();
+        assertThat(f.fx.occupancy(f.north)).isZero();
     }
 }

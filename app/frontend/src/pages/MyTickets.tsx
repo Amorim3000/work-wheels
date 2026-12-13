@@ -175,6 +175,7 @@ function Body({
   onStarted: (message: string) => void;
   onStartFailed: (message: string, reload: boolean) => void;
 }) {
+  const relocations = useRelocations(tickets);
   if (loadError)
     return (
       <p role="alert" className="error">
@@ -192,6 +193,7 @@ function Body({
     <TicketCards
       tickets={list}
       openId={openId}
+      relocations={relocations}
       setOpenId={setOpenId}
       onGone={onGone}
       onResolved={onResolved}
@@ -199,6 +201,11 @@ function Body({
       onStartFailed={onStartFailed}
     />
   );
+  // A relocation is grouped by where fleet has the vehicle, or by where it is being taken.
+  const placed = tickets.map((t) => {
+    const r = relocations[t.id];
+    return r ? { ...t, hub: r.currentHubName ?? r.destinationHubName } : t;
+  });
   return (
     <>
       <label className="check">
@@ -206,7 +213,7 @@ function Body({
         Group by hub
       </label>
       {grouped
-        ? groupByHub(tickets).map((group) => (
+        ? groupByHub(placed).map((group) => (
             <section key={group.hub ?? "unknown"} aria-label={`Hub ${group.hub ?? "unknown location"}`}>
               <h3>{group.hub ?? "Unknown location"}</h3>
               {cards(group.tickets)}
@@ -219,6 +226,7 @@ function Body({
 
 function TicketCards({
   tickets,
+  relocations,
   openId,
   setOpenId,
   onGone,
@@ -227,6 +235,7 @@ function TicketCards({
   onStartFailed,
 }: {
   tickets: MyTicket[];
+  relocations: Record<string, Relocation | null>;
   openId: string | null;
   setOpenId: (id: string | null) => void;
   onGone: () => void;
@@ -234,7 +243,6 @@ function TicketCards({
   onStarted: (message: string) => void;
   onStartFailed: (message: string, reload: boolean) => void;
 }) {
-  const relocations = useRelocations(tickets);
   return (
     <ul className="ticket-cards" aria-label="Assigned tickets">
       {tickets.map((t) => {
@@ -495,14 +503,22 @@ function Detail({
           {notice}
         </p>
       )}
-      {detail && <DetailBody detail={detail} relocation={relocation} />}
+      {detail && <DetailBody detail={detail} relocation={relocation} missing={error ? "Unavailable" : "Loading…"} />}
       {detail && <Actions detail={detail} busy={busy} onChange={change} />}
       <History entries={history} />
     </section>
   );
 }
 
-function DetailBody({ detail, relocation }: { detail: TicketDetail; relocation: Relocation | null }) {
+function DetailBody({
+  detail,
+  relocation,
+  missing,
+}: {
+  detail: TicketDetail;
+  relocation: Relocation | null;
+  missing: string;
+}) {
   const battery = batteryReading(detail.battery);
   return (
     <dl className="facts">
@@ -511,11 +527,11 @@ function DetailBody({ detail, relocation }: { detail: TicketDetail; relocation: 
       {detail.kind === "RELOCATION" ? (
         <>
           <dt>Origin</dt>
-          <dd>{relocation?.originHubName ?? "Loading…"}</dd>
+          <dd>{relocation?.originHubName ?? missing}</dd>
           <dt>Destination</dt>
-          <dd>{relocation?.destinationHubName ?? "Loading…"}</dd>
+          <dd>{relocation?.destinationHubName ?? missing}</dd>
           <dt>Current location</dt>
-          <dd>{relocation ? relocationLocation(relocation) : "Loading…"}</dd>
+          <dd>{relocation ? relocationLocation(relocation) : missing}</dd>
         </>
       ) : (
         <>

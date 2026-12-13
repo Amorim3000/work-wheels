@@ -8,6 +8,12 @@ import java.util.UUID;
  */
 public record RelocationRoute(
         UUID ticketId, UUID organizationId, UUID originHubId, UUID destinationHubId) {
+    public RelocationRoute {
+        if (originHubId.equals(destinationHubId)) {
+            throw new IllegalArgumentException("origin and destination must differ");
+        }
+    }
+
     public boolean sameAs(UUID origin, UUID destination) {
         return originHubId.equals(origin) && destinationHubId.equals(destination);
     }

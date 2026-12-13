@@ -16,7 +16,7 @@ import {
   technicianLabel,
   ticketErrorMessage,
 } from "./ticketFormat";
-import { RelocationForm, routeText, useRelocations, type Relocation } from "./relocation";
+import { RelocationForm, relocationLocation, routeText, useRelocations, type Relocation } from "./relocation";
 
 interface Ticket {
   id: string;
@@ -386,7 +386,13 @@ function TicketRow({
       <td>
         {KIND_LABEL[ticket.kind] ?? ticket.kind}
         {ticket.kind === "REPAIR" && <div className="muted">{categoryLabel(ticket.faultCategory)}</div>}
-        {relocation && <div className="muted">{routeText(relocation)}</div>}
+        {relocation && (
+          <div className="muted">
+            {routeText(relocation)}
+            <br />
+            {relocationLocation(relocation)}
+          </div>
+        )}
       </td>
       <td>{STATUS_LABEL[ticket.status] ?? ticket.status}</td>
       <td className="nowrap">
