@@ -21,7 +21,7 @@ All runs are local, on the branch head before the first push (2026-12-13). CI ev
 
 ## Not done
 
-- Xray import (no API key, G-01) and the split of WW-47 (T002).
+- Xray import (no API key, G-01). The Tests exist (WW-47, WW-173 to WW-177) but have no execution.
 - The e2e AC1 and AC5 checks use a stubbed answer, because allocation (WW-13) has no API yet and the e2e stack cannot give the employee's organization a vehicle; AC1, AC5 and AC6 against the real backend are covered by `FaultReportApiIT` and the feature.
 
 ## Manual check by the owner (T010), 2026-12-13
