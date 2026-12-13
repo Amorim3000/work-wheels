@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventEntity;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventJpaRepository;
+import pt.ua.workwheels.maintenance.application.TicketKindEffects;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
 import pt.ua.workwheels.organization.api.TenantContext;
@@ -435,7 +436,8 @@ class TicketResolutionApiIT {
                         ticketRepository,
                         releasesThenFails,
                         latestTelemetry,
-                        java.time.Clock.systemUTC());
+                        java.time.Clock.systemUTC(),
+                        TicketKindEffects.NONE);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                         TenantContext.system(() ->

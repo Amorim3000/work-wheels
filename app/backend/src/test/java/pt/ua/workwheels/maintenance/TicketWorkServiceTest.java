@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pt.ua.workwheels.maintenance.application.StatusChange;
+import pt.ua.workwheels.maintenance.application.TicketKindEffects;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
 import pt.ua.workwheels.maintenance.application.VehicleRelease;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
@@ -62,7 +63,12 @@ class TicketWorkServiceTest {
             };
 
     private final TicketWorkService service =
-            new TicketWorkService(tickets, fleet, telemetry, Clock.fixed(NOW, ZoneOffset.UTC));
+            new TicketWorkService(
+                    tickets,
+                    fleet,
+                    telemetry,
+                    Clock.fixed(NOW, ZoneOffset.UTC),
+                    TicketKindEffects.NONE);
 
     private void reports(UUID vehicle, Duration age, String... codes) {
         readings.computeIfAbsent(vehicle, v -> new ArrayDeque<>())
@@ -310,7 +316,8 @@ class TicketWorkServiceTest {
                         tickets,
                         fleet,
                         tripStartsBeforeTheRecheck,
-                        Clock.fixed(NOW, ZoneOffset.UTC));
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        TicketKindEffects.NONE);
 
         racing.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
 
@@ -564,7 +571,11 @@ class TicketWorkServiceTest {
                 };
         TicketWorkService withFailingTelemetry =
                 new TicketWorkService(
-                        tickets, fleet, failingAfterCommit, Clock.fixed(NOW, ZoneOffset.UTC));
+                        tickets,
+                        fleet,
+                        failingAfterCommit,
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        TicketKindEffects.NONE);
 
         StatusChange result =
                 withFailingTelemetry.changeStatus(
@@ -611,7 +622,12 @@ class TicketWorkServiceTest {
                         new TicketChange(
                                 TicketEventType.ASSIGNED, TicketStatus.OPEN, "ines.duarte", NOW));
         TicketWorkService racingService =
-                new TicketWorkService(racing, fleet, telemetry, Clock.fixed(NOW, ZoneOffset.UTC));
+                new TicketWorkService(
+                        racing,
+                        fleet,
+                        telemetry,
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        TicketKindEffects.NONE);
 
         StatusChange answer =
                 racingService.changeStatus(ticket.id(), CARLOS, "IN_PROGRESS", ticket.version());

@@ -1,17 +1,24 @@
 package pt.ua.workwheels.maintenance.config;
 
 import java.time.Clock;
+import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.VehicleHubs;
+import pt.ua.workwheels.maintenance.api.VehicleBookingsQuery;
+import pt.ua.workwheels.maintenance.application.RelocationService;
 import pt.ua.workwheels.maintenance.application.TechnicianTicketService;
 import pt.ua.workwheels.maintenance.application.TelemetryFaultTickets;
 import pt.ua.workwheels.maintenance.application.TicketService;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
+import pt.ua.workwheels.maintenance.domain.RelocationRouteRepository;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
+import pt.ua.workwheels.organization.api.Hubs;
 import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.api.PendingFaults;
@@ -53,8 +60,29 @@ class MaintenanceConfiguration {
             FleetApi fleet,
             LatestTelemetryQuery telemetry,
             Clock clock,
-            MaintenanceProperties properties) {
-        return new TicketWorkService(tickets, fleet, telemetry, clock);
+            RelocationService relocations) {
+        return new TicketWorkService(tickets, fleet, telemetry, clock, relocations);
+    }
+
+    @Bean
+    RelocationService relocationService(
+            TicketRepository tickets,
+            RelocationRouteRepository routes,
+            VehicleHubs vehicleHubs,
+            Hubs hubs,
+            FleetApi fleet,
+            ObjectProvider<VehicleBookingsQuery> bookings,
+            Clock clock,
+            SlaPolicy sla) {
+        return new RelocationService(
+                tickets,
+                routes,
+                vehicleHubs,
+                hubs,
+                fleet,
+                Optional.ofNullable(bookings.getIfAvailable()),
+                clock,
+                sla);
     }
 
     @Bean

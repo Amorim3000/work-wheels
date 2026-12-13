@@ -9,10 +9,14 @@ import pt.ua.workwheels.fleet.adapter.persistence.VehicleEntity;
 import pt.ua.workwheels.fleet.adapter.persistence.VehicleJpaRepository;
 import pt.ua.workwheels.fleet.api.PlacementResult;
 import pt.ua.workwheels.fleet.api.PlacementResult.Outcome;
+import pt.ua.workwheels.fleet.api.RelocationAssessment;
+import pt.ua.workwheels.fleet.api.RelocationOutcome;
+import pt.ua.workwheels.fleet.api.RelocationRefusedException;
 import pt.ua.workwheels.fleet.api.VehicleHubs;
 import pt.ua.workwheels.fleet.api.VehiclePlacement;
 import pt.ua.workwheels.fleet.domain.Vehicle;
 import pt.ua.workwheels.fleet.domain.VehicleRepository;
+import pt.ua.workwheels.fleet.domain.VehicleState;
 import pt.ua.workwheels.organization.api.CapacityDecision;
 import pt.ua.workwheels.organization.api.HubCapacity;
 import pt.ua.workwheels.organization.api.HubView;
@@ -59,6 +63,65 @@ class VehiclePlacementService implements VehicleHubs {
             return PlacementResult.of(Outcome.VEHICLE_NOT_PLACEABLE);
         }
         return PlacementResult.of(assignHub(vehicle, hub.get()));
+    }
+
+    @Override
+    public RelocationAssessment assessRelocation(
+            UUID vehicleId, UUID originHubId, UUID destinationHubId) {
+        Vehicle vehicle = lockedForRelocation(vehicleId);
+        HubView origin = existingHub(originHubId);
+        HubView destination = existingHub(destinationHubId);
+        return new RelocationAssessment(
+                vehicle.organizationId(),
+                vehicle.relocationRefusal(
+                        originHubId, origin.organizationId(), destination.organizationId()));
+    }
+
+    @Override
+    public void startRelocation(UUID vehicleId, UUID originHubId, UUID destinationHubId) {
+        Vehicle vehicle = lockedForRelocation(vehicleId);
+        vehicle.relocationRefusal(
+                        originHubId,
+                        existingHub(originHubId).organizationId(),
+                        existingHub(destinationHubId).organizationId())
+                .ifPresent(VehiclePlacementService::refuse);
+        vehicles.update(vehicle.startingRelocation(destinationHubId));
+    }
+
+    @Override
+    public void completeRelocation(UUID vehicleId, UUID destinationHubId) {
+        Vehicle vehicle = lockedForRelocation(vehicleId);
+        HubView destination = existingHub(destinationHubId);
+        if (vehicle.state() == VehicleState.IN_USE) {
+            refuse(RelocationOutcome.VEHICLE_IN_TRIP);
+        }
+        if (!destination.organizationId().equals(vehicle.organizationId())) {
+            refuse(RelocationOutcome.HUB_NOT_IN_VEHICLE_ORGANIZATION);
+        }
+        if (!destinationHubId.equals(vehicle.relocatingToHubId())) {
+            refuse(RelocationOutcome.VEHICLE_NOT_RELOCATABLE);
+        }
+        switch (capacity.admitVehicle(destinationHubId, vehicle.organizationId()).outcome()) {
+            case ACCEPTED, ACCEPTED_WITH_MARGIN_WARNING ->
+                    vehicles.update(vehicle.arrivedAt(destinationHubId));
+            case HUB_FULL -> refuse(RelocationOutcome.HUB_FULL);
+            default -> refuse(RelocationOutcome.HUB_NOT_FOUND);
+        }
+    }
+
+    private Vehicle lockedForRelocation(UUID vehicleId) {
+        return lockVehicle(vehicleId)
+                .orElseThrow(
+                        () -> new RelocationRefusedException(RelocationOutcome.VEHICLE_NOT_FOUND));
+    }
+
+    private HubView existingHub(UUID hubId) {
+        return hubs.find(hubId)
+                .orElseThrow(() -> new RelocationRefusedException(RelocationOutcome.HUB_NOT_FOUND));
+    }
+
+    private static void refuse(RelocationOutcome outcome) {
+        throw new RelocationRefusedException(outcome);
     }
 
     /**

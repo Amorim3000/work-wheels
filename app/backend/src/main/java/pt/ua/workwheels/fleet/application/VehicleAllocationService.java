@@ -25,8 +25,8 @@ import pt.ua.workwheels.organization.api.HubCapacity;
  *
  * <p>The pool is the one read when the operation starts: a vehicle that enters it later (including
  * one whose ticket is resolved meanwhile) is not taken and not counted as available; a new request
- * finds it. Because every allocation walks the pool in the same lock order, taking more
- * after finding some ineligible cannot deadlock with another allocation. No {@code SKIP LOCKED}: a
+ * finds it. Because every allocation walks the pool in the same lock order, taking more after
+ * finding some ineligible cannot deadlock with another allocation. No {@code SKIP LOCKED}: a
  * vehicle that is busy is waited for, never counted as missing.
  */
 @Service

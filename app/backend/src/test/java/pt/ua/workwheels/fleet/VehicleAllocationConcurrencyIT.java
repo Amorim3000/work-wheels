@@ -318,8 +318,8 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
 
     /**
      * Vehicles that already have an unresolved ticket are left out before anything is locked: each
-     * lock takes a slot of PostgreSQL's shared lock table until the transaction ends, so a pool with
-     * many ticketed vehicles must not grow the number of locks.
+     * lock takes a slot of PostgreSQL's shared lock table until the transaction ends, so a pool
+     * with many ticketed vehicles must not grow the number of locks.
      */
     @Test
     void vehiclesAlreadyTicketedAreNotLocked() {
@@ -413,7 +413,8 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
         assertThat(stored(id)).isEqualTo("AVAILABLE/true/" + organization + "/" + hub);
         assertThat(version(id)).isEqualTo(2);
         // The hub is not part of the lifecycle history; the allocation is its only entry.
-        assertThat(entries(id)).extracting(VehicleLifecycleChange::cause)
+        assertThat(entries(id))
+                .extracting(VehicleLifecycleChange::cause)
                 .containsExactly("ALLOCATED");
         fixtures().assertInvariants(organization);
     }
@@ -458,9 +459,7 @@ class VehicleAllocationConcurrencyIT extends AllocationITSupport {
             assertThat(responses.get(1).getStatus()).isIn(200, 409);
             assertThat(responses.get(2).getStatus()).isEqualTo(409);
             assertThat(stored(id))
-                    .isIn(
-                            "AVAILABLE/true/" + acme + "/" + own,
-                            "AVAILABLE/true/" + acme + "/-");
+                    .isIn("AVAILABLE/true/" + acme + "/" + own, "AVAILABLE/true/" + acme + "/-");
             assertThat(countOf(acme)).isEqualTo(1);
             fixtures().assertInvariants(acme);
             drainThePool();

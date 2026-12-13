@@ -45,9 +45,15 @@ public class TicketWorkService {
     private final FleetApi fleet;
     private final LatestTelemetryQuery telemetry;
     private final Clock clock;
+    private final TicketKindEffects effects;
 
     public TicketWorkService(
-            TicketRepository tickets, FleetApi fleet, LatestTelemetryQuery telemetry, Clock clock) {
+            TicketRepository tickets,
+            FleetApi fleet,
+            LatestTelemetryQuery telemetry,
+            Clock clock,
+            TicketKindEffects effects) {
+        this.effects = effects;
         this.tickets = tickets;
         this.fleet = fleet;
         this.telemetry = telemetry;
@@ -89,6 +95,12 @@ public class TicketWorkService {
                             () -> {
                                 Ticket saved =
                                         tickets.update(transition.ticket(), transition.change());
+                                // WW-33: a refused effect rolls back the status and its history.
+                                if (target == TicketStatus.IN_PROGRESS) {
+                                    effects.onStart(saved);
+                                } else {
+                                    effects.onResolve(saved);
+                                }
                                 VehicleRelease release =
                                         target == TicketStatus.RESOLVED ? release(saved) : null;
                                 return new Applied(saved, release);

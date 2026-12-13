@@ -3,8 +3,10 @@ package pt.ua.workwheels.fleet.domain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import pt.ua.workwheels.fleet.api.RelocationOutcome;
 
 /**
  * Vehicle aggregate. Pure domain: no Spring, JPA or MQTT. Edits only ever touch type and
@@ -22,6 +24,7 @@ public record Vehicle(
         Map<String, String> attributes,
         UUID organizationId,
         UUID currentHubId,
+        UUID relocatingToHubId,
         Long version) {
     static final Pattern IDENTIFIER_PATTERN = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*$");
     static final Pattern ATTRIBUTE_KEY_PATTERN = Pattern.compile("^[a-z][a-z0-9_]{0,31}$");
@@ -61,6 +64,7 @@ public record Vehicle(
                 VehicleState.AVAILABLE,
                 false,
                 attributes,
+                null,
                 null,
                 null,
                 null);
@@ -106,6 +110,7 @@ public record Vehicle(
                 requestedAttributes,
                 organizationId,
                 currentHubId,
+                relocatingToHubId,
                 version);
     }
 
@@ -114,8 +119,10 @@ public record Vehicle(
      * before its allocation changes (I3: its hub belongs to its organization, XD-13).
      */
     public Vehicle allocatedTo(UUID organization) {
-        if (currentHubId != null && !java.util.Objects.equals(organization, organizationId)) {
-            throw new IllegalStateException("A vehicle at a hub cannot change organization");
+        if ((currentHubId != null || relocatingToHubId != null)
+                && !java.util.Objects.equals(organization, organizationId)) {
+            throw new IllegalStateException(
+                    "A vehicle at a hub or in relocation cannot change organization");
         }
         return new Vehicle(
                 id,
@@ -126,6 +133,7 @@ public record Vehicle(
                 attributes,
                 organization,
                 currentHubId,
+                relocatingToHubId,
                 version);
     }
 
@@ -176,7 +184,10 @@ public record Vehicle(
      */
     public Vehicle confirmRemoval(Long expectedVersion) {
         requireVersion(expectedVersion);
-        if (organizationId == null && currentHubId == null && state == VehicleState.RETIRED) {
+        if (organizationId == null
+                && currentHubId == null
+                && relocatingToHubId == null
+                && state == VehicleState.RETIRED) {
             return this;
         }
         if (state != VehicleState.RETIRED) {
@@ -185,7 +196,8 @@ public record Vehicle(
         if (!expectedVersion.equals(version)) {
             throw new VehicleVersionConflictException();
         }
-        return new Vehicle(id, identifier, type, state, active, attributes, null, null, version);
+        return new Vehicle(
+                id, identifier, type, state, active, attributes, null, null, null, version);
     }
 
     /** Order (contract C1): validation, retired, stale version; then no-op and state guard. */
@@ -219,16 +231,19 @@ public record Vehicle(
                 attributes,
                 organizationId,
                 currentHubId,
+                relocatingToHubId,
                 version);
     }
 
     /**
      * Initial placement preconditions (FR-010, XD-13): allocated, at the operator's location (no
-     * current hub) and not in a trip. The relocation-transit guard is added by WW-33 with its
-     * column.
+     * current hub, and not being relocated, WW-33) and not in a trip.
      */
     public boolean placeableFromOperatorLocation() {
-        return organizationId != null && currentHubId == null && state != VehicleState.IN_USE;
+        return organizationId != null
+                && currentHubId == null
+                && relocatingToHubId == null
+                && state != VehicleState.IN_USE;
     }
 
     /**
@@ -245,14 +260,97 @@ public record Vehicle(
         if (currentHubId != null && !currentHubId.equals(hubId)) {
             throw new IllegalStateException("The vehicle is already at another hub");
         }
+        if (relocatingToHubId != null) {
+            throw new IllegalStateException("The vehicle is being relocated");
+        }
         return new Vehicle(
-                id, identifier, type, state, active, attributes, organizationId, hubId, version);
+                id,
+                identifier,
+                type,
+                state,
+                active,
+                attributes,
+                organizationId,
+                hubId,
+                relocatingToHubId,
+                version);
     }
 
-    /** Leaves the current hub (trip start, relocation start); no capacity check is needed. */
+    /**
+     * WW-33 (FR-004, FR-005): why this vehicle cannot be relocated from that hub now, or empty. The
+     * organizations are those of the two hubs.
+     */
+    public Optional<RelocationOutcome> relocationRefusal(
+            UUID originHubId, UUID originOrganization, UUID destinationOrganization) {
+        if (state == VehicleState.IN_USE) {
+            return Optional.of(RelocationOutcome.VEHICLE_IN_TRIP);
+        }
+        if (state != VehicleState.AVAILABLE) {
+            return Optional.of(RelocationOutcome.VEHICLE_NOT_RELOCATABLE);
+        }
+        if (organizationId == null
+                || !organizationId.equals(originOrganization)
+                || !organizationId.equals(destinationOrganization)) {
+            return Optional.of(RelocationOutcome.HUB_NOT_IN_VEHICLE_ORGANIZATION);
+        }
+        if (!originHubId.equals(currentHubId)) {
+            return Optional.of(RelocationOutcome.ORIGIN_MISMATCH);
+        }
+        return Optional.empty();
+    }
+
+    /** WW-33: in transit to {@code destinationHubId}: at no hub, and marked as such. */
+    public Vehicle startingRelocation(UUID destinationHubId) {
+        if (currentHubId == null || destinationHubId == null) {
+            throw new IllegalStateException("Only a vehicle at a hub can start a relocation");
+        }
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                state,
+                active,
+                attributes,
+                organizationId,
+                null,
+                destinationHubId,
+                version);
+    }
+
+    /**
+     * WW-33: the vehicle in transit reaches the destination its marker names, whatever happened to
+     * its state meanwhile. Capacity (BR11) is checked by the caller under the hub lock.
+     */
+    public Vehicle arrivedAt(UUID hubId) {
+        if (relocatingToHubId == null || !relocatingToHubId.equals(hubId)) {
+            throw new IllegalStateException("The vehicle is not being relocated to that hub");
+        }
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                state,
+                active,
+                attributes,
+                organizationId,
+                hubId,
+                null,
+                version);
+    }
+
+    /** Leaves the current hub (trip start); no capacity check is needed. */
     public Vehicle withoutHub() {
         return new Vehicle(
-                id, identifier, type, state, active, attributes, organizationId, null, version);
+                id,
+                identifier,
+                type,
+                state,
+                active,
+                attributes,
+                organizationId,
+                null,
+                relocatingToHubId,
+                version);
     }
 
     /**
@@ -269,6 +367,7 @@ public record Vehicle(
                 attributes,
                 organizationId,
                 currentHubId,
+                relocatingToHubId,
                 version);
     }
 
@@ -289,6 +388,7 @@ public record Vehicle(
                 attributes,
                 organizationId,
                 currentHubId,
+                relocatingToHubId,
                 version);
     }
 
@@ -311,6 +411,7 @@ public record Vehicle(
                 attributes,
                 organizationId,
                 currentHubId,
+                relocatingToHubId,
                 version);
     }
 

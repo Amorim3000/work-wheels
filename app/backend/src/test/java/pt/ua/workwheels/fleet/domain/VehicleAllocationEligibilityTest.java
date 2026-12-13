@@ -36,6 +36,7 @@ class VehicleAllocationEligibilityTest {
                 Map.of("model", "M"),
                 organization,
                 null,
+                null,
                 0L);
     }
 }

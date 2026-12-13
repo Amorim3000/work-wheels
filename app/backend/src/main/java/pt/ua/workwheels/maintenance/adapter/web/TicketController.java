@@ -19,6 +19,7 @@ import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
 import pt.ua.workwheels.maintenance.application.TicketService;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
 import pt.ua.workwheels.maintenance.domain.FieldError;
+import pt.ua.workwheels.maintenance.domain.TicketKind;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
 import pt.ua.workwheels.organization.api.PersonDirectory;
 import pt.ua.workwheels.telemetry.api.CategorySeverity;
@@ -52,6 +53,10 @@ class TicketController {
         }
         if (request.blocking() == null) {
             missing.add(new FieldError("blocking", "must be given"));
+        }
+        // WW-33: a relocation needs a route, so it is only opened with POST /api/v1/relocations.
+        if (TicketKind.RELOCATION.name().equals(request.kind())) {
+            missing.add(new FieldError("kind", "relocations are opened with /api/v1/relocations"));
         }
         if (!missing.isEmpty()) {
             throw new TicketValidationException(missing);
