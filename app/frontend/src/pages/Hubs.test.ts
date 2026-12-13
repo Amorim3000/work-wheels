@@ -136,6 +136,41 @@ describe("operator hub page (WW-105 FR-020)", () => {
     expect(host.querySelector('[role="alert"]')!.textContent).toContain("HUB_CAPACITY_BELOW_OCCUPANCY");
   });
 
+  it("says the list is unavailable when the request never reaches the server", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("offline"))),
+    );
+    const host = await render();
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain("NETWORK_ERROR");
+  });
+
+  it("sends a capacity change once when the button is pressed twice", async () => {
+    const calls = server({ status: 200, body: [north] }, { status: 200, body: { ...north, version: 1 } });
+    const host = await render();
+    const form = host.querySelector('form[aria-label="Change the capacity of North"]') as HTMLFormElement;
+    await act(async () => {
+      for (let i = 0; i < 2; i++) form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(calls.filter((c) => c.init.method === "PUT")).toHaveLength(1);
+  });
+
+  it("reloads the list after a version conflict so the next attempt uses the current version", async () => {
+    const calls = server(
+      { status: 200, body: [north] },
+      { status: 409, body: { code: "HUB_VERSION_CONFLICT" } },
+      { status: 200, body: [{ ...north, physicalCapacity: 11, version: 4 }] },
+      { status: 200, body: { ...north, version: 5 } },
+    );
+    const host = await render();
+    const form = host.querySelector('form[aria-label="Change the capacity of North"]') as HTMLFormElement;
+    await submit(form);
+    expect(form.querySelector('[role="alert"]')!.textContent).toContain("HUB_VERSION_CONFLICT");
+    await submit(form);
+    const puts = calls.filter((c) => c.init.method === "PUT");
+    expect(JSON.parse(String(puts[1].init.body))).toEqual({ physicalCapacity: 11, version: 4 });
+  });
+
   it("names every refusal code of the contract and keeps the code visible", () => {
     for (const code of [
       "HUB_NAME_TAKEN",

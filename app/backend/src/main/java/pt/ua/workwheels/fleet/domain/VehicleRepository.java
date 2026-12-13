@@ -1,6 +1,8 @@
 package pt.ua.workwheels.fleet.domain;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,9 +21,21 @@ public interface VehicleRepository {
 
     Optional<Vehicle> findById(UUID id);
 
+    /**
+     * The vehicle with its row locked until the caller's transaction ends (XD-17), read afresh even
+     * when this transaction had already read it.
+     */
+    Optional<Vehicle> findByIdForUpdate(UUID id);
+
     Optional<Vehicle> findByIdentifier(String identifier);
 
     List<Vehicle> findAll();
 
     List<Vehicle> findByOrganization(UUID organizationId);
+
+    /** Vehicles per hub, in any state; hubs without vehicles are absent. */
+    Map<UUID, Integer> countByHub(Collection<UUID> hubIds);
+
+    /** Vehicles allocated to the organization, in any state or active flag (XD-02). */
+    long countByOrganization(UUID organizationId);
 }
