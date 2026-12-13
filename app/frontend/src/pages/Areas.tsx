@@ -145,7 +145,7 @@ function InviteForm({ roles, orgs, onInvited }: { roles: string[]; orgs?: Org[];
           {result.text}
         </p>
       )}
-      <button disabled={busy}>Send invitation</button>
+      <button aria-disabled={busy}>Send invitation</button>
     </form>
   );
 }

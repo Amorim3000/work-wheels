@@ -155,6 +155,19 @@ describe("operator hub page (WW-105 FR-020)", () => {
     expect(calls.filter((c) => c.init.method === "PUT")).toHaveLength(1);
   });
 
+  it("announces a request in flight without disabling the button, so keyboard focus stays", async () => {
+    server({ status: 200, body: [north] });
+    const host = await render();
+    const form = host.querySelector('form[aria-label="Change the capacity of North"]') as HTMLFormElement;
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    const button = form.querySelector("button")!;
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.disabled).toBe(false);
+  });
+
   it("reloads the list after a version conflict so the next attempt uses the current version", async () => {
     const calls = server(
       { status: 200, body: [north] },

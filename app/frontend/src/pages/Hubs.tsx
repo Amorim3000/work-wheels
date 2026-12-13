@@ -171,7 +171,7 @@ function RegisterHub({ orgs, onSaved }: { orgs: Org[]; onSaved: () => void }) {
         />
       </label>
       <Message result={result} />
-      <button disabled={busy}>Register hub</button>
+      <button aria-disabled={busy}>Register hub</button>
     </form>
   );
 }
@@ -209,7 +209,7 @@ function CapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
         New physical capacity for {hub.name}
         <input inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} />
       </label>
-      <button disabled={busy}>Change capacity</button>
+      <button aria-disabled={busy}>Change capacity</button>
       <Message result={result} />
     </form>
   );
