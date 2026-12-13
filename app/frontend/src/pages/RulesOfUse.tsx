@@ -164,7 +164,7 @@ function RulesForm({ rules, onSaved }: { rules: Rules; onSaved: () => void }) {
       <p className="muted">
         Deposit: {(rules.depositAmountCents / 100).toFixed(2)} {rules.depositCurrency} (set by the operator)
       </p>
-      <button disabled={busy}>Save rules</button>
+      <button aria-disabled={busy}>Save rules</button>
       <Message result={result} />
     </form>
   );
@@ -202,7 +202,7 @@ function QuotaForm({ department, onSaved }: { department: Department; onSaved: (
           aria-invalid={result?.fields?.some((f) => f.field === "quota") || undefined}
         />
       </label>
-      <button disabled={busy}>Save quota</button>
+      <button aria-disabled={busy}>Save quota</button>
       <Message result={result} />
     </form>
   );
@@ -252,7 +252,7 @@ function TypesForm({ department, onSaved }: { department: Department; onSaved: (
           </label>
         ))}
       </fieldset>
-      <button disabled={busy}>Save vehicle types</button>
+      <button aria-disabled={busy}>Save vehicle types</button>
       <Message result={result} />
     </form>
   );
@@ -296,8 +296,8 @@ function RuleCapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
         Rule capacity for {hub.name} (physical {hub.physicalCapacity})
         <input inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} />
       </label>
-      <button disabled={busy}>Save rule capacity</button>
-      <button type="button" disabled={busy} onClick={() => void send(null)}>
+      <button aria-disabled={busy}>Save rule capacity</button>
+      <button type="button" aria-disabled={busy} onClick={() => void send(null)}>
         Clear rule capacity
       </button>
       <Message result={result} />
