@@ -10,7 +10,7 @@
 | Integration (real PostgreSQL) | overlap, previous-booking and quota reads on the `booking` table; row-level security; two organizations with a non-BYPASSRLS user; index usage | Testcontainers `postgres:18-alpine` |
 | API acceptance | AC1 to AC6, Problem Details, validation order, headers | Cucumber, tags `@REQ_WW-29`, `@AC1`..`@AC6`, `@RULE_BR22`, `@TEST_TBD-new-split-of-WW-44-<part>` (placeholder; `xray-preflight.py` needs the real key before merge to `main`), `@pending_po` for RQ-02/03/04; features under `features/booking/availability.feature`; scenarios and oracles are in [test-design/oracle-matrix.md](test-design/oracle-matrix.md) |
 | Combination | filter conditions: type eligible, active, state, relocating, overlap, buffer, quota, start now or future, battery fresh or stale | PICT (pairwise, then order 3 for battery × start × state; feasible tuple coverage measured as covered/total, model, cases, seed and results kept) |
-| Agreement (shared with WW-30) | search lists a vehicle iff booking is accepted | one parameterised state generator, run by both stories |
+| Agreement (shared with WW-30) | (1) search without quota lists a vehicle iff `assign` returns one; (2) search with quota lists a vehicle iff `CreateBooking` is accepted (RQ-04 pending PO) | one parameterised state generator, run by both stories |
 | Contract | OpenAPI shapes; inventory route unchanged | OpenAPI test, existing vehicle tests |
 | UI | form, errors, empty state, alternatives, not-a-reservation text, axe | Playwright with axe (`app/e2e`), unit tests for formatting |
 | Performance | SLO2 | k6, `EXPLAIN (ANALYZE, BUFFERS)` |

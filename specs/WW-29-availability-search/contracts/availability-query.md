@@ -90,7 +90,10 @@ Pure domain functions (no I/O): `AvailabilityRules.isBookable(VehicleFacts, List
 
 ## 6. Agreement property (contract test shared with WW-30)
 
-For any database state and request without concurrent change, and as long as the search applies quota (RQ-04; if the PO rejects it the property is relaxed to "search lists at least one whenever create is accepted"): `assign` over the locked candidates returns at least one vehicle **iff** `search` returns at least one vehicle, and for `start` later than now with a non-full department quota, WW-30 create is accepted iff `search` lists one. The vehicle chosen by create is the first of the ranking `search` would return. Planned as one parameterised test with a shared state generator (equivalence classes and PICT combinations), run by both stories.
+For any database state and request without concurrent change, there are two properties, kept apart because `assign` does not repeat the quota check (§2: the caller decides quota under `lockQuota`):
+
+1. **Agreement of the bookability rules (search without the quota decision)**: `assign` over the locked candidates returns at least one vehicle **iff** `search`, with the quota decision left out, returns at least one vehicle. The vehicle chosen by create is the first of the ranking `search` would return. This does not depend on RQ-04.
+2. **Search with quota equals booking acceptance**: for `start` later than now, WW-30 create (`CreateBooking`, which decides quota under `lockQuota` and then calls `assign`) is accepted **iff** `search` with the quota decision lists one vehicle. This holds only while the search applies quota (RQ-04, pending PO); if the PO rejects it, this property is relaxed to "search lists at least one whenever create is accepted". With a full department quota, `search` reports `QUOTA_EXCEEDED` and `assign` alone would still return a vehicle, so property 1 must never be stated for a full quota. Planned as one parameterised test with a shared state generator (equivalence classes and PICT combinations), run by both stories.
 
 ## 7. Approval and consumers
 

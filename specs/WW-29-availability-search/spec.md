@@ -107,7 +107,7 @@ Each Jira acceptance criterion (AC1 to AC6) is one user story with its scenarios
 ### Search is advice, not a reservation (cross-cutting, derived)
 
 - **Given** a search listed EB-1 and another employee books EB-1 for the same period a moment later, **When** Marta then books (WW-30), **Then** the booking may be refused with `VEHICLE_UNAVAILABLE` or served with another vehicle; the search response carried `evaluatedAt` and no promise. The search reserves nothing and takes no lock. WW-30 owns the booking-time re-check.
-- **Given** the same data and no concurrent change, **When** the booking is requested for the inputs of a search, **Then** the booking is accepted if and only if the search listed at least one vehicle (the agreement property, [contracts/availability-query.md](contracts/availability-query.md) §6).
+- **Given** the same data and no concurrent change, **When** the booking is requested for the inputs of a search, **Then** the booking (`CreateBooking`, which decides quota) is accepted if and only if the search, with its quota decision (RQ-04, pending PO), listed at least one vehicle; without the quota decision, the search and `assign` agree on the bookability rules (the agreement property, [contracts/availability-query.md](contracts/availability-query.md) §6).
 
 ### Edge cases
 
@@ -183,7 +183,7 @@ Planned targets; nothing has been measured.
 
 - **SC-001**: For every boundary in User Stories 2 and 5 (11:09/11:10, 11:50/11:51, 120/121 minutes, now+30 days/+1 second, battery 19/20 for now, reading 50/51 seconds old) the outcome matches the table above.
 - **SC-002**: In a two-organization test run as a non-BYPASSRLS database user, no search result, error body or alternative reveals a hub, vehicle or booking of the other organization (AC6).
-- **SC-003**: For a generated set of states and requests (equivalence classes: type, hub, state, active, overlap, buffer, quota, battery, freshness), the search lists at least one vehicle exactly when WW-30's booking accepts, absent concurrent changes (agreement property).
+- **SC-003**: For a generated set of states and requests (equivalence classes: type, hub, state, active, overlap, buffer, quota, battery, freshness), the search with quota lists at least one vehicle exactly when WW-30's booking (`CreateBooking`) accepts, and the search without the quota decision agrees with `assign`, absent concurrent changes (agreement property, two parts: contract §6).
 - **SC-004**: p95 below 300 ms for `GET /api/v1/availability` in the SLO2 workload, with error rate below 1 percent, with `EXPLAIN` evidence that the overlap, quota and previous-booking reads use indexes ([test-strategy.md](test-strategy.md)).
 - **SC-005**: The search page has no critical or serious axe findings and every error is announced in text.
 - **SC-006**: No existing inventory-endpoint test changes (FR-018).

@@ -65,6 +65,10 @@ WW-44 (AT-US09) has no atomic Tests and no scenario for AC3 or AC4. Proposed spl
 ## Oracles needing human approval
 Quota in search (F-02), battery filter for now and the flag scope (F-03), turnaround-after-rule-change (F-04), alternatives rules and limits (F-12), role gate (F-14), MAX_DURATION code (F-11), SLO2 route and the error-rate limit (F-01), the golden-master baseline for the inventory route (must be captured from main 20e7711 by QA before the WW-29 change).
 
+## Findings left open
+
+- Agreement scenarios must be conditioned on quota: with a full department quota `search` refuses and `assign` alone would not (it does not repeat the quota check), so the "iff" holds between `search` without the quota decision and `assign`, and separately between `search` with quota and `CreateBooking` (contract §6). Oracle design needs QA approval; no oracle was changed here.
+
 ## Changes after the cross-story review (2026-12-13)
 Made by the spec author after review, not by the test designer; no oracle or expected outcome was edited. Review fixes TD-24 (PICT precedence wording, `RESERVED` marked pending), TD-26 (time-based items informational) and TD-22 (status line on the PICT model) are comment-level only.
 
