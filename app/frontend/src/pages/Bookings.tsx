@@ -33,10 +33,12 @@ export function formatBookingError(err: unknown): string {
       return "Duration exceeds the organization's maximum allowed duration.";
     case "BOOKING_BUSY":
       return "The booking service is busy. Please retry.";
-    default:
-      return err.fields.length > 0
-        ? err.fields.map((f) => `${f.field}: ${f.message}`).join("; ")
+    default: {
+      const fields = "fields" in err && Array.isArray(err.fields) ? err.fields : [];
+      return fields.length > 0
+        ? fields.map((f: { field: string; message: string }) => `${f.field}: ${f.message}`).join("; ")
         : `Request refused (${err.code}).`;
+    }
   }
 }
 
