@@ -434,12 +434,13 @@ public class JdbcBookingRepository implements BookingStore {
                         LEFT JOIN vehicle v ON v.id = b.vehicle_id
                         WHERE b.status = 'CONFIRMED'
                           AND b.no_show_deadline > ?
-                          AND """
+                          AND\
+                        """
                                 + VEHICLE_WITHDRAWN
                                 + """
-                        ORDER BY b.start_at ASC, b.id ASC
-                        LIMIT 200
-                        """)
+                                ORDER BY b.start_at ASC, b.id ASC
+                                LIMIT 200
+                                """)
                 .param(Timestamp.from(now))
                 .query((rs, rowNum) ->
                         new ReassignableBooking(
@@ -465,7 +466,8 @@ public class JdbcBookingRepository implements BookingStore {
                                   AND b.subject = :subject
                                   AND b.status = 'CONFIRMED'
                                   AND b.id IN (:ids)
-                                  AND """
+                                  AND\
+                                """
                                         + VEHICLE_WITHDRAWN)
                         .param("org", organizationId)
                         .param("subject", subject)

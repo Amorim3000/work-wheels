@@ -241,7 +241,8 @@ class TelemetryServiceTest {
                 other,
                 new StoredTelemetry(
                         other,
-                        new VehicleObservation("bike-002", NOW.minusSeconds(10), 45, "hub-1", true, List.of()),
+                        new VehicleObservation(
+                                "bike-002", NOW.minusSeconds(10), 45, "hub-1", true, List.of()),
                         NOW.minusSeconds(9)));
 
         Map<UUID, LatestTelemetry> batch =
