@@ -44,6 +44,27 @@ class AuthentikPersonDirectoryTest {
     }
 
     @Test
+    void aSubjectAuthentikRefusesHasNoNameButTheOthersAreStillAsked() {
+        // The history of a telemetry ticket has the actor "telemetry", which Authentik rejects
+        // with 400 because it is not a UUID; that must not hide the names of the people after it.
+        given(authentik.displayName("telemetry"))
+                .willThrow(
+                        org.springframework.web.client.HttpClientErrorException.create(
+                                org.springframework.http.HttpStatus.BAD_REQUEST,
+                                "Bad Request",
+                                org.springframework.http.HttpHeaders.EMPTY,
+                                new byte[0],
+                                null));
+        given(authentik.displayName("a")).willReturn(Optional.of("Ana"));
+
+        assertThat(directory.displayNames(List.of("telemetry", "a")))
+                .containsOnly(java.util.Map.entry("a", "Ana"));
+        assertThat(directory.displayNames(List.of("a", "telemetry")))
+                .containsOnly(java.util.Map.entry("a", "Ana"));
+        verify(authentik, times(1)).displayName("telemetry");
+    }
+
+    @Test
     void anUnreachableAuthentikGivesNoNamesInsteadOfAnError() {
         given(authentik.displayName(anyString())).willThrow(new IllegalStateException("down"));
 

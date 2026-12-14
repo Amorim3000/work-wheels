@@ -166,6 +166,35 @@ class TelemetryFaultTicketIT {
     }
 
     @Test
+    void aBlockingFaultDuringATripDoesNotInterruptItButStillOpensItsTicket() throws Exception {
+        VehicleRef v = vehicle();
+        TenantContext.system(() ->
+                tx.execute(s ->
+                        jdbc.sql("UPDATE vehicle SET state = 'IN_USE' WHERE id = :v")
+                                .param("v", v.id())
+                                .update()));
+        Instant at = recent(2);
+
+        sendOverMqtt(v, at, 70, "E10");
+        awaitReading(v, at);
+
+        assertThat(state(v)).as("WW-107 D-04: a trip is not interrupted").isEqualTo("IN_USE");
+        assertThat(waitingFaults(v)).isEqualTo(1);
+
+        job.processPending();
+
+        assertThat(state(v)).isEqualTo("IN_USE");
+        assertThat(unresolvedTickets(v))
+                .singleElement()
+                .satisfies(t ->
+                        assertThat(t)
+                                .containsEntry("blocking", true)
+                                .containsEntry("priority", "P1")
+                                .containsEntry("fault_category", "BRAKES"));
+        assertThat(waitingFaults(v)).isZero();
+    }
+
+    @Test
     void ac2ACosmeticFaultOnlyOpensATicket() throws Exception {
         VehicleRef v = vehicle();
         Instant at = recent(2);
