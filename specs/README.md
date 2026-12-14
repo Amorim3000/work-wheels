@@ -9,3 +9,4 @@ Select the feature per worktree with `SPECIFY_FEATURE_DIRECTORY=specs/<WW-KEY>-s
 | [`WW-74-fail-closed-ci/`](WW-74-fail-closed-ci/spec.md) | Fail-closed CI (historical) |
 | [`WW-103-repository-development-foundations/`](WW-103-repository-development-foundations/spec.md) | Repository and development foundations (spec, plan, tasks, evidence) |
 | `WW-77-delivery-seed/` | Delivery seed (owned by WW-77; linked here when merged) |
+| [`WW-116-maintenance-tickets/`](WW-116-maintenance-tickets/spec.md) | Open and assign maintenance tickets (spec, plan, tasks; draft) |

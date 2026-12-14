@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { MaintenanceTickets } from "./Tickets";
 
 interface Org {
   id: string;
@@ -194,11 +195,56 @@ function useOrgs() {
   return { orgs, reload };
 }
 
+/** A link inside an area: client-side like the primary navigation, but a plain link when opened in a new tab. */
+function SectionLink({ to, current, children }: { to: string; current: boolean; children: string }) {
+  return (
+    <a
+      href={to}
+      aria-current={current ? "page" : undefined}
+      onClick={(e) => {
+        // Ctrl/Cmd/Shift/Alt-click and middle-click keep the browser's own behaviour (new tab or window).
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        window.history.pushState({}, "", to);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** Title and section navigation of the Fleet area; the primary navigation keeps its single Fleet link. */
+function FleetHeader({ current }: { current: "overview" | "tickets" }) {
+  return (
+    <>
+      <h1>Fleet operations</h1>
+      <nav aria-label="Fleet sections" className="subnav">
+        <SectionLink to="/app/fleet" current={current === "overview"}>
+          Overview
+        </SectionLink>
+        <SectionLink to="/app/fleet/tickets" current={current === "tickets"}>
+          Maintenance
+        </SectionLink>
+      </nav>
+    </>
+  );
+}
+
+export function FleetTicketsPage() {
+  return (
+    <>
+      <FleetHeader current="tickets" />
+      <MaintenanceTickets />
+    </>
+  );
+}
+
 export function FleetArea() {
   const { orgs, reload } = useOrgs();
   return (
     <>
-      <h1>Fleet operations</h1>
+      <FleetHeader current="overview" />
       <Stats path="/api/v1/demo/fleet" title="Fleet overview" />
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />

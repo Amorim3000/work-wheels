@@ -58,7 +58,7 @@ Moving a working copy into this layout must not lose work or break a running ses
 
 1. Inventory: `git -C <clone> worktree list`, and in each worktree `git status --untracked-files=all`, `git stash list`, its ignored local files (`git status --ignored`: `app/.env`, `app/.env.e2e`, local Spec Kit) and `docker compose ls`. Record the HEAD of each.
 2. Leave alone any worktree that an open session, editor or running stack is using. Move it later.
-3. Move worktrees with `git worktree move <old> worktrees/<branch-name>`, never with `mv`. Git updates both sides of the link and the folder keeps its untracked and ignored files.
+3. Unlock if locked (`git worktree unlock <old>`) and move worktrees with `git worktree move <old> worktrees/<branch-name>`, never with `mv`. Git updates both sides of the link and the folder keeps its untracked and ignored files.
 4. Move the main clone last (`mv old-clone main`), then run `git -C main worktree repair` so every worktree finds it again. A worktree still in use can keep working through a temporary symlink from the old path to `main/`; repair it and remove the symlink when its session ends.
 5. Move loose copies and backups into `backup/`.
 6. Check: each worktree has the same HEAD, branch and status as in step 1, and `git -C main fsck --connectivity-only` reports no errors.
@@ -77,7 +77,7 @@ Then save the ignored local files (`git -C worktrees/<name> status --ignored` li
 
 ```bash
 mkdir -p backup/worktree-env/<name>
-cp -p worktrees/<name>/app/.env* backup/worktree-env/<name>/       # .env and .env.e2e hold generated secrets
+for f in .env .env.e2e; do [ -f "worktrees/<name>/app/$f" ] && cp -p "worktrees/<name>/app/$f" "backup/worktree-env/<name>/"; done       # .env and .env.e2e hold generated secrets
 (cd worktrees/<name> && make down)                                # containers off; volumes stay
 git -C main worktree unlock worktrees/<name>                      # if it was locked
 git -C main worktree remove worktrees/<name>
