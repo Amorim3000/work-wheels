@@ -24,7 +24,33 @@ export interface BookingAlternatives {
   otherHubs: { hubId: string; name: string; distanceMeters: number; vehicleCount: number }[];
 }
 
-const VEHICLE_TYPES = ["ELECTRIC_BIKE", "CARGO_BIKE", "ELECTRIC_SCOOTER"] as const;
+export interface AvailabilityVehicle {
+  identifier: string;
+  type: string;
+  batteryPercent: number | null;
+  batteryUnknown: boolean;
+  batteryObservedAt: string | null;
+}
+
+export interface AvailabilityView {
+  hubId: string;
+  type: string;
+  start: string;
+  end: string;
+  evaluatedAt: string;
+  vehicles: AvailabilityVehicle[];
+  reason: "QUOTA_EXCEEDED" | "NO_VEHICLE_AVAILABLE" | null;
+  alternatives: BookingAlternatives | null;
+}
+
+interface AvailabilityOptions {
+  eligibleTypes: string[];
+  maxDurationMinutes: number;
+  horizonDays: number;
+}
+
+/** Fallback when the options read fails; the search itself remains the authority. */
+const FALLBACK_TYPES = ["ELECTRIC_BIKE", "CARGO_BIKE"] as const;
 
 /** The 409 extension member owned by WW-29, read defensively from the Problem Details body. */
 export function bookingAlternatives(err: unknown): BookingAlternatives | null {
@@ -43,9 +69,7 @@ export function bookingAlternatives(err: unknown): BookingAlternatives | null {
           start: candidate.nextFreeStart.start,
           end: candidate.nextFreeStart.end,
           vehicleCount:
-            typeof candidate.nextFreeStart.vehicleCount === "number"
-              ? candidate.nextFreeStart.vehicleCount
-              : 0,
+            typeof candidate.nextFreeStart.vehicleCount === "number" ? candidate.nextFreeStart.vehicleCount : 0,
         }
       : null;
   const hubs = Array.isArray(candidate.otherHubs)
@@ -58,6 +82,14 @@ export function bookingAlternatives(err: unknown): BookingAlternatives | null {
       )
     : [];
   return next || hubs.length > 0 ? { nextFreeStart: next, otherHubs: hubs } : null;
+}
+
+/** 422 `fields[]` as a per-input map, so every message sits next to its own field. */
+export function fieldErrorsOf(err: unknown): Record<string, string> {
+  if (!(err instanceof ApiError)) return {};
+  const map: Record<string, string> = {};
+  for (const field of err.fields) map[field.field] = field.message;
+  return map;
 }
 
 function formatInstant(value: string) {
@@ -87,47 +119,140 @@ export function formatBookingError(err: unknown): string {
   }
 }
 
+export function formatSearchError(err: unknown): string {
+  if (!(err instanceof ApiError)) return "Could not check availability. Please retry.";
+  switch (err.code) {
+    case "MAX_DURATION":
+      return "Duration exceeds the organization's maximum allowed duration.";
+    case "HUB_NOT_FOUND":
+      return "That hub is not available to your organization.";
+    case "ACCESS_DENIED":
+      return "Your account cannot search availability.";
+    case "VALIDATION_FAILED": {
+      const fields = fieldErrorsOf(err);
+      return Object.keys(fields).length > 0 ? "Check the highlighted fields." : "Check the search values.";
+    }
+    default:
+      return `Availability check failed (${err.code}).`;
+  }
+}
+
+export function emptyReasonText(reason: AvailabilityView["reason"]): string {
+  if (reason === "QUOTA_EXCEEDED") {
+    return "Your department's quota is full for this interval.";
+  }
+  return "No eligible vehicle is free for the whole period at this hub.";
+}
+
+function batteryText(vehicle: AvailabilityVehicle) {
+  if (vehicle.batteryUnknown || vehicle.batteryPercent == null) {
+    return vehicle.batteryObservedAt
+      ? `battery unknown (last reading ${formatInstant(vehicle.batteryObservedAt)})`
+      : "battery unknown (never reported)";
+  }
+  return `${vehicle.batteryPercent}% battery`;
+}
+
 export function Bookings() {
   const [hubs, setHubs] = useState<HubOption[]>([]);
   const [bookings, setBookings] = useState<BookingView[]>([]);
+  const [options, setOptions] = useState<AvailabilityOptions | null>(null);
   const [loading, setLoading] = useState(true);
   const [hubId, setHubId] = useState("");
-  const [type, setType] = useState<string>(VEHICLE_TYPES[0]);
+  const [type, setType] = useState<string>(FALLBACK_TYPES[0]);
   const [start, setStart] = useState("now");
   const [durationMinutes, setDurationMinutes] = useState(30);
+  const [searching, setSearching] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [result, setResult] = useState<AvailabilityView | null>(null);
   const [alternatives, setAlternatives] = useState<BookingAlternatives | null>(null);
   const [confirmed, setConfirmed] = useState<BookingView | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [h, b] = await Promise.all([
+      const [h, b, o] = await Promise.all([
         api<HubOption[]>("/api/v1/hubs"),
         api<{ items: BookingView[]; total: number }>("/api/v1/bookings"),
+        api<AvailabilityOptions>("/api/v1/availability/options").catch(() => null),
       ]);
       setHubs(h);
       setBookings(b.items);
-      if (h.length > 0 && !hubId) setHubId(h[0].id);
+      setOptions(o);
+      setHubId((current) => current || h[0]?.id || "");
+      if (o) {
+        const eligible = o.eligibleTypes;
+        setType((current) => (eligible.length === 0 || eligible.includes(current) ? current : eligible[0]));
+      }
     } catch {
       setError("Could not load hubs or bookings.");
     } finally {
       setLoading(false);
     }
-  }, [hubId]);
+  }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  async function submit(e: React.FormEvent) {
+  const eligibleTypes = options?.eligibleTypes.length ? options.eligibleTypes : FALLBACK_TYPES;
+
+  function clearResult() {
+    setResult(null);
+    setAlternatives(null);
+    setConfirmed(null);
+  }
+
+  async function runSearch(
+    overrides: {
+      hubId?: string;
+      type?: string;
+      start?: string;
+      durationMinutes?: number;
+    } = {},
+  ) {
+    const values = { hubId, type, start, durationMinutes, ...overrides };
+    if (searching || !values.hubId) return;
+    setSearching(true);
+    setError(null);
+    setFieldErrors({});
+    setAlternatives(null);
+    setConfirmed(null);
+    setResult(null);
+    try {
+      const query = new URLSearchParams({
+        hubId: values.hubId,
+        type: values.type,
+        start: values.start,
+        durationMinutes: String(values.durationMinutes),
+      });
+      const found = await api<AvailabilityView>(`/api/v1/availability?${query}`);
+      setResult(found);
+      setHubId(values.hubId);
+      setType(values.type);
+      setStart(values.start);
+      setDurationMinutes(values.durationMinutes);
+    } catch (err) {
+      setError(formatSearchError(err));
+      setFieldErrors(fieldErrorsOf(err));
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function search(e: React.FormEvent) {
     e.preventDefault();
+    await runSearch();
+  }
+
+  async function confirmBooking() {
     if (submitting || !hubId) return;
     setSubmitting(true);
     setError(null);
+    setFieldErrors({});
     setAlternatives(null);
-    setConfirmed(null);
     try {
       const key = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `bk-${Date.now()}`;
       const created = await api<BookingView>("/api/v1/bookings", {
@@ -136,6 +261,7 @@ export function Bookings() {
         body: { hubId, type, start, durationMinutes },
       });
       setConfirmed(created);
+      setResult(null);
       await load();
     } catch (err) {
       setError(formatBookingError(err));
@@ -145,13 +271,28 @@ export function Bookings() {
     }
   }
 
+  function tryAlternative(next: { start?: string; hubId?: string }) {
+    void runSearch(next);
+  }
+
+  const descriptionId = (field: string) => (fieldErrors[field] ? `${field}-error` : undefined);
+
   return (
     <section className="panel" aria-label="Bookings">
       <h2>Book a vehicle</h2>
-      <form onSubmit={submit} className="stack">
+      <form onSubmit={search} className="stack" aria-busy={searching}>
         <label>
           Hub
-          <select value={hubId} onChange={(e) => setHubId(e.target.value)} disabled={loading}>
+          <select
+            value={hubId}
+            onChange={(e) => {
+              setHubId(e.target.value);
+              clearResult();
+              setFieldErrors((current) => ({ ...current, hubId: "" }));
+            }}
+            disabled={loading}
+            aria-describedby={descriptionId("hubId")}
+          >
             {hubs.map((h) => (
               <option key={h.id} value={h.id}>
                 {h.name}
@@ -159,33 +300,140 @@ export function Bookings() {
             ))}
           </select>
         </label>
+        {fieldErrors.hubId && (
+          <p className="error" id="hubId-error" role="alert">
+            {fieldErrors.hubId}
+          </p>
+        )}
         <label>
           Vehicle type
-          <select value={type} onChange={(e) => setType(e.target.value)}>
-            {VEHICLE_TYPES.map((t) => (
+          <select
+            value={type}
+            onChange={(e) => {
+              setType(e.target.value);
+              clearResult();
+              setFieldErrors((current) => ({ ...current, type: "" }));
+            }}
+            aria-describedby={descriptionId("type")}
+          >
+            {eligibleTypes.map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>
             ))}
           </select>
         </label>
+        {fieldErrors.type && (
+          <p className="error" id="type-error" role="alert">
+            {fieldErrors.type}
+          </p>
+        )}
         <label>
-          Start (now or ISO-8601)
-          <input value={start} onChange={(e) => setStart(e.target.value)} />
+          Start (&quot;now&quot; or ISO-8601 with offset)
+          <input
+            value={start}
+            onChange={(e) => {
+              setStart(e.target.value);
+              clearResult();
+              setFieldErrors((current) => ({ ...current, start: "" }));
+            }}
+            placeholder="2026-12-15T14:00:00Z"
+            aria-describedby={descriptionId("start")}
+          />
         </label>
+        {fieldErrors.start && (
+          <p className="error" id="start-error" role="alert">
+            {fieldErrors.start}
+          </p>
+        )}
         <label>
           Duration (minutes)
           <input
             type="number"
             min={1}
+            max={options?.maxDurationMinutes}
             value={durationMinutes}
-            onChange={(e) => setDurationMinutes(Number(e.target.value))}
+            onChange={(e) => {
+              setDurationMinutes(Number(e.target.value));
+              clearResult();
+              setFieldErrors((current) => ({ ...current, durationMinutes: "" }));
+            }}
+            aria-describedby={descriptionId("durationMinutes")}
           />
         </label>
-        <button type="submit" aria-disabled={submitting || !hubId}>
-          {submitting ? "Booking…" : "Confirm booking"}
+        {fieldErrors.durationMinutes && (
+          <p className="error" id="durationMinutes-error" role="alert">
+            {fieldErrors.durationMinutes}
+          </p>
+        )}
+        <p className="muted">
+          Up to {options?.maxDurationMinutes ?? 120} minutes, starting within {options?.horizonDays ?? 30} days.
+        </p>
+        <button type="submit" aria-disabled={searching || !hubId}>
+          {searching ? "Checking availability…" : "Check availability"}
         </button>
       </form>
+
+      {result && (
+        <section
+          className="stack"
+          aria-label="Availability result"
+          aria-live="polite"
+          data-testid="availability-result"
+        >
+          <h3>
+            {result.vehicles.length > 0
+              ? `${result.vehicles.length} vehicle${result.vehicles.length === 1 ? "" : "s"} available`
+              : "No vehicle available"}
+          </h3>
+          <p className="muted">
+            {formatInstant(result.start)} to {formatInstant(result.end)}. Checked at {formatInstant(result.evaluatedAt)}
+            . This is not a reservation; confirming re-checks every condition.
+          </p>
+          {result.vehicles.length > 0 ? (
+            <>
+              <ul className="stack" aria-label="Available vehicles">
+                {result.vehicles.map((vehicle) => (
+                  <li key={vehicle.identifier}>
+                    <strong>{vehicle.identifier}</strong> — {vehicle.type} — {batteryText(vehicle)}
+                  </li>
+                ))}
+              </ul>
+              <button type="button" onClick={() => void confirmBooking()} aria-disabled={submitting}>
+                {submitting ? "Booking…" : "Confirm booking"}
+              </button>
+            </>
+          ) : (
+            <div className="stack">
+              <p className="muted" role="status">
+                {emptyReasonText(result.reason)}
+              </p>
+              {result.alternatives && (
+                <div className="stack" aria-label="Search alternatives">
+                  {result.alternatives.nextFreeStart && (
+                    <button
+                      type="button"
+                      onClick={() => tryAlternative({ start: result.alternatives!.nextFreeStart!.start })}
+                    >
+                      Try {formatInstant(result.alternatives.nextFreeStart.start)} at this hub (
+                      {result.alternatives.nextFreeStart.vehicleCount} available)
+                    </button>
+                  )}
+                  {result.alternatives.otherHubs.map((hub) => (
+                    <button key={hub.hubId} type="button" onClick={() => tryAlternative({ hubId: hub.hubId })}>
+                      Try {hub.name} at the same time ({hub.vehicleCount} available)
+                    </button>
+                  ))}
+                  {!result.alternatives.nextFreeStart && result.alternatives.otherHubs.length === 0 && (
+                    <p className="muted">No alternative time or hub was found within the booking horizon.</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
       {error && (
         <div className="stack">
           <p className="error" role="alert">
@@ -197,9 +445,8 @@ export function Bookings() {
                 <button
                   type="button"
                   onClick={() => {
-                    setStart(alternatives.nextFreeStart!.start);
                     setError(null);
-                    setAlternatives(null);
+                    tryAlternative({ start: alternatives.nextFreeStart!.start });
                   }}
                 >
                   Try {formatInstant(alternatives.nextFreeStart.start)} at this hub (
@@ -211,9 +458,8 @@ export function Bookings() {
                   key={hub.hubId}
                   type="button"
                   onClick={() => {
-                    setHubId(hub.hubId);
                     setError(null);
-                    setAlternatives(null);
+                    tryAlternative({ hubId: hub.hubId });
                   }}
                 >
                   Try {hub.name} at the same time ({hub.vehicleCount} available)
@@ -258,10 +504,7 @@ export function Bookings() {
                   <td>
                     {b.status}
                     {b.warnings?.includes("VEHICLE_WITHDRAWN") && (
-                      <span className="error">
-                        {" "}
-                        — vehicle withdrawn, a replacement is being searched
-                      </span>
+                      <span className="error"> — vehicle withdrawn, a replacement is being searched</span>
                     )}
                   </td>
                 </tr>
