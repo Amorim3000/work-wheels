@@ -140,7 +140,6 @@ public class SecurityConfiguration {
                 .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicles", "/api/v1/vehicles/*")
                 .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
-<<<<<<< HEAD
                 // WW-30 bookings: EMPLOYEE only; HEAD follows GET.
                 .requestMatchers(HttpMethod.POST, "/api/v1/bookings")
                 .hasRole("EMPLOYEE")
