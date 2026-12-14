@@ -61,9 +61,30 @@ class AuthentikClientTest {
                     } else if (exchange.getRequestMethod().equals("DELETE")) {
                         status = deleteStatus.get();
                         json = "";
+                    } else if (path.contains("uuid=sub-known")) {
+                        json =
+                                "{\"results\":[{\"uuid\":\"sub-known\",\"name\":\"Ana Known\",\"username\":\"known\"}]}";
+                    } else if (path.contains("uuid=sub-ignored-filter")) {
+                        json =
+                                "{\"results\":[{\"uuid\":\"someone-else\",\"name\":\"Wrong Person\",\"username\":\"wrong\"}]}";
+                    } else if (path.contains("uuid=sub-nameless")) {
+                        json =
+                                "{\"results\":[{\"uuid\":\"sub-nameless\",\"name\":\" \",\"username\":\"nameless\"}]}";
                     } else if (path.contains("email=known@example.test")
                             || path.contains("username=known")) {
                         json = "{\"results\":[{\"uuid\":\"sub-known\"}]}";
+                    } else if (path.equals("/api/v3/core/users/?uuid=sub-active")) {
+                        json =
+                                "{\"results\":[{\"pk\":7,\"uuid\":\"sub-active\",\"is_active\":true}]}";
+                    } else if (path.equals("/api/v3/core/users/?uuid=sub-off")) {
+                        json =
+                                "{\"results\":[{\"pk\":8,\"uuid\":\"sub-off\",\"is_active\":false}]}";
+                    } else if (path.equals("/api/v3/core/users/?uuid=sub-unfiltered")) {
+                        // An Authentik that ignored the filter: the first page of every user.
+                        json =
+                                "{\"results\":[{\"pk\":9,\"uuid\":\"someone-else\",\"is_active\":true}]}";
+                    } else if (path.equals("/api/v3/core/users/?uuid=sub-not-a-list")) {
+                        json = "{}";
                     } else if (path.startsWith("/api/v3/core/users/")) {
                         json = "{\"results\":[]}";
                     }
@@ -106,6 +127,43 @@ class AuthentikClientTest {
                         "\"flow\":\"flow-pk\"",
                         "a@example.test",
                         "2030-01-01T00:00:00Z");
+    }
+
+    @Test
+    void disableUserFindsTheUserByUuidAndPatchesOnlyIsActive() {
+        assertThat(client.disableUser("sub-active"))
+                .isEqualTo(AuthentikClient.DisableResult.DISABLED);
+
+        assertThat(requests)
+                .containsExactly(
+                        "GET /api/v3/core/users/?uuid=sub-active auth=Bearer service-token",
+                        "PATCH /api/v3/core/users/7/ auth=Bearer service-token");
+        assertThat(bodies.get(1)).isEqualTo("{\"is_active\":false}");
+    }
+
+    @Test
+    void disableUserIsIdempotentAndReportsAUserThatDoesNotExist() {
+        assertThat(client.disableUser("sub-off")).isEqualTo(AuthentikClient.DisableResult.DISABLED);
+        assertThat(client.disableUser("sub-gone"))
+                .isEqualTo(AuthentikClient.DisableResult.NO_SUCH_USER);
+        assertThat(requests).noneMatch(r -> r.startsWith("PATCH"));
+    }
+
+    @Test
+    void disableUserFailsClosedWhenTheUuidFilterIsIgnored() {
+        // Security review 2026-12-12: never report "no such user" (sync DONE) for a user that
+        // may still be active.
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> client.disableUser("sub-unfiltered"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(requests).noneMatch(r -> r.startsWith("PATCH"));
+    }
+
+    @Test
+    void disableUserKeepsTheSynchronizationPendingWhenTheAnswerIsNotAUserList() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> client.disableUser("sub-not-a-list"))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -162,5 +220,24 @@ class AuthentikClientTest {
     void userUuidReturnsTheImmutableSubjectOrNothing() {
         assertThat(client.userUuid("known")).isEqualTo(Optional.of("sub-known"));
         assertThat(client.userUuid("nobody")).isEmpty();
+    }
+
+    @Test
+    void displayNameReadsTheNameOfTheUserWithThatUuid() {
+        assertThat(client.displayName("sub-known")).contains("Ana Known");
+        assertThat(requests)
+                .containsExactly(
+                        "GET /api/v3/core/users/?uuid=sub-known auth=Bearer service-token");
+    }
+
+    @Test
+    void displayNameFallsBackToTheUsernameWhenTheNameIsBlankAndIsEmptyForAnUnknownUser() {
+        assertThat(client.displayName("sub-nameless")).contains("nameless");
+        assertThat(client.displayName("sub-missing")).isEmpty();
+    }
+
+    @Test
+    void displayNameIgnoresAnAnswerForAnotherUserSoAnIgnoredFilterNeverGivesTheWrongName() {
+        assertThat(client.displayName("sub-ignored-filter")).isEmpty();
     }
 }

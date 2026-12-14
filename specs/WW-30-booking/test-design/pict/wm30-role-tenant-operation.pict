@@ -1,0 +1,7 @@
+# Draft / Pending independent approval. Designed only; not executed, not approved.
+# WW-30 (AC8, BR17) role x tenant relation x operation, 3-way. Status: designed, NOT executed, not approved. 7 x 4 x 3 = 84 rows: run in full.
+Role:      anonymous, employee_with_department, employee_without_department, deactivated_employee, client_manager, fleet_manager, technician
+Resource:  own_booking_or_hub, same_org_other_user, other_org, unknown_id
+Operation: create_booking, list_bookings, read_booking
+# Not every pair is meaningful (create_booking has no "resource" except the hub): "Resource" means the hub for create_booking and the
+# booking for read_booking; for list_bookings it is ignored and the rows collapse to one per role (7 rows).

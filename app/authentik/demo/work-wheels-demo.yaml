@@ -81,6 +81,16 @@ entries:
       email: platform.admin@example.test
       password: !Env WW_DEMO_PASSWORD
       groups: [!KeyOf admin]
+  # WW-86 / #108: one synthetic person who is both Fleet Manager and administrator.
+  - model: authentik_core.user
+    id: ops_admin
+    identifiers:
+      username: ops.admin
+    attrs:
+      name: Operations Administrator
+      email: ops.admin@example.test
+      password: !Env WW_DEMO_PASSWORD
+      groups: [!KeyOf fleet_manager, !KeyOf admin]
   - model: authentik_core.user
     id: sofia_lima
     identifiers:

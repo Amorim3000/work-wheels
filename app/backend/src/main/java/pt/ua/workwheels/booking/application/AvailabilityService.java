@@ -1,0 +1,340 @@
+package pt.ua.workwheels.booking.application;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.booking.domain.Availability;
+import pt.ua.workwheels.booking.domain.BookingInterval;
+import pt.ua.workwheels.booking.domain.BookingRefusalCode;
+import pt.ua.workwheels.booking.domain.QuotaPolicy;
+import pt.ua.workwheels.fleet.api.CandidateVehicle;
+import pt.ua.workwheels.fleet.api.HubVehicles;
+import pt.ua.workwheels.organization.api.DepartmentQuotaQuery;
+import pt.ua.workwheels.organization.api.HubView;
+import pt.ua.workwheels.organization.api.Hubs;
+import pt.ua.workwheels.organization.api.UseRules;
+import pt.ua.workwheels.organization.api.UseRulesApi;
+import pt.ua.workwheels.telemetry.api.FreshnessPolicy;
+import pt.ua.workwheels.telemetry.api.LatestTelemetry;
+import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
+
+@Service
+public class AvailabilityService {
+    public record NextFreeStart(Instant start, Instant end, int vehicleCount) {}
+
+    public record OtherHub(UUID hubId, String name, int distanceMeters, int vehicleCount) {}
+
+    public record Alternatives(NextFreeStart nextFreeStart, List<OtherHub> otherHubs) {
+        public static final Alternatives EMPTY = new Alternatives(null, List.of());
+    }
+
+    private static final int MAX_PROBES = 20;
+    private static final int MAX_OTHER_HUBS_EXAMINED = 10;
+    private static final int MAX_OTHER_HUBS_RETURNED = 3;
+    private static final Duration ALTERNATIVES_BUDGET = Duration.ofMillis(150);
+    private static final Duration HORIZON = Duration.ofDays(30);
+
+    private final BookingStore repository;
+    private final HubVehicles hubVehicles;
+    private final Hubs hubs;
+    private final UseRulesApi useRules;
+    private final DepartmentQuotaQuery quotaQuery;
+    private final LatestTelemetryQuery telemetry;
+    private final FreshnessPolicy freshnessPolicy;
+    private final Clock clock;
+    private final TransactionTemplate readOnlyTx;
+
+    public AvailabilityService(
+            BookingStore repository,
+            HubVehicles hubVehicles,
+            Hubs hubs,
+            UseRulesApi useRules,
+            DepartmentQuotaQuery quotaQuery,
+            LatestTelemetryQuery telemetry,
+            FreshnessPolicy freshnessPolicy,
+            Clock clock,
+            PlatformTransactionManager txManager) {
+        this.repository = repository;
+        this.hubVehicles = hubVehicles;
+        this.hubs = hubs;
+        this.useRules = useRules;
+        this.quotaQuery = quotaQuery;
+        this.telemetry = telemetry;
+        this.freshnessPolicy = freshnessPolicy;
+        this.clock = clock;
+        this.readOnlyTx = new TransactionTemplate(txManager);
+        this.readOnlyTx.setReadOnly(true);
+        this.readOnlyTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    public List<Availability.VehicleFacts> toVehicleFacts(
+            UUID organizationId,
+            List<CandidateVehicle> candidates,
+            BookingInterval blockedInterval,
+            Instant start,
+            boolean loadTelemetry) {
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = candidates.stream().map(CandidateVehicle::id).toList();
+        Map<UUID, List<BookingInterval>> overlaps =
+                repository.overlappingBlockedByVehicle(organizationId, ids, blockedInterval);
+        Map<UUID, Instant> prevBlocked =
+                repository.previousBlockedUntilByVehicle(organizationId, ids, start);
+        Map<UUID, LatestTelemetry> telByVehicle =
+                loadTelemetry ? telemetry.findByVehicleIds(ids) : Map.of();
+
+        Instant now = clock.instant();
+        List<Availability.VehicleFacts> facts = new ArrayList<>(candidates.size());
+        for (CandidateVehicle c : candidates) {
+            LatestTelemetry lt = telByVehicle.get(c.id());
+            Availability.BatteryFacts bf = null;
+            if (lt != null) {
+                boolean fresh = !freshnessPolicy.assess(lt, now).stale();
+                bf = new Availability.BatteryFacts(lt.batteryPercent(), fresh);
+            }
+            facts.add(
+                    new Availability.VehicleFacts(
+                            c.id(),
+                            c.identifier(),
+                            c.type(),
+                            c.state(),
+                            c.active(),
+                            c.organizationId(),
+                            c.currentHubId(),
+                            c.relocating(),
+                            bf,
+                            overlaps.getOrDefault(c.id(), List.of()),
+                            prevBlocked.get(c.id())));
+        }
+        return facts;
+    }
+
+    public Alternatives computeAlternativesSafe(
+            UUID organizationId,
+            UUID departmentId,
+            HubView requestedHub,
+            String type,
+            Instant start,
+            Duration duration,
+            BookingRefusalCode refusalCode,
+            boolean startsNow) {
+        try {
+            return readOnlyTx.execute(status ->
+                    computeAlternatives(
+                            organizationId,
+                            departmentId,
+                            requestedHub,
+                            type,
+                            start,
+                            duration,
+                            refusalCode,
+                            startsNow));
+        } catch (RuntimeException e) {
+            return Alternatives.EMPTY;
+        }
+    }
+
+    private Alternatives computeAlternatives(
+            UUID organizationId,
+            UUID departmentId,
+            HubView requestedHub,
+            String type,
+            Instant start,
+            Duration duration,
+            BookingRefusalCode refusalCode,
+            boolean startsNow) {
+        Instant deadline = Instant.now().plus(ALTERNATIVES_BUDGET);
+        Optional<UseRules> rulesOpt = useRules.rulesFor(organizationId);
+        if (rulesOpt.isEmpty()) {
+            return Alternatives.EMPTY;
+        }
+        UseRules rules = rulesOpt.get();
+        Set<String> eligibleTypes = useRules.eligibleTypes(departmentId);
+        if (!eligibleTypes.contains(type)) {
+            return Alternatives.EMPTY;
+        }
+        int effectiveQuota =
+                quotaQuery.quotaOf(departmentId).map(d -> d.effectiveQuota()).orElse(0);
+        Instant now = clock.instant();
+        Instant horizon = now.plus(HORIZON);
+
+        NextFreeStart nextFree =
+                findNextFreeStart(
+                        organizationId,
+                        departmentId,
+                        requestedHub.id(),
+                        type,
+                        start,
+                        duration,
+                        rules,
+                        eligibleTypes,
+                        effectiveQuota,
+                        refusalCode,
+                        horizon,
+                        deadline);
+
+        List<OtherHub> otherHubs =
+                refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
+                        ? List.of()
+                        : findOtherHubs(
+                                organizationId,
+                                requestedHub,
+                                type,
+                                start,
+                                duration,
+                                rules,
+                                eligibleTypes,
+                                startsNow,
+                                deadline);
+        return new Alternatives(nextFree, otherHubs);
+    }
+
+    private NextFreeStart findNextFreeStart(
+            UUID organizationId,
+            UUID departmentId,
+            UUID hubId,
+            String type,
+            Instant start,
+            Duration duration,
+            UseRules rules,
+            Set<String> eligibleTypes,
+            int effectiveQuota,
+            BookingRefusalCode refusalCode,
+            Instant horizon,
+            Instant deadline) {
+        List<Instant> probes =
+                refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
+                        ? repository.distinctQuotaEndCandidates(
+                                organizationId, departmentId, start, horizon)
+                        : repository.distinctBlockedUntilCandidates(
+                                organizationId, hubId, type, start, horizon);
+        List<CandidateVehicle> candidates = hubVehicles.candidates(hubId, type);
+        int tested = 0;
+        for (Instant probeStart : probes) {
+            if (tested >= MAX_PROBES || Instant.now().isAfter(deadline)) {
+                break;
+            }
+            tested++;
+            Instant probeEnd = probeStart.plus(duration);
+            BookingInterval usage = BookingInterval.of(probeStart, probeEnd);
+            List<BookingInterval> deptIntervals =
+                    repository.overlappingQuotaIntervals(organizationId, departmentId, usage);
+            if (!QuotaPolicy.admits(deptIntervals, usage, effectiveQuota)) {
+                continue;
+            }
+            BookingInterval blocked =
+                    BookingInterval.of(probeStart, probeEnd.plus(rules.turnaround()));
+            List<Availability.VehicleFacts> facts =
+                    toVehicleFacts(organizationId, candidates, blocked, probeStart, false);
+            Availability.AssignRequest req =
+                    new Availability.AssignRequest(
+                            organizationId,
+                            hubId,
+                            type,
+                            blocked,
+                            probeStart,
+                            false,
+                            rules.minBatteryPercent(),
+                            eligibleTypes,
+                            Availability.EligibilityMode.LIVE);
+            Availability.AssignResult res = Availability.assign(req, facts);
+            if (!res.ranked().isEmpty()) {
+                return new NextFreeStart(
+                        probeStart.truncatedTo(ChronoUnit.MICROS),
+                        probeEnd.truncatedTo(ChronoUnit.MICROS),
+                        res.ranked().size());
+            }
+        }
+        return null;
+    }
+
+    private List<OtherHub> findOtherHubs(
+            UUID organizationId,
+            HubView requestedHub,
+            String type,
+            Instant start,
+            Duration duration,
+            UseRules rules,
+            Set<String> eligibleTypes,
+            boolean startsNow,
+            Instant deadline) {
+        List<HubView> orgHubs =
+                hubs.list(organizationId).stream()
+                        .filter(h -> !h.id().equals(requestedHub.id()))
+                        .sorted(
+                                Comparator.comparingInt(
+                                                (HubView h) -> distanceMeters(requestedHub, h))
+                                        .thenComparing(HubView::name)
+                                        .thenComparing(HubView::id))
+                        .limit(MAX_OTHER_HUBS_EXAMINED)
+                        .toList();
+
+        BookingInterval blocked =
+                BookingInterval.of(start, start.plus(duration).plus(rules.turnaround()));
+        List<OtherHub> result = new ArrayList<>();
+        for (HubView hub : orgHubs) {
+            if (result.size() >= MAX_OTHER_HUBS_RETURNED || Instant.now().isAfter(deadline)) {
+                break;
+            }
+            List<CandidateVehicle> candidates = hubVehicles.candidates(hub.id(), type);
+            if (candidates.isEmpty()) {
+                continue;
+            }
+            List<Availability.VehicleFacts> facts =
+                    toVehicleFacts(organizationId, candidates, blocked, start, startsNow);
+            Availability.AssignRequest req =
+                    new Availability.AssignRequest(
+                            organizationId,
+                            hub.id(),
+                            type,
+                            blocked,
+                            start,
+                            startsNow,
+                            rules.minBatteryPercent(),
+                            eligibleTypes,
+                            Availability.EligibilityMode.LIVE);
+            Availability.AssignResult res = Availability.assign(req, facts);
+            if (!res.ranked().isEmpty()) {
+                result.add(
+                        new OtherHub(
+                                hub.id(),
+                                hub.name(),
+                                distanceMeters(requestedHub, hub),
+                                res.ranked().size()));
+            }
+        }
+        return result;
+    }
+
+    private static int distanceMeters(HubView a, HubView b) {
+        if (a.latitude() == null
+                || a.longitude() == null
+                || b.latitude() == null
+                || b.longitude() == null) {
+            return Integer.MAX_VALUE;
+        }
+        double lat1 = Math.toRadians(a.latitude().doubleValue());
+        double lon1 = Math.toRadians(a.longitude().doubleValue());
+        double lat2 = Math.toRadians(b.latitude().doubleValue());
+        double lon2 = Math.toRadians(b.longitude().doubleValue());
+        double dLat = lat2 - lat1;
+        double dLon = lon2 - lon1;
+        double h =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                        + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return (int) Math.round(6_371_000.0 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)));
+    }
+}

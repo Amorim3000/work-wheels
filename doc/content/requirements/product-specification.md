@@ -3,6 +3,8 @@
 !!! note "Dated snapshot (v1, 2026-11-25): not the authority"
     The current Product Specification is the Google Doc linked from the [information ownership](../development/information-ownership.md) page. This Markdown is the source of the archived checkpoint PDF in `docs/` and is not edited as policy. Current requirement identifiers: [product baseline](../requirements/product-baseline.md).
 
+    **Older snapshot: do not cite section numbers from this copy.** Its numbering does not match the numbered sections of the current Google Doc. Take numbered spec references (and QA Manual ones) only from the Google Docs.
+
 
 | Item | Value |
 | --- | --- |

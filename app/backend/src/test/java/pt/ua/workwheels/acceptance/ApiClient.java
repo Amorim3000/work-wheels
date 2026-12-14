@@ -19,6 +19,7 @@ public class ApiClient {
     private final HttpClient http = HttpClient.newHttpClient();
     private final Environment environment;
     private Persona persona;
+    private String token;
     private HttpResponse<String> last;
 
     @Autowired
@@ -32,12 +33,18 @@ public class ApiClient {
      */
     enum Persona {
         FLEET_MANAGER,
+        EMPLOYEE,
+        TECHNICIAN,
+        OTHER_TECHNICIAN,
         CLIENT_MANAGER_OF_UNRELATED_ORGANIZATION,
         CLIENT_MANAGER_OF_OTHER_ORGANIZATION;
 
         String token() {
             return switch (this) {
                 case FLEET_MANAGER -> TestTokens.fleetManager();
+                case EMPLOYEE -> TestTokens.employee();
+                case TECHNICIAN -> TestTokens.technician();
+                case OTHER_TECHNICIAN -> TestTokens.token("bruno.sousa", "work-wheels-technician");
                 case CLIENT_MANAGER_OF_UNRELATED_ORGANIZATION -> TestTokens.clientManager();
                 case CLIENT_MANAGER_OF_OTHER_ORGANIZATION ->
                         FleetTestConfiguration.otherClientManagerToken();
@@ -47,6 +54,13 @@ public class ApiClient {
 
     void signInAs(Persona persona) {
         this.persona = persona;
+        this.token = null;
+    }
+
+    /** Any signed test token (WW-105 personas of per-scenario organizations); null = anonymous. */
+    void signInWithToken(String token) {
+        this.persona = null;
+        this.token = token;
     }
 
     HttpResponse<String> send(String method, String path, String jsonBody) {
@@ -56,6 +70,8 @@ public class ApiClient {
                         .header("Accept", "application/json");
         if (persona != null) {
             request.header("Authorization", "Bearer " + persona.token());
+        } else if (token != null) {
+            request.header("Authorization", "Bearer " + token);
         }
         if (jsonBody == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
@@ -76,5 +92,24 @@ public class ApiClient {
 
     HttpResponse<String> last() {
         return last;
+    }
+
+    /** The response later Then steps read, when a step sent several requests (WW-23). */
+    void setLast(HttpResponse<String> response) {
+        this.last = response;
+    }
+
+    /** The bearer token of the signed-in caller, or null when anonymous. */
+    String currentToken() {
+        return persona != null ? persona.token() : token;
+    }
+
+    /**
+     * A separate driver with the same server and the given token (concurrent calls, side reads).
+     */
+    ApiClient copyWithToken(String token) {
+        ApiClient copy = new ApiClient(environment);
+        copy.signInWithToken(token);
+        return copy;
     }
 }

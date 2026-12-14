@@ -1,0 +1,6 @@
+[      77ms] [ERROR] Failed to load resource: the server responded with a status of 401 () @ http://localhost:3040/api/v1/me:1
+[   42022ms] [ERROR] Failed to load resource: the server responded with a status of 409 () @ http://localhost:3040/api/v1/vehicles:1
+[   93562ms] [ERROR] Failed to load resource: the server responded with a status of 409 () @ http://localhost:3040/api/v1/vehicles:1
+[  106466ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://localhost:3040/api/v1/vehicles:1
+[  108047ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ http://localhost:3040/api/v1/organizations:1
+[    3203ms] [ERROR] Failed to load resource: the server responded with a status of 409 () @ http://localhost:3040/api/v1/vehicles/b4ef1bdf-8edb-4af6-95a1-e80ac3b60da7:1
