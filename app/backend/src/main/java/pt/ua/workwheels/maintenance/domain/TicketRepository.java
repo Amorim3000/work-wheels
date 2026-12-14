@@ -30,5 +30,8 @@ public interface TicketRepository {
 
     List<Ticket> findAllUnresolved();
 
+    /** Unresolved tickets whose assignee is this subject; the technician's own list (BR17). */
+    List<Ticket> findUnresolvedAssignedTo(String subject);
+
     boolean existsUnresolvedBlocking(UUID vehicleId);
 }

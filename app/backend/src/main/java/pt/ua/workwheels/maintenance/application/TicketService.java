@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +16,7 @@ import pt.ua.workwheels.maintenance.domain.NotATechnicianException;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
+import pt.ua.workwheels.maintenance.domain.TicketOrder;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
 import pt.ua.workwheels.maintenance.domain.TicketStatus;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
@@ -154,10 +154,7 @@ public class TicketService {
     public List<TicketView> listUnresolved() {
         Instant now = clock.instant();
         List<Ticket> unresolved = new ArrayList<>(tickets.findAllUnresolved());
-        unresolved.sort(
-                Comparator.comparing(Ticket::priority)
-                        .thenComparing(Ticket::deadline)
-                        .thenComparing(Ticket::id));
+        unresolved.sort(TicketOrder.forTechnician());
         Map<UUID, String> identifiers = new HashMap<>();
         return unresolved.stream()
                 .map(t -> {

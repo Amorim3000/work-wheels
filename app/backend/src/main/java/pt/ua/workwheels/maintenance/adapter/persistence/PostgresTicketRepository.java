@@ -114,6 +114,13 @@ class PostgresTicketRepository implements TicketRepository {
     }
 
     @Override
+    public List<Ticket> findUnresolvedAssignedTo(String subject) {
+        return jpa.findUnresolvedAssignedTo(subject).stream()
+                .map(PostgresTicketRepository::toDomain)
+                .toList();
+    }
+
+    @Override
     public boolean existsUnresolvedBlocking(UUID vehicleId) {
         return jpa.existsUnresolvedBlocking(vehicleId);
     }
