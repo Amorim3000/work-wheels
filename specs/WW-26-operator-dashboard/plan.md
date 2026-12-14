@@ -14,7 +14,7 @@ Domain code free of Spring/JPA/MQTT; `reporting` uses only `api` packages and no
 ## Design
 ### New read interfaces (no write methods)
 - `fleet.api.FleetInventoryQuery.inventory()` returns `FleetInventory(states, types, vehicles)`; `InventoryVehicle(id, type, state, active, organizationId)`. Implemented by `fleet.application.FleetInventoryService` (read-only transaction in the **caller's** tenant scope) over a new port method `VehicleRepository.findAllStatuses()`, one JPQL projection (one statement, no attribute loading).
-- `maintenance.api.TicketSummaryQuery.summary()` returns `TicketSummary(open, unassigned, nearDeadline)`. Implemented by `TicketService.summary()`; the near-deadline flag of `listUnresolved` and of the summary is one private method (W26-D1).
+- `maintenance.api.TicketSummaryQuery.summary()` returns `TicketSummary(open, unassigned, nearDeadline)`. Implemented by `TicketService.summary()`; the list flag and the summary share one private time rule, `isWithinDeadlineThreshold`; the list adds "unassigned" and the summary counts every unresolved ticket (W26-D1, PO 2026-12-10).
 - `organization.api.ClientDirectory.clients()` returns `ClientOrganization(id, name)`; implemented by `Organizations` (existing `listClients`).
 
 ### Module `reporting` (`app/backend/src/main/java/pt/ua/workwheels/reporting/`)

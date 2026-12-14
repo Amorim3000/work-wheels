@@ -130,7 +130,7 @@ Feature: Fleet operator dashboard (US06)
     And the ticket of vehicle "WW-DSH-0063" is assigned to technician "carlos.mendes"
     When I open the ticket panel
     Then the response status is 200
-    And the ticket panel shows 3 more open, 2 more unassigned and 1 more near-deadline tickets than before
+    And the ticket panel shows 3 more open, 2 more unassigned and 2 more near-deadline tickets than before
 
   @TEST_WW-158 @AC5
   Scenario: Counts reflect the committed state while vehicles change concurrently
