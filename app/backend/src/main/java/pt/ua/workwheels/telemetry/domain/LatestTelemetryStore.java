@@ -1,6 +1,8 @@
 package pt.ua.workwheels.telemetry.domain;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,4 +20,7 @@ public interface LatestTelemetryStore {
     Write upsertIfNewer(UUID vehicleId, VehicleObservation observation, Instant receivedAt);
 
     Optional<StoredTelemetry> find(UUID vehicleId);
+
+    /** One query for many vehicles; the vehicle join makes row-level security apply. */
+    List<StoredTelemetry> findByVehicleIds(Collection<UUID> vehicleIds);
 }
