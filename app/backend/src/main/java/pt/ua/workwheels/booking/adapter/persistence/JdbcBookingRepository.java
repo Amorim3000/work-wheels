@@ -6,11 +6,14 @@ import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -412,6 +415,16 @@ public class JdbcBookingRepository implements BookingStore {
                                 }));
     }
 
+    /** The one rule for "this vehicle can no longer serve the booking" (sweep and warning). */
+    private static final String VEHICLE_WITHDRAWN =
+            """
+            (v.active = false
+             OR v.state IN ('MAINTENANCE', 'RETIRED')
+             OR v.organization_id IS DISTINCT FROM b.organization_id
+             OR v.current_hub_id IS DISTINCT FROM b.hub_id
+             OR v.relocating_to_hub_id IS NOT NULL)
+            """;
+
     public List<ReassignableBooking> findWithdrawnConfirmedBookings(Instant now) {
         return jdbc.sql(
                         """
@@ -420,13 +433,9 @@ public class JdbcBookingRepository implements BookingStore {
                         JOIN vehicle v ON v.id = b.vehicle_id
                         WHERE b.status = 'CONFIRMED'
                           AND b.no_show_deadline > ?
-                          AND (
-                              v.active = false
-                              OR v.state IN ('MAINTENANCE', 'RETIRED')
-                              OR v.organization_id IS DISTINCT FROM b.organization_id
-                              OR v.current_hub_id IS DISTINCT FROM b.hub_id
-                              OR v.relocating_to_hub_id IS NOT NULL
-                          )
+                          AND """
+                                + VEHICLE_WITHDRAWN
+                                + """
                         ORDER BY b.start_at ASC, b.id ASC
                         LIMIT 200
                         """)
@@ -436,6 +445,32 @@ public class JdbcBookingRepository implements BookingStore {
                                 rs.getObject("id", UUID.class),
                                 rs.getObject("organization_id", UUID.class)))
                 .list();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> withdrawnBookingIds(
+            UUID organizationId, String subject, Collection<UUID> bookingIds) {
+        if (bookingIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(
+                jdbc.sql(
+                                """
+                                SELECT b.id
+                                FROM booking b
+                                JOIN vehicle v ON v.id = b.vehicle_id
+                                WHERE b.organization_id = ?
+                                  AND b.subject = ?
+                                  AND b.status = 'CONFIRMED'
+                                  AND b.id IN (:ids)
+                                  AND """
+                                        + VEHICLE_WITHDRAWN)
+                        .param(organizationId)
+                        .param(subject)
+                        .param("ids", bookingIds)
+                        .query(UUID.class)
+                        .list());
     }
 
     public List<Instant> distinctBlockedUntilCandidates(

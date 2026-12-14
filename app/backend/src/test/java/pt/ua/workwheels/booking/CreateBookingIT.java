@@ -191,6 +191,99 @@ class CreateBookingIT {
     }
 
     @Test
+    void withdrawnVehicleWarningIsDerivedOnReadsAndNeverLeaksAnotherTenant() throws Exception {
+        Instant start =
+                Instant.now().plusSeconds(10800).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        String body =
+                mvc.perform(
+                                post("/api/v1/bookings")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                bookingJson(
+                                                        hubId,
+                                                        "ELECTRIC_BIKE",
+                                                        start.toString(),
+                                                        60)))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String bookingId = com.jayway.jsonpath.JsonPath.read(body, "$.id");
+
+        mvc.perform(get("/api/v1/bookings/" + bookingId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.warnings").isEmpty());
+
+        db.system(() -> {
+            jdbc.sql("UPDATE vehicle SET active = false WHERE id = ?").param(vehicleId).update();
+            return null;
+        });
+        mvc.perform(get("/api/v1/bookings").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].warnings[0]").value("VEHICLE_WITHDRAWN"));
+        mvc.perform(get("/api/v1/bookings/" + bookingId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.warnings[0]").value("VEHICLE_WITHDRAWN"));
+
+        // Active but in maintenance is the same warning; returning to service clears it.
+        db.system(() -> {
+            jdbc.sql("UPDATE vehicle SET active = true, state = 'MAINTENANCE' WHERE id = ?")
+                    .param(vehicleId)
+                    .update();
+            return null;
+        });
+        mvc.perform(get("/api/v1/bookings/" + bookingId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(jsonPath("$.warnings[0]").value("VEHICLE_WITHDRAWN"));
+        db.system(() -> {
+            jdbc.sql("UPDATE vehicle SET state = 'AVAILABLE' WHERE id = ?")
+                    .param(vehicleId)
+                    .update();
+            return null;
+        });
+        mvc.perform(get("/api/v1/bookings/" + bookingId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(jsonPath("$.warnings").isEmpty());
+
+        // Allocation to another organization: the owner still sees the booking and its warning,
+        // while the other organization sees neither that booking nor its vehicle.
+        Org otherOrg = db.client("Warning Other Org");
+        String otherEmployee =
+                db.member(otherOrg.id(), otherOrg.defaultDepartment(), Role.EMPLOYEE);
+        String otherToken = TestTokens.token(otherEmployee, "work-wheels-employee");
+        db.system(() -> {
+            jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE id = ?")
+                    .params(otherOrg.id(), vehicleId)
+                    .update();
+            return null;
+        });
+        mvc.perform(get("/api/v1/bookings/" + bookingId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.warnings[0]").value("VEHICLE_WITHDRAWN"));
+        mvc.perform(get("/api/v1/bookings/" + bookingId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("BOOKING_NOT_FOUND"));
+        mvc.perform(get("/api/v1/bookings").header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
+
+        db.system(() -> {
+            jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE id = ?")
+                    .params(org.id(), vehicleId)
+                    .update();
+            return null;
+        });
+        mvc.perform(get("/api/v1/bookings/" + bookingId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(jsonPath("$.warnings").isEmpty());
+    }
+
+    @Test
     void foreignHubReturns404AndCrossOrgReallocatedVehicleUsesSavepointFallback() throws Exception {
         Org otherOrg = db.client("Other Org");
         UUID foreignHub = UUID.randomUUID();
