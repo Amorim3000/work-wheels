@@ -56,9 +56,16 @@ class TelemetryServiceTest {
                 }
 
                 @Override
+                public void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+                    if (!"IN_USE".equals(bikeState)) {
+                        maintenanceCalls.add(vehicleId);
+                    }
+                }
+
+                @Override
                 public void markUnderMaintenanceUnlessInUse(
                         UUID vehicleId, pt.ua.workwheels.fleet.api.MaintenanceChange cause) {
-                    maintenanceCalls.add(vehicleId);
+                    markUnderMaintenanceUnlessInUse(vehicleId);
                 }
 
                 public boolean releaseFromMaintenance(
