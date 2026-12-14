@@ -59,7 +59,7 @@ class BookingConcurrencyIT {
         db.system(() -> {
             jdbc.sql(
                             "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version)"
-                                    + " VALUES (?, ?, 'SLO4 Hub', 'Aveiro Campus', 40.6300, -8.6500, 10, 0)")
+                                    + " VALUES (?, ?, 'SLO4 Hub', 'Aveiro Campus', 40.6300, -8.6500, 30, 0)")
                     .params(hubId, org.id())
                     .update();
             jdbc.sql(

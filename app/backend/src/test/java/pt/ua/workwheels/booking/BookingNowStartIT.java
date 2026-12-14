@@ -87,12 +87,25 @@ class BookingNowStartIT {
                     .update();
             return null;
         });
-        fleet.registerIfAbsent(
-                "WW-NOW-" + UUID.randomUUID().toString().substring(0, 8),
-                "ELECTRIC_BIKE",
-                Map.of("model", "Model X"),
-                org.id(),
-                hubId);
+        UUID vehicleId =
+                fleet.registerIfAbsent(
+                                "WW-NOW-" + UUID.randomUUID().toString().substring(0, 8),
+                                "ELECTRIC_BIKE",
+                                Map.of("model", "Model X"),
+                                org.id(),
+                                hubId)
+                        .id();
+        // A booking that starts immediately may only use a vehicle with a fresh, known battery
+        // (WW-87): seed one reading at the fixed clock instant.
+        db.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO vehicle_telemetry_state (vehicle_id, battery_percent, hub_id, locked,"
+                                    + " fault_codes, observed_at, received_at)"
+                                    + " VALUES (?, 80, ?, false, '{}', ?, ?)")
+                    .params(vehicleId, hubId.toString(), NOW, NOW)
+                    .update();
+            return null;
+        });
     }
 
     private String bookingJson(String start, int duration) {
