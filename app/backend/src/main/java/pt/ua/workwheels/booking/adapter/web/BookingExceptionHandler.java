@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import pt.ua.workwheels.api.Problems;
@@ -16,7 +17,7 @@ import pt.ua.workwheels.booking.application.BookingValidationException;
 import pt.ua.workwheels.booking.application.IdempotencyKeyReusedException;
 import pt.ua.workwheels.organization.api.AccountDeactivatedException;
 
-@RestControllerAdvice(assignableTypes = BookingController.class)
+@RestControllerAdvice(assignableTypes = {BookingController.class, AvailabilityController.class})
 public class BookingExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ProblemDetail> malformed(HttpMessageNotReadableException ex) {
@@ -35,6 +36,12 @@ public class BookingExceptionHandler {
     @ExceptionHandler(BookingNotFoundException.class)
     public ResponseEntity<ProblemDetail> notFound(BookingNotFoundException ex) {
         return Problems.response(HttpStatus.NOT_FOUND, ex.code(), ex.getMessage());
+    }
+
+    /** WW-29: an EMPLOYEE without a booking department is refused before any parameter is read. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> denied(AccessDeniedException ex) {
+        return Problems.response(HttpStatus.FORBIDDEN, "ACCESS_DENIED", ex.getMessage());
     }
 
     @ExceptionHandler(AccountDeactivatedException.class)

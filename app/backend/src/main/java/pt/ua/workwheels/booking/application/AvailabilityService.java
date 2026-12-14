@@ -8,9 +8,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -21,6 +23,8 @@ import pt.ua.workwheels.booking.domain.BookingRefusalCode;
 import pt.ua.workwheels.booking.domain.QuotaPolicy;
 import pt.ua.workwheels.fleet.api.CandidateVehicle;
 import pt.ua.workwheels.fleet.api.HubVehicles;
+import pt.ua.workwheels.organization.api.DepartmentNotFoundException;
+import pt.ua.workwheels.organization.api.DepartmentQuota;
 import pt.ua.workwheels.organization.api.DepartmentQuotaQuery;
 import pt.ua.workwheels.organization.api.HubView;
 import pt.ua.workwheels.organization.api.Hubs;
@@ -39,6 +43,36 @@ public class AvailabilityService {
     public record Alternatives(NextFreeStart nextFreeStart, List<OtherHub> otherHubs) {
         public static final Alternatives EMPTY = new Alternatives(null, List.of());
     }
+
+    /** Why an empty search listed nothing; {@code null} when vehicles were listed. */
+    public enum Reason {
+        QUOTA_EXCEEDED,
+        NO_VEHICLE_AVAILABLE
+    }
+
+    public record BatteryView(Integer percent, boolean unknown, Instant observedAt) {}
+
+    /** Internal view; the HTTP adapter never exposes {@code vehicleId} (BR20, FR-012). */
+    public record AvailableVehicle(
+            UUID vehicleId, String identifier, String type, BatteryView battery) {}
+
+    public record SearchRequest(
+            UUID organizationId,
+            UUID departmentId,
+            UUID hubId,
+            String type,
+            Instant start,
+            Duration duration,
+            boolean startsNow,
+            Instant now) {}
+
+    public record SearchResult(
+            Instant evaluatedAt,
+            Instant start,
+            Instant end,
+            List<AvailableVehicle> vehicles,
+            Reason reason,
+            Alternatives alternatives) {}
 
     private static final int MAX_PROBES = 20;
     private static final int MAX_OTHER_HUBS_EXAMINED = 10;
@@ -79,12 +113,134 @@ public class AvailabilityService {
         this.readOnlyTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
+    /**
+     * WW-29 search: the same rules as {@code CreateBooking}, read-only and without any lock. It
+     * reserves nothing; the booking re-checks under its own transaction (FR-016, FR-017).
+     */
+    public SearchResult search(SearchRequest request) {
+        return Objects.requireNonNull(readOnlyTx.execute(status -> searchInTransaction(request)));
+    }
+
+    private SearchResult searchInTransaction(SearchRequest request) {
+        HubView hub =
+                hubs.find(request.hubId())
+                        .orElseThrow(() ->
+                                new BookingNotFoundException("HUB_NOT_FOUND", "Hub not found"));
+        UseRules rules =
+                useRules.rulesFor(request.organizationId())
+                        .orElseThrow(() ->
+                                new IllegalStateException("Missing use rules for organization"));
+        Set<String> eligibleTypes;
+        try {
+            eligibleTypes = useRules.eligibleTypes(request.departmentId());
+        } catch (DepartmentNotFoundException e) {
+            throw new AccessDeniedException("Caller has no active EMPLOYEE department");
+        }
+        int effectiveQuota =
+                quotaQuery
+                        .quotaOf(request.departmentId())
+                        .map(DepartmentQuota::effectiveQuota)
+                        .orElse(0);
+        boolean typeEligible = eligibleTypes.contains(request.type());
+
+        Instant evaluatedAt = clock.instant();
+        Instant end = request.start().plus(request.duration()).truncatedTo(ChronoUnit.MICROS);
+        BookingInterval usage = BookingInterval.of(request.start(), end);
+        BookingInterval blocked = BookingInterval.of(request.start(), end.plus(rules.turnaround()));
+
+        boolean quotaAdmits =
+                QuotaPolicy.admits(
+                        repository.overlappingQuotaIntervals(
+                                request.organizationId(), request.departmentId(), usage),
+                        usage,
+                        effectiveQuota);
+
+        List<CandidateVehicle> candidates = hubVehicles.candidates(request.hubId(), request.type());
+        Map<UUID, LatestTelemetry> telemetryByVehicle = loadTelemetry(candidates);
+        List<Availability.VehicleFacts> facts =
+                toVehicleFacts(
+                        request.organizationId(),
+                        candidates,
+                        blocked,
+                        request.start(),
+                        telemetryByVehicle);
+        Availability.AssignRequest assignRequest =
+                new Availability.AssignRequest(
+                        request.organizationId(),
+                        request.hubId(),
+                        request.type(),
+                        blocked,
+                        request.start(),
+                        request.startsNow(),
+                        rules.minBatteryPercent(),
+                        eligibleTypes,
+                        Availability.EligibilityMode.LIVE);
+        Availability.AssignResult assigned = Availability.assign(assignRequest, facts);
+
+        List<AvailableVehicle> vehicles = new ArrayList<>();
+        if (quotaAdmits) {
+            for (var candidate : assigned.ranked()) {
+                LatestTelemetry latest = telemetryByVehicle.get(candidate.id());
+                vehicles.add(
+                        new AvailableVehicle(
+                                candidate.id(),
+                                candidate.identifier(),
+                                request.type(),
+                                new BatteryView(
+                                        candidate.batteryPercent(),
+                                        candidate.batteryUnknown(),
+                                        latest == null ? null : latest.observedAt())));
+            }
+        }
+        Reason reason =
+                !quotaAdmits
+                        ? Reason.QUOTA_EXCEEDED
+                        : vehicles.isEmpty() ? Reason.NO_VEHICLE_AVAILABLE : null;
+        Alternatives alternatives = null;
+        if (reason != null && typeEligible) {
+            alternatives =
+                    computeAlternatives(
+                            request.organizationId(),
+                            request.departmentId(),
+                            hub,
+                            request.type(),
+                            request.start(),
+                            request.duration(),
+                            reason == Reason.QUOTA_EXCEEDED
+                                    ? BookingRefusalCode.QUOTA_EXCEEDED
+                                    : BookingRefusalCode.VEHICLE_UNAVAILABLE,
+                            request.startsNow());
+        }
+        return new SearchResult(evaluatedAt, request.start(), end, vehicles, reason, alternatives);
+    }
+
     public List<Availability.VehicleFacts> toVehicleFacts(
             UUID organizationId,
             List<CandidateVehicle> candidates,
             BookingInterval blockedInterval,
             Instant start,
             boolean loadTelemetry) {
+        return toVehicleFacts(
+                organizationId,
+                candidates,
+                blockedInterval,
+                start,
+                loadTelemetry ? loadTelemetry(candidates) : Map.of());
+    }
+
+    private Map<UUID, LatestTelemetry> loadTelemetry(List<CandidateVehicle> candidates) {
+        if (candidates.isEmpty()) {
+            return Map.of();
+        }
+        return telemetry.findByVehicleIds(candidates.stream().map(CandidateVehicle::id).toList());
+    }
+
+    public List<Availability.VehicleFacts> toVehicleFacts(
+            UUID organizationId,
+            List<CandidateVehicle> candidates,
+            BookingInterval blockedInterval,
+            Instant start,
+            Map<UUID, LatestTelemetry> telemetryByVehicle) {
         if (candidates.isEmpty()) {
             return List.of();
         }
@@ -93,13 +249,11 @@ public class AvailabilityService {
                 repository.overlappingBlockedByVehicle(organizationId, ids, blockedInterval);
         Map<UUID, Instant> prevBlocked =
                 repository.previousBlockedUntilByVehicle(organizationId, ids, start);
-        Map<UUID, LatestTelemetry> telByVehicle =
-                loadTelemetry ? telemetry.findByVehicleIds(ids) : Map.of();
 
         Instant now = clock.instant();
         List<Availability.VehicleFacts> facts = new ArrayList<>(candidates.size());
         for (CandidateVehicle c : candidates) {
-            LatestTelemetry lt = telByVehicle.get(c.id());
+            LatestTelemetry lt = telemetryByVehicle.get(c.id());
             Availability.BatteryFacts bf = null;
             if (lt != null) {
                 boolean fresh = !freshnessPolicy.assess(lt, now).stale();
@@ -217,8 +371,7 @@ public class AvailabilityService {
             Instant deadline) {
         List<Instant> probes =
                 refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
-                        ? repository.distinctQuotaEndCandidates(
-                                organizationId, departmentId, start, horizon)
+                        ? quotaProbes(organizationId, departmentId, hubId, type, start, horizon)
                         : repository.distinctBlockedUntilCandidates(
                                 organizationId, hubId, type, start, horizon);
         List<CandidateVehicle> candidates = hubVehicles.candidates(hubId, type);
@@ -259,6 +412,27 @@ public class AvailabilityService {
             }
         }
         return null;
+    }
+
+    private List<Instant> quotaProbes(
+            UUID organizationId,
+            UUID departmentId,
+            UUID hubId,
+            String type,
+            Instant start,
+            Instant horizon) {
+        // A quota end is only the first candidate: the same vehicle may still be inside its
+        // turnaround, so the earliest passing instant can be a blocked_until instead (contract
+        // §3.7, "advancing to blocked_until"). Merge both, sorted and distinct, and keep the
+        // bounded probe budget.
+        java.util.TreeSet<Instant> merged = new java.util.TreeSet<>();
+        merged.addAll(
+                repository.distinctQuotaEndCandidates(
+                        organizationId, departmentId, start, horizon));
+        merged.addAll(
+                repository.distinctBlockedUntilCandidates(
+                        organizationId, hubId, type, start, horizon));
+        return merged.stream().limit(MAX_PROBES).toList();
     }
 
     private List<OtherHub> findOtherHubs(
