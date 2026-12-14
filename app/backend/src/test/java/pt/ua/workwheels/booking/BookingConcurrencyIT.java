@@ -125,7 +125,8 @@ class BookingConcurrencyIT {
     @Test
     void sameIdempotencyKeySixteenConcurrentAttemptsCreatesOneBookingAndEveryCallReplays()
             throws Exception {
-        // effectiveQuota = min(configured, allocated vehicles): give every thread a slot so the race
+        // effectiveQuota = min(configured, allocated vehicles): give every thread a slot so the
+        // race
         // reaches the unique index instead of stopping at the quota check.
         for (int i = 0; i < 17; i++) {
             fleet.registerIfAbsent(
@@ -159,36 +160,34 @@ class BookingConcurrencyIT {
         try {
             for (int i = 0; i < threads; i++) {
                 futures.add(
-                        pool.submit(
-                                () -> {
-                                    ready.countDown();
-                                    try {
-                                        go.await();
-                                        CreateBooking.Result result =
-                                                TenantContext.call(
-                                                        TenantContext.Scope.of(org.id()),
-                                                        () ->
-                                                                createBooking.create(
-                                                                        new CreateBooking.Command(
-                                                                                subject,
-                                                                                org.id(),
-                                                                                hubId,
-                                                                                "ELECTRIC_BIKE",
-                                                                                start.toString(),
-                                                                                60,
-                                                                                null,
-                                                                                key)));
-                                        bookingIds.add(result.booking().id());
-                                        if (result.replayed()) {
-                                            replays.incrementAndGet();
-                                        }
-                                        accepted.incrementAndGet();
-                                    } catch (Throwable t) {
-                                        firstError.compareAndSet(
-                                                null,
-                                                t.getClass().getName() + ": " + t.getMessage());
-                                    }
-                                }));
+                        pool.submit(() -> {
+                            ready.countDown();
+                            try {
+                                go.await();
+                                CreateBooking.Result result =
+                                        TenantContext.call(
+                                                TenantContext.Scope.of(org.id()),
+                                                () ->
+                                                        createBooking.create(
+                                                                new CreateBooking.Command(
+                                                                        subject,
+                                                                        org.id(),
+                                                                        hubId,
+                                                                        "ELECTRIC_BIKE",
+                                                                        start.toString(),
+                                                                        60,
+                                                                        null,
+                                                                        key)));
+                                bookingIds.add(result.booking().id());
+                                if (result.replayed()) {
+                                    replays.incrementAndGet();
+                                }
+                                accepted.incrementAndGet();
+                            } catch (Throwable t) {
+                                firstError.compareAndSet(
+                                        null, t.getClass().getName() + ": " + t.getMessage());
+                            }
+                        }));
             }
             ready.await(20, TimeUnit.SECONDS);
             go.countDown();
@@ -199,7 +198,9 @@ class BookingConcurrencyIT {
             pool.shutdownNow();
         }
 
-        assertThat(firstError.get()).withFailMessage("Unexpected errors: %s", firstError.get()).isNull();
+        assertThat(firstError.get())
+                .withFailMessage("Unexpected errors: %s", firstError.get())
+                .isNull();
         assertThat(accepted.get()).isEqualTo(threads);
         assertThat(replays.get()).isEqualTo(threads - 1);
         assertThat(bookingIds).hasSize(1);

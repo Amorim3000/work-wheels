@@ -214,11 +214,7 @@ class CreateBookingIT {
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
-                                        bookingJson(
-                                                hubId,
-                                                "ELECTRIC_BIKE",
-                                                start.toString(),
-                                                120)))
+                                        bookingJson(hubId, "ELECTRIC_BIKE", start.toString(), 120)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.end").isNotEmpty());
 
@@ -229,21 +225,14 @@ class CreateBookingIT {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         bookingJson(
-                                                hubId,
-                                                "ELECTRIC_BIKE",
-                                                horizon.toString(),
-                                                30)))
+                                                hubId, "ELECTRIC_BIKE", horizon.toString(), 30)))
                 .andExpect(status().isCreated());
         mvc.perform(
                         post("/api/v1/bookings")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
-                                        bookingJson(
-                                                hubId,
-                                                "ELECTRIC_BIKE",
-                                                beyond.toString(),
-                                                30)))
+                                        bookingJson(hubId, "ELECTRIC_BIKE", beyond.toString(), 30)))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.fields[0].field").value("start"));
@@ -270,8 +259,9 @@ class CreateBookingIT {
                         .getContentAsString();
         String bookingId = com.jayway.jsonpath.JsonPath.read(body, "$.id");
 
-        mvc.perform(get("/api/v1/bookings/" + bookingId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mvc.perform(
+                        get("/api/v1/bookings/" + bookingId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.warnings").isEmpty());
 
@@ -282,8 +272,9 @@ class CreateBookingIT {
         mvc.perform(get("/api/v1/bookings").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].warnings[0]").value("VEHICLE_WITHDRAWN"));
-        mvc.perform(get("/api/v1/bookings/" + bookingId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mvc.perform(
+                        get("/api/v1/bookings/" + bookingId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.warnings[0]").value("VEHICLE_WITHDRAWN"));
 
@@ -294,8 +285,9 @@ class CreateBookingIT {
                     .update();
             return null;
         });
-        mvc.perform(get("/api/v1/bookings/" + bookingId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mvc.perform(
+                        get("/api/v1/bookings/" + bookingId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(jsonPath("$.warnings[0]").value("VEHICLE_WITHDRAWN"));
         db.system(() -> {
             jdbc.sql("UPDATE vehicle SET state = 'AVAILABLE' WHERE id = ?")
@@ -303,8 +295,9 @@ class CreateBookingIT {
                     .update();
             return null;
         });
-        mvc.perform(get("/api/v1/bookings/" + bookingId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mvc.perform(
+                        get("/api/v1/bookings/" + bookingId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(jsonPath("$.warnings").isEmpty());
 
         // Allocation to another organization: the owner still sees the booking and its warning,
@@ -320,21 +313,24 @@ class CreateBookingIT {
                                     + " VALUES (?, ?, 'Other Warning Hub', 'Aveiro Other', 40.6300, -8.6500, 10, 0)")
                     .params(otherHub, otherOrg.id())
                     .update();
-            jdbc.sql(
-                            "UPDATE vehicle SET organization_id = ?, current_hub_id = ? WHERE id = ?")
+            jdbc.sql("UPDATE vehicle SET organization_id = ?, current_hub_id = ? WHERE id = ?")
                     .params(otherOrg.id(), otherHub, vehicleId)
                     .update();
             return null;
         });
-        mvc.perform(get("/api/v1/bookings/" + bookingId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mvc.perform(
+                        get("/api/v1/bookings/" + bookingId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.warnings[0]").value("VEHICLE_WITHDRAWN"));
-        mvc.perform(get("/api/v1/bookings/" + bookingId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+        mvc.perform(
+                        get("/api/v1/bookings/" + bookingId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("BOOKING_NOT_FOUND"));
-        mvc.perform(get("/api/v1/bookings").header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+        mvc.perform(
+                        get("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isEmpty());
 
@@ -344,8 +340,9 @@ class CreateBookingIT {
                     .update();
             return null;
         });
-        mvc.perform(get("/api/v1/bookings/" + bookingId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mvc.perform(
+                        get("/api/v1/bookings/" + bookingId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(jsonPath("$.warnings").isEmpty());
     }
 

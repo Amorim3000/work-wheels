@@ -35,8 +35,7 @@ public class BookingWarnings {
         if (confirmed.isEmpty()) {
             return Map.of();
         }
-        Set<UUID> withdrawn =
-                repository.withdrawnBookingIds(organizationId, subject, confirmed);
+        Set<UUID> withdrawn = repository.withdrawnBookingIds(organizationId, subject, confirmed);
         if (withdrawn.isEmpty()) {
             return Map.of();
         }

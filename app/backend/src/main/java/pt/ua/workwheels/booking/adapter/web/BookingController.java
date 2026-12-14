@@ -154,8 +154,7 @@ public class BookingController {
         UUID orgId = TenantContext.current().organizationId();
         List<Booking> rows =
                 repository.listMine(orgId, jwt.getSubject(), parsedStatus, limit, offset);
-        Map<UUID, List<String>> warned =
-                warnings.forBookings(orgId, jwt.getSubject(), rows);
+        Map<UUID, List<String>> warned = warnings.forBookings(orgId, jwt.getSubject(), rows);
         List<BookingResponse> items =
                 rows.stream()
                         .map(b -> BookingResponse.from(b, warned.getOrDefault(b.id(), List.of())))

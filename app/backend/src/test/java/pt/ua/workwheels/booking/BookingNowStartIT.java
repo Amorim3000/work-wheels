@@ -152,7 +152,9 @@ class BookingNowStartIT {
                 .andExpect(jsonPath("$.id").value(id))
                 .andExpect(jsonPath("$.start").value(NOW.toString()));
 
-        mvc.perform(get("/api/v1/bookings/" + id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mvc.perform(
+                        get("/api/v1/bookings/" + id)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.start").value(NOW.toString()));
     }
