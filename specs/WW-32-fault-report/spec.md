@@ -28,10 +28,10 @@
 
 ## Decisions
 
-- **W32-D1 (owner's proposal, 2026-12-13; pending the Product Owner):** only the `EMPLOYEE` role reports through this route (the story's persona). Fleet managers already open tickets in the maintenance section; client managers are not given the route until the PO says so.
-- **W32-D2 (owner's proposal, 2026-12-13; pending the Product Owner):** the employee picks from the fault catalogue, including `UNKNOWN`, shown as "Something else", which blocks (fail-safe, as D-12 for telemetry). Severity and priority are not the employee's choice.
-- **W32-D3 (owner's proposal, 2026-12-13; pending the Product Owner):** the vehicle is identified by the code printed on it (its identifier), not chosen from a list, because employees have no vehicle list yet (bookings, WW-30). The reference shown is the ticket id.
-- **W28-D1** (priority by category) is reused unchanged and stays pending the PO in PR #119.
+- **W32-D1 (owner's proposal of 2026-12-13, accepted by the Product Owner on PR #128, 2026-12-14):** only the `EMPLOYEE` role reports through this route (the story's persona). Fleet managers already open tickets in the maintenance section; client managers are not given the route until the PO says so.
+- **W32-D2 (owner's proposal of 2026-12-13, accepted by the Product Owner on PR #128, 2026-12-14):** the employee picks from the fault catalogue, including `UNKNOWN`, shown as "Something else", which blocks (fail-safe, as D-12 for telemetry). Severity and priority are not the employee's choice.
+- **W32-D3 (owner's proposal of 2026-12-13, accepted by the Product Owner on PR #128, 2026-12-14):** the vehicle is identified by the code printed on it (its identifier), not chosen from a list, because employees have no vehicle list yet (bookings, WW-30). The reference shown is the ticket id.
+- **W28-D1** (priority by category) is reused unchanged; accepted by the Product Owner on PR #119 (2026-12-14).
 
 ## Edge cases
 
