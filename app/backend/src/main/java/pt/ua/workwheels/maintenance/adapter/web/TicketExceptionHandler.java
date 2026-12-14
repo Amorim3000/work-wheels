@@ -20,7 +20,7 @@ import pt.ua.workwheels.maintenance.domain.UnresolvedTicketExistsException;
 import pt.ua.workwheels.maintenance.domain.VehicleRetiredException;
 
 /** RFC 9457 Problem Details with a stable {@code code} (see {@link Problems}). */
-@RestControllerAdvice(assignableTypes = TicketController.class)
+@RestControllerAdvice(assignableTypes = {TicketController.class, TechnicianTicketController.class})
 class TicketExceptionHandler {
     @ExceptionHandler(TicketValidationException.class)
     ResponseEntity<ProblemDetail> validation(TicketValidationException e) {
