@@ -460,14 +460,14 @@ public class JdbcBookingRepository implements BookingStore {
                                 SELECT b.id
                                 FROM booking b
                                 JOIN vehicle v ON v.id = b.vehicle_id
-                                WHERE b.organization_id = ?
-                                  AND b.subject = ?
+                                WHERE b.organization_id = :org
+                                  AND b.subject = :subject
                                   AND b.status = 'CONFIRMED'
                                   AND b.id IN (:ids)
                                   AND """
                                         + VEHICLE_WITHDRAWN)
-                        .param(organizationId)
-                        .param(subject)
+                        .param("org", organizationId)
+                        .param("subject", subject)
                         .param("ids", bookingIds)
                         .query(UUID.class)
                         .list());
