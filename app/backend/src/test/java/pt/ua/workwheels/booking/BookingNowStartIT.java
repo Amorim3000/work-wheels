@@ -79,6 +79,9 @@ class BookingNowStartIT {
                                     + " VALUES (?, ?, 'Now Hub', 'Aveiro Campus', 40.6300, -8.6500, 10, 0)")
                     .params(hubId, org.id())
                     .update();
+            jdbc.sql("UPDATE department SET quota = 2 WHERE id = ?")
+                    .param(org.id())
+                    .update();
             jdbc.sql(
                             "INSERT INTO use_rules (organization_id, max_duration_minutes, min_battery_percent,"
                                     + " turnaround_minutes, no_show_minutes, version, updated_at, updated_by)"
