@@ -254,9 +254,16 @@ class CreateBookingIT {
         String otherEmployee =
                 db.member(otherOrg.id(), otherOrg.defaultDepartment(), Role.EMPLOYEE);
         String otherToken = TestTokens.token(otherEmployee, "work-wheels-employee");
+        UUID otherHub = UUID.randomUUID();
         db.system(() -> {
-            jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE id = ?")
-                    .params(otherOrg.id(), vehicleId)
+            jdbc.sql(
+                            "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version)"
+                                    + " VALUES (?, ?, 'Other Warning Hub', 'Aveiro Other', 40.6300, -8.6500, 10, 0)")
+                    .params(otherHub, otherOrg.id())
+                    .update();
+            jdbc.sql(
+                            "UPDATE vehicle SET organization_id = ?, current_hub_id = ? WHERE id = ?")
+                    .params(otherOrg.id(), otherHub, vehicleId)
                     .update();
             return null;
         });
@@ -273,8 +280,8 @@ class CreateBookingIT {
                 .andExpect(jsonPath("$.items").isEmpty());
 
         db.system(() -> {
-            jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE id = ?")
-                    .params(org.id(), vehicleId)
+            jdbc.sql("UPDATE vehicle SET organization_id = ?, current_hub_id = ? WHERE id = ?")
+                    .params(org.id(), hubId, vehicleId)
                     .update();
             return null;
         });
