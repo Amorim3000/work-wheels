@@ -102,7 +102,11 @@ class BookingNowStartIT {
                             "INSERT INTO vehicle_telemetry_state (vehicle_id, battery_percent, hub_id, locked,"
                                     + " fault_codes, observed_at, received_at)"
                                     + " VALUES (?, 80, ?, false, '{}', ?, ?)")
-                    .params(vehicleId, hubId.toString(), NOW, NOW)
+                    .params(
+                            vehicleId,
+                            hubId.toString(),
+                            java.sql.Timestamp.from(NOW),
+                            java.sql.Timestamp.from(NOW))
                     .update();
             return null;
         });
