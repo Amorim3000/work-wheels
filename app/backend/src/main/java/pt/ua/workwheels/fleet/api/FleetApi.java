@@ -11,11 +11,36 @@ import java.util.UUID;
 public interface FleetApi {
     Optional<VehicleRef> findByIdentifier(String identifier);
 
+    /** A read-only snapshot by database id, for modules that hold a vehicle id (maintenance). */
+    Optional<VehicleSnapshot> findById(UUID vehicleId);
+
+    /**
+     * Like {@link #findById}, but the vehicle row stays locked until the caller's transaction ends,
+     * and this joins that transaction: what the snapshot says about the organization and the state
+     * holds until the caller commits (WW-116, W116-F-26). Outside a transaction it is just a read.
+     * The default only serves test doubles; {@code SystemFleetApi} takes the lock.
+     */
+    default Optional<VehicleSnapshot> findByIdForUpdate(UUID vehicleId) {
+        return findById(vehicleId);
+    }
+
     /**
      * Idempotent. Moves AVAILABLE, RESERVED or IN_USE to MAINTENANCE; no-op for MAINTENANCE and
      * RETIRED.
      */
     void markUnderMaintenance(UUID vehicleId);
+
+    /**
+     * Like {@link #markUnderMaintenance} but never moves a vehicle that is IN_USE, so a trip is not
+     * interrupted (WW-107 D-04). The check and the move are one decision, not a read followed by a
+     * write; the default only serves test doubles, {@code SystemFleetApi} does it atomically.
+     * Idempotent; unknown ids fail like {@link #markUnderMaintenance}.
+     */
+    default void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+        findById(vehicleId)
+                .filter(v -> !"IN_USE".equals(v.state()))
+                .ifPresent(v -> markUnderMaintenance(vehicleId));
+    }
 
     /**
      * Idempotent by identifier (synthetic data loading): returns the existing vehicle untouched,

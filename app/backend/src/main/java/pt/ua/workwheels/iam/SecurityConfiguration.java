@@ -115,6 +115,19 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.GET, "/api/v1/demo/technician")
                 .hasRole("TECHNICIAN")
+                // WW-34: a technician's own tickets. HEAD is served by the GET handlers and needs
+                // its
+                // own rule. Which tickets are theirs is decided by the subject, not by the route.
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/v1/technician/tickets",
+                        "/api/v1/technician/tickets/*")
+                .hasRole("TECHNICIAN")
+                .requestMatchers(
+                        HttpMethod.HEAD,
+                        "/api/v1/technician/tickets",
+                        "/api/v1/technician/tickets/*")
+                .hasRole("TECHNICIAN")
                 .requestMatchers(HttpMethod.POST, "/api/v1/vehicles")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
@@ -127,6 +140,7 @@ public class SecurityConfiguration {
                 .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicles", "/api/v1/vehicles/*")
                 .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
+<<<<<<< HEAD
                 // WW-30 bookings: EMPLOYEE only; HEAD follows GET.
                 .requestMatchers(HttpMethod.POST, "/api/v1/bookings")
                 .hasRole("EMPLOYEE")
@@ -134,6 +148,25 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/bookings", "/api/v1/bookings/*")
                 .hasRole("EMPLOYEE")
+                // WW-116 maintenance tickets: operator only. PUT (not PATCH) assigns, because CORS
+                // allows only
+                // GET/POST/PUT; HEAD is served by the GET handlers and needs its own rule.
+                .requestMatchers(HttpMethod.POST, "/api/v1/tickets")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/tickets/*/assignee")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/v1/tickets",
+                        "/api/v1/tickets/categories",
+                        "/api/v1/technicians")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(
+                        HttpMethod.HEAD,
+                        "/api/v1/tickets",
+                        "/api/v1/tickets/categories",
+                        "/api/v1/technicians")
+                .hasRole("FLEET_MANAGER")
                 // Who may invite whom is decided by InvitationService; the route gate only keeps
                 // other roles out.
                 .requestMatchers(HttpMethod.POST, "/api/v1/invitations")

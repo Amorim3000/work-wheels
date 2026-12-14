@@ -32,12 +32,18 @@ public class ApiClient {
      */
     enum Persona {
         FLEET_MANAGER,
+        EMPLOYEE,
+        TECHNICIAN,
+        OTHER_TECHNICIAN,
         CLIENT_MANAGER_OF_UNRELATED_ORGANIZATION,
         CLIENT_MANAGER_OF_OTHER_ORGANIZATION;
 
         String token() {
             return switch (this) {
                 case FLEET_MANAGER -> TestTokens.fleetManager();
+                case EMPLOYEE -> TestTokens.employee();
+                case TECHNICIAN -> TestTokens.technician();
+                case OTHER_TECHNICIAN -> TestTokens.token("bruno.sousa", "work-wheels-technician");
                 case CLIENT_MANAGER_OF_UNRELATED_ORGANIZATION -> TestTokens.clientManager();
                 case CLIENT_MANAGER_OF_OTHER_ORGANIZATION ->
                         FleetTestConfiguration.otherClientManagerToken();
