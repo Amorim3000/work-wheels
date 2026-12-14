@@ -418,7 +418,8 @@ public class JdbcBookingRepository implements BookingStore {
     /** The one rule for "this vehicle can no longer serve the booking" (sweep and warning). */
     private static final String VEHICLE_WITHDRAWN =
             """
-            (v.active = false
+            (v.id IS NULL
+             OR v.active = false
              OR v.state IN ('MAINTENANCE', 'RETIRED')
              OR v.organization_id IS DISTINCT FROM b.organization_id
              OR v.current_hub_id IS DISTINCT FROM b.hub_id
@@ -430,7 +431,7 @@ public class JdbcBookingRepository implements BookingStore {
                         """
                         SELECT b.id, b.organization_id
                         FROM booking b
-                        JOIN vehicle v ON v.id = b.vehicle_id
+                        LEFT JOIN vehicle v ON v.id = b.vehicle_id
                         WHERE b.status = 'CONFIRMED'
                           AND b.no_show_deadline > ?
                           AND """
@@ -459,7 +460,7 @@ public class JdbcBookingRepository implements BookingStore {
                                 """
                                 SELECT b.id
                                 FROM booking b
-                                JOIN vehicle v ON v.id = b.vehicle_id
+                                LEFT JOIN vehicle v ON v.id = b.vehicle_id
                                 WHERE b.organization_id = :org
                                   AND b.subject = :subject
                                   AND b.status = 'CONFIRMED'
