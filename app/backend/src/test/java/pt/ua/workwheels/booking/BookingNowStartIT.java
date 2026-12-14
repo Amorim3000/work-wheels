@@ -80,7 +80,7 @@ class BookingNowStartIT {
                     .params(hubId, org.id())
                     .update();
             jdbc.sql("UPDATE department SET quota = 2 WHERE id = ?")
-                    .param(org.id())
+                    .param(org.defaultDepartment())
                     .update();
             jdbc.sql(
                             "INSERT INTO use_rules (organization_id, max_duration_minutes, min_battery_percent,"
