@@ -71,7 +71,7 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(9);
+        assertThat(result.migrationsExecuted).isEqualTo(10);
     }
 
     @Test
@@ -100,7 +100,7 @@ class FlywayUpgradeIT {
         assertThat(result.success).isTrue();
         assertThat(result.migrationsExecuted)
                 .isEqualTo(
-                        5); // V5, V6, V7, V8, V12 (V9-V11 are reserved by open PRs #84, #106, #119)
+                        6); // V5, V6, V7, V8, V9, V12 (V10-V11 are reserved by open PRs #106, #119)
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -181,7 +181,7 @@ class FlywayUpgradeIT {
         var result = flyway("hubs_upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(1);
+        assertThat(result.migrationsExecuted).isEqualTo(2); // V9, V12
         assertThat(
                         scalar(
                                 "hubs_upgrade",

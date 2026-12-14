@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 
 /**
  * Deterministic stand-in for the fleet module. FleetApi has no way to leave MAINTENANCE, which is
@@ -34,6 +35,14 @@ public class FakeFleet implements FleetApi {
     @Override
     public Optional<VehicleRef> findByIdentifier(String identifier) {
         return Optional.ofNullable(byIdentifier.get(identifier));
+    }
+
+    @Override
+    public Optional<VehicleSnapshot> findById(UUID vehicleId) {
+        return byIdentifier.values().stream()
+                .filter(v -> v.id().equals(vehicleId))
+                .findFirst()
+                .map(v -> new VehicleSnapshot(v.id(), v.identifier(), "AVAILABLE", true, null));
     }
 
     @Override
