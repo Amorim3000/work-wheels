@@ -1,0 +1,184 @@
+package pt.ua.workwheels.booking.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class AvailabilityTest {
+    private static final UUID ORG = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID HUB = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final Instant START = Instant.parse("2026-12-14T10:00:00Z");
+    private static final BookingInterval BLOCKED =
+            BookingInterval.of(START, Instant.parse("2026-12-14T11:10:00Z"));
+
+    private static Availability.VehicleFacts base(
+            UUID id,
+            String identifier,
+            String state,
+            boolean active,
+            boolean relocating,
+            Availability.BatteryFacts battery,
+            List<BookingInterval> blockedIntervals,
+            Instant previousBlockedUntil) {
+        return new Availability.VehicleFacts(
+                id,
+                identifier,
+                "ELECTRIC_BIKE",
+                state,
+                active,
+                ORG,
+                HUB,
+                relocating,
+                battery,
+                blockedIntervals,
+                previousBlockedUntil);
+    }
+
+    private static Availability.AssignRequest req(
+            boolean startsNow, Availability.EligibilityMode mode) {
+        return new Availability.AssignRequest(
+                ORG,
+                HUB,
+                "ELECTRIC_BIKE",
+                BLOCKED,
+                START,
+                startsNow,
+                20,
+                Set.of("ELECTRIC_BIKE"),
+                mode);
+    }
+
+    @Test
+    void filtersOperationalAndBatteryRulesAndDistinguishesLiveVsSnapshot() {
+        UUID vRelocating = UUID.fromString("00000000-0000-0000-0000-000000000010");
+        UUID vInactive = UUID.fromString("00000000-0000-0000-0000-000000000011");
+        UUID vMaintenance = UUID.fromString("00000000-0000-0000-0000-000000000012");
+        UUID vLowBatt = UUID.fromString("00000000-0000-0000-0000-000000000013");
+        UUID vStaleBatt = UUID.fromString("00000000-0000-0000-0000-000000000014");
+        UUID vOverlap = UUID.fromString("00000000-0000-0000-0000-000000000015");
+        UUID vOk = UUID.fromString("00000000-0000-0000-0000-000000000016");
+
+        List<Availability.VehicleFacts> facts =
+                List.of(
+                        base(
+                                vRelocating,
+                                "V-REL",
+                                "AVAILABLE",
+                                true,
+                                true,
+                                new Availability.BatteryFacts(90, true),
+                                List.of(),
+                                null),
+                        base(
+                                vInactive,
+                                "V-INA",
+                                "AVAILABLE",
+                                false,
+                                false,
+                                new Availability.BatteryFacts(90, true),
+                                List.of(),
+                                null),
+                        base(
+                                vMaintenance,
+                                "V-MNT",
+                                "MAINTENANCE",
+                                true,
+                                false,
+                                new Availability.BatteryFacts(90, true),
+                                List.of(),
+                                null),
+                        base(
+                                vLowBatt,
+                                "V-LOW",
+                                "AVAILABLE",
+                                true,
+                                false,
+                                new Availability.BatteryFacts(19, true),
+                                List.of(),
+                                null),
+                        base(
+                                vStaleBatt,
+                                "V-STL",
+                                "AVAILABLE",
+                                true,
+                                false,
+                                new Availability.BatteryFacts(80, false),
+                                List.of(),
+                                null),
+                        base(
+                                vOverlap,
+                                "V-OVL",
+                                "AVAILABLE",
+                                true,
+                                false,
+                                new Availability.BatteryFacts(90, true),
+                                List.of(
+                                        BookingInterval.of(
+                                                START.minusSeconds(600), START.plusSeconds(600))),
+                                null),
+                        base(
+                                vOk,
+                                "V-OK",
+                                "AVAILABLE",
+                                true,
+                                false,
+                                new Availability.BatteryFacts(20, true),
+                                List.of(),
+                                START.minusSeconds(1800)));
+
+        // startsNow=true in LIVE mode: MAINTENANCE, low battery (19 < 20), stale battery excluded.
+        Availability.AssignResult liveNow =
+                Availability.assign(req(true, Availability.EligibilityMode.LIVE), facts);
+        assertThat(liveNow.ranked()).extracting(VehicleSelector.Candidate::id).containsExactly(vOk);
+        assertThat(liveNow.excluded())
+                .containsEntry(vRelocating, Availability.ExclusionReason.RELOCATING)
+                .containsEntry(vInactive, Availability.ExclusionReason.INACTIVE)
+                .containsEntry(vMaintenance, Availability.ExclusionReason.STATE)
+                .containsEntry(vLowBatt, Availability.ExclusionReason.BATTERY)
+                .containsEntry(vStaleBatt, Availability.ExclusionReason.BATTERY)
+                .containsEntry(vOverlap, Availability.ExclusionReason.TIME_CONFLICT);
+
+        // Future SNAPSHOT mode: battery is not checked.
+        Availability.AssignResult futureSnapshot =
+                Availability.assign(req(false, Availability.EligibilityMode.SNAPSHOT), facts);
+        assertThat(futureSnapshot.ranked())
+                .extracting(VehicleSelector.Candidate::id)
+                .containsExactlyInAnyOrder(vLowBatt, vStaleBatt, vOk);
+    }
+
+    @Test
+    void rejectsIneligibleType() {
+        UUID v1 = UUID.fromString("00000000-0000-0000-0000-000000000021");
+        Availability.AssignRequest restricted =
+                new Availability.AssignRequest(
+                        ORG,
+                        HUB,
+                        "ELECTRIC_BIKE",
+                        BLOCKED,
+                        START,
+                        false,
+                        20,
+                        Set.of("CARGO_BIKE"),
+                        Availability.EligibilityMode.LIVE);
+        Availability.AssignResult res =
+                Availability.assign(
+                        restricted,
+                        List.of(
+                                base(
+                                        v1,
+                                        "V-1",
+                                        "AVAILABLE",
+                                        true,
+                                        false,
+                                        new Availability.BatteryFacts(90, true),
+                                        List.of(),
+                                        null)));
+        assertThat(res.ranked()).isEmpty();
+        assertThat(res.excluded())
+                .containsEntry(v1, Availability.ExclusionReason.TYPE_NOT_ELIGIBLE);
+    }
+}

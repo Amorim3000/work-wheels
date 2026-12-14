@@ -10,6 +10,7 @@ import { DepartmentUsagePanel } from "./DepartmentUsage";
 import { HubsPanel } from "./Hubs";
 import { RulesOfUsePanel } from "./RulesOfUse";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
+import { Bookings } from "./Bookings";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
 import { useNav } from "../nav";
@@ -431,6 +432,7 @@ export const EmployeeArea = () => (
   <>
     <h1>My mobility</h1>
     <Stats path="/api/v1/demo/employee" title="Available vehicles" />
+    <Bookings />
   </>
 );
 export const TechnicianArea = () => (
