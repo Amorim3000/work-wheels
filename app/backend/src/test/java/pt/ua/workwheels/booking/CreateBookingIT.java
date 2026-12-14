@@ -191,6 +191,65 @@ class CreateBookingIT {
     }
 
     @Test
+    void acceptsTheExactLimitsAndRejectsDurationZeroAndOneSecondPastTheHorizon() throws Exception {
+        // Separate instants so the rows cannot overlap: quota is 2 but one vehicle exists, so the
+        // effective quota is 1 and only disjoint bookings are admitted in sequence.
+        Instant start = Instant.now().plusSeconds(7200);
+        Instant horizon = Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS);
+        Instant beyond = Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS).plusSeconds(5);
+
+        // 0 minutes is a syntax error, not a booking decision.
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", start.toString(), 0)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fields[0].field").value("durationMinutes"));
+
+        // Exactly the configured maximum (120) is allowed; 121 is covered by the main scenario.
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                start.toString(),
+                                                120)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.end").isNotEmpty());
+
+        // Exactly 30 days ahead is inside the horizon; one second past it is refused.
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                horizon.toString(),
+                                                30)))
+                .andExpect(status().isCreated());
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                beyond.toString(),
+                                                30)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fields[0].field").value("start"));
+    }
+
+    @Test
     void withdrawnVehicleWarningIsDerivedOnReadsAndNeverLeaksAnotherTenant() throws Exception {
         Instant start =
                 Instant.now().plusSeconds(10800).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
