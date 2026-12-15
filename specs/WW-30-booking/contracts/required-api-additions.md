@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. All interfaces below are **proposed**; none exists in C (composed tree, see booking-ports.md). Every interface in `fleet.api`, `organization.api` or `telemetry.api` needs the owner's "yes" on the implementing PR. This file is the single list A1..A8; WW-29, WW-31, WW-87 and WW-88 cite the id and never restate the signature.
+> Status: Reconciled with implementation. A1 and A8 are implemented by WW-30; A5 is supplied by the organization dependency. Other rows describe contracts owned by downstream stories. Current composition and review status are in `../handoff.md`.
 
 # API additions across modules, and what WW-30 provides
 
@@ -25,7 +25,7 @@ A3a and A3b depart from WW-105 `contracts/vehicle-current-hub.md:41-42` (PR #109
 | Interface | Used for | Note |
 |---|---|---|
 | `organization.api.UseRulesApi.rulesFor(orgId)` (`UseRulesApi.java:19`) | BR3, BR22, BR4, snapshot | one read, before the lock; the object stays valid |
-| `UseRulesApi.eligibleTypes(deptId)` (`:27`) | type eligibility | throws `DepartmentNotFoundException` → treated as no department (403) |
+
 | `UseRulesApi.lockQuota(deptId)` (`:47`) | BR2 lock and effective quota | org `FOR SHARE` then department `FOR UPDATE`; `MANDATORY`; never after a booking, trip, vehicle or hub lock; transaction not read-only |
 | `MembershipService.bookingDepartmentOf(subject)` (`:22`) | BR19 | read after the account lock |
 | `organization.api.Hubs.find/list` | hub in scope | other organization = not found |

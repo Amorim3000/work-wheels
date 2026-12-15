@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. Xray keys were read in Jira on 2026-12-13; every Test is **To Do, not-executed**. Status vocabulary: scenarios are **designed** only (test-design/), nothing implemented, executed, approved or imported. No key below is invented; new ones are `TBD-new`.
+> Status: QA test-design approval reported directly by the PO; scenarios remain designed, not executed or imported to Xray. Existing Xray Tests were read in Jira on 2026-12-13 and remain `To Do` at last read. Implementation and verification state are tracked in `tasks.md` and `handoff.md`; approval provenance is in `ai-log.md`. No key below is invented; new ones are `TBD-new`.
 
 # Traceability: WW-30
 
@@ -10,9 +10,9 @@ Mapping check against the real Tests: WW-108..WW-115 map one-to-one, by number, 
 | FR-012 | AC1 (extra) | SCN_AC1_18..21 | `TBD-new-split-of-WW-45-1` (idempotency) | integration | Proposed (RQ-08) |
 | BR3 | AC2 | SCN_AC2_01..06, 08..10 | WW-109 | unit, Cucumber, PIT | status of `MAX_DURATION` (08) pending RQ-02 |
 | BR2, §3.2.3 | AC3 | SCN_AC3_01..17 | WW-110 | unit, jqwik, Cucumber | peak reading pending RQ-26; **umbrella to split**: lowering and peak simultaneity (05, 06, 08); Xray fixture needs a third vehicle (RQ-28) |
-| BR1, BR22 | AC4 | SCN_AC4_01..09, 12, 13 | WW-111 | unit, Cucumber, DB | **oracle correction pending (QA): WW-111 expects `VEHICLE_UNAVAILABLE`, BR1 says `OVERLAP`** (RQ-01, RQ-28); frozen buffer (06) is [XD-09] |
+| BR1, BR22 | AC4 | SCN_AC4_01..09, 12, 13 | WW-111 | unit, Cucumber, DB | PO-approved oracle `OVERLAP` (RQ-01; QA Xray correction RQ-28); frozen buffer (06) follows PO-approved XD-09 (RQ-03) |
 | BR1, BR2, SLO4 | AC5 | SCN_AC5_01..10 | WW-112 | Testcontainers | **oracle correction pending (QA)**: loser codes add `OVERLAP`; **umbrella to split** into the two SLO4 shapes (01, 02) and the combined one (03) |
-| BR4, BR5, BR17 | AC6 | SCN_AC6_01..11, 17, 18 | WW-113 | PICT-generated + Cucumber | stale battery for "now" (11) pending RQ-16; stays the pairwise Test only if the horizon part is split off |
+| BR4, BR5, BR17 | AC6 | SCN_AC6_01..11, 17, 18 | WW-113 | PICT-generated + Cucumber | stale battery for "now" follows PO-approved RQ-16; stays the pairwise Test only if the horizon part is split off |
 | BR26 | AC6 | SCN_AC6_12..15 | `TBD-new-split-of-WW-113-1` (horizon) | unit, Cucumber | exact 30 days, refusal code (no official code), time zone of "30 days", past-start tolerance: RQ-16 |
 | UC2, S2, BR22 | AC7 | SCN_AC7_01..13 | WW-114 | Cucumber | **oracle correction pending (QA)**: expects `VEHICLE_UNAVAILABLE` for all time-blocked; body shape from WW-29 (`contract_proposal`) |
 | BR17, ADR 0016 | AC8 | SCN_AC8_01..13 | WW-115 | Cucumber, integration | DB-level rows `pending_afonso` (table names now in data-model.md) |
@@ -28,4 +28,9 @@ Placeholders `TBD-new-...` exist only in the test design: QA creates the Xray Te
 
 Consumer-owned proofs that WW-30 supports (not duplicated here): WW-23 AC5 (lowered quota keeps bookings) and "new values only for new bookings" are proved by WW-110/WW-109; WW-91 AC3 end to end and WW-33 AC4 "booking never assigns a vehicle in transit" use the contracts here; WW-24's usage predicate has one shared test with the enforcement; the deactivated-token oracles of WW-86/WW-31/WW-87 expect 403 `ACCESS_DENIED`.
 
-Coverage indicators (QA Manual §2.3): story and AC coverage target 100 % before implementation: AC1..AC8 are covered by designed Tests; the extra rows are not yet Tests. Verified story coverage: 0 (nothing executed).
+Coverage indicators (QA Manual §2.3): story and AC coverage target 100 % before implementation: AC1..AC8 are covered by designed Tests; the extra rows are not yet Tests. Verified story coverage from this session: partial, with executed backend and browser coverage focused on AC1/AC2 and SLO8. The rest of the approved oracle matrix has not been executed or imported to Xray.
+
+
+## Implementation and approval provenance
+
+The approved test design remains a design artifact; Java integration tests, two executable Gherkin scenarios and Playwright coverage live under `app/`. The user-provided PO statement approves the spec, plan, RQ-01, RQ-03 and RQ-16, and reports Nuno's test-design approval. Two WW-30 Cucumber scenarios (AC1 deny-list behavior and AC2 maximum duration) were executed in an isolated dependency composition; the 120-scenario Playwright suite also passed, including booking form and axe checks. These executions do not imply Xray import or execution of the full 133-scenario design. No independent code review, staging SLO result, or PO/QA acceptance is claimed. The Jira WW-30 description still contains department-level vehicle eligibility wording; the current product decision excludes it from MVP (PR #111 and PO confirmation).

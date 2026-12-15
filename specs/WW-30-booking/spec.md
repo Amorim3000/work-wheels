@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval; approver: none.** Not written or approved by Afonso Amorim. Pending: human approval of this spec and plan (QA Manual §2.3), QA approval of the test oracles (critical feature, D16), and the decisions in §10.
+> Status: Approved input, implementation in progress. PO approval and decisions RQ-01, RQ-03 and RQ-16 were confirmed directly by Afonso Amorim in the implementation session. Nuno (QA) test-design approval was reported by the PO. Provenance is recorded in [ai-log.md](ai-log.md); no independent code review is claimed.
 
 # Feature Specification: WW-30 — Book a vehicle
 
@@ -18,10 +18,10 @@ A booking is **only the plan**. It starts no trip, holds no deposit and moves no
 ### Decisions in plain language
 - **One decision order.** Validation, then who you are, then the account, then quota, then vehicles. The first failure is the answer.
 - **Quota counts peak simultaneity**, not the number of overlapping bookings. With quota 2, bookings 09:00-10:00 and 10:00-11:00 and a request for 09:30-10:30, the answer is *accept*: never more than two are active at once. BR2 [OFF] says simultaneous bookings never exceed the quota and adjacent ones are not simultaneous; the peak reading and the decision order are **[PROP]** interpretation for QA to confirm (RQ-26). The buffer is not counted for quota.
-- **The vehicle buffer is per booking.** A booking ending 10:00 with a 10-minute buffer allows the next start at 10:10, not 10:09 [OFF BR22, BR1]. That the *earlier* booking's buffer, frozen at acceptance, still decides the gap after the organization changes it is **[XD-09]**, pending PO (RQ-03).
+- **The vehicle buffer is per booking.** A booking ending 10:00 with a 10-minute buffer allows the next start at 10:10, not 10:09 [OFF BR22, BR1]. The accepted buffer is frozen for the booking under XD-09 (RQ-03, PO approved).
 - **Two safety nets.** The application locks the department and the vehicles before deciding; PostgreSQL's exclusion constraint is the last guard against double booking [OFF ADR 0003].
-- **Refusal code for a blocked vehicle.** The Product Specification (BR1) says a booking one minute too early is refused with `OVERLAP`; the Xray designs WW-111, WW-112 and WW-114 expect `VEHICLE_UNAVAILABLE`. This spec follows the Product Specification through one shared classifier (RQ-01) and asks QA to correct the Xray text (RQ-28).
-- **Pending PO and not guessed:** which values are frozen at acceptance (XD-09), quota after an early return (XD-22), what happens when no equivalent vehicle exists (XD-11), the no-show formula (BR21 literal versus the XD-09 option `min(start + no-show, end)`; the column is stored here by one function, the rule is WW-87's).
+- **Refusal code for a blocked vehicle.** BR1 and PO decision RQ-01 require `OVERLAP` for a time-blocked vehicle; QA corrects the conflicting Xray expectations in WW-111, WW-112 and WW-114 under RQ-28.
+- **Pending PO and not guessed:** quota after an early return (XD-22), and what happens when no equivalent vehicle exists (XD-11). XD-09 also sets `no_show_deadline = min(start + no-show, end)` (RQ-03, PO approved).
 
 ## 2. Actors and permissions
 
@@ -59,19 +59,19 @@ Each AC reproduces Jira's text, then the Given/When/Then. Test keys are the Xray
 ### AC4 — Turnaround buffer (WW-111) · P1
 *Jira:* "A vehicle booked until 10:00 can be booked again from 10:10, not 10:09."
 1. **Given** the only cargo bike at "Main Building" booked until 10:00 and a 10-minute buffer, **When** a 30-minute booking from 10:10 is requested, **Then** 201.
-2. **When** from 10:09, **Then** 409 `OVERLAP` (Product Specification BR1; WW-111 expects `VEHICLE_UNAVAILABLE`: oracle correction pending with QA, RQ-01, RQ-28) and nothing is stored.
-3. **Given** the buffer was 10 when the earlier booking was accepted and is now 20, **When** a booking from 10:10 is requested, **Then** 201 (the earlier booking's buffer governs). **[XD-09, pending PO, RQ-03]**: designed, not an official oracle.
+2. **When** from 10:09, **Then** 409 `OVERLAP` (Product Specification BR1; PO decision RQ-01; QA corrects Xray under RQ-28) and nothing is stored.
+3. **Given** the buffer was 10 when the earlier booking was accepted and is now 20, **When** a booking from 10:10 is requested, **Then** 201 (the earlier booking's buffer governs; XD-09, RQ-03 approved).
 4. **Given** two bookings inserted directly in the database that overlap in `[start, blocked_until)`, **Then** the exclusion constraint rejects the second (constraint-only test, independent of the application).
 
 ### AC5 — Concurrency: exactly one wins (WW-112) · P1
 *Jira:* "When many people try to book the last vehicle or the last quota slot at the same time, exactly one succeeds."
-1. **Given** one eligible vehicle and a department with one free slot for 10:00-11:00, **When** 200 synchronised requests arrive, **Then** exactly one is 201, every other is 409 `VEHICLE_UNAVAILABLE`, `OVERLAP` or `QUOTA_EXCEEDED` (WW-112 lists only `VEHICLE_UNAVAILABLE`; RQ-28), none is a 5xx, and the committed rows show 0 overlaps and 0 quota overruns (SLO4).
+1. **Given** one eligible vehicle and a department with one free slot for 10:00-11:00, **When** 200 synchronised requests arrive, **Then** exactly one is 201, every other is 409 `OVERLAP` or `QUOTA_EXCEEDED` (QA corrects WW-112 under RQ-28), none is a 5xx, and the committed rows show 0 overlaps and 0 quota overruns (SLO4).
 2. **Given** several free vehicles and exactly one free quota slot, **Then** exactly one 201, all others `QUOTA_EXCEEDED`.
 3. **Given** exactly one free vehicle and ample quota, **Then** exactly one 201, all others a vehicle refusal.
 
 ### AC6 — Eligibility, battery for "now", horizon (WW-113) · P1
 *Jira:* "Vehicles that aren't eligible, are inactive or in maintenance, belong to another organization, or have less than 20% battery (for "now") are never assigned. Bookings more than 30 days ahead are refused."
-1. **Given** the only e-bike at the hub is, in turn, of a type not eligible for the department, inactive, in `MAINTENANCE`, or allocated to another organization, **When** booking tomorrow 09:00, **Then** 409 `VEHICLE_UNAVAILABLE` each time.
+1. **Given** the only e-bike at the hub is, in turn, inactive, in `MAINTENANCE`, or allocated to another organization, **When** booking tomorrow 09:00, **Then** 409 `VEHICLE_UNAVAILABLE` each time. Department-level vehicle type eligibility is out of MVP (PR #111; PO confirmation).
 2. **Given** battery 19 % (fresh reading), **When** booking "now", **Then** 409 `VEHICLE_UNAVAILABLE`; at 20 % **Then** 201 (BR4: `>=` the organization's minimum). Battery is **not** checked for a future start.
 3. **Given** a stale or missing reading, **When** booking "now", **Then** `VEHICLE_UNAVAILABLE` (D-02 stale = unknown = insufficient, extended to "now": Proposed, RQ-16).
 4. **When** `start` is exactly now + 30 days, **Then** 201; one second later **Then** 422 `VALIDATION_FAILED` on field `start`. *(Code per WW-113's example; the Product Specification has no official code for the horizon; the horizon is `Duration.ofDays(30)` = 720 h, RQ-16.)*
@@ -105,7 +105,7 @@ Each AC reproduces Jira's text, then the Given/When/Then. Test keys are the Xray
 | BR1 | one active booking per vehicle at any instant; half-open intervals extended by the buffer; end + buffer = next start accepted, one minute less refused (`OVERLAP`) | vehicle lock + domain classification + exclusion constraint (last guard) |
 | BR2 | simultaneous bookings of a department never exceed quota; N accepted, N+1 `QUOTA_EXCEEDED`; lowering keeps existing bookings; adjacent not simultaneous; buffer excluded | department lock (`lockQuota`) + peak computed in the domain |
 | BR3 | duration at most the organization's maximum (default 120); +1 minute `MAX_DURATION` | request policy, before any lock |
-| BR4 | allocated to the user's organization, eligible type, available; battery at least the minimum **only for "now"** at booking | availability filter |
+| BR4 | allocated to the user's organization, requested type, available; battery at least the minimum **only for "now"** at booking | availability filter |
 | BR8 | immediate use is a booking starting now with a bounded end | same path with `start = now` |
 | BR17 | other organizations' data invisible | RLS, 404 |
 | BR19 | department stored at acceptance, never changed | `bookingDepartmentOf` read under the account lock |
@@ -118,17 +118,17 @@ Each AC reproduces Jira's text, then the Given/When/Then. Test keys are the Xray
 - **FR-001** `POST /api/v1/bookings` creates a `CONFIRMED` booking from hub, type, start and duration, with an optional destination hub that is only stored. *(Jira AC1; FR-U2; UC2; [OFF])*
 - **FR-002** The system picks the vehicle among those that pass FR-007, ranked by BR20: (1) largest slack after the previous active booking of the vehicle (none = unlimited), (2) highest fresh battery (stale or unknown last), (3) lowest `identifier` (ordinal string order), then lowest id, in `VehicleSelector` only (WW-29 and WW-31 cite it). The same input state always gives the same vehicle, whatever the order of the candidate list. *(BR20 [OFF]; tie-break [PROP], RQ-15.)*
 - **FR-003** Reject `durationMinutes` above the organization's maximum with `MAX_DURATION`; accept equal. *(BR3 [OFF]; status [PROP].)*
-- **FR-004** `start` is `"now"` or an ISO-8601 instant **with an offset**. It must not be in the past and not later than `now + 30 days` (exactly 30 days accepted). Instants are stored as `timestamptz`; `end = start + minutes` is an instant addition; the injected `Clock` supplies every "now"; values are truncated to microseconds before comparing and storing. *(BR26 [OFF]; WW-45 scenario 6; details [PROP], RQ-16.)*
+- **FR-004** `start` is `"now"` or an ISO-8601 instant **with an offset**. It must not be in the past and not later than `now + 30 days` (exactly 30 days accepted). Instants are stored as `timestamptz`; `end = start + minutes` is an instant addition; the injected `Clock` supplies every "now"; values are truncated to microseconds before comparing and storing. *(BR26 [OFF]; details PO-approved under RQ-16.)*
 - **FR-005** The booking's department is `bookingDepartmentOf(subject)` read inside the transaction after the account lock. Quota is enforced against `DepartmentQuota.effectiveQuota` obtained from `lockQuota`, by peak simultaneity of the unbuffered `[start, quota_end)` of `CONFIRMED` and `STARTED` bookings of that department, including the request itself. *(BR2, BR19 [OFF]; effective quota XD-07 [XD].)*
-- **FR-006** A vehicle with an active booking whose `[start, blocked_until)` meets `[start, end + buffer)` of the request is not assignable. The buffer is the organization's value at acceptance, stored as `blocked_until`. *(BR1, BR22 [OFF]; the freeze at acceptance is [XD-09], pending PO.)*
-- **FR-007** A vehicle is assignable only if, **under its row lock**: same organization as the user; type requested and eligible for the department; `active`; state not `MAINTENANCE` or `RETIRED`; `currentHub` is the requested hub; not in relocation transit; and, only when `start` is immediate (`"now"` or within `immediateWindow`, closing `now + 1s` BR4 bypass — pending `RQ-16`), a fresh reading with battery at least `UseRules.minBatteryPercent`. A future start has no battery or prediction rule. *(BR4, BR17, BR26, ADR 0013 [OFF]; D-02 extension to immediate use [PROP].)*
-- **FR-008** One pure function, `RefusalClassifier`, decides every "no vehicle" refusal for create, WW-31's change and WW-87's `POST /trips`; first match wins, after FR-014: `QUOTA_EXCEEDED`; else, if no vehicle is ranked, `OVERLAP` when at least one candidate's only failing rule is `TIME_CONFLICT` (buffer included), otherwise `VEHICLE_UNAVAILABLE`. SQLSTATE 23P01 after the classifier accepted is also `OVERLAP` and is alerted. *(BR1 [OFF]; RQ-01.)*
+- **FR-006** A vehicle with an active booking whose `[start, blocked_until)` meets `[start, end + buffer)` of the request is not assignable. The buffer is the organization's value at acceptance, stored as `blocked_until`. *(BR1, BR22 [OFF]; the freeze at acceptance is [XD-09], RQ-03 PO-approved.)*
+- **FR-007** A vehicle is assignable only if, **under its row lock**: same organization as the user; its catalogue type matches the requested type; there is no department-level type eligibility in MVP; `active`; state not `MAINTENANCE` or `RETIRED`; `currentHub` is the requested hub; not in relocation transit; and, only when `start` is immediate (`"now"` or within `immediateWindow`, closing `now + 1s` BR4 bypass — PO-approved `RQ-16`), a fresh reading with battery at least `UseRules.minBatteryPercent`. A future start has no battery or prediction rule. *(BR4, BR17, BR26, ADR 0013 [OFF]; D-02 extension to immediate use [PROP].)*
+- **FR-008** One pure function, `RefusalClassifier`, decides every "no vehicle" refusal for create, WW-31's change and WW-87's `POST /trips`; first match wins, after FR-014: `QUOTA_EXCEEDED`; else, if no vehicle is ranked, `OVERLAP` when at least one candidate's only failing rule is `TIME_CONFLICT` (buffer included), otherwise `VEHICLE_UNAVAILABLE`. SQLSTATE 23P01 after the classifier accepted is also `OVERLAP` and is alerted. *(BR1 [OFF]; RQ-01 PO-approved.)*
 - **FR-009** Every refusal rolls back the transaction: no booking row, no vehicle change, no history entry. The refusal body carries `alternatives` (next free start; other hubs for vehicle refusals) computed afterwards through the availability service (contract text in WW-29, code in this story's first PR). *(AC3, AC7 [OFF]; alternatives owned by WW-29.)*
 - **FR-010** Create runs in one transaction with the lock order of plan.md §3. No external call (Stripe, HTTP, MQTT) is made while a lock is held.
 - **FR-011** `GET /bookings?mine=true` and `GET /bookings/{id}` return only the caller's rows; anything else is 404. *(AC1, AC8.)*
 - **FR-012** Optional `Idempotency-Key` (format `[A-Za-z0-9_-]{1,64}`): same key and fingerprint from the same subject returns the original booking (200, `Idempotent-Replayed: true`); same key with another body or route is 409 `IDEMPOTENCY_KEY_REUSED`; refusals are never stored; logs carry only a hash of the key. *([PROP], RQ-08.)*
 - **FR-013** The account row is locked `FOR SHARE` first and must be `ACTIVE`, else 409 `ACCOUNT_DEACTIVATED` (a plain deactivated token never gets here: 403 `ACCESS_DENIED` from the role gate). *(XD-17; needs A5.)*
-- **FR-014** Order of decision *(aligned with FR-005)*: auth → body syntax → field validation + key format (with `Idempotency-Key`, fast read-only replay lookup before `MAX_DURATION`/`start in past`/`lockQuota`) → `hub`/`destinationHub` (404) → transaction: `account FOR SHARE` + `EMPLOYEE` role check → `bookingDepartmentOf` → `lockQuota` (`org FOR SHARE -> dept UPDATE`) → re-read `rulesFor(org)` & `eligibleTypes(dept)` → in-tx replay recheck → `MAX_DURATION` + `"start in past"` → quota → vehicles.
+- **FR-014** Order of decision *(aligned with FR-005)*: auth → body syntax → field validation + key format (with `Idempotency-Key`, fast read-only replay lookup before `MAX_DURATION`/`start in past`/`lockQuota`) → `hub`/`destinationHub` (404) → transaction: `account FOR SHARE` + `EMPLOYEE` role check → `bookingDepartmentOf` → `lockQuota` (`org FOR SHARE -> dept UPDATE`) → re-read `rulesFor(org) → in-tx replay recheck → `MAX_DURATION` + `"start in past"` → quota → vehicles.
 - **FR-015 [PROP]** Implement `PersonBookingsPort` and `VehicleBookingsQuery` in the first PR that adds a `booking` class, with one `PersonBookingsAdapter` and `BookingCancellation.cancelAllOf` (contracts/booking-ports.md). *Origin:* D-10 (PR #80), XD-15b (PR #102), WW-33 Q2; forced by `ArchitectureTest` (an engineering necessity, not a scope choice). Agreed with Francisco: not yet.
 - **FR-016 [PROP]** Own the booking side of reassignment: operation, listener and recovery sweep (contracts/booking-reassignment.md). *Origin:* XD-11 (PR #102), D-17 (PR #80). Agreed with Francisco and Nuno: not yet.
 - **FR-017 [PROP]** Publish the quota-usage read with the same predicate as FR-005 (contracts/booking-ports.md §3). *Origin:* WW-24 contract, XD-22 pending. Agreed with Francisco: not yet.
@@ -155,7 +155,7 @@ Each AC reproduces Jira's text, then the Given/When/Then. Test keys are the Xray
 | Needs | Provided by | State |
 |---|---|---|
 | hubs, `currentHub`, `HubCapacity` | WW-105 | In Review; not on main |
-| `UseRulesApi` (rules, eligibility, `lockQuota`) | WW-23 | In Review; not on main |
+| `UseRulesApi` (rules, `lockQuota`) | WW-23 | In Review; not on main |
 | `bookingDepartmentOf`, `PersonBookingsPort` declaration | WW-22 | in C |
 | account row and status | WW-86 | in C; shared lock API missing (A5) |
 | `VehicleWithdrawn`, vehicle lifecycle | WW-91 | in C |
@@ -178,9 +178,9 @@ EMPLOYEE only. Tenant scope is bound before the transaction (`TenantTransactionM
 
 | Id | Decision | Owner |
 |---|---|---|
-| RQ-01 | `OVERLAP` versus `VEHICLE_UNAVAILABLE` for a time-blocked vehicle (classifier is engineering; the code is BR1) | PO confirms; QA corrects Xray WW-111, WW-112, WW-114 (RQ-28) |
+| RQ-01 | `OVERLAP` versus `VEHICLE_UNAVAILABLE` for a time-blocked vehicle | **Decided:** `OVERLAP`, PO confirmed; QA corrects Xray WW-111, WW-112, WW-114 (RQ-28) |
 | RQ-02 | HTTP status of `MAX_DURATION` (422 vs XD-14 wording; XD-14 amendment) | XD-14 editors (PR #102), QA |
-| RQ-03 | XD-09 frozen values | PO |
+| RQ-03 | XD-09 snapshot values and no-show deadline `min(start + no-show, end)` | **Decided:** approved by PO |
 | RQ-04 | XD-22 quota after early return | PO |
 | RQ-05 | XD-11 no equivalent vehicle | PO |
 | RQ-06 | Future booking when all vehicles of the hub are out | PO |
@@ -189,7 +189,8 @@ EMPLOYEE only. Tenant scope is bound before the transaction (`TenantTransactionM
 | RQ-10, RQ-11 | port semantics (reason, `hasActiveTrip` interim, unfinished-booking predicate) | Francisco, PO |
 | RQ-12, RQ-13 | fleet and account API additions | Francisco |
 | RQ-14 | availability contract text (WW-29), code in WW-30's first PR, Jira link | Afonso (WW-29), team (Jira) |
-| RQ-16, RQ-21 | horizon and start details; XD-21 ranges | PO, QA |
+| RQ-16 | Horizon and start details per specification | **Decided:** approved by PO |
+| RQ-21 | XD-21 ranges | PO, QA |
 | RQ-18, RQ-22 | sweep scope and WW-91 contradiction; status names | Francisco/Nuno, PO |
 | RQ-20, RQ-23, RQ-24 | TLA+ pilot; SLO1 workload; UI ownership and screen count | QA, Afonso |
 | RQ-26 | peak reading of BR2 and the decision order | QA |
@@ -228,4 +229,4 @@ These are objectives of planned tests, not results.
 Independent test design before implementation with QA-approved oracles; TDD RED/GREEN (QA Manual T6) for BR1/BR2/BR3/BR22; Testcontainers PostgreSQL; 200-attempt race (SLO4); jqwik; PIT on `booking.domain`; PICT for WW-113 (T7); metamorphic and stateful tests; Playwright + axe (T8); k6 for SLO1. TLA+ only as a narrow, non-blocking pilot if QA agrees.
 
 ## 14. Approval status
-Draft / Pending independent approval. Approver: none. Nothing here is approved, implemented or executed.
+Approved by PO as recorded in `ai-log.md`; implementation and verification status are recorded in `tasks.md` and `handoff.md`.

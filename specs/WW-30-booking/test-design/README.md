@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. Independent test design, 2026-12-13, **designed only**: no scenario was run, nothing is implemented, approved or imported to Xray. Nothing here changes a requirement.
+> Status: QA test-design approval reported directly by the PO (Nuno). Designed on 2026-12-13; scenarios remain designed, not executed or imported to Xray. The approved product decisions RQ-01, RQ-03 and RQ-16 are reconciled below. Approval provenance: `../ai-log.md`.
 
 # WW-30 (Book a vehicle, AI4 critical story): independent test design
 
@@ -37,7 +37,7 @@ Designed by an agent in the independent test-design role (QA Manual §2.3, D16) 
 
 ### Step vocabulary
 
-Existing steps reused: "I am signed in as ...", "the response status is {int}", "the error code is {string}", "the response does not mention {string}". **New steps are needed** (they do not exist yet): `the clock is fixed at`, organization/department/employee/hub/vehicle fixtures ("an active vehicle ... allocated to ... is ... at hub ... with battery"), `I book type ... at hub ... starting ... for ... minutes`, `the booking is refused with code`, `the booking is refused with a vehicle code` (OVERLAP or VEHICLE_UNAVAILABLE until RQ-01 is decided), `the committed state is identical to the state before the request` (full snapshot), `my bookings contain exactly that booking`, `the quota usage of department ... at ... is`, and the race harness steps ("N employees ... at the same instant"). Placeholders such as `<Outpatient Clinic>` inside request bodies of SCN_AC1_15 stand for the real hub id.
+Existing steps reused: "I am signed in as ...", "the response status is {int}", "the error code is {string}", "the response does not mention {string}". **New steps are needed** (they do not exist yet): `the clock is fixed at`, organization/department/employee/hub/vehicle fixtures ("an active vehicle ... allocated to ... is ... at hub ... with battery"), `I book type ... at hub ... starting ... for ... minutes`, `the booking is refused with code`, `the booking is refused with a vehicle code` (OVERLAP per PO-approved RQ-01), `the committed state is identical to the state before the request` (full snapshot), `my bookings contain exactly that booking`, `the quota usage of department ... at ... is`, and the race harness steps ("N employees ... at the same instant"). Placeholders such as `<Outpatient Clinic>` inside request bodies of SCN_AC1_15 stand for the real hub id.
 
 ## 3. Coverage per acceptance criterion
 
@@ -122,7 +122,7 @@ WW-113 stays the PICT pairwise Test (label `pairwise`) for SCN_AC6_01 and SCN_AC
 ## 8. Hand-off
 
 * Features stay in `specs/WW-30-booking/test-design/features/` and are **not** under `app/backend/src/test/resources/` (the executable suites must not receive unimplemented scenarios). At implementation they move to `app/backend/src/test/resources/features/booking/` with real `@TEST_` keys; `@pending_*` scenarios stay `@wip` until decided.
-* Before implementation: QA approves the oracles in `oracle-matrix.md` §5, the PO decides the `@pending_po` items (F-01 first), Afonso confirms the seams of §7 of the concurrency design.
+* Before implementation: QA approves the oracles in `oracle-matrix.md` §5, the PO decisions remain required only for the unresolved `@pending_po` items (F-01 first), Afonso confirms the seams of §7 of the concurrency design.
 * No commit was made.
 
 ## 9. Changes after the independent test design (spec fixer, 2026-12-13; cross-story review of the same date)
@@ -133,19 +133,19 @@ Renames of contract identifiers to the canonical names:
 |---|---|---|
 | `features/ac7-refusal-alternatives.feature` header comment | `nextStart` | `nextFreeStart` (the `alternatives` object of the availability contract: `nextFreeStart {start, end, vehicleCount}`, `otherHubs [{hubId, name, distanceMeters, vehicleCount}]`) |
 | Features, this README, `oracle-matrix.md`, `../traceability.md` | Xray placeholders `TBD-new-split-of-WW-45-idempotency`, `-rollback`, `-tz`, `TBD-new-split-of-WW-113-horizon`, `TBD-new-WW-30-interference`, `-slo1`, `-slo8`, `TBD-new-split-of-WW-xx` | `TBD-new-split-of-WW-45-1`, `-2`, `-3`, `TBD-new-split-of-WW-113-1`, `TBD-new-WW-30-1`, `-2`, `-3`, `TBD-new-split-of-WW-<umbrella>-<n>`; `xray-preflight.py` needs real keys before merge to main |
-| First line of every `.feature` and `.pict` | no status line | "Draft / Pending independent approval" |
+| First line of every `.feature` and `.pict` | no status line | design approval reported by PO; execution status remains separate |
 | This README and `oracle-matrix.md` | citations of local-only coordination files | the original sources (Product Specification, Quality Manual, Jira keys, Xray keys, PR numbers) |
 
 **Oracle needs re-approval** (an official-text or code-fact ruling flips the expected value; the scenario was not edited):
 - `SCN_AC1_14` and the sentence "(403 ACCOUNT_DEACTIVATED)" of `SCN_XC_09`: a deactivated token is refused by the role gate with **403 `ACCESS_DENIED`**; 409 `ACCOUNT_DEACTIVATED` appears only when deactivation commits between authentication and the account lock (existing code maps `ACCOUNT_DEACTIVATED` to 409; spec.md X1, contracts/rest-bookings.md steps 2 and 7).
-- `SCN_AC4_01..11`, `SCN_AC3_03`, `SCN_AC5_01`, `SCN_AC7_01, 04, 08, 11, 12`: they hold `OVERLAP`, which now matches the single classifier (BR1). They stay `pending_po` until the PO confirms (RQ-01); the Xray Tests WW-111, WW-112 and WW-114 are the ones to correct (RQ-28).
+- `SCN_AC4_01..11`, `SCN_AC3_03`, `SCN_AC5_01`, `SCN_AC7_01, 04, 08, 11, 12`: they hold `OVERLAP`, which now matches the single classifier (BR1). RQ-01 is PO-approved; the Xray Tests WW-111, WW-112 and WW-114 are the ones to correct (RQ-28).
 - `SCN_AC2_08`: the status of `MAX_DURATION` is now 422 by ruling (Proposed, RQ-02); the scenario asserts only the code and a 4xx, so it holds either way.
 
 **Corrections after review** (an oracle proven to contradict the official text; independent test-design review of 2026-12-13):
-- `features/ac3-quota.feature` `SCN_AC3_06`. Was: `| 2026-12-15T08:00:00Z | 120 | the booking is refused with code "QUOTA_EXCEEDED" |`. Now: that row expects `the response status is 201`, and a new row `08:01:00Z, 120` expects `QUOTA_EXCEEDED`. Why: 08:00 + 120 min ends at 10:00 (half-open), so only booking A (09:00-10:30) overlaps the request, peak 1 + 1 = 2 <= quota 2; 08:01 ends at 10:01 and meets the 10:00 start of B, peak 3. Source: Product Specification BR2 ("N accepted, N+1 refused; adjacent not simultaneous") and the file's own comment. QA still approves it.
+- `features/ac3-quota.feature` `SCN_AC3_06`. Was: `| 2026-12-15T08:00:00Z | 120 | the booking is refused with code "QUOTA_EXCEEDED" |`. Now: that row expects `the response status is 201`, and a new row `08:01:00Z, 120` expects `QUOTA_EXCEEDED`. Why: 08:00 + 120 min ends at 10:00 (half-open), so only booking A (09:00-10:30) overlaps the request, peak 1 + 1 = 2 <= quota 2; 08:01 ends at 10:01 and meets the 10:00 start of B, peak 3. Source: Product Specification BR2 ("N accepted, N+1 refused; adjacent not simultaneous") and the file's own comment. The PO reported QA approval of the design; the scenario has not been executed.
 
-**Other changes** (no expected outcome altered): `SCN_AC4_09` now `@pending_po` and its ALT comment names the Examples cells; `concurrency-and-isolation.md` §2.2 "no contention" is a warning when the pair's linearizability check passes, and §4.4 uses only "request sent after the lowering response returned" as happens-before; the mutant `plusDays(30)` vs `plus(30, DAYS)` is marked equivalent under the approved reading until RQ-16.
+**Other changes** (no expected outcome altered): `SCN_AC4_09` now `@pending_po` and its ALT comment names the Examples cells; `concurrency-and-isolation.md` §2.2 "no contention" is a warning when the pair's linearizability check passes, and §4.4 uses only "request sent after the lowering response returned" as happens-before; the 30-day elapsed-time reading is approved under RQ-16.
 
-**Findings left open** (recorded in `../review-questions.md`): oracle design gap: leftover booking of the previous organization after re-allocation (isolation vs BR1) — needs a scenario approved by QA (RQ-31; no oracle added or changed here); provenance cells of `oracle-matrix.md` §3 filled per row before QA approves (QA); `+1 s` and `+1 day` rows of `SCN_AC6_12` to be tagged `@pending_po` if the PO reads the 30 days as a calendar day (PO, RQ-16); the `WW-45`-split placeholder names (QA); a CSRF and abuse scenario per state-changing route (QA).
+**Findings left open** (recorded in `../review-questions.md`): oracle design gap: leftover booking of the previous organization after re-allocation (isolation vs BR1) — needs a scenario approved by QA (RQ-31; no oracle added or changed here); provenance cells of `oracle-matrix.md` §3 filled per row for review; the `+1 s` boundary under the approved 720-hour elapsed-time reading of RQ-16; the `WW-45`-split placeholder names (QA); a CSRF and abuse scenario per state-changing route (QA).
 
 **Findings mapped** (F-nn → where the spec side was applied): F-01 RQ-01 and RQ-28; F-02, F-05, F-06, F-12 RQ-16; F-03 RQ-02; F-04 and F-11 traceability.md and RQ-28; F-07 and A3 FR-014 and RQ-26; F-08 RQ-14; F-09 RQ-03 (tag [XD-09]); F-10 RQ-27; F-13 data-model.md now names tables and columns; F-14 RQ-28; F-15 and F-16 FR-020, SC-005, RQ-24; F-17 RQ-20; F-18 handoff.md and test-strategy.md; F-19 RQ-21; F-20 RQ-29; F-21 and F-22 no change.

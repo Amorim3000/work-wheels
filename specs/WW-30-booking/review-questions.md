@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. Every recommendation is a recommendation, not a decision. "Blocks" says what cannot be closed without the answer. Afonso Amorim appears as PO and developer in several sources (Jira WW-107 comments 10120/10121: decisions recorded by Afonso, no separate PO approval artifact); a decision recorded only by him needs independent confirmation.
+> Status: decisions reconciled 2026-12-15. RQ-01, RQ-03 and RQ-16 are PO-approved as reported directly by the PO and recorded in `ai-log.md`; remaining rows are open unless explicitly marked decided. This file does not create independent approval evidence.
 
 # WW-30 — Questions for reviewers
 > Ids: `RQ-nn` are the questions below; `A1..A8` are in contracts/required-api-additions.md. Ruled engineering choices of this spec (single `booking` table, one `RefusalClassifier`, one adapter and `BookingCancellation`, availability code here and contract text in WW-29, one swap operation) are written as Proposed designs in the documents; only what needs a person is asked here.
@@ -41,11 +41,11 @@
 
 ---
 
-## RQ-01 — `OVERLAP` or `VEHICLE_UNAVAILABLE`
+## RQ-01 — `OVERLAP` or `VEHICLE_UNAVAILABLE` — DECIDED
 - **Context.** Product Specification BR1: "one minute less is refused with OVERLAP"; UC2 lists both codes; ADR 0003 and 0016 list both. Xray WW-111 expects `VEHICLE_UNAVAILABLE` at end + 9 and WW-114 expects `VEHICLE_UNAVAILABLE` when every bike is booked. An alternative design returns `OVERLAP` only when the exclusion constraint fires, so the official code would never appear in normal use.
 - **Options.** A: always `VEHICLE_UNAVAILABLE` (Xray as written). B: `OVERLAP` when at least one vehicle meets every non-time rule and all such vehicles are time-blocked; otherwise `VEHICLE_UNAVAILABLE` (this spec).
 - **Example.** Hub has bike 1 (booked until 10:00) and bike 2 (in maintenance); request 10:09: B gives `OVERLAP` (bike 1 would be fine but for time); with bike 1 also inactive: `VEHICLE_UNAVAILABLE`.
-- **Recommendation.** B: it is the official text. WW-111, WW-112 and WW-114 change one expected code each (RQ-28), and QA has to approve oracles anyway. The classifier is engineering and single (`RefusalClassifier`, used by create, WW-31, WW-87); only the confirmation is asked. The test design (finding F-01) holds `OVERLAP` in executable steps and `@pending_po`; loser codes of the races are asserted as "a vehicle code".
+- **Decision.** PO confirmed B (`OVERLAP` for time-only conflict). The classifier is shared by create, WW-31 and WW-87. QA updates Xray WW-111, WW-112 and WW-114 under RQ-28; the design is approved as reported in `ai-log.md`.
 - **Consequence.** `RefusalClassifier` and its PICT cases; WW-31 (modify, conflicting interval) reuses the same function.
 
 ## RQ-02 — HTTP status of `MAX_DURATION`
@@ -53,10 +53,10 @@
 - **Options.** 422 `MAX_DURATION` (spec default; the request is invalid for the organization's rule and a retry without change never succeeds); 409 `MAX_DURATION`; 422 `VALIDATION_FAILED` with a field (loses the official code).
 - **Recommendation.** 422 with the code, and amend the XD-14 wording to "422: request invalid on its own or against organization rules". **Consequence:** one status in the OpenAPI and WW-109; the body carries `fields[{field:"durationMinutes"}]`; owner of the XD-14 amendment: its editors (PR #102). Test design finding F-03.
 
-## RQ-03 — Which values are frozen at acceptance (XD-09)
+## RQ-03 — Which values are frozen at acceptance (XD-09) — DECIDED
 - **Options.** Only the values that define the booking's own admission / all seven (department, type, max duration, min battery, buffer, no-show, deposit) / buffer and department only / none.
 - **Example.** Maximum duration drops from 120 to 90 after a 120-minute booking: modify (WW-31) of that booking is checked against the current 90 (D-09), but its start and deposit use the accepted values.
-- **Recommendation (Proposed, pending PO; the text is owned here and cited by WW-31 and WW-87).** Freeze at acceptance only the values that define the booking's own admission (the buffer, as `blocked_until`, and the rule parameters used to admit it), as the `booking` table of data-model.md §4 defines; the spec stores five extra columns, isolated. Enforcement here never reads them. The no-show formula is a separate question: WW-87 Q-01 recommends B (`min(start + no-show, end)`); this spec keeps the BR21 literal until the PO answers. **Consequence:** if rejected, drop the columns before release.
+- **Decision.** PO approved the specification proposal: freeze the admission snapshot, including the accepted buffer, and compute `no_show_deadline = min(start + no-show, end)`. The schema and shared function implement this decision; see `data-model.md` and `postgresql-spike.md`.
 
 ## RQ-04 — Quota after an early return (XD-22)
 - **Example.** Booking 10:00-11:00 returned at 10:20. Free the **quota slot** at 10:20 (`quota_end := least(quota_end, actual_end)`, written by WW-88) or keep it until 11:00? The vehicle's `blocked_until` is not touched either way; freeing the vehicle early is not part of XD-22 or any official text and is not in I4 (a new PO question if wanted: relax the CHECK to `blocked_until >= quota_end`).
@@ -101,10 +101,8 @@
 ## RQ-15 — Deterministic tie-break
 - Alternatives: lowest vehicle id. Spec: lowest `identifier`, then id, decided in Java, in `VehicleSelector` only (WW-29 and WW-31 cite it). Reason: random UUIDs make oracles unreadable; DB collation can differ from Java order. QA must approve in WW-108.
 
-## RQ-16 — Time details
-- Horizon = `now + 30 × 24 h` inclusive (30 days accepted, +1 s refused); offset required; start in the past refused; microsecond truncation; no minute rounding of start. Stale or missing battery for a **"now"** booking counts as insufficient (extends D-02, which is stated for trip start; WW-45 scenario 2 conflicts with the Jira decision update; Product Specification Appendix B leaves it open). PO/QA confirm. Further points from the test design: no official code exists for the horizon (WW-113 says `VALIDATION_FAILED`, F-02); no tolerance for a form submitted seconds after the chosen minute, and whether an explicit start equal to the clock is "now" for the battery rule (F-06); the organization has no time zone in the Product Specification, so "30 days" is 720 elapsed hours and DST changes are not asserted (F-12).
-
-- **Open reading of "30 days".** `BR26` does not say whether the limit is an instant or a calendar day (daylight saving). The rows `+1 s` and `+1 day` after exactly 30 days would be tagged `@pending_po`; `08:59:59Z` and `09:00:00Z` hold under any reading. Owner PO. Recommendation: keep the instant reading above.
+## RQ-16 — Time details — DECIDED
+- **Decision.** PO approved the specification proposal: a 720-hour elapsed-time horizon (inclusive), offset required, past starts refused, microsecond precision, no minute rounding, and stale/missing battery counts as insufficient for `"now"`. The horizon violation uses `422 VALIDATION_FAILED` on `start`; a start equal to the clock is valid and follows the explicit-start path. These decisions resolve F-02, F-05, F-06 and F-12. The Jira description and older WW-45 wording are superseded where they conflict.
 
 ## RQ-17 — Documentation corrections (no behaviour change)
 - XD-17 / ADR 0003: create adds the organization SHARE (the code wins); end-trip locks booking first; ledger last; invariant I1 refined (lock-only booking read before vehicles is fine, writes after); XD-20 "next free V11" is stale (V22 in C). Owner: the register editor (PR #102) with Afonso.

@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. Real interfaces are **existing** (cited); the booking-side semantics are Proposed. Owner of this text: WW-30. WW-31 and WW-87 summarise it and point here.
+> Status: Booking adapters/ports are implemented on WW-30; downstream semantics remain contracts owned across stories. Independent implementation review remains pending. Owner of this text: WW-30.
 
 # Contracts: the two ports waiting for Booking, and the cancellation service
 

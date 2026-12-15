@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Independent test design, 2026-12-13. Designed, not executed, not approved. Covers SLO8 (Playwright + axe), SLO1 (k6) and the SLO4 post-run integrity check. Scenarios: [features/slo-journey-and-load.feature](features/slo-journey-and-load.feature).
+> Status: QA design approval reported by the PO. Independent test design, 2026-12-13. Designed, not executed. Covers SLO8 (Playwright + axe), SLO1 (k6) and the SLO4 post-run integrity check. Scenarios: [features/slo-journey-and-load.feature](features/slo-journey-and-load.feature).
 
 # WW-30: Playwright journey with axe, and the k6 SLO1 scenario
 

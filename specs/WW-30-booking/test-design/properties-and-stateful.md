@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Independent test design, 2026-12-13. Designed, not executed, not approved. Properties, relations and the model are written from BR1-BR4, BR20, BR22, BR26 and the Product Spec examples only.
+> Status: QA design approval reported by the PO. Independent test design, 2026-12-13. Designed, not executed. Properties, relations and the model are written from BR1-BR4, BR20, BR22, BR26 and the Product Spec examples only.
 
 # WW-30: property-based (jqwik), metamorphic and stateful tests
 

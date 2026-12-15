@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. Human approval of spec and plan is required before implementation (QA Manual §2.3).
+> Status: PO-approved input (approval provenance in `ai-log.md`); implementation plan in progress. Independent implementation review remains pending.
 
 # Plan: WW-30 — Book a vehicle
 
@@ -55,7 +55,7 @@ sequenceDiagram
     B->>O: AccountGuard.requireActiveShared (account FOR SHARE) + EMPLOYEE role check
     B->>O: bookingDepartmentOf
     B->>O: lockQuota (org SHARE, dept UPDATE)
-    B->>O: re-read rulesFor(org) & eligibleTypes(dept) under lockQuota
+    B->>O: re-read rulesFor(org) under lockQuota
     B->>DB: idempotency re-check (still before MAX_DURATION/start-in-past); validate policy
     B->>DB: overlapping department rows, QuotaPolicy.peak
     B->>F: HubVehicles.lockByIds(hub, type) (1 SQL query, ascending id FOR NO KEY UPDATE)

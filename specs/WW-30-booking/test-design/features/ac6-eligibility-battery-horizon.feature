@@ -1,9 +1,9 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30
-Feature: Ineligible, inactive, maintenance, other-organization and low-battery (now) vehicles are never assigned; beyond 30 days is refused (AC6, WW-113)
+Feature: Inactive, maintenance, other-organization and low-battery (now) vehicles are never assigned; beyond 30 days is refused (AC6, WW-113)
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
-  # Derived from: Jira WW-30 AC6, WW-113; Product Spec BR4 (Table 3.2: "available, allocated to the user's organization, eligible type for
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
+  # Derived from: Jira WW-30 AC6, WW-113; Product Spec BR4 (Table 3.2: "available, allocated to the user's organization, requested vehicle type for
   # the department, battery at least the minimum; checked at the start of use and at booking ONLY for now; 19 refused, 20 accepted;
   # forecasting is not MVP"), BR26 and Table 3.1 (horizon 30 days), BR17, BR5 (older than the limit = unknown), S4 (a cosmetic fault opens
   # a ticket without blocking), D-05 (current hub), ADR 0010 ("battery check at booking for future bookings rejected").
@@ -35,8 +35,7 @@ Feature: Ineligible, inactive, maintenance, other-organization and low-battery (
 
     Examples:
       | case                              | type          | active   | state       | allocation                                   |
-      | type not eligible for department  | CARGO_BIKE    | active   | AVAILABLE   | allocated to "Hospital da Ria"               |
-      | inactive                          | ELECTRIC_BIKE | inactive | AVAILABLE   | allocated to "Hospital da Ria"               |
+            | inactive                          | ELECTRIC_BIKE | inactive | AVAILABLE   | allocated to "Hospital da Ria"               |
       | in maintenance                    | ELECTRIC_BIKE | active   | MAINTENANCE | allocated to "Hospital da Ria"               |
       | retired                           | ELECTRIC_BIKE | inactive | RETIRED     | allocated to "Hospital da Ria"               |
       | allocated to another organization | ELECTRIC_BIKE | active   | AVAILABLE   | allocated to "Câmara de Vale Verde"          |

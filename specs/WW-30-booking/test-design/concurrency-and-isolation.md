@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Independent test design, 2026-12-13. Designed, not executed, not approved. Written from the requirements and the public contract only; no WW-30 implementation was read or exists.
+> Status: QA design approval reported by the PO. Independent test design, 2026-12-13. Designed, not executed. Written from the requirements and the public contract only; no WW-30 implementation was read or exists.
 
 # WW-30: concurrency, isolation, idempotency and failure-injection design
 

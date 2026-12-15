@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Independent test design, 2026-12-13. Everything below is **designed**; nothing is implemented, executed, approved or imported to Xray.
+> Status: QA test-design approval reported directly by the PO. Independent test design, 2026-12-13. Everything below is designed; QA approval was reported by the PO. Implementation and execution are tracked separately; nothing is imported to Xray.
 
 # WW-30: oracle matrix
 

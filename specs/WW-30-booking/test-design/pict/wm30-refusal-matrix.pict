@@ -1,10 +1,10 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
-# WW-30 / WW-113 (AC6) refusal matrix. Status: designed, NOT executed (PICT is not installed in the design environment), not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
+# WW-30 / WW-113 (AC6) refusal matrix. Status: designed; PICT generation and execution have not been performed.
 # Independent design from Jira WW-113, Product Spec BR1/BR2/BR3/BR4/BR17/BR26, QA Manual 5.5 ("Constraints remove impossible setups,
 # never legitimate invalid requests"). Expected outcomes: expected-outcome-rule.md. Run (when PICT exists):
 #   pict wm30-refusal-matrix.pict /o:2 /r:30 > cases-pairwise.tsv     (/r: seed recorded in the evidence; keep the model, the TSV and the seed)
-# The model has 12 parameters; the 3-way sub-models below add triples for the high-risk interactions named by the QA Manual
-# ("start-of-use battery-state-assignment" and the eligibility/ownership triple).
+# The model has 11 parameters; the 3-way sub-models below add triples for the high-risk interactions named by the QA Manual
+# ("start-of-use battery-state-assignment" and the ownership triple).
 
 # --- the request -------------------------------------------------------------------------------------------------------------
 HubOwner:      own, foreign
@@ -12,9 +12,8 @@ Start:         now, future, horizon_limit, beyond_horizon, past
 Duration:      normal, at_max, over_max
 RequestedType: ELECTRIC_BIKE, CARGO_BIKE
 
-# --- the department and its state ---------------------------------------------------------------------------------------------
+# --- the department quota -----------------------------------------------------------------------------------------------
 Quota:         below, at
-Eligibility:   eligible, denied
 
 # --- the first vehicle at the hub (V1) -----------------------------------------------------------------------------------------
 VehicleActive: active, inactive
@@ -38,5 +37,4 @@ SecondVehicle: none, healthy
 
 # --- 3-way sub-models (feasible tuples, per QA Manual 5.5) -------------------------------------------------------------------------
 { Start, Battery, VehicleState, SecondVehicle } @ 3
-{ Allocation, Eligibility, VehicleActive, SecondVehicle } @ 3
 { HubOwner, Allocation, Quota } @ 3

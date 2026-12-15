@@ -1,11 +1,11 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30
 Feature: A valid request creates a confirmed booking with a vehicle chosen by the system (AC1, WW-108)
   As an employee
   I want to ask for a vehicle type at a hub, a start and a duration
   So that the system confirms a booking and picks the vehicle for me
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
   # Derived from: Jira WW-30 AC1 and WW-108, Product Specification UC2, FR-U2, BR3, BR8, BR19, BR20, BR26, Table 3.1,
   # ADR 0010, ADR 0016, and the PUBLIC contract specs/WW-30-booking/contracts/rest-bookings.md. No implementation was read.
   #

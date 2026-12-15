@@ -1,5 +1,5 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
-# WW-30 (AC8, BR17) role x tenant relation x operation, 3-way. Status: designed, NOT executed, not approved. 7 x 4 x 3 = 84 rows: run in full.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
+# WW-30 (AC8, BR17) role x tenant relation x operation, 3-way. Status: design approval reported by the PO; NOT executed or imported to Xray. 7 x 4 x 3 = 84 rows: run in full.
 Role:      anonymous, employee_with_department, employee_without_department, deactivated_employee, client_manager, fleet_manager, technician
 Resource:  own_booking_or_hub, same_org_other_user, other_org, unknown_id
 Operation: create_booking, list_bookings, read_booking

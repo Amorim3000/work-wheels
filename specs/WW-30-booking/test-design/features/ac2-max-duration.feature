@@ -1,8 +1,8 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30
 Feature: Maximum duration is accepted, one minute longer is refused (AC2, WW-109)
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
   # Derived from: Jira WW-30 AC2, WW-109; Product Spec BR3 and Table 3.1 ("equal accepted, +1 min refused", per organization);
   # BR8 (immediate use is bounded by the same maximum). Tags and fixture F30: see ac1-create-booking.feature.
   # The HTTP status of MAX_DURATION is not official (XD-14 wording vs the proposed 422): scenarios assert the code and a 4xx class;

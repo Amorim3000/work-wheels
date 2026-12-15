@@ -1,8 +1,8 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30 @concurrency
 Feature: Many people book the last vehicle or the last quota slot at the same time: exactly one succeeds (AC5, WW-112, SLO4)
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
   # Derived from: Jira WW-30 AC5, WW-112; Product Spec SLO4 ("0 overlapping bookings and 0 quota overruns; 200 concurrent attempts on
   # the last slot of one vehicle and of one department"; "integration test with Testcontainers"), §3.2.2 verification note
   # ("independent transactions against real PostgreSQL, synchronize competing attempts, assert committed booking ranges, quota and stable

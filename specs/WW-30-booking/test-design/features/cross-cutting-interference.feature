@@ -1,8 +1,8 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30
 Feature: Booking creation next to other operations: rollback, maintenance, quota changes, withdrawal and relocation (cross-cutting)
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
   # These scenarios are NOT Jira acceptance criteria. They test invariants of AC3, AC5 and BR1/BR2 when booking creation meets other
   # operations. They need other stories to exist (WW-23 quota changes, WW-28/32/116 maintenance tickets, WW-91 deactivation, WW-33
   # relocation). Where the other story's behaviour is not official, the scenario is @pending_po or @pending_afonso.
