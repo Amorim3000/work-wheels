@@ -10,3 +10,4 @@ Select the feature per worktree with `SPECIFY_FEATURE_DIRECTORY=specs/<WW-KEY>-s
 | [`WW-103-repository-development-foundations/`](WW-103-repository-development-foundations/spec.md) | Repository and development foundations (spec, plan, tasks, evidence) |
 | `WW-77-delivery-seed/` | Delivery seed (owned by WW-77; linked here when merged) |
 | [`WW-116-maintenance-tickets/`](WW-116-maintenance-tickets/spec.md) | Open and assign maintenance tickets (spec, plan, tasks; draft) |
+| [`WW-26-operator-dashboard/`](WW-26-operator-dashboard/spec.md) | Fleet operator dashboard (spec, plan, tasks, evidence; draft) |

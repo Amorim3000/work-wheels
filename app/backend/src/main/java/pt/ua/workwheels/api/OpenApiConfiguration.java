@@ -19,6 +19,11 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 class OpenApiConfiguration {
     private static final String PROBLEM_JSON = "application/problem+json";
+    private static final String HUB_CONFLICTS =
+            "Refused by a capacity rule or a concurrent change (code HUB_FULL, HUB_NAME_TAKEN,"
+                    + " HUB_VERSION_CONFLICT, HUB_CAPACITY_BELOW_OCCUPANCY,"
+                    + " HUB_CAPACITY_BELOW_RULE, RULE_CAPACITY_ABOVE_PHYSICAL,"
+                    + " HUB_CAPACITY_BELOW_FLEET, VEHICLE_NOT_PLACEABLE)";
 
     @Bean
     OpenAPI workWheelsOpenApi() {
@@ -69,6 +74,26 @@ class OpenApiConfiguration {
                                                                     .addProperty(
                                                                             "message",
                                                                             new StringSchema()))));
+            // WW-105: the hub routes name their refusal codes (contracts/hubs-rest-api.md).
+            openApi.getPaths()
+                    .forEach((route, path) -> {
+                        if (route.startsWith("/api/v1/hubs") || route.endsWith("/current-hub")) {
+                            path.readOperations()
+                                    .forEach(operation -> {
+                                        operation
+                                                .getResponses()
+                                                .addApiResponse(
+                                                        "404",
+                                                        problem(
+                                                                "Not found or not visible (code HUB_NOT_FOUND, VEHICLE_NOT_FOUND)"));
+                                        if (operation.getRequestBody() != null) {
+                                            operation
+                                                    .getResponses()
+                                                    .addApiResponse("409", problem(HUB_CONFLICTS));
+                                        }
+                                    });
+                        }
+                    });
             openApi.getPaths()
                     .values()
                     .forEach(path ->

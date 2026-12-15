@@ -3,9 +3,13 @@ package pt.ua.workwheels.acceptance;
 import io.cucumber.spring.CucumberContextConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
+import pt.ua.workwheels.support.PrometheusStub;
 import pt.ua.workwheels.support.TestJwtConfiguration;
+import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 
 /**
  * Boots the real application on a random port; scenarios talk to it over HTTP, nothing is stubbed.
@@ -13,4 +17,23 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
-public class CucumberSpringConfiguration {}
+public class CucumberSpringConfiguration {
+    /** WW-117: the stand-in for the Prometheus API. */
+    @DynamicPropertySource
+    static void prometheus(DynamicPropertyRegistry registry) {
+        registry.add("work-wheels.reporting.prometheus.base-url", PrometheusStub::baseUrl);
+    }
+
+    /**
+     * WW-28: the telemetry ingestion port exists only while a source is enabled, so the suite runs
+     * the same test broker as the MQTT integration tests; scenarios call the port directly. Ryuk
+     * removes the container when the JVM ends.
+     */
+    private static final MosquittoBroker BROKER = new MosquittoBroker().start();
+
+    @DynamicPropertySource
+    static void mqtt(DynamicPropertyRegistry registry) {
+        registry.add("work-wheels.telemetry.mqtt.enabled", () -> "true");
+        registry.add("work-wheels.telemetry.mqtt.broker-uri", BROKER::uri);
+    }
+}

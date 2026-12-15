@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import pt.ua.workwheels.organization.api.PersonDirectory;
 
 /**
@@ -42,6 +43,10 @@ class AuthentikPersonDirectory implements PersonDirectory {
             if (name == null && !unreachable && !recentlyMissing(subject)) {
                 try {
                     name = authentik.displayName(subject).orElse(null);
+                } catch (HttpClientErrorException refused) {
+                    // A 4xx is about this subject only (for example "telemetry", which is not a
+                    // user's UUID, rejected with 400): it has no name, and Authentik is not down.
+                    LOG.debug("No display name for {}: {}", subject, refused.getStatusCode());
                 } catch (RuntimeException e) {
                     // One timeout per call is enough: the others are not asked while it is down.
                     LOG.warn("Could not read the display name of a member: {}", e.getMessage());

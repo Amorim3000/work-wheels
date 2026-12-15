@@ -24,7 +24,7 @@ class VehicleTest {
 
     private static Vehicle vehicle(VehicleState state, VehicleType type) {
         return new Vehicle(
-                UUID.randomUUID(), "WW-U-1", type, state, true, MODEL, UUID.randomUUID(), 3L);
+                UUID.randomUUID(), "WW-U-1", type, state, true, MODEL, UUID.randomUUID(), null, 3L);
     }
 
     private static java.util.List<String> fieldsOf(Throwable t) {
@@ -220,6 +220,7 @@ class VehicleTest {
                             active,
                             MODEL,
                             null,
+                            null,
                             3L);
             if (state != VehicleState.RETIRED) {
                 assertThat(v.edit(null, "ELECTRIC_BIKE", Map.of("model", "New"), 3L).active())
@@ -287,6 +288,7 @@ class VehicleTest {
                         VehicleState.MAINTENANCE,
                         active,
                         MODEL,
+                        null,
                         null,
                         3L);
 

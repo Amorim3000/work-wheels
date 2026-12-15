@@ -140,6 +140,19 @@ public class SecurityConfiguration {
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
                 .hasRole("FLEET_MANAGER")
+                // WW-105 initial placement and hub management: fleet manager only (D-WW105-17).
+                .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*/current-hub")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/hubs")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/hubs/*/capacity")
+                .hasRole("FLEET_MANAGER")
+                // Reads: operator roles see every hub, client roles their organization's (row-level
+                // security on hub); ADMIN alone has no business permission (XD-15).
+                .requestMatchers(HttpMethod.GET, "/api/v1/hubs", "/api/v1/hubs/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN", "CLIENT_MANAGER", "EMPLOYEE")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/hubs", "/api/v1/hubs/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN", "CLIENT_MANAGER", "EMPLOYEE")
                 // Client managers are further limited to their own organization inside the
                 // controller.
                 // HEAD is served by the GET handlers; it needs its own rule or any authenticated
@@ -172,6 +185,19 @@ public class SecurityConfiguration {
                         "/api/v1/tickets/categories",
                         "/api/v1/technicians")
                 .hasRole("FLEET_MANAGER")
+                // WW-26 operator dashboard: read-only, fleet manager only (W26-D7); HEAD too.
+                .requestMatchers(
+                        HttpMethod.GET, "/api/v1/dashboard/fleet", "/api/v1/dashboard/tickets")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(
+                        HttpMethod.HEAD, "/api/v1/dashboard/fleet", "/api/v1/dashboard/tickets")
+                .hasRole("FLEET_MANAGER")
+                // WW-117 technical metrics (RQ7): employees and technicians are refused; what each
+                // allowed role sees is resolved by TenantContextFilter. HEAD too.
+                .requestMatchers(HttpMethod.GET, "/api/v1/reporting/technical-metrics")
+                .hasAnyRole("CLIENT_MANAGER", "FLEET_MANAGER", "ADMIN")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/reporting/technical-metrics")
+                .hasAnyRole("CLIENT_MANAGER", "FLEET_MANAGER", "ADMIN")
                 // Who may invite whom is decided by InvitationService; the route gate only keeps
                 // other roles out.
                 .requestMatchers(HttpMethod.POST, "/api/v1/invitations")

@@ -13,6 +13,11 @@ for (const role of Object.keys(PERSONAS) as RoleName[]) {
       await page.goto(path);
       await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
     }
+    // Sub-pages of a sectioned area are guarded like the area itself.
+    if (role !== 'FLEET_MANAGER') {
+      await page.goto('/app/fleet/vehicles');
+      await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+    }
   });
 }
 
@@ -27,6 +32,8 @@ test('the API enforces the same matrix, independent of the UI', async ({ browser
     '/api/v1/tickets': ['FLEET_MANAGER'],
     '/api/v1/tickets/categories': ['FLEET_MANAGER'],
     '/api/v1/technicians': ['FLEET_MANAGER'],
+    '/api/v1/dashboard/fleet': ['FLEET_MANAGER'],
+    '/api/v1/dashboard/tickets': ['FLEET_MANAGER'],
     '/api/v1/organizations': ['ADMIN', 'FLEET_MANAGER', 'CLIENT_MANAGER'],
   };
   for (const role of Object.keys(PERSONAS) as RoleName[]) {
