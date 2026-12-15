@@ -1,0 +1,77 @@
+package pt.ua.workwheels.booking.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Duration;
+import java.time.Instant;
+import org.junit.jupiter.api.Test;
+
+class BookingRequestPolicyTest {
+    private static final Instant NOW = Instant.parse("2026-12-15T10:00:00Z");
+
+    @Test
+    void acceptsTheOrganizationMaximumAndRejectsOneMinuteMore() {
+        var exact = BookingRequestPolicy.parse("now", 120);
+        BookingRequestPolicy.validate(exact, Duration.ofMinutes(120), NOW);
+
+        var tooLong = BookingRequestPolicy.parse("now", 121);
+        assertThatThrownBy(() ->
+                        BookingRequestPolicy.validate(tooLong, Duration.ofMinutes(120), NOW))
+                .isInstanceOf(BookingRequestPolicy.ValidationException.class)
+                .satisfies(error ->
+                        assertThat(((BookingRequestPolicy.ValidationException) error).code())
+                                .isEqualTo("MAX_DURATION"));
+    }
+
+    @Test
+    void appliesTheOrganizationSpecificMaximum() {
+        var request = BookingRequestPolicy.parse("now", 91);
+
+        assertThatThrownBy(() ->
+                        BookingRequestPolicy.validate(request, Duration.ofMinutes(90), NOW))
+                .isInstanceOf(BookingRequestPolicy.ValidationException.class)
+                .satisfies(error ->
+                        assertThat(((BookingRequestPolicy.ValidationException) error).code())
+                                .isEqualTo("MAX_DURATION"));
+    }
+
+    @Test
+    void acceptsExactlyThirtyDaysAndRejectsOneSecondBeyond() {
+        var exact = BookingRequestPolicy.parse("2027-01-14T10:00:00Z", 30);
+        BookingRequestPolicy.validate(exact, Duration.ofMinutes(120), NOW);
+
+        var beyond = BookingRequestPolicy.parse("2027-01-14T10:00:01Z", 30);
+        assertThatThrownBy(() ->
+                        BookingRequestPolicy.validate(beyond, Duration.ofMinutes(120), NOW))
+                .isInstanceOf(BookingRequestPolicy.ValidationException.class)
+                .satisfies(error ->
+                        assertThat(((BookingRequestPolicy.ValidationException) error).code())
+                                .isEqualTo("VALIDATION_FAILED"));
+    }
+
+    @Test
+    void requiresAnOffsetAndRejectsPastStarts() {
+        assertThatThrownBy(() -> BookingRequestPolicy.parse("2026-12-15T10:00:00", 30))
+                .isInstanceOf(BookingRequestPolicy.ValidationException.class)
+                .satisfies(error ->
+                        assertThat(((BookingRequestPolicy.ValidationException) error).fields())
+                                .extracting(BookingRequestPolicy.FieldError::field)
+                                .contains("start"));
+
+        var past = BookingRequestPolicy.parse("2026-12-15T09:59:59Z", 30);
+        assertThatThrownBy(() ->
+                        BookingRequestPolicy.validate(past, Duration.ofMinutes(120), NOW))
+                .isInstanceOf(BookingRequestPolicy.ValidationException.class)
+                .satisfies(error ->
+                        assertThat(((BookingRequestPolicy.ValidationException) error).code())
+                                .isEqualTo("VALIDATION_FAILED"));
+    }
+
+    @Test
+    void preservesTheInstantExpressedByTheRequestOffset() {
+        var request = BookingRequestPolicy.parse("2026-12-15T13:00:00+03:00", 30);
+
+        assertThat(request.explicitStart()).isEqualTo(Instant.parse("2026-12-15T10:00:00Z"));
+    }
+}
