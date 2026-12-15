@@ -43,6 +43,16 @@ public interface FleetApi {
     }
 
     /**
+     * WW-35 (BR18): moves a vehicle in MAINTENANCE to AVAILABLE and leaves every other state alone
+     * (a retired vehicle stays retired, a vehicle in use is not touched). The active flag is never
+     * changed: an inactive vehicle becomes available but stays inactive (ADR 0013). The caller
+     * decides that nothing blocks the vehicle any more; this operation only makes the move, with
+     * the vehicle row locked, and joins the caller's transaction when there is one. Returns true
+     * when the vehicle was moved. Unknown ids fail like {@link #markUnderMaintenance}.
+     */
+    boolean releaseFromMaintenance(UUID vehicleId);
+
+    /**
      * Idempotent by identifier (synthetic data loading): returns the existing vehicle untouched,
      * else registers it allocated to {@code organizationId} (may be null).
      */

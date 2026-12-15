@@ -19,7 +19,11 @@ public interface VehicleRepository {
 
     Optional<Vehicle> findById(UUID id);
 
-    /** Like {@link #findById}, with the row locked until the caller's transaction ends. */
+    /**
+     * Like {@link #findById} but locks the row until the surrounding transaction ends, so the
+     * caller's update cannot lose an optimistic race (WW-35 release) and what it read holds until
+     * commit (WW-116 open, W116-F-26).
+     */
     Optional<Vehicle> findByIdForUpdate(UUID id);
 
     Optional<Vehicle> findByIdentifier(String identifier);
