@@ -16,6 +16,7 @@ test('employee searches, sees battery status and hands selection to booking with
   await page.goto('/app/employee');
   const search = page.getByRole('region', { name: 'Search available vehicles' });
   await expect(search).toBeVisible();
+  await search.getByLabel('Start').fill('2026-12-16T14:00:00Z');
   await search.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(search.getByText('WW-E2E-01 — Battery unknown')).toBeVisible();
   await search.getByRole('button', { name: 'Continue to booking' }).click();

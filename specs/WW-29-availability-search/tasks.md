@@ -6,10 +6,10 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = can run in parallel. RED/GREEN 
 
 ## Phase 1: Approval and agreements (blocking)
 - [ ] T001 Independent approval of spec and plan; QA splits WW-44 (traceability.md)
-- [x] T002 PO decisions RQ-01 to RQ-05 recorded on PR #122; RQ-08 remains external
+- [ ] T002 PO decisions RQ-01 to RQ-05 recorded on PR #122; RQ-08 remains external
 - [ ] T003 [P] Fleet read A1 (WW-30 `required-api-additions.md`) approved by Francisco (RQ-09); route gate rule agreed (RQ-10)
 - [ ] T004 Confirm the `booking` table columns and indexes of WW-30's `data-model.md` and the `AssignResult` contract (RQ-18); ask the team to change the Jira link (RQ-08)
-- [x] T005 Local composition from WW-30 commit `14ca32b6986d1dd5384eeb7d38910f9a7179ff0a`; no migration in this story. Merge of WW-30 remains external.
+- [ ] T005 Local composition from WW-30 commit `14ca32b6986d1dd5384eeb7d38910f9a7179ff0a`; no migration in this story. Merge of WW-30 remains external.
 
 > **Build order.** Phases 2, 3 and 5 are the acceptance tasks that WW-29 requires of the `Availability` code, which is written once in WW-30's first pull request (see [plan.md](plan.md)); they are listed here so that the oracles are WW-29's and are not repeated in WW-30's tasks. Phases 4, 6, 7 are WW-29's own pull request, after WW-30's first pull request has merged. Migration: none.
 
@@ -54,7 +54,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = can run in parallel. RED/GREEN 
 
 ## Phase 8: Closing
 - [ ] T070 run `make test`, `make integration`, `make frontend-build`, `make verify`; fill the handoff; no test is marked executed before it runs
-- [x] T071 AI declaration in the PR (`qa/handoff-contract.md` §3, `qa/ai-log-template.md`): tool, model, what it produced
+- [ ] T071 AI declaration in the PR (`qa/handoff-contract.md` §3, `qa/ai-log-template.md`): tool, model, what it produced
 - [ ] T072 Independent AI review of the PR; each finding gets a human disposition (finding, severity, file/line, evidence, accepted/rejected/false positive, verification) recorded in the PR
 - [ ] T073 QA creates the real Xray Tests of the WW-44 split and replaces every `@TEST_TBD-new-split-of-WW-44-<part>` tag (`xray-preflight.py` needs real keys); import the execution result of the integrated revision
 - [ ] T074 Product Owner and QA acceptance (separate from merge and from CI)

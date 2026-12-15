@@ -1,6 +1,8 @@
 package pt.ua.workwheels.booking;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -15,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,13 +37,14 @@ class AvailabilitySearchIT {
     @Autowired JdbcClient jdbc;
     @Autowired TransactionTemplate tx;
     @Autowired FleetApi fleet;
+    private OrganizationFixtures db;
     private Org org;
     private UUID hub;
     private String employeeToken;
 
     @BeforeEach
     void setUp() {
-        var db = new OrganizationFixtures(jdbc, tx);
+        db = new OrganizationFixtures(jdbc, tx);
         org = db.client("Search Org");
         hub = UUID.randomUUID();
         employeeToken =
@@ -82,7 +86,7 @@ class AvailabilitySearchIT {
     }
 
     @Test
-    void hidesOtherOrganizationHubExactlyLikeAnUnknownHub() throws Exception {
+    void unknownHubReturnsNotFound() throws Exception {
         var start = Instant.now().plusSeconds(3600).toString();
         mvc.perform(
                         get(path(UUID.randomUUID().toString(), start, "30"))
@@ -93,6 +97,7 @@ class AvailabilitySearchIT {
 
     @Test
     void returnsQuotaLimitedAdvisoryResultWithoutCaching() throws Exception {
+        long before = db.system(() -> jdbc.sql("SELECT COUNT(*) FROM booking").query(Long.class).single());
         var start = Instant.now().plusSeconds(3600).toString();
         mvc.perform(
                         get(path(hub.toString(), start, "30"))
@@ -101,6 +106,8 @@ class AvailabilitySearchIT {
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.reason").value("QUOTA_EXCEEDED"))
                 .andExpect(jsonPath("$.vehicles.length()").value(0));
+        long after = db.system(() -> jdbc.sql("SELECT COUNT(*) FROM booking").query(Long.class).single());
+        assertEquals(before, after);
     }
 
     @Test
@@ -131,10 +138,48 @@ class AvailabilitySearchIT {
             return null;
         });
         var start = Instant.now().plusSeconds(3600).toString();
-        mvc.perform(
+        var unknown = mvc.perform(
+                        get(path(UUID.randomUUID().toString(), start, "30"))
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
+                .andExpect(status().isNotFound()).andReturn();
+        var foreign = mvc.perform(
                         get(path(otherHub.toString(), start, "30"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("HUB_NOT_FOUND"));
+                .andExpect(jsonPath("$.code").value("HUB_NOT_FOUND"))
+                .andReturn();
+        assertEquals(unknown.getResponse().getContentAsString(), foreign.getResponse().getContentAsString());
     }
+    @Test
+    void bookedVehicleIsFirstOfferedAtTheTurnaroundBoundary() throws Exception {
+        var identifier = "WW-BUF-" + UUID.randomUUID().toString().substring(0, 8);
+        fleet.registerIfAbsent(identifier, "ELECTRIC_BIKE", Map.of("model", "Model X"), org.id(), hub);
+        var bookingStart = Instant.now().plusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        mvc.perform(post("/api/v1/bookings")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"hubId\":\"" + hub + "\",\"type\":\"ELECTRIC_BIKE\",\"start\":\""
+                        + bookingStart + "\",\"durationMinutes\":30}"))
+                .andExpect(status().isCreated());
+        mvc.perform(get(path(hub.toString(), bookingStart.plusSeconds(39 * 60).toString(), "30"))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vehicles.length()").value(0));
+        mvc.perform(get(path(hub.toString(), bookingStart.plusSeconds(40 * 60).toString(), "30"))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vehicles[0].identifier").value(identifier));
+    }
+
+    @Test
+    void roleGateRejectsAnonymousAndNonEmployee() throws Exception {
+        var start = Instant.now().plusSeconds(3600).toString();
+        mvc.perform(get(path(hub.toString(), start, "30")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(path(hub.toString(), start, "30"))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestTokens.technician()))
+                .andExpect(status().isForbidden());
+    }
+
 }

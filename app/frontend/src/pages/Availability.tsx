@@ -15,6 +15,10 @@ type SearchResult = {
   alternatives: { nextFreeStart: Suggestion | null; otherHubs: AlternativeHub[] } | null;
 };
 
+export function bookingStart(requestedStart: string, resolvedStart: string): string {
+  return requestedStart === "now" ? "now" : resolvedStart;
+}
+
 export function batteryText(vehicle: Vehicle): string {
   return vehicle.batteryUnknown || vehicle.batteryPercent === null
     ? "Battery unknown"
@@ -140,7 +144,7 @@ export function Availability({
             <button
               type="button"
               onClick={() => {
-                onBook({ hubId: result.hubId, type: result.type, start: result.start, durationMinutes });
+                onBook({ hubId: result.hubId, type: result.type, start: bookingStart(start, result.start), durationMinutes });
                 document.querySelector<HTMLElement>('[aria-label="Bookings"]')?.scrollIntoView();
               }}
             >

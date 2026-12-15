@@ -19,7 +19,7 @@ The IDs follow the [Product Specification](../requirements/product-specification
 | SLO | Objective | Formula and unit | Threshold | Load and window | Verified by |
 |---|---|---|---|---|---|
 | SLO1 | Booking is fast | 95th percentile of the duration of `POST /api/v1/bookings`, ms; error rate = failed requests ÷ requests | p95 < 500 ms; error rate < 1 % | 50 concurrent virtual users, 5 min, mixed organizations | `k6-booking-flow.js`, threshold `http_req_duration{name:book}`, `http_req_failed` |
-| SLO2 | Search is fast | p95 of `GET /api/v1/vehicles` (slot filter), ms | p95 < 300 ms | 50 concurrent virtual users, 5 min, same dataset | `k6-booking-flow.js`, threshold `http_req_duration{name:search}` |
+| SLO2 | Search is fast | p95 of `GET /api/v1/availability` (hub, type, start, durationMinutes), ms | p95 < 300 ms | 50 concurrent virtual users, 5 min, same dataset | `k6-booking-flow.js`, threshold `http_req_duration{name:search}` |
 | SLO4 | No double booking or quota overrun under concurrency | count of overlapping bookings and quota overruns | 0 and 0 | 200 concurrent attempts on the last slot | Integration test (Testcontainers) first; k6 may add load |
 | SLO3, SLO5–SLO8 | Telemetry lag, dashboard, availability window, charges, journey time | see Product Specification | see Product Specification | not covered by this k6 script | Simulator run, integration tests, Playwright (I3/I4) |
 
@@ -51,10 +51,10 @@ BASE_URL=https://staging.example TOKENS=tokenOrgA,tokenOrgB,tokenOrgC [HUB_IDS='
 
 or the manual workflow `Load test` with scenario `booking-flow` (it uploads `k6-summary.json` as artifact `k6-summary`).
 
-**Anti-false-positive guards.** `setup()` aborts when fewer than 3 tokens are given. The thresholds `http_reqs{name:book}` and `http_reqs{name:search}` require `count>0`, so a run in which no vehicle was found (and no booking was attempted) fails instead of passing vacuously (checked: a k6 run without such samples exits with code 99). Both were added after the independent Codex review (see the AI log). Requests follow ADR 0010: availability by hub, type, start and duration, and a booking request without a vehicle id (the system assigns it); starts stay within the 30-day horizon. Each token uses only its own organization's hubs, from `HUB_IDS` (per organization, in `TOKENS` order) or from `GET /api/v1/hubs` called with that token; if any organization has no hubs, `setup()` aborts. `VEHICLE_TYPE` must match a seeded type. `setup()` also calls `GET /api/v1/vehicles` and aborts the test with exit code 108 if the answer is not `200`. Without the endpoint no measurement is taken, so the run cannot pass. Verified on 2026-11-19 against the real skeleton application started with `mvn spring-boot:run`:
+**Anti-false-positive guards.** `setup()` aborts when fewer than 3 tokens are given. The thresholds `http_reqs{name:book}` and `http_reqs{name:search}` require `count>0`, so a run in which no vehicle was found (and no booking was attempted) fails instead of passing vacuously (checked: a k6 run without such samples exits with code 99). Both were added after the independent Codex review (see the AI log). Requests follow ADR 0010: availability by hub, type, start and duration, and a booking request without a vehicle id (the system assigns it); starts stay within the 30-day horizon. Each token uses only its own organization's hubs, from `HUB_IDS` (per organization, in `TOKENS` order) or from `GET /api/v1/hubs` called with that token; if any organization has no hubs, `setup()` aborts. `VEHICLE_TYPE` must match a seeded type. `setup()` also calls `GET /api/v1/bookings` and aborts the test with exit code 108 if the answer is not `200`. Without the endpoint no measurement is taken, so the run cannot pass. Verified on 2026-11-19 against the real skeleton application started with `mvn spring-boot:run`:
 
 ```text
-test aborted: Critical flow not available: GET /api/v1/vehicles returned 404. No measurement taken.
+test aborted: Critical flow not available: GET /api/v1/vehicles returned 404 (historical skeleton check before WW-29). No measurement taken.
 exit code 108
 ```
 

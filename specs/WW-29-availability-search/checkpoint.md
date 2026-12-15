@@ -40,3 +40,12 @@ Goal: complete WW-29 locally for human review; no push, merge of PR, deployment 
 - New isolated final composition `/tmp/ww29-verify`, HEAD `e7c8ab3`, merges WW-29 with dependency base `be93ec4`; four conflicts resolved locally (security rule additions preserved, existing ApiError fields kept, frontend imports combined, ApiClient comment). No change to WW-29 branch from these resolutions.
 - `make verify` on exact WW-29 branch is running; expected to fail at unmerged dependency compile. Then run `make verify` in `/tmp/ww29-verify`; run E2E there with unique project and ports. Distinguish both in handoff.
 - Remaining acceptance gaps: AC2 buffer, AC3 stale telemetry, AC4 alternatives, full AC5 matrix, no-write/RLS negative controls, performance dataset/EXPLAIN, Xray external, formal independent approval. Do not mark complete.
+
+## Progress update 2026-12-15 22:14 UTC
+- Jira WW-29 read through Atlassian connector: status To Do, acceptance text unchanged and still says department type eligibility; no post-PO-decision Jira amendment. The PO's PR #122 comment supersedes it for implementation. Jira WW-44 remains a single unexecuted umbrella Test and has not been split. Jira changes prohibited by session instructions; owner/QA must reconcile externally.
+- `make verify` exact WW-29 branch FAILED at integration compile because WW-30 and WW-29 need unmerged WW-22/23/24/105/117 and maintenance contracts. Log `/tmp/ww29-exact-verify.log`.
+- `make verify` isolated composition `/tmp/ww29-verify` (base `be93ec4`, merge commit `e7c8ab3`) still running. No pass claimed yet.
+- Exact branch `make frontend-build`: 21 tests passed, TypeScript/Vite build passed. Exact branch `make docs-build` earlier passed; rerun after doc edits is in progress.
+- Added k6 search step and SLO2 threshold/probe; `node --check app/load/k6-booking-flow.js` passed. No k6 binary or WW-84 10,000-booking dataset is available; SLO2 not measured.
+- Playwright `--list` initially failed because preexisting WW-30 test imported `@axe-core/playwright` without declaring it. Added pinned `@axe-core/playwright@4.14.1` dependency; `npx playwright test --list` now finds 55 tests. Actual E2E run pending.
+- New uncommitted changes: AC2 buffer/no-write/role/404 equality integration tests, frontend now-token fix/test, k6/SLO docs, spec status reconciliation, axe dependency. Commit after testing and formatting.

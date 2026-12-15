@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { batteryText } from "./Availability";
+import { batteryText, bookingStart } from "./Availability";
+
+describe("availability booking handover", () => {
+  it("preserves the now token so booking does not receive a past resolved instant", () => {
+    expect(bookingStart("now", "2026-12-15T12:00:00Z")).toBe("now");
+    expect(bookingStart("2026-12-16T12:00:00Z", "2026-12-16T12:00:00Z")).toBe("2026-12-16T12:00:00Z");
+  });
+});
 
 describe("availability battery display", () => {
   it("hides stale and missing percentages", () => {

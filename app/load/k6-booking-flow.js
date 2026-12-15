@@ -1,4 +1,4 @@
-// SLO1 booking creation workload. Run against the WW-84 synthetic staging dataset.
+// SLO1 booking creation and SLO2 availability search workload. Run against the WW-84 synthetic staging dataset.
 // Example:
 // BASE_URL=https://staging.example TOKENS=orgA,orgB,orgC HUB_IDS='hubA|hubA2,hubB,hubC' \
 //   k6 run --summary-export=k6-booking-summary.json app/load/k6-booking-flow.js
@@ -15,6 +15,7 @@ const HUB_IDS = (__ENV.HUB_IDS || "")
   .map((org) => org.split("|").filter(Boolean));
 const TYPE = __ENV.VEHICLE_TYPE || "ELECTRIC_BIKE";
 const TECHNICAL_FAILURE = new Rate("booking_technical_failure");
+const SEARCH_TECHNICAL_FAILURE = new Rate("search_technical_failure");
 const headersFor = (token) => ({
   Authorization: `Bearer ${token}`,
   "Content-Type": "application/json",
@@ -31,6 +32,9 @@ export const options = {
   },
   thresholds: {
     "http_req_duration{name:book}": ["p(95)<500"],
+    "http_req_duration{name:search}": ["p(95)<300"],
+    "http_reqs{name:search}": ["count>0"],
+    search_technical_failure: ["rate<0.01"],
     "http_reqs{name:book}": ["count>0"],
     booking_technical_failure: ["rate<0.01"],
     checks: ["rate>0.99"],
@@ -71,6 +75,16 @@ export function setup() {
       `Booking API probe returned ${probe.status}; no SLO measurement taken.`,
     );
   }
+  const probeStart = new Date(Date.now() + 24 * HOUR).toISOString();
+  const searchProbe = http.get(
+    `${BASE}/api/v1/availability?hubId=${encodeURIComponent(hubsByToken[0][0])}&type=${encodeURIComponent(TYPE)}&start=${encodeURIComponent(probeStart)}&durationMinutes=60`,
+    { headers: headersFor(TOKENS[0]), tags: { name: "probe" } },
+  );
+  if (searchProbe.status !== 200) {
+    exec.test.abort(
+      `Availability API probe returned ${searchProbe.status}; no SLO2 measurement taken.`,
+    );
+  }
   return { hubsByToken };
 }
 
@@ -83,6 +97,14 @@ export default function (data) {
   ).toISOString();
   const hubs = data.hubsByToken[tokenIndex];
   const hubId = hubs[(exec.vu.idInTest + iteration) % hubs.length];
+  const query = `hubId=${encodeURIComponent(hubId)}&type=${encodeURIComponent(TYPE)}&start=${encodeURIComponent(start)}&durationMinutes=60`;
+  const search = http.get(`${BASE}/api/v1/availability?${query}`, {
+    headers,
+    tags: { name: "search" },
+  });
+  const searchExpected = [200, 404, 422].includes(search.status);
+  SEARCH_TECHNICAL_FAILURE.add(!searchExpected);
+  check(search, { "search returned a defined outcome": () => searchExpected });
   const response = http.post(
     `${BASE}/api/v1/bookings`,
     JSON.stringify({ hubId, type: TYPE, start, durationMinutes: 60 }),
