@@ -16,8 +16,8 @@ class BookingRequestPolicyTest {
         BookingRequestPolicy.validate(exact, Duration.ofMinutes(120), NOW);
 
         var tooLong = BookingRequestPolicy.parse("now", 121);
-        assertThatThrownBy(() ->
-                        BookingRequestPolicy.validate(tooLong, Duration.ofMinutes(120), NOW))
+        assertThatThrownBy(
+                        () -> BookingRequestPolicy.validate(tooLong, Duration.ofMinutes(120), NOW))
                 .isInstanceOf(BookingRequestPolicy.ValidationException.class)
                 .satisfies(error ->
                         assertThat(((BookingRequestPolicy.ValidationException) error).code())
@@ -28,8 +28,8 @@ class BookingRequestPolicyTest {
     void appliesTheOrganizationSpecificMaximum() {
         var request = BookingRequestPolicy.parse("now", 91);
 
-        assertThatThrownBy(() ->
-                        BookingRequestPolicy.validate(request, Duration.ofMinutes(90), NOW))
+        assertThatThrownBy(
+                        () -> BookingRequestPolicy.validate(request, Duration.ofMinutes(90), NOW))
                 .isInstanceOf(BookingRequestPolicy.ValidationException.class)
                 .satisfies(error ->
                         assertThat(((BookingRequestPolicy.ValidationException) error).code())
@@ -39,11 +39,10 @@ class BookingRequestPolicyTest {
     @Test
     void acceptsExactlyThirtyDaysAndRejectsOneSecondBeyond() {
         var exact = BookingRequestPolicy.parse("2027-01-14T10:00:00Z", 30);
-        BookingRequestPolicy.validate(exact, Duration.ofMinutes(120), NOW);
+        BookingRequestPolicy.validateHorizon(exact, NOW);
 
         var beyond = BookingRequestPolicy.parse("2027-01-14T10:00:01Z", 30);
-        assertThatThrownBy(() ->
-                        BookingRequestPolicy.validate(beyond, Duration.ofMinutes(120), NOW))
+        assertThatThrownBy(() -> BookingRequestPolicy.validateHorizon(beyond, NOW))
                 .isInstanceOf(BookingRequestPolicy.ValidationException.class)
                 .satisfies(error ->
                         assertThat(((BookingRequestPolicy.ValidationException) error).code())
@@ -60,8 +59,9 @@ class BookingRequestPolicyTest {
                                 .contains("start"));
 
         var past = BookingRequestPolicy.parse("2026-12-15T09:59:59Z", 30);
-        assertThatThrownBy(() ->
-                        BookingRequestPolicy.validate(past, Duration.ofMinutes(120), NOW))
+        assertThatThrownBy(() -> BookingRequestPolicy.validateStartNotPast(past, NOW))
+                .isInstanceOf(BookingRequestPolicy.ValidationException.class);
+        assertThatThrownBy(() -> BookingRequestPolicy.validate(past, Duration.ofMinutes(120), NOW))
                 .isInstanceOf(BookingRequestPolicy.ValidationException.class)
                 .satisfies(error ->
                         assertThat(((BookingRequestPolicy.ValidationException) error).code())

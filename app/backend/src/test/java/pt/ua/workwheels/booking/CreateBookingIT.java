@@ -102,6 +102,17 @@ class CreateBookingIT {
                 Instant.now().plusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
         String s1 = base.toString();
 
+        // A past start without an idempotency key is rejected during request validation.
+        String past = Instant.now().minusSeconds(3600).toString();
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", past, 30)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fields[0].field").value("start"));
+
         // 121 min > default 120 -> 422 MAX_DURATION
         mvc.perform(
                         post("/api/v1/bookings")
@@ -188,6 +199,27 @@ class CreateBookingIT {
                             assertThat(vehicleBookings.hasUnfinishedBooking(vehicleId)).isFalse();
                             return null;
                         }));
+    }
+
+    @Test
+    void departmentVehicleTypeRestrictionDoesNotAffectBookingInMvp() throws Exception {
+        db.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO department_vehicle_type_restriction (department_id, organization_id, vehicle_type)"
+                                    + " VALUES (?, ?, 'ELECTRIC_BIKE')")
+                    .params(org.defaultDepartment(), org.id())
+                    .update();
+            return null;
+        });
+        String start = Instant.now().plusSeconds(7200).toString();
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", start, 30)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vehicle.id").value(vehicleId.toString()));
     }
 
     @Test

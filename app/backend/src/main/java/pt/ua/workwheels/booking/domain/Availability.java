@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /** Pure domain availability evaluation shared by search (WW-29) and booking assignment (WW-30). */
@@ -21,7 +20,7 @@ public final class Availability {
         NOT_AT_HUB,
         INACTIVE,
         STATE,
-        TYPE_NOT_ELIGIBLE,
+        TYPE_MISMATCH,
         BATTERY,
         TIME_CONFLICT
     }
@@ -49,7 +48,6 @@ public final class Availability {
             Instant start,
             boolean startsNow,
             int minBatteryPercent,
-            Set<String> eligibleTypes,
             EligibilityMode eligibilityMode) {}
 
     public record AssignResult(
@@ -97,10 +95,8 @@ public final class Availability {
         if (!"AVAILABLE".equals(v.state()) && !"RESERVED".equals(v.state())) {
             return ExclusionReason.STATE;
         }
-        if (!req.requestedType().equals(v.type())
-                || (req.eligibilityMode() == EligibilityMode.LIVE
-                        && !req.eligibleTypes().contains(v.type()))) {
-            return ExclusionReason.TYPE_NOT_ELIGIBLE;
+        if (!req.requestedType().equals(v.type())) {
+            return ExclusionReason.TYPE_MISMATCH;
         }
         if (req.startsNow()
                 && (v.battery() == null

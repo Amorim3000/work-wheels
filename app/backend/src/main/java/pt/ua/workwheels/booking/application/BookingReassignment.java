@@ -5,7 +5,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -106,7 +105,6 @@ public class BookingReassignment {
                         b.startAt(),
                         windowOpen,
                         b.minBatteryPercent(),
-                        Set.of(b.vehicleType()),
                         Availability.EligibilityMode.SNAPSHOT);
         Availability.AssignResult result = Availability.assign(req, facts);
         for (VehicleSelector.Candidate candidate : result.ranked()) {

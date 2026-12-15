@@ -6,16 +6,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -29,6 +25,7 @@ import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingDeadlines;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingRefusalCode;
+import pt.ua.workwheels.booking.domain.BookingRequestPolicy;
 import pt.ua.workwheels.booking.domain.BookingStatus;
 import pt.ua.workwheels.booking.domain.QuotaPolicy;
 import pt.ua.workwheels.booking.domain.RefusalClassifier;
@@ -60,7 +57,6 @@ public class CreateBooking {
     public record Result(Booking booking, boolean replayed) {}
 
     private static final Pattern IDEM_KEY_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
-    private static final Duration HORIZON = Duration.ofDays(30);
     private static final long LOCK_TIMEOUT_MS = 5_000L;
 
     private final BookingStore repository;
@@ -106,7 +102,7 @@ public class CreateBooking {
 
     public Result create(Command cmd) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        ParsedInput parsed = parseAndValidateSyntax(cmd, now);
+        BookingRequestPolicy.Request parsed = parseAndValidateSyntax(cmd, now);
         String fingerprint = fingerprint(cmd, parsed);
 
         // Fast read-only idempotency lookup BEFORE MAX_DURATION, start-in-past, and lockQuota.
@@ -170,7 +166,11 @@ public class CreateBooking {
     }
 
     private Result executeCreateTx(
-            Command cmd, ParsedInput parsed, String fingerprint, HubView hub, Instant now) {
+            Command cmd,
+            BookingRequestPolicy.Request parsed,
+            String fingerprint,
+            HubView hub,
+            Instant now) {
         repository.setLocalLockTimeoutMillis(LOCK_TIMEOUT_MS);
 
         // 1. Account FOR SHARE + EMPLOYEE role check
@@ -184,10 +184,8 @@ public class CreateBooking {
 
         // 2. Department quota lock (org FOR SHARE -> dept FOR UPDATE)
         DepartmentQuota quota;
-        Set<String> eligibleTypes;
         try {
             quota = useRules.lockQuota(departmentId);
-            eligibleTypes = useRules.eligibleTypes(departmentId);
         } catch (DepartmentNotFoundException e) {
             throw new AccessDeniedException("Department not found for caller");
         }
@@ -209,24 +207,19 @@ public class CreateBooking {
         }
 
         // 5. Validate MAX_DURATION & start-in-past under locked rules
-        if (parsed.duration().compareTo(rules.maxDuration()) > 0) {
+        try {
+            BookingRequestPolicy.validate(parsed, rules.maxDuration(), now);
+        } catch (BookingRequestPolicy.ValidationException e) {
             throw new BookingValidationException(
-                    "MAX_DURATION",
-                    "Duration exceeds organization maximum",
-                    List.of(
-                            new BookingValidationException.FieldError(
-                                    "durationMinutes",
-                                    "Exceeds maximum of " + rules.maxDuration().toMinutes())));
+                    e.code(),
+                    e.getMessage(),
+                    e.fields().stream()
+                            .map(error ->
+                                    new BookingValidationException.FieldError(
+                                            error.field(), error.message()))
+                            .toList());
         }
         Instant start = parsed.effectiveStart(now);
-        if (!parsed.startsNow() && start.isBefore(now)) {
-            throw new BookingValidationException(
-                    "VALIDATION_FAILED",
-                    "Validation failed",
-                    List.of(
-                            new BookingValidationException.FieldError(
-                                    "start", "must not be in the past")));
-        }
 
         Instant end = start.plus(parsed.duration()).truncatedTo(ChronoUnit.MICROS);
         BookingInterval usageInterval = BookingInterval.of(start, end);
@@ -256,7 +249,6 @@ public class CreateBooking {
                         start,
                         parsed.startsNow(),
                         rules.minBatteryPercent(),
-                        eligibleTypes,
                         Availability.EligibilityMode.LIVE);
         Availability.AssignResult assignResult = Availability.assign(assignReq, facts);
 
@@ -328,18 +320,13 @@ public class CreateBooking {
                 });
     }
 
-    private ParsedInput parseAndValidateSyntax(Command cmd, Instant now) {
+    private BookingRequestPolicy.Request parseAndValidateSyntax(Command cmd, Instant now) {
         List<BookingValidationException.FieldError> errors = new ArrayList<>();
         if (cmd.hubId() == null) {
             errors.add(new BookingValidationException.FieldError("hubId", "must not be null"));
         }
         if (cmd.type() == null || !typeCatalogue.vehicleTypes().contains(cmd.type())) {
             errors.add(new BookingValidationException.FieldError("type", "unknown vehicle type"));
-        }
-        if (cmd.durationMinutes() == null || cmd.durationMinutes() < 1) {
-            errors.add(
-                    new BookingValidationException.FieldError(
-                            "durationMinutes", "must be at least 1"));
         }
         if (cmd.idempotencyKey() != null
                 && !IDEM_KEY_PATTERN.matcher(cmd.idempotencyKey()).matches()) {
@@ -348,41 +335,49 @@ public class CreateBooking {
                             "Idempotency-Key", "must match [A-Za-z0-9_-]{1,64}"));
         }
 
-        boolean startsNow = false;
-        Instant explicitStart = null;
-        if (cmd.startRaw() == null || cmd.startRaw().isBlank()) {
-            errors.add(new BookingValidationException.FieldError("start", "must not be blank"));
-        } else if ("now".equals(cmd.startRaw())) {
-            startsNow = true;
-        } else {
+        BookingRequestPolicy.Request parsed = null;
+        try {
+            parsed = BookingRequestPolicy.parse(cmd.startRaw(), cmd.durationMinutes());
+        } catch (BookingRequestPolicy.ValidationException e) {
+            errors.addAll(
+                    e.fields().stream()
+                            .map(error ->
+                                    new BookingValidationException.FieldError(
+                                            error.field(), error.message()))
+                            .toList());
+        }
+        if (parsed != null) {
             try {
-                explicitStart =
-                        OffsetDateTime.parse(cmd.startRaw())
-                                .toInstant()
-                                .truncatedTo(ChronoUnit.MICROS);
-                if (explicitStart.isAfter(now.plus(HORIZON))) {
-                    errors.add(
-                            new BookingValidationException.FieldError(
-                                    "start", "must not be more than 30 days in the future"));
-                } else if (cmd.idempotencyKey() == null && explicitStart.isBefore(now)) {
-                    errors.add(
-                            new BookingValidationException.FieldError(
-                                    "start", "must not be in the past"));
+                BookingRequestPolicy.validateHorizon(parsed, now);
+            } catch (BookingRequestPolicy.ValidationException e) {
+                errors.addAll(
+                        e.fields().stream()
+                                .map(error ->
+                                        new BookingValidationException.FieldError(
+                                                error.field(), error.message()))
+                                .toList());
+            }
+            if (cmd.idempotencyKey() == null) {
+                try {
+                    BookingRequestPolicy.validateStartNotPast(parsed, now);
+                } catch (BookingRequestPolicy.ValidationException e) {
+                    errors.addAll(
+                            e.fields().stream()
+                                    .map(error ->
+                                            new BookingValidationException.FieldError(
+                                                    error.field(), error.message()))
+                                    .toList());
                 }
-            } catch (DateTimeParseException e) {
-                errors.add(
-                        new BookingValidationException.FieldError(
-                                "start", "must be 'now' or ISO-8601 instant with offset"));
             }
         }
 
         if (!errors.isEmpty()) {
             throw new BookingValidationException("VALIDATION_FAILED", "Validation failed", errors);
         }
-        return new ParsedInput(startsNow, explicitStart, Duration.ofMinutes(cmd.durationMinutes()));
+        return parsed;
     }
 
-    private static String fingerprint(Command cmd, ParsedInput parsed) {
+    private static String fingerprint(Command cmd, BookingRequestPolicy.Request parsed) {
         String canonical =
                 "POST /api/v1/bookings|"
                         + cmd.hubId()
@@ -408,12 +403,6 @@ public class CreateBooking {
             case OVERLAP -> "No vehicle available due to overlapping booking interval";
             case VEHICLE_UNAVAILABLE -> "No eligible vehicle available at the requested hub";
         };
-    }
-
-    private record ParsedInput(boolean startsNow, Instant explicitStart, Duration duration) {
-        Instant effectiveStart(Instant now) {
-            return startsNow ? now : explicitStart;
-        }
     }
 
     private static final class RefusalSignal extends RuntimeException {

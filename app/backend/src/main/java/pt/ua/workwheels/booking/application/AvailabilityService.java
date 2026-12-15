@@ -9,7 +9,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -162,10 +161,6 @@ public class AvailabilityService {
             return Alternatives.EMPTY;
         }
         UseRules rules = rulesOpt.get();
-        Set<String> eligibleTypes = useRules.eligibleTypes(departmentId);
-        if (!eligibleTypes.contains(type)) {
-            return Alternatives.EMPTY;
-        }
         int effectiveQuota =
                 quotaQuery.quotaOf(departmentId).map(d -> d.effectiveQuota()).orElse(0);
         Instant now = clock.instant();
@@ -180,7 +175,6 @@ public class AvailabilityService {
                         start,
                         duration,
                         rules,
-                        eligibleTypes,
                         effectiveQuota,
                         refusalCode,
                         horizon,
@@ -196,7 +190,6 @@ public class AvailabilityService {
                                 start,
                                 duration,
                                 rules,
-                                eligibleTypes,
                                 startsNow,
                                 deadline);
         return new Alternatives(nextFree, otherHubs);
@@ -210,7 +203,6 @@ public class AvailabilityService {
             Instant start,
             Duration duration,
             UseRules rules,
-            Set<String> eligibleTypes,
             int effectiveQuota,
             BookingRefusalCode refusalCode,
             Instant horizon,
@@ -248,7 +240,6 @@ public class AvailabilityService {
                             probeStart,
                             false,
                             rules.minBatteryPercent(),
-                            eligibleTypes,
                             Availability.EligibilityMode.LIVE);
             Availability.AssignResult res = Availability.assign(req, facts);
             if (!res.ranked().isEmpty()) {
@@ -268,7 +259,6 @@ public class AvailabilityService {
             Instant start,
             Duration duration,
             UseRules rules,
-            Set<String> eligibleTypes,
             boolean startsNow,
             Instant deadline) {
         List<HubView> orgHubs =
@@ -304,7 +294,6 @@ public class AvailabilityService {
                             start,
                             startsNow,
                             rules.minBatteryPercent(),
-                            eligibleTypes,
                             Availability.EligibilityMode.LIVE);
             Availability.AssignResult res = Availability.assign(req, facts);
             if (!res.ranked().isEmpty()) {

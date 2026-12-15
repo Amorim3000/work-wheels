@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -41,15 +40,7 @@ class AvailabilityTest {
     private static Availability.AssignRequest req(
             boolean startsNow, Availability.EligibilityMode mode) {
         return new Availability.AssignRequest(
-                ORG,
-                HUB,
-                "ELECTRIC_BIKE",
-                BLOCKED,
-                START,
-                startsNow,
-                20,
-                Set.of("ELECTRIC_BIKE"),
-                mode);
+                ORG, HUB, "ELECTRIC_BIKE", BLOCKED, START, startsNow, 20, mode);
     }
 
     @Test
@@ -151,34 +142,26 @@ class AvailabilityTest {
     }
 
     @Test
-    void rejectsIneligibleType() {
+    void excludesCandidatesWithADifferentVehicleType() {
         UUID v1 = UUID.fromString("00000000-0000-0000-0000-000000000021");
-        Availability.AssignRequest restricted =
-                new Availability.AssignRequest(
-                        ORG,
-                        HUB,
-                        "ELECTRIC_BIKE",
-                        BLOCKED,
-                        START,
-                        false,
-                        20,
-                        Set.of("CARGO_BIKE"),
-                        Availability.EligibilityMode.LIVE);
+        Availability.AssignRequest restricted = req(false, Availability.EligibilityMode.LIVE);
         Availability.AssignResult res =
                 Availability.assign(
                         restricted,
                         List.of(
-                                base(
+                                new Availability.VehicleFacts(
                                         v1,
                                         "V-1",
+                                        "CARGO_BIKE",
                                         "AVAILABLE",
                                         true,
+                                        ORG,
+                                        HUB,
                                         false,
                                         new Availability.BatteryFacts(90, true),
                                         List.of(),
                                         null)));
         assertThat(res.ranked()).isEmpty();
-        assertThat(res.excluded())
-                .containsEntry(v1, Availability.ExclusionReason.TYPE_NOT_ELIGIBLE);
+        assertThat(res.excluded()).containsEntry(v1, Availability.ExclusionReason.TYPE_MISMATCH);
     }
 }

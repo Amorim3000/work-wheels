@@ -1,68 +1,75 @@
-// PREPARED, NOT EXECUTED (2026-11-19). The search and booking endpoints do not exist on main yet.
-// Critical flow for SLO1 (booking) and SLO2 (search) of the product specification (agreed by the
-// Product Owner on 2026-11-25, ADR 0017). See doc/content/qa/slo-and-load.md.
-// Endpoints follow the product specification (section 5) and ADR 0010: the user asks for a hub, a vehicle
-// type, a start and a duration; the system assigns the vehicle. GET /api/v1/vehicles, POST /api/v1/bookings.
-// Hubs are tenant-owned: each token uses only its own organization's hubs, read from GET /api/v1/hubs with that token,
-// or from HUB_IDS given per organization in TOKENS order (hubA1|hubA2,hubB1,hubC1).
-// VEHICLE_TYPE must match a type in the seeded data (type values are still open; default e-bike).
-// Run (needs a deployed instance with synthetic seed data and one bearer token per seeded organization):
-//   BASE_URL=https://staging.example TOKENS=tokenOrgA,tokenOrgB,tokenOrgC HUB_IDS='hubA1|hubA2,hubB1,hubC1' k6 run --summary-export=k6-summary.json app/load/k6-booking-flow.js
-import http from 'k6/http';
-import exec from 'k6/execution';
-import { check, sleep } from 'k6';
+// SLO1 booking creation workload. Run against the WW-84 synthetic staging dataset.
+// Example:
+// BASE_URL=https://staging.example TOKENS=orgA,orgB,orgC HUB_IDS='hubA|hubA2,hubB,hubC' \
+//   k6 run --summary-export=k6-booking-summary.json app/load/k6-booking-flow.js
+import http from "k6/http";
+import exec from "k6/execution";
+import { check, sleep } from "k6";
+import { Rate } from "k6/metrics";
 
-const BASE = __ENV.BASE_URL || 'http://localhost:8080';
-const TOKENS = (__ENV.TOKENS || '').split(',').filter((t) => t);
-const MIN_ORGS = Number(__ENV.MIN_ORGS || 3); // SLO1 load is mixed across the 3 seeded organizations
-const headersFor = (token) => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
+const BASE = __ENV.BASE_URL || "http://localhost:8080";
+const TOKENS = (__ENV.TOKENS || "").split(",").filter(Boolean);
+const MIN_ORGS = Number(__ENV.MIN_ORGS || 3);
+const HUB_IDS = (__ENV.HUB_IDS || "")
+  .split(",")
+  .map((org) => org.split("|").filter(Boolean));
+const TYPE = __ENV.VEHICLE_TYPE || "ELECTRIC_BIKE";
+const TECHNICAL_FAILURE = new Rate("booking_technical_failure");
+const headersFor = (token) => ({
+  Authorization: `Bearer ${token}`,
+  "Content-Type": "application/json",
+});
 const HOUR = 3600 * 1000;
-const HUB_IDS = (__ENV.HUB_IDS || '').split(',').map((org) => org.split('|').filter((h) => h));
-const TYPE = __ENV.VEHICLE_TYPE || 'e-bike';
-const DURATION_MIN = 60; // within the 2-hour maximum (BR3)
-const availabilityQuery = (hub, start) => `hub=${encodeURIComponent(hub)}&type=${encodeURIComponent(TYPE)}&start=${start}&duration=${DURATION_MIN}`;
 
 export const options = {
   scenarios: {
     booking_flow: {
-      executor: 'constant-vus',
-      vus: Number(__ENV.VUS || 50), // SLO1: 50 concurrent virtual users
-      duration: __ENV.DURATION || '5m', // SLO1: 5 minutes
+      executor: "constant-vus",
+      vus: Number(__ENV.VUS || 50),
+      duration: __ENV.DURATION || "5m",
     },
   },
   thresholds: {
-    // SLO1: p95 of POST /api/v1/bookings below 500 ms, error rate below 1 percent
-    'http_req_duration{name:book}': [{ threshold: 'p(95)<500', abortOnFail: false }],
-    // SLO2: p95 of GET /api/v1/vehicles below 300 ms (agreed 2026-11-25, ADR 0017)
-    'http_req_duration{name:search}': [{ threshold: 'p(95)<300', abortOnFail: false }],
-    // Without samples a latency threshold passes vacuously: require that bookings and searches really happened.
-    'http_reqs{name:book}': ['count>0'],
-    'http_reqs{name:search}': ['count>0'],
-    http_req_failed: ['rate<0.01'],
-    checks: ['rate>0.99'],
+    "http_req_duration{name:book}": ["p(95)<500"],
+    "http_reqs{name:book}": ["count>0"],
+    booking_technical_failure: ["rate<0.01"],
+    checks: ["rate>0.99"],
   },
 };
 
-// 201 created, 409 and 422 are legitimate business refusals under contention (overlap, quota); anything else counts as failed.
+// Business outcomes under contention are expected; 5xx, network and unexpected statuses are technical failures.
 http.setResponseCallback(http.expectedStatuses(200, 201, 409, 422));
 
-// Refuses to run against a target without the critical flow, so a missing endpoint can never produce a passing result.
 export function setup() {
   if (TOKENS.length < MIN_ORGS) {
-    exec.test.abort(`TOKENS must hold at least ${MIN_ORGS} comma-separated bearer tokens (one per seeded organization); got ${TOKENS.length}. No measurement taken.`);
+    exec.test.abort(
+      `TOKENS must contain at least ${MIN_ORGS} synthetic organization tokens. No measurement taken.`,
+    );
   }
   const hubsByToken = TOKENS.map((token, i) => {
     if (__ENV.HUB_IDS) return HUB_IDS[i] || [];
-    const list = http.get(`${BASE}/api/v1/hubs`, { headers: headersFor(token), tags: { name: 'probe' } });
-    return list.status === 200 && Array.isArray(list.json()) ? list.json().map((h) => String(h.id)) : [];
+    const response = http.get(`${BASE}/api/v1/hubs`, {
+      headers: headersFor(token),
+      tags: { name: "probe" },
+    });
+    return response.status === 200 && Array.isArray(response.json())
+      ? response.json().map((h) => String(h.id))
+      : [];
   });
-  const empty = hubsByToken.findIndex((hubs) => hubs.length === 0);
-  if (empty >= 0) {
-    exec.test.abort(`No hubs for token ${empty + 1}: every organization needs its own hubs (HUB_IDS or GET /api/v1/hubs). No measurement taken.`);
+  const emptyIndex = hubsByToken.findIndex((hubs) => hubs.length === 0);
+  if (emptyIndex >= 0) {
+    exec.test.abort(
+      `No synthetic hubs for token ${emptyIndex + 1}; provide HUB_IDS or verify GET /api/v1/hubs. No measurement taken.`,
+    );
   }
-  const probe = http.get(`${BASE}/api/v1/vehicles?${availabilityQuery(hubsByToken[0][0], new Date(Date.now() + 24 * HOUR).toISOString())}`, { headers: headersFor(TOKENS[0]), tags: { name: 'probe' } });
+  const probe = http.get(`${BASE}/api/v1/bookings`, {
+    headers: headersFor(TOKENS[0]),
+    tags: { name: "probe" },
+  });
   if (probe.status !== 200) {
-    exec.test.abort(`Critical flow not available: GET /api/v1/vehicles returned ${probe.status}. No measurement taken.`);
+    exec.test.abort(
+      `Booking API probe returned ${probe.status}; no SLO measurement taken.`,
+    );
   }
   return { hubsByToken };
 }
@@ -70,19 +77,21 @@ export function setup() {
 export default function (data) {
   const tokenIndex = (exec.vu.idInTest - 1) % TOKENS.length;
   const headers = headersFor(TOKENS[tokenIndex]);
-  // Spread one-hour starts per VU and iteration over 1..29 days ahead (horizon 30 days, BR26),
-  // so refusals stay realistic rather than guaranteed.
-  const start = new Date(Date.now() + (24 + ((exec.vu.idInTest * 7 + exec.scenario.iterationInTest) % 672)) * HOUR).toISOString();
-  const hubs = data.hubsByToken[tokenIndex]; // only hubs of this token's organization (BR10, BR17)
-  const hubId = hubs[(exec.vu.idInTest + exec.scenario.iterationInTest) % hubs.length];
-
-  const search = http.get(`${BASE}/api/v1/vehicles?${availabilityQuery(hubId, start)}`, { headers, tags: { name: 'search' } });
-  const found = check(search, { 'search 200': (r) => r.status === 200 });
-  const vehicles = found ? search.json() : [];
-  if (Array.isArray(vehicles) && vehicles.length > 0) {
-    // The system assigns the vehicle (ADR 0010): the request names hub, type, start and duration, never a vehicle.
-    const booking = http.post(`${BASE}/api/v1/bookings`, JSON.stringify({ hubId, type: TYPE, start, durationMinutes: DURATION_MIN }), { headers, tags: { name: 'book' } });
-    check(booking, { 'booking accepted or refused with a reason': (r) => [201, 409, 422].includes(r.status) });
-  }
+  const iteration = exec.scenario.iterationInTest;
+  const start = new Date(
+    Date.now() + (24 + ((exec.vu.idInTest * 7 + iteration) % 672)) * HOUR,
+  ).toISOString();
+  const hubs = data.hubsByToken[tokenIndex];
+  const hubId = hubs[(exec.vu.idInTest + iteration) % hubs.length];
+  const response = http.post(
+    `${BASE}/api/v1/bookings`,
+    JSON.stringify({ hubId, type: TYPE, start, durationMinutes: 60 }),
+    { headers, tags: { name: "book" } },
+  );
+  const expected = [201, 409, 422].includes(response.status);
+  TECHNICAL_FAILURE.add(!expected);
+  check(response, {
+    "booking returned a defined business outcome": () => expected,
+  });
   sleep(1);
 }

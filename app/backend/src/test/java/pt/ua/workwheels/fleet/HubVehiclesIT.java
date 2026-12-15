@@ -40,29 +40,30 @@ class HubVehiclesIT {
         db = new OrganizationFixtures(jdbc, tx);
         org = db.client("HubVehicles IT");
         hubId = UUID.randomUUID();
-        vehicleId = fleet.registerIfAbsent(
-                "HUB-" + UUID.randomUUID().toString().substring(0, 8),
-                "ELECTRIC_BIKE",
-                Map.of("model", "Synthetic test bike"),
-                org.id()).id();
         db.system(() -> {
             jdbc.sql(
                             "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version)"
                                     + " VALUES (?, ?, 'HubVehicles IT Hub', 'Aveiro', 40.64, -8.65, 10, 0)")
                     .params(hubId, org.id())
                     .update();
-            jdbc.sql("UPDATE vehicle SET current_hub_id = ?, active = true WHERE id = ?")
-                    .params(hubId, vehicleId)
-                    .update();
             return null;
         });
+        vehicleId =
+                fleet.registerIfAbsent(
+                                "HUB-" + UUID.randomUUID().toString().substring(0, 8),
+                                "ELECTRIC_BIKE",
+                                Map.of("model", "Synthetic test bike"),
+                                org.id(),
+                                hubId)
+                        .id();
     }
 
     @Test
     void candidatesAreScopedToTheCallerAndReturnTheFreshFleetState() {
-        var candidates = TenantContext.call(
-                TenantContext.Scope.of(org.id()),
-                () -> vehicles.candidates(hubId, "ELECTRIC_BIKE"));
+        var candidates =
+                TenantContext.call(
+                        TenantContext.Scope.of(org.id()),
+                        () -> vehicles.candidates(hubId, "ELECTRIC_BIKE"));
 
         assertThat(candidates)
                 .singleElement()
@@ -73,26 +74,30 @@ class HubVehiclesIT {
                     assertThat(candidate.active()).isTrue();
                     assertThat(candidate.relocating()).isFalse();
                 });
-        assertThat(TenantContext.call(
-                        TenantContext.Scope.of(UUID.randomUUID()),
-                        () -> vehicles.candidates(hubId, "ELECTRIC_BIKE")))
+        assertThat(
+                        TenantContext.call(
+                                TenantContext.Scope.of(UUID.randomUUID()),
+                                () -> vehicles.candidates(hubId, "ELECTRIC_BIKE")))
                 .isEmpty();
-        assertThat(TenantContext.call(
-                        TenantContext.Scope.of(org.id()),
-                        () -> vehicles.candidates(UUID.randomUUID(), "ELECTRIC_BIKE")))
+        assertThat(
+                        TenantContext.call(
+                                TenantContext.Scope.of(org.id()),
+                                () -> vehicles.candidates(UUID.randomUUID(), "ELECTRIC_BIKE")))
                 .isEmpty();
     }
 
     @Test
     void lockByIdsRequiresAndJoinsTheCallersTransaction() {
-        assertThatThrownBy(() -> TenantContext.call(
-                        TenantContext.Scope.of(org.id()),
-                        () -> vehicles.lockByIds(hubId, "ELECTRIC_BIKE")))
+        assertThatThrownBy(() ->
+                        TenantContext.call(
+                                TenantContext.Scope.of(org.id()),
+                                () -> vehicles.lockByIds(hubId, "ELECTRIC_BIKE")))
                 .isInstanceOf(IllegalTransactionStateException.class);
 
-        var locked = TenantContext.call(
-                TenantContext.Scope.of(org.id()),
-                () -> tx.execute(status -> vehicles.lockByIds(hubId, "ELECTRIC_BIKE")));
+        var locked =
+                TenantContext.call(
+                        TenantContext.Scope.of(org.id()),
+                        () -> tx.execute(status -> vehicles.lockByIds(hubId, "ELECTRIC_BIKE")));
 
         assertThat(locked).extracting(CandidateVehicle::id).containsExactly(vehicleId);
     }
@@ -100,15 +105,17 @@ class HubVehiclesIT {
     @Test
     void lockByIdsKeepsCandidatesThatMovedAwayAfterTheInitialSearch() {
         db.system(() -> {
-            jdbc.sql("UPDATE vehicle SET current_hub_id = NULL, relocating_to_hub_id = ? WHERE id = ?")
-                    .params(UUID.randomUUID(), vehicleId)
+            jdbc.sql(
+                            "UPDATE vehicle SET current_hub_id = NULL, relocating_to_hub_id = ? WHERE id = ?")
+                    .params(hubId, vehicleId)
                     .update();
             return null;
         });
 
-        var locked = TenantContext.call(
-                TenantContext.Scope.of(org.id()),
-                () -> tx.execute(status -> vehicles.lockByIds(hubId, "ELECTRIC_BIKE")));
+        var locked =
+                TenantContext.call(
+                        TenantContext.Scope.of(org.id()),
+                        () -> tx.execute(status -> vehicles.lockByIds(hubId, "ELECTRIC_BIKE")));
 
         assertThat(locked)
                 .singleElement()
