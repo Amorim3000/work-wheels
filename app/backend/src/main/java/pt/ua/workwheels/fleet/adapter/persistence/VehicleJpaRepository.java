@@ -1,6 +1,7 @@
 package pt.ua.workwheels.fleet.adapter.persistence;
 
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +34,14 @@ public interface VehicleJpaRepository extends JpaRepository<VehicleEntity, UUID>
     List<VehicleEntity> findAllByOrderByIdentifierAsc();
 
     List<VehicleEntity> findByOrganizationIdOrderByIdentifierAsc(UUID organizationId);
+
+    /** Occupancy (D-05): rows {hubId, count}, any state or active flag. */
+    @Query(
+            "select v.currentHubId, count(v) from VehicleEntity v where v.currentHubId in :hubs group by v.currentHubId")
+    List<Object[]> countByCurrentHub(@Param("hubs") Collection<UUID> hubIds);
+
+    /** F (XD-02): every vehicle allocated to the organization, any state or active flag. */
+    long countByOrganizationId(UUID organizationId);
 
     /** One statement for the whole fleet (WW-26 dashboard): no attribute collection is loaded. */
     @Query(

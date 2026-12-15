@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { HubsPanel } from "./Hubs";
 import { FleetDashboard } from "./Dashboard";
 import { isPlainClick } from "../links";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
@@ -258,6 +259,7 @@ export function FleetArea() {
       <TechnicalMetricsPanel />
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />
+      <HubsPanel orgs={orgs} />
       <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
     </>
   );

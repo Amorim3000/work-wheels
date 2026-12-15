@@ -63,7 +63,8 @@ class TelemetryServiceTest {
                         String identifier,
                         String type,
                         java.util.Map<String, String> attributes,
-                        UUID organizationId) {
+                        UUID organizationId,
+                        UUID hubId) {
                     throw new UnsupportedOperationException();
                 }
             };
