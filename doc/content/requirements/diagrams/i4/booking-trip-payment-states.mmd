@@ -11,22 +11,25 @@ stateDiagram-v2
     InProgress --> Overdue : delay from planned end reaches (F - 1) x duration
     Overdue --> Completed : trip ended at a hub
     Overdue --> Recovered : operator closes the trip after recovery, deposit captured
+    InProgress --> FaultRecovered : fault reported, vehicle left in a safe place, operator closes the trip after recovery, deposit released (R-4)
     Cancelled --> [*]
     Released --> [*]
     Completed --> [*]
     Recovered --> [*]
+    FaultRecovered --> [*]
   }
   state "Deposit hold (key trip + DEPOSIT_HOLD)" as DH {
     [*] --> Pending : entry recorded, Stripe called
     Pending --> Pending : timeout, retry with the same key
     Pending --> Accepted : hold accepted
     Pending --> Refused : hold refused
-    Pending --> Voided : booking ended without a trip, reconciled with Stripe (P-4)
+    Pending --> Voided : booking cancelled or expired before activation, PaymentIntent retrieved by its stored id and voided (P-4, R-1)
     Voided --> [*]
-    Accepted --> ReleasedHold : trip ended at a hub (DEPOSIT_RELEASE)
+    Accepted --> ReleasedHold : trip ended at a hub, or closed after a fault recovery (DEPOSIT_RELEASE, R-4)
     Accepted --> Captured : trip closed after recovery (DEPOSIT_CAPTURE)
     Refused --> [*]
     ReleasedHold --> [*]
     Captured --> [*]
   }
   note right of BT : Account deactivation is blocked while a trip is in progress (D-10)
+  note right of DH : The PaymentIntent id is stored before confirming. The reconciler only voids or closes, never confirms and never activates a trip (R-1)

@@ -6,15 +6,19 @@ sequenceDiagram
   participant B as billing
   participant S as Stripe (test mode)
   U->>A: end trip at hub H
-  A->>O: free place at H? (BR10, BR11)
-  alt H full, first time in this trip, even after the grace (D-06, P-2)
+  A->>O: free place at H? re-checked atomically under the hub lock (BR10, BR11, R-3)
+  alt H full (another return took the last place first, R-3)
     A-->>U: return refused at H, nearest hub with space shown (BR24)
-    Note over U,O: 15 minutes added to the overtime grace, once per trip (delay still measured from the planned end)
-    U->>A: end trip at another hub
+    alt extension not yet used in this trip (D-06, P-2)
+      Note over U,O: 15 minutes added to the overtime grace (delay still measured from the planned end)
+    else extension already used (second full hub)
+      Note over U,O: no new extension (once per trip, R-3)
+    end
+    U->>A: end trip at another hub (same atomic check)
   end
   A->>F: trip ended, the vehicle's current hub is the return hub (D-05)
   alt blocking fault reported during the trip (D-04)
-    A->>F: vehicle to Maintenance, future bookings reassigned where possible
+    A->>F: vehicle to Maintenance (future bookings already reassigned when the fault was reported, R-4)
     Note over A,F: no charge because of the fault
   else no blocking condition
     A->>F: vehicle Available (BR18)
@@ -23,6 +27,7 @@ sequenceDiagram
   B->>S: release hold
   opt ended after the end of the grace (10 min, or 25 after a full hub)
     A->>B: one overtime charge, started blocks x rate, key = trip + OVERTIME (D-08, P-1)
-    Note over A,B: blocks counted from the end of the grace (P-2)
+    Note over A,B: blocks counted from the end of the grace (P-2), up to the overdue threshold only: the BR25 cap (R-2).<br/>A 30-min booking returned 90 min late costs 4 EUR, not 12
     B->>S: charge
   end
+  Note over U,S: Vehicle that cannot safely reach a hub (R-4): the user reports the fault and leaves it stopped in a safe place, the operator recovers it (ticket, technician).<br/>No overtime once the fault is reported and the vehicle is stationary for 1 min or more.<br/>The deposit is released when the operator closes the trip
