@@ -49,3 +49,9 @@ Goal: complete WW-29 locally for human review; no push, merge of PR, deployment 
 - Added k6 search step and SLO2 threshold/probe; `node --check app/load/k6-booking-flow.js` passed. No k6 binary or WW-84 10,000-booking dataset is available; SLO2 not measured.
 - Playwright `--list` initially failed because preexisting WW-30 test imported `@axe-core/playwright` without declaring it. Added pinned `@axe-core/playwright@4.14.1` dependency; `npx playwright test --list` now finds 55 tests. Actual E2E run pending.
 - New uncommitted changes: AC2 buffer/no-write/role/404 equality integration tests, frontend now-token fix/test, k6/SLO docs, spec status reconciliation, axe dependency. Commit after testing and formatting.
+
+## Progress update 2026-12-15 22:16 UTC
+- Current exact branch head after format: `b22ec62`; additional inventory regression test uncommitted. `make frontend-build` passed 21 tests after now-token handover fix; strict `make docs-build` passed after spec/SLO edits.
+- Full composition `make verify` remains in `BookingConcurrencyIT` after several minutes, Java surefire process alive at high CPU; wait/investigate before marking result. Targeted WW-29 IT passed before the new AC2/role/no-write/inventory tests, which still require execution.
+- `@axe-core/playwright@4.14.1` pinned in E2E dev dependencies after `npx playwright test --list` failed for missing package; list now succeeds (55 tests). Actual E2E run not yet started.
+- Jira read confirmed WW-29 text and WW-44 umbrella are stale relative to PO's PR #122 decisions. No Jira mutation performed (explicitly forbidden). QA split package is local in traceability.
