@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +17,10 @@ import pt.ua.workwheels.maintenance.domain.FieldError;
 import pt.ua.workwheels.maintenance.domain.NotATechnicianException;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
 import pt.ua.workwheels.maintenance.domain.Ticket;
+import pt.ua.workwheels.maintenance.domain.TicketChange;
+import pt.ua.workwheels.maintenance.domain.TicketEventType;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
+import pt.ua.workwheels.maintenance.domain.TicketOrder;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
 import pt.ua.workwheels.maintenance.domain.TicketStatus;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
@@ -117,9 +119,9 @@ public class TicketService implements TicketSummaryQuery {
      * The technician must hold the TECHNICIAN role in the operator organization. The version makes
      * concurrent edits visible; a retry of an assignment that already took effect (same technician)
      * is answered with the current ticket instead of a conflict, so a lost response can be repeated
-     * safely.
+     * safely. {@code actor} (the operator) is recorded in the ticket's history (WW-35).
      */
-    public Ticket assign(UUID ticketId, String technician, long expectedVersion) {
+    public Ticket assign(UUID ticketId, String technician, long expectedVersion, String actor) {
         if (technician == null || technician.isBlank()) {
             throw new TicketValidationException(
                     List.of(new FieldError("technician", "must not be blank")));
@@ -141,7 +143,10 @@ public class TicketService implements TicketSummaryQuery {
             return current;
         }
         try {
-            return tickets.update(assigned);
+            return tickets.update(
+                    assigned,
+                    new TicketChange(
+                            TicketEventType.ASSIGNED, current.status(), actor, clock.instant()));
         } catch (TicketVersionConflictException lostRace) {
             // An identical request that committed first makes this one a repeat, not a conflict.
             Ticket now = tickets.findById(ticketId).orElseThrow(TicketNotFoundException::new);
@@ -156,10 +161,7 @@ public class TicketService implements TicketSummaryQuery {
     public List<TicketView> listUnresolved() {
         Instant now = clock.instant();
         List<Ticket> unresolved = new ArrayList<>(tickets.findAllUnresolved());
-        unresolved.sort(
-                Comparator.comparing(Ticket::priority)
-                        .thenComparing(Ticket::deadline)
-                        .thenComparing(Ticket::id));
+        unresolved.sort(TicketOrder.forTechnician());
         Map<UUID, String> identifiers = new HashMap<>();
         return unresolved.stream()
                 .map(t -> {
@@ -274,14 +276,21 @@ public class TicketService implements TicketSummaryQuery {
     private OpenResult existing(Ticket stored, Ticket asked, VehicleSnapshot vehicle) {
         Ticket current = stored;
         for (int attempt = 0; attempt < ESCALATION_ATTEMPTS; attempt++) {
-            Ticket raised =
-                    current.escalate(asked.priority(), asked.blocking(), clock.instant(), sla);
+            Instant now = clock.instant();
+            Ticket raised = current.escalate(asked.priority(), asked.blocking(), now, sla);
             if (raised == current) {
                 applyBlock(current, vehicle);
                 return new OpenResult(current, false, false);
             }
             try {
-                Ticket saved = tickets.update(raised);
+                Ticket saved =
+                        tickets.update(
+                                raised,
+                                new TicketChange(
+                                        TicketEventType.ESCALATED,
+                                        current.status(),
+                                        asked.createdBy(),
+                                        now));
                 applyBlock(saved, vehicle);
                 return new OpenResult(saved, false, true);
             } catch (TicketVersionConflictException conflict) {

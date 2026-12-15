@@ -23,6 +23,7 @@ import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.telemetry.application.TelemetryMetrics;
 import pt.ua.workwheels.telemetry.application.TelemetryService;
+import pt.ua.workwheels.telemetry.domain.FaultOutbox;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 
@@ -53,6 +54,7 @@ class TelemetryLagTest {
         return new TelemetryService(
                 fleet,
                 store,
+                mock(FaultOutbox.class),
                 new TelemetryMetrics(registry),
                 clock,
                 Duration.ofMinutes(5),

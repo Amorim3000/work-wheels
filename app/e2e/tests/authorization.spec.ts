@@ -23,6 +23,7 @@ test('the API enforces the same matrix, independent of the UI', async ({ browser
     '/api/v1/demo/employee': ['EMPLOYEE'],
     '/api/v1/demo/technician': ['TECHNICIAN'],
     '/api/v1/vehicles': ['FLEET_MANAGER', 'CLIENT_MANAGER'],
+    '/api/v1/technician/tickets': ['TECHNICIAN'],
     '/api/v1/tickets': ['FLEET_MANAGER'],
     '/api/v1/tickets/categories': ['FLEET_MANAGER'],
     '/api/v1/technicians': ['FLEET_MANAGER'],
@@ -37,6 +38,21 @@ test('the API enforces the same matrix, independent of the UI', async ({ browser
       expect(status === 200, `${role} GET ${path} -> ${status}`).toBe(allowed.includes(role));
       if (!allowed.includes(role)) expect(status).toBe(403);
     }
+    await session.context.close();
+  }
+});
+
+test('WW-35: only a technician may change a ticket status or read its own history, only a fleet manager the operator history', async ({ browser, request }) => {
+  // An unknown id: the allowed role gets past the route gate (404), every other role is stopped by it (403).
+  const id = '00000000-0000-4000-8000-000000000035';
+  for (const role of Object.keys(PERSONAS) as RoleName[]) {
+    const session = await personaSession(browser, role);
+    const status = (await request.put(`/api/v1/technician/tickets/${id}/status`, { ...asBearer(session.token), data: { status: 'IN_PROGRESS', version: 0 } })).status();
+    expect(status, `${role} PUT status`).toBe(role === 'TECHNICIAN' ? 404 : 403);
+    const own = (await request.get(`/api/v1/technician/tickets/${id}/history`, asBearer(session.token))).status();
+    expect(own, `${role} GET technician history`).toBe(role === 'TECHNICIAN' ? 404 : 403);
+    const operator = (await request.get(`/api/v1/tickets/${id}/history`, asBearer(session.token))).status();
+    expect(operator, `${role} GET operator history`).toBe(role === 'FLEET_MANAGER' ? 404 : 403);
     await session.context.close();
   }
 });
