@@ -24,6 +24,7 @@ Use this procedure when Afonso pushes a new head to PR #79. It re-checks F1–F3
    WW_CHECKOUT=<absolute path of worktrees/review-pr79> \
    npx playwright test --repeat-each=2
    ```
+   Against another stack, also set `WW_COMPOSE_PROJECT` (its Compose project), `WW_ENV_FILE` (its env file, relative to `WW_CHECKOUT`, for example `app/.env.e2e`) and `WW_BASE_URL` (its frontend). The defaults are the first session's `ww-qa79` stack.
    Expected results after the fixes:
    - F1 probes pass, and the vehicles controls still pass.
    - The F2 probe passes, or is recorded as a PO exception.
