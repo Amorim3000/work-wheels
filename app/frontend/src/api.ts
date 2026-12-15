@@ -5,6 +5,7 @@ export function setUnauthorizedHandler(unauthorized: () => void) {
   onUnauthorized = unauthorized;
 }
 
+/** One invalid field of a 422 VALIDATION_FAILED problem (the `fields` extension member). */
 export interface FieldError {
   field: string;
   message: string;
@@ -37,10 +38,12 @@ async function read(response: Response) {
 }
 const codeOf = (data: unknown) =>
   data && typeof data === "object" && "code" in data ? String((data as { code: unknown }).code) : null;
-
 const fieldsOf = (data: unknown): FieldError[] =>
   data && typeof data === "object" && Array.isArray((data as { fields?: unknown }).fields)
-    ? ((data as { fields: FieldError[] }).fields ?? [])
+    ? (data as { fields: unknown[] }).fields.filter(
+        (f): f is FieldError =>
+          !!f && typeof (f as FieldError).field === "string" && typeof (f as FieldError).message === "string",
+      )
     : [];
 
 /**

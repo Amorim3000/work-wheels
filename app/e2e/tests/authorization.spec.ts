@@ -13,6 +13,11 @@ for (const role of Object.keys(PERSONAS) as RoleName[]) {
       await page.goto(path);
       await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
     }
+    // Sub-pages of a sectioned area are guarded like the area itself.
+    if (role !== 'FLEET_MANAGER') {
+      await page.goto('/app/fleet/vehicles');
+      await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+    }
   });
 }
 
