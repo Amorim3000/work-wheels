@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
-import { Bookings } from "./Bookings";
+import { Bookings, type BookingPrefill } from "./Bookings";
+import { Availability } from "./Availability";
 
 interface Org {
   id: string;
@@ -218,13 +219,15 @@ export function ClientArea() {
     </>
   );
 }
-export const EmployeeArea = () => (
-  <>
+export function EmployeeArea() {
+  const [prefill, setPrefill] = useState<BookingPrefill | null>(null);
+  return <>
     <h1>My mobility</h1>
     <Stats path="/api/v1/demo/employee" title="Available vehicles" />
-    <Bookings />
-  </>
-);
+    <Availability onBook={setPrefill} />
+    <Bookings prefill={prefill} />
+  </>;
+}
 export const TechnicianArea = () => (
   <>
     <h1>Field service</h1>

@@ -34,4 +34,8 @@ WW-44 must be split into AC1, AC2, AC3, AC4, AC5, AC6, INVENTORY, ADVISORY, AGRE
 - **No scenario** for AC3 (stale telemetry) or AC4 (alternatives). Both need new Tests; AC3 depends on RQ-02.
 - **Scenario 4** ("invalid start and end times") speaks of an end; the request has a start and a duration (RQ-06).
 - **Scenario 5** says "using its department identifier"; the request has no department parameter, the department comes from the caller, so the test uses the hub id plus an ignored extra parameter.
-- Scenario 1 says "within my department"; department matters through eligible types and quota, organization through allocation and tenant scope.
+- Scenario 1 says "within my department"; department matters through quota, organization through allocation and tenant scope.
+
+## WW-44 split package for QA (prepared 2026-12-15)
+
+QA can create one atomic Xray Test for each existing placeholder suffix: AC1, AC2, AC3, AC4, AC5, AC6, INVENTORY, ADVISORY, AGREEMENT, E2E and PERF. The Given/When/Then scenarios and oracle inputs are in `test-design/features/` and `test-design/oracle-matrix.md`; the current suite has no invented keys or recorded executions. QA must approve the corrected no-per-department-eligibility oracle before importing or replacing the placeholders. Preserve WW-44 as the umbrella link unless QA chooses another convention. This is a preparation package, not the QA mutation itself.

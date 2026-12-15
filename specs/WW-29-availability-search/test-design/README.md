@@ -97,3 +97,7 @@ Made by the spec author after review, not by the test designer; no oracle or exp
 | F-13 vehicles on a trip | pending PO: RQ-05 |
 | F-14 role gate | pending Francisco: RQ-10 |
 | F-15 agreement under concurrency | applied: contract section 6 states "without concurrent change" and the quota condition |
+
+## MVP eligibility correction (PO decision, PR #122, 2026-12-14)
+
+The PO confirmed that the MVP has no per-department vehicle-type eligibility. The catalogue type and organization, hub, lifecycle, interval and quota rules remain effective. The two designed scenarios in the availability feature that formerly expected a known type to be withheld by the caller's department now expect it to be listed when every other rule passes. QA must validate the corrected oracles before creating the WW-44 split Tests. References elsewhere in this draft package to `eligibleTypes` or a department type restriction are superseded by this decision and must not be used as test expectations.

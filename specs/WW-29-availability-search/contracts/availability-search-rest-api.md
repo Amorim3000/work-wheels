@@ -18,7 +18,7 @@ Conventions: ADR 0016 (RFC 9457 `application/problem+json` with top-level `code`
 | Parameter | Required | Rule |
 |---|---|---|
 | `hubId` | yes | UUID. Malformed or missing: 422 `fields.hubId`. Well-formed but unknown or other organization: 404 |
-| `type` | yes | vehicle type name in `VehicleTypeCatalogue.vehicleTypes()`. Malformed or unknown type: 422 `VALIDATION_FAILED` (`fields.type`, aligned with `POST /api/v1/bookings`). Known catalogue type not allowed for the department: 200 empty (`NO_VEHICLE_AVAILABLE`), no alternatives |
+| `type` | yes | vehicle type name in `VehicleTypeCatalogue.vehicleTypes()`. Malformed or unknown type: 422 `VALIDATION_FAILED` (`fields.type`, aligned with `POST /api/v1/bookings`). Known catalogue type is eligible for every department in the MVP |
 | `start` | yes | `now`, or an ISO-8601 instant with `Z` or an offset. Past instant, no offset, other text: 422. Later than now + 30 days: 422 (exactly +30 days accepted) |
 | `durationMinutes` | yes | integer ≥ 1 and ≤ the organization's maximum duration (120 default; 120 accepted, 121 refused). Over the maximum with every other parameter valid: 422 `MAX_DURATION`; any other invalid value: 422 `VALIDATION_FAILED` |
 
@@ -65,7 +65,7 @@ Parameter names equal the body names of `POST /api/v1/bookings` so the page hand
 | Field | Rule |
 |---|---|
 | `reason` | `null` when vehicles are listed; `QUOTA_EXCEEDED` when the department's quota blocks the interval (takes precedence); otherwise `NO_VEHICLE_AVAILABLE` |
-| `alternatives` | `null` when vehicles are listed or the type is not allowed for the department; otherwise an object with `nextFreeStart` (object or `null`) and `otherHubs` (list, at most 3, possibly empty) |
+| `alternatives` | `null` when vehicles are listed; otherwise an object with `nextFreeStart` (object or `null`) and `otherHubs` (list, at most 3, possibly empty) |
 | `nextFreeStart` | earliest start after the requested one, ≤ now + 30 days, with the same duration, passing the same rules at the same hub including quota; `vehicleCount` = vehicles bookable then |
 | `otherHubs` | other hubs of the caller's organization with at least one vehicle bookable for the requested interval; nearest first (great-circle distance from the requested hub, then hub id); empty for `QUOTA_EXCEEDED` |
 
@@ -97,7 +97,7 @@ EMPLOYEE only, same 401/403. Response 200:
 { "eligibleTypes": ["CARGO_BIKE", "ELECTRIC_BIKE"], "maxDurationMinutes": 120, "horizonDays": 30 }
 ```
 
-`eligibleTypes` is the department's allowed set (sorted). Hubs come from the existing `GET /api/v1/hubs` (readable by EMPLOYEE). The options are a convenience for the form; the search remains the authority.
+`eligibleTypes` is the full vehicle type catalogue (sorted) in the MVP. Hubs come from the existing `GET /api/v1/hubs` (readable by EMPLOYEE). The options are a convenience for the form; the search remains the authority.
 
 ## Existing route, unchanged
 

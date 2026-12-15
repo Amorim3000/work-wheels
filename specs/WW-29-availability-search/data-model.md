@@ -21,7 +21,7 @@ WW-29 **adds no table, column, index or migration.** It reads existing tables th
 |---|---|---|---|
 | `vehicle` | fleet (V1, V5, V12) | id, identifier, type, state, active, organization_id, current_hub_id, relocating_to_hub_id | through the fleet read; RLS forced since V7 |
 | `hub` | organization (V12) | id, organization_id, name, latitude, longitude | through `Hubs`; RLS |
-| `department`, `use_rules`, `department_vehicle_type_restriction` | organization (V13, V14) | quota, rules, deny-list | through `DepartmentQuotaQuery`, `UseRulesApi` |
+| `department`, `use_rules` | organization (V13, V14) | quota and rules | through `DepartmentQuotaQuery`, `UseRulesApi` |
 | `telemetry_state` | telemetry (V2) | battery_percent, observed_at, received_at | through `LatestTelemetryQuery` |
 | `booking` | **WW-30** (column list in branch `WW-30-booking`, `specs/WW-30-booking/data-model.md`) | `id`, `organization_id`, `vehicle_id`, `department_id`, `status`, `start_at`, `blocked_until`, `quota_end` | read by the adapter; must have RLS enabled and forced with a tenant policy |
 

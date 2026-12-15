@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. **No task is done and none may start before the spec and plan are approved** (QA Manual §2.3). Paths are proposals under `app/backend/src/main/java/pt/ua/workwheels/` (`…/`), tests under `app/backend/src/test/`.
+> Status: Provisional local implementation under explicit PO instruction of 2026-12-15; independent spec/plan and QA-oracle approvals remain pending and are not claimed. Paths are proposals under `app/backend/src/main/java/pt/ua/workwheels/` (`…/`), tests under `app/backend/src/test/`.
 
 # Tasks: WW-29 — Search available vehicles
 
@@ -6,10 +6,10 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = can run in parallel. RED/GREEN 
 
 ## Phase 1: Approval and agreements (blocking)
 - [ ] T001 Independent approval of spec and plan; QA splits WW-44 (traceability.md)
-- [ ] T002 Decisions RQ-01 to RQ-05 from the Product Owner; RQ-08 order with Francisco and the WW-30 developer
+- [x] T002 PO decisions RQ-01 to RQ-05 recorded on PR #122; RQ-08 remains external
 - [ ] T003 [P] Fleet read A1 (WW-30 `required-api-additions.md`) approved by Francisco (RQ-09); route gate rule agreed (RQ-10)
 - [ ] T004 Confirm the `booking` table columns and indexes of WW-30's `data-model.md` and the `AssignResult` contract (RQ-18); ask the team to change the Jira link (RQ-08)
-- [ ] T005 Rebase on the merged result of WW-30's first pull request; no migration in this story
+- [x] T005 Local composition from WW-30 commit `14ca32b6986d1dd5384eeb7d38910f9a7179ff0a`; no migration in this story. Merge of WW-30 remains external.
 
 > **Build order.** Phases 2, 3 and 5 are the acceptance tasks that WW-29 requires of the `Availability` code, which is written once in WW-30's first pull request (see [plan.md](plan.md)); they are listed here so that the oracles are WW-29's and are not repeated in WW-30's tasks. Phases 4, 6, 7 are WW-29's own pull request, after WW-30's first pull request has merged. Migration: none.
 
@@ -18,7 +18,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = can run in parallel. RED/GREEN 
 - [ ] T011 [AC2] GREEN `…/booking/domain/Interval`, `BlockedInterval`, `AvailabilityRules` (half-open overlap, turnaround)
 - [ ] T012 [P] [AC1] RED `BatteryRuleTest`: 19 refused, 20 listed for now; any value listed for a future start; fresh 50 s, stale 51 s; never reported
 - [ ] T013 [AC1,AC3] GREEN `BatteryRule` using the freshness policy result
-- [ ] T014 [P] [AC1] RED `VehicleFilterTest` over state, active, type, hub, relocating, eligibility (jqwik: never lists an overlapping vehicle)
+- [ ] T014 [P] [AC1] RED `VehicleFilterTest` over state, active, type, hub, relocating (jqwik: never lists an overlapping vehicle)
 - [ ] T015 [AC1] GREEN vehicle filter inside `AvailabilityRules`
 - [ ] T016 [AC1] RED/GREEN ranking test reusing WW-30's `VehicleSelector` (slack, battery, lowest identifier, then id)
 - [ ] T017 [P] RED/GREEN `ExclusionReason` per excluded vehicle: first failing reason in the contract order; `TIME_CONFLICT` only when every other rule passed; `EligibilityMode` LIVE versus SNAPSHOT
@@ -44,7 +44,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = can run in parallel. RED/GREEN 
 
 ## Phase 6: Page (AC1 to AC5)
 - [ ] T050 [P] unit tests `availabilityFormat.test.ts` (messages, battery text, alternative refill)
-- [ ] T051 `app/frontend/src/pages/Availability.tsx`, navigation entry for EMPLOYEE, "not a reservation" text
+- [x] T051 `app/frontend/src/pages/Availability.tsx`, navigation entry for EMPLOYEE, "not a reservation" text
 - [ ] T052 Playwright `app/e2e/tests/availability.spec.ts` with axe; count screens with the booking page (SLO8, needs WW-30 UI, RQ-17)
 
 ## Phase 7: Observability and performance
@@ -54,7 +54,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = can run in parallel. RED/GREEN 
 
 ## Phase 8: Closing
 - [ ] T070 run `make test`, `make integration`, `make frontend-build`, `make verify`; fill the handoff; no test is marked executed before it runs
-- [ ] T071 AI declaration in the PR (`qa/handoff-contract.md` §3, `qa/ai-log-template.md`): tool, model, what it produced
+- [x] T071 AI declaration in the PR (`qa/handoff-contract.md` §3, `qa/ai-log-template.md`): tool, model, what it produced
 - [ ] T072 Independent AI review of the PR; each finding gets a human disposition (finding, severity, file/line, evidence, accepted/rejected/false positive, verification) recorded in the PR
 - [ ] T073 QA creates the real Xray Tests of the WW-44 split and replaces every `@TEST_TBD-new-split-of-WW-44-<part>` tag (`xray-preflight.py` needs real keys); import the execution result of the integrated revision
 - [ ] T074 Product Owner and QA acceptance (separate from merge and from CI)

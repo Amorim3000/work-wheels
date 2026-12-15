@@ -102,7 +102,7 @@ public class AvailabilityService {
             Availability.BatteryFacts bf = null;
             if (lt != null) {
                 boolean fresh = !freshnessPolicy.assess(lt, now).stale();
-                bf = new Availability.BatteryFacts(lt.batteryPercent(), fresh);
+                bf = new Availability.BatteryFacts(lt.batteryPercent(), fresh, lt.observedAt());
             }
             facts.add(
                     new Availability.VehicleFacts(

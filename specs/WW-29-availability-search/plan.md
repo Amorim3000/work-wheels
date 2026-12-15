@@ -6,7 +6,7 @@
 
 ## Summary
 
-One read-only HTTP endpoint (`GET /api/v1/availability`) and one search page, both on top of a single availability query inside the `booking` module that WW-30 reuses under locks. The query combines existing reads (hubs, rules, quota, eligibility, telemetry, freshness) with one new fleet read (hub candidates) and the `booking` table that WW-30 creates. No new table, column, index or migration. Search takes no lock.
+One read-only HTTP endpoint (`GET /api/v1/availability`) and one search page, both on top of a single availability query inside the `booking` module that WW-30 reuses under locks. The query combines existing reads (hubs, rules, quota, telemetry, freshness) with one new fleet read (hub candidates) and the `booking` table that WW-30 creates. No new table, column, index or migration. Search takes no lock.
 
 **Build order (ruling).** The `Availability` service, its reads and the alternatives are **code of WW-30's first pull request**; this plan owns only their text ([contracts/availability-query.md](contracts/availability-query.md)). WW-29's pull request adds the controller and validation, the security entry, the options read, the page, the counters, the SLO2 binding and the k6 change. Reason: any class under `pt.ua.workwheels.booking..` makes `ArchitectureTest` fail until `PersonBookingsPort` and `maintenance.api.VehicleBookingsQuery` are both implemented (`ArchitectureTest.java:116-150`), so WW-29 cannot merge before WW-30's first pull request; the Jira link "WW-29 blocks WW-30" is a request to the team (RQ-08).
 
@@ -60,7 +60,7 @@ sequenceDiagram
     S->>S: validate all fields (422 together)
     S->>X: Hubs.find (404 if empty)
     S->>A: search(request)
-    A->>X: eligibleTypes, fleet candidates (A1 of WW-30's required-api-additions)
+    A->>X: fleet candidates (A1 of WW-30's required-api-additions)
     A->>X: bookings overlap and previous booking (one statement each)
     A->>X: latest telemetry per surviving candidate
     A->>A: filter, battery rule, rank
@@ -77,7 +77,7 @@ sequenceDiagram
 | Step | Read | Rows touched (SLO2 population) | Index relied on |
 |---|---|---|---|
 | department of the caller | membership by subject | 1 | membership key |
-| rules, eligible types, quota | `rulesFor`, `eligibleTypes`, `quotaOf` | 1 each | primary keys |
+| rules and quota | `rulesFor`, `quotaOf` | 1 each | primary keys |
 | hub | `Hubs.find` | 1 | hub primary key |
 | candidates | fleet read by hub and type | at most about 15 vehicles of one hub (60 vehicles over 4 hubs), fewer per type | `ix_vehicle_current_hub` (V12); `ix_vehicle_organization` |
 | overlap | `booking WHERE organization_id = :org AND vehicle_id = ANY(:ids) AND status IN (…) AND tstzrange(start_at, blocked_until,'[)') && :rb` | only bookings near the interval, not the ~170 per vehicle of history | `booking_no_overlap` GiST `(vehicle_id, tstzrange(start_at, blocked_until,'[)'))` partial on status (WW-30; tenant-independent, the explicit `organization_id` predicate is a filter) |

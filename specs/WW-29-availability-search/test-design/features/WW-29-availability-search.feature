@@ -25,11 +25,11 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     And the organization "Hospital da Ria" has hubs "Outpatient Clinic", "Main Building" and "Annex"
     And the organization "Hospital da Ria" has the default rules of use
     And the organization "Camara de Vale Verde" has the hub "North Depot"
-    And the department "Rehabilitation" of "Hospital da Ria" may use the types "ELECTRIC_BIKE" and "CARGO_BIKE" and has an effective quota of 10
+    And the department "Rehabilitation" of "Hospital da Ria" has an effective quota of 10
     And I am signed in as the employee "Marta" of the department "Rehabilitation"
 
   # =================================================================================================================
-  # AC1 - only active, right type, right hub, own organization, allowed for my department, free for the whole period
+  # AC1 - only active, right type, right hub, own organization, free for the whole period
   # =================================================================================================================
 
   @REQ_WW-29 @AC1 @critical @TEST_TBD-new-split-of-WW-44-AC1
@@ -70,14 +70,12 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     Then the listed vehicles are none
 
   @REQ_WW-29 @AC1 @derived @contract_proposal @TEST_TBD-new-split-of-WW-44-AC1
-  Scenario: A type the department may not use gives an empty answer without alternatives (while an unknown type returns 422 VALIDATION_FAILED)
-    Given the department "Rehabilitation" may use only the type "ELECTRIC_BIKE"
+  Scenario: A known type is bookable regardless of department
+    Given the department "Rehabilitation" has an effective quota of 10
     And "Outpatient Clinic" holds the vehicle "CB-1" of type "CARGO_BIKE", state "AVAILABLE", active, battery 80, fresh reading
     When I search the hub "Outpatient Clinic", type "CARGO_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes
     Then the response status is 200
-    And the listed vehicles are none
-    And the response reason is "NO_VEHICLE_AVAILABLE"
-    And the response has no alternatives
+    And the listed vehicles are exactly "CB-1"
 
   @REQ_WW-29 @AC1 @TEST_TBD-new-split-of-WW-44-AC1
   Scenario Outline: Overlap with a CONFIRMED or STARTED booking removes the vehicle; other statuses do not
@@ -635,11 +633,11 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | signed in as the employee "Marta" of "Rehabilitation"    | 200    |
 
   @REQ_WW-29 @AC6 @derived @TEST_TBD-new-split-of-WW-44-AC6
-  Scenario: An employee of a department sees only what her own department may use
-    Given the department "Pediatrics" of "Hospital da Ria" may use only "CARGO_BIKE"
+  Scenario: An employee can search every catalogue type while remaining tenant scoped
+    Given the department "Pediatrics" of "Hospital da Ria" has an effective quota of 10
     And "Outpatient Clinic" holds an ELECTRIC_BIKE "EB-1" and a CARGO_BIKE "CB-1", both AVAILABLE, active, battery 80, fresh reading
     When the employee "Ana" of "Pediatrics" searches type "ELECTRIC_BIKE" and then type "CARGO_BIKE" for "2026-12-15T14:00:00Z", 60 minutes
-    Then the first search lists none with reason "NO_VEHICLE_AVAILABLE" and no alternatives
+    Then the first search lists exactly "EB-1"
     And the second search lists exactly "CB-1"
 
   # =================================================================================================================

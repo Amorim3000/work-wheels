@@ -9,6 +9,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
+    public fields: { field: string; message: string }[] = [],
   ) {
     super(code);
   }
@@ -65,7 +66,14 @@ export async function api<T>(
     onUnauthorized();
     throw new ApiError(401, "UNAUTHENTICATED");
   }
-  if (!response.ok) throw new ApiError(response.status, codeOf(data) ?? "ERROR");
+  if (!response.ok) {
+    const fields = data && typeof data === "object" && "fields" in data && Array.isArray(data.fields)
+      ? data.fields.filter((item: unknown): item is { field: string; message: string } =>
+          !!item && typeof item === "object" && "field" in item && "message" in item &&
+          typeof item.field === "string" && typeof item.message === "string")
+      : [];
+    throw new ApiError(response.status, codeOf(data) ?? "ERROR", fields);
+  }
   // A success that is not JSON (a misrouted or misbehaving proxy) must not reach callers as if it were data.
   if (data === UNPARSEABLE) throw new ApiError(response.status, "INVALID_RESPONSE");
   return data as T;

@@ -7,7 +7,7 @@
 
 ## Plain summary
 
-Before booking, an employee picks a hub, a vehicle type, a start ("now" or a date and time up to 30 days ahead) and a duration, and sees which vehicles of that type at that hub they could really book for the whole period, with each battery level. "Really book" means the same test that the booking itself will apply: the vehicle belongs to the employee's organization, is active, is at the hub, is not in maintenance or on the move, is of a type the employee's department may use, is free for the whole period **including the 10-minute turnaround after it**, and the department still has quota. A vehicle booked until 11:00 is offered from 11:10, not 11:09.
+Before booking, an employee picks a hub, a vehicle type, a start ("now" or a date and time up to 30 days ahead) and a duration, and sees which vehicles of that type at that hub they could really book for the whole period, with each battery level. "Really book" means the same test that the booking itself will apply: the vehicle belongs to the employee's organization, is active, is at the hub, is not in maintenance or on the move, has the requested type, is free for the whole period **including the 10-minute turnaround after it**, and the department still has quota. A vehicle booked until 11:00 is offered from 11:10, not 11:09.
 
 When nothing fits, the page says so and suggests the next free start at the same hub or another hub of the same organization. Bad input (a non-positive duration, a duration over the maximum, a start more than 30 days away) shows an error next to each wrong field. Nothing about another organization ever appears.
 
@@ -41,7 +41,7 @@ Each Jira acceptance criterion (AC1 to AC6) is one user story with its scenarios
 **Acceptance scenarios**
 
 1. **Given** "Outpatient Clinic" holds ELECTRIC_BIKEs EB-1 (active, AVAILABLE, battery 80 percent, fresh reading), EB-2 (inactive), EB-3 (MAINTENANCE), EB-4 (RETIRED), EB-5 (active, in a relocation transit) and a CARGO_BIKE CB-1 (active, AVAILABLE), **When** Marta searches hub "Outpatient Clinic", type ELECTRIC_BIKE, start tomorrow 14:00, 60 minutes, **Then** only EB-1 is listed, with battery 80 percent.
-2. *(derived)* **Given** Marta's department may not use CARGO_BIKE, **When** she searches type CARGO_BIKE, **Then** the answer is an empty list with reason `NO_VEHICLE_AVAILABLE` and **no** alternatives (a later time or another hub would not help), and the response is indistinguishable from a type that does not exist.
+2. *(derived)* **Given** CARGO_BIKE is a known type and a vehicle of that type is bookable at the chosen hub, **When** Marta searches type CARGO_BIKE, **Then** that vehicle appears regardless of her department; an unknown catalogue type returns 422.
 3. **Given** EB-1 has a CONFIRMED booking [14:30, 15:30), **When** Marta searches ELECTRIC_BIKE tomorrow 14:00 for 60 minutes, **Then** EB-1 is not listed (the requested period overlaps the booking).
 4. *(derived)* **Given** the department's quota is 1 and it already holds one booking [14:00, 15:00) on another vehicle, **When** Marta searches [14:30, 15:30), **Then** no vehicle is listed and the reason is `QUOTA_EXCEEDED`. With a booking [14:00, 15:00) and a search for [15:00, 16:00) the quota does not block (adjacent intervals are not simultaneous, BR2; the turnaround does not count towards quota).
 5. *(derived)* **Given** EB-1 has battery 19 percent with a fresh reading, **When** Marta searches `start = now`, **Then** EB-1 is not listed; with battery 20 percent it is listed (19 refused, 20 accepted, BR4). For a start tomorrow 14:00 the same 19-percent vehicle **is** listed, showing 19.
@@ -136,7 +136,7 @@ Each Jira acceptance criterion (AC1 to AC6) is one user story with its scenarios
 
 **What is listed**
 
-- **FR-004**: A vehicle MUST be listed only if all of the following hold, evaluated by the one shared availability query: it is allocated to the caller's organization; its current hub is the requested hub; it is `active`; its state is `AVAILABLE` or `RESERVED` (never `MAINTENANCE`, `RETIRED` or `IN_USE`); it is not in a relocation transit; its type equals the requested type and is eligible for the caller's department (fail closed: an unknown department means not eligible; any other failure of the eligibility read is a technical error, never "all types allowed"). *Official: BR4, BR17, ADR 0013, ADR 0016; D-05; XD-10. "Eligible" means the department's vehicle-type rule (WW-23), not account or role eligibility. Jira WW-29 also says "until WW-23 is available all types are eligible"; WW-23 is not on `main`, and whether to state that interim rule is open (RQ-20).*
+- **FR-004**: A vehicle MUST be listed only if all of the following hold, evaluated by the one shared availability query: it is allocated to the caller's organization; its current hub is the requested hub; it is `active`; its state is `AVAILABLE` or `RESERVED` (never `MAINTENANCE`, `RETIRED` or `IN_USE`); it is not in a relocation transit; its type equals the requested type (there is no per-department vehicle-type eligibility in the MVP). *Official: BR4, BR17, ADR 0013, ADR 0016; D-05; XD-10. PO decision on PR #122: every known catalogue type is eligible for every department in the MVP.*
 - **FR-005**: A vehicle MUST NOT be listed if any `CONFIRMED` or `STARTED` booking of that vehicle has a blocked interval `[start_at, end_at + turnaround)` that overlaps the requested blocked interval `[start, start + duration + turnaround)`, using half-open intervals and the organization's current turnaround for the requested interval. *Official: BR1, BR22, ADR 0003, ADR 0010.*
 - **FR-006**: The turnaround is a per-organization rule read from the rules of use (default 10 minutes). Each existing booking contributes its own stored blocked interval; the earlier booking's buffer governs the gap between two bookings. *[XD-09] Official BR22 says only "per organization rule, default 10 minutes"; freezing the buffer per booking at acceptance is XD-09 and is pending PO (RQ-23).* *Recommendation (one text across stories; owner of the text: WW-30, `data-model.md`; Proposed, pending PO):* freeze at acceptance only the values that define the booking's own admission (the buffer and the rule parameters used to admit it), as WW-30's booking table defines.
 - **FR-007**: The requested organization, hub and vehicle scope MUST come from the caller's tenant scope and membership, never from request parameters. *Official: BR17, ADR 0016, XD-16.*
@@ -161,7 +161,7 @@ Each Jira acceptance criterion (AC1 to AC6) is one user story with its scenarios
 **Page**
 
 - **FR-019**: The search page MUST provide a form for hub (from `GET /api/v1/hubs`), type, start (now or date and time) and duration; show field errors next to the wrong fields in text; show the result list with battery or "battery unknown"; show the empty state with reason and alternatives; offer to repeat the search at an alternative start or hub; state that the result is not a reservation; and pass axe with no critical or serious findings. A search plus a booking must fit the at-most-three-screens journey (SLO8). *Official: Jira WW-29 tests (Playwright with axe), SLO8, QA Manual accessibility.*
-- **FR-020 (Proposed, RQ-11)**: The page needs the types the department may use. A small read `GET /api/v1/availability/options` returns them with the maximum duration and the horizon. If rejected, the page hard-codes the catalogue and relies on the empty result. *Engineering recommendation.*
+- **FR-020 (Proposed, RQ-11)**: The page needs the vehicle type catalogue; no department-specific type restrictions exist in the MVP. A small read `GET /api/v1/availability/options` returns catalogue types with the maximum duration and the horizon. If rejected, the page hard-codes the catalogue and relies on the empty result. *Engineering recommendation.*
 
 **Quality attributes**
 
@@ -199,7 +199,7 @@ Planned targets; nothing has been measured.
 | Needs | From | State |
 |---|---|---|
 | Hubs (`Hubs.find/list`, current hub, coordinates) | WW-105, PR #109 | open, not on `main` |
-| Rules of use, eligible types, department quota read | WW-23, PR #111 | open, not on `main` |
+| Rules of use and department quota read | WW-23, PR #111 | open, not on `main` |
 | Booking department of an employee | WW-22, PR #110 | open, not on `main` |
 | Freshness policy | WW-117, PR #113 | open, not on `main` |
 | Latest telemetry read | `telemetry.api.LatestTelemetryQuery` | on `main` |

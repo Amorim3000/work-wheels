@@ -9,7 +9,7 @@
 ## Dataset (to be built by WW-84, deterministic, synthetic)
 - 60 vehicles over 4 hubs (15 per hub), at least 2 types, 3 organizations and 6 departments (matching Product Spec Table 4.2 population) so tenant filtering and department quotas are exercised; a documented split of the 10 000 bookings per organization.
 - 10 000 bookings: mostly COMPLETED/CANCELLED in the past (the realistic majority, ~80 percent), ~20 percent CONFIRMED/STARTED across the next 30 days with intervals that never violate V1; fixed random seed recorded; dataset hash recorded.
-- 50 employees (one per virtual user), spread over departments with ample and with tight quota (to exercise the quota read), 10 percent with a type their department may not use.
+- 50 employees (one per virtual user), spread over departments with ample and with tight quota (to exercise the quota read), 10 percent searching a different known catalogue type.
 - Telemetry: fresh for ~70 percent, stale for ~20 percent, never reported for ~10 percent.
 - Distribution of the "past" bookings is the stress for the query: the dataset must contain vehicles with thousands of rows each (e.g. 3 vehicles with 1 000 historic bookings) to catch a query that scans history.
 

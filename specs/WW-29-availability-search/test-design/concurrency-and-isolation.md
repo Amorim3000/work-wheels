@@ -25,7 +25,7 @@ Invariants:
 | C-7 | Repeat/idempotency | same search twice, with and without retries after a client timeout | N=100 | V3; identical lists, only `evaluatedAt` differs | identical | |
 | C-8 | Telemetry failure injection | stub `LatestTelemetryQuery` throws on one vehicle, on all, then recovers | search ×3 | 500 with no vehicles for first two; 200 after recovery; V3 in all three | fail closed; no cache of the failure | stub, not a real outage |
 | C-9 | Rules unknown | organization with no rules row | search | 500 (not "everything allowed") | fail closed | |
-| C-10 | Eligibility read failure (@pending_afonso) | stub throws from the department-eligibility read | search | contract §3.2 says "not eligible" (200 empty) but §5 says "any exception rolls back, technical error": README F-07 | assert only that no vehicle is listed and nothing is written; status undecided | |
+| C-10 | Quota read failure | stub throws from the department quota read | search | technical failure must not return partial availability | assert only that no vehicle is listed and nothing is written; status undecided | |
 | C-11 | Restart / retry | kill and restart the application between a search and its follow-up booking | sequential | V1; the booking is decided only from committed state; the search left no residue | pass | Testcontainers app restart |
 | C-12 | Clock edge | "now" resolved once; a search straddling the second a stale reading crosses the limit | fixed clock, two evaluations at limit and limit+1 s | 50 s fresh, 51 s unknown | deterministic | injected clock, no sleeping |
 
@@ -40,7 +40,7 @@ Invariants:
 | I-5 | System-scope reads (`FleetApi.findById`, `LatestTelemetryQuery` open system scope) | A passes only ids it read under its own scope | assert via a spy that the ids handed to those reads were all returned by the scoped read; a foreign id injected into the spy test is never fed back into a result |
 | I-6 | Request parameters cannot widen scope | `organizationId`, `departmentId`, `hubId` of B in query and headers | ignored or 404; result unchanged |
 | I-7 | Cross-user within one org | Marta, Bruno, same department | search reveals no booking id, owner, department or trip of another user; booking only reduces the list |
-| I-8 | Cross-department within one org | Pediatrics may use only CARGO_BIKE | Pediatrics employee gets empty/no alternatives for ELECTRIC_BIKE, identical to an unknown type |
+| I-8 | Cross-department within one org | Pediatrics and Rehabilitation both have quota | Pediatrics employee sees ELECTRIC_BIKE if all vehicle rules pass; unknown catalogue type is 422 |
 | I-9 | Cache poisoning | A and B request the same URL within 1 s | different bodies; `no-store`; no shared cache key by URL only (check at the HTTP layer with a caching proxy in the test) |
 | I-10 | Sessions | B's token with A's hub id | 404 identical to unknown; A's token after A is deactivated gets 401/403 per XD-14 (@pending_po) |
 | I-11 | Logs and metrics | grep captured logs and the metric tags for the hub name, vehicle identifier, organization id | none (FR-023, XD-18) |
@@ -70,7 +70,7 @@ Changed or new Java rules only (the booking module's availability rules). Each m
 - the battery threshold (`>=` vs `>`; 19/20) and the "now only" condition;
 - the horizon (`<=` vs `<`) and "past" checks;
 - status filter (Cancelled/Released/Completed counted as blocking);
-- hub equality, organization equality, department eligibility (default true on exception);
+- hub equality, organization equality, caller department quota;
 - quota: `>` vs `>=`, counting overlapping bookings instead of simultaneous, including the turnaround in the quota range;
 - ranking comparators (slack, battery, unknown-last, id);
 - alternatives: candidate limit, horizon cut-off, other-org leakage, ordering by distance.
