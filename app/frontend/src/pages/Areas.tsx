@@ -228,7 +228,10 @@ function useOrgs() {
   return { orgs, error, reload };
 }
 
-/** Real counts of the fleet (vehicles and client organizations) and shortcuts to the other sections. */
+/**
+ * Real counts of the fleet (vehicles and client organizations) and shortcuts to the other sections. The Overview only
+ * reads: every form lives in its own section, so nothing is entered in two places.
+ */
 function FleetOverview({ orgs, orgsError }: { orgs: Org[]; orgsError: string | null }) {
   const { go } = useNav();
   const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
@@ -270,6 +273,9 @@ function FleetOverview({ orgs, orgsError }: { orgs: Org[]; orgsError: string | n
         <h2>Quick actions</h2>
         <div className="actions">
           <button onClick={() => go("/app/fleet/vehicles")}>Manage vehicles</button>
+          <button className="secondary" onClick={() => go("/app/fleet/tickets")}>
+            Maintenance tickets
+          </button>
           <button className="secondary" onClick={() => go("/app/fleet/organizations")}>
             Add an organization
           </button>

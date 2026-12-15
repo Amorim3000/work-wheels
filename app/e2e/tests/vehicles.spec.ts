@@ -74,7 +74,9 @@ test('a Fleet Manager edits a vehicle and the changes come back from the server'
   await form.getByLabel('Value').fill('100');
   await form.getByRole('button', { name: 'Save changes' }).click();
   // A wrong or missing version would be refused here (409 / 422), so this also proves the version round trip.
-  await expect(page.getByRole('status')).toHaveText(`Vehicle ${id} updated.`);
+  // Scoped to the inventory: while the save is in flight the section menu shows its own "Saving…" status, so a page-wide
+  // status locator could match two elements.
+  await expect(page.getByRole('region', { name: 'Vehicles' }).getByRole('status')).toHaveText(`Vehicle ${id} updated.`);
 
   await page.reload();
   await expect(row(page, id).getByRole('cell').nth(1)).toHaveText('Cargo bike');
