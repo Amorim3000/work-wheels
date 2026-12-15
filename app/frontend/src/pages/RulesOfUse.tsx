@@ -333,7 +333,7 @@ export function RulesOfUsePanel() {
   return (
     <>
       <RulesForm rules={overview.rules} onSaved={load} />
-      <section className="panel" aria-labelledby="departments-title">
+      <section className="panel rules" aria-labelledby="departments-title">
         <h2 id="departments-title">Department quotas</h2>
         {allocated !== undefined && (
           <p className="muted">
@@ -341,30 +341,32 @@ export function RulesOfUsePanel() {
             never more than the allocated vehicles.
           </p>
         )}
-        <table>
-          <caption className="muted">Configured and effective quota of each department</caption>
-          <thead>
-            <tr>
-              <th scope="col">Department</th>
-              <th scope="col">Configured</th>
-              <th scope="col">Effective</th>
-              <th scope="col">Allowed types</th>
-            </tr>
-          </thead>
-          <tbody>
-            {overview.departments.map((d) => (
-              <tr key={d.id}>
-                <th scope="row">
-                  {d.name}
-                  {d.isDefault ? " (default)" : ""}
-                </th>
-                <td>{d.quota.configuredQuota}</td>
-                <td>{d.quota.effectiveQuota}</td>
-                <td>{d.vehicleTypes.allowed.length ? d.vehicleTypes.allowed.join(", ") : "none"}</td>
+        <div className="table-wrap">
+          <table>
+            <caption className="muted">Configured and effective quota of each department</caption>
+            <thead>
+              <tr>
+                <th scope="col">Department</th>
+                <th scope="col">Configured</th>
+                <th scope="col">Effective</th>
+                <th scope="col">Allowed types</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {overview.departments.map((d) => (
+                <tr key={d.id}>
+                  <th scope="row">
+                    {d.name}
+                    {d.isDefault ? " (default)" : ""}
+                  </th>
+                  <td>{d.quota.configuredQuota}</td>
+                  <td>{d.quota.effectiveQuota}</td>
+                  <td>{d.vehicleTypes.allowed.length ? d.vehicleTypes.allowed.join(", ") : "none"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {overview.departments.map((d) => (
           <div key={d.id}>
             <QuotaForm department={d} onSaved={load} />
