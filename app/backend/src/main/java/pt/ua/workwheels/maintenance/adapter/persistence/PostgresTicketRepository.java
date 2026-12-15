@@ -11,6 +11,9 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.maintenance.domain.Priority;
 import pt.ua.workwheels.maintenance.domain.Ticket;
+import pt.ua.workwheels.maintenance.domain.TicketChange;
+import pt.ua.workwheels.maintenance.domain.TicketEvent;
+import pt.ua.workwheels.maintenance.domain.TicketEventType;
 import pt.ua.workwheels.maintenance.domain.TicketKind;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
@@ -20,7 +23,9 @@ import pt.ua.workwheels.maintenance.domain.UnresolvedTicketExistsException;
 
 /**
  * Every write runs in one transaction that first takes the vehicle's advisory lock (W116-F-26,
- * decision E6). Inside {@link #withVehicleLock} the writes join the caller's transaction.
+ * decision E6; W35-D8) and writes the history row next to the ticket (WW-35), so a change never
+ * exists without its history. Inside {@link #withVehicleLock} the writes join the caller's
+ * transaction.
  */
 @Repository
 class PostgresTicketRepository implements TicketRepository {
@@ -30,10 +35,15 @@ class PostgresTicketRepository implements TicketRepository {
     private static final int VEHICLE_LOCK = 0x57574D56;
 
     private final TicketJpaRepository jpa;
+    private final TicketEventJpaRepository events;
     private final TransactionTemplate transaction;
 
-    PostgresTicketRepository(TicketJpaRepository jpa, TransactionTemplate transaction) {
+    PostgresTicketRepository(
+            TicketJpaRepository jpa,
+            TicketEventJpaRepository events,
+            TransactionTemplate transaction) {
         this.jpa = jpa;
+        this.events = events;
         this.transaction = transaction;
     }
 
@@ -44,10 +54,6 @@ class PostgresTicketRepository implements TicketRepository {
 
     @Override
     public Ticket insert(Ticket ticket) {
-        return withVehicleLock(ticket.vehicleId(), () -> insertLocked(ticket));
-    }
-
-    private Ticket insertLocked(Ticket ticket) {
         TicketEntity entity = new TicketEntity();
         entity.setId(ticket.id());
         entity.setVehicleId(ticket.vehicleId());
@@ -63,7 +69,12 @@ class PostgresTicketRepository implements TicketRepository {
         copyMutable(ticket, entity);
         try {
             // The partial unique index is the only authority on BR6: no check-then-insert race.
-            return toDomain(jpa.saveAndFlush(entity));
+            return transaction.execute(status -> {
+                lock(ticket.vehicleId());
+                Ticket saved = toDomain(jpa.saveAndFlush(entity));
+                events.saveAndFlush(entityOf(TicketEvent.of(saved, TicketEvent.opening(saved))));
+                return saved;
+            });
         } catch (DataIntegrityViolationException e) {
             if (e.getCause() instanceof ConstraintViolationException violation
                     && UNRESOLVED_INDEX.equals(violation.getConstraintName())) {
@@ -79,18 +90,21 @@ class PostgresTicketRepository implements TicketRepository {
     }
 
     @Override
-    public Ticket update(Ticket ticket) {
-        return withVehicleLock(ticket.vehicleId(), () -> updateLocked(ticket));
-    }
-
-    private Ticket updateLocked(Ticket ticket) {
-        TicketEntity entity = jpa.findById(ticket.id()).orElseThrow(TicketNotFoundException::new);
-        if (entity.getVersion() != ticket.version()) {
-            throw new TicketVersionConflictException(entity.getVersion());
-        }
-        copyMutable(ticket, entity);
+    public Ticket update(Ticket ticket, TicketChange change) {
         try {
-            return toDomain(jpa.saveAndFlush(entity));
+            return transaction.execute(status -> {
+                lock(ticket.vehicleId());
+                TicketEntity entity =
+                        jpa.findById(ticket.id()).orElseThrow(TicketNotFoundException::new);
+                if (entity.getVersion() != ticket.version()) {
+                    throw new TicketVersionConflictException(entity.getVersion());
+                }
+                copyMutable(ticket, entity);
+                Ticket saved = toDomain(jpa.saveAndFlush(entity));
+                // One row per version: the unique (ticket_id, ticket_version) refuses a second.
+                events.saveAndFlush(entityOf(TicketEvent.of(saved, change)));
+                return saved;
+            });
         } catch (OptimisticLockingFailureException e) {
             long stored =
                     jpa.findById(ticket.id())
@@ -101,11 +115,54 @@ class PostgresTicketRepository implements TicketRepository {
     }
 
     @Override
+    public List<TicketEvent> history(UUID ticketId) {
+        return events.findByTicketIdOrderByTicketVersionAsc(ticketId).stream()
+                .map(PostgresTicketRepository::toDomain)
+                .toList();
+    }
+
+    @Override
     public <T> T withVehicleLock(UUID vehicleId, Supplier<T> work) {
         return transaction.execute(status -> {
-            jpa.lockVehicle(VEHICLE_LOCK, vehicleId.hashCode());
+            lock(vehicleId);
             return work.get();
         });
+    }
+
+    private void lock(UUID vehicleId) {
+        jpa.lockVehicle(VEHICLE_LOCK, vehicleId.hashCode());
+    }
+
+    private static TicketEventEntity entityOf(TicketEvent event) {
+        TicketEventEntity entity = new TicketEventEntity();
+        entity.setId(UUID.randomUUID());
+        entity.setTicketId(event.ticketId());
+        entity.setTicketVersion(event.ticketVersion());
+        entity.setEventType(event.type().name());
+        entity.setFromStatus(event.fromStatus() == null ? null : event.fromStatus().name());
+        entity.setToStatus(event.toStatus().name());
+        entity.setActorSubject(event.actor());
+        entity.setOccurredAt(event.occurredAt());
+        entity.setAssigneeSubject(event.assigneeSubject());
+        entity.setPriority(event.priority() == null ? null : event.priority().name());
+        entity.setBlocking(event.blocking());
+        return entity;
+    }
+
+    private static TicketEvent toDomain(TicketEventEntity entity) {
+        return new TicketEvent(
+                entity.getTicketId(),
+                entity.getTicketVersion(),
+                TicketEventType.valueOf(entity.getEventType()),
+                entity.getFromStatus() == null
+                        ? null
+                        : TicketStatus.valueOf(entity.getFromStatus()),
+                TicketStatus.valueOf(entity.getToStatus()),
+                entity.getActorSubject(),
+                entity.getOccurredAt(),
+                entity.getAssigneeSubject(),
+                entity.getPriority() == null ? null : Priority.valueOf(entity.getPriority()),
+                entity.getBlocking());
     }
 
     @Override

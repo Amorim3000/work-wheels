@@ -128,6 +128,23 @@ public class VehicleService {
         }
     }
 
+    /**
+     * WW-35: MAINTENANCE becomes AVAILABLE (see {@link Vehicle#releaseFromMaintenance}). The row is
+     * locked for the rest of the transaction, so the update cannot lose an optimistic race and a
+     * caller that joins its own transaction keeps its decision and this move atomic. True when the
+     * vehicle was moved.
+     */
+    public boolean releaseFromMaintenance(UUID vehicleId) {
+        Vehicle current =
+                vehicles.findByIdForUpdate(vehicleId).orElseThrow(VehicleNotFoundException::new);
+        Vehicle released = current.releaseFromMaintenance();
+        if (released == current) {
+            return false;
+        }
+        vehicles.update(released);
+        return true;
+    }
+
     public void markUnderMaintenance(UUID vehicleId) {
         Vehicle current = vehicles.findById(vehicleId).orElseThrow(VehicleNotFoundException::new);
         Vehicle moved = current.markUnderMaintenance();
