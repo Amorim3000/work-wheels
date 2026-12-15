@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { HubsPanel } from "./Hubs";
+import { FleetDashboard } from "./Dashboard";
+import { isPlainClick } from "../links";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
 
@@ -203,8 +206,7 @@ function SectionLink({ to, current, children }: { to: string; current: boolean; 
       href={to}
       aria-current={current ? "page" : undefined}
       onClick={(e) => {
-        // Ctrl/Cmd/Shift/Alt-click and middle-click keep the browser's own behaviour (new tab or window).
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (!isPlainClick(e)) return;
         e.preventDefault();
         window.history.pushState({}, "", to);
         window.dispatchEvent(new PopStateEvent("popstate"));
@@ -246,9 +248,16 @@ export function FleetArea() {
   return (
     <>
       <FleetHeader current="overview" />
-      <Stats path="/api/v1/demo/fleet" title="Fleet overview" />
+      <FleetDashboard
+        ticketsLink={
+          <SectionLink to="/app/fleet/tickets" current={false}>
+            View the ticket list
+          </SectionLink>
+        }
+      />
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />
+      <HubsPanel orgs={orgs} />
       <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
     </>
   );

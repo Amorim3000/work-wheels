@@ -193,7 +193,11 @@ public class FakeVehicles implements FleetApi {
 
     @Override
     public VehicleRef registerIfAbsent(
-            String identifier, String type, Map<String, String> attributes, UUID organizationId) {
+            String identifier,
+            String type,
+            Map<String, String> attributes,
+            UUID organizationId,
+            UUID hubId) {
         throw new UnsupportedOperationException("not needed by the maintenance tests");
     }
 }
