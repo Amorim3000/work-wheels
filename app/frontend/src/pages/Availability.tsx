@@ -6,7 +6,11 @@ type Vehicle = { identifier: string; type: string; batteryPercent: number | null
 type Suggestion = { start: string; end: string; vehicleCount: number };
 type AlternativeHub = { hubId: string; name: string; distanceMeters: number; vehicleCount: number };
 type SearchResult = {
-  hubId: string; type: string; start: string; end: string; vehicles: Vehicle[];
+  hubId: string;
+  type: string;
+  start: string;
+  end: string;
+  vehicles: Vehicle[];
   reason: "QUOTA_EXCEEDED" | "NO_VEHICLE_AVAILABLE" | null;
   alternatives: { nextFreeStart: Suggestion | null; otherHubs: AlternativeHub[] } | null;
 };
@@ -17,7 +21,11 @@ export function batteryText(vehicle: Vehicle): string {
     : `${vehicle.batteryPercent}% battery`;
 }
 
-export function Availability({ onBook }: { onBook?: (selection: { hubId: string; type: string; start: string; durationMinutes: number }) => void }) {
+export function Availability({
+  onBook,
+}: {
+  onBook?: (selection: { hubId: string; type: string; start: string; durationMinutes: number }) => void;
+}) {
   const [hubs, setHubs] = useState<Hub[]>([]);
   const [hubId, setHubId] = useState("");
   const [type, setType] = useState("ELECTRIC_BIKE");
@@ -29,10 +37,12 @@ export function Availability({ onBook }: { onBook?: (selection: { hubId: string;
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    api<Hub[]>("/api/v1/hubs").then((items) => {
-      setHubs(items);
-      if (items.length) setHubId(items[0].id);
-    }).catch(() => setError("Could not load hubs."));
+    api<Hub[]>("/api/v1/hubs")
+      .then((items) => {
+        setHubs(items);
+        if (items.length) setHubId(items[0].id);
+      })
+      .catch(() => setError("Could not load hubs."));
   }, []);
 
   async function search(event?: FormEvent, override?: { hubId?: string; start?: string }) {
@@ -42,7 +52,12 @@ export function Availability({ onBook }: { onBook?: (selection: { hubId: string;
     setError("");
     setFieldErrors({});
     try {
-      const params = new URLSearchParams({ hubId: override?.hubId ?? hubId, type, start: override?.start ?? start, durationMinutes: String(durationMinutes) });
+      const params = new URLSearchParams({
+        hubId: override?.hubId ?? hubId,
+        type,
+        start: override?.start ?? start,
+        durationMinutes: String(durationMinutes),
+      });
       setResult(await api<SearchResult>(`/api/v1/availability?${params}`));
     } catch (reason) {
       setResult(null);
@@ -57,50 +72,115 @@ export function Availability({ onBook }: { onBook?: (selection: { hubId: string;
     }
   }
 
-  return <section className="panel" aria-label="Search available vehicles">
-    <h2>Search available vehicles</h2>
-    <p>This search is advice, not a reservation. Availability is checked again when you book.</p>
-    <form onSubmit={(event) => void search(event)}>
-      <label>Hub <select value={hubId} onChange={(event) => setHubId(event.target.value)} required>
-        {hubs.map((hub) => <option key={hub.id} value={hub.id}>{hub.name}</option>)}
-      </select>{fieldErrors.hubId && <small role="alert">{fieldErrors.hubId}</small>}</label>
-      <label>Vehicle type <select value={type} onChange={(event) => setType(event.target.value)}>
-        <option value="ELECTRIC_BIKE">Electric bike</option>
-        <option value="CARGO_BIKE">Cargo bike</option>
-        <option value="ELECTRIC_SCOOTER">Electric scooter</option>
-      </select>{fieldErrors.type && <small role="alert">{fieldErrors.type}</small>}</label>
-      <label>Start <input value={start} onChange={(event) => setStart(event.target.value)} required
-        aria-describedby="availability-start-help" />{fieldErrors.start && <small role="alert">{fieldErrors.start}</small>}</label>
-      <p id="availability-start-help">Enter now or a date and time with a UTC offset, such as 2026-12-16T14:00:00Z.</p>
-      <label>Duration (minutes) <input type="number" min="1" value={durationMinutes}
-        onChange={(event) => setDurationMinutes(Number(event.target.value))} required />
-        {fieldErrors.durationMinutes && <small role="alert">{fieldErrors.durationMinutes}</small>}</label>
-      <button disabled={busy || !hubId}>{busy ? "Searching…" : "Search"}</button>
-    </form>
-    {error && <p role="alert">{error}</p>}
-    {result && <div aria-live="polite">
-      <h3>{result.vehicles.length ? `${result.vehicles.length} vehicles available` : "No vehicles available"}</h3>
-      {result.reason === "QUOTA_EXCEEDED" && <p>Your department's quota is full for this interval.</p>}
-      {result.reason === "NO_VEHICLE_AVAILABLE" && <p>No vehicle can be booked for the full interval.</p>}
-      <ul>{result.vehicles.map((vehicle) => <li key={vehicle.identifier}>
-        {vehicle.identifier} — {batteryText(vehicle)}
-      </li>)}</ul>
-      {!!result.vehicles.length && onBook && <button type="button" onClick={() => {
-        onBook({ hubId: result.hubId, type: result.type, start: result.start, durationMinutes });
-        document.querySelector<HTMLElement>('[aria-label="Bookings"]')?.scrollIntoView();
-      }}>Continue to booking</button>}
-      {result.alternatives?.nextFreeStart && <button type="button" onClick={() => {
-        const nextStart = result.alternatives!.nextFreeStart!.start;
-        setStart(nextStart);
-        void search(undefined, { start: nextStart });
-      }}>Try next free start: {result.alternatives.nextFreeStart.start}</button>}
-      {!!result.alternatives?.otherHubs.length && <div><h4>Other hubs</h4><ul>
-        {result.alternatives.otherHubs.map((hub) => <li key={hub.hubId}>
-          <button type="button" onClick={() => { setHubId(hub.hubId); void search(undefined, { hubId: hub.hubId }); }}>
-            Try {hub.name} ({hub.distanceMeters} m)
-          </button>
-        </li>)}
-      </ul></div>}
-    </div>}
-  </section>;
+  return (
+    <section className="panel" aria-label="Search available vehicles">
+      <h2>Search available vehicles</h2>
+      <p>This search is advice, not a reservation. Availability is checked again when you book.</p>
+      <form onSubmit={(event) => void search(event)}>
+        <label>
+          Hub{" "}
+          <select value={hubId} onChange={(event) => setHubId(event.target.value)} required>
+            {hubs.map((hub) => (
+              <option key={hub.id} value={hub.id}>
+                {hub.name}
+              </option>
+            ))}
+          </select>
+          {fieldErrors.hubId && <small role="alert">{fieldErrors.hubId}</small>}
+        </label>
+        <label>
+          Vehicle type{" "}
+          <select value={type} onChange={(event) => setType(event.target.value)}>
+            <option value="ELECTRIC_BIKE">Electric bike</option>
+            <option value="CARGO_BIKE">Cargo bike</option>
+            <option value="ELECTRIC_SCOOTER">Electric scooter</option>
+          </select>
+          {fieldErrors.type && <small role="alert">{fieldErrors.type}</small>}
+        </label>
+        <label>
+          Start{" "}
+          <input
+            value={start}
+            onChange={(event) => setStart(event.target.value)}
+            required
+            aria-describedby="availability-start-help"
+          />
+          {fieldErrors.start && <small role="alert">{fieldErrors.start}</small>}
+        </label>
+        <p id="availability-start-help">
+          Enter now or a date and time with a UTC offset, such as 2026-12-16T14:00:00Z.
+        </p>
+        <label>
+          Duration (minutes){" "}
+          <input
+            type="number"
+            min="1"
+            value={durationMinutes}
+            onChange={(event) => setDurationMinutes(Number(event.target.value))}
+            required
+          />
+          {fieldErrors.durationMinutes && <small role="alert">{fieldErrors.durationMinutes}</small>}
+        </label>
+        <button disabled={busy || !hubId}>{busy ? "Searching…" : "Search"}</button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      {result && (
+        <div aria-live="polite">
+          <h3>{result.vehicles.length ? `${result.vehicles.length} vehicles available` : "No vehicles available"}</h3>
+          {result.reason === "QUOTA_EXCEEDED" && <p>Your department's quota is full for this interval.</p>}
+          {result.reason === "NO_VEHICLE_AVAILABLE" && <p>No vehicle can be booked for the full interval.</p>}
+          <ul>
+            {result.vehicles.map((vehicle) => (
+              <li key={vehicle.identifier}>
+                {vehicle.identifier} — {batteryText(vehicle)}
+              </li>
+            ))}
+          </ul>
+          {!!result.vehicles.length && onBook && (
+            <button
+              type="button"
+              onClick={() => {
+                onBook({ hubId: result.hubId, type: result.type, start: result.start, durationMinutes });
+                document.querySelector<HTMLElement>('[aria-label="Bookings"]')?.scrollIntoView();
+              }}
+            >
+              Continue to booking
+            </button>
+          )}
+          {result.alternatives?.nextFreeStart && (
+            <button
+              type="button"
+              onClick={() => {
+                const nextStart = result.alternatives!.nextFreeStart!.start;
+                setStart(nextStart);
+                void search(undefined, { start: nextStart });
+              }}
+            >
+              Try next free start: {result.alternatives.nextFreeStart.start}
+            </button>
+          )}
+          {!!result.alternatives?.otherHubs.length && (
+            <div>
+              <h4>Other hubs</h4>
+              <ul>
+                {result.alternatives.otherHubs.map((hub) => (
+                  <li key={hub.hubId}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHubId(hub.hubId);
+                        void search(undefined, { hubId: hub.hubId });
+                      }}
+                    >
+                      Try {hub.name} ({hub.distanceMeters} m)
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
 }

@@ -90,12 +90,19 @@ describe("api (session cookie client)", () => {
   });
 
   it("retains validated field errors for form feedback", async () => {
-    server({ status: 422, body: { code: "VALIDATION_FAILED", fields: [
-      { field: "start", message: "must not be in the past" },
-      { field: 4, message: "invalid" },
-    ] } });
+    server({
+      status: 422,
+      body: {
+        code: "VALIDATION_FAILED",
+        fields: [
+          { field: "start", message: "must not be in the past" },
+          { field: 4, message: "invalid" },
+        ],
+      },
+    });
     await expect(api("/api/v1/availability")).rejects.toMatchObject({
-      code: "VALIDATION_FAILED", fields: [{ field: "start", message: "must not be in the past" }],
+      code: "VALIDATION_FAILED",
+      fields: [{ field: "start", message: "must not be in the past" }],
     });
   });
 

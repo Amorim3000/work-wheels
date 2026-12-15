@@ -221,12 +221,14 @@ export function ClientArea() {
 }
 export function EmployeeArea() {
   const [prefill, setPrefill] = useState<BookingPrefill | null>(null);
-  return <>
-    <h1>My mobility</h1>
-    <Stats path="/api/v1/demo/employee" title="Available vehicles" />
-    <Availability onBook={setPrefill} />
-    <Bookings prefill={prefill} />
-  </>;
+  return (
+    <>
+      <h1>My mobility</h1>
+      <Stats path="/api/v1/demo/employee" title="Available vehicles" />
+      <Availability onBook={setPrefill} />
+      <Bookings prefill={prefill} />
+    </>
+  );
 }
 export const TechnicianArea = () => (
   <>

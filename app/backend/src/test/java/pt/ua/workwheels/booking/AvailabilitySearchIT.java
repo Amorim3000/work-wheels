@@ -6,9 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
-import java.util.UUID;
 import java.util.Map;
-import pt.ua.workwheels.fleet.api.FleetApi;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +18,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.support.OrganizationFixtures;
 import pt.ua.workwheels.support.OrganizationFixtures.Org;
@@ -43,25 +43,40 @@ class AvailabilitySearchIT {
         var db = new OrganizationFixtures(jdbc, tx);
         org = db.client("Search Org");
         hub = UUID.randomUUID();
-        employeeToken = TestTokens.token(db.member(org.id(), org.defaultDepartment(), Role.EMPLOYEE), "work-wheels-employee");
+        employeeToken =
+                TestTokens.token(
+                        db.member(org.id(), org.defaultDepartment(), Role.EMPLOYEE),
+                        "work-wheels-employee");
         db.system(() -> {
-            jdbc.sql("INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version) VALUES (?, ?, 'Search Hub', 'Aveiro', 40.6300, -8.6500, 10, 0)")
-                    .params(hub, org.id()).update();
-            jdbc.sql("UPDATE department SET quota = 2 WHERE id = ?").param(org.defaultDepartment()).update();
-            jdbc.sql("INSERT INTO use_rules (organization_id, max_duration_minutes, min_battery_percent, turnaround_minutes, no_show_minutes, version, updated_at, updated_by) VALUES (?, 120, 20, 10, 15, 0, now(), NULL)")
-                    .param(org.id()).update();
+            jdbc.sql(
+                            "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version) VALUES (?, ?, 'Search Hub', 'Aveiro', 40.6300, -8.6500, 10, 0)")
+                    .params(hub, org.id())
+                    .update();
+            jdbc.sql("UPDATE department SET quota = 2 WHERE id = ?")
+                    .param(org.defaultDepartment())
+                    .update();
+            jdbc.sql(
+                            "INSERT INTO use_rules (organization_id, max_duration_minutes, min_battery_percent, turnaround_minutes, no_show_minutes, version, updated_at, updated_by) VALUES (?, 120, 20, 10, 15, 0, now(), NULL)")
+                    .param(org.id())
+                    .update();
             return null;
         });
     }
 
     private String path(String hubId, String start, String duration) {
-        return "/api/v1/availability?hubId=" + hubId + "&type=ELECTRIC_BIKE&start=" + start + "&durationMinutes=" + duration;
+        return "/api/v1/availability?hubId="
+                + hubId
+                + "&type=ELECTRIC_BIKE&start="
+                + start
+                + "&durationMinutes="
+                + duration;
     }
 
     @Test
     void rejectsInvalidInputBeforeHubLookup() throws Exception {
-        mvc.perform(get(path(UUID.randomUUID().toString(), "yesterday", "0"))
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
+        mvc.perform(
+                        get(path(UUID.randomUUID().toString(), "yesterday", "0"))
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
@@ -69,8 +84,9 @@ class AvailabilitySearchIT {
     @Test
     void hidesOtherOrganizationHubExactlyLikeAnUnknownHub() throws Exception {
         var start = Instant.now().plusSeconds(3600).toString();
-        mvc.perform(get(path(UUID.randomUUID().toString(), start, "30"))
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
+        mvc.perform(
+                        get(path(UUID.randomUUID().toString(), start, "30"))
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("HUB_NOT_FOUND"));
     }
@@ -78,20 +94,24 @@ class AvailabilitySearchIT {
     @Test
     void returnsQuotaLimitedAdvisoryResultWithoutCaching() throws Exception {
         var start = Instant.now().plusSeconds(3600).toString();
-        mvc.perform(get(path(hub.toString(), start, "30"))
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
+        mvc.perform(
+                        get(path(hub.toString(), start, "30"))
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.reason").value("QUOTA_EXCEEDED"))
                 .andExpect(jsonPath("$.vehicles.length()").value(0));
     }
+
     @Test
     void listsOnlyBookableFutureVehicleAndHidesInternalId() throws Exception {
         var identifier = "WW-AS-" + UUID.randomUUID().toString().substring(0, 8);
-        fleet.registerIfAbsent(identifier, "ELECTRIC_BIKE", Map.of("model", "Model X"), org.id(), hub);
+        fleet.registerIfAbsent(
+                identifier, "ELECTRIC_BIKE", Map.of("model", "Model X"), org.id(), hub);
         var start = Instant.now().plusSeconds(7200).toString();
-        mvc.perform(get(path(hub.toString(), start, "30"))
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
+        mvc.perform(
+                        get(path(hub.toString(), start, "30"))
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.vehicles[0].identifier").value(identifier))
                 .andExpect(jsonPath("$.vehicles[0].batteryUnknown").value(true))
@@ -104,15 +124,17 @@ class AvailabilitySearchIT {
         var other = db.client("Other Search Org");
         var otherHub = UUID.randomUUID();
         db.system(() -> {
-            jdbc.sql("INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version) VALUES (?, ?, 'Hidden Hub', 'Aveiro', 40.6300, -8.6500, 10, 0)")
-                    .params(otherHub, other.id()).update();
+            jdbc.sql(
+                            "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version) VALUES (?, ?, 'Hidden Hub', 'Aveiro', 40.6300, -8.6500, 10, 0)")
+                    .params(otherHub, other.id())
+                    .update();
             return null;
         });
         var start = Instant.now().plusSeconds(3600).toString();
-        mvc.perform(get(path(otherHub.toString(), start, "30"))
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
+        mvc.perform(
+                        get(path(otherHub.toString(), start, "30"))
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("HUB_NOT_FOUND"));
     }
-
 }
