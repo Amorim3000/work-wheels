@@ -33,3 +33,10 @@ Goal: complete WW-29 locally for human review; no push, merge of PR, deployment 
 - Local commits `afb8486` (feature/docs) and `46b1413` (format); worktree clean at that point.
 - Added Playwright search/battery/booking handover/axe scenario after those commits; pending execution and commit.
 - Independent review details in `independent-ai-review.md`. Privacy and duplicate telemetry fixed; AC coverage and SLO evidence still outstanding.
+
+## Progress update 2026-12-15 22:08 UTC
+- Isolated WW-29 search tests: `./mvnw -q -Dtest=SearchAvailabilityTest -Dit.test=AvailabilitySearchIT verify` exited 0 with 4 unit cases and 5 integration cases (new listed vehicle and other-organization hub included). This is **composition-only** evidence.
+- Commits on WW-29 branch: `afb8486` feature/docs, `46b1413` formatter, `9794758` Playwright test/checkpoint. WW-30 source branch/worktree untouched.
+- New isolated final composition `/tmp/ww29-verify`, HEAD `e7c8ab3`, merges WW-29 with dependency base `be93ec4`; four conflicts resolved locally (security rule additions preserved, existing ApiError fields kept, frontend imports combined, ApiClient comment). No change to WW-29 branch from these resolutions.
+- `make verify` on exact WW-29 branch is running; expected to fail at unmerged dependency compile. Then run `make verify` in `/tmp/ww29-verify`; run E2E there with unique project and ports. Distinguish both in handoff.
+- Remaining acceptance gaps: AC2 buffer, AC3 stale telemetry, AC4 alternatives, full AC5 matrix, no-write/RLS negative controls, performance dataset/EXPLAIN, Xray external, formal independent approval. Do not mark complete.
