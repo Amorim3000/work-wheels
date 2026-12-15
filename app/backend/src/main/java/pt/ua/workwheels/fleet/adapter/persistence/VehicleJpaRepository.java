@@ -42,4 +42,22 @@ public interface VehicleJpaRepository extends JpaRepository<VehicleEntity, UUID>
 
     /** F (XD-02): every vehicle allocated to the organization, any state or active flag. */
     long countByOrganizationId(UUID organizationId);
+
+    /** One statement for the whole fleet (WW-26 dashboard): no attribute collection is loaded. */
+    @Query(
+            "select v.id as id, v.type as type, v.state as state, v.active as active,"
+                    + " v.organizationId as organizationId from VehicleEntity v")
+    List<StatusRow> findAllStatusRows();
+
+    interface StatusRow {
+        UUID getId();
+
+        String getType();
+
+        String getState();
+
+        Boolean getActive();
+
+        UUID getOrganizationId();
+    }
 }

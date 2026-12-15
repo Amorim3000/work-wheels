@@ -39,4 +39,10 @@ public interface VehicleRepository {
 
     /** Vehicles allocated to the organization, in any state or active flag (XD-02). */
     long countByOrganization(UUID organizationId);
+
+    /**
+     * Every visible vehicle's countable facts, read with one statement (one snapshot of committed
+     * rows), without loading attributes.
+     */
+    List<VehicleStatus> findAllStatuses();
 }
