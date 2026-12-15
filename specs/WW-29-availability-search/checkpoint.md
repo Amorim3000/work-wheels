@@ -28,3 +28,8 @@ Goal: complete WW-29 locally for human review; no push, merge of PR, deployment 
 - Removed vehicle UUID from API response; added observedAt to shared BatteryFacts so search uses the same telemetry batch as WW-30's availability evaluation. Added field errors to `ApiError`, per-input messages, booking prefill, and repeat-search alternative buttons. Frontend tests/build: 20 tests passed.
 - Backend isolated composition: `SearchAvailabilityTest` 4 tests passed after one meaningful RED/GREEN cycle for duration error aggregation; integration previously passed 3 tests after correcting expected effective quota; new vehicle and two-tenant cases pending execution.
 - Still no exact-branch backend success due unmerged dependencies; no full verify, E2E, SLO2 or Xray run yet. Formal approvals remain external.
+
+## Progress update 2026-12-15 22:06 UTC
+- Local commits `afb8486` (feature/docs) and `46b1413` (format); worktree clean at that point.
+- Added Playwright search/battery/booking handover/axe scenario after those commits; pending execution and commit.
+- Independent review details in `independent-ai-review.md`. Privacy and duplicate telemetry fixed; AC coverage and SLO evidence still outstanding.
