@@ -147,6 +147,12 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <groupId>net.jqwik</groupId>
+      <artifactId>jqwik</artifactId>
+      <version>1.9.3</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-devtools</artifactId>
       <scope>runtime</scope>
@@ -196,6 +202,32 @@
             </googleJavaFormat>
             <removeUnusedImports/>
           </java>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.pitest</groupId>
+        <artifactId>pitest-maven</artifactId>
+        <version>1.31.0</version>
+        <dependencies>
+          <dependency>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-junit5-plugin</artifactId>
+            <version>1.2.3</version>
+          </dependency>
+        </dependencies>
+        <configuration>
+          <targetClasses>
+            <param>pt.ua.workwheels.booking.domain.*</param>
+          </targetClasses>
+          <targetTests>
+            <param>pt.ua.workwheels.booking.domain.*Test</param>
+            <param>pt.ua.workwheels.booking.domain.*PropertiesTest</param>
+          </targetTests>
+          <outputFormats>
+            <param>HTML</param>
+            <param>XML</param>
+          </outputFormats>
+          <timestampedReports>false</timestampedReports>
         </configuration>
       </plugin>
     </plugins>

@@ -19,6 +19,7 @@ public class ApiClient {
     private final HttpClient http = HttpClient.newHttpClient();
     private final Environment environment;
     private Persona persona;
+    private String token;
     private HttpResponse<String> last;
 
     @Autowired
@@ -47,6 +48,12 @@ public class ApiClient {
 
     void signInAs(Persona persona) {
         this.persona = persona;
+        this.token = null;
+    }
+
+    void signInWithToken(String token) {
+        this.persona = null;
+        this.token = token;
     }
 
     HttpResponse<String> send(String method, String path, String jsonBody) {
@@ -54,7 +61,9 @@ public class ApiClient {
         HttpRequest.Builder request =
                 HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                         .header("Accept", "application/json");
-        if (persona != null) {
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        } else if (persona != null) {
             request.header("Authorization", "Bearer " + persona.token());
         }
         if (jsonBody == null) {

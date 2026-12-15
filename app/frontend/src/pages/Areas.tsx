@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { Bookings } from "./Bookings";
 
 interface Org {
   id: string;
@@ -221,6 +222,7 @@ export const EmployeeArea = () => (
   <>
     <h1>My mobility</h1>
     <Stats path="/api/v1/demo/employee" title="Available vehicles" />
+    <Bookings />
   </>
 );
 export const TechnicianArea = () => (
