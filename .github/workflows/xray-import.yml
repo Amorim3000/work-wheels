@@ -32,15 +32,24 @@ jobs:
             echo "::error::Missing XRAY_CLIENT_ID / XRAY_CLIENT_SECRET secrets (an Xray Cloud API key, not a Jira API token)"
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cucumber-reports
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: reports
+      # A run re-run with "Re-run failed jobs" keeps each attempt's cucumber-reports under the same name; take the newest.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Newest cucumber-reports artifact of the run
+        id: artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run_id }}
+        run: echo "id=$(.github/scripts/latest-artifact-id.sh "$REPO" "$RUN" cucumber-reports)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.artifact.outputs.id }}
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          merge-multiple: true  # same layout as a download by name: cucumber.json at reports/
+          path: reports
       # Preflight before any Xray mutation (FR-007): source run is a successful push to main of this repository at the stated
       # attempt, and every scenario maps to exactly one existing-Test key. Existing Test/plan readback stays an authorised step.
       - name: Preflight (run identity and @REQ/@TEST mapping)
