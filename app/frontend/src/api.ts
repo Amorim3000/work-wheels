@@ -15,6 +15,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
+    /** 422 VALIDATION_FAILED: every invalid field (ADR 0016). */
     public fields: FieldError[] = [],
   ) {
     super(code);

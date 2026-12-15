@@ -4,6 +4,9 @@ import { useSession } from "../auth/session";
 import { useNav } from "../nav";
 import { SectionedArea } from "./Sections";
 import { VehicleInventory, type Vehicle } from "./Vehicles";
+import { HubsPanel } from "./Hubs";
+import { FleetDashboard } from "./Dashboard";
+import { isPlainClick } from "../links";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
 
@@ -228,6 +231,24 @@ function useOrgs() {
   return { orgs, error, reload };
 }
 
+/** A link inside an area: client-side like the primary navigation, but a plain link when opened in a new tab. */
+function SectionLink({ to, current, children }: { to: string; current: boolean; children: string }) {
+  return (
+    <a
+      href={to}
+      aria-current={current ? "page" : undefined}
+      onClick={(e) => {
+        if (!isPlainClick(e)) return;
+        e.preventDefault();
+        window.history.pushState({}, "", to);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
 /**
  * Real counts of the fleet (vehicles and client organizations) and shortcuts to the other sections. The Overview only
  * reads: every form lives in its own section, so nothing is entered in two places.
@@ -303,7 +324,18 @@ export function FleetArea() {
           slug: "",
           label: "Overview",
           summary: "The state of the fleet at a glance.",
-          element: <FleetOverview orgs={orgs} orgsError={orgsError} />,
+          element: (
+            <>
+              <FleetDashboard
+                ticketsLink={
+                  <SectionLink to="/app/fleet/tickets" current={false}>
+                    View the ticket list
+                  </SectionLink>
+                }
+              />
+              <FleetOverview orgs={orgs} orgsError={orgsError} />
+            </>
+          ),
         },
         {
           slug: "vehicles",
@@ -320,12 +352,15 @@ export function FleetArea() {
         {
           slug: "organizations",
           label: "Organizations",
-          summary: "The client organizations the fleet serves.",
+          summary: "The client organizations and hubs the fleet serves.",
           element: (
-            <div className="split">
-              <Orgs orgs={orgs} error={orgsError} />
-              <CreateOrg onCreated={reload} />
-            </div>
+            <>
+              <div className="split">
+                <Orgs orgs={orgs} error={orgsError} />
+                <CreateOrg onCreated={reload} />
+              </div>
+              <HubsPanel orgs={orgs} />
+            </>
           ),
         },
         {

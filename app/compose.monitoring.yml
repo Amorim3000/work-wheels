@@ -18,7 +18,7 @@ services:
     restart: unless-stopped
     depends_on: [backend]
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.1
     command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
     volumes:
       # Rendered by app/deploy/render-alertmanager.sh from the env file; outside Git because it holds the SMTP password.
@@ -26,7 +26,7 @@ services:
     mem_limit: 128m
     restart: unless-stopped
   blackbox:
-    image: prom/blackbox-exporter:v0.29.1
+    image: prom/blackbox-exporter:v0.30.0
     mem_limit: 64m
     restart: unless-stopped
   loki:

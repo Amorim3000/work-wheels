@@ -148,7 +148,10 @@ describe("fleet area layout: one place per task, the Overview only reads", () =>
   const ok = () =>
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response("[]", { status: 200 })),
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/v1/dashboard/")) return new Response(JSON.stringify({ code: "UNAVAILABLE" }), { status: 503 });
+        return new Response("[]", { status: 200 });
+      }),
     );
   const forms = () => [...host.querySelectorAll("form")].map((f) => f.getAttribute("aria-label"));
 
@@ -172,9 +175,11 @@ describe("fleet area layout: one place per task, the Overview only reads", () =>
     root = null;
     // The registration form stays mounted (hidden) in Vehicles, so a half-filled one survives an edit.
     expect(seen).toEqual({
+      "Dashboard filters": ["Overview"],
       "Register a vehicle": ["Vehicles"],
       "Open a ticket": ["Maintenance"],
       "Create organization": ["Organizations"],
+      "Register a hub": ["Organizations"],
       "Invite a user": ["People"],
     });
   });
