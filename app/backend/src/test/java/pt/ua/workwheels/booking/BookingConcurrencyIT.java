@@ -102,24 +102,28 @@ class BookingConcurrencyIT {
             subjects.add(db.member(org.id(), org.defaultDepartment(), Role.EMPLOYEE));
         }
 
-        Instant start = Instant.now().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
-        RaceCounts counts = runRace(subjects, start.toString());
+        Instant firstStart = Instant.now().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
+        for (int round = 0; round < 20; round++) {
+            Instant start = firstStart.plusSeconds(round * 7200L);
+            RaceCounts counts = runRace(subjects, start.toString());
 
-        assertThat(counts.accepted.get()).isEqualTo(1);
-        assertThat(counts.unexpected.get())
-                .withFailMessage("Unexpected errors: " + counts.firstError.get())
-                .isZero();
-        assertThat(counts.overlapRefusals.get() + counts.busy.get())
-                .withFailMessage(
-                        "Expected overlap/busy=199, got overlap=%d, busy=%d, quota=%d, unavailable=%d, unexpected=%d (%s)",
-                        counts.overlapRefusals.get(),
-                        counts.busy.get(),
-                        counts.quotaRefusals.get(),
-                        counts.unavailableRefusals.get(),
-                        counts.unexpected.get(),
-                        counts.firstError.get())
-                .isEqualTo(threads - 1);
-        assertZeroOverlapsAndZeroQuotaOverruns(1);
+            assertThat(counts.accepted.get()).as("round %s", round).isEqualTo(1);
+            assertThat(counts.unexpected.get())
+                    .as("round %s: %s", round, counts.firstError.get())
+                    .isZero();
+            assertThat(counts.overlapRefusals.get() + counts.busy.get())
+                    .as("round %s", round)
+                    .withFailMessage(
+                            "Expected overlap/busy=199, got overlap=%d, busy=%d, quota=%d, unavailable=%d, unexpected=%d (%s)",
+                            counts.overlapRefusals.get(),
+                            counts.busy.get(),
+                            counts.quotaRefusals.get(),
+                            counts.unavailableRefusals.get(),
+                            counts.unexpected.get(),
+                            counts.firstError.get())
+                    .isEqualTo(threads - 1);
+            assertCommittedInvariants(round + 1);
+        }
     }
 
     @Test
@@ -147,13 +151,20 @@ class BookingConcurrencyIT {
             subjects.add(db.member(org.id(), org.defaultDepartment(), Role.EMPLOYEE));
         }
 
-        Instant start = Instant.now().plusSeconds(10800).truncatedTo(ChronoUnit.MINUTES);
-        RaceCounts counts = runRace(subjects, start.toString());
+        Instant firstStart = Instant.now().plusSeconds(10800).truncatedTo(ChronoUnit.MINUTES);
+        for (int round = 0; round < 20; round++) {
+            Instant start = firstStart.plusSeconds(round * 7200L);
+            RaceCounts counts = runRace(subjects, start.toString());
 
-        assertThat(counts.accepted.get()).isEqualTo(1);
-        assertThat(counts.quotaRefusals.get() + counts.busy.get()).isEqualTo(threads - 1);
-        assertThat(counts.unexpected.get()).isZero();
-        assertZeroOverlapsAndZeroQuotaOverruns(1);
+            assertThat(counts.accepted.get()).as("round %s", round).isEqualTo(1);
+            assertThat(counts.quotaRefusals.get() + counts.busy.get())
+                    .as("round %s", round)
+                    .isEqualTo(threads - 1);
+            assertThat(counts.unexpected.get())
+                    .as("round %s: %s", round, counts.firstError.get())
+                    .isZero();
+            assertCommittedInvariants(round + 1);
+        }
     }
 
     @Test
@@ -282,7 +293,7 @@ class BookingConcurrencyIT {
         }
     }
 
-    private void assertZeroOverlapsAndZeroQuotaOverruns(int expectedBookings) {
+    private void assertCommittedInvariants(int expectedBookings) {
         db.system(() -> {
             Integer total =
                     jdbc.sql(
@@ -301,8 +312,30 @@ class BookingConcurrencyIT {
                                     """)
                             .query(Integer.class)
                             .single();
+            Integer quotaOverruns =
+                    jdbc.sql(
+                                    """
+                                    SELECT COUNT(*) FROM (
+                                      SELECT boundary.department_id, boundary.start_at, COUNT(*) AS active
+                                      FROM booking boundary
+                                      JOIN booking active ON active.organization_id = boundary.organization_id
+                                        AND active.department_id = boundary.department_id
+                                        AND active.status IN ('CONFIRMED', 'STARTED')
+                                        AND active.start_at <= boundary.start_at
+                                        AND boundary.start_at < active.end_at
+                                      WHERE boundary.organization_id = ?
+                                        AND boundary.status IN ('CONFIRMED', 'STARTED')
+                                      GROUP BY boundary.department_id, boundary.start_at
+                                    ) peaks
+                                    JOIN department d ON d.id = peaks.department_id
+                                    WHERE peaks.active > d.quota
+                                    """)
+                            .param(org.id())
+                            .query(Integer.class)
+                            .single();
             assertThat(total).isEqualTo(expectedBookings);
             assertThat(overlaps).isZero();
+            assertThat(quotaOverruns).isZero();
             return null;
         });
     }

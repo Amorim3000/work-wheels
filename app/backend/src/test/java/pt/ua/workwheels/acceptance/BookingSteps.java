@@ -39,9 +39,8 @@ public class BookingSteps {
         this.fleet = fleet;
     }
 
-    @Given(
-            "a client employee has a hub with an available {string} vehicle restricted by department")
-    public void employeeHasRestrictedVehicle(String type) {
+    @Given("a client employee has a hub with an available {string} vehicle")
+    public void employeeHasAvailableVehicle(String type) {
         OrganizationFixtures fixtures = new OrganizationFixtures(jdbc, tx);
         hubId = UUID.randomUUID();
         String hubName = "WW-30 Hub " + UUID.randomUUID().toString().substring(0, 8);
@@ -72,11 +71,6 @@ public class BookingSteps {
                                     + " ON CONFLICT (organization_id) DO UPDATE SET max_duration_minutes = 120,"
                                     + " min_battery_percent = 20, turnaround_minutes = 10, no_show_minutes = 15")
                     .param(ORGANIZATION_ID)
-                    .update();
-            jdbc.sql(
-                            "INSERT INTO department_vehicle_type_restriction (department_id, organization_id, vehicle_type)"
-                                    + " VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
-                    .params(DEPARTMENT_ID, ORGANIZATION_ID, type)
                     .update();
             return null;
         });

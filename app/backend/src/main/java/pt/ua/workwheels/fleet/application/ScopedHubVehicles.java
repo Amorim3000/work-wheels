@@ -1,5 +1,6 @@
 package pt.ua.workwheels.fleet.application;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -59,6 +60,21 @@ public class ScopedHubVehicles implements HubVehicles {
                                 + "WHERE v.organization_id = h.organization_id AND v.type = ? "
                                 + "ORDER BY v.id FOR NO KEY UPDATE OF v")
                 .params(hubId, type)
+                .query(MAPPER)
+                .list();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<CandidateVehicle> lockByIds(
+            UUID hubId, String type, Collection<UUID> additionalIds) {
+        return jdbc.sql(
+                        CANDIDATE_COLUMNS
+                                + "FROM vehicle v JOIN hub h ON h.id = ? "
+                                + "WHERE v.organization_id = h.organization_id "
+                                + "AND (v.type = ? OR v.id = ANY(?)) "
+                                + "ORDER BY v.id FOR NO KEY UPDATE OF v")
+                .params(hubId, type, additionalIds.toArray(UUID[]::new))
                 .query(MAPPER)
                 .list();
     }

@@ -53,6 +53,12 @@ public interface BookingStore {
 
     Optional<Booking> lockByIdForUpdate(UUID bookingId);
 
+    /** Locks current confirmed bookings of one vehicle in ascending booking id order. */
+    List<Booking> lockConfirmedForVehicle(UUID organizationId, UUID vehicleId, Instant after);
+
+    /** Read-only snapshot used after vehicle locks to detect bookings created during locking. */
+    List<UUID> confirmedBookingIdsForVehicle(UUID organizationId, UUID vehicleId, Instant after);
+
     boolean updateVehicleWithSavepoint(UUID bookingId, UUID newVehicleId);
 
     List<ReassignableBooking> findWithdrawnConfirmedBookings(Instant now);

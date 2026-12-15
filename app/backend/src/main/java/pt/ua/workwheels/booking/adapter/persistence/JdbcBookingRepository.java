@@ -385,6 +385,30 @@ public class JdbcBookingRepository implements BookingStore {
                 .optional();
     }
 
+    @Override
+    public List<Booking> lockConfirmedForVehicle(
+            UUID organizationId, UUID vehicleId, Instant after) {
+        return jdbc.sql(
+                        SELECT_BOOKING
+                                + " WHERE b.organization_id = ? AND b.vehicle_id = ? "
+                                + "AND b.status = 'CONFIRMED' AND b.no_show_deadline > ? "
+                                + "ORDER BY b.id FOR UPDATE OF b")
+                .params(organizationId, vehicleId, Timestamp.from(after))
+                .query(MAPPER)
+                .list();
+    }
+
+    @Override
+    public List<UUID> confirmedBookingIdsForVehicle(
+            UUID organizationId, UUID vehicleId, Instant after) {
+        return jdbc.sql(
+                        "SELECT id FROM booking WHERE organization_id = ? AND vehicle_id = ? "
+                                + "AND status = 'CONFIRMED' AND no_show_deadline > ? ORDER BY id")
+                .params(organizationId, vehicleId, Timestamp.from(after))
+                .query(UUID.class)
+                .list();
+    }
+
     public boolean updateVehicleWithSavepoint(UUID bookingId, UUID newVehicleId) {
         return Boolean.TRUE.equals(
                 jdbcTemplate.execute(
