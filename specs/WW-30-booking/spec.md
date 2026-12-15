@@ -5,7 +5,7 @@
 **Branch** `WW-30-booking` (base `origin/main` 20e7711) · **Folder** `specs/WW-30-booking/` · **Created** 2026-12-13
 **Input:** Jira WW-30 (read 2026-12-13, updated 2026-12-01); Product Specification (Google Doc 18p4Uql2_2QI4oAJW3QtpVEb1s9XcJhCKSQe9QsCZ5wk) §2.6 UC2, §3.2.1 Table 3.1, §3.2.2 Table 3.2 and its locking example, §3.2.3 Table 3.3, §3.3.2, Table 3.8, Table 4.2 (SLO), Table 4.4 (module dependencies); `doc/content/requirements/product-baseline.md` (BR1-BR26, FR-U2, SLO1, SLO4, SLO8); ADR 0003, 0010, 0013, 0016; PR #80 (D-xx, P-x, unmerged); PR #102 (XD-xx, proposals); QA Manual §2.3, §5.1-§5.5, §6.4.
 
-**Provenance labels.** **[OFF]** official (Product Specification, accepted ADR, Jira AC) · **[REC]** decision recorded in PR #80 (unmerged, not independently accepted) · **[XD]** proposal in PR #102 (pending PO) · **[PROP]** proposed here (pending the owner named) · **UNKNOWN** no source. **Id legend.** `RQ-nn` are the questions in review-questions.md; `A1..A8` are the API additions of contracts/required-api-additions.md; `XD-nn` are proposals of PR #102 (file `review-decisions-i4.md`), `D-nn`/`P-n` decisions of PR #80; `AF-nn` ids are not used. Code references use "C", the composed tree of `origin/WW-33-relocate-vehicles` (a797945) and `origin/WW-24-department-usage` (00954d9).
+**Provenance labels.** **[OFF]** official (Product Specification, accepted ADR, Jira AC) · **[REC]** decision recorded in PR #80 (approval provenance noted separately) · **[XD]** proposal in PR #102 · **[PROP]** proposal here, with owner and status in the RQ register · **UNKNOWN** no source. PO decisions for RQ-01, RQ-02, RQ-03, RQ-16, vehicle type eligibility, and WW-33 relocation Q2 were reported by Afonso in this session and recorded in comments on PRs #102, #111, #117 and #123; see `ai-log.md` for exact comment links and the limits of that provenance. **Id legend.** `RQ-nn` are the questions in review-questions.md; `A1..A8` are the API additions of contracts/required-api-additions.md; `XD-nn` are proposals of PR #102 (file `review-decisions-i4.md`), `D-nn`/`P-n` decisions of PR #80; `AF-nn` ids are not used. Code references use "C", the composed tree of `origin/WW-33-relocate-vehicles` (a797945) and `origin/WW-24-department-usage` (00954d9).
 
 ## 1. Summary
 
@@ -45,7 +45,7 @@ Each AC reproduces Jira's text, then the Given/When/Then. Test keys are the Xray
 ### AC2 — Maximum duration (WW-109) · P1
 *Jira:* "A booking of exactly the maximum duration (120 min) is accepted; one minute longer is refused."
 1. **Given** maximum 120, **When** `durationMinutes` is 120, **Then** 201.
-2. **When** it is 121, **Then** 422 `MAX_DURATION` and nothing is stored. *(HTTP status Proposed, RQ-02.)*
+2. **When** it is 121, **Then** 422 `MAX_DURATION` and nothing is stored. *(PO-approved RQ-02; PR #123 comment #7744042452.)*
 3. **Given** the organization changed the maximum to 90 after an earlier booking of 120 was accepted, **Then** the earlier booking stays and a new 91-minute request is refused.
 
 ### AC3 — Quota and adjacency (WW-110) · P1
@@ -129,7 +129,7 @@ Each AC reproduces Jira's text, then the Given/When/Then. Test keys are the Xray
 - **FR-012** Optional `Idempotency-Key` (format `[A-Za-z0-9_-]{1,64}`): same key and fingerprint from the same subject returns the original booking (200, `Idempotent-Replayed: true`); same key with another body or route is 409 `IDEMPOTENCY_KEY_REUSED`; refusals are never stored; logs carry only a hash of the key. *([PROP], RQ-08.)*
 - **FR-013** The account row is locked `FOR SHARE` first and must be `ACTIVE`, else 409 `ACCOUNT_DEACTIVATED` (a plain deactivated token never gets here: 403 `ACCESS_DENIED` from the role gate). *(XD-17; needs A5.)*
 - **FR-014** Order of decision *(aligned with FR-005)*: auth → body syntax → field validation + key format (with `Idempotency-Key`, fast read-only replay lookup before `MAX_DURATION`/`start in past`/`lockQuota`) → `hub`/`destinationHub` (404) → transaction: `account FOR SHARE` + `EMPLOYEE` role check → `bookingDepartmentOf` → `lockQuota` (`org FOR SHARE -> dept UPDATE`) → re-read `rulesFor(org) → in-tx replay recheck → `MAX_DURATION` + `"start in past"` → quota → vehicles.
-- **FR-015 [PROP]** Implement `PersonBookingsPort` and `VehicleBookingsQuery` in the first PR that adds a `booking` class, with one `PersonBookingsAdapter` and `BookingCancellation.cancelAllOf` (contracts/booking-ports.md). *Origin:* D-10 (PR #80), XD-15b (PR #102), WW-33 Q2; forced by `ArchitectureTest` (an engineering necessity, not a scope choice). Agreed with Francisco: not yet.
+- **FR-015 [PROP]** Implement `PersonBookingsPort` with one `PersonBookingsAdapter` and `BookingCancellation.cancelAllOf`. Keep the legacy `VehicleBookingsQuery` adapter for compatibility; WW-33 relocation start consumes the new `booking.api.BookingRelocationReassignment` atomic operation instead. *Origin:* D-10 (PR #80), XD-15b (PR #102), PO Q2/XD-11/XD-17 (PR #117); `PersonBookingsPort` is required by architecture tests.
 - **FR-016 [PROP]** Own the booking side of reassignment: operation, listener and recovery sweep (contracts/booking-reassignment.md). *Origin:* XD-11 (PR #102), D-17 (PR #80). Agreed with Francisco and Nuno: not yet.
 - **FR-017 [PROP]** Publish the quota-usage read with the same predicate as FR-005 (contracts/booking-ports.md §3). *Origin:* WW-24 contract, XD-22 pending. Agreed with Francisco: not yet.
 - Jira WW-30 says: "Out of scope: … changing or cancelling (WW-31)". FR-015..FR-017 are the parts of cancellation and reassignment that the build forces or that other stories wait for; the user's cancel endpoint and modify stay WW-31.
@@ -154,19 +154,19 @@ Each AC reproduces Jira's text, then the Given/When/Then. Test keys are the Xray
 
 | Needs | Provided by | State |
 |---|---|---|
-| hubs, `currentHub`, `HubCapacity` | WW-105 | In Review; not on main |
-| `UseRulesApi` (rules, `lockQuota`) | WW-23 | In Review; not on main |
-| `bookingDepartmentOf`, `PersonBookingsPort` declaration | WW-22 | in C |
-| account row and status | WW-86 | in C; shared lock API missing (A5) |
+| hubs, `currentHub`, `HubCapacity` | WW-105 | integrated on `origin/main` (PR #109) |
+| `UseRulesApi` (rules, `lockQuota`) | WW-23 | dependency branch; isolated composition |
+| `bookingDepartmentOf`, `PersonBookingsPort` declaration | WW-22 | dependency branch; isolated composition |
+| account row and status | WW-86 | dependency branch; A5 shared lock API present in the composition |
 | `VehicleWithdrawn`, vehicle lifecycle | WW-91 | in C |
-| `VehicleBookingsQuery` declaration | WW-33 | in C |
+| `VehicleBookingsQuery` (legacy query) and relocation consumer | WW-33 | dependency branch; consumer compatibility validated in isolated composition |
 | freshness (BR5) | WW-117 | in C, no consumer yet |
 | availability contract text and HTTP route | WW-29 (`branch WW-29-availability-search`) | code in this story's first PR, RQ-14 |
 | candidate reads A1, A8; `AccountGuard` A5 | fleet and organization (Francisco approves), WW-30 implements A1/A8 | proposed |
 
-**Who owns query, cancellation and reassignment of bookings.** *Query:* availability core and alternatives, WW-29 contract (code once); "my bookings" and by-id reads, usage read and `VehicleBookingsQuery`, WW-30. *Cancellation:* the domain operation `Booking.cancel` and the person-unavailable path (port), WW-30; the user's cancel endpoint, WW-31; voiding a pending hold, WW-87. *Reassignment:* operation, listener, sweep, WW-30; the triggers, WW-91, WW-28, WW-32; the start swap, WW-87. *Modify:* WW-31. *Quota and availability have one mechanism each*: `lockQuota` plus the peak policy, and the availability service.
+**Who owns query, cancellation and reassignment of bookings.** *Query:* availability core and alternatives, WW-29 contract (code once); "my bookings" and by-id reads, usage read and `BookingRelocationReassignment`, WW-30. *Cancellation:* the domain operation `Booking.cancel` and the person-unavailable path (port), WW-30; the user's cancel endpoint, WW-31; voiding a pending hold, WW-87. *Reassignment:* operation, listener, sweep, WW-30; the triggers, WW-91, WW-28, WW-32; the start swap, WW-87. *Modify:* WW-31. *Quota and availability have one mechanism each*: `lockQuota` plus the peak policy, and the availability service.
 
-Merge order: this story cannot compile before WW-105, WW-23, WW-22, WW-86 and WW-91's `fleet.api` are on main (Francisco's stack merges first, XD-20). Among the Booking/Trip stories **WW-30 merges first**: any `booking..` class fails ArchUnit until both ports are implemented (`ArchitectureTest.java:115-154`), so WW-29, WW-31, WW-87 and WW-88 follow (build order WW-30 → {WW-29, WW-31, WW-87} → WW-88; WW-85 independent). Jira WW-30 says "depends on WW-105, WW-23, WW-29" and "WW-91 is not needed first", and links WW-29 as blocking WW-30; this spec contradicts both (it builds the availability core and the `VehicleWithdrawn` listener). Resolver: Afonso with Francisco (RQ-14, RQ-18); recommendation: the listener lands with whichever of WW-30/WW-91 merges second, and the Jira ACs need only the sweep. The migration is re-numbered at rebase.
+Integration status on 2026-12-15: WW-105 is integrated on `origin/main`; WW-23, WW-22, WW-86 and WW-33 remain dependency branches for the local composition. A current-main rebase/merge and final CI are still integration gates. Among the Booking/Trip stories **WW-30 merges first**: any `booking..` class fails ArchUnit until both ports are implemented (`ArchitectureTest.java:115-154`), so WW-29, WW-31, WW-87 and WW-88 follow (build order WW-30 → {WW-29, WW-31, WW-87} → WW-88; WW-85 independent). Jira WW-30 says "depends on WW-105, WW-23, WW-29" and "WW-91 is not needed first", and links WW-29 as blocking WW-30; this spec contradicts both (it builds the availability core and the `VehicleWithdrawn` listener). Resolver: Afonso with Francisco (RQ-14, RQ-18); recommendation: the listener lands with whichever of WW-30/WW-91 merges second, and the Jira ACs need only the sweep. The migration is re-numbered at rebase.
 
 ## 8. Scope and exclusions
 Out: start/end of trips, deposit, Stripe (WW-87, WW-88); modify and cancel endpoints (WW-31); search endpoint (WW-29); extension of a trip in progress (BR26; no story owns it: Jira WW-31 and WW-88 scope); no-show release and window opening (WW-87); overtime (WW-118); a `Trip`; changing vehicle state; destination-hub rules; notifications.
@@ -179,19 +179,20 @@ EMPLOYEE only. Tenant scope is bound before the transaction (`TenantTransactionM
 | Id | Decision | Owner |
 |---|---|---|
 | RQ-01 | `OVERLAP` versus `VEHICLE_UNAVAILABLE` for a time-blocked vehicle | **Decided:** `OVERLAP`, PO confirmed; QA corrects Xray WW-111, WW-112, WW-114 (RQ-28) |
-| RQ-02 | HTTP status of `MAX_DURATION` (422 vs XD-14 wording; XD-14 amendment) | XD-14 editors (PR #102), QA |
+| RQ-02 | HTTP status of `MAX_DURATION` (422; XD-14 allows specific validation codes) | **Decided:** approved by PO on PR #123 comment #7744042452; consolidated in #102 comment #7744043540 |
 | RQ-03 | XD-09 snapshot values and no-show deadline `min(start + no-show, end)` | **Decided:** approved by PO |
 | RQ-04 | XD-22 quota after early return | PO |
 | RQ-05 | XD-11 no equivalent vehicle | PO |
 | RQ-06 | Future booking when all vehicles of the hub are out | PO |
 | RQ-07 | One person, overlapping bookings | PO |
 | RQ-08 | `Idempotency-Key` | developers, QA |
-| RQ-10, RQ-11 | port semantics (reason, `hasActiveTrip` interim, unfinished-booking predicate) | Francisco, PO |
+| RQ-10 | PersonBookingsPort semantics and interim `hasActiveTrip` | Francisco, PO |
 | RQ-12, RQ-13 | fleet and account API additions | Francisco |
 | RQ-14 | availability contract text (WW-29), code in WW-30's first PR, Jira link | Afonso (WW-29), team (Jira) |
 | RQ-16 | Horizon and start details per specification | **Decided:** approved by PO |
 | RQ-21 | XD-21 ranges | PO, QA |
-| RQ-18, RQ-22 | sweep scope and WW-91 contradiction; status names | Francisco/Nuno, PO |
+| RQ-18 | sweep ownership/event boundary; relocation reassignment modes and XD-17 order decided on PR #117 | remaining sweep boundary: Francisco, Nuno |
+| RQ-22 | status names | Francisco/Nuno, PO |
 | RQ-20, RQ-23, RQ-24 | TLA+ pilot; SLO1 workload; UI ownership and screen count | QA, Afonso |
 | RQ-26 | peak reading of BR2 and the decision order | QA |
 | RQ-27 | vehicle type names (`ELECTRIC_BIKE` vs Xray `E_BIKE`) | QA, Francisco |

@@ -24,7 +24,7 @@ Use WireMock only where payments appear (not in this story; it is test-scoped an
 2. An independent test design exists under `test-design/`. QA approval was reported by the PO. The Gherkin remains design material until Xray keys and executable step definitions are resolved.
 3. Approved oracles are protected: changing one needs a recorded requirement-based reason and QA disposition. Known Xray changes for RQ-01 are listed in `traceability.md`.
 4. Implementation starts with verified RED commits (§5).
-5. The pending decisions that change an oracle are blocking for that oracle only: RQ-01 (WW-111, WW-112, WW-114 codes; Xray correction RQ-28), RQ-26 (peak reading, order of refusals), RQ-02 (WW-109 status), RQ-16 (WW-113 horizon code and stale battery), RQ-21 (boundary beyond technical validation).
+5. The remaining oracle blockers apply only to their cases: RQ-01 Xray text correction (WW-111/112/114); RQ-26 peak-reading/refusal order; RQ-16 horizon code and stale battery; RQ-21 boundary beyond technical validation. RQ-02 is decided: WW-109 requires exactly HTTP 422 `MAX_DURATION`.
 
 ## 3. Invariants asserted on **committed rows**, after every concurrent or random run
 - **INV-1** For each vehicle, no two rows with `status IN ('CONFIRMED','STARTED')` have overlapping `[start_at, blocked_until)`.

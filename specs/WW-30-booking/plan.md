@@ -89,7 +89,7 @@ sequenceDiagram
 | create vs maintenance ticket opening on the chosen vehicle | ticket: advisory → vehicle; create: vehicle (no advisory). No cycle. Booking first → ticket moves the vehicle to `MAINTENANCE` → sweep reassigns; ticket first → create sees `MAINTENANCE` under the lock |
 | create vs quota change (WW-23) | both take org SHARE then dept UPDATE: serialised; booking uses whichever committed first; existing bookings kept |
 | create vs allocation / removal (org UPDATE) | allocation waits for the booking's org SHARE |
-| create vs relocation start | relocation: advisory → ticket → vehicle → `hasUnfinishedBooking`; create waits on the vehicle lock, then finds the vehicle in transit and skips it |
+| create vs relocation start | relocation: maintenance advisory → ticket → booking rows → old/candidate vehicles ascending → hub if needed; atomic reassignment re-reads booking ids after vehicle locks and aborts on a changed set; create either commits first and is included or waits and sees transit |
 | create vs deactivate / retire vehicle | deactivate takes the vehicle only, then the event; booking sees `active=false` under the lock, or is reassigned by the listener/sweep |
 | create vs account deactivation | account SHARE vs UPDATE |
 | create vs person cancel of the same subject | account order again |

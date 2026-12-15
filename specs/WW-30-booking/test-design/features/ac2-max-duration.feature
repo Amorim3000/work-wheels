@@ -103,10 +103,8 @@ Feature: Maximum duration is accepted, one minute longer is refused (AC2, WW-109
       | 2027-10-28T09:00:00Z | 2027-10-31T00:30:00Z | 120     | the booking is created and ends "2027-10-31T02:30:00Z"                                        |
       | 2027-10-28T09:00:00Z | 2027-10-31T00:30:00Z | 121     | the booking is refused with code "MAX_DURATION"                                               |
 
-  @TEST_WW-109 @AC2 @SCN_AC2_08 @pending_po
-  Scenario: A refusal for the maximum is a client error with the code MAX_DURATION and a stable status
-    # RQ-02 / XD-14: XD-14 says "422 only VALIDATION_FAILED, 409 state-dependent refusals"; the proposed contract says 422 for MAX_DURATION.
-    # ALT: status 409. The oracle cannot be approved until the register states one.
+  @TEST_WW-109 @AC2 @SCN_AC2_08
+  Scenario: A refusal for the maximum returns the approved 422 status and MAX_DURATION code
     When I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "2026-12-15T14:00:00Z" for 121 minutes
     Then the response status is 422
     And the error code is "MAX_DURATION"

@@ -39,24 +39,15 @@ WW-31 ships **no** adapter; it adds `cancelOne` and the route, and reuses the sa
 
 Tests (planned): count and idempotence; quota and vehicle free afterwards; a started booking is untouched; another subject's rows untouched; two-organization isolation; `OptionalPortWiringIT`; interleaving with a create by the same subject (account `FOR SHARE` vs `FOR UPDATE`).
 
-## 2. `VehicleBookingsQuery` (declared by maintenance, implemented by booking)
+## 2. `BookingRelocationReassignment` (public Booking API, consumed by maintenance)
 
-Existing: `maintenance/api/VehicleBookingsQuery.java:15-18`. Implemented by `booking.adapter.VehicleBookingsAdapter` in the same first PR; owner WW-30, unchanged by later stories.
+`booking.api.BookingRelocationReassignment` is implemented by `BookingReassignment` and joins the relocation-start transaction (`MANDATORY`).
 ```java
-boolean hasUnfinishedBooking(UUID vehicleId);
+int reassignAllForRelocation(UUID organizationId, UUID vehicleId, Instant at);
 ```
-Caller: `RelocationService.java` `onStart`, `:128-139` in C, **after** the vehicle row is locked, inside the start transaction. Must join that transaction; if it cannot answer it throws and the relocation start is refused.
+WW-33 calls this after its maintenance advisory and ticket locks, before any vehicle or hub lock. All live confirmed bookings (including 29-day-ahead bookings) move in the same transaction as relocation start. If any cannot move, the method throws and WW-33 rolls back the full operation. The PO approved Q2 and atomic behavior in PR #117 comments #7698130399 and #7744041600.
 
-Booking-side meaning [PROP, RQ-11]: `EXISTS booking WHERE vehicle_id = :v AND status = 'CONFIRMED' AND end_at > :now`.
-- `STARTED` is excluded on purpose: while the trip runs the vehicle is `IN_USE` (relocation is refused earlier as `VEHICLE_IN_TRIP`), and after an early return the booking row stays `STARTED` with `end_at` in the future, which must not block a relocation.
-- `end_at`, not `blocked_until`: "ended" means the booking's own end. The buffer protects the next booking, and a later booking would block by itself.
-- A booking far in the future (29 days) **does** block the relocation. This is WW-33's Q2=A, still pending PO; booking only answers the question.
-- Half-open: a booking with `end_at = now` is finished, `end_at = now + 1 min` blocks (WW-33 test strategy).
-- `now` is the injected `Clock`.
-
-Race closed: booking create locks the same vehicle row (`FOR NO KEY UPDATE`, `PostgresVehicleRepository.java:76` in C) before inserting. After the relocation's vehicle lock, a booking committed earlier is visible (READ COMMITTED); a booking created later finds the vehicle in transit (`relocating`) and skips it.
-
-Tests (planned): the boundary pair above; create vs relocation start with real threads; `OptionalPortWiringIT`.
+Booking locks current rows ascending by booking id, then locks the relocating vehicle and candidate vehicles together ascending by vehicle id. It then performs a fresh non-locking booking-id read; if the set changed while it waited for the vehicle locks, it refuses the relocation. It never acquires a booking lock while holding a vehicle lock. Creates serialize on the same vehicle row, so later creates see the vehicle in transit.
 
 ## 3. Reads for reporting (WW-24)
 

@@ -13,7 +13,7 @@ One department with quota 5 (`Quota=below`: 0 held; `at`: 5 held on other vehicl
 | Fault | Condition | Code (status) |
 |---|---|---|
 | R1 | `Start` in {`past`, `beyond_horizon`} | `VALIDATION_FAILED` on `start` (422) [PO-approved RQ-16] |
-| R2 | `Duration = over_max` | `MAX_DURATION` [status pending RQ-02] |
+| R2 | `Duration = over_max` | HTTP 422 `MAX_DURATION` [PO-approved RQ-02, PR #123 comment #7744042452] |
 | R3 | `HubOwner = foreign` | `HUB_NOT_FOUND` (404) |
 
 ## Step 2 - resource faults (only meaningful when R1-R3 are absent)

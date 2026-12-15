@@ -75,7 +75,7 @@ ALTER TABLE booking ADD CONSTRAINT booking_status_changed_ok
 CREATE INDEX booking_quota ON booking USING gist (department_id, tstzrange(start_at, quota_end, '[)'))
   WHERE status IN ('CONFIRMED','STARTED');                         -- BR2 read
 CREATE INDEX booking_vehicle_previous ON booking (vehicle_id, blocked_until DESC)
-  WHERE status IN ('CONFIRMED','STARTED');                         -- BR20 slack, VehicleBookingsQuery
+  WHERE status IN ('CONFIRMED','STARTED');                         -- BR20 slack / assignment
 CREATE INDEX booking_mine ON booking (organization_id, subject, start_at DESC);
 CREATE UNIQUE INDEX booking_idempotency ON booking (organization_id, subject, client_request_id)
   WHERE client_request_id IS NOT NULL;

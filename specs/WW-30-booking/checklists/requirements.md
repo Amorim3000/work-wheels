@@ -20,7 +20,7 @@ Status: reconciled 2026-12-15. Ticks represent documented input/implementation f
 - [x] Lock order named lock by lock, with the real implementations cited.
 - [x] Concurrency, rollback, idempotency, time zones, tenant isolation covered.
 - [x] No second mechanism for availability or quota.
-- [~] Spec and plan approval supplied by PO; RQ-01/RQ-03/RQ-16 approved. RQ-02 and some cross-story contract details remain open or technically resolved without separate owner sign-off.
+- [x] PO directly confirmed approval of `spec.md` and `plan.md`; RQ-01/RQ-02/RQ-03/RQ-16 decisions are recorded with provenance in `ai-log.md`. WW-33 relocation Q2 is decided in PR #117; downstream code adoption is validated in an isolated composition.
 - [ ] Official Figure 3.4 transitions confirmed: **fails**; the figure was not readable as text.
 - [ ] Contracts with WW-29, WW-31, WW-87, WW-88, WW-91 confirmed: **fails**; ownership is fixed in the texts, but nobody has agreed to them yet (review-questions.md, last section).
 - [x] Local PostgreSQL 18 T003 spike executed; see `postgresql-spike.md`. Production-role privileges still need deployment-specific verification.

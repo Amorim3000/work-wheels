@@ -124,8 +124,8 @@ Feature: Booking creation next to other operations: rollback, maintenance, quota
 
   @TEST_TBD-new-WW-30-1 @XC @SCN_XC_08 @concurrency @critical @pending_po
   Scenario: A relocation start and a booking on the same vehicle race (ADR 0003): exactly one of the two wins
-    # ADR 0003: relocation must not interleave with a booking on the same vehicle. WW-33 Q2 (pending PO): a not-ended booking refuses the
-    # relocation start with VEHICLE_HAS_BOOKINGS. ALT: far-future bookings do not block (then only the "near" booking is asserted).
+    # ADR 0003 and PO-approved WW-33 Q2: relocation atomically reassigns every live confirmed booking, including a booking 29 days
+    # ahead, or refuses without changing anything.
     Given exactly one active vehicle "WW-TEST-3805" of type "ELECTRIC_BIKE" allocated to "Hospital da Ria" is "AVAILABLE" at hub "Outpatient Clinic" with battery 80
     And a relocation of that vehicle to hub "Main Building" is assigned to a technician and ready to start
     When the booking by "marta" for tomorrow 10:00 for 60 minutes and the start of the relocation race in both orders and 100 free races
