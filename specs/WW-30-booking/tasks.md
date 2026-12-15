@@ -54,7 +54,7 @@
 
 ## Phase 5 — Advanced and non-functional
 - [~] T050 [P] Microsoft PICT outputs generated with seed 30; 404/404 pairs and full-factorial models verified. Vectors are not yet executed against the API oracle.
-- [~] T051 [P] Five deterministic seeded JUnit property-style checks remain; 3 jqwik 1.9.3 properties now execute 500 generated checks each (overlap symmetry, translation invariance, independent quota peak oracle). Version 1.9.3 was obtained in an isolated Maven cache and SHA-256 verified; the publisher's anti-AI clause starts at 1.10, so the 1.10.2 artifact remains unused. The other designed properties and API metamorphic/stateful sequences remain pending.
+- [~] T051 [P] Five deterministic seeded JUnit property-style checks remain; 6 jqwik 1.9.3 properties now pass 500 generated checks each (overlap symmetry, time translation, independent quota peak, quota monotonicity, half-open adjacency, and stateful quota-safe booking/cancellation sequences). Version 1.9.3 was obtained in an isolated Maven cache and SHA-256 verified; the publisher's anti-AI clause starts at 1.10, so the 1.10.2 artifact remains unused. The other designed properties and API metamorphic/stateful sequences remain pending.
 - [x] T052 [P] Booking UI, Playwright journey and axe (SLO8, T8): included in `make e2e`, 120/120 scenarios passed; booking journey and screen axe checks passed.
 - [~] T053 Update `app/load/k6-booking-flow.js`; SLO1 run on the WW-84 dataset.
 - [ ] T054 [P] Optional TLC pilot if QA agrees (RQ-20).
