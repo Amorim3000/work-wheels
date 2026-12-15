@@ -1,8 +1,8 @@
 # QA design approval reported by the PO. Designed only; not executed or imported to Xray.
-# WW-30 / WW-113 (AC6) refusal matrix. Status: designed; PICT generation and execution have not been performed.
+# WW-30 / WW-113 (AC6) refusal matrix. Generated with Microsoft PICT; rows are not yet executed against the booking API.
 # Independent design from Jira WW-113, Product Spec BR1/BR2/BR3/BR4/BR17/BR26, QA Manual 5.5 ("Constraints remove impossible setups,
 # never legitimate invalid requests"). Expected outcomes: expected-outcome-rule.md. Run (when PICT exists):
-#   pict wm30-refusal-matrix.pict /o:2 /r:30 > cases-pairwise.tsv     (/r: seed recorded in the evidence; keep the model, the TSV and the seed)
+#   pict wm30-refusal-matrix.pict /o:2 /r:30 > results/wm30-refusal-matrix-pairwise.tsv
 # The model has 11 parameters; the 3-way sub-models below add triples for the high-risk interactions named by the QA Manual
 # ("start-of-use battery-state-assignment" and the ownership triple).
 

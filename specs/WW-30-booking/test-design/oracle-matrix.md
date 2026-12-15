@@ -187,7 +187,7 @@ Columns: scenario id (tag `@SCN_...` in the feature files, also in the `features
 | P01-P14 | see `properties-and-stateful.md` §2 | BR1, BR2, BR3, BR4, BR20, BR22, BR26 | property (jqwik) | OS-REF (transcribed from OS-PS) plus explicit `@Example` rows of the Product Spec |
 | MR1-MR16 | see `properties-and-stateful.md` §3 | BR1, BR2, BR17, BR22 | API (REST Assured) with controlled clock | relations between two executions; no absolute oracle needed (QA Manual §5.5) |
 | Stateful | see `properties-and-stateful.md` §4 | BR1, BR2, BR20 | domain + API | OS-REF model step by step |
-| PICT refusal matrix | `pict/wm30-refusal-matrix.pict`, 464 pairs, 3-way submodels | BR4, BR17, BR26, BR3, BR2 | parameterised API | `pict/expected-outcome-rule.md` (allowed outcome sets) |
+| PICT refusal matrix | `pict/wm30-refusal-matrix.pict`, 404 pairs, 3-way submodels | BR4, BR17, BR26, BR3, BR2 | parameterised API | `pict/expected-outcome-rule.md` (allowed outcome sets) |
 | PICT quota/time/status | 120 rows in full | BR2 | parameterised API | half-open intersection of the existing booking with the request + status counts rule |
 | PICT role/resource/operation | 84 rows in full | BR17, ADR 0016 | parameterised API | ADR 0016 (404 no disclosure); roles per the proposed contract (`pending_po`) |
 | PIT | `mutation-and-comparison.md` §2 | BR1-BR4, BR20, BR22, BR26 | unit (domain) | mutants are killed by tests whose oracles are rows above; survivors judged by §3 of that file |

@@ -12,7 +12,7 @@ Designed by an agent in the independent test-design role (QA Manual §2.3, D16) 
 | [properties-and-stateful.md](properties-and-stateful.md) | 14 jqwik properties with generation and shrinking notes, 16 metamorphic relations, stateful model-based sketch |
 | [mutation-and-comparison.md](mutation-and-comparison.md) | PIT targets by rule, the "acceptable surviving mutant" oracle, 16 seeded mutants, conventional-versus-advanced comparison design |
 | [e2e-and-performance.md](e2e-and-performance.md) | Playwright journey (screens counting rule) with axe, k6 SLO1 scenario, SLO4 post-run check |
-| [pict/](pict/) | three PICT models (`.pict`) and the expected-outcome rule |
+| [pict/](pict/) | three PICT models, the generated vectors and seed/coverage record (`pict/results/README.md`), the output verifier, and the expected-outcome rule |
 
 ## 1. Independence statement
 
