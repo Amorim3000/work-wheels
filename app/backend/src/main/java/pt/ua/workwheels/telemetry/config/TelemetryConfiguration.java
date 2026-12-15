@@ -2,11 +2,15 @@ package pt.ua.workwheels.telemetry.config;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.organization.api.TenantContext;
@@ -15,6 +19,7 @@ import pt.ua.workwheels.telemetry.adapter.mqtt.MqttTelemetryConsumer;
 import pt.ua.workwheels.telemetry.adapter.mqtt.TelemetryMessageParser;
 import pt.ua.workwheels.telemetry.adapter.persistence.JdbcFaultOutbox;
 import pt.ua.workwheels.telemetry.adapter.persistence.JdbcLatestTelemetryStore;
+import pt.ua.workwheels.telemetry.api.FreshnessPolicy;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.application.LatestTelemetryService;
 import pt.ua.workwheels.telemetry.application.TelemetryMetrics;
@@ -55,6 +60,16 @@ class TelemetryConfiguration {
                         () -> transaction.execute(status -> service.findByVehicleId(vehicleId)));
     }
 
+    /**
+     * BR5, five publish intervals of 10 s, shared by every module that judges freshness (WW-117
+     * FR-016).
+     */
+    @Bean
+    FreshnessPolicy freshnessPolicy(
+            @Value("${work-wheels.telemetry.stale-after:PT50S}") Duration staleAfter) {
+        return new FreshnessPolicy(staleAfter);
+    }
+
     @Bean
     TelemetryMetrics telemetryMetrics(MeterRegistry registry) {
         return new TelemetryMetrics(registry);
@@ -81,13 +96,25 @@ class TelemetryConfiguration {
                             faults,
                             metrics,
                             Clock.systemUTC(),
-                            properties.maxFutureSkew());
+                            properties.maxFutureSkew(),
+                            MqttIngestion::afterCommit);
             // The upsert, the fault outbox rows and the vehicle block commit or roll back together.
             // The MQTT thread has no caller, so it states its scope explicitly (ADR 0016); it must
             // be bound before the transaction begins.
             return observation ->
                     TenantContext.system(
                             () -> transaction.execute(status -> service.ingest(observation)));
+        }
+
+        /** Ingestion always runs inside the transaction above; a rollback drops the task. */
+        private static void afterCommit(Runnable task) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            task.run();
+                        }
+                    });
         }
 
         @Bean

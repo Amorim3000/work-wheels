@@ -7,6 +7,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
+import pt.ua.workwheels.support.PrometheusStub;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 
@@ -17,6 +18,12 @@ import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
 public class CucumberSpringConfiguration {
+    /** WW-117: the stand-in for the Prometheus API. */
+    @DynamicPropertySource
+    static void prometheus(DynamicPropertyRegistry registry) {
+        registry.add("work-wheels.reporting.prometheus.base-url", PrometheusStub::baseUrl);
+    }
+
     /**
      * WW-28: the telemetry ingestion port exists only while a source is enabled, so the suite runs
      * the same test broker as the MQTT integration tests; scenarios call the port directly. Ryuk

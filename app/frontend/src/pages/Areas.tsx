@@ -4,6 +4,7 @@ import { useSession } from "../auth/session";
 import { HubsPanel } from "./Hubs";
 import { FleetDashboard } from "./Dashboard";
 import { isPlainClick } from "../links";
+import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
 
@@ -255,6 +256,7 @@ export function FleetArea() {
           </SectionLink>
         }
       />
+      <TechnicalMetricsPanel />
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />
       <HubsPanel orgs={orgs} />
@@ -268,6 +270,7 @@ export function ClientArea() {
     <>
       <h1>Client organization</h1>
       <Stats path="/api/v1/demo/client" title="Organization overview" />
+      <TechnicalMetricsPanel />
       <Orgs orgs={orgs} />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
