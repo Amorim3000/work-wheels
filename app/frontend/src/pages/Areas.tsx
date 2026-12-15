@@ -3,6 +3,7 @@ import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { HubsPanel } from "./Hubs";
 import { MaintenanceTickets } from "./Tickets";
+import { MyTickets } from "./MyTickets";
 
 interface Org {
   id: string;
@@ -274,7 +275,7 @@ export const EmployeeArea = () => (
 export const TechnicianArea = () => (
   <>
     <h1>Field service</h1>
-    <Stats path="/api/v1/demo/technician" title="My tickets" />
+    <MyTickets />
   </>
 );
 export function AdminArea() {

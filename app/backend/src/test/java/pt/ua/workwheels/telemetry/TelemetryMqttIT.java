@@ -243,8 +243,8 @@ class TelemetryMqttIT {
                                         == 90);
         barrier();
         assertThat(state.faultCodes()).isEmpty();
-        // Telemetry has no way to leave MAINTENANCE: FleetApi offers only markUnderMaintenance, and
-        // it was called exactly once.
+        // Telemetry never leaves MAINTENANCE: FakeFleet fails the test if it asks for the release
+        // (WW-35), and markUnderMaintenance was called exactly once.
         assertThat(fleet.maintenanceCalls()).containsExactly(bike.id());
         assertThat(fleet.underMaintenance(bike.id())).isTrue();
     }

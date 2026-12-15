@@ -28,11 +28,23 @@ const MESSAGES: Record<string, string> = {
   VEHICLE_BUSY:
     "The ticket was saved, but the vehicle was being changed by someone else and could not be taken out of service. Repeat the request to block it.",
   TICKET_CONFLICT: "The ticket changed while it was being opened. Try again.",
+  TICKET_TRANSITION_INVALID:
+    "This ticket cannot make that change from its current status. The ticket has been reloaded.",
+};
+
+/**
+ * WW-35 (review L3): the technician's screen has no list to reload (the ticket reloads in place), and a VEHICLE_BUSY
+ * during a status change rolls the whole change back, so nothing was saved.
+ */
+const TECHNICIAN_MESSAGES: Record<string, string> = {
+  TICKET_VERSION_CONFLICT: "Someone else changed this ticket. It has been reloaded: check it and try again.",
+  VEHICLE_BUSY: "Nothing was saved: the vehicle was being changed by someone else. Try again.",
 };
 
 /** Plain-language text for a stable API error code; the raw code is never shown to the user. */
-export function ticketErrorMessage(code: string | undefined): string {
-  return (code && MESSAGES[code]) || GENERIC;
+export function ticketErrorMessage(code: string | undefined, audience: "operator" | "technician" = "operator"): string {
+  if (!code) return GENERIC;
+  return (audience === "technician" && TECHNICIAN_MESSAGES[code]) || MESSAGES[code] || GENERIC;
 }
 
 export const STATUS_LABEL: Record<string, string> = {
@@ -99,7 +111,13 @@ export function rowName(vehicle: string, kind: string, category: string): string
 
 /** Errors after which the list on screen is out of date (a changed, resolved or missing ticket) or the ticket was saved anyway. */
 export function reloadsListAfter(code: string | undefined): boolean {
-  return ["TICKET_VERSION_CONFLICT", "TICKET_NOT_ASSIGNABLE", "TICKET_NOT_FOUND", "VEHICLE_BUSY"].includes(code ?? "");
+  return [
+    "TICKET_VERSION_CONFLICT",
+    "TICKET_NOT_ASSIGNABLE",
+    "TICKET_NOT_FOUND",
+    "VEHICLE_BUSY",
+    "TICKET_TRANSITION_INVALID",
+  ].includes(code ?? "");
 }
 
 /** Blocking starts checked for a category that blocks the vehicle (ADR 0013); an unlisted category blocks (fail-safe); the operator can still change it. */
@@ -111,4 +129,113 @@ export function blockingDefault(
   if (kind !== "REPAIR" || !category) return false;
   const known = categories.find((c) => c.category === category);
   return known ? known.blocking : categories.length > 0;
+}
+
+/** "just now", "12 s ago", "12 min ago", "5 h 20 min ago", "2 days ago": how old a telemetry reading is. */
+export function formatAge(seconds: number): string {
+  if (seconds < 1) return "just now";
+  if (seconds < 60) return `${Math.floor(seconds)} s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 === 0 ? `${hours} h ago` : `${hours} h ${minutes % 60} min ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+export interface BatteryInfo {
+  percent: number;
+  observedAt: string;
+  ageSeconds: number;
+  stale: boolean;
+}
+
+/** BR5 (PO, PR #105): a stale battery is unknown for decisions; the last reading stays visible with its age for diagnosis. */
+export function batteryReading(battery: BatteryInfo | null): { text: string; stale: boolean } {
+  if (!battery) return { text: "Battery unknown", stale: false };
+  const age = formatAge(battery.ageSeconds);
+  return battery.stale
+    ? { text: `Battery unknown (last reading ${battery.percent}%, ${age})`, stale: true }
+    : { text: `${battery.percent}% (${age})`, stale: false };
+}
+
+/** Where the vehicle is: the hub of a fresh reading; a stale one is unknown, with where it was last seen and when (BR5); no reading is unknown. */
+export function locationLabel(hub: string | null, stale: boolean, ageSeconds: number | null): string {
+  if (!hub) return "Unknown location";
+  return stale && ageSeconds !== null ? `Unknown location (last seen at ${hub}, ${formatAge(ageSeconds)})` : hub;
+}
+
+/** Groups a list that the server already ordered by urgency: groups appear in the order of their first (most urgent) ticket. */
+export function groupByHub<T extends { hub: string | null; locationStale?: boolean }>(
+  tickets: T[],
+): { hub: string | null; tickets: T[] }[] {
+  const groups = new Map<string | null, T[]>();
+  for (const ticket of tickets) {
+    // A hub that is only a stale reading is not where the vehicle is: it joins the unknown location.
+    const key = ticket.hub && !ticket.locationStale ? ticket.hub : null;
+    const group = groups.get(key);
+    if (group) group.push(ticket);
+    else groups.set(key, [ticket]);
+  }
+  return [...groups.entries()].map(([hub, list]) => ({ hub, tickets: list }));
+}
+
+/** WW-35: the one change a technician can make next (ASSIGNED, then IN_PROGRESS, then RESOLVED); none for any other status. */
+export function nextAction(status: string): { status: "IN_PROGRESS" | "RESOLVED"; label: string } | null {
+  if (status === "ASSIGNED") return { status: "IN_PROGRESS", label: "Start work" };
+  if (status === "IN_PROGRESS") return { status: "RESOLVED", label: "Resolve" };
+  return null;
+}
+
+/** WW-35 (BR18): what resolving did to the vehicle, in words; the server decides, the screen only reports it. */
+export function releaseMessage(release: string | null | undefined, vehicleActive: boolean | null | undefined): string {
+  switch (release) {
+    case "RELEASED":
+      return vehicleActive === false
+        ? "Ticket resolved. The vehicle is available again but inactive, so it is not offered."
+        : "Ticket resolved. The vehicle is available again.";
+    case "KEPT_BY_TICKET":
+      return "Ticket resolved. The vehicle stays in maintenance: another blocking ticket is still open.";
+    case "KEPT_BY_FAULT":
+      return "Ticket resolved. The vehicle stays in maintenance: it still reports a blocking fault.";
+    case "NOT_IN_MAINTENANCE":
+      return "Ticket resolved. The vehicle was not in maintenance, so its state is unchanged.";
+    case "RELEASE_UNCERTAIN":
+      return "Ticket resolved. The vehicle's state could not be confirmed: check it before it is used, or tell the operator.";
+    default:
+      return "Ticket resolved.";
+  }
+}
+
+export interface HistoryEntry {
+  version: number;
+  type: string;
+  fromStatus: string | null;
+  toStatus: string;
+  occurredAt: string;
+  actor: string;
+  actorName: string | null;
+  assignee: string | null;
+  assigneeName: string | null;
+  priority: string | null;
+  blocking: boolean | null;
+}
+
+/** One line of the ticket history (AC5): what changed and who did it; the name when known, else the subject. */
+export function historyLine(e: HistoryEntry): string {
+  const by = e.actorName ?? e.actor;
+  switch (e.type) {
+    case "OPENED":
+      return `Opened by ${by}`;
+    case "ASSIGNED":
+      return `Assigned to ${e.assigneeName ?? e.assignee ?? "a technician"} by ${by}`;
+    case "ESCALATED":
+      return `Raised to ${e.priority ?? "a stricter priority"}${e.blocking ? ", blocking" : ""} by ${by}`;
+    case "IN_PROGRESS":
+      return `Work started by ${by}`;
+    case "RESOLVED":
+      return `Resolved by ${by}`;
+    default:
+      return `${STATUS_LABEL[e.toStatus] ?? e.toStatus} by ${by}`;
+  }
 }

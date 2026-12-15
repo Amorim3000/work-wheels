@@ -2,9 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   assigneeLabel,
   blockingDefault,
+  batteryReading,
   categoryLabel,
   formatDeadline,
+  formatAge,
   formatTimeLeft,
+  groupByHub,
+  historyLine,
+  nextAction,
+  releaseMessage,
+  locationLabel,
   openOutcomeMessage,
   reloadsListAfter,
   rowName,
@@ -56,6 +63,23 @@ describe("ticketErrorMessage", () => {
     const message = ticketErrorMessage(code);
     expect(message).toMatch(pattern);
     expect(message).not.toContain(code);
+  });
+
+  // Review L3: on the technician's screen the ticket reloads in place (there is no list to reload), and a VEHICLE_BUSY
+  // during a status change rolls the whole change back, so nothing was saved.
+  it("words a technician's conflict without sending them to a list, and a busy vehicle as nothing saved", () => {
+    const conflict = ticketErrorMessage("TICKET_VERSION_CONFLICT", "technician");
+    expect(conflict).toMatch(/Someone else changed this ticket/);
+    expect(conflict).not.toMatch(/list/i);
+    const busy = ticketErrorMessage("VEHICLE_BUSY", "technician");
+    expect(busy).toMatch(/not saved|nothing was saved/i);
+    expect(busy).not.toMatch(/ticket was saved/i);
+    expect(busy).toMatch(/try again/i);
+  });
+
+  it("keeps the operator wording when no audience is given, and falls back to it for other codes", () => {
+    expect(ticketErrorMessage("VEHICLE_BUSY")).toMatch(/saved.*repeat/i);
+    expect(ticketErrorMessage("TICKET_NOT_FOUND", "technician")).toBe(ticketErrorMessage("TICKET_NOT_FOUND"));
   });
 
   it("falls back to a generic message for an unknown code and never leaks the raw code", () => {
@@ -180,5 +204,166 @@ describe("reloadsListAfter", () => {
   it("does not reload for an input error or an unknown code", () => {
     expect(reloadsListAfter("VALIDATION_FAILED")).toBe(false);
     expect(reloadsListAfter(undefined)).toBe(false);
+  });
+});
+
+// WW-34: the technician's list and detail. The server orders; the screen only groups, labels and words freshness (BR5).
+describe("formatAge", () => {
+  it("words the age of a reading in seconds, minutes, hours and days", () => {
+    expect(formatAge(0)).toBe("just now");
+    expect(formatAge(12)).toBe("12 s ago");
+    expect(formatAge(59)).toBe("59 s ago");
+    expect(formatAge(60)).toBe("1 min ago");
+    expect(formatAge(12 * 60 + 30)).toBe("12 min ago");
+    expect(formatAge(3600)).toBe("1 h ago");
+    expect(formatAge(5 * 3600 + 20 * 60)).toBe("5 h 20 min ago");
+    expect(formatAge(2 * 86400 + 3600)).toBe("2 days ago");
+  });
+
+  it("never shows a negative age (a clock skew reads as just now)", () => {
+    expect(formatAge(-5)).toBe("just now");
+  });
+});
+
+describe("batteryReading", () => {
+  it("says unknown when the vehicle never reported", () => {
+    expect(batteryReading(null)).toEqual({ text: "Battery unknown", stale: false });
+  });
+
+  it("shows a fresh reading with its age and no warning", () => {
+    expect(batteryReading({ percent: 58, observedAt: "2026-12-07T09:00:00Z", ageSeconds: 12, stale: false })).toEqual({
+      text: "58% (12 s ago)",
+      stale: false,
+    });
+  });
+
+  it("shows a stale battery as unknown and keeps the last value with its age for diagnosis (BR5)", () => {
+    expect(batteryReading({ percent: 31, observedAt: "2026-12-07T08:48:00Z", ageSeconds: 720, stale: true })).toEqual({
+      text: "Battery unknown (last reading 31%, 12 min ago)",
+      stale: true,
+    });
+  });
+});
+
+describe("locationLabel", () => {
+  it("names the hub of a fresh reading", () => {
+    expect(locationLabel("HUB-AVEIRO", false, 12)).toBe("HUB-AVEIRO");
+  });
+
+  it("says unknown for a vehicle that never reported", () => {
+    expect(locationLabel(null, false, null)).toBe("Unknown location");
+    expect(locationLabel("", false, null)).toBe("Unknown location");
+  });
+
+  it("shows a stale location as unknown, with where and when it was last seen (BR5)", () => {
+    expect(locationLabel("HUB-PORTO", true, 3 * 86400)).toBe("Unknown location (last seen at HUB-PORTO, 3 days ago)");
+    expect(locationLabel("HUB-PORTO", true, 720)).toBe("Unknown location (last seen at HUB-PORTO, 12 min ago)");
+  });
+});
+
+describe("groupByHub", () => {
+  const t = (id: string, hub: string | null, locationStale = false) => ({ id, hub, locationStale });
+
+  it("groups by hub, keeps the server order inside a group and orders groups by their most urgent ticket", () => {
+    const groups = groupByHub([t("1", "B"), t("2", "A"), t("3", "B"), t("4", "A"), t("5", null)]);
+    expect(groups.map((g) => g.hub)).toEqual(["B", "A", null]);
+    expect(groups[0].tickets.map((x) => x.id)).toEqual(["1", "3"]);
+    expect(groups[1].tickets.map((x) => x.id)).toEqual(["2", "4"]);
+    expect(groups[2].tickets.map((x) => x.id)).toEqual(["5"]);
+  });
+
+  it("puts the tickets of unknown hub together in one group", () => {
+    const groups = groupByHub([t("1", null), t("2", ""), t("3", "A")]);
+    expect(groups.map((g) => g.hub)).toEqual([null, "A"]);
+    expect(groups[0].tickets.map((x) => x.id)).toEqual(["1", "2"]);
+  });
+
+  it("lists a ticket whose hub is only a stale reading under the unknown location, not under the old hub", () => {
+    const groups = groupByHub([t("1", "A"), t("2", "B", true), t("3", null)]);
+    expect(groups.map((g) => g.hub)).toEqual(["A", null]);
+    expect(groups[1].tickets.map((x) => x.id)).toEqual(["2", "3"]);
+  });
+
+  it("returns nothing for an empty list", () => {
+    expect(groupByHub([])).toEqual([]);
+  });
+});
+
+// WW-35: starting and resolving tickets, and the history.
+describe("nextAction", () => {
+  it("offers Start work for an assigned ticket and Resolve for one in progress", () => {
+    expect(nextAction("ASSIGNED")).toEqual({ status: "IN_PROGRESS", label: "Start work" });
+    expect(nextAction("IN_PROGRESS")).toEqual({ status: "RESOLVED", label: "Resolve" });
+  });
+
+  it("offers nothing for an open, resolved or unknown status", () => {
+    for (const status of ["OPEN", "RESOLVED", "", "SOMETHING"]) expect(nextAction(status)).toBeNull();
+  });
+});
+
+describe("releaseMessage", () => {
+  it("says the vehicle is available again, and when it is inactive that it is not offered", () => {
+    expect(releaseMessage("RELEASED", true)).toBe("Ticket resolved. The vehicle is available again.");
+    expect(releaseMessage("RELEASED", false)).toContain("inactive, so it is not offered");
+  });
+
+  it("says why the vehicle stays in maintenance", () => {
+    expect(releaseMessage("KEPT_BY_TICKET", true)).toContain("another blocking ticket");
+    expect(releaseMessage("KEPT_BY_FAULT", true)).toContain("blocking fault");
+    expect(releaseMessage("NOT_IN_MAINTENANCE", true)).toContain("state is unchanged");
+  });
+
+  it("says when the resolution is saved but the vehicle's state could not be confirmed (review M2)", () => {
+    const message = releaseMessage("RELEASE_UNCERTAIN", true);
+    expect(message).toMatch(/^Ticket resolved\./);
+    expect(message).toMatch(/could not be confirmed/);
+    expect(message).not.toContain("RELEASE_UNCERTAIN");
+  });
+
+  it("never claims a release it was not told about", () => {
+    for (const r of ["NOT_BLOCKING", null, undefined, "NEW_VALUE"])
+      expect(releaseMessage(r, true)).toBe("Ticket resolved.");
+  });
+});
+
+describe("historyLine", () => {
+  const base = {
+    version: 0,
+    fromStatus: null,
+    toStatus: "OPEN",
+    occurredAt: "2026-12-07T09:00:00Z",
+    actor: "ines.duarte",
+    actorName: null,
+    assignee: null,
+    assigneeName: null,
+    priority: "P2",
+    blocking: true,
+  };
+
+  it("names the user by display name, else by subject", () => {
+    expect(historyLine({ ...base, type: "OPENED" })).toBe("Opened by ines.duarte");
+    expect(historyLine({ ...base, type: "IN_PROGRESS", actor: "carlos.mendes", actorName: "Carlos Mendes" })).toBe(
+      "Work started by Carlos Mendes",
+    );
+    expect(historyLine({ ...base, type: "RESOLVED", actor: "carlos.mendes" })).toBe("Resolved by carlos.mendes");
+  });
+
+  it("says to whom a ticket was assigned and what an escalation raised", () => {
+    expect(historyLine({ ...base, type: "ASSIGNED", assignee: "carlos.mendes", assigneeName: "Carlos Mendes" })).toBe(
+      "Assigned to Carlos Mendes by ines.duarte",
+    );
+    expect(historyLine({ ...base, type: "ESCALATED", priority: "P1", blocking: true })).toBe(
+      "Raised to P1, blocking by ines.duarte",
+    );
+    expect(historyLine({ ...base, type: "ESCALATED", priority: "P1", blocking: false })).toBe(
+      "Raised to P1 by ines.duarte",
+    );
+  });
+});
+
+describe("WW-35 error codes", () => {
+  it("explains an invalid transition and reloads after it", () => {
+    expect(ticketErrorMessage("TICKET_TRANSITION_INVALID")).toContain("current status");
+    expect(reloadsListAfter("TICKET_TRANSITION_INVALID")).toBe(true);
   });
 });
