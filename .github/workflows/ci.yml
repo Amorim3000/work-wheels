@@ -48,6 +48,8 @@ jobs:
         run: .github/scripts/check-unit-tests-docker-free.sh
       - name: Setup script regression tests
         run: app/scripts/setup-env.test.sh
+      - name: Alert rules and technical-metrics PromQL (promtool)
+        run: make monitoring-test
       - name: Docker available for Testcontainers
         run: docker version --format '{{.Server.Version}}'
       - name: Build, unit and integration tests, coverage (the only backend lifecycle of this run)

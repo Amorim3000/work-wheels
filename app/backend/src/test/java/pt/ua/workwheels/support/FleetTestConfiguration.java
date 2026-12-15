@@ -88,6 +88,13 @@ public class FleetTestConfiguration {
                 return local.findBySubject(subject);
             }
 
+            /** As the JDBC service does from Authentik's admin group (WW-117 admin view). */
+            @Override
+            public java.util.Optional<Membership> provisionAdmin(String subject) {
+                return java.util.Optional.of(
+                        new Membership(subject, Role.ADMIN, null, null, null, null));
+            }
+
             @Override
             public List<Membership> findByRole(Role role) {
                 return local.findByRole(role);
