@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { PERSONAS } from './support/env';
-import { signInAs, signOut } from './support/app';
+import { openAccount, signInAs, signOut } from './support/app';
 
 test('a page refresh keeps the authenticated session', async ({ page }) => {
   await signInAs(page, 'FLEET_MANAGER');
@@ -32,6 +32,7 @@ test('signing in with a different account after sign out shows that account', as
   await signInAs(page, 'EMPLOYEE');
   await signOut(page);
   await signInAs(page, 'TECHNICIAN');
+  await openAccount(page);
   await expect(page.getByTestId('roles')).toHaveText('TECHNICIAN');
 });
 
