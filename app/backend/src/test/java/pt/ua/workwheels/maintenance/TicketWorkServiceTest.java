@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import pt.ua.workwheels.maintenance.application.StatusChange;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
 import pt.ua.workwheels.maintenance.application.VehicleRelease;
+import pt.ua.workwheels.maintenance.domain.BlockingSpan;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketChange;
@@ -62,7 +63,8 @@ class TicketWorkServiceTest {
             };
 
     private final TicketWorkService service =
-            new TicketWorkService(tickets, fleet, telemetry, Clock.fixed(NOW, ZoneOffset.UTC));
+            new TicketWorkService(
+                    tickets, fleet, telemetry, Clock.fixed(NOW, ZoneOffset.UTC), STALE_AFTER);
 
     private void reports(UUID vehicle, Duration age, String... codes) {
         readings.computeIfAbsent(vehicle, v -> new ArrayDeque<>())
@@ -310,7 +312,8 @@ class TicketWorkServiceTest {
                         tickets,
                         fleet,
                         tripStartsBeforeTheRecheck,
-                        Clock.fixed(NOW, ZoneOffset.UTC));
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        STALE_AFTER);
 
         racing.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
 
@@ -564,7 +567,11 @@ class TicketWorkServiceTest {
                 };
         TicketWorkService withFailingTelemetry =
                 new TicketWorkService(
-                        tickets, fleet, failingAfterCommit, Clock.fixed(NOW, ZoneOffset.UTC));
+                        tickets,
+                        fleet,
+                        failingAfterCommit,
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        STALE_AFTER);
 
         StatusChange result =
                 withFailingTelemetry.changeStatus(
@@ -611,7 +618,8 @@ class TicketWorkServiceTest {
                         new TicketChange(
                                 TicketEventType.ASSIGNED, TicketStatus.OPEN, "ines.duarte", NOW));
         TicketWorkService racingService =
-                new TicketWorkService(racing, fleet, telemetry, Clock.fixed(NOW, ZoneOffset.UTC));
+                new TicketWorkService(
+                        racing, fleet, telemetry, Clock.fixed(NOW, ZoneOffset.UTC), STALE_AFTER);
 
         StatusChange answer =
                 racingService.changeStatus(ticket.id(), CARLOS, "IN_PROGRESS", ticket.version());
@@ -661,5 +669,169 @@ class TicketWorkServiceTest {
                 .containsExactly(TicketEventType.OPENED, TicketEventType.ASSIGNED);
         assertThatThrownBy(() -> service.history(UUID.randomUUID()))
                 .isInstanceOf(TicketNotFoundException.class);
+    }
+
+    // --- W35-D6 (PO, 2026-12-14): a telemetry fault needs a fresh, clean reading to release ---
+
+    /** A blocking ticket opened by telemetry (WW-28), assigned to carlos and started. */
+    private Ticket telemetryTicketInProgress(UUID vehicle, String category) {
+        Ticket open =
+                tickets.insert(
+                        Ticket.open(
+                                vehicle,
+                                null,
+                                "REPAIR",
+                                "P1",
+                                true,
+                                category,
+                                "Telemetry reported a fault",
+                                BlockingSpan.TELEMETRY_ACTOR,
+                                NOW.minus(Duration.ofHours(2)),
+                                SlaPolicy.defaults()));
+        Ticket assigned =
+                tickets.update(
+                        open.assignTo(CARLOS),
+                        new TicketChange(
+                                TicketEventType.ASSIGNED,
+                                TicketStatus.OPEN,
+                                "ines.duarte",
+                                NOW.minus(Duration.ofHours(1))));
+        return service.changeStatus(assigned.id(), CARLOS, "IN_PROGRESS", assigned.version())
+                .ticket();
+    }
+
+    @Test
+    void w35D6ATelemetryFaultWithoutAnyReadingKeepsTheVehicleAwaitingAReading() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = telemetryTicketInProgress(vehicle, "BRAKES");
+
+        StatusChange result =
+                service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        assertThat(result.release()).isEqualTo(VehicleRelease.KEPT_AWAITING_READING);
+        assertThat(fleet.releaseCalls()).isEmpty();
+        assertThat(tickets.findById(ticket.id()).orElseThrow().status())
+                .as("the resolution itself is saved")
+                .isEqualTo(TicketStatus.RESOLVED);
+    }
+
+    @Test
+    void w35D6ATelemetryFaultWithACleanButStaleReadingKeepsTheVehicle() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = telemetryTicketInProgress(vehicle, "BRAKES");
+        reports(vehicle, STALE_AFTER.plusSeconds(1));
+
+        StatusChange result =
+                service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        assertThat(result.release()).isEqualTo(VehicleRelease.KEPT_AWAITING_READING);
+        assertThat(fleet.releaseCalls()).isEmpty();
+    }
+
+    @Test
+    void w35D6ATelemetryFaultWithAFreshCleanReadingReleasesAtTheLimitToo() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = telemetryTicketInProgress(vehicle, "BRAKES");
+        reports(vehicle, STALE_AFTER); // equal to the limit is still fresh (BR5)
+
+        StatusChange result =
+                service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        assertThat(result.release()).isEqualTo(VehicleRelease.RELEASED);
+        assertThat(fleet.releaseCalls()).containsExactly(vehicle);
+    }
+
+    @Test
+    void w35D6AFreshReadingThatStillReportsTheFaultKeepsTheVehicleByTheFault() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = telemetryTicketInProgress(vehicle, "BRAKES");
+        reports(vehicle, Duration.ofSeconds(5), "E10"); // a brake fault
+
+        StatusChange result =
+                service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        assertThat(result.release()).isEqualTo(VehicleRelease.KEPT_BY_FAULT);
+    }
+
+    @Test
+    void w35D6AnOperatorsTicketNeedsNoReadingWhenTelemetryHadNoPartInIt() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = inProgress(vehicle, "BRAKES", true);
+
+        StatusChange result =
+                service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        assertThat(result.release()).isEqualTo(VehicleRelease.RELEASED);
+    }
+
+    @Test
+    void w35D6ATelemetryTicketResolvedEarlierInTheSameMaintenanceStillNeedsTheReading() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket fromTelemetry = telemetryTicketInProgress(vehicle, "BRAKES");
+        Ticket fromOperator = inProgress(vehicle, "MOTOR", true);
+        assertThat(
+                        service.changeStatus(
+                                        fromTelemetry.id(),
+                                        CARLOS,
+                                        "RESOLVED",
+                                        fromTelemetry.version())
+                                .release())
+                .isEqualTo(VehicleRelease.KEPT_BY_TICKET);
+
+        StatusChange last =
+                service.changeStatus(fromOperator.id(), CARLOS, "RESOLVED", fromOperator.version());
+
+        assertThat(last.release()).isEqualTo(VehicleRelease.KEPT_AWAITING_READING);
+        assertThat(fleet.releaseCalls()).isEmpty();
+    }
+
+    @Test
+    void w35D6ARepeatedResolveSaysTheVehicleIsAwaitingAReading() {
+        UUID vehicle = fleet.add("MAINTENANCE", null);
+        Ticket ticket = telemetryTicketInProgress(vehicle, "BRAKES");
+        StatusChange first =
+                service.changeStatus(ticket.id(), CARLOS, "RESOLVED", ticket.version());
+
+        StatusChange again =
+                service.changeStatus(ticket.id(), CARLOS, "RESOLVED", first.ticket().version());
+
+        assertThat(again.release()).isEqualTo(VehicleRelease.KEPT_AWAITING_READING);
+    }
+
+    // The current maintenance as a run of overlapping blocking tickets (pure function).
+
+    private static BlockingSpan span(int openedHour, Integer resolvedHour, boolean telemetry) {
+        Instant day = Instant.parse("2026-12-14T00:00:00Z");
+        return new BlockingSpan(
+                day.plus(Duration.ofHours(openedHour)),
+                resolvedHour == null ? null : day.plus(Duration.ofHours(resolvedHour)),
+                telemetry);
+    }
+
+    @Test
+    void w35D6ATelemetryTicketOfAnEarlierMaintenanceDoesNotCount() {
+        // Telemetry 1h-2h (released then), operator 5h-6h.
+        assertThat(
+                        BlockingSpan.telemetryInCurrentMaintenance(
+                                List.of(span(1, 2, true), span(5, 6, false))))
+                .isFalse();
+    }
+
+    @Test
+    void w35D6AChainOfOverlappingTicketsIsOneMaintenance() {
+        // Telemetry 1h-4h resolved while 3h-7h was open, which was resolved while 6h-9h was open.
+        assertThat(
+                        BlockingSpan.telemetryInCurrentMaintenance(
+                                List.of(span(1, 4, true), span(3, 7, false), span(6, 9, false))))
+                .isTrue();
+    }
+
+    @Test
+    void w35D6AnUnresolvedTelemetryTicketCounts() {
+        assertThat(
+                        BlockingSpan.telemetryInCurrentMaintenance(
+                                List.of(span(1, null, true), span(3, 4, false))))
+                .isTrue();
+        assertThat(BlockingSpan.telemetryInCurrentMaintenance(List.of())).isFalse();
     }
 }

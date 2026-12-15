@@ -3,6 +3,7 @@ package pt.ua.workwheels.maintenance.application;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import pt.ua.workwheels.maintenance.domain.BlockingSpan;
 import pt.ua.workwheels.maintenance.domain.TicketVehicleNotFoundException;
 import pt.ua.workwheels.maintenance.domain.VehicleRetiredException;
 import pt.ua.workwheels.organization.api.TenantContext;
@@ -21,7 +22,7 @@ import pt.ua.workwheels.telemetry.api.PendingFaults;
  */
 public class TelemetryFaultTickets {
     /** The creator recorded on these tickets: not a person, so no membership is checked. */
-    public static final String CREATED_BY = "telemetry";
+    public static final String CREATED_BY = BlockingSpan.TELEMETRY_ACTOR;
 
     private static final Logger log = LoggerFactory.getLogger(TelemetryFaultTickets.class);
 
