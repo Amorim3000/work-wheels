@@ -33,6 +33,7 @@ import pt.ua.workwheels.support.HubFixtures;
 import pt.ua.workwheels.support.TestTokens;
 import pt.ua.workwheels.telemetry.application.TelemetryMetrics;
 import pt.ua.workwheels.telemetry.application.TelemetryService;
+import pt.ua.workwheels.telemetry.domain.FaultOutbox;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
@@ -72,6 +73,7 @@ public class HubSteps {
             TransactionTemplate tx,
             FleetApi fleet,
             LatestTelemetryStore store,
+            FaultOutbox outbox,
             TelemetryMetrics metrics) {
         this.api = api;
         this.fx = new HubFixtures(jdbc, tx);
@@ -79,7 +81,7 @@ public class HubSteps {
         // here from the real beans, so an observation goes through the production code path.
         this.telemetry =
                 new TelemetryService(
-                        fleet, store, metrics, Clock.systemUTC(), Duration.ofMinutes(5));
+                        fleet, store, outbox, metrics, Clock.systemUTC(), Duration.ofMinutes(5));
     }
 
     @After
@@ -155,10 +157,9 @@ public class HubSteps {
             Pattern.compile("(a client manager|an employee) of \"([^\"]*)\"");
 
     @Given(
-            "^I am signed in as (a technician|a platform admin only|an anonymous caller|(?:a client manager|an employee) of \"[^\"]*\")$")
+            "^I am signed in as (a platform admin only|an anonymous caller|(?:a client manager|an employee) of \"[^\"]*\")$")
     public void signedInAs(String who) {
         switch (who) {
-            case "a technician" -> api.signInWithToken(TestTokens.technician());
             case "a platform admin only" -> api.signInWithToken(TestTokens.admin());
             case "an anonymous caller" -> api.signInWithToken(null);
             default -> {

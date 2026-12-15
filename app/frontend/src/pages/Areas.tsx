@@ -3,6 +3,10 @@ import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { HubsPanel } from "./Hubs";
 import { RulesOfUsePanel } from "./RulesOfUse";
+import { FleetDashboard } from "./Dashboard";
+import { isPlainClick } from "../links";
+import { MaintenanceTickets } from "./Tickets";
+import { MyTickets } from "./MyTickets";
 
 interface Org {
   id: string;
@@ -196,12 +200,62 @@ function useOrgs() {
   return { orgs, reload };
 }
 
+/** A link inside an area: client-side like the primary navigation, but a plain link when opened in a new tab. */
+function SectionLink({ to, current, children }: { to: string; current: boolean; children: string }) {
+  return (
+    <a
+      href={to}
+      aria-current={current ? "page" : undefined}
+      onClick={(e) => {
+        if (!isPlainClick(e)) return;
+        e.preventDefault();
+        window.history.pushState({}, "", to);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** Title and section navigation of the Fleet area; the primary navigation keeps its single Fleet link. */
+function FleetHeader({ current }: { current: "overview" | "tickets" }) {
+  return (
+    <>
+      <h1>Fleet operations</h1>
+      <nav aria-label="Fleet sections" className="subnav">
+        <SectionLink to="/app/fleet" current={current === "overview"}>
+          Overview
+        </SectionLink>
+        <SectionLink to="/app/fleet/tickets" current={current === "tickets"}>
+          Maintenance
+        </SectionLink>
+      </nav>
+    </>
+  );
+}
+
+export function FleetTicketsPage() {
+  return (
+    <>
+      <FleetHeader current="tickets" />
+      <MaintenanceTickets />
+    </>
+  );
+}
+
 export function FleetArea() {
   const { orgs, reload } = useOrgs();
   return (
     <>
-      <h1>Fleet operations</h1>
-      <Stats path="/api/v1/demo/fleet" title="Fleet overview" />
+      <FleetHeader current="overview" />
+      <FleetDashboard
+        ticketsLink={
+          <SectionLink to="/app/fleet/tickets" current={false}>
+            View the ticket list
+          </SectionLink>
+        }
+      />
       <CreateOrg onCreated={reload} />
       <Orgs orgs={orgs} />
       <HubsPanel orgs={orgs} />
@@ -230,7 +284,7 @@ export const EmployeeArea = () => (
 export const TechnicianArea = () => (
   <>
     <h1>Field service</h1>
-    <Stats path="/api/v1/demo/technician" title="My tickets" />
+    <MyTickets />
   </>
 );
 export function AdminArea() {

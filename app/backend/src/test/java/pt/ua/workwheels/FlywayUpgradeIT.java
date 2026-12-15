@@ -34,8 +34,12 @@ class FlywayUpgradeIT {
     }
 
     private static Flyway flyway(String schema, String target) {
+        return flywayAs(POSTGRES.getUsername(), POSTGRES.getPassword(), schema, target);
+    }
+
+    private static Flyway flywayAs(String user, String password, String schema, String target) {
         return Flyway.configure()
-                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .dataSource(POSTGRES.getJdbcUrl(), user, password)
                 .schemas(schema)
                 .defaultSchema(schema)
                 .target(target)
@@ -96,7 +100,71 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(11);
+        assertThat(result.migrationsExecuted).isEqualTo(14);
+    }
+
+    @Test
+    void ww35UpgradeBackFillsTheOpeningOfExistingTicketsWithoutInventingChangedValues()
+            throws Exception {
+        backFillUpgrade("history", POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
+
+    /**
+     * Review finding M1: FORCE row-level security applies to a schema owner that is not a
+     * superuser. The same upgrade, run by such an owner, must back-fill every ticket (or fail),
+     * never insert nothing silently.
+     */
+    @Test
+    void ww35TheBackFillAlsoWorksWhenTheMigrationRoleIsNotASuperuser() throws Exception {
+        String owner = "ww_owner";
+        String password = "ww-owner-test-only";
+        sql(
+                "public",
+                "CREATE ROLE "
+                        + owner
+                        + " LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '"
+                        + password
+                        + "'; CREATE SCHEMA history_owner AUTHORIZATION "
+                        + owner);
+        assertThat(
+                        scalar(
+                                "public",
+                                "SELECT (rolsuper OR rolbypassrls)::text FROM pg_roles WHERE rolname = '"
+                                        + owner
+                                        + "'"))
+                .isEqualTo("false");
+
+        backFillUpgrade("history_owner", owner, password);
+    }
+
+    private void backFillUpgrade(String schema, String user, String password) throws Exception {
+        flywayAs(user, password, schema, "9").migrate();
+        sql(
+                schema,
+                """
+                INSERT INTO vehicle (id, identifier, type, state, version) VALUES
+                  ('00000000-0000-0000-0000-0000000000a1', 'WW-HIST-1', 'ELECTRIC_BIKE', 'MAINTENANCE', 0);
+                INSERT INTO maintenance_ticket (id, vehicle_id, kind, priority, blocking, fault_category, description, status,
+                  assignee_subject, created_at, deadline, created_by, version) VALUES
+                  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000a1', 'REPAIR', 'P2', true,
+                   'BRAKES', 'never changed', 'OPEN', NULL, '2026-12-01T09:00:00Z', '2026-12-02T09:00:00Z', 'ines.duarte', 0),
+                  ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000a1', 'REPAIR', 'P1', true,
+                   'MOTOR', 'assigned and escalated', 'ASSIGNED', 'carlos.mendes', '2026-12-01T10:00:00Z',
+                   '2026-12-01T14:00:00Z', 'ines.duarte', 2)\
+                """);
+
+        var result = flywayAs(user, password, schema, "latest").migrate();
+
+        assertThat(result.success).isTrue();
+        assertThat(result.migrationsExecuted).isEqualTo(5); // V10 to V14
+        assertThat(
+                        scalar(
+                                schema,
+                                "SELECT string_agg(event_type || ':' || ticket_version || ':' || actor_subject || ':'"
+                                        + " || coalesce(priority, '-') || ':' || coalesce(blocking::text, '-'), ',' ORDER BY occurred_at)"
+                                        + " FROM ticket_event"))
+                .as("one OPENED row each; initial values only for the ticket that never changed")
+                .isEqualTo("OPENED:0:ines.duarte:P2:true,OPENED:0:ines.duarte:-:-");
     }
 
     @Test
@@ -123,8 +191,7 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        // V5, V6, V7, V8, V12, V13, V14 (V9-V11 are reserved by the open PRs #84, #106, #119)
-        assertThat(result.migrationsExecuted).isEqualTo(7);
+        assertThat(result.migrationsExecuted).isEqualTo(10); // V5 to V14
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -205,7 +272,7 @@ class FlywayUpgradeIT {
         var result = flyway("hubs_upgrade", "12").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(1);
+        assertThat(result.migrationsExecuted).isEqualTo(4); // V9 to V12
         assertThat(
                         scalar(
                                 "hubs_upgrade",
