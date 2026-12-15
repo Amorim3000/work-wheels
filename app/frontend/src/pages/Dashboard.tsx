@@ -36,7 +36,7 @@ interface TicketCounts {
 }
 
 /** One read of an endpoint; a newer read (filter change, refresh) wins over an older answer that arrives late. */
-function useRead<T>(path: string, reloadKey: number) {
+export function useRead<T>(path: string, reloadKey: number) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);

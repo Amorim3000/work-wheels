@@ -149,7 +149,8 @@ describe("fleet area layout: one place per task, the Overview only reads", () =>
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        if (url.startsWith("/api/v1/dashboard/")) return new Response(JSON.stringify({ code: "UNAVAILABLE" }), { status: 503 });
+        if (url.startsWith("/api/v1/dashboard/") || url.startsWith("/api/v1/reporting/"))
+          return new Response(JSON.stringify({ code: "UNAVAILABLE" }), { status: 503 });
         return new Response("[]", { status: 200 });
       }),
     );

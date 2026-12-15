@@ -705,7 +705,8 @@ label.check input {
 }
 /* A grid item keeps its content's minimum width (a long client name, the table), which overflowed a phone screen. */
 .panel.dashboard,
-.panel.dashboard select {
+.panel.dashboard select,
+.panel.hubs {
   min-width: 0;
 }
 .panel.dashboard p[role="status"]:empty {
@@ -719,6 +720,15 @@ th[scope="row"] {
   font-size: 0.9rem;
   color: var(--ink);
 }
+/* WW-117: labels keep their units as written; the reason under each value wraps with it. */
+.technical-metrics .stats dt {
+  text-transform: none;
+}
+.technical-metrics .stats dd.metric-detail {
+  font-size: 0.875rem;
+  font-weight: normal;
+}
+
 /* Technician ticket list (WW-34): cards for a phone, existing tokens only. */
 .ticket-cards {
   list-style: none;

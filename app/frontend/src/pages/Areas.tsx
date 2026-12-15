@@ -7,6 +7,7 @@ import { VehicleInventory, type Vehicle } from "./Vehicles";
 import { HubsPanel } from "./Hubs";
 import { FleetDashboard } from "./Dashboard";
 import { isPlainClick } from "../links";
+import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
 
@@ -333,6 +334,7 @@ export function FleetArea() {
                   </SectionLink>
                 }
               />
+              <TechnicalMetricsPanel />
               <FleetOverview orgs={orgs} orgsError={orgsError} />
             </>
           ),
@@ -380,6 +382,7 @@ export function ClientArea() {
       <h1>Client organization</h1>
       <Stats path="/api/v1/demo/client" title="Organization overview" />
       <VehicleInventory orgs={orgs} />
+      <TechnicalMetricsPanel />
       <Orgs orgs={orgs} error={error} />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
