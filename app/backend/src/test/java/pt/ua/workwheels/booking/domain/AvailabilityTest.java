@@ -139,6 +139,80 @@ class AvailabilityTest {
         assertThat(futureSnapshot.ranked())
                 .extracting(VehicleSelector.Candidate::id)
                 .containsExactlyInAnyOrder(vLowBatt, vStaleBatt, vOk);
+        assertThat(futureSnapshot.ranked())
+                .filteredOn(candidate -> candidate.id().equals(vLowBatt))
+                .singleElement()
+                .satisfies(candidate -> {
+                    assertThat(candidate.batteryPercent()).isEqualTo(19);
+                    assertThat(candidate.batteryUnknown()).isFalse();
+                });
+        assertThat(futureSnapshot.ranked())
+                .filteredOn(candidate -> candidate.id().equals(vStaleBatt))
+                .singleElement()
+                .satisfies(candidate -> {
+                    assertThat(candidate.batteryPercent()).isNull();
+                    assertThat(candidate.batteryUnknown()).isTrue();
+                });
+        assertThat(futureSnapshot.ranked())
+                .filteredOn(candidate -> candidate.id().equals(vOk))
+                .singleElement()
+                .satisfies(candidate -> {
+                    assertThat(candidate.batteryPercent()).isEqualTo(20);
+                    assertThat(candidate.batteryUnknown()).isFalse();
+                });
+    }
+
+    @Test
+    void acceptsAHealthyCandidateWithoutAnExclusionReason() {
+        Availability.VehicleFacts candidate =
+                base(
+                        UUID.fromString("00000000-0000-0000-0000-000000000022"),
+                        "V-HEALTHY",
+                        "AVAILABLE",
+                        true,
+                        false,
+                        new Availability.BatteryFacts(80, true),
+                        List.of(),
+                        null);
+
+        assertThat(
+                        Availability.firstFailure(
+                                req(false, Availability.EligibilityMode.LIVE), candidate))
+                .isNull();
+        Availability.VehicleFacts otherHub =
+                new Availability.VehicleFacts(
+                        candidate.id(),
+                        candidate.identifier(),
+                        candidate.type(),
+                        candidate.state(),
+                        candidate.active(),
+                        ORG,
+                        UUID.fromString("00000000-0000-0000-0000-000000000003"),
+                        false,
+                        candidate.battery(),
+                        List.of(),
+                        null);
+        Availability.VehicleFacts otherOrganization =
+                new Availability.VehicleFacts(
+                        candidate.id(),
+                        candidate.identifier(),
+                        candidate.type(),
+                        candidate.state(),
+                        candidate.active(),
+                        UUID.fromString("00000000-0000-0000-0000-000000000004"),
+                        HUB,
+                        false,
+                        candidate.battery(),
+                        List.of(),
+                        null);
+        assertThat(
+                        Availability.firstFailure(
+                                req(false, Availability.EligibilityMode.LIVE), otherHub))
+                .isEqualTo(Availability.ExclusionReason.NOT_AT_HUB);
+        assertThat(
+                        Availability.firstFailure(
+                                req(false, Availability.EligibilityMode.LIVE), otherOrganization))
+                .isEqualTo(Availability.ExclusionReason.NOT_AT_HUB);
     }
 
     @Test

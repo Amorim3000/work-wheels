@@ -19,10 +19,8 @@ public final class VehicleSelector {
             boolean batteryUnknown) {}
 
     private static final Comparator<Candidate> ORDER =
-            Comparator.comparing((Candidate c) -> c.slack() == null ? 0 : 1)
-                    .thenComparing(
-                            Candidate::slack, Comparator.nullsFirst(Comparator.reverseOrder()))
-                    .thenComparing(c -> c.batteryUnknown() || c.batteryPercent() == null ? 1 : 0)
+            Comparator.comparing(Candidate::slack, Comparator.nullsFirst(Comparator.reverseOrder()))
+                    .thenComparing(Candidate::batteryUnknown)
                     .thenComparing(
                             Candidate::batteryPercent,
                             Comparator.nullsLast(Comparator.reverseOrder()))

@@ -9,6 +9,18 @@ import org.junit.jupiter.api.Test;
 
 class VehicleSelectorTest {
     @Test
+    void ranksExplicitlyUnknownBatteryAfterKnownBatteryEvenIfPercentIsPresent() {
+        UUID knownId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID unknownId = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        var known = new VehicleSelector.Candidate(knownId, "WW-001", null, 20, false);
+        var inconsistentUnknown =
+                new VehicleSelector.Candidate(unknownId, "WW-002", null, 100, true);
+
+        assertThat(VehicleSelector.rank(List.of(inconsistentUnknown, known)))
+                .containsExactly(known, inconsistentUnknown);
+    }
+
+    @Test
     void ranksByLargestSlackThenFreshBatteryThenIdentifierThenId() {
         UUID id1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
         UUID id2 = UUID.fromString("00000000-0000-0000-0000-000000000002");

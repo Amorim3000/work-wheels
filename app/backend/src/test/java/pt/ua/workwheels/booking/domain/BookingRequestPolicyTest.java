@@ -37,6 +37,18 @@ class BookingRequestPolicyTest {
     }
 
     @Test
+    void acceptsTheMinimumDurationAndComputesTheEffectiveStart() {
+        var immediate = BookingRequestPolicy.parse("now", 1);
+        var explicit = BookingRequestPolicy.parse("2026-12-15T13:00:00+03:00", 1);
+
+        BookingRequestPolicy.validate(immediate, Duration.ofMinutes(120), NOW);
+        BookingRequestPolicy.validate(explicit, Duration.ofMinutes(120), NOW);
+        assertThat(immediate.duration()).isEqualTo(Duration.ofMinutes(1));
+        assertThat(immediate.effectiveStart(NOW)).isEqualTo(NOW);
+        assertThat(explicit.effectiveStart(NOW)).isEqualTo(Instant.parse("2026-12-15T10:00:00Z"));
+    }
+
+    @Test
     void acceptsExactlyThirtyDaysAndRejectsOneSecondBeyond() {
         var exact = BookingRequestPolicy.parse("2027-01-14T10:00:00Z", 30);
         BookingRequestPolicy.validateHorizon(exact, NOW);
