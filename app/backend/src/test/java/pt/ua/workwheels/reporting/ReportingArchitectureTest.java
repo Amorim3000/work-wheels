@@ -92,4 +92,28 @@ class ReportingArchitectureTest {
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("pt.ua.workwheels.reporting..");
+
+    /** WW-117: what a caller may see comes from iam, never from the database tenant scope. */
+    @ArchTest
+    static final ArchRule reportingNeverUsesTheDatabaseScopeAsAuthorization =
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels.reporting..")
+                    .should()
+                    .dependOnClassesThat()
+                    .haveFullyQualifiedName("pt.ua.workwheels.organization.api.TenantContext");
+
+    @ArchTest
+    static final ArchRule theDashboardsDoNotDependOnEachOther =
+            noClasses()
+                    .that()
+                    .haveSimpleNameStartingWith("TechnicalMetrics")
+                    .and()
+                    .resideInAPackage("pt.ua.workwheels.reporting..")
+                    .should()
+                    .dependOnClassesThat()
+                    .haveSimpleNameStartingWith("FleetDashboard")
+                    .orShould()
+                    .dependOnClassesThat()
+                    .haveSimpleName("TicketPanel");
 }

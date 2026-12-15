@@ -274,3 +274,7 @@ Claude Code (Sonnet 5.5, one agent in its own worktree) wrote WW-26 (fleet opera
 **Product Owner decisions of 2026-12-09 (Afonso Amorim, PR #107 comment), applied on 2026-12-10:** a shortage means operational fleet availability, not booking eligibility, so `available-requires-active` was removed (W26-D4). Retired vehicles stay allocated until their physical removal is confirmed (XD-12). The ticket panel stays fleet-wide and labelled for now; carrying the filters to the ticket list is later work (W26-D9). Open, asked on the PR: whether near deadline should also count assigned and in-progress tickets (review of PR #107, Francisco Correia).
 
 Results: see `specs/WW-26-operator-dashboard/evidence.md` (numbers are kept there so they are written once).
+
+## 12. WW-117 implementation (2026-12-12)
+
+Claude Code (Opus 5.5, then Sonnet 5.5) implemented WW-117 before the §2.3 approval of its spec and plan, on the implementation owner's explicit authorization; the deviation is recorded in `specs/WW-117-technical-metrics/handoff.md` and PR #113 stays a draft. Two read-only subagents and one Codex review checked the result; their findings, the fixes and the limits are in that handoff. No human review has happened and nothing is approved.

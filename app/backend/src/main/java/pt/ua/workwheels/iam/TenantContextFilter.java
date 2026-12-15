@@ -48,7 +48,16 @@ class TenantContextFilter extends OncePerRequestFilter {
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Optional<Scope> scope = scopeOf(SecurityContextHolder.getContext().getAuthentication());
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Optional<Scope> scope = scopeOf(authentication);
+        // WW-117: reporting never looks memberships up, so what the caller may see travels with
+        // the request.
+        scope.map(Scope::organizationId)
+                .ifPresent(id -> request.setAttribute(ReportingAccess.CALLER_ORGANIZATION, id));
+        if (request.getRequestURI().contains("/api/v1/reporting/")) {
+            reportingAccessOf(authentication)
+                    .ifPresent(access -> request.setAttribute(ReportingAccess.ATTRIBUTE, access));
+        }
         if (scope.isEmpty()) {
             chain.doFilter(request, response);
             return;
@@ -56,6 +65,33 @@ class TenantContextFilter extends OncePerRequestFilter {
         try (TenantContext.Binding ignored = TenantContext.open(scope.get())) {
             chain.doFilter(request, response);
         }
+    }
+
+    /**
+     * Fleet managers and admins see the platform. A client manager sees the organization of their
+     * client-manager membership, or nothing: never the platform (FR-010, decision E4).
+     */
+    private Optional<ReportingAccess> reportingAccessOf(Authentication authentication) {
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof ClaimAccessor)) {
+            return Optional.empty();
+        }
+        Set<String> authorities =
+                authentication.getAuthorities().stream()
+                        .map(GrantedAuthority::getAuthority)
+                        .collect(Collectors.toSet());
+        if (authorities.contains(Role.FLEET_MANAGER.authority())
+                || authorities.contains(Role.ADMIN.authority())) {
+            return Optional.of(new ReportingAccess(true, null));
+        }
+        if (!authorities.contains(Role.CLIENT_MANAGER.authority())) {
+            return Optional.empty();
+        }
+        return memberships
+                .findBySubjectAndRole(Identity.subject(authentication), Role.CLIENT_MANAGER)
+                .map(Membership::organizationId)
+                .map(organizationId -> new ReportingAccess(false, organizationId));
     }
 
     private Optional<Scope> scopeOf(Authentication authentication) {
