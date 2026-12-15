@@ -26,7 +26,7 @@ test.afterEach(() => {
 });
 
 async function openVehicles(page: Page) {
-  await page.getByRole('navigation', { name: 'Fleet operations sections' }).getByRole('link', { name: 'Vehicles' }).click();
+  await page.getByRole('navigation', { name: 'Fleet sections' }).getByRole('link', { name: 'Vehicles' }).click();
   await expect(page).toHaveURL(/\/app\/fleet\/vehicles$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Vehicles' })).toBeVisible();
 }

@@ -45,7 +45,7 @@ One git worktree per task. A second copy of the stack needs its own Compose proj
 
 - Java 21 and Spring Boot 4, constructor injection, explicit module API boundaries.
 - Keep domain logic independent of Spring/JPA/MQTT; use an injected `Clock` for time-sensitive logic.
-- Respect the [seven approved ADRs](doc/content/architecture/decisions/index.md). If a design choice changes, document the superseding decision and why.
+- Respect the accepted ADRs in the [decision index](doc/content/architecture/decisions/index.md) (the index lists which are superseded). If a design choice changes, document the superseding decision and why.
 - Test client isolation, concurrent booking consistency and idempotent external operations where relevant.
 - Keep test data synthetic. Never commit passwords, tokens, personal records or production data.
 

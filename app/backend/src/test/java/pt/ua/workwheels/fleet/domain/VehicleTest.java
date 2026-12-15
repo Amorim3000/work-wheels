@@ -254,4 +254,46 @@ class VehicleTest {
         assertThat(once.state()).isEqualTo(expected);
         assertThat(once.markUnderMaintenance()).isEqualTo(once);
     }
+
+    // --- WW-35 (BR18): leaving maintenance ---
+
+    @ParameterizedTest
+    @CsvSource({
+        "MAINTENANCE,AVAILABLE",
+        "AVAILABLE,AVAILABLE",
+        "RESERVED,RESERVED",
+        "IN_USE,IN_USE",
+        "RETIRED,RETIRED"
+    })
+    void br18ReleaseMovesOnlyMaintenanceToAvailable(VehicleState from, VehicleState expected) {
+        Vehicle before = vehicle(from, VehicleType.CARGO_BIKE);
+
+        Vehicle after = before.releaseFromMaintenance();
+
+        assertThat(after.state()).isEqualTo(expected);
+        if (from != VehicleState.MAINTENANCE) {
+            assertThat(after).as("nothing else to do: the same value").isSameAs(before);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void br18ReleaseNeverChangesTheActiveFlagSoAnInactiveVehicleStaysInactive(boolean active) {
+        Vehicle inMaintenance =
+                new Vehicle(
+                        UUID.randomUUID(),
+                        "WW-U-1",
+                        VehicleType.ELECTRIC_BIKE,
+                        VehicleState.MAINTENANCE,
+                        active,
+                        MODEL,
+                        null,
+                        3L);
+
+        Vehicle released = inMaintenance.releaseFromMaintenance();
+
+        assertThat(released.state()).isEqualTo(VehicleState.AVAILABLE);
+        assertThat(released.active()).isEqualTo(active);
+        assertThat(released.version()).isEqualTo(3L);
+    }
 }

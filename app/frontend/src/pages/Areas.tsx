@@ -4,6 +4,8 @@ import { useSession } from "../auth/session";
 import { useNav } from "../nav";
 import { SectionedArea } from "./Sections";
 import { VehicleInventory, type Vehicle } from "./Vehicles";
+import { MaintenanceTickets } from "./Tickets";
+import { MyTickets } from "./MyTickets";
 
 interface Org {
   id: string;
@@ -289,6 +291,7 @@ export function FleetArea() {
       locked={saving}
       base="/app/fleet"
       title="Fleet operations"
+      navLabel="Fleet sections"
       sections={[
         {
           slug: "",
@@ -301,6 +304,12 @@ export function FleetArea() {
           label: "Vehicles",
           summary: "Register, edit and list the vehicles of the fleet.",
           element: <VehicleInventory canManage orgs={orgs} orgsError={orgsError} onSavingChange={setSaving} />,
+        },
+        {
+          slug: "tickets",
+          label: "Maintenance",
+          summary: "Open maintenance tickets and assign them to technicians.",
+          element: <MaintenanceTickets />,
         },
         {
           slug: "organizations",
@@ -344,7 +353,7 @@ export const EmployeeArea = () => (
 export const TechnicianArea = () => (
   <>
     <h1>Field service</h1>
-    <Stats path="/api/v1/demo/technician" title="My tickets" />
+    <MyTickets />
   </>
 );
 export function AdminArea() {
