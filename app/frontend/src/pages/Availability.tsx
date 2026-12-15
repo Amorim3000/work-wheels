@@ -144,7 +144,12 @@ export function Availability({
             <button
               type="button"
               onClick={() => {
-                onBook({ hubId: result.hubId, type: result.type, start: bookingStart(start, result.start), durationMinutes });
+                onBook({
+                  hubId: result.hubId,
+                  type: result.type,
+                  start: bookingStart(start, result.start),
+                  durationMinutes,
+                });
                 document.querySelector<HTMLElement>('[aria-label="Bookings"]')?.scrollIntoView();
               }}
             >
