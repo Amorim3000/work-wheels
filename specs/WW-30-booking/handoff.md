@@ -30,6 +30,6 @@
 
 ## 4. Sign-off
 
-- **Author handoff:** completed on 2026-12-15 at implementation commit `8485d1e`; documentation and handoff follow-up is committed separately.
+- **Author handoff:** completed on 2026-12-15 against implementation SHA `54884bb`; generated evidence and this handoff are in `ecf9ada`.
 - **Independent review / QA verification:** pending; no author self-approval is represented as independent review.
 - **Merge, Xray execution and PO/QA acceptance:** pending human workflow after review; no remote mutation performed.
