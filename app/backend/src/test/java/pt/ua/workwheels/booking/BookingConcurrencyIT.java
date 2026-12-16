@@ -2,6 +2,11 @@ package pt.ua.workwheels.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -19,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.application.BookingRefusalException;
@@ -46,6 +52,7 @@ class BookingConcurrencyIT {
     @Autowired private FleetApi fleet;
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
+    @Autowired private Environment environment;
 
     private OrganizationFixtures db;
     private Org org;
@@ -103,7 +110,7 @@ class BookingConcurrencyIT {
         }
 
         Instant firstStart = Instant.now().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
-        for (int round = 0; round < 20; round++) {
+        for (int round = 0; round < 50; round++) {
             Instant start = firstStart.plusSeconds(round * 7200L);
             RaceCounts counts = runRace(subjects, start.toString());
 
@@ -111,10 +118,10 @@ class BookingConcurrencyIT {
             assertThat(counts.unexpected.get())
                     .as("round %s: %s", round, counts.firstError.get())
                     .isZero();
-            assertThat(counts.overlapRefusals.get() + counts.busy.get())
+            assertThat(counts.overlapRefusals.get())
                     .as("round %s", round)
                     .withFailMessage(
-                            "Expected overlap/busy=199, got overlap=%d, busy=%d, quota=%d, unavailable=%d, unexpected=%d (%s)",
+                            "Expected 199 business overlap refusals, got overlap=%d, busy=%d, quota=%d, unavailable=%d, unexpected=%d (%s)",
                             counts.overlapRefusals.get(),
                             counts.busy.get(),
                             counts.quotaRefusals.get(),
@@ -152,14 +159,12 @@ class BookingConcurrencyIT {
         }
 
         Instant firstStart = Instant.now().plusSeconds(10800).truncatedTo(ChronoUnit.MINUTES);
-        for (int round = 0; round < 20; round++) {
+        for (int round = 0; round < 50; round++) {
             Instant start = firstStart.plusSeconds(round * 7200L);
             RaceCounts counts = runRace(subjects, start.toString());
 
             assertThat(counts.accepted.get()).as("round %s", round).isEqualTo(1);
-            assertThat(counts.quotaRefusals.get() + counts.busy.get())
-                    .as("round %s", round)
-                    .isEqualTo(threads - 1);
+            assertThat(counts.quotaRefusals.get()).as("round %s", round).isEqualTo(threads - 1);
             assertThat(counts.unexpected.get())
                     .as("round %s: %s", round, counts.firstError.get())
                     .isZero();
@@ -234,7 +239,9 @@ class BookingConcurrencyIT {
 
     private RaceCounts runRace(List<String> subjects, String startIso) throws Exception {
         int threads = subjects.size();
-        ExecutorService pool = Executors.newFixedThreadPool(32);
+        // Every participant must reach the start gate. A smaller pool makes the ready latch
+        // impossible to satisfy and used to let its timeout expire silently.
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
         CountDownLatch ready = new CountDownLatch(threads);
         CountDownLatch go = new CountDownLatch(1);
         RaceCounts counts = new RaceCounts();
@@ -246,7 +253,9 @@ class BookingConcurrencyIT {
                         pool.submit(() -> {
                             ready.countDown();
                             try {
-                                go.await(20, TimeUnit.SECONDS);
+                                if (!go.await(20, TimeUnit.SECONDS)) {
+                                    throw new AssertionError("race start gate timed out");
+                                }
                                 TenantContext.call(
                                         TenantContext.Scope.of(org.id()),
                                         () ->
@@ -282,15 +291,48 @@ class BookingConcurrencyIT {
                             }
                         }));
             }
-            ready.await(20, TimeUnit.SECONDS);
-            go.countDown();
-            for (Future<?> f : futures) {
-                f.get(30, TimeUnit.SECONDS);
+            assertThat(ready.await(20, TimeUnit.SECONDS))
+                    .as("all %s contenders reached the synchronized start gate", threads)
+                    .isTrue();
+            try (Connection observer = openObserverConnection()) {
+                go.countDown();
+                assertThat(awaitDatabaseWaiter(observer))
+                        .as("the synchronized race creates observable PostgreSQL lock contention")
+                        .isTrue();
+                for (Future<?> f : futures) {
+                    f.get(30, TimeUnit.SECONDS);
+                }
             }
             return counts;
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    private Connection openObserverConnection() throws SQLException {
+        return DriverManager.getConnection(
+                environment.getRequiredProperty("spring.datasource.url"),
+                environment.getRequiredProperty("spring.datasource.username"),
+                environment.getRequiredProperty("spring.datasource.password"));
+    }
+
+    private boolean awaitDatabaseWaiter(Connection observer)
+            throws InterruptedException, SQLException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        try (PreparedStatement query =
+                observer.prepareStatement(
+                        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                                + " AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()")) {
+            while (System.nanoTime() < deadline) {
+                try (ResultSet result = query.executeQuery()) {
+                    if (result.next() && result.getInt(1) > 0) {
+                        return true;
+                    }
+                }
+                Thread.sleep(5);
+            }
+        }
+        return false;
     }
 
     private void assertCommittedInvariants(int expectedBookings) {

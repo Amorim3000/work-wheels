@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -220,6 +222,198 @@ class CreateBookingIT {
                                 .content(bookingJson(hubId, "ELECTRIC_BIKE", start, 30)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.vehicle.id").value(vehicleId.toString()));
+    }
+
+    @Test
+    void departmentQuotaRefusalDoesNotPersistAnotherBooking() throws Exception {
+        fleet.registerIfAbsent(
+                "WW-BK-QUOTA-" + UUID.randomUUID().toString().substring(0, 8),
+                "ELECTRIC_BIKE",
+                Map.of("model", "Model X"),
+                org.id(),
+                hubId);
+        db.system(() -> {
+            jdbc.sql("UPDATE department SET quota = 1 WHERE id = ?")
+                    .param(org.defaultDepartment())
+                    .update();
+            return null;
+        });
+        String start =
+                Instant.now()
+                        .plusSeconds(14_400)
+                        .truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+                        .toString();
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .header("Idempotency-Key", "quota-first")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", start, 60)))
+                .andExpect(status().isCreated());
+        Map<UUID, Integer> usageAtStart =
+                TenantContext.call(
+                        TenantContext.Scope.of(org.id()),
+                        () ->
+                                tx.execute(status ->
+                                        quotaUsage.usageAt(org.id(), Instant.parse(start))));
+        assertThat(usageAtStart).containsEntry(org.defaultDepartment(), 1);
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .header("Idempotency-Key", "quota-second")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", start, 60)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("QUOTA_EXCEEDED"));
+        usageAtStart =
+                TenantContext.call(
+                        TenantContext.Scope.of(org.id()),
+                        () ->
+                                tx.execute(status ->
+                                        quotaUsage.usageAt(org.id(), Instant.parse(start))));
+        assertThat(usageAtStart).containsEntry(org.defaultDepartment(), 1);
+
+        mvc.perform(get("/api/v1/bookings").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1));
+    }
+
+    @Test
+    void batteryIsRequiredForNowButNotForFutureAndTheHorizonBoundaryIsExact() throws Exception {
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", "now", 30)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VEHICLE_UNAVAILABLE"));
+
+        Instant future =
+                Instant.now()
+                        .plusSeconds(86_400)
+                        .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(hubId, "ELECTRIC_BIKE", future.toString(), 30)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vehicle.id").value(vehicleId.toString()));
+
+        Instant exactHorizon = Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS);
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                exactHorizon.toString(),
+                                                30)))
+                .andExpect(status().isCreated());
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                exactHorizon.plusSeconds(1).toString(),
+                                                30)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
+
+    @Test
+    void offsetEquivalentRequestsUseTheSameInstant() throws Exception {
+        fleet.registerIfAbsent(
+                "WW-BK-OFFSET-" + UUID.randomUUID().toString().substring(0, 8),
+                "CARGO_BIKE",
+                Map.of("model", "Quota capacity vehicle"),
+                org.id(),
+                hubId);
+        Instant start =
+                Instant.now()
+                        .plusSeconds(21_600)
+                        .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        String offsetStart =
+                OffsetDateTime.ofInstant(start, ZoneOffset.ofHoursMinutes(5, 30)).toString();
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", offsetStart, 30)))
+                .andExpect(status().isCreated())
+                .andExpect(result ->
+                        assertThat(
+                                        Instant.parse(
+                                                com.jayway.jsonpath.JsonPath.read(
+                                                        result.getResponse().getContentAsString(),
+                                                        "$.start")))
+                                .isEqualTo(start));
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", start.toString(), 30)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OVERLAP"));
+    }
+
+    @Test
+    void aProposedAlternativeCanBeBooked() throws Exception {
+        fleet.registerIfAbsent(
+                "WW-BK-ALTERNATIVE-" + UUID.randomUUID().toString().substring(0, 8),
+                "CARGO_BIKE",
+                Map.of("model", "Quota capacity vehicle"),
+                org.id(),
+                hubId);
+        Instant start =
+                Instant.now()
+                        .plusSeconds(28_800)
+                        .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", start.toString(), 60)))
+                .andExpect(status().isCreated());
+
+        String alternative =
+                mvc.perform(
+                                post("/api/v1/bookings")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                bookingJson(
+                                                        hubId,
+                                                        "ELECTRIC_BIKE",
+                                                        start.plusSeconds(30 * 60L).toString(),
+                                                        30)))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.code").value("OVERLAP"))
+                        .andExpect(jsonPath("$.alternatives.nextFreeStart.start").isNotEmpty())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String proposedStart =
+                com.jayway.jsonpath.JsonPath.read(
+                        alternative, "$.alternatives.nextFreeStart.start");
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", proposedStart, 30)))
+                .andExpect(status().isCreated());
     }
 
     @Test
