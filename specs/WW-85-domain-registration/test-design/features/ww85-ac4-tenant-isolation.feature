@@ -74,12 +74,13 @@ Feature: Another organization's resources are refused without revealing that the
     Then the two answers have the same status, code and body apart from the instance
     # FINDING F-08: on origin/main the first answer is 403 ACCESS_DENIED and the second 400 INVALID_REQUEST (existing-access-surface.md),
     # so the pair differs and tells a Client Manager which organization ids exist. Only the equality is the oracle; whether the shared
-    # answer is 403 or 404 is the open decision W85-Q11 / XD-14. Marked @pending_po for the status, not for the equality.
+    # answer is 403 or 404 is the open decision W85-Q11 / XD-14. Decided on 2026-12-14: 403 (W85-Q11).
 
-  @TEST_TBD-new-split-of-WW-92-AC4 @AC4 @isolation @pending_po
+  @TEST_TBD-new-split-of-WW-92-AC4 @AC4 @isolation
   Scenario: The shared answer for another organization's id on the invitation route is the decided one
     When "carla.a" invites into the id of "Org-B"
-    Then the response status is 404 or 403 as decided in W85-Q11
+    Then the response status is 403
+    # PO decision W85-Q11 (2026-12-14): 403, the documented exception to XD-14.
     And the response does not say "organization" exists or not
 
   @TEST_TBD-new-split-of-WW-92-AC4 @AC4 @isolation @security
@@ -137,14 +138,14 @@ Feature: Another organization's resources are refused without revealing that the
       | invitation          | Org-A    | Org-A                |
       | membership          | Org-A    | Org-A                |
       | department          | Org-A    | Org-A                |
-      | organization_domain | Org-A    | Org-A                |
+      # organization_domain: out of scope (PO, 2026-12-14), the table does not exist
 
   @TEST_TBD-new-split-of-WW-92-AC4 @AC4 @isolation @integration
   Scenario: The tenant scope never leaks between requests on a pooled connection
     When a request of "carla.a" ends and a request without any scope runs on the same connection
     Then the second request sees nothing and cannot write
 
-  @TEST_TBD-new-split-of-WW-92-AC4 @AC4 @isolation @pending_po @integration
+  @TEST_TBD-new-split-of-WW-92-AC4 @AC4 @isolation @out_of_scope @integration
   Scenario: The system-scope lookup of a domain returns the owning organization to the service only
     Given "Org-A" owns the domain "a.example"
     When an anonymous caller registers "ana@a.example"

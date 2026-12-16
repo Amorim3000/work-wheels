@@ -1,4 +1,6 @@
-> Status: Draft / Pending independent approval. Independent test design, 2026-12-13. **Designed only**: not implemented, executed, approved or imported to Xray. Nothing here changes a requirement or an acceptance criterion.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](../decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
+
+> **Changes after the PO decisions (2026-12-14), made by the implementation session and listed here for QA:** the 25 AC1b scenarios are tagged `@out_of_scope` and the PICT model, P1 to P3, P7, M2, C1 to C3, C7 and F1 to F6 for the domain path are not used. Three oracles were aligned with a decision: the global 409 conflict (Q16), the 403 of a foreign organization id (Q11), and the sign-in refusal and the 8 h limit (Q9, Q10: `@pending_po` removed, oracle unchanged). No other expected result was changed.
 
 # WW-85 — Independent test design
 

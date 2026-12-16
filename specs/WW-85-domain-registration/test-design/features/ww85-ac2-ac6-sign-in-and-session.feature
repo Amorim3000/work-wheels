@@ -209,7 +209,7 @@ Feature: Sign-in, role home page, server-side tokens, machine clients and sessio
     Then the new cookie value is not "S1"
     And a request carrying "S1" is anonymous
 
-  @TEST_TBD-new-split-of-WW-92-AC6 @AC6 @pending_po
+  @TEST_TBD-new-split-of-WW-92-AC6 @AC6
   Scenario Outline: A session has an absolute age limit even when it is busy
     Given the configured absolute session age is 8 hours
     And "carla.a" is signed in and calls "GET /api/v1/me" every 10 minutes
@@ -217,7 +217,7 @@ Feature: Sign-in, role home page, server-side tokens, machine clients and sessio
     And the browser calls "GET /api/v1/me"
     Then the response status is <status>
 
-    # W85-Q10: the absolute limit exists only on an open pull request and is "behaviour change to confirm". The oracle is the PO answer.
+    # W85-Q10: confirmed by the PO on 2026-12-14 (30 minutes idle, 8 hours absolute).
     Examples:
       | age                    | status |
       | 7 hours 59 minutes     | 200    |

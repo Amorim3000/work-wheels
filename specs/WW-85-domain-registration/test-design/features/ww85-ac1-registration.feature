@@ -141,16 +141,17 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     And no account is created
 
   @TEST_TBD-new-split-of-WW-92-AC1a @AC1 @isolation
-  Scenario: The invitation of Org-A is invisible to the client manager of Org-B
+  Scenario: The conflict for an address invited by Org-A does not tell Org-B who invited it
     Given a pending invitation for "ana@a.example" as "EMPLOYEE" in "Org-A"
     When "bruno.b" signs in as a client manager of "Org-B" and invites "ana@a.example" as "EMPLOYEE" into "Org-B"
-    Then the response status is not 409 with code "INVITATION_PENDING"
-    # PROPOSAL: today a pending invitation of any organization answers 409 INVITATION_PENDING, which tells Org-B that someone invited
-    # that address elsewhere (finding F-09). The oracle above states the isolation requirement (BR17); the PO must decide the answer.
+    Then the response status is 409 with code "INVITATION_PENDING"
+    And the response does not mention "Org-A"
+    # PO decision W85-Q16 option A (2026-12-14): the global conflict stays and is an accepted limitation. The first oracle of this
+    # design asked for isolation (finding F-09); it was replaced by the decision. The answer still never names the organization.
 
-  # ------------------------------------------------------------------ AC1b: domain path (nothing exists; every rule is pending)
+  # ------------------------------------------------------------------ AC1b: domain path: OUT OF SCOPE (PO, 2026-12-14), not built
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @critical
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @critical
   Scenario: An address of a domain nobody owns gets no account, no invitation and no mail
     Given no organization owns the domain "other.example"
     And no invitation exists for "bob@other.example"
@@ -161,7 +162,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     And "bob@other.example" cannot obtain any role by signing in
     # PROPOSAL: the answer is 202 with the same body as for an eligible address (W85-Q6, contracts/registration-api.md).
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @proposal_contract
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @proposal_contract
   Scenario: Refused and accepted registrations are indistinguishable from the response
     Given "Org-A" owns the domain "a.example"
     And no organization owns the domain "other.example"
@@ -169,7 +170,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     And "bob@other.example" asks to register
     Then both responses have the same status, the same body and the same headers except date and request id
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @proposal_contract
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @proposal_contract
   Scenario: An address of an allocated domain receives one activation link and gets only the EMPLOYEE role
     Given "Org-A" owns the domain "a.example"
     And no account and no invitation exist for "ana@a.example"
@@ -180,7 +181,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     Then "ana@a.example" holds exactly the role "EMPLOYEE" in "Org-A" and in its default department "General-A"
     And "ana@a.example" holds no other role in any organization
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @security @critical
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @security @critical
   Scenario Outline: Domain matching works on the normalized domain and never on a partial or look-alike string
     Given "Org-A" owns the domain "a.example"
     When "<address>" asks to register
@@ -206,7 +207,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     # Row notes: "a.exampIe" has a capital I for the letter l; "а" in the second-last row is Cyrillic U+0430; the first row with a
     # leading space tests trimming; the last row tests header injection. The mail goes to ONE recipient only.
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @security
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @security
   Scenario Outline: An internationalized domain is compared by its ASCII form
     Given "Org-A" owns the domain "<allocated>"
     When "ana@<written>" asks to register
@@ -219,13 +220,13 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
       | hospital.example  | hospitál.example   | no account, no invitation, no mail are created |
       | hospital.example  | hospital.exаmple   | no account, no invitation, no mail are created |
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope
   Scenario: A single address longer than the limit is refused before any lookup
     When an address of 255 characters in an allocated domain asks to register
     Then no account, no invitation and no mail are created
     # PROPOSAL: 400 INVALID_REQUEST (limit 254, contracts/registration-api.md). Boundary: 254 accepted, 255 refused.
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @proposal_contract
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @proposal_contract
   Scenario: Unknown fields in the registration body are refused so that nobody can ask for a role or an organization
     Given "Org-A" owns the domain "a.example"
     When "mallory@a.example" asks to register with the extra fields "role": "ADMIN" and "organizationId": "Org-B"
@@ -233,7 +234,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     And the error code is "INVALID_REQUEST"
     And no invitation and no account exist for "mallory@a.example"
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @security @critical
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @security @critical
   Scenario: The registration request never reveals whether an address already has an account
     Given "ana@a.example" has an active account in "Org-A"
     And "Org-A" owns the domain "a.example"
@@ -241,7 +242,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     Then no second account, no invitation and no mail are created
     And the answer is identical to the answer for a domain nobody owns
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @security
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @security
   Scenario: A deactivated person who registers again stays deactivated
     Given "ana@a.example" has a deactivated account in "Org-A"
     And "Org-A" owns the domain "a.example"
@@ -249,7 +250,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     Then no invitation and no mail are created
     And "ana@a.example" still cannot use any protected route
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope
   Scenario Outline: An explicit invitation and the domain path meet on the same address
     Given "Org-A" owns the domain "a.example"
     And a pending invitation for "ana@a.example" as "<role>" in "<organization>"
@@ -264,7 +265,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
       | EMPLOYEE       | Org-B        |
       | TECHNICIAN     | WW-Operator  |
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @security @critical
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @security @critical
   Scenario: A verified-looking token from the identity provider is not proof of a domain
     Given "Org-A" owns the domain "a.example"
     And an identity at the identity provider with e-mail "mallory@a.example" and the claim email_verified true
@@ -273,7 +274,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     Then the response status is 403
     And no membership exists for that identity
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @security @critical
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @security @critical
   Scenario: An attacker who asks for the registration of a victim's address gets nothing
     Given "Org-A" owns the domain "a.example"
     And "victim@a.example" has no account
@@ -282,7 +283,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     And nothing in the answer to the attacker contains the link, the invitation id or the invitation token
     And the attacker cannot sign in as "victim@a.example"
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @security
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @security
   Scenario: An activation link of a domain that was later removed from the organization is dead
     Given "Org-A" owns the domain "a.example"
     And "ana@a.example" asked to register and received a link
@@ -291,14 +292,14 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     And no membership exists for "ana@a.example"
     # Pending (finding F-12): the spec proposes revocation in the same transaction as the removal; no approved source says it.
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @security
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @security
   Scenario: A domain-registered person who later changes the e-mail address keeps the original organization
     Given "ana@a.example" registered through the domain of "Org-A" and signed in once
     And "Org-B" owns the domain "b.example"
     When the e-mail of her identity changes to "ana@b.example" at the identity provider and she signs in again
     Then she still belongs to "Org-A" and to no other organization
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope
   Scenario Outline: The registration route can be switched off and throttled
     When <situation>
     Then the response status is <status>
@@ -309,13 +310,13 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
       | the feature switch is off and anyone posts a registration                       | 404    |
       | one source sends more registrations than its configured limit within one window | 429    |
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @critical
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @critical
   Scenario: The throttle answer does not depend on the eligibility of the address
     Given one source has used up its limit
     When it posts one eligible and one ineligible address
     Then both answers are the same 429
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @security
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @security
   Scenario Outline: The identity provider or the mail service fails during registration
     Given "Org-A" owns the domain "a.example"
     When the <failure> and "ana@a.example" asks to register
@@ -332,7 +333,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
       | mail service refuses the message                     |
       | database commit fails after the mail was sent        |
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @security
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @security
   Scenario: Registration is refused for a public mailbox domain that was allocated by mistake
     When the fleet manager tries to allocate "gmail.com" to "Org-A"
     Then the response status is 422
@@ -340,7 +341,7 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     And "gmail.com" is owned by no organization
     # PROPOSAL only (W85-Q4 deny list). If the PO rejects a deny list this scenario is dropped.
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @isolation
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @isolation
   Scenario: A domain belongs to one organization only
     Given "Org-A" owns the domain "a.example"
     When the fleet manager allocates "A.Example" to "Org-B"
@@ -348,14 +349,14 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     And the error code is "DOMAIN_TAKEN"
     And "a.example" is still owned by "Org-A" only
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @isolation @security
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @isolation @security
   Scenario: Only the fleet manager sees that a domain is taken
     Given "Org-A" owns the domain "a.example"
     When "bruno.b" signs in as a client manager of "Org-B" and tries to allocate "a.example" to "Org-B"
     Then the response status is 403
     And the response does not mention "Org-A"
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @isolation
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @isolation
   Scenario Outline: Domain allocation access follows role and tenant
     Given "Org-A" owns the domain "a.example"
     When <caller> reads or writes the domains of "<target>" as described in "<call>"
@@ -375,12 +376,12 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
       | "felipe.fleet" (fleet manager) | Org-A | PUT with CSRF token (browser)    | 200 |
       | "felipe.fleet" (fleet manager) | Org-A | PUT as a bearer, no CSRF token   | 200 |
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @isolation
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @isolation
   Scenario: The 404 for another organization's domain list has the same body as for an unknown id
     When "bruno.b" reads the domains of "Org-A" and then of a random unknown id
     Then both answers have the same status and the same body apart from the instance
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @concurrency
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @concurrency
   Scenario: Two simultaneous registrations for one address create one invitation and one mail
     Given "Org-A" owns the domain "a.example"
     When 10 identical registration requests for "ana@a.example" arrive at the same time
@@ -389,14 +390,14 @@ Feature: Registration by invitation or by the organization's e-mail domain (AC1)
     And all 10 answers are the same
     # Execution design: concurrency-and-isolation.md, case C1.
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @concurrency @isolation
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @concurrency @isolation
   Scenario: Two organizations allocating the same domain at the same time end with one owner
     When "Org-A" and "Org-B" are allocated "race.example" in 2 simultaneous requests
     Then exactly 1 of the requests succeeds and 1 answers 409 "DOMAIN_TAKEN"
     And "race.example" has exactly 1 owner in the database
     # Execution design: concurrency-and-isolation.md, case C2.
 
-  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @pending_po @pending_afonso
+  @TEST_TBD-new-split-of-WW-92-AC1b @AC1 @out_of_scope @pending_afonso
   Scenario: An invitation and a domain registration for one address arrive at the same time
     Given "Org-A" owns the domain "a.example"
     When "carla.a" invites "ana@a.example" as "EMPLOYEE" while "ana@a.example" asks to register

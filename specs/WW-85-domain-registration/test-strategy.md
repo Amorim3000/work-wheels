@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. Vocabulary: designed / implemented / executed / approved / imported-to-Xray. Everything here is at most "planned". No test was run for this document.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Test strategy: WW-85
 

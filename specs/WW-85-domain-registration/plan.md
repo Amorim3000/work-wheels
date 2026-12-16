@@ -1,8 +1,14 @@
-> Status: Draft / Pending independent approval; approver: none. The domain-registration design depends on PO answers W85-Q1 to W85-Q5; nothing below may be built before them and before approval of spec and plan (QA Manual §2.3).
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Implementation Plan: WW-85
 
 **Spec**: [spec.md](spec.md). **Base**: origin/main 20e7711; stack refs in [handoff.md](handoff.md).
+
+## Scope after the PO decisions
+
+Two parts are built: (1) the tests that prove the six criteria and (2) the refusal of a deactivated account at sign-in. Part (3), registration by e-mail domain, is out of the MVP (PO, 2026-12-14). These sections describe part (3) only and are **not built**: "Request flow and transactions", the registration and allocation rows of "Locks", "Failure behaviour" (except sign-in), "Migration plan", "Observability", the registration route in "Security", and the feature switch in "Rollout". There is no new table, migration, route, switch or CSRF exemption.
+
+**Base used:** `origin/main` 20e7711 (from the specification commits) + `WW-86-account-admin` 7fdcc89 (PR #112, which carries #111, #120 and #110) + `WW-22-departments` 8e96350 (the newer head of #110, a lock-order fix). The newer head of #111 only merges `main` into the stack and conflicts with it; that merge belongs to its owner.
 
 ## Summary
 
@@ -16,7 +22,7 @@ Three additions to code that exists, in this order: (1) tests that close the 401
 | `organization` | `application` | `RegistrationService` (queue consumer: system-scope lookup, creates the DOMAIN invitation reusing the compensation of `InvitationService`), `RegistrationQueue` (bounded, in process), `EmailDomainService` (allocate and remove domains) | Proposed |
 | `organization` | `adapter/web` | `RegistrationController` (`POST /api/v1/registrations`), domain management routes (contract with WW-13) | Proposed |
 | `organization` | `adapter/persistence` | JDBC for `organization_domain` and the new invitation source | Proposed |
-| `organization` | `api` | `MembershipService.isDeactivated(subject)` (default `false`) | Proposed, Developer contract with WW-86 |
+| `organization` | `api` | `MembershipService.isDeactivated(subject)` (abstract, **no default**: a default `false` would let a deactivated account in) | Proposed, Developer contract with WW-86 |
 | `iam` | | `BrowserSecurityConfiguration` success handler calls `isDeactivated`; `SecurityConfiguration.routes()` gets the registration rule | Proposed |
 
 `iam` depends only on `organization.api` (as today). The registration code lives in `organization` because it writes `invitation` and reads `organization`; `iam` never reads those tables. The constitution rule "no Spring in domain" is kept by putting `EmailAddress` and `RegistrationPolicy` in `domain`. Reuse, not duplication: `InvitationService` already contains the create-invitation-in-Authentik-with-compensation sequence (`:71-122`); the plan extracts the Authentik create and compensation helpers into package-private methods used by both `invite()` and `RegistrationService` rather than copying them. Constraint: no behaviour change for existing invitations (the existing `ProvisioningIT` tests stay green and unchanged).
@@ -65,7 +71,7 @@ Races to check: removal of a domain versus the registration worker (lookup, inse
 
 ## Deactivated sign-in (AC5)
 
-On the OIDC callback (`BrowserSecurityConfiguration`, **before** `landing` and **outside** `recordProfile`'s `try/catch` — or in `OidcUserService` before `successfulAuthentication` saves `HttpSession`): read `isDeactivated(sub)` (system scope, one subject, read only; fail-closed on `DataAccessException`). If true or on repository error: explicitly `request.getSession(false)?.invalidate()`, `SecurityContextHolder.clearContext()`, expire `ww_session`, and redirect to `/login?error` (`LoginPage` in `App.tsx` must render `?error` alert). Also move `ProvisionedSessionFilter` **before `CsrfFilter`** so expired >8h sessions on mutations return `401 UNAUTHENTICATED` rather than `403 CSRF_TOKEN_REQUIRED`. Depends on W85-Q9.
+On the OIDC callback (`BrowserSecurityConfiguration`, **before** `landing` and **outside** `recordProfile`'s `try/catch` — or in `OidcUserService` before `successfulAuthentication` saves `HttpSession`): read `isDeactivated(sub)` (system scope, one subject, read only; fail-closed on `DataAccessException`). If true or on repository error: explicitly `request.getSession(false)?.invalidate()`, `SecurityContextHolder.clearContext()`, expire `ww_session`, and redirect to `/login?error` (`LoginPage` in `App.tsx` must render `?error` alert). Also move `ProvisionedSessionFilter` **before `CsrfFilter`** so expired >8h sessions on mutations return `401 UNAUTHENTICATED` rather than `403 CSRF_TOKEN_REQUIRED`. Decided: W85-Q9 option B. The filter order was already changed by #112 (7fdcc89).
 
 ## Failure behaviour
 
@@ -77,7 +83,8 @@ On the OIDC callback (`BrowserSecurityConfiguration`, **before** `landing` and *
 | Queue full | 429 `TOO_MANY_REQUESTS`, metric `throttled` |
 | Lost Authentik response | Cleanup by deterministic name `ww-<id>` (existing) |
 | Database down | 5xx Problem Details `SERVICE_UNAVAILABLE`-style from the global handler (not eligibility-dependent) |
-| Authentik down during sign-in | Authentik's own page; no local state |
+| Authentik down during sign-in | Authentik's own page, or `/login?error` when the code exchange fails; no session |
+| Account status unreadable at the callback | The sign-in is refused, as for a deactivated account (fail closed) |
 
 ## Migration plan
 

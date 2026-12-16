@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Test status: **designed** (not implemented, executed, approved or imported-to-Xray).
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](../decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # WW-85 oracle matrix
 

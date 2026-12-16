@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. No task is done. Every task from T013 on is blocked until spec and plan are approved; Phase 4 is also blocked by W85-Q1 to Q5, Q12 and the security review; Phase 3 by W85-Q9. Paths: backend `app/backend/src/main/java/pt/ua/workwheels/` (`main/`), tests `app/backend/src/test/java/pt/ua/workwheels/` (`test/`), features `app/backend/src/test/resources/features/iam/`.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Tasks: WW-85
 
@@ -31,21 +31,22 @@ Format: `[ID] [P] [AC] description (file)`. `[P]` = can run in parallel (differe
 - [ ] T016 GREEN success handler on the browser chain invalidates the session when deactivated (`main/iam/BrowserSecurityConfiguration.java`); error page does not restart authorization (no loop)
 - **Checkpoint**: T013, T014 green; `AccountAdminApiIT` still green.
 
-## Phase 4: User Story 1 — registration by e-mail domain (AC1), after approvals
+## Phase 4: registration by e-mail domain — OUT OF SCOPE
 
-- [ ] T017 [P] RED unit + jqwik `EmailAddress` and `RegistrationPolicy`: normalization table, look-alikes, sub-domain, malformed, idempotence, never a role other than EMPLOYEE (`test/organization/domain/EmailAddressTest.java`, `RegistrationPolicyTest.java`)
-- [ ] T018 [P] RED migration + RLS IT: `organization_domain` PK uniqueness under concurrent inserts, client scope sees own rows only, `invitation.source` check (`test/organization/EmailDomainIT.java`, Flyway upgrade IT)
-- [ ] T019 RED registration IT: eligible creates one invitation and one mail; unknown, denied, existing, deactivated, pending (a repeat inside 72 h keeps the live link), cap reached, delivery failure all return the identical response and create nothing (`test/organization/RegistrationIT.java`, SC-001)
-- [ ] T020 RED concurrency: two requests for one e-mail; domain removal versus binding (`test/organization/RegistrationConcurrencyIT.java`)
-- [ ] T021 RED binding of a DOMAIN invitation with a token e-mail that differs: no membership (`test/iam/ProvisionedJwtConverterTest.java`, additive)
-- [ ] T022 GREEN domain classes `EmailAddress`, `RegistrationPolicy` (`main/organization/domain/`)
-- [ ] T023 GREEN migration "organization e-mail domains and invitation source" (`main/resources/db/migration/V<next>__...sql`)
-- [ ] T024 GREEN extract the create-Authentik-invitation-with-compensation sequence from `InvitationService.invite` into one shared method; existing `ProvisioningIT` unchanged and green (`main/organization/InvitationService.java`)
-- [ ] T025 GREEN `RegistrationService` and `RegistrationController`, route rule in `SecurityConfiguration.routes()`, CSRF exemption for that path only, rule registered only when the feature switch is on (`main/organization/application/`, `main/organization/adapter/web/`, `main/iam/SecurityConfiguration.java`)
-- [ ] T026 GREEN `EmailDomainService` and `email-domains` routes with RLS, deny list, revoke-on-removal (`main/organization/application/`, `adapter/web/`) — coordinate with WW-13
-- [ ] T027 GREEN bounded queue and worker (constant work on the request thread, no transaction across a remote call), throttle key without `+tag`, per-domain and per-organization caps, source key from the trusted proxy, no revoke-and-replace, metrics and alert; timing test of SC-001 (`main/organization/application/`)
-- [ ] T028 [P] Playwright: registration page, neutral message, activation, landing as EMPLOYEE; axe on the page (`app/e2e/tests/registration.spec.ts`, frontend page)
-- **Checkpoint**: SC-001 to SC-003 green; matrix rows D1 to D10 have tests; route-coverage test still green.
+The PO left domain registration out of the MVP (2026-12-14, [decisions.md](decisions.md)). T017 to T028 are **not done and not planned**; they have no checkbox so that nobody reads them as open or finished work.
+
+- ~~out of scope~~ T017 [P] RED unit + jqwik `EmailAddress` and `RegistrationPolicy`: normalization table, look-alikes, sub-domain, malformed, idempotence, never a role other than EMPLOYEE (`test/organization/domain/EmailAddressTest.java`, `RegistrationPolicyTest.java`)
+- ~~out of scope~~ T018 [P] RED migration + RLS IT: `organization_domain` PK uniqueness under concurrent inserts, client scope sees own rows only, `invitation.source` check (`test/organization/EmailDomainIT.java`, Flyway upgrade IT)
+- ~~out of scope~~ T019 RED registration IT: eligible creates one invitation and one mail; unknown, denied, existing, deactivated, pending (a repeat inside 72 h keeps the live link), cap reached, delivery failure all return the identical response and create nothing (`test/organization/RegistrationIT.java`, SC-001)
+- ~~out of scope~~ T020 RED concurrency: two requests for one e-mail; domain removal versus binding (`test/organization/RegistrationConcurrencyIT.java`)
+- ~~out of scope~~ T021 RED binding of a DOMAIN invitation with a token e-mail that differs: no membership (`test/iam/ProvisionedJwtConverterTest.java`, additive)
+- ~~out of scope~~ T022 GREEN domain classes `EmailAddress`, `RegistrationPolicy` (`main/organization/domain/`)
+- ~~out of scope~~ T023 GREEN migration "organization e-mail domains and invitation source" (`main/resources/db/migration/V<next>__...sql`)
+- ~~out of scope~~ T024 GREEN extract the create-Authentik-invitation-with-compensation sequence from `InvitationService.invite` into one shared method; existing `ProvisioningIT` unchanged and green (`main/organization/InvitationService.java`)
+- ~~out of scope~~ T025 GREEN `RegistrationService` and `RegistrationController`, route rule in `SecurityConfiguration.routes()`, CSRF exemption for that path only, rule registered only when the feature switch is on (`main/organization/application/`, `main/organization/adapter/web/`, `main/iam/SecurityConfiguration.java`)
+- ~~out of scope~~ T026 GREEN `EmailDomainService` and `email-domains` routes with RLS, deny list, revoke-on-removal (`main/organization/application/`, `adapter/web/`) — coordinate with WW-13
+- ~~out of scope~~ T027 GREEN bounded queue and worker (constant work on the request thread, no transaction across a remote call), throttle key without `+tag`, per-domain and per-organization caps, source key from the trusted proxy, no revoke-and-replace, metrics and alert; timing test of SC-001 (`main/organization/application/`)
+- ~~out of scope~~ T028 [P] Playwright: registration page, neutral message, activation, landing as EMPLOYEE; axe on the page (`app/e2e/tests/registration.spec.ts`, frontend page)
 
 ## Phase 5: Documentation and closure
 

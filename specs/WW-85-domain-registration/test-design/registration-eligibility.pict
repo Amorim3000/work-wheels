@@ -1,3 +1,4 @@
+# OUT OF SCOPE (PO, 2026-12-14): domain registration is not in the MVP; this model is not generated or run.
 # Draft / Pending independent approval.
 # PICT model: domain registration request, WW-85 AC1 (designed, not executed; strength 2, plus the 3-way set below).
 # Expected-outcome rule (the oracle; independent of any implementation, all outcomes @pending_po for the domain path):

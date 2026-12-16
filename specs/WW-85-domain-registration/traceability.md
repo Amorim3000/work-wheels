@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. Test status vocabulary: designed only (nothing implemented, executed, approved or imported to Xray). The only existing Xray key is WW-92; the others are not invented. Scenario ids are those of [test-design/oracle-matrix.md](test-design/oracle-matrix.md).
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Traceability: WW-85
 

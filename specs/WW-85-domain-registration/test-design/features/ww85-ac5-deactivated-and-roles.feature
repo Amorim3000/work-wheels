@@ -9,9 +9,9 @@ Feature: Deactivated accounts, explicit roles and revoked memberships (AC5 and t
   # Tags: @TEST_TBD-new-split-of-WW-92-AC5. The authority rules (explicit roles, revocation) support AC3b and are tagged AC3 where so.
   # Deactivation itself (the operation, its guards, reactivation) belongs to WW-86 (@needs_WW-86): WW-85 owns the end state "no
   # session and no authority". Fixtures write the deactivated state directly or through WW-86 once it exists.
-  # PENDING W85-Q9: what "cannot sign in" means when the identity provider still has the person enabled. The official floor
+  # W85-Q9: what "cannot sign in" means when the identity provider still has the person enabled. The official floor
   # (Jira AC5) is "a deactivated person ends with no usable session and no authority"; the stricter reading ("the sign-in attempt
-  # is refused at the callback") is @pending_po and shown as a PROPOSAL.
+  # is refused at the callback") is the PO decision of 2026-12-14 (option B).
 
   Background:
     Given the clock is fixed at "2026-12-14T09:00:00Z"
@@ -44,13 +44,13 @@ Feature: Deactivated accounts, explicit roles and revoked memberships (AC5 and t
     And "GET /api/v1/me" is answered 401 or 403
     And "GET /api/v1/demo/employee" is answered 401 or 403
 
-  @TEST_TBD-new-split-of-WW-92-AC5 @AC5 @pending_po @proposal_contract
+  @TEST_TBD-new-split-of-WW-92-AC5 @AC5
   Scenario: The sign-in attempt of a deactivated account is ended at the callback
     Given the account of "ana.a" is deactivated and her identity-provider user is still enabled
     When she signs in with the right password
     Then no session cookie is set and the browser is at "/login" with an error indication
     And no invitation, no ADMIN claim and no earlier token re-creates her account
-    # PROPOSAL (W85-Q9). Stricter than the official floor above.
+    # PO decision W85-Q9 option B (2026-12-14). Stricter than the official floor above.
 
   @TEST_TBD-new-split-of-WW-92-AC5 @AC5
   Scenario: The identity provider refuses a disabled user before the application is involved
@@ -94,12 +94,12 @@ Feature: Deactivated accounts, explicit roles and revoked memberships (AC5 and t
     Then the answers are the same in status and in text
     # Account enumeration check; the sign-in with the right password is the only place where the answers legitimately differ.
 
-  @TEST_TBD-new-split-of-WW-92-AC5 @AC5 @pending_po
+  @TEST_TBD-new-split-of-WW-92-AC5 @AC5
   Scenario: The last active client manager of an organization is protected
     Given "carla.a" is the only active client manager of "Org-A"
     When the fleet manager deactivates "carla.a"
     Then the response status is 409 with code "LAST_CLIENT_MANAGER"
-    # Owned by WW-86 (XD-15a, pending PO). Listed here because AC5 exists only if the organization keeps a manager who can invite.
+    # Owned by WW-86 (XD-15a, accepted by the PO on 2026-12-14, PR #112). Listed here because AC5 exists only if the organization keeps a manager who can invite.
 
   # ------------------------------------------------------------------ explicit roles, membership, revocation (AC3b support)
 

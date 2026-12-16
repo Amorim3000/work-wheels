@@ -164,7 +164,7 @@ Feature: 401, 403 and CSRF across every protected route group (AC3)
     # Existing-test caveat (README): the matrix rows are derived from the route contract; the "allowed" column must be approved by
     # a human because the route table is the only written source for the sets of invitations and organizations (finding F-07).
 
-    @needs_WW-85 @pending_po
+    @out_of_scope
     Examples: registration and domain allocation (this story)
       | method | path                                     | allowed                                   |
       | GET    | /api/v1/organizations/{id}/email-domains | FLEET_MANAGER, CLIENT_MANAGER (own organization only) |
@@ -291,7 +291,7 @@ Feature: 401, 403 and CSRF across every protected route group (AC3)
     Then every response is 403 (PATCH and DELETE may answer 403 for the missing rule instead)
     And the vehicle is unchanged
 
-  @TEST_TBD-new-split-of-WW-92-AC3c @AC3 @pending_po @proposal_contract
+  @TEST_TBD-new-split-of-WW-92-AC3c @AC3 @out_of_scope
   Scenario: The registration route is the only cookie-chain mutation that needs no CSRF token
     When an anonymous browser posts a well-formed registration without a CSRF token
     Then the response status is 202 or 404 (switch off), never 401 and never 403

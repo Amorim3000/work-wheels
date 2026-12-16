@@ -1,10 +1,14 @@
-> Status: Draft / Pending independent approval; approver: none. Written 2026-12-13 by an AI author for Francisco Correia's preparation of Afonso Amorim's story. Nothing here is approved by the PO, by Afonso or by QA. Registration by domain is Proposed and off by default (`work-wheels.registration.enabled=false`). Pending: PO answers W85-Q1 to W85-Q8 and W85-Q17 (domain registration rules, abuse limits, proof of domain control), Afonso/Francisco on W85-Q9, W85-Q11, W85-Q16 and W85-Q18, team approval of the ADR 0014 amendment (W85-Q12), human approval of this spec and its plan (QA Manual §2.3).
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Feature Specification: WW-85 — Registration, sign-in and role-based access
 
 **Feature Branch**: `WW-85-domain-registration` (base `origin/main` 20e7711)
 **Created**: 2026-12-13
 **Input**: Jira [WW-85](https://work-wheels-tqs.atlassian.net/browse/WW-85) (read 2026-12-13, In Progress, assignee Afonso Amorim, parent WW-68, umbrella Test WW-92); Product Specification §5.2, §4.3, FR-M1, FR-M2, BR17, UC11, gap N5; ADR 0004, 0014, 0016, 0018; `doc/content/architecture/authentication.md`; decision register PR #102 (XD-14, XD-15a to XD-15d, XD-16, XD-17, XD-20); recorded decisions D-10 on PR #80 (unmerged, branch WW-107-open-product-decisions-for-i-4).
+
+## Scope after the PO decisions (2026-12-14)
+
+Registration is **by invitation only**. Registration by e-mail domain is out of the MVP (W85-Q1 to Q8, Q17): User Story 1 scenarios 2 and 3, FR-002 to FR-004, FR-006, FR-007, FR-011, SC-001 to SC-003, the "Main flow of domain registration" and the domain edge cases below are **kept as the record of a design that was not chosen**. They are not requirements of this delivery and nothing of them is built. The other decisions (W85-Q9, Q10, Q11, Q14, Q16) are in [decisions.md](decisions.md) and are applied in the text.
 
 ## Plain summary
 
@@ -61,13 +65,13 @@ Out of scope, owned elsewhere (declared, not duplicated):
 
 Scenarios keep the meaning of each Jira criterion (AC1 to AC6). None was added or reworded; where Jira is silent the gap is noted in the last column of the origin table.
 
-### User Story 1 — Register with the organization's e-mail domain or an invitation (P1) — AC1
+### User Story 1 — Register with a valid invitation (P1) — AC1
 
-**Independent test**: with two client organizations, one owning `hospitaldaria.example`, register one person per path and one person with an unrelated domain.
+**Independent test**: with two client organizations, register one person through an invitation and check that a person without one gets no account and no access.
 
 1. *(AC1, invitation, Existing behaviour)* **Given** a valid, unexpired, unused invitation for `ana@x.example`, **When** Ana completes the activation link and signs in, **Then** she holds exactly the invited role in the invited organization.
-2. *(AC1, domain, Proposed W85-Q1 to Q5)* **Given** organization A owns domain `a.example` and `ana@a.example` has no account and no pending invitation, **When** Ana asks to register, **Then** she receives an e-mail with an activation link, and after activating and signing in she holds the role EMPLOYEE in A's default department (and nothing else).
-3. *(AC1, refusal, Proposed)* **Given** no organization owns `other.example` and no invitation exists for `bob@other.example`, **When** Bob asks to register, **Then** no account, no invitation and no e-mail are created, and the response is identical to the response of scenario 2. Jira says "refused"; here it is observable only as "nothing created, nothing sent" (PO to accept, W85-Q6).
+2. **Out of scope (PO, 2026-12-14)** *(AC1, domain)* **Given** organization A owns domain `a.example` and `ana@a.example` has no account and no pending invitation, **When** Ana asks to register, **Then** she receives an e-mail with an activation link, and after activating and signing in she holds the role EMPLOYEE in A's default department (and nothing else).
+3. **Out of scope (PO, 2026-12-14)** *(AC1, domain refusal)* **Given** no organization owns `other.example` and no invitation exists for `bob@other.example`, **When** Bob asks to register, **Then** no account, no invitation and no e-mail are created, and the response is identical to the response of scenario 2. Jira says "refused"; here it is observable only as "nothing created, nothing sent" (PO to accept, W85-Q6).
 4. *(AC1, refusal, Existing behaviour)* **Given** Bob has no invitation and tries the activation flow directly, **When** he opens `/if/flow/ww-invitation-enrollment/` without a valid token, **Then** the flow does not continue (`continue_flow_without_invitation: false`).
 
 ### User Story 2 — Sign in, land on the role's home page, tokens stay on the server (P1) — AC2
@@ -86,21 +90,21 @@ Scenarios keep the meaning of each Jira criterion (AC1 to AC6). None was added o
 ### User Story 4 — Another organization's resources are refused without revealing that they exist (P1) — AC4
 
 1. *(AC4, Existing for vehicles)* **Given** a Client Manager of B and a vehicle of A, **When** B asks for A's vehicle id, **Then** the answer is 404 with the same body as for an id that does not exist (apart from `instance`).
-2. *(AC4, Proposed W85-Q11, W85-Q16)* **Given** a Client Manager of B who invites into organization A's id, **Then** the answer must be identical to the answer for an unknown id (the equality is not optional). On `main` the code refuses with 403 any organization that is not the caller's (the check runs before any lookup, so nothing leaks); the contract table also lists 400 `INVALID_REQUEST` for an unknown organization, which a test must show cannot be reached by a Client Manager. XD-14 says "404 for an unknown or other-organization id"; the status for `POST /invitations` needs a decision (W85-Q11), until then 403 stays as the single documented exception. A pending invitation or an existing identity of another organization is a second leak (409 `INVITATION_PENDING` / `IDENTITY_EXISTS`, W85-Q16).
+2. *(AC4, PO decision W85-Q11, W85-Q16)* **Given** a Client Manager of B who invites into organization A's id, **Then** the answer is 403 `ACCESS_DENIED`, identical to the answer for an unknown id. The 409 conflicts for an address that is already invited or registered stay as they are (accepted limitation, W85-Q16). On `main` the code refuses with 403 any organization that is not the caller's (the check runs before any lookup, so nothing leaks); the contract table also lists 400 `INVALID_REQUEST` for an unknown organization, which a test must show cannot be reached by a Client Manager. XD-14 says "404 for an unknown or other-organization id"; 403 on `POST /invitations` is the single documented exception (W85-Q11).
 3. *(AC4, Existing on the stack)* **Given** two organizations, **Then** `organization`, `department`, `membership` and `invitation` rows of the other organization are invisible even to a query that forgets its filter (WW-22 V16, `OrganizationTenantIsolationIT`).
 
 ### User Story 5 — A deactivated account cannot sign in (P1) — AC5
 
 1. *(AC5, Existing on the stack)* **Given** an account deactivated by WW-86, **When** any request arrives with its old session or token, **Then** it gets no authority (the role gate joins `account.status = 'ACTIVE'`).
-2. *(AC5, Proposed W85-Q9)* **Given** a deactivated account whose Authentik user is still enabled (synchronization `PENDING`), **When** the person signs in with the right password, **Then** the backend ends the attempt at the callback: no session is kept, the browser lands on `/login?error`, and no stale invitation or ADMIN claim re-provisions the account. Today the sign-in succeeds and every call answers 403, which is "no authority" but not "cannot sign in".
+2. *(AC5, PO decision W85-Q9 option B)* **Given** a deactivated account whose Authentik user is still enabled (synchronization `PENDING`), **When** the person signs in with the right password, **Then** the backend ends the attempt at the callback: no session is kept, the browser lands on `/login?error`, and no stale invitation or ADMIN claim re-provisions the account. If the account status cannot be read, the sign-in is refused too (fail closed).
 3. *(AC5, Existing)* **Given** the Authentik user is disabled, **Then** Authentik refuses the password (`login.spec.ts`, seed user `ex.employee`).
 
 ### User Story 6 — Session expiry asks for sign-in again (P2) — AC6
 
 1. *(AC6, Existing)* **Given** a browser whose backend session has ended (idle 30 min, `WW_SESSION_TIMEOUT`), **When** it calls the API, **Then** it gets 401 and the SPA sends the user to sign in; the sign-in is silent while the Authentik session (8 h) lives (`session.spec.ts`).
-2. *(AC6, Pending PO W85-Q10)* **Given** an absolute session age of 8 hours (only on #112, "behaviour change to confirm"), **When** it is exceeded, **Then** the next request is anonymous and the browser signs in again.
+2. *(AC6, PO decision W85-Q10)* **Given** an absolute session age of 8 hours (from #112), **When** it is exceeded, **Then** the next request is anonymous and the browser signs in again.
 
-## Main flow of domain registration (Proposed)
+## Main flow of domain registration (out of scope, not built)
 
 ```mermaid
 sequenceDiagram
@@ -152,24 +156,24 @@ sequenceDiagram
 
 Functional requirements (origin of each in the table at the end):
 
-- **FR-001** Registration is possible only by a valid invitation or with an e-mail whose domain is allocated to an organization. Anyone else is refused. There is no open self-registration. *(Official, ADR 0014, Jira AC1)*
-- **FR-002** Each allocated domain is stored normalized (ASCII, lower case) and belongs to exactly one client organization, and is managed by the Fleet Manager. *(Proposed W85-Q1, W85-Q4)*
+- **FR-001** Registration is possible only by a valid invitation. Anyone else is refused. There is no open self-registration. *(Jira AC1; ADR 0014 also allows an e-mail domain, which the PO left out of the MVP on 2026-12-14)*
+- **FR-002** Each allocated domain is stored normalized (ASCII, lower case) and belongs to exactly one client organization, and is managed by the Fleet Manager. *(**Out of scope (PO, 2026-12-14)**)*
 - **FR-003** The e-mail is normalized and validated before lookup (rules in [data-model.md](data-model.md) §Normalization). *(Engineering recommendation)*
-- **FR-004** A registration request returns the same status and body, after the same amount of work on the request thread, whether the domain is unknown, the account exists, an invitation is pending, a mail will be sent, or delivery later fails. The request thread only parses, normalizes, throttles, enqueues and answers 202; eligibility, the identity-provider lookup, the invitation and the mail run in a worker, with no database transaction held across a remote call. *(Proposed W85-Q6)*
-- **FR-005** The only proof of e-mail ownership is the single-use link sent to that address; no membership exists before the first verified sign-in binds the invitation. The e-mail, `email_verified` or role claims from the token alone never create a membership. *(Existing for invitations; Proposed for the domain path)*
-- **FR-006** A domain-registered account gets exactly role EMPLOYEE in the allocating client organization and its default department; never an operator role, Client Manager or ADMIN. The role and organization are read from the stored row, never from the request or the token. *(Proposed W85-Q2, W85-Q3)*
-- **FR-007** An explicit invitation takes precedence over the domain path; there is at most one PENDING invitation per e-mail. *(Proposed W85-Q5; index Existing)*
+- **FR-004** A registration request returns the same status and body, after the same amount of work on the request thread, whether the domain is unknown, the account exists, an invitation is pending, a mail will be sent, or delivery later fails. The request thread only parses, normalizes, throttles, enqueues and answers 202; eligibility, the identity-provider lookup, the invitation and the mail run in a worker, with no database transaction held across a remote call. *(**Out of scope (PO, 2026-12-14)**)*
+- **FR-005** The only proof of e-mail ownership is the single-use link sent to that address; no membership exists before the first verified sign-in binds the invitation. The e-mail, `email_verified` or role claims from the token alone never create a membership. *(Existing)*
+- **FR-006** A domain-registered account gets exactly role EMPLOYEE in the allocating client organization and its default department; never an operator role, Client Manager or ADMIN. The role and organization are read from the stored row, never from the request or the token. *(**Out of scope (PO, 2026-12-14)**)*
+- **FR-007** An explicit invitation takes precedence over the domain path; there is at most one PENDING invitation per e-mail. *(At most one PENDING: Existing; the domain path: **Out of scope (PO, 2026-12-14)**)*
 - **FR-008** An existing or deactivated account is never re-provisioned by registration, invitation or an ADMIN claim. *(Existing on the stack, WW-86 FR-011)*
 - **FR-009** The organization of an account is fixed at its first membership and is not re-derived from the e-mail domain at later sign-ins. *(Existing on the stack, V17)*
 - **FR-010** Local rows and Authentik state never diverge for good: a rollback withdraws the Authentik invitation; a lost response is cleaned up by name. *(Existing pattern, reused)*
-- **FR-011** The registration route is limited per address (key: lower-case domain + local part cut at the first `+`), per domain (mails per hour), per organization (PENDING DOMAIN invitations) and per source (the client address forwarded by the trusted reverse proxy only, ADR 0015). While a PENDING DOMAIN invitation for the address is inside its 72 h validity a repeat creates nothing (no revoke-and-replace). Limits are configuration, values Proposed. *(Proposed W85-Q8)*
+- **FR-011** The registration route is limited per address (key: lower-case domain + local part cut at the first `+`), per domain (mails per hour), per organization (PENDING DOMAIN invitations) and per source (the client address forwarded by the trusted reverse proxy only, ADR 0015). While a PENDING DOMAIN invitation for the address is inside its 72 h validity a repeat creates nothing (no revoke-and-replace). Limits are configuration. *(**Out of scope (PO, 2026-12-14)**)*
 - **FR-012** After sign-in the browser lands on its role's home page; tokens never reach the browser. *(Official AC2; Existing)*
 - **FR-013** Machine clients use bearer tokens, with the same role and tenant checks and no cookie or CSRF. *(Official AC2; Existing)*
-- **FR-014** A deactivated account cannot complete sign-in and holds no session with authority. *(Official AC5; mechanism Proposed W85-Q9)*
-- **FR-015** When the session ends the next call is 401 and the user is asked to sign in again. *(Official AC6; Existing)*
+- **FR-014** A deactivated account cannot complete sign-in and holds no session with authority. The refusal happens at the sign-in callback, the session is dropped, and an unreadable account status refuses as well. *(Official AC5; mechanism PO decision W85-Q9 option B)*
+- **FR-015** A session ends after 30 minutes without a request and 8 hours after its sign-in, however active. The next call is then 401 and the user is asked to sign in again. *(Official AC6; limits PO decision W85-Q10)*
 - **FR-016** No credential is 401, wrong role is 403, a cookie mutation without CSRF is refused. All errors are Problem Details with a stable `code`. *(Official AC3, ADR 0016; Existing)*
-- **FR-017** Another organization's resource is indistinguishable from a missing one. *(Official AC4; XD-14 Pending)*
-- **FR-018** Every route has an explicit rule; the 401/403/404/CSRF matrix is tagged `@REQ_WW-85` and mapped to atomic Xray Tests (ten tags AC1a to AC6 recommended by the test design, six if QA keeps one per criterion; W85-Q15). *(Jira "Tests and Xray"; Engineering recommendation for the route-coverage test)*
+- **FR-017** Another organization's resource is indistinguishable from a missing one. The documented exception is `POST /invitations`: 403 for another organization's id and for an unknown one alike (W85-Q11). *(Official AC4)*
+- **FR-018** Every route has an explicit rule; the 401/403/404/CSRF matrix is tagged `@REQ_WW-85` and mapped to atomic Xray Tests (nine tags: AC1a, AC2a, AC2b, AC3a, AC3b, AC3c, AC4, AC5, AC6; W85-Q15). *(Jira "Tests and Xray"; Engineering recommendation for the route-coverage test)*
 
 Business rules used: BR17 (tenant isolation, Official). No new business rule is introduced as approved.
 
@@ -192,14 +196,16 @@ Business rules used: BR17 (tenant isolation, Official). No new business rule is 
 
 ## Success criteria
 
-- **SC-001** Every domain-registration outcome (eligible, unknown domain, existing account, pending invitation, deactivated, delivery failure) returns byte-identical status and body (apart from `instance` and a request id), asserted by one parameterized test, and a planned timing test (identity-provider stub delayed 2 s) shows request latency independent of eligibility.
-- **SC-002** No domain-registered account can ever hold a role other than EMPLOYEE, asserted across 100 generated e-mail/domain combinations including case, whitespace, punycode and sub-domain variants (jqwik, planned).
-- **SC-003** Two organizations cannot both own one normalized domain, asserted at database level with concurrent inserts.
+- **SC-001** (**Out of scope (PO, 2026-12-14)**) Every domain-registration outcome (eligible, unknown domain, existing account, pending invitation, deactivated, delivery failure) returns byte-identical status and body (apart from `instance` and a request id), asserted by one parameterized test, and a planned timing test (identity-provider stub delayed 2 s) shows request latency independent of eligibility.
+- **SC-002** (**Out of scope (PO, 2026-12-14)**) No domain-registered account can ever hold a role other than EMPLOYEE, asserted across 100 generated e-mail/domain combinations including case, whitespace, punycode and sub-domain variants (jqwik, planned).
+- **SC-003** (**Out of scope (PO, 2026-12-14)**) Two organizations cannot both own one normalized domain, asserted at database level with concurrent inserts.
 - **SC-004** A deactivated account ends with no session at sign-in and a 401/403 on every route on both authentication modes.
 - **SC-005** The matrix in [test-strategy.md](test-strategy.md) §Matrix has no row without a named test; rows without a test are listed as gaps with an owner.
-- **SC-006** Atomic Xray Tests exist for AC1 to AC6 (ten tags recommended, W85-Q15) and carry `@REQ_WW-85` / `@TEST_` tags; none is claimed executed by this spec.
+- **SC-006** Every scenario carries `@REQ_WW-85`, one part tag (nine parts) and `@TEST_pending` until QA splits WW-92 and gives the real keys; none is claimed executed in Xray.
 
-## Pending decisions
+## Decisions and open points
+
+Answers are in [decisions.md](decisions.md). The table keeps the original question and recommendation. Still open: W85-Q12 (team), W85-Q15 (QA creates the keys), W85-Q18 (QA confirms the regression oracles used).
 
 | Id | Question | Owner | Recommendation |
 | --- | --- | --- | --- |
@@ -243,4 +249,4 @@ Existing JUnit, MockMvc and Playwright tests are mapped to the six ACs, but two 
 
 ## Approval status
 
-Draft / Pending independent approval; approver: none. Not approved by the PO, Afonso, QA or the team.
+PO decisions recorded on 2026-12-14 and go-ahead for the implementation stated by the PO on 2026-12-16 ([decisions.md](decisions.md)). Not yet given: independent human review of the pull request, QA verification, the team's approval of the ADR 0014 amendment.

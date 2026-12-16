@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. Describes behaviour that exists; nothing here is new or approved.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](../decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Contract: existing access surface (reference for the matrix)
 
@@ -21,9 +21,9 @@ Refs: `main` = origin/main 20e7711; `stack` = origin/WW-91-integration-base 4518
 | Signed-in cookie mutation without a valid CSRF token | 403 | `CSRF_TOKEN_REQUIRED` | audit §2.1 |
 | Unlisted route | authenticated 403 `ACCESS_DENIED`; anonymous 401 `UNAUTHENTICATED` (default deny) | | `routes()` `anyRequest().denyAll()`; `SecurityApiTest.unlistedEndpointsAreDeniedByDefault` (authenticated case only; the anonymous 401 is the oracle of the test design, to confirm) |
 | Vehicle of another organization or missing | 404 `VEHICLE_NOT_FOUND`, same body | | `VehicleApiIT` (XD-14) |
-| Invitation outside the inviter's organization | 403 | `ACCESS_DENIED` | `TenantScope.requireSameOrganization`; contradiction W85-X7 |
-| Unknown or non-client organization in an invitation | 400 | `INVALID_REQUEST` | `ProvisioningExceptionHandler`; reachable by a Client Manager? Not if the tenant check runs first (to prove by test, W85-Q11) |
-| Existing identity / pending invitation | 409 | `IDENTITY_EXISTS` / `INVITATION_PENDING` | `InvitationService.java:65-89`; global per e-mail, so an inviter of B learns about another organization's invitation (W85-Q16) |
+| Invitation outside the inviter's organization | 403 | `ACCESS_DENIED` | `TenantScope.requireSameOrganization`; the documented exception to XD-14, same answer for an unknown id (PO, W85-Q11) |
+| Unknown or non-client organization in an invitation, sent by an Admin or Fleet Manager | 400 | `INVALID_REQUEST` | `ProvisioningExceptionHandler`. Not reachable by a Client Manager: the tenant check runs first, so that caller always gets 403 (W85-Q11) |
+| Existing identity / pending invitation | 409 | `IDENTITY_EXISTS` / `INVITATION_PENDING` | `InvitationService.java:65-89`; global per e-mail, so an inviter of B can learn that the address is taken somewhere (accepted limitation, PO, W85-Q16) |
 | Authentik or mail failure | 502 | `IDENTITY_PROVIDER_UNAVAILABLE` / `MAIL_UNAVAILABLE` | `ProvisioningExceptionHandler` |
 | Authenticated identity with no active membership | 403 | `ACCESS_DENIED` (on `/me`) | `MeController.java:27-31` (stack) |
 
@@ -45,7 +45,33 @@ Refs: `main` = origin/main 20e7711; `stack` = origin/WW-91-integration-base 4518
 | `GET /api/v1/csrf` | browser chain only (anonymous allowed); not served to bearer clients |
 | anything else | denied |
 
-The stack adds technician tickets, tickets, hubs, dashboards, reporting, departments/memberships, rules, `/api/v1/admin/**`, `/api/v1/role-targets` (stack `SecurityConfiguration.java` lines 100-246). The matrix in [test-strategy.md](../test-strategy.md) is generated from this table, not from memory.
+## Route table, added by the integrated base (#111, #120, #110, #112)
+
+The role sets come from the contract of the story that owns each route, not from the code.
+
+| Route | Roles | Contract |
+| --- | --- | --- |
+| `GET`, `HEAD /api/v1/hubs`, `/api/v1/hubs/{id}` | FLEET_MANAGER, TECHNICIAN, CLIENT_MANAGER, EMPLOYEE | WW-105 `hubs-rest-api.md`, authorization matrix |
+| `POST /api/v1/hubs`, `PUT /api/v1/hubs/{id}/capacity`, `PUT /api/v1/vehicles/{id}/current-hub` | FLEET_MANAGER | same |
+| `PUT /api/v1/hubs/{id}/rule-capacity` | CLIENT_MANAGER | same, and WW-23 `rules-http-api.md` |
+| `GET /api/v1/rules-of-use`; `GET`, `PUT /api/v1/organizations/{id}/rules`, `/api/v1/departments/{id}/quota`, `/api/v1/departments/{id}/vehicle-types` | CLIENT_MANAGER | WW-23 `rules-http-api.md` |
+| `GET`, `POST /api/v1/departments`; `GET /api/v1/memberships`; `GET`, `PUT /api/v1/memberships/{subject}` | CLIENT_MANAGER | WW-22 `departments-api.md`, route gates |
+| `GET /api/v1/admin/accounts`, `POST /api/v1/admin/accounts/{subject}/deactivation` | ADMIN | WW-86 `admin-accounts.md` |
+| `PUT /api/v1/admin/accounts/{subject}/roles` | ADMIN, FLEET_MANAGER | same |
+| `GET`, `HEAD /api/v1/role-targets` | FLEET_MANAGER | same |
+
+`HEAD` follows the rule of `GET` on every route. The executable copy of both tables is the test class `RouteRegistry`; `RouteCoverageIT` fails when the application serves a route that is not in it. A later story (tickets, bookings, trips, reporting) adds its rows there.
+
+## Who may invite whom
+
+`MembershipPolicy`; regression reference (W85-Q18, F-07).
+
+| Inviter | May invite | Into |
+| --- | --- | --- |
+| ADMIN | FLEET_MANAGER, CLIENT_MANAGER | operator organization; a chosen client organization |
+| FLEET_MANAGER | CLIENT_MANAGER, TECHNICIAN | a chosen client organization; operator organization |
+| CLIENT_MANAGER | EMPLOYEE | the own organization only |
+| EMPLOYEE, TECHNICIAN | nobody | |
 
 ## Interfaces consumed by this story
 

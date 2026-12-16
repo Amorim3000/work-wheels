@@ -1,4 +1,6 @@
-> Status: Draft / Pending independent approval; approver: none. Whole file is **Proposed (pending PO / Afonso)**: no route below exists on any ref.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](../decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
+
+> **Out of scope (PO, 2026-12-14).** Domain registration is not in the MVP. No route of this file exists or is built: `POST /api/v1/registrations` and `email-domains` are unlisted paths (401 anonymous, 403 signed in). Kept as the record of the design.
 
 # Contract: registration and e-mail-domain REST API (Proposed)
 

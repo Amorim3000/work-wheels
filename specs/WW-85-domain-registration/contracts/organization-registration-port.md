@@ -1,8 +1,8 @@
-> Status: Draft / Pending independent approval; approver: none. Java ports. "Existing" cites file and line; "Proposed" is not approved and not agreed with the owners.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](../decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Contract: inter-module Java ports (Proposed and existing)
 
-## 1. `MembershipService.isDeactivated(String subject)` (Proposed, owner module `organization`, consumer `iam`)
+## 1. `MembershipService.isDeactivated(String subject)` (built in WW-85, owner module `organization`, consumer `iam`)
 
 | Item | Value |
 | --- | --- |
@@ -13,12 +13,12 @@
 | Transaction | its own (system scope never joins a running transaction, `:87-93`) |
 | Locks | none (read) |
 | Failure | exception propagates: sign-in fails closed (no session) |
-| Approval | Developer contract with WW-86 (Francisco), not agreed; WW-86's contract table already says "sign-in refusal for disabled identities stays WW-85's" |
+| Approval | W85-Q9 option B (PO, 2026-12-14). Developer contract with WW-86 (Francisco): covered by the PO's statement in [decisions.md](../decisions.md), to confirm in the PR review. WW-86's contract table already says "sign-in refusal for disabled identities stays WW-85's" |
 | Contract tests | active account false; deactivated true; unknown false; deactivated with sync PENDING true |
 
 Why a new method: `findBySubject` returns an empty list both for "never provisioned" and for "deactivated" (stack `:28`), and an invited person has no membership at the callback, so the handler cannot tell them apart.
 
-## 2. `organization.api.RegistrationDomains` (Proposed, owner `organization`; no consumer outside the module in v1)
+## 2. `organization.api.RegistrationDomains` (**out of scope**, PO 2026-12-14: not built)
 
 Not published in `api` unless another module needs it. Kept package-private in `organization.application` to avoid creating a contract nobody consumes. If WW-13 needs to read domains for the organization view, publish `List<String> domainsOf(UUID organizationId)` then.
 
