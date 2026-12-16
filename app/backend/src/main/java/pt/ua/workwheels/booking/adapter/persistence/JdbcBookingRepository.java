@@ -187,6 +187,10 @@ public class JdbcBookingRepository implements BookingStore {
         return count > 0;
     }
 
+    // Row-level security: a range && is not leakproof, so PostgreSQL evaluates it after the policy
+    // and never in the index,
+    // and the read grows with the history. Comparing the two ends is the same half-open overlap,
+    // and the index serves it.
     public Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
             UUID organizationId, List<UUID> vehicleIds, BookingInterval blocked) {
         if (vehicleIds.isEmpty()) {
@@ -200,7 +204,7 @@ public class JdbcBookingRepository implements BookingStore {
                         WHERE organization_id = ?
                           AND vehicle_id = ANY(?)
                           AND status IN ('CONFIRMED', 'STARTED')
-                          AND tstzrange(start_at, blocked_until, '[)') && tstzrange(?, ?, '[)')
+                          AND blocked_until > ? AND start_at < ?
                         """)
                 .params(
                         organizationId,
@@ -228,15 +232,18 @@ public class JdbcBookingRepository implements BookingStore {
         Map<UUID, Instant> map = new HashMap<>();
         jdbc.sql(
                         """
-                        SELECT vehicle_id, MAX(blocked_until) AS prev_blocked_until
-                        FROM booking
-                        WHERE organization_id = ?
-                          AND vehicle_id = ANY(?)
-                          AND status IN ('CONFIRMED', 'STARTED')
-                          AND blocked_until <= ?
-                        GROUP BY vehicle_id
+                        SELECT v.id AS vehicle_id, (
+                            SELECT b.blocked_until
+                            FROM booking b
+                            WHERE b.organization_id = ?
+                              AND b.vehicle_id = v.id
+                              AND b.status IN ('CONFIRMED', 'STARTED')
+                              AND b.blocked_until <= ?
+                            ORDER BY b.blocked_until DESC
+                            LIMIT 1) AS prev_blocked_until
+                        FROM unnest(?) AS v(id)
                         """)
-                .params(organizationId, vehicleIds.toArray(UUID[]::new), Timestamp.from(start))
+                .params(organizationId, Timestamp.from(start), vehicleIds.toArray(UUID[]::new))
                 .query((rs, rowNum) -> {
                     UUID vid = rs.getObject("vehicle_id", UUID.class);
                     Timestamp ts = rs.getTimestamp("prev_blocked_until");
@@ -258,7 +265,7 @@ public class JdbcBookingRepository implements BookingStore {
                         WHERE organization_id = ?
                           AND department_id = ?
                           AND status IN ('CONFIRMED', 'STARTED')
-                          AND tstzrange(start_at, quota_end, '[)') && tstzrange(?, ?, '[)')
+                          AND quota_end > ? AND start_at < ? AND quota_end > start_at
                         """)
                 .params(
                         organizationId,

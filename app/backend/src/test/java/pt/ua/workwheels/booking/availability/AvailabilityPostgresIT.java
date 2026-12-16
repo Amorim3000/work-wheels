@@ -68,4 +68,26 @@ class AvailabilityPostgresIT {
 
         assertThat(world.search(request).nextFreeStart()).isEqualTo(new NextStart(130, 160, 1));
     }
+
+    @Test
+    void aTripThatUsedNoTimeUsesNoQuotaButStillBlocksItsVehicle() {
+        Request request = Request.at(30, 60);
+        var world =
+                world(
+                        1,
+                        List.of(HERE, Bike.at(Place.REQUESTED, "EB-2")),
+                        List.of(Slot.confirmed(0, true, 60, 120)),
+                        request);
+        assertThat(world.search(request).reason()).isEqualTo("QUOTA_EXCEEDED");
+
+        world.sql(
+                "UPDATE booking SET quota_end = start_at WHERE vehicle_id = ?",
+                world.bikes.getFirst());
+
+        var answer = world.search(request);
+        assertThat(answer.reason()).isNull();
+        assertThat(answer.bikes())
+                .extracting(AvailabilityOracle.Listed::name)
+                .containsExactly("EB-2");
+    }
 }
