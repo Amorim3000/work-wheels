@@ -63,6 +63,7 @@ public class BookingSteps {
         departmentId = organization.defaultDepartment();
         employee =
                 fixtures.member(
+                        "db-ww30-" + UUID.randomUUID(),
                         organizationId,
                         departmentId,
                         pt.ua.workwheels.organization.api.Role.EMPLOYEE);
@@ -90,6 +91,12 @@ public class BookingSteps {
                 organizationId,
                 hubId);
         api.signInWithToken(TestTokens.token(employee, "work-wheels-employee"));
+        api.send("GET", "/api/v1/me", null);
+        assertThat(api.last().statusCode())
+                .as("employee fixture must authenticate before booking: %s", api.last().body())
+                .isEqualTo(200);
+        assertThat((List<String>) JsonPath.read(api.last().body(), "$.roles"))
+                .contains("ROLE_EMPLOYEE");
     }
 
     @When("I request a {int} minute booking at that hub")
@@ -165,8 +172,8 @@ public class BookingSteps {
         UUID foreignHub = UUID.randomUUID();
         fixtures.system(() -> {
             jdbc.sql(
-                            "INSERT INTO hub (id, organization_id, name, location, physical_capacity, version)"
-                                    + " VALUES (?, ?, 'Foreign hub', 'Other city', 5, 0)")
+                            "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version)"
+                                    + " VALUES (?, ?, 'Foreign hub', 'Other city', 40.64, -8.64, 5, 0)")
                     .params(foreignHub, foreign.id())
                     .update();
             return null;
@@ -185,7 +192,12 @@ public class BookingSteps {
         OrganizationFixtures fixtures = new OrganizationFixtures(jdbc, tx);
         UUID secondDepartment =
                 fixtures.department(organizationId, "WW-30 race department " + UUID.randomUUID());
-        String secondEmployee = fixtures.member(organizationId, secondDepartment, Role.EMPLOYEE);
+        String secondEmployee =
+                fixtures.member(
+                        "db-ww30-race-" + UUID.randomUUID(),
+                        organizationId,
+                        secondDepartment,
+                        Role.EMPLOYEE);
         fixtures.system(() -> {
             jdbc.sql("UPDATE department SET quota = 2 WHERE id = ?")
                     .param(secondDepartment)
@@ -245,7 +257,7 @@ public class BookingSteps {
                         .system(() ->
                                 jdbc.sql(
                                                 "SELECT count(*) FROM booking WHERE organization_id = ? AND start_at = ?")
-                                        .params(organizationId, start)
+                                        .params(organizationId, java.sql.Timestamp.from(start))
                                         .query(Integer.class)
                                         .single());
         assertThat(committed).isEqualTo(1);
@@ -253,7 +265,9 @@ public class BookingSteps {
 
     @Then("the booking response is {int} and has status {string}")
     public void bookingCreated(int status, String bookingStatus) {
-        assertThat(api.last().statusCode()).isEqualTo(status);
+        assertThat(api.last().statusCode())
+                .as("booking response body: %s", api.last().body())
+                .isEqualTo(status);
         assertThat((String) JsonPath.read(api.last().body(), "$.status")).isEqualTo(bookingStatus);
     }
 
@@ -267,7 +281,9 @@ public class BookingSteps {
 
     @Then("the booking response is {int} with code {string}")
     public void bookingRefused(int status, String code) {
-        assertThat(api.last().statusCode()).isEqualTo(status);
+        assertThat(api.last().statusCode())
+                .as("booking response body: %s", api.last().body())
+                .isEqualTo(status);
         assertThat((String) JsonPath.read(api.last().body(), "$.code")).isEqualTo(code);
     }
 }

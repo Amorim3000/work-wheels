@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { signInAs } from "./support/app";
+import { dbSql, signInAs } from "./support/app";
 
 const panel = (page: Page) => page.getByRole("region", { name: "Bookings" });
 
@@ -90,6 +90,19 @@ test("employee books a real seeded vehicle through the full stack", async ({
   page,
 }) => {
   await signInAs(page, "EMPLOYEE");
+  const meResponse = await page.request.get("/api/v1/me");
+  expect(meResponse.ok(), await meResponse.text()).toBeTruthy();
+  const me = (await meResponse.json()) as {
+    organization: { departmentId: string };
+  };
+  expect(me.organization.departmentId).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  );
+  // The legacy demo identity is seeded into a department before the synthetic fleet and starts at quota 0.
+  // Give this isolated stack one booking slot so this journey exercises a real reservation.
+  dbSql(
+    `UPDATE department SET quota = 1 WHERE id = '${me.organization.departmentId}'`,
+  );
   await page.goto("/app/employee");
 
   const hubsResponse = await page.request.get("/api/v1/hubs");

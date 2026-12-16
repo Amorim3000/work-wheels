@@ -221,7 +221,7 @@ class BookingConcurrencyIT {
                 CreateBooking.Result result = booking.get(15, TimeUnit.SECONDS);
                 transfer.get(15, TimeUnit.SECONDS);
                 assertThat(result.booking().departmentId()).isEqualTo(org.defaultDepartment());
-                assertThat(quotaUsage.usageAt(org.id(), start))
+                assertThat(quotaAt(start))
                         .containsEntry(org.defaultDepartment(), 1)
                         .doesNotContainKey(dept2);
             } finally {
@@ -266,7 +266,7 @@ class BookingConcurrencyIT {
                 transfer.get(15, TimeUnit.SECONDS);
                 CreateBooking.Result result = booking.get(15, TimeUnit.SECONDS);
                 assertThat(result.booking().departmentId()).isEqualTo(dept2);
-                assertThat(quotaUsage.usageAt(org.id(), start))
+                assertThat(quotaAt(start))
                         .containsEntry(dept2, 1)
                         .doesNotContainKey(org.defaultDepartment());
             } finally {
@@ -292,6 +292,12 @@ class BookingConcurrencyIT {
                         return null;
                     });
                 }));
+    }
+
+    private Map<UUID, Integer> quotaAt(Instant start) {
+        return TenantContext.call(
+                TenantContext.Scope.of(org.id()),
+                () -> tx.execute(status -> quotaUsage.usageAt(org.id(), start)));
     }
 
     private Future<?> holdMembershipRow(
