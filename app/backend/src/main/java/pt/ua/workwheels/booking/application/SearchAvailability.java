@@ -7,9 +7,11 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.BookingInterval;
+import pt.ua.workwheels.booking.domain.BookingRefusalCode;
 import pt.ua.workwheels.booking.domain.BookingRequestPolicy;
 import pt.ua.workwheels.booking.domain.QuotaPolicy;
 import pt.ua.workwheels.fleet.api.CandidateVehicle;
@@ -59,6 +61,7 @@ public class SearchAvailability {
     private final HubVehicles hubVehicles;
     private final AvailabilityService availabilityService;
     private final Clock clock;
+    private final TransactionTemplate readOnlyTx;
 
     public SearchAvailability(
             BookingStore store,
@@ -69,7 +72,8 @@ public class SearchAvailability {
             VehicleTypeCatalogue types,
             HubVehicles hubVehicles,
             AvailabilityService availabilityService,
-            Clock clock) {
+            Clock clock,
+            PlatformTransactionManager txManager) {
         this.store = store;
         this.memberships = memberships;
         this.rulesApi = rulesApi;
@@ -79,10 +83,49 @@ public class SearchAvailability {
         this.hubVehicles = hubVehicles;
         this.availabilityService = availabilityService;
         this.clock = clock;
+        this.readOnlyTx = new TransactionTemplate(txManager);
+        this.readOnlyTx.setReadOnly(true);
     }
 
-    @Transactional(readOnly = true)
+    /** What was decided, with what the alternatives need when nothing can be booked. */
+    private record Decision(
+            Result result, UUID departmentId, HubView hub, BookingRequestPolicy.Request request) {}
+
+    /**
+     * Not transactional as a whole on purpose: the alternatives use their own transaction, so that
+     * their failure cannot spoil the decision. Computing them while the first transaction is still
+     * open would hold two pooled connections per request and starve the pool under load (SLO2).
+     */
     public Result search(Command command) {
+        Decision decision = readOnlyTx.execute(status -> decide(command));
+        Result result = decision.result();
+        if (result.reason() == null) {
+            return result;
+        }
+        AvailabilityService.Alternatives alternatives =
+                availabilityService.computeAlternativesSafe(
+                        command.organizationId(),
+                        decision.departmentId(),
+                        decision.hub(),
+                        result.type(),
+                        result.start(),
+                        decision.request().duration(),
+                        "QUOTA_EXCEEDED".equals(result.reason())
+                                ? BookingRefusalCode.QUOTA_EXCEEDED
+                                : BookingRefusalCode.VEHICLE_UNAVAILABLE,
+                        decision.request().startsNow());
+        return new Result(
+                result.hubId(),
+                result.type(),
+                result.start(),
+                result.end(),
+                result.evaluatedAt(),
+                result.vehicles(),
+                result.reason(),
+                alternatives);
+    }
+
+    private Decision decide(Command command) {
         UUID departmentId =
                 memberships
                         .bookingDepartmentOf(command.subject())
@@ -218,22 +261,10 @@ public class SearchAvailability {
                 quotaExceeded
                         ? "QUOTA_EXCEEDED"
                         : vehicles.isEmpty() ? "NO_VEHICLE_AVAILABLE" : null;
-        AvailabilityService.Alternatives alternatives =
-                reason == null
-                        ? null
-                        : availabilityService.computeAlternativesSafe(
-                                command.organizationId(),
-                                departmentId,
-                                hub,
-                                command.type(),
-                                start,
-                                parsed.duration(),
-                                quotaExceeded
-                                        ? pt.ua.workwheels.booking.domain.BookingRefusalCode
-                                                .QUOTA_EXCEEDED
-                                        : pt.ua.workwheels.booking.domain.BookingRefusalCode
-                                                .VEHICLE_UNAVAILABLE,
-                                parsed.startsNow());
-        return new Result(hubId, command.type(), start, end, now, vehicles, reason, alternatives);
+        return new Decision(
+                new Result(hubId, command.type(), start, end, now, vehicles, reason, null),
+                departmentId,
+                hub,
+                parsed);
     }
 }

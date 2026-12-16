@@ -37,7 +37,8 @@ class SearchAvailabilityTest {
                         types,
                         mock(HubVehicles.class),
                         mock(AvailabilityService.class),
-                        Clock.fixed(Instant.parse("2026-12-15T12:00:00Z"), ZoneOffset.UTC));
+                        Clock.fixed(Instant.parse("2026-12-15T12:00:00Z"), ZoneOffset.UTC),
+                        transactions());
         var error =
                 assertThrows(
                         BookingValidationException.class,
@@ -114,7 +115,8 @@ class SearchAvailabilityTest {
                         types,
                         fleet,
                         alternatives,
-                        Clock.fixed(Instant.parse("2026-12-15T12:00:00Z"), ZoneOffset.UTC));
+                        Clock.fixed(Instant.parse("2026-12-15T12:00:00Z"), ZoneOffset.UTC),
+                        transactions());
         var result =
                 search.search(
                         new SearchAvailability.Command(
@@ -160,7 +162,8 @@ class SearchAvailabilityTest {
                         types,
                         mock(HubVehicles.class),
                         mock(AvailabilityService.class),
-                        Clock.fixed(Instant.parse("2026-12-15T12:00:00Z"), ZoneOffset.UTC));
+                        Clock.fixed(Instant.parse("2026-12-15T12:00:00Z"), ZoneOffset.UTC),
+                        transactions());
         var error =
                 assertThrows(
                         BookingValidationException.class,
@@ -233,7 +236,8 @@ class SearchAvailabilityTest {
                         types,
                         fleet,
                         availability,
-                        Clock.fixed(Instant.parse("2026-12-15T12:00:00Z"), ZoneOffset.UTC));
+                        Clock.fixed(Instant.parse("2026-12-15T12:00:00Z"), ZoneOffset.UTC),
+                        transactions());
         search.search(
                 new SearchAvailability.Command(
                         "employee",
@@ -249,5 +253,9 @@ class SearchAvailabilityTest {
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.eq(true));
+    }
+
+    private static org.springframework.transaction.PlatformTransactionManager transactions() {
+        return mock(org.springframework.transaction.PlatformTransactionManager.class);
     }
 }
