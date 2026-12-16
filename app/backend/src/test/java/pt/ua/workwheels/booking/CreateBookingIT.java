@@ -238,8 +238,11 @@ class CreateBookingIT {
                     .update();
             return null;
         });
-        String start = Instant.now().plusSeconds(14_400).truncatedTo(
-                java.time.temporal.ChronoUnit.MINUTES).toString();
+        String start =
+                Instant.now()
+                        .plusSeconds(14_400)
+                        .truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+                        .toString();
 
         mvc.perform(
                         post("/api/v1/bookings")
@@ -251,8 +254,9 @@ class CreateBookingIT {
         Map<UUID, Integer> usageAtStart =
                 TenantContext.call(
                         TenantContext.Scope.of(org.id()),
-                        () -> tx.execute(
-                                status -> quotaUsage.usageAt(org.id(), Instant.parse(start))));
+                        () ->
+                                tx.execute(status ->
+                                        quotaUsage.usageAt(org.id(), Instant.parse(start))));
         assertThat(usageAtStart).containsEntry(org.defaultDepartment(), 1);
 
         mvc.perform(
@@ -266,8 +270,9 @@ class CreateBookingIT {
         usageAtStart =
                 TenantContext.call(
                         TenantContext.Scope.of(org.id()),
-                        () -> tx.execute(
-                                status -> quotaUsage.usageAt(org.id(), Instant.parse(start))));
+                        () ->
+                                tx.execute(status ->
+                                        quotaUsage.usageAt(org.id(), Instant.parse(start))));
         assertThat(usageAtStart).containsEntry(org.defaultDepartment(), 1);
 
         mvc.perform(get("/api/v1/bookings").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
@@ -285,13 +290,16 @@ class CreateBookingIT {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("VEHICLE_UNAVAILABLE"));
 
-        Instant future = Instant.now().plusSeconds(86_400).truncatedTo(
-                java.time.temporal.ChronoUnit.SECONDS);
+        Instant future =
+                Instant.now()
+                        .plusSeconds(86_400)
+                        .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         mvc.perform(
                         post("/api/v1/bookings")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(bookingJson(hubId, "ELECTRIC_BIKE", future.toString(), 30)))
+                                .content(
+                                        bookingJson(hubId, "ELECTRIC_BIKE", future.toString(), 30)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.vehicle.id").value(vehicleId.toString()));
 
@@ -300,22 +308,24 @@ class CreateBookingIT {
                         post("/api/v1/bookings")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(bookingJson(
-                                        hubId,
-                                        "ELECTRIC_BIKE",
-                                        exactHorizon.toString(),
-                                        30)))
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                exactHorizon.toString(),
+                                                30)))
                 .andExpect(status().isCreated());
 
         mvc.perform(
                         post("/api/v1/bookings")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(bookingJson(
-                                        hubId,
-                                        "ELECTRIC_BIKE",
-                                        exactHorizon.plusSeconds(1).toString(),
-                                        30)))
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                exactHorizon.plusSeconds(1).toString(),
+                                                30)))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
@@ -328,9 +338,12 @@ class CreateBookingIT {
                 Map.of("model", "Quota capacity vehicle"),
                 org.id(),
                 hubId);
-        Instant start = Instant.now().plusSeconds(21_600).truncatedTo(
-                java.time.temporal.ChronoUnit.SECONDS);
-        String offsetStart = OffsetDateTime.ofInstant(start, ZoneOffset.ofHoursMinutes(5, 30)).toString();
+        Instant start =
+                Instant.now()
+                        .plusSeconds(21_600)
+                        .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        String offsetStart =
+                OffsetDateTime.ofInstant(start, ZoneOffset.ofHoursMinutes(5, 30)).toString();
 
         mvc.perform(
                         post("/api/v1/bookings")
@@ -338,10 +351,13 @@ class CreateBookingIT {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(bookingJson(hubId, "ELECTRIC_BIKE", offsetStart, 30)))
                 .andExpect(status().isCreated())
-                .andExpect(result -> assertThat(
-                                Instant.parse(com.jayway.jsonpath.JsonPath.read(
-                                        result.getResponse().getContentAsString(), "$.start")))
-                        .isEqualTo(start));
+                .andExpect(result ->
+                        assertThat(
+                                        Instant.parse(
+                                                com.jayway.jsonpath.JsonPath.read(
+                                                        result.getResponse().getContentAsString(),
+                                                        "$.start")))
+                                .isEqualTo(start));
 
         mvc.perform(
                         post("/api/v1/bookings")
@@ -360,8 +376,10 @@ class CreateBookingIT {
                 Map.of("model", "Quota capacity vehicle"),
                 org.id(),
                 hubId);
-        Instant start = Instant.now().plusSeconds(28_800).truncatedTo(
-                java.time.temporal.ChronoUnit.SECONDS);
+        Instant start =
+                Instant.now()
+                        .plusSeconds(28_800)
+                        .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         mvc.perform(
                         post("/api/v1/bookings")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -369,23 +387,26 @@ class CreateBookingIT {
                                 .content(bookingJson(hubId, "ELECTRIC_BIKE", start.toString(), 60)))
                 .andExpect(status().isCreated());
 
-        String alternative = mvc.perform(
-                        post("/api/v1/bookings")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(bookingJson(
-                                        hubId,
-                                        "ELECTRIC_BIKE",
-                                        start.plusSeconds(30 * 60L).toString(),
-                                        30)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("OVERLAP"))
-                .andExpect(jsonPath("$.alternatives.nextFreeStart.start").isNotEmpty())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-        String proposedStart = com.jayway.jsonpath.JsonPath.read(
-                alternative, "$.alternatives.nextFreeStart.start");
+        String alternative =
+                mvc.perform(
+                                post("/api/v1/bookings")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                bookingJson(
+                                                        hubId,
+                                                        "ELECTRIC_BIKE",
+                                                        start.plusSeconds(30 * 60L).toString(),
+                                                        30)))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.code").value("OVERLAP"))
+                        .andExpect(jsonPath("$.alternatives.nextFreeStart.start").isNotEmpty())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String proposedStart =
+                com.jayway.jsonpath.JsonPath.read(
+                        alternative, "$.alternatives.nextFreeStart.start");
 
         mvc.perform(
                         post("/api/v1/bookings")

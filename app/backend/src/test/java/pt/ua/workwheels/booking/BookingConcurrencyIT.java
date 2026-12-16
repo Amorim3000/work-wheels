@@ -157,9 +157,7 @@ class BookingConcurrencyIT {
             RaceCounts counts = runRace(subjects, start.toString());
 
             assertThat(counts.accepted.get()).as("round %s", round).isEqualTo(1);
-            assertThat(counts.quotaRefusals.get())
-                    .as("round %s", round)
-                    .isEqualTo(threads - 1);
+            assertThat(counts.quotaRefusals.get()).as("round %s", round).isEqualTo(threads - 1);
             assertThat(counts.unexpected.get())
                     .as("round %s: %s", round, counts.firstError.get())
                     .isZero();
