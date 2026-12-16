@@ -1,0 +1,78 @@
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/FlywayUpgradeIT.java b/app/backend/src/test/java/pt/ua/workwheels/FlywayUpgradeIT.java
+index 474d4ef..d98e9f1 100644
+--- a/app/backend/src/test/java/pt/ua/workwheels/FlywayUpgradeIT.java
++++ b/app/backend/src/test/java/pt/ua/workwheels/FlywayUpgradeIT.java
+@@ -104,7 +104,7 @@ class FlywayUpgradeIT {
+     void cleanDatabaseMigratesToTheLatestVersion() {
+         var result = flyway("clean_boot", "latest").migrate();
+         assertThat(result.success).isTrue();
+-        assertThat(result.migrationsExecuted).isEqualTo(21);
++        assertThat(result.migrationsExecuted).isEqualTo(22);
+     }
+ 
+     @Test
+@@ -160,7 +160,7 @@ class FlywayUpgradeIT {
+         var result = flywayAs(user, password, schema, "latest").migrate();
+ 
+         assertThat(result.success).isTrue();
+-        assertThat(result.migrationsExecuted).isEqualTo(12); // V10 to V21
++        assertThat(result.migrationsExecuted).isEqualTo(13); // V10 to V22
+         assertThat(
+                         scalar(
+                                 schema,
+@@ -197,7 +197,7 @@ class FlywayUpgradeIT {
+         var result = flyway("upgrade", "latest").migrate();
+ 
+         assertThat(result.success).isTrue();
+-        assertThat(result.migrationsExecuted).isEqualTo(17); // V5 to V21
++        assertThat(result.migrationsExecuted).isEqualTo(18); // V5 to V22
+         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
+         assertThat(
+                         scalar(
+@@ -268,7 +268,7 @@ class FlywayUpgradeIT {
+         var result = flyway("relocation_upgrade", "latest").migrate();
+ 
+         assertThat(result.success).isTrue();
+-        assertThat(result.migrationsExecuted).isEqualTo(2); // V20 and V21
++        assertThat(result.migrationsExecuted).isEqualTo(3); // V20, V21 and V22
+         assertThat(
+                         scalar(
+                                 "relocation_upgrade",
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/acceptance/DepartmentSteps.java b/app/backend/src/test/java/pt/ua/workwheels/acceptance/DepartmentSteps.java
+index ab4c214..ecb194c 100644
+--- a/app/backend/src/test/java/pt/ua/workwheels/acceptance/DepartmentSteps.java
++++ b/app/backend/src/test/java/pt/ua/workwheels/acceptance/DepartmentSteps.java
+@@ -177,9 +177,11 @@ public class DepartmentSteps {
+ 
+     @Given("{string} has no bookings")
+     public void noBookings(String person) {
+-        // No booking module exists (WW-30): nobody has bookings. Asserted, not assumed.
++        // Check the person's state. The booking table exists in the WW-30 composition.
++        verify.sql("DELETE FROM booking WHERE subject = ?").params(subject(person)).update();
+         assertThat(
+-                        verify.sql("SELECT count(*) FROM pg_tables WHERE tablename = 'booking'")
++                        verify.sql("SELECT count(*) FROM booking WHERE subject = ?")
++                                .params(subject(person))
+                                 .query(Long.class)
+                                 .single())
+                 .isZero();
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/organization/AccountConcurrencyIT.java b/app/backend/src/test/java/pt/ua/workwheels/organization/AccountConcurrencyIT.java
+index 997623c..3df6614 100644
+--- a/app/backend/src/test/java/pt/ua/workwheels/organization/AccountConcurrencyIT.java
++++ b/app/backend/src/test/java/pt/ua/workwheels/organization/AccountConcurrencyIT.java
+@@ -25,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
+ import org.springframework.boot.test.context.TestConfiguration;
+ import org.springframework.context.annotation.Bean;
+ import org.springframework.context.annotation.Import;
++import org.springframework.context.annotation.Primary;
+ import org.springframework.core.env.Environment;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.jdbc.datasource.DriverManagerDataSource;
+@@ -69,6 +70,7 @@ class AccountConcurrencyIT {
+     @TestConfiguration(proxyBeanMethods = false)
+     static class Fakes {
+         @Bean
++        @Primary
+         FakeBookings fakeBookings(JdbcClient jdbc) {
+             return new FakeBookings(jdbc);
+         }
