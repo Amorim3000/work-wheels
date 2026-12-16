@@ -374,12 +374,13 @@ class AvailabilityApiIT {
                 .isEqualTo("2026-12-15T14:00:00Z");
     }
 
-    /** RQ-22: only the word {@code now} applies the battery rule; the same instant does not. */
+    /** PO decision of 2026-12-16: this very instant is immediate, however it is written. */
     @Test
-    void theCurrentInstantIsALaterStartAndOnlyTheWordNowChecksTheBattery() {
+    void theCurrentInstantChecksTheBatteryLikeTheWordNowAndFiveMinutesLaterDoesNot() {
         var world = world(5, List.of(HERE.withReading(Reading.of(19, 5))), List.of());
-        assertThat(world.search(Request.at(0, 60)).bikes()).containsExactly(new Listed("EB-1", 19));
         assertThat(world.search(Request.now(60)).bikes()).isEmpty();
+        assertThat(world.search(Request.at(0, 60)).bikes()).isEmpty();
+        assertThat(world.search(Request.at(5, 60)).bikes()).containsExactly(new Listed("EB-1", 19));
     }
 
     // ---- isolation ---------------------------------------------------------------------------
