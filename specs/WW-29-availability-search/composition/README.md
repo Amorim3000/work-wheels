@@ -16,7 +16,7 @@ cd /path/to/empty-directory/app/backend && ./mvnw verify
 
 ## Fixes in code that WW-30 owns
 
-Search and booking share `AvailabilityService`, `JdbcBookingRepository` and the alternatives of the 409 answer, so these defects are in both stories. They are fixed here once. WW-30's branch and worktree were not touched. To take them into WW-30 without merging WW-29, from a checkout at `99f8538`:
+Search and booking share `AvailabilityService`, `JdbcBookingRepository` and the alternatives of the 409 answer, so these defects are in both stories. They are fixed here once. WW-30's branch and worktree were not touched. To take them into WW-30 without merging WW-29, from a checkout at `12ddb51`:
 
 ```bash
 git apply --index specs/WW-29-availability-search/composition/ww30-shared-fixes.patch
@@ -29,5 +29,8 @@ git apply --index specs/WW-29-availability-search/composition/ww30-shared-fixes.
 | Other hubs at the same distance came in no fixed order | RQ-12 asks for the hub id | `NearestHubsTest` (WW-29) |
 | Booking read only bearer tokens | every booking from the web application failed with a `NullPointerException`: the browser session holds an `OidcUser`, not a `Jwt` | `BrowserSessionBookingIT` |
 | Quota and overlap reads went through all past bookings | 911 pages for one search on 10,000 bookings, now 158 ([evidence](../test-design/performance/README.md)) | the existing suites check the same results |
+| What became free within the next 5 minutes was dropped from the next free start, also when the vehicle stays free | a later start, or none, was suggested | `NextFreeStartTest` (WW-29) |
+
+The patch also changes four WW-30 tests. `CreateBookingIT` (two) and `BookingRelocationReassignmentIT` (one) still expected the order of BR20 revision 1, which the PO revoked. `BookingSteps` assumed a fake membership, a hub without coordinates and an `Instant` as SQL parameter; with the other pull requests merged those scenarios failed.
 
 V23 is renumbered with the others before the merge (XD-20).

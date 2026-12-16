@@ -19,7 +19,7 @@ Conventions: ADR 0016 (RFC 9457 `application/problem+json` with top-level `code`
 |---|---|---|
 | `hubId` | yes | UUID. Malformed or missing: 422 `fields.hubId`. Well-formed but unknown or other organization: 404 |
 | `type` | yes | vehicle type name in `VehicleTypeCatalogue.vehicleTypes()`. Malformed or unknown type: 422 `VALIDATION_FAILED` (`fields.type`, aligned with `POST /api/v1/bookings`). Known catalogue type is eligible for every department in the MVP |
-| `start` | yes | `now`, or an ISO-8601 instant with `Z` or an offset. Past instant, no offset, other text: 422. Later than now + 30 days: 422 (exactly +30 days accepted) |
+| `start` | yes | `now`, or an ISO-8601 instant with `Z` or an offset. Past instant, no offset, other text: 422. After now but less than 5 minutes ahead: 422 (exactly 5 minutes accepted; an instant equal to the server clock counts as `now`). Later than now + 30 days: 422 (exactly +30 days accepted) |
 | `durationMinutes` | yes | integer ≥ 1 and ≤ the organization's maximum duration (120 default; 120 accepted, 121 refused). Over the maximum with every other parameter valid: 422 `MAX_DURATION`; any other invalid value: 422 `VALIDATION_FAILED` |
 
 Parameter names equal the body names of `POST /api/v1/bookings` so the page hands the same four values to the booking. Unknown extra parameters are ignored.
@@ -66,7 +66,7 @@ Parameter names equal the body names of `POST /api/v1/bookings` so the page hand
 |---|---|
 | `reason` | `null` when vehicles are listed; `QUOTA_EXCEEDED` when the department's quota blocks the interval (takes precedence); otherwise `NO_VEHICLE_AVAILABLE` |
 | `alternatives` | `null` when vehicles are listed; otherwise an object with `nextFreeStart` (object or `null`) and `otherHubs` (list, at most 3, possibly empty) |
-| `nextFreeStart` | earliest start after the requested one, ≤ now + 30 days, with the same duration, passing the same rules at the same hub including quota; `vehicleCount` = vehicles bookable then |
+| `nextFreeStart` | earliest start after the requested one, ≥ now + 5 minutes and ≤ now + 30 days, with the same duration, passing the same rules at the same hub including quota; `vehicleCount` = vehicles bookable then |
 | `otherHubs` | other hubs of the caller's organization with at least one vehicle bookable for the requested interval; nearest first (great-circle distance from the requested hub, then hub id); empty for `QUOTA_EXCEEDED` |
 
 Alternatives are suggestions: the page repeats the search at that start or hub. They are not held. The `alternatives` object is the one WW-30 places in its 409 bodies. Their time budget and failure rule are open (RQ-21).

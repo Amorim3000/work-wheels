@@ -2,7 +2,7 @@
 
 # Traceability: WW-29
 
-Umbrella Test **WW-44** ("AT-US09 — Availability interval overlap and isolation", To Do, `not-executed`) is the only Xray Test linked to WW-29. Jira says to split it per criterion before implementation (same pattern as WW-108 to WW-115, which are WW-30's and only cross-referenced here). The row-level detail (data, oracle source, expected result) is [test-design/oracle-matrix.md](test-design/oracle-matrix.md); scenarios are in the three files under [test-design/features/](test-design/features/) (74 scenarios, 160 example rows; counts per criterion in the test-design README). Levels: U unit, P property, I integration, C contract, A API (Cucumber), E end-to-end, Perf.
+Umbrella Test **WW-44** ("AT-US09 — Availability interval overlap and isolation", To Do, `not-executed`) is the only Xray Test linked to WW-29. Jira says to split it per criterion before implementation (same pattern as WW-108 to WW-115, which are WW-30's and only cross-referenced here). The row-level detail (data, oracle source, expected result) is [test-design/oracle-matrix.md](test-design/oracle-matrix.md); scenarios are in the three files under [test-design/features/](test-design/features/) (74 scenarios, 162 example rows; counts per criterion in the test-design README). Levels: U unit, P property, I integration, C contract, A API (Cucumber), E end-to-end, Perf.
 
 | Jira AC | Requirements (spec) | Scenarios (feature file; count) | Umbrella scenario | Xray Test | Level |
 |---|---|---|---|---|---|

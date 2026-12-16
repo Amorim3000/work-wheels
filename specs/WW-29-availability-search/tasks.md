@@ -9,13 +9,13 @@ Evidence: [handoff.md](handoff.md) section 2, [test results](test-design/results
 - [x] T002 RQ-01 to RQ-05 answered by the PO on PR #122; order with WW-30 agreed (WW-30 first)
 - [~] T003 Fleet read A1 and route gate implemented as proposed; approval of RQ-09 and RQ-10 pending. **Francisco**
 - [~] T004 `booking` columns and `assign` contract used as WW-30 wrote them; the Jira link direction is unchanged. **Team**
-- [~] T005 WW-30 (`99f8538`) is merged into this branch locally; a rebase on its merged pull request is only possible after that merge. "No migration in this story" no longer holds: V23, see AD-29-05
+- [~] T005 WW-30 (`12ddb51`) is merged into this branch locally; a rebase on its merged pull request is only possible after that merge. "No migration in this story" no longer holds: V23, see AD-29-05
 
 ## Phase 2: Pure rules (AC1, AC2, AC3) — code in WW-30, oracles here
 - [x] T010, T011 [AC2] turnaround before and after: `AvailabilityPictTest`, `AvailabilityPropertiesTest`, acceptance scenarios @AC2
 - [x] T012, T013 [AC1, AC3] battery 19/20 and reading 50/51 s on both clocks: same tests, `AvailabilityApiIT`
 - [x] T014, T015 [AC1] vehicle filter: single-fault model (one broken rule per row) and P1 against the oracle
-- [x] T016 [AC1] ranking: rank follows `VehicleSelector`, including the BR20 decision of 2026-12-16
+- [x] T016 [AC1] ranking: rank follows `VehicleSelector`, including BR20 revision 2 of 2026-12-16
 - [x] T017 reasons: `AvailabilityTest` (WW-30) and `theSharedRuleAloneDecidesTheHalfOpenOverlap`
 
 ## Phase 3: Reads and search service (AC1, AC2, AC6)

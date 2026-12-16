@@ -36,6 +36,6 @@ The rows out of 288/301 ran before `8017744`, which added the test for M10, and 
 
 - **M10 survived the first new suite too.** SQL filters the bookings before the domain sees them, so a wrong `BookingInterval.overlaps` had no effect on an answer. A direct property (`theSharedRuleAloneDecidesTheHalfOpenOverlap`) now holds the rule, and only that test fails under M10.
 - **M7 and M14 live in SQL.** Unit tests cannot see them; they need PostgreSQL.
-- **The PICT rows missed BR20.** When the order changed, the old model stayed green and only the property test failed. The model got a rival with more charge and a gap of 10, 59 or 60 minutes.
+- **The PICT rows missed BR20 twice.** When the order first changed, the model stayed green and only the property test failed; it got a rival with more charge and a gap of 10, 59 or 60 minutes. Revision 2 again gave the same answers for every row until the vehicle itself could have rested an hour.
 
 The controls are chosen by hand and prove only what they break. [Mutation testing](../mutation-testing.md) covers the rest of the code.

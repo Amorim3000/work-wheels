@@ -17,7 +17,7 @@ Read: Jira WW-29 and the umbrella WW-44 (read 2026-12-13), the live Product Spec
 
 ## Method
 Gherkin per acceptance criterion with concrete times and counts; boundary-value and equivalence-class outlines; a golden-master check for the inventory route; an agreement test that runs the same state through search and booking; PICT pairwise/3-way with an independent oracle; jqwik properties and metamorphic relations; a stateful sketch; PIT targets by rule; SLO2 design.
-Gherkin syntax & consolidation: validated with `io.cucumber:gherkin:43.0.0` (3 files, 74 scenarios, 160 pickles, 0 parse errors). Audit note (2026-12-13): 9 redundant scenarios (`L0130`, `L0191`, `L0202`, `L0215`, `L0253`, `L0479`, `L0501`, `L0543`, `L0613`) + 13 bloat pickles are flagged for consolidation with `WW-30` (target 65 scenarios / 134 pickles) upon QA sign-off. Steps are new vocabulary (the existing steps cover only the vehicle inventory); `app/backend/src/test/resources/features/booking/availability.feature` holds the executable subset, one or more scenarios per criterion.
+Gherkin syntax & consolidation: validated with `io.cucumber:gherkin:43.0.0` (3 files, 74 scenarios, 162 pickles, 0 parse errors). Audit note (2026-12-13): 9 redundant scenarios (`L0130`, `L0191`, `L0202`, `L0215`, `L0253`, `L0479`, `L0501`, `L0543`, `L0613`) + 13 bloat pickles are flagged for consolidation with `WW-30` (target 65 scenarios / 134 pickles) upon QA sign-off. Steps are new vocabulary (the existing steps cover only the vehicle inventory); `app/backend/src/test/resources/features/booking/availability.feature` holds the executable subset, one or more scenarios per criterion.
 
 ## Coverage (scenarios / example rows)
 | AC | Scenarios | Rows | Notes |
@@ -26,12 +26,12 @@ Gherkin syntax & consolidation: validated with `io.cucumber:gherkin:43.0.0` (3 f
 | AC2 | 5 | 13 | 11:09/11:10, 40/41 minutes, stored-buffer question, quota excludes buffer |
 | AC3 | 5 | 13 | 49/50/51 s, never reported, two clocks, now + stale (PO-approved scope), telemetry failure |
 | AC4 | 8 | 8 | next free start, gap too short, horizon, other hubs, quota cause, nothing created |
-| AC5 | 13 | 41 | duration, start, malformed values, hub/type, all errors together, order 422 before 404 |
+| AC5 | 13 | 43 | duration, start, malformed values, hub/type, all errors together, order 422 before 404 |
 | AC6 | 10 | 14 | 404 equality, same hub name in two orgs, alternatives leak, RLS, role matrix, department |
 | Advisory (no AC) | 3 | 3 | no-store, no write, repeatable, extra parameters |
 | Inventory unchanged | 6 | 15 | golden master recorded on `20e7711` (`InventoryGoldenMasterIT`) |
 | Agreement and advisory concurrency | 9 | 21 | iff property, ranking, next free start, stale advice, no half-seen booking |
-| Total | 74 | 160 | |
+| Total | 74 | 162 | |
 
 Page (FR-019, SC-005): Playwright with axe, no scenario written in Gherkin because there is no existing page convention. Design: form with hub, type, start (now or date-time), duration; submit with invalid input shows an error in text beside each wrong field and announced to assistive technology (axe: no critical or serious violations); empty state shows the reason and offers to repeat the search at the suggested start or hub; battery unknown text; a visible statement that the result is not a reservation; search plus booking reachable in at most three screens (SLO8); keyboard-only operation. Xray Test: TBD-new-split-of-WW-44-E2E.
 
@@ -62,7 +62,7 @@ WW-44 (AT-US09) has no atomic Tests and no scenario for AC3 or AC4. Proposed spl
 | F-05 | **AC5 "end before start"**: the request has start and duration only. | Mapped to non-positive duration (`AD-29-02`, pending PO validation). Correct the Jira wording. |
 | F-06 | **WW-44 scenario 5** says "using its department identifier"; the request has no department parameter, the department comes from the caller. | The AC6 test is on the hub id plus an ignored extra parameter. Reword. |
 | F-07 | **Failure behaviour**: contract section 3.2 says an exception from the eligibility read means "not eligible", section 5 says any exception is a technical error. | concurrency case C-10 asserts only "nothing listed, nothing written"; status needs a decision. |
-| F-08 | **"Now" is undefined**: BR4 checks the battery only for now. | PO approved `now` as the literal request token on PR #122 (RQ-22); explicit ISO instants use future semantics. |
+| F-08 | **"Now" is undefined**: BR4 checks the battery only for now. | PO approved `now` as the literal request token on PR #122 (RQ-22). Changed on 2026-12-16: an instant equal to the clock is immediate too, other starts are at least 5 minutes ahead. |
 | F-09 | **Stale limit**: the stale limit comes from the shared freshness policy. | PO approved the configured policy value (50 seconds in the current setup) and its boundary semantics on PR #122 (RQ-22). |
 | F-10 | **Past start**: RQ-16 (a few seconds in the past) undecided; any past instant is refused in the proposal. | Boundary scenarios fix the clock; the "slightly past" case is not asserted. |
 | F-11 | **Error code for too-long duration**: MAX_DURATION (BR3/WW-30 Test WW-109) or VALIDATION_FAILED (RQ-07). | `MAX_DURATION`, accepted by the PO on 2026-12-15 ([PR #102](https://github.com/Amorim3000/work-wheels/pull/102#issuecomment-7744043540)). QA validates the oracle. |
@@ -98,7 +98,7 @@ Made by the spec author after review, not by the test designer; no oracle or exp
 | F-05 "end before start" | pending Afonso: RQ-06 |
 | F-06 WW-44 scenario 5 | recorded in traceability.md |
 | F-07 failure behaviour | applied: query contract 3.2 and section 5 now agree |
-| F-08 "now" undefined | approved by PO in PR #122 (RQ-22): literal `now` token |
+| F-08 "now" undefined | approved by PO in PR #122 (RQ-22), changed by the PO on 2026-12-16 (equal instant, 5 minutes) |
 | F-09 stale limit | approved by PO in PR #122 (RQ-22): use shared freshness configuration |
 | F-10 past start | pending Afonso: RQ-16 |
 | F-11 too-long duration code | applied: `MAX_DURATION` (BR3); amendment of XD-14 accepted by the PO on 2026-12-15 ([PR #102](https://github.com/Amorim3000/work-wheels/pull/102#issuecomment-7744043540)) |

@@ -107,6 +107,7 @@ Assumptions, not claims about other branches (branch + path): (a) the `booking` 
 
 ## RQ-22 Definitions the oracles need — closed by PO in PR #122 (2026-12-14)
 - **Decision:** only literal `now` applies immediate-start battery checks; freshness uses the shared configured policy value (50 seconds in current setup).
+- **Changed by the PO on 2026-12-16** ([record](../WW-30-booking/decisions/BR20-priority-2026-12-16.md)): an explicit instant equal to the server clock is immediate too, and any other start must be at least 5 minutes ahead.
 - **Owner:** Product Owner, Afonso, Nuno. (a) "Now" for the battery rule (BR4): only the token `now`, or an instant equal or close to the server clock. (b) The stale limit: BR5 says five publish intervals, this spec says 50 seconds, which assumes a 10-second interval; the freshness policy takes its limit from configuration.
 - **Recommendation:** (a) the token only; (b) take the value from the policy's configuration and state it once.
 

@@ -15,7 +15,7 @@ The audit read the code and broke nine rules on purpose before it read the recor
 | F5, high | T025, T030 and T040 had disappeared from the tasks | original ids restored, work done | [tasks.md](tasks.md) |
 | F6, high | An expected value was changed to match the output, and quota with bookings was never tested | quota tested one booking at a time and by the oracle | `AvailabilityApiIT`, `AvailabilityAgreementIT` |
 | F7, medium | Inventory compared only with itself | recording of `20e7711` | `InventoryGoldenMasterIT` |
-| F8, medium | A scenario said that a start equal to the current instant acts as `now` (against RQ-22) | scenario and design corrected | feature files |
+| F8, medium | A scenario said that a start equal to the current instant acts as `now` (against RQ-22) | scenario and design corrected; later the same day the PO decided that this start *is* immediate, so both were changed again | feature files |
 | F9, medium | k6 counted 404 and 422 as success and checked no structure | every answer compared with the expected one | [performance](test-design/performance/README.md) |
 | F10, medium | Evidence in `/tmp`, composition not reproducible | pinned `compose.sh`, evidence in this folder | [composition](composition/README.md) |
 | F11, medium | Pull request text out of date, nothing pushed | text prepared in the [handoff](handoff.md); not pushed, as instructed | - |
@@ -34,6 +34,8 @@ Found while correcting:
 | Reads of `booking` grew with the history | corrected, V23 |
 | A wrong duration hid a past or too late start (FR-002) | corrected |
 | The list and its alternatives are read in two transactions, so a change between them can show in one only | accepted for advice data; documented under C-5 |
+| The reassignment sweep (WW-30) ran in the middle of two tests that measure telemetry reads and connections | background jobs are off in the search tests |
+| Three WW-30 expectations still followed BR20 revision 1, and its new acceptance steps failed on the composed tree | corrected here and in the shared patch. **WW-30** |
 | Telemetry is read vehicle by vehicle | not changed. **Owner of telemetry** |
 
 ## First review, 2026-12-15

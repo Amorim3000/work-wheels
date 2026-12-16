@@ -131,8 +131,9 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     Then the listed vehicles are exactly "EB-1"
 
   @REQ_WW-29 @AC1 @derived @TEST_TBD-new-split-of-WW-44-AC1
-  # BR20, changed by the PO on 2026-12-16 (specs/WW-30-booking/decisions): EB-B and EB-C ended 130 minutes before, so the battery comes first for all.
-  # The order was EB-D, EB-C, EB-B, EB-A before that decision. QA has not approved the new order yet.
+  # BR20, revision 2 of the PO decision of 2026-12-16 (specs/WW-30-booking/decisions): EB-B, EB-C (130 minutes) and EB-D
+  # (never booked) rested at least 60 minutes, so they precede EB-A (20 minutes) and the battery decides among them.
+  # QA has not reviewed the changed oracle yet.
   Scenario: Listed vehicles come in the order the booking would prefer them
     Given "Outpatient Clinic" holds the vehicles:
       | identifier | type          | state     | active | battery | reading age | previous booking blocked until |
@@ -141,7 +142,7 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | EB-C       | ELECTRIC_BIKE | AVAILABLE | yes    | 90      | 5 s         | 2026-12-15T12:00:00Z           |
       | EB-D       | ELECTRIC_BIKE | AVAILABLE | yes    | 90      | 5 s         | none                           |
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes
-    Then the listed vehicles are, in this order, "EB-A", "EB-D", "EB-C", "EB-B"
+    Then the listed vehicles are, in this order, "EB-D", "EB-C", "EB-B", "EB-A"
 
   @REQ_WW-29 @AC1 @TEST_TBD-new-split-of-WW-44-AC1
   Scenario: The response exposes only the public view of a vehicle
@@ -238,12 +239,16 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | 0       | 2026-12-15T14:00:00Z | listed with battery 0 percent                 |
 
   @REQ_WW-29 @AC1 @TEST_TBD-new-split-of-WW-44-AC1
-  # PO-approved RQ-22: only the literal token "now" invokes immediate-start battery checks; explicit instants use future semantics.
-  # Corrected 2026-12-16: the scenario used to say the opposite of RQ-22. QA has not approved the corrected text yet.
-  Scenario: A start equal to the current instant is a later start, so its battery is not checked
+  # PO decision of 2026-12-16 (specs/WW-30-booking/decisions), which replaces RQ-22 here. QA has not reviewed it yet.
+  Scenario Outline: A start equal to the current instant is immediate, however it is written
     Given "Outpatient Clinic" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", state "AVAILABLE", active, battery 19, fresh reading
-    When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-14T09:00:00Z", duration 60 minutes
-    Then the vehicle "EB-1" is listed with battery 19 percent
+    When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "<start>", duration 60 minutes
+    Then the vehicle "EB-1" is <outcome>
+
+    Examples:
+      | start                | outcome                        |
+      | 2026-12-14T09:00:00Z | not listed                     |
+      | 2026-12-14T09:05:00Z | listed with battery 19 percent |
 
   @REQ_WW-29 @AC1 @TEST_TBD-new-split-of-WW-44-AC1
   # The minimum is the ORGANIZATION rule, not a global constant (spec.md FR-009).
@@ -455,7 +460,7 @@ Feature: Search available vehicles by hub, type and time (WW-29)
 
   @REQ_WW-29 @AC5 @critical @TEST_TBD-new-split-of-WW-44-AC5
   # Horizon BR26: exactly now + 30 days accepted, one second later refused. now = 2026-12-14T09:00:00Z, so the limit is 2027-01-13T09:00:00Z.
-  Scenario Outline: Start boundaries (horizon 30 days)
+  Scenario Outline: Start boundaries (now, or 5 minutes to 30 days ahead)
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "<start>", duration 60 minutes
     Then the response status is <status>
     And <field error>
@@ -463,7 +468,9 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     Examples:
       | start                | status | field error                           |
       | now                  | 200    | the response has no field errors      |
-      | 2026-12-14T09:00:01Z | 200    | the response has no field errors      |
+      | 2026-12-14T09:00:01Z | 422    | the error lists field "start"         |
+      | 2026-12-14T09:04:59Z | 422    | the error lists field "start"         |
+      | 2026-12-14T09:05:00Z | 200    | the response has no field errors      |
       | 2027-01-13T08:59:59Z | 200    | the response has no field errors      |
       | 2027-01-13T09:00:00Z | 200    | the response has no field errors      |
       | 2027-01-13T09:00:01Z | 422    | the error lists field "start"         |
