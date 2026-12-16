@@ -717,8 +717,9 @@ class CreateBookingIT {
                 .andExpect(status().isCreated());
     }
 
+    /** BR20 revision 2 (decisions/BR20-priority-2026-12-16.md): rested vehicles come first. */
     @Test
-    void exactSixtyMinutePreviousBookingGapSwitchesToBatteryPriority() throws Exception {
+    void aSixtyMinuteGapComesBeforeFiftyNineMinutesWithMoreBattery() throws Exception {
         UUID higherBatteryVehicle = registerEbike("WW-BR20-HIGH");
         UUID thresholdVehicle = registerEbike("WW-BR20-THRESHOLD");
         Instant requestStart =
@@ -742,7 +743,7 @@ class CreateBookingIT {
                                                 requestStart.toString(),
                                                 30)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.vehicle.id").value(higherBatteryVehicle.toString()));
+                .andExpect(jsonPath("$.vehicle.id").value(thresholdVehicle.toString()));
     }
 
     @Test
@@ -806,8 +807,9 @@ class CreateBookingIT {
                 .andExpect(jsonPath("$.vehicle.id").value(sixtyMinuteGap.toString()));
     }
 
+    /** BR20 revision 2 (decisions/BR20-priority-2026-12-16.md): rested vehicles come first. */
     @Test
-    void eligibleFiveMinuteGapCanWinByBatteryWhenZeroTurnaroundAllowsIt() throws Exception {
+    void aSixtyMinuteGapComesBeforeAnEligibleFiveMinuteGapWithMoreBattery() throws Exception {
         UUID fiveMinuteGap = registerEbike("WW-BR20-FIVE-ZERO");
         UUID sixtyMinuteGap = registerEbike("WW-BR20-SIXTY-LOW");
         Instant requestStart =
@@ -831,7 +833,7 @@ class CreateBookingIT {
                                                 requestStart.toString(),
                                                 30)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.vehicle.id").value(fiveMinuteGap.toString()));
+                .andExpect(jsonPath("$.vehicle.id").value(sixtyMinuteGap.toString()));
     }
 
     private UUID registerEbike(String prefix) {

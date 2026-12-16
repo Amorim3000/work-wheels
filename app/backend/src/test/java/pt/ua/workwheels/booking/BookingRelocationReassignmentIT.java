@@ -90,7 +90,7 @@ class BookingRelocationReassignmentIT {
     }
 
     @Test
-    void atomicReassignmentUsesGlobalBatteryPriorityAndLoadsFreshTelemetryForFutureBookings() {
+    void atomicReassignmentPrefersARestedVehicleToOneWithMoreBattery() {
         Instant start = Instant.now().plus(6, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES);
         CreateBooking.Result booking = create(start, "br20-reassign-priority");
         UUID highBatteryShorterGap = registerVehicle("BR20-HIGH");
@@ -106,7 +106,7 @@ class BookingRelocationReassignmentIT {
                                 org.id(), sourceVehicleId, Instant.now()));
 
         assertThat(moved).isEqualTo(1);
-        assertThat(vehicleOf(booking.booking().id())).isEqualTo(highBatteryShorterGap);
+        assertThat(vehicleOf(booking.booking().id())).isEqualTo(lowBatteryThresholdGap);
     }
 
     @Test

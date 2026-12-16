@@ -63,6 +63,7 @@ public class BookingSteps {
         departmentId = organization.defaultDepartment();
         employee =
                 fixtures.member(
+                        "db-" + UUID.randomUUID(),
                         organizationId,
                         departmentId,
                         pt.ua.workwheels.organization.api.Role.EMPLOYEE);
@@ -165,8 +166,8 @@ public class BookingSteps {
         UUID foreignHub = UUID.randomUUID();
         fixtures.system(() -> {
             jdbc.sql(
-                            "INSERT INTO hub (id, organization_id, name, location, physical_capacity, version)"
-                                    + " VALUES (?, ?, 'Foreign hub', 'Other city', 5, 0)")
+                            "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version)"
+                                    + " VALUES (?, ?, 'Foreign hub', 'Other city', 40.64, -8.65, 5, 0)")
                     .params(foreignHub, foreign.id())
                     .update();
             return null;
@@ -185,7 +186,9 @@ public class BookingSteps {
         OrganizationFixtures fixtures = new OrganizationFixtures(jdbc, tx);
         UUID secondDepartment =
                 fixtures.department(organizationId, "WW-30 race department " + UUID.randomUUID());
-        String secondEmployee = fixtures.member(organizationId, secondDepartment, Role.EMPLOYEE);
+        String secondEmployee =
+                fixtures.member(
+                        "db-" + UUID.randomUUID(), organizationId, secondDepartment, Role.EMPLOYEE);
         fixtures.system(() -> {
             jdbc.sql("UPDATE department SET quota = 2 WHERE id = ?")
                     .param(secondDepartment)
@@ -245,7 +248,7 @@ public class BookingSteps {
                         .system(() ->
                                 jdbc.sql(
                                                 "SELECT count(*) FROM booking WHERE organization_id = ? AND start_at = ?")
-                                        .params(organizationId, start)
+                                        .params(organizationId, java.sql.Timestamp.from(start))
                                         .query(Integer.class)
                                         .single());
         assertThat(committed).isEqualTo(1);
