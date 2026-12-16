@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingStatus;
@@ -30,7 +31,7 @@ public interface BookingStore {
     Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
             UUID organizationId, List<UUID> vehicleIds, BookingInterval blocked);
 
-    Map<UUID, Instant> previousBlockedUntilByVehicle(
+    Map<UUID, Availability.PreviousBookingFacts> previousBookingByVehicle(
             UUID organizationId, List<UUID> vehicleIds, Instant start);
 
     List<BookingInterval> overlappingQuotaIntervals(

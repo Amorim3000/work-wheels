@@ -155,7 +155,7 @@ public class BookingReassignment implements BookingRelocationReassignment {
         BookingInterval blocked = BookingInterval.of(b.startAt(), b.blockedUntil());
         List<Availability.VehicleFacts> facts =
                 availabilityService.toVehicleFacts(
-                        organizationId, lockedCandidates, blocked, b.startAt(), windowOpen);
+                        organizationId, lockedCandidates, blocked, b.startAt(), true);
         Availability.AssignRequest req =
                 new Availability.AssignRequest(
                         organizationId,

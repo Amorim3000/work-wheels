@@ -5,31 +5,44 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * BR20 deterministic vehicle ranking: largest slack after previous active booking (none =
- * unlimited), highest fresh battery (unknown/stale last), lowest ordinal {@code identifier}, then
- * lowest {@code id}.
- */
+/** BR20 ranking shared by booking assignment and booking reassignment. */
 public final class VehicleSelector {
     public record Candidate(
             UUID id,
             String identifier,
-            Duration slack,
+            Duration gapFromPreviousBooking,
             Integer batteryPercent,
             boolean batteryUnknown) {}
 
-    private static final Comparator<Candidate> ORDER =
-            Comparator.comparing(Candidate::slack, Comparator.nullsFirst(Comparator.reverseOrder()))
-                    .thenComparing(Candidate::batteryUnknown)
+    private static final Duration BATTERY_PRIORITY_GAP = Duration.ofMinutes(60);
+    private static final Comparator<Candidate> BATTERY_ORDER =
+            Comparator.comparing(Candidate::batteryUnknown)
                     .thenComparing(
                             Candidate::batteryPercent,
-                            Comparator.nullsLast(Comparator.reverseOrder()))
+                            Comparator.nullsLast(Comparator.reverseOrder()));
+    private static final Comparator<Candidate> GAP_FIRST =
+            Comparator.comparing(
+                            Candidate::gapFromPreviousBooking,
+                            Comparator.nullsFirst(Comparator.reverseOrder()))
+                    .thenComparing(BATTERY_ORDER)
+                    .thenComparing(Candidate::identifier)
+                    .thenComparing(Candidate::id);
+    private static final Comparator<Candidate> BATTERY_FIRST =
+            BATTERY_ORDER
+                    .thenComparing(
+                            Candidate::gapFromPreviousBooking,
+                            Comparator.nullsFirst(Comparator.reverseOrder()))
                     .thenComparing(Candidate::identifier)
                     .thenComparing(Candidate::id);
 
     private VehicleSelector() {}
 
     public static List<Candidate> rank(List<Candidate> candidates) {
-        return candidates.stream().sorted(ORDER).toList();
+        boolean batteryPriority =
+                candidates.stream()
+                        .map(Candidate::gapFromPreviousBooking)
+                        .anyMatch(gap -> gap != null && gap.compareTo(BATTERY_PRIORITY_GAP) >= 0);
+        Comparator<Candidate> order = batteryPriority ? BATTERY_FIRST : GAP_FIRST;
+        return candidates.stream().sorted(order).toList();
     }
 }

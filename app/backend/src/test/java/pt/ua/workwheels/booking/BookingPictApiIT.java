@@ -1,6 +1,7 @@
 package pt.ua.workwheels.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.jayway.jsonpath.JsonPath;
@@ -129,6 +130,124 @@ class BookingPictApiIT {
         for (Vector vector : vectors) {
             execute(vector);
         }
+    }
+
+    @Test
+    void freshBatteryAtTheConfiguredMinimumIsAcceptedForNowBookings() throws Exception {
+        writeBattery(firstVehicle, 20);
+
+        MvcResult result =
+                mvc.perform(
+                                post("/api/v1/bookings")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"hubId":"%s","type":"ELECTRIC_BIKE","start":"now","durationMinutes":60}
+                                                """
+                                                        .formatted(hubId)))
+                        .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(201);
+        String assignedVehicle =
+                JsonPath.read(result.getResponse().getContentAsString(), "$.vehicle.id");
+        assertThat(assignedVehicle).isEqualTo(firstVehicle.toString());
+        assertThat(committedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void cancelledBookingDoesNotConsumeDepartmentQuota() throws Exception {
+        Instant start = FIXED_NOW.plusSeconds(10_800);
+        Instant end = start.plusSeconds(3_600);
+        db.system(() -> {
+            jdbc.sql("UPDATE department SET quota = 1 WHERE id = ?")
+                    .param(org.defaultDepartment())
+                    .update();
+            return null;
+        });
+        insertBooking(quotaVehicles.getFirst(), org.defaultDepartment(), otherHubId, start, end);
+        db.system(() -> {
+            jdbc.sql(
+                            "UPDATE booking SET status = 'CANCELLED', cancel_reason = 'USER', status_changed_at = now() WHERE subject = 'pict-fixture'")
+                    .update();
+            return null;
+        });
+
+        int before = committedCount();
+        MvcResult result =
+                mvc.perform(
+                                post("/api/v1/bookings")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"hubId":"%s","type":"ELECTRIC_BIKE","start":"%s","durationMinutes":60}
+                                                """
+                                                        .formatted(hubId, start)))
+                        .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(201);
+        assertThat(committedCount()).isEqualTo(before + 1);
+    }
+
+    @Test
+    void turnaroundBufferDoesNotConsumeDepartmentQuota() throws Exception {
+        Instant earlierStart = FIXED_NOW.plusSeconds(14_400);
+        Instant earlierEnd = earlierStart.plusSeconds(1_800);
+        Instant nextStart = earlierEnd.plusSeconds(300);
+        db.system(() -> {
+            jdbc.sql("UPDATE department SET quota = 1 WHERE id = ?")
+                    .param(org.defaultDepartment())
+                    .update();
+            return null;
+        });
+        insertBooking(
+                quotaVehicles.getFirst(),
+                org.defaultDepartment(),
+                otherHubId,
+                earlierStart,
+                earlierEnd);
+
+        MvcResult result =
+                mvc.perform(
+                                post("/api/v1/bookings")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"hubId":"%s","type":"ELECTRIC_BIKE","start":"%s","durationMinutes":30}
+                                                """
+                                                        .formatted(hubId, nextStart)))
+                        .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(201);
+        assertThat(committedCount()).isEqualTo(2);
+    }
+
+    @Test
+    void bookingListDoesNotExposeAnotherOrganizationsRowForTheSameSubject() throws Exception {
+        UUID foreignVehicle =
+                register(otherOrg.id(), foreignHubId, "PICT-FOREIGN", "ELECTRIC_BIKE");
+        Instant start = FIXED_NOW.plusSeconds(10_800);
+        insertBooking(
+                otherOrg.id(),
+                employee,
+                foreignVehicle,
+                otherOrg.defaultDepartment(),
+                foreignHubId,
+                start,
+                start.plusSeconds(3_600));
+
+        MvcResult result =
+                mvc.perform(
+                                get("/api/v1/bookings")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        Integer itemCount =
+                JsonPath.read(result.getResponse().getContentAsString(), "$.items.length()");
+        assertThat(itemCount).isZero();
     }
 
     private void execute(Vector vector) throws Exception {
@@ -340,6 +459,17 @@ class BookingPictApiIT {
 
     private void insertBooking(
             UUID vehicleId, UUID departmentId, UUID bookingHub, Instant start, Instant end) {
+        insertBooking(org.id(), "pict-fixture", vehicleId, departmentId, bookingHub, start, end);
+    }
+
+    private UUID insertBooking(
+            UUID organizationId,
+            String subject,
+            UUID vehicleId,
+            UUID departmentId,
+            UUID bookingHub,
+            Instant start,
+            Instant end) {
         UUID id = UUID.randomUUID();
         db.system(() -> {
             jdbc.sql(
@@ -347,9 +477,9 @@ class BookingPictApiIT {
                                     + " VALUES (?, ?, ?, ?, ?, NULL, ?, 'ELECTRIC_BIKE', 'CONFIRMED', NULL, ?, ?, ?, ?, ?, 0, 120, 20, 15, 0, 'EUR', NULL, NULL, now(), NULL, 0)")
                     .params(
                             id,
-                            org.id(),
+                            organizationId,
                             departmentId,
-                            "pict-fixture",
+                            subject,
                             bookingHub,
                             vehicleId,
                             Timestamp.from(start),
@@ -363,6 +493,7 @@ class BookingPictApiIT {
                     .update();
             return null;
         });
+        return id;
     }
 
     private UUID createHub(Org owner, String name) {

@@ -98,8 +98,8 @@ public class AvailabilityService {
         List<UUID> ids = candidates.stream().map(CandidateVehicle::id).toList();
         Map<UUID, List<BookingInterval>> overlaps =
                 repository.overlappingBlockedByVehicle(organizationId, ids, blockedInterval);
-        Map<UUID, Instant> prevBlocked =
-                repository.previousBlockedUntilByVehicle(organizationId, ids, start);
+        Map<UUID, Availability.PreviousBookingFacts> previousBookings =
+                repository.previousBookingByVehicle(organizationId, ids, start);
         Map<UUID, LatestTelemetry> telByVehicle =
                 loadTelemetry ? telemetry.findByVehicleIds(ids) : Map.of();
 
@@ -124,7 +124,7 @@ public class AvailabilityService {
                             c.relocating(),
                             bf,
                             overlaps.getOrDefault(c.id(), List.of()),
-                            prevBlocked.get(c.id())));
+                            previousBookings.get(c.id())));
         }
         return facts;
     }

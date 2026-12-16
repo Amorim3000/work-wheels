@@ -31,6 +31,9 @@ public final class Availability {
         }
     }
 
+    /** The preceding confirmed booking's unbuffered end and its buffered availability boundary. */
+    public record PreviousBookingFacts(Instant bookingEnd, Instant blockedUntil) {}
+
     public record VehicleFacts(
             UUID id,
             String identifier,
@@ -42,7 +45,7 @@ public final class Availability {
             boolean relocating,
             BatteryFacts battery,
             List<BookingInterval> blockedIntervals,
-            Instant previousBlockedUntil) {}
+            PreviousBookingFacts previousBooking) {}
 
     public record AssignRequest(
             UUID organizationId,
@@ -68,10 +71,10 @@ public final class Availability {
             if (reason != null) {
                 excluded.put(v.id(), reason);
             } else {
-                Duration slack =
-                        v.previousBlockedUntil() == null
+                Duration gapFromPreviousBooking =
+                        v.previousBooking() == null
                                 ? null
-                                : Duration.between(v.previousBlockedUntil(), req.start());
+                                : Duration.between(v.previousBooking().bookingEnd(), req.start());
                 boolean unknownBat =
                         v.battery() == null
                                 || !v.battery().fresh()
@@ -79,7 +82,7 @@ public final class Availability {
                 Integer pct = unknownBat ? null : v.battery().percent();
                 passing.add(
                         new VehicleSelector.Candidate(
-                                v.id(), v.identifier(), slack, pct, unknownBat));
+                                v.id(), v.identifier(), gapFromPreviousBooking, pct, unknownBat));
             }
         }
         return new AssignResult(VehicleSelector.rank(passing), excluded);

@@ -20,6 +20,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.workwheels.booking.application.BookingStore;
+import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingStatus;
@@ -224,32 +225,34 @@ public class JdbcBookingRepository implements BookingStore {
         return map;
     }
 
-    public Map<UUID, Instant> previousBlockedUntilByVehicle(
+    public Map<UUID, Availability.PreviousBookingFacts> previousBookingByVehicle(
             UUID organizationId, List<UUID> vehicleIds, Instant start) {
         if (vehicleIds.isEmpty()) {
             return Map.of();
         }
-        Map<UUID, Instant> map = new HashMap<>();
+        Map<UUID, Availability.PreviousBookingFacts> map = new HashMap<>();
         jdbc.sql(
                         """
-                        SELECT v.id AS vehicle_id, (
-                            SELECT b.blocked_until
-                            FROM booking b
-                            WHERE b.organization_id = ?
-                              AND b.vehicle_id = v.id
-                              AND b.status IN ('CONFIRMED', 'STARTED')
-                              AND b.blocked_until <= ?
-                            ORDER BY b.blocked_until DESC
-                            LIMIT 1) AS prev_blocked_until
+                        SELECT b.vehicle_id, b.end_at, b.blocked_until
                         FROM unnest(?) AS v(id)
+                        CROSS JOIN LATERAL (
+                            SELECT vehicle_id, end_at, blocked_until
+                            FROM booking
+                            WHERE organization_id = ?
+                              AND vehicle_id = v.id
+                              AND status IN ('CONFIRMED', 'STARTED')
+                              AND blocked_until <= ?
+                            ORDER BY blocked_until DESC, end_at DESC, id DESC
+                            LIMIT 1) b
                         """)
-                .params(organizationId, Timestamp.from(start), vehicleIds.toArray(UUID[]::new))
+                .params(vehicleIds.toArray(UUID[]::new), organizationId, Timestamp.from(start))
                 .query((rs, rowNum) -> {
                     UUID vid = rs.getObject("vehicle_id", UUID.class);
-                    Timestamp ts = rs.getTimestamp("prev_blocked_until");
-                    if (ts != null) {
-                        map.put(vid, ts.toInstant());
-                    }
+                    map.put(
+                            vid,
+                            new Availability.PreviousBookingFacts(
+                                    rs.getTimestamp("end_at").toInstant(),
+                                    rs.getTimestamp("blocked_until").toInstant()));
                     return null;
                 })
                 .list();

@@ -204,6 +204,49 @@ class CreateBookingIT {
     }
 
     @Test
+    void turnaroundBufferAppliesToANewBookingBeforeAnExistingBooking() throws Exception {
+        Instant laterStart =
+                Instant.now()
+                        .plusSeconds(14_400)
+                        .truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId, "ELECTRIC_BIKE", laterStart.toString(), 30)))
+                .andExpect(status().isCreated());
+
+        Instant nineMinuteGapStart = laterStart.minusSeconds(39 * 60L);
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                nineMinuteGapStart.toString(),
+                                                30)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OVERLAP"));
+
+        Instant exactBufferStart = laterStart.minusSeconds(40 * 60L);
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                exactBufferStart.toString(),
+                                                30)))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void departmentVehicleTypeRestrictionDoesNotAffectBookingInMvp() throws Exception {
         db.system(() -> {
             jdbc.sql(
@@ -414,6 +457,183 @@ class CreateBookingIT {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(bookingJson(hubId, "ELECTRIC_BIKE", proposedStart, 30)))
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void exactSixtyMinutePreviousBookingGapSwitchesToBatteryPriority() throws Exception {
+        UUID higherBatteryVehicle = registerEbike("WW-BR20-HIGH");
+        UUID thresholdVehicle = registerEbike("WW-BR20-THRESHOLD");
+        Instant requestStart =
+                Instant.now()
+                        .plusSeconds(21_600)
+                        .truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        insertPreviousBooking(higherBatteryVehicle, requestStart, 59, 10);
+        insertPreviousBooking(thresholdVehicle, requestStart, 60, 10);
+        setBattery(higherBatteryVehicle, 90);
+        setBattery(thresholdVehicle, 40);
+        setBattery(vehicleId, 20);
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                requestStart.toString(),
+                                                30)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vehicle.id").value(higherBatteryVehicle.toString()));
+    }
+
+    @Test
+    void ineligibleLongGapDoesNotSwitchTheEligibleCandidatePriority() throws Exception {
+        UUID longerEligibleGap = registerEbike("WW-BR20-ELIGIBLE-LONG");
+        UUID higherBattery = registerEbike("WW-BR20-ELIGIBLE-BATTERY");
+        UUID ineligibleLongGap = registerEbike("WW-BR20-INELIGIBLE-LONG");
+        Instant requestStart =
+                Instant.now()
+                        .plusSeconds(21_600)
+                        .truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        deactivate(vehicleId);
+        insertPreviousBooking(longerEligibleGap, requestStart, 59, 10);
+        insertPreviousBooking(higherBattery, requestStart, 58, 10);
+        insertPreviousBooking(ineligibleLongGap, requestStart, 90, 10);
+        insertPreviousBooking(ineligibleLongGap, requestStart.plusSeconds(5 * 60L), 0, 10);
+        setBattery(longerEligibleGap, 40);
+        setBattery(higherBattery, 90);
+        setBattery(ineligibleLongGap, 100);
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                requestStart.toString(),
+                                                30)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vehicle.id").value(longerEligibleGap.toString()));
+    }
+
+    @Test
+    void turnaroundStillExcludesFiveMinuteGapButZeroTurnaroundAllowsBatteryPriority()
+            throws Exception {
+        UUID fiveMinuteGap = registerEbike("WW-BR20-FIVE-MIN");
+        UUID sixtyMinuteGap = registerEbike("WW-BR20-SIXTY-MIN");
+        Instant requestStart =
+                Instant.now()
+                        .plusSeconds(21_600)
+                        .truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        deactivate(vehicleId);
+        insertPreviousBooking(fiveMinuteGap, requestStart, 5, 10);
+        insertPreviousBooking(sixtyMinuteGap, requestStart, 60, 10);
+        setBattery(fiveMinuteGap, 99);
+        setBattery(sixtyMinuteGap, 40);
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                requestStart.toString(),
+                                                30)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vehicle.id").value(sixtyMinuteGap.toString()));
+    }
+
+    @Test
+    void eligibleFiveMinuteGapCanWinByBatteryWhenZeroTurnaroundAllowsIt() throws Exception {
+        UUID fiveMinuteGap = registerEbike("WW-BR20-FIVE-ZERO");
+        UUID sixtyMinuteGap = registerEbike("WW-BR20-SIXTY-LOW");
+        Instant requestStart =
+                Instant.now()
+                        .plusSeconds(21_600)
+                        .truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        deactivate(vehicleId);
+        insertPreviousBooking(fiveMinuteGap, requestStart, 5, 0);
+        insertPreviousBooking(sixtyMinuteGap, requestStart, 60, 10);
+        setBattery(fiveMinuteGap, 99);
+        setBattery(sixtyMinuteGap, 40);
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                requestStart.toString(),
+                                                30)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vehicle.id").value(fiveMinuteGap.toString()));
+    }
+
+    private UUID registerEbike(String prefix) {
+        return fleet.registerIfAbsent(
+                        prefix + "-" + UUID.randomUUID().toString().substring(0, 8),
+                        "ELECTRIC_BIKE",
+                        Map.of("model", "BR20 selection"),
+                        org.id(),
+                        hubId)
+                .id();
+    }
+
+    private void insertPreviousBooking(
+            UUID previousVehicle, Instant requestStart, long gapMinutes, long turnaroundMinutes) {
+        Instant previousEnd = requestStart.minusSeconds(gapMinutes * 60);
+        Instant previousStart = previousEnd.minusSeconds(30 * 60L);
+        db.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO booking (id, organization_id, department_id, subject, hub_id, destination_hub_id, vehicle_id, vehicle_type, status, cancel_reason, start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version, max_duration_min, min_battery_pct, no_show_min, deposit_cents, deposit_currency, client_request_id, request_fingerprint, created_at, status_changed_at, version)"
+                                    + " VALUES (?, ?, ?, ?, ?, NULL, ?, 'ELECTRIC_BIKE', 'CONFIRMED', NULL, ?, ?, ?, ?, ?, 0, 120, 20, 15, 0, 'EUR', NULL, NULL, now(), NULL, 0)")
+                    .params(
+                            UUID.randomUUID(),
+                            org.id(),
+                            org.defaultDepartment(),
+                            "br20-prior-booking",
+                            hubId,
+                            previousVehicle,
+                            java.sql.Timestamp.from(previousStart),
+                            java.sql.Timestamp.from(previousEnd),
+                            java.sql.Timestamp.from(previousEnd),
+                            java.sql.Timestamp.from(
+                                    previousEnd.plusSeconds(turnaroundMinutes * 60)),
+                            java.sql.Timestamp.from(previousStart.plusSeconds(900)))
+                    .update();
+            return null;
+        });
+    }
+
+    private void deactivate(UUID vehicle) {
+        db.system(() -> {
+            jdbc.sql("UPDATE vehicle SET active = false WHERE id = ?").param(vehicle).update();
+            return null;
+        });
+    }
+
+    private void setBattery(UUID vehicle, int percent) {
+        Instant observedAt = Instant.now().minusSeconds(10);
+        db.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO vehicle_telemetry_state (vehicle_id, battery_percent, hub_id, locked, fault_codes, observed_at, received_at)"
+                                    + " VALUES (?, ?, ?, false, '{}', ?, ?)")
+                    .params(
+                            vehicle,
+                            percent,
+                            hubId.toString(),
+                            java.sql.Timestamp.from(observedAt),
+                            java.sql.Timestamp.from(observedAt))
+                    .update();
+            return null;
+        });
     }
 
     @Test

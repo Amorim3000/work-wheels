@@ -22,7 +22,7 @@ class AvailabilityTest {
             boolean relocating,
             Availability.BatteryFacts battery,
             List<BookingInterval> blockedIntervals,
-            Instant previousBlockedUntil) {
+            Availability.PreviousBookingFacts previousBooking) {
         return new Availability.VehicleFacts(
                 id,
                 identifier,
@@ -34,7 +34,7 @@ class AvailabilityTest {
                 relocating,
                 battery,
                 blockedIntervals,
-                previousBlockedUntil);
+                previousBooking);
     }
 
     private static Availability.AssignRequest req(
@@ -119,7 +119,8 @@ class AvailabilityTest {
                                 false,
                                 new Availability.BatteryFacts(20, true),
                                 List.of(),
-                                START.minusSeconds(1800)));
+                                new Availability.PreviousBookingFacts(
+                                        START.minusSeconds(1800), START.minusSeconds(1200))));
 
         // startsNow=true in LIVE mode: MAINTENANCE, low battery (19 < 20), stale battery excluded.
         Availability.AssignResult liveNow =
@@ -237,5 +238,55 @@ class AvailabilityTest {
                                         null)));
         assertThat(res.ranked()).isEmpty();
         assertThat(res.excluded()).containsEntry(v1, Availability.ExclusionReason.TYPE_MISMATCH);
+    }
+
+    @Test
+    void ranksOnUnbufferedPreviousBookingGapAfterEligibilityFiltering() {
+        UUID highBattery = UUID.fromString("00000000-0000-0000-0000-000000000031");
+        UUID threshold = UUID.fromString("00000000-0000-0000-0000-000000000032");
+        UUID ineligibleLongGap = UUID.fromString("00000000-0000-0000-0000-000000000033");
+        Availability.AssignResult result =
+                Availability.assign(
+                        req(false, Availability.EligibilityMode.LIVE),
+                        List.of(
+                                base(
+                                        highBattery,
+                                        "V-HIGH",
+                                        "AVAILABLE",
+                                        true,
+                                        false,
+                                        new Availability.BatteryFacts(90, true),
+                                        List.of(),
+                                        new Availability.PreviousBookingFacts(
+                                                START.minusSeconds(59 * 60L),
+                                                START.minusSeconds(49 * 60L))),
+                                base(
+                                        threshold,
+                                        "V-THRESHOLD",
+                                        "AVAILABLE",
+                                        true,
+                                        false,
+                                        new Availability.BatteryFacts(40, true),
+                                        List.of(),
+                                        new Availability.PreviousBookingFacts(
+                                                START.minusSeconds(60 * 60L),
+                                                START.minusSeconds(50 * 60L))),
+                                base(
+                                        ineligibleLongGap,
+                                        "V-INELIGIBLE",
+                                        "MAINTENANCE",
+                                        true,
+                                        false,
+                                        new Availability.BatteryFacts(100, true),
+                                        List.of(),
+                                        new Availability.PreviousBookingFacts(
+                                                START.minusSeconds(90 * 60L),
+                                                START.minusSeconds(80 * 60L)))));
+
+        assertThat(result.ranked())
+                .extracting(VehicleSelector.Candidate::id)
+                .containsExactly(highBattery, threshold);
+        assertThat(result.excluded())
+                .containsEntry(ineligibleLongGap, Availability.ExclusionReason.STATE);
     }
 }

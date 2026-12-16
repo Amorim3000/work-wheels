@@ -3,6 +3,7 @@ package pt.ua.workwheels.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -86,6 +87,26 @@ class BookingRelocationReassignmentIT {
         assertThat(moved).isEqualTo(2);
         assertThat(vehicleOf(first.booking().id())).isEqualTo(replacement);
         assertThat(vehicleOf(second.booking().id())).isEqualTo(replacement);
+    }
+
+    @Test
+    void atomicReassignmentUsesGlobalBatteryPriorityAndLoadsFreshTelemetryForFutureBookings() {
+        Instant start = Instant.now().plus(6, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES);
+        CreateBooking.Result booking = create(start, "br20-reassign-priority");
+        UUID highBatteryShorterGap = registerVehicle("BR20-HIGH");
+        UUID lowBatteryThresholdGap = registerVehicle("BR20-LOW");
+        insertPreviousBooking(highBatteryShorterGap, start, 59, 10);
+        insertPreviousBooking(lowBatteryThresholdGap, start, 60, 10);
+        setBattery(highBatteryShorterGap, 90);
+        setBattery(lowBatteryThresholdGap, 40);
+
+        int moved =
+                inOrganizationTransaction(() ->
+                        reassignment.reassignAllForRelocation(
+                                org.id(), sourceVehicleId, Instant.now()));
+
+        assertThat(moved).isEqualTo(1);
+        assertThat(vehicleOf(booking.booking().id())).isEqualTo(highBatteryShorterGap);
     }
 
     @Test
@@ -198,6 +219,48 @@ class BookingRelocationReassignmentIT {
                         org.id(),
                         hubId)
                 .id();
+    }
+
+    private void insertPreviousBooking(
+            UUID vehicleId, Instant requestStart, long gapMinutes, long turnaroundMinutes) {
+        Instant previousEnd = requestStart.minus(gapMinutes, ChronoUnit.MINUTES);
+        Instant previousStart = previousEnd.minus(30, ChronoUnit.MINUTES);
+        db.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO booking (id, organization_id, department_id, subject, hub_id, destination_hub_id, vehicle_id, vehicle_type, status, cancel_reason, start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version, max_duration_min, min_battery_pct, no_show_min, deposit_cents, deposit_currency, client_request_id, request_fingerprint, created_at, status_changed_at, version)"
+                                    + " VALUES (?, ?, ?, ?, ?, NULL, ?, 'ELECTRIC_BIKE', 'CONFIRMED', NULL, ?, ?, ?, ?, ?, 0, 120, 20, 15, 0, 'EUR', NULL, NULL, now(), NULL, 0)")
+                    .params(
+                            UUID.randomUUID(),
+                            org.id(),
+                            org.defaultDepartment(),
+                            "br20-reassignment-prior",
+                            hubId,
+                            vehicleId,
+                            Timestamp.from(previousStart),
+                            Timestamp.from(previousEnd),
+                            Timestamp.from(previousEnd),
+                            Timestamp.from(previousEnd.plus(turnaroundMinutes, ChronoUnit.MINUTES)),
+                            Timestamp.from(previousStart.plus(15, ChronoUnit.MINUTES)))
+                    .update();
+            return null;
+        });
+    }
+
+    private void setBattery(UUID vehicleId, int percent) {
+        Instant observedAt = Instant.now().minusSeconds(10);
+        db.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO vehicle_telemetry_state (vehicle_id, battery_percent, hub_id, locked, fault_codes, observed_at, received_at)"
+                                    + " VALUES (?, ?, ?, false, '{}', ?, ?)")
+                    .params(
+                            vehicleId,
+                            percent,
+                            hubId.toString(),
+                            Timestamp.from(observedAt),
+                            Timestamp.from(observedAt))
+                    .update();
+            return null;
+        });
     }
 
     private int inOrganizationTransaction(java.util.function.Supplier<Integer> work) {
