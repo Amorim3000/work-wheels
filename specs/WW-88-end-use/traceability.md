@@ -94,6 +94,8 @@ The focused Failsafe command and pass result are recorded in [tasks.md](tasks.md
 
 Focused Failsafe `EndTripConcurrencyIT` passed 3/3 including the existing simultaneous-end race. These cover service-level tenant isolation; HTTP route-level cross-organization contracts and the explicit non-BYPASSRLS role assertion remain open.
 
+HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organization boundaries. Initial execution failed for the owner/foreign-hub case (`TRIP_NOT_FOUND`); diagnosis showed service preflight reads ran outside a tenant transaction. After moving those reads into read-only tenant transactions, focused Failsafe passed 5/5. HTTP now returns `TRIP_NOT_FOUND` for another organization's trip and `HUB_NOT_FOUND` for a foreign return hub; fleet state remains `IN_USE`. The test role's explicit non-BYPASSRLS property and broader refusal matrix remain unverified.
+
 ## T041 release reconciliation evidence — 2026-12-16
 
 `DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` injects provider HTTP 500 for the release call, observes `PENDING`, then invokes the real `Reconciler` and verifies the next attempt succeeds with the same idempotency key and ledger state `SUCCEEDED`. The focused class passed 4/4. The test does not restart the application process and does not cover slow/refused provider timing.

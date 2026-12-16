@@ -2,6 +2,8 @@ package pt.ua.workwheels.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -16,8 +18,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.application.EndTripService;
 import pt.ua.workwheels.booking.application.TripStartException;
@@ -28,11 +34,14 @@ import pt.ua.workwheels.support.OrganizationFixtures;
 import pt.ua.workwheels.support.OrganizationFixtures.Org;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
+import pt.ua.workwheels.support.TestTokens;
 
 /** Concurrent end requests exercise booking → trip → vehicle locking in the real database. */
 @SpringBootTest
+@AutoConfigureMockMvc
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class EndTripConcurrencyIT {
+    @Autowired private MockMvc mvc;
     @Autowired private EndTripService endTrip;
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
@@ -48,6 +57,7 @@ class EndTripConcurrencyIT {
     private UUID bookingId;
     private UUID tripId;
     private String subject;
+    private String otherSubject;
 
     @BeforeEach
     void setUp() {
@@ -60,6 +70,16 @@ class EndTripConcurrencyIT {
         otherHubId = fixtures.hub(otherOrg.id(), "Foreign return", 1);
         vehicleId = fixtures.vehicle(org.id(), "IN_USE", true, null);
         subject = "ww88-" + UUID.randomUUID();
+        organizations.member(
+                subject,
+                org.id(),
+                org.defaultDepartment(),
+                pt.ua.workwheels.organization.api.Role.EMPLOYEE);
+        otherSubject =
+                organizations.member(
+                        otherOrg.id(),
+                        otherOrg.defaultDepartment(),
+                        pt.ua.workwheels.organization.api.Role.EMPLOYEE);
         bookingId = UUID.randomUUID();
         tripId = UUID.randomUUID();
         Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
@@ -159,6 +179,58 @@ class EndTripConcurrencyIT {
                 .isInstanceOf(TripStartException.class)
                 .extracting(error -> ((TripStartException) error).code())
                 .isEqualTo("HUB_NOT_FOUND");
+        assertThat(state()).isEqualTo("IN_USE");
+    }
+
+    @Test
+    void endRouteHidesForeignReturnHub() throws Exception {
+        var ownerRead =
+                mvc.perform(
+                                get("/api/v1/trips/{tripId}", tripId)
+                                        .header(
+                                                HttpHeaders.AUTHORIZATION,
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                subject, "work-wheels-employee")))
+                        .andReturn()
+                        .getResponse();
+        assertThat(ownerRead.getStatus()).isEqualTo(200);
+        var foreignHub =
+                mvc.perform(
+                                post("/api/v1/trips/{tripId}/end", tripId)
+                                        .header(
+                                                HttpHeaders.AUTHORIZATION,
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                subject, "work-wheels-employee"))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"hubId\":\"" + otherHubId + "\"}"))
+                        .andReturn()
+                        .getResponse();
+
+        assertThat(foreignHub.getStatus()).isEqualTo(404);
+        assertThat(foreignHub.getContentAsString()).contains("HUB_NOT_FOUND");
+        assertThat(state()).isEqualTo("IN_USE");
+    }
+
+    @Test
+    void endRouteHidesTripOwnedByAnotherOrganization() throws Exception {
+        var response =
+                mvc.perform(
+                                post("/api/v1/trips/{tripId}/end", tripId)
+                                        .header(
+                                                HttpHeaders.AUTHORIZATION,
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                otherSubject,
+                                                                "work-wheels-employee"))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"hubId\":\"" + otherHubId + "\"}"))
+                        .andReturn()
+                        .getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getContentAsString()).contains("TRIP_NOT_FOUND");
         assertThat(state()).isEqualTo("IN_USE");
     }
 

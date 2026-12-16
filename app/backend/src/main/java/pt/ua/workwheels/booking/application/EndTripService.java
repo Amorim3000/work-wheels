@@ -39,6 +39,7 @@ public class EndTripService {
     private final Settlement settlement;
     private final MeterRegistry meters;
     private final Clock clock;
+    private final TransactionTemplate read;
     private final TransactionTemplate tx;
 
     public EndTripService(
@@ -61,17 +62,25 @@ public class EndTripService {
         this.settlement = settlement;
         this.meters = meters;
         this.clock = clock;
+        this.read = new TransactionTemplate(transactions);
+        this.read.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.read.setReadOnly(true);
         this.tx = new TransactionTemplate(transactions);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public Result end(UUID tripId, UUID hubId, String subject) {
         Trip visible =
-                trips.findByIdForOwner(tripId, subject)
-                        .filter(Trip::isProductTrip)
-                        .orElseThrow(() -> new TripStartException("TRIP_NOT_FOUND"));
+                read.execute(status ->
+                        trips.findByIdForOwner(tripId, subject)
+                                .filter(Trip::isProductTrip)
+                                .orElseThrow(() -> new TripStartException("TRIP_NOT_FOUND")));
         HubView destination =
-                hubs.find(hubId).orElseThrow(() -> new TripStartException("HUB_NOT_FOUND"));
+                read.execute(status ->
+                        hubs.find(hubId)
+                                .orElseThrow(() -> new TripStartException("HUB_NOT_FOUND")));
+        if (visible == null || destination == null)
+            throw new IllegalStateException("end-trip validation read returned no value");
         if (!destination.organizationId().equals(visible.organizationId()))
             throw new TripStartException("HUB_NOT_FOUND");
         Result result = tx.execute(status -> finish(visible, destination, subject));

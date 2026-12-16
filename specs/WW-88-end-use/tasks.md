@@ -23,11 +23,11 @@
 ## Phase 3: end transaction (US1, US2, US3, US4)
 
 - [ ] T030 RED Cucumber `features/booking/end-trip.feature` (tags `@REQ_WW-88 @ACn`, `@concurrency`): AC1–AC5 with a fake `Settlement`
-- [~] T031 Partial: end transaction, return route, 422/404/409 mappings and security are implemented; `EndTripServiceTest` covers successful completion/release plus one-time full-hub extension and alternatives. `TripRlsIT` passes; `DepositsContractIT` passes the release retry with the same provider key; `EndTripConcurrencyIT` proves two concurrent end requests produce one `TRIP_ENDED` transition and a completed trip. Full refusal HTTP contract tests remain pending.
+- [~] T031 Partial: end transaction, return route, 422/404/409 mappings and security are implemented; `EndTripServiceTest` covers successful completion/release plus one-time full-hub extension and alternatives. `TripRlsIT` passes; `DepositsContractIT` passes the release retry with the same provider key; `EndTripConcurrencyIT` proves two concurrent end requests produce one `TRIP_ENDED` transition and a completed trip, and HTTP contracts cover hidden foreign trips/hubs. Full refusal HTTP contract matrix remains pending.
 - [~] T032 Partial: end service no longer locks the vehicle separately; `BooleanSupplier` lets Fleet read maintenance/telemetry under its single vehicle lock. Focused Fleet and service tests cover that boundary. The advisory/organization-lock and full hub-order integration tests remain pending.
 - [x] T033 Alternatives are queried after the return transaction commits, only on `HUB_FULL`.
 - [x] T034 Full-hub retry grants only one extension; completed repeat at the same hub is idempotent and repeat at another hub returns `TRIP_COMPLETED_AT_OTHER_HUB`, with no second fleet or settlement call. `EndTripConcurrencyIT` proves simultaneous same-trip requests complete idempotently and emit one lifecycle transition.
-- [~] T035 Partial: `EndTripConcurrencyIT` runs with PostgreSQL RLS and verifies a trip owned by another organization is hidden as `TRIP_NOT_FOUND`, while an owner choosing a hub owned by another organization gets `HUB_NOT_FOUND`; both leave the vehicle unchanged. Route-level HTTP contracts and explicit non-BYPASSRLS verification remain pending.
+- [~] T035 Partial: `EndTripConcurrencyIT` runs with PostgreSQL RLS and verifies a trip owned by another organization is hidden as `TRIP_NOT_FOUND`, while an owner choosing a hub owned by another organization gets `HUB_NOT_FOUND`; service and HTTP requests leave the vehicle unchanged. Explicit non-BYPASSRLS role verification remains pending.
 - [ ] T036 RED+GREEN AC4 and the 422/404 order
 - [ ] T037 After commit: reassignment of future bookings (WW-30 `reassignBooking` via the event, no lock held) for a maintenance return, and lost-event sweep case. Checkpoint: AC1 maintenance branch green
 
@@ -73,6 +73,7 @@
 - `DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` now exercises the real `Reconciler` for failed and successful retry attempts; the integration class passed all four tests.
 - `EndTripConcurrencyIT.simultaneousEndRequestsCompleteAndReturnTheTripExactlyOnce` passed on Testcontainers PostgreSQL: two synchronized end calls returned the completed trip, produced exactly one `TRIP_ENDED` lifecycle row, and left the vehicle available at a hub with capacity 1.
 - `EndTripConcurrencyIT` now passes 3/3: the concurrent end oracle plus the two cross-organization service/RLS boundaries in T035. The isolation assertions verify no fleet state change on refusal; HTTP route-level tenant contracts remain pending.
+- Route-level follow-up: `EndTripConcurrencyIT` now passes 5/5, including HTTP 404 responses `TRIP_NOT_FOUND`/`HUB_NOT_FOUND` for the two cross-organization cases. The HTTP contract exposed an RLS bug: the initial end-trip reads ran outside a transaction and were hidden from even the owner. `EndTripService` now performs trip/hub validation reads in read-only tenant transactions before the write transaction. Explicit non-BYPASSRLS role verification remains open.
 
 ## Dependencies
 
