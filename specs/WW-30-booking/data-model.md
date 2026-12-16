@@ -13,7 +13,7 @@ Owner: the `booking` module (domain classes have no Spring or JPA). The model de
 | `BookingDeadlines` | One pure function, `noShowDeadline(start, end, noShow)`. | Owned here; WW-31 and WW-87 call it. |
 | `BookingStatus` (value) | `CONFIRMED`, `STARTED`, `CANCELLED`, `RELEASED`. | Names are **[PROP]**: the official Figure 3.4 was not readable as text when this was written (RQ-22). |
 | `AcceptedConditions` (value) | The values frozen at acceptance (§4). | XD-09 snapshot values approved by the PO (RQ-03). |
-| `VehicleSelector`, `QuotaPolicy`, `RefusalClassifier`, `BookingRequestPolicy` | Pure domain functions: BR20 ranking, BR2 peak, the single refusal choice for create, change and immediate use (rest-bookings.md), BR3/BR26 validation. | These are the targets of PIT and jqwik (test-strategy.md). |
+| `VehicleSelector`, `QuotaPolicy`, `RefusalClassifier`, `BookingRequestPolicy` | Pure domain functions: BR20 ranking from the filtered candidate set (global gap/battery mode at fixed 60 min), BR2 peak, the single refusal choice for create, change and immediate use (rest-bookings.md), BR3/BR26 validation. | These are the targets of PIT and jqwik (test-strategy.md). |
 
 No `Trip`, `LedgerEntry` or deposit data lives here (WW-87, WW-88, billing).
 
@@ -75,7 +75,7 @@ ALTER TABLE booking ADD CONSTRAINT booking_status_changed_ok
 CREATE INDEX booking_quota ON booking USING gist (department_id, tstzrange(start_at, quota_end, '[)'))
   WHERE status IN ('CONFIRMED','STARTED');                         -- BR2 read
 CREATE INDEX booking_vehicle_previous ON booking (vehicle_id, blocked_until DESC)
-  WHERE status IN ('CONFIRMED','STARTED');                         -- BR20 slack / assignment
+  WHERE status IN ('CONFIRMED','STARTED');                         -- previous lookup: eligibility by blocked_until, paired end_at for BR20
 CREATE INDEX booking_mine ON booking (organization_id, subject, start_at DESC);
 CREATE UNIQUE INDEX booking_idempotency ON booking (organization_id, subject, client_request_id)
   WHERE client_request_id IS NOT NULL;

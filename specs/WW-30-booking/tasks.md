@@ -17,8 +17,8 @@
 - [x] T013 GREEN `BookingInterval`, `RefusalClassifier` (PO-approved RQ-01) and `BookingDeadlines.noShowDeadline = min(start + noShow, end)` (PO-approved RQ-03).
 - [~] T014 RED `QuotaPolicyTest`; seeded checks compare peak to an independent boundary enumerator and check quota monotonicity; jqwik adds 1,000-try P02/P06 and request-window shrink properties. Full generated state-fold/reference suite remains partial.
 - [x] T015 GREEN `QuotaPolicy.peak`.
-- [x] T016 RED `VehicleSelectorTest`; 500 deterministic candidate permutations plus 1,000 jqwik candidate sets check P12 legality (best slack, then battery; tie-break intentionally not asserted).
-- [x] T017 GREEN `VehicleSelector`.
+- [x] T016 RED `VehicleSelectorTest`; 500 deterministic candidate permutations and 1,000 jqwik candidate sets check the updated P12 global ranking oracle (2026-12-16). New focused tests cover the inclusive 60-minute switch, raw booking end versus buffered boundary, unknown/stale battery, and order-independent three-plus candidate selection.
+- [x] T017 GREEN `VehicleSelector`; `Availability` now carries paired preceding `end_at`/`blocked_until` facts so the selector uses the unbuffered gap while eligibility retains the buffered interval.
 - [x] T018 `Booking` aggregate transitions: immutable `swapVehicle` and `cancel(Instant now, CancelReason reason)` are covered by 4 unit tests; creation remains owned by `CreateBooking`, not a domain factory.
 - [x] T019 PIT configured on `booking.domain`; report retained under `test-design/pit/results/`: 84/84 killed, 0 survivors/no-coverage, 93% line coverage. Run used the isolated dependency composition.
 
@@ -29,13 +29,13 @@
 - [x] T021 GREEN migration named `booking` (number at rebase), `FlywayUpgradeIT` counts.
 - [x] T022 [P] A1 and A8 adapters in fleet (`HubVehicles.candidates`, `candidate`) with `HubVehiclesIT`; they join the caller's transaction and scope.
 - [~] T023 [P] A5 is supplied by the WW-86 dependency in the local composition; this branch does not carry its implementation or an updated `AccountConcurrencyIT`.
-- [x] T024 Executable AC1–AC8 coverage across Cucumber/API/Testcontainers: AC1–2 have WW-108/109 tagged Gherkin; AC3 quota/no-persistence, AC4 turnaround, AC5 last-vehicle/quota races, AC6 battery/horizon, AC7 alternative feasibility, and AC8 foreign-tenant isolation have integration or matrix tests. The full 133-row design is not represented as eight standalone Cucumber scenarios.
+- [x] T024 Executable AC1–AC8 coverage across Cucumber/API/Testcontainers: AC1–2 have WW-108/109 tagged Gherkin; AC3 quota/no-persistence, AC4 turnaround, AC5 last-vehicle/quota races, AC6 battery/horizon, AC7 alternative feasibility, and AC8 foreign-tenant isolation have integration or matrix tests. The full 137-row design is not represented as eight standalone Cucumber scenarios.
 - [x] T025 GREEN `application/CreateBooking`, `Availability` (`assign` → `AssignResult`, `EligibilityMode.LIVE`; contract text WW-29), `JdbcBookingRepository`, controller, Problem mapping (23P01 → `OVERLAP`; 55P03/40P01 → 503 `BOOKING_BUSY`, new).
 - [x] T026 `GET /bookings`, `GET /bookings/{id}`.
 - [x] T027 Idempotency (RQ-08) with `IdempotencyIT` and the in-transaction lookup test.
 - [x] T028 Metrics (plan §8).
 
-**Checkpoint 2:** main implementation, PostgreSQL migration/invariant coverage, focused API tests and two executable WW-30 Cucumber scenarios exist. AC3-AC8 have partial coverage in integration/E2E suites; the complete approved 133-scenario design is not executed and several AC/INV oracles remain partial.
+**Checkpoint 2:** main implementation, PostgreSQL migration/invariant coverage, focused API tests and two executable WW-30 Cucumber scenarios exist. AC3-AC8 have partial coverage in integration/E2E suites; the complete 137-scenario design is not executed and several AC/INV oracles remain partial.
 
 ## Phase 3 — Concurrency (AC5)
 - [x] T030 Deterministic two-transaction `BEFORE INSERT` advisory barrier proves the lock control: safe implementation gives 1 acceptance + 1 `QUOTA_EXCEEDED`; in an isolated no-lock mutation both are accepted and the independent oracle fails (`expected 1, but was 2`). Re-run M14: conventional quota selection 30/30 passed; advanced `BookingQuotaNegativeControlIT` detected double admission. Logs: `/tmp/ww30-t055-M14-conventional.log` and `.ww30-t055-M14-advanced.log`; mutant restored, safe-source hash matches. Details: `test-design/pit/results/negative-control-and-comparison.md`.
@@ -47,14 +47,14 @@
 ## Phase 4 — Ports and reassignment
 - [x] T040 `PersonBookingsAdapter` and `VehicleBookingsAdapter` are exercised through their ports in `CreateBookingIT`; `OptionalPortWiringIT` verifies every implemented optional port is an active Spring bean. **Both ports in the first PR with a booking class: this task, T022 and T025 belong to one PR that merges before WW-29, WW-31, WW-87, WW-88.**
 - [x] T041 `CreateBookingIT` reads quota usage at the exact request instant before and after the enforcement refusal; the persisted active booking remains the single counted usage.
-- [~] T042 `Reassignment` (`REQUIRES_NEW`, no caller locks), listener, `ReassignmentSweep` (system-scope listing transaction, per-row organization scope), scheduler; ITs for ranking, no candidate, lost race, lost event, open window, vehicle of another organization, organization binding with no web scope.
+- [~] T042 `Reassignment` (`REQUIRES_NEW`, no caller locks), listener, `ReassignmentSweep` (system-scope listing transaction, per-row organization scope), scheduler; this change adds and passes an atomic future-booking ranking/telemetry IT. No-candidate, lost-race, lost-event, open-window, other-organization and no-web-scope coverage remain as documented before this change.
 - [x] T043 Alternatives integration with WW-29's service (AC7, WW-114).
 
 **Checkpoint 4:** composed dependencies supply the organization and maintenance APIs; local fixture verification is included in the final composition run.
 
 ## Phase 5 — Advanced and non-functional
 - [~] T050 [P] PICT refusal matrix: all 732 generated vectors execute against `POST /api/v1/bookings` with a fixed test clock, synthetic fixtures, independent allowed-fault sets, no-persistence checks, and foreign-tenant non-disclosure; generation checks report 404/404 pairs and 120/84 full-factorial rows. The quota/time/status and role/tenant/operation API matrices are not executed: their source design leaves `lowered_below_use`/`COMPLETED_early` or role `403` outcomes explicitly unresolved/proposed, so a passing oracle cannot be asserted without QA/PO decisions.
-- [~] T051 [P] 13 jqwik properties run 1,000 tries each; five deterministic seeded JUnit checks run 500 cases each. Coverage includes independent quota peak, half-open quota, two-sided buffer boundaries, duration/horizon/offset parsing, quota/window monotonicity, vehicle-choice legality, and a stateful quota/cancellation invariant. API metamorphics now cover offset equivalence, refusal no-op (PICT), quota-usage stability, and alternative feasibility; full P01/P03/P04/reference-fold and generated API stateful sequences remain open.
+- [~] T051 [P] 13 jqwik properties run 1,000 tries each; five deterministic seeded JUnit checks run 500 cases each. Coverage includes independent quota peak, half-open quota, two-sided buffer boundaries, duration/horizon/offset parsing, quota/window monotonicity, BR20 global selection against a separate reference winner and reversed/id-sorted candidate lists, and a stateful quota/cancellation invariant. API metamorphics cover offset equivalence, refusal no-op (PICT), quota-usage stability, and alternative feasibility; full P01/P03/P04/reference-fold and generated API stateful sequences remain open. The BR20 oracle addition still needs independent QA review.
 - [x] T052 [P] Booking UI, Playwright journey and axe (SLO8, T8): final isolated `make e2e BASE_PROJECT=ww30-recovered PORT_OFFSET=40` on the updated booking source passed 120/120 scenarios; the booking journey and screen axe checks passed. The command removed its own project containers, volumes and network. Log: `/tmp/ww30-composition-recovered/.ww30-make-e2e-final-fastpath.log`.
 - [~] T053 Update `app/load/k6-booking-flow.js`; SLO1 run on the WW-84 dataset.
 - [ ] T054 [P] Optional TLC pilot if QA agrees (RQ-20).
@@ -70,6 +70,8 @@
 - [ ] T064 Convergence step: corrected commit and final CI run on the final SHA (row 7).
 - [ ] T065 Human merge of the PR into `main`, then Xray execution imported with the 8 Tests (WW-45 excluded) on the integrated `main` revision (`xray-preflight.py` requires `push` on `main`); new Tests created by QA for the gaps and every `TBD-new-...` tag replaced by the real key before moving features to `app/`.
 - [~] T066 PO and QA acceptance. A merge alone does not close the story.
+- [x] T067 PO decision change (2026-12-16): BR20's conditional global priority, raw `end_at` gap semantics, unchanged eligibility, and unchanged final tie-breaks are recorded in `decisions/BR20-priority-2026-12-16.md`; implementation and focused creation/reassignment tests are updated. The refreshed oracle requires independent QA review and synchronization to Product Spec/Jira/Xray; no QA approval is claimed.
+- [x] T068 Final `make verify` for the BR20 follow-up passed on code/test commit `7c72dd5a08d7689da7a75c47db1a8936d9edce4a`: 861 backend unit and 1,023 integration/Cucumber tests, 0 failures/errors; frontend 249 and production build, simulator 6, setup-env 10, Prometheus and strict docs passed. Log: `/tmp/ww30-br20-make-verify.log`; detailed handoff records scope and E2E applicability. New oracles remain subject to independent review.
 
 
 `[!]` records a missed sequence requirement; it is not a completed task. `[~]` means the listed behavior exists but the full task evidence/acceptance is incomplete. Human review, main CI, merge, Xray execution and final acceptance remain external gates.

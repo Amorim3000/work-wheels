@@ -6,7 +6,7 @@ Designed by an agent in the independent test-design role (QA Manual §2.3, D16) 
 
 | File | What |
 |---|---|
-| [features/](features/) | 10 Gherkin files, **133 scenarios** (outlines counted once): AC1-AC8, cross-cutting interference, SLO journey and load |
+| [features/](features/) | 10 Gherkin files, **137 scenarios** (outlines counted once): AC1-AC8, cross-cutting interference, SLO journey and load |
 | [oracle-matrix.md](oracle-matrix.md) | requirement -> AC -> scenario -> Xray Test -> level -> **oracle source** -> expected, and the list of oracles that need human approval |
 | [concurrency-and-isolation.md](concurrency-and-isolation.md) | 200-attempt races, interference races, linearizability check, tenant isolation, idempotency/restart/failure injection, committed-state checks CS1-CS7 |
 | [properties-and-stateful.md](properties-and-stateful.md) | 14 jqwik properties with generation and shrinking notes, 16 metamorphic relations, stateful model-based sketch |
@@ -29,11 +29,11 @@ Designed by an agent in the independent test-design role (QA Manual §2.3, D16) 
 3. **Negative controls.** Each refusal of AC6 has a control (the same request without the fault is accepted); the unusable vehicle is deliberately ranked first so that a removed filter is caught.
 4. **Committed data, not only HTTP counts** (Product Spec §3.2.2): CS1-CS7, including the monotone "no spurious refusal" check CS4.
 5. **Advanced techniques only where their fault model adds value**: PICT for the AC6 matrix (the quota/time/status and role models are small and are enumerated in full), jqwik with a boundary mixer, metamorphic relations (with their preconditions and a named trap), a stateful model, PIT with a rule-by-rule kill requirement.
-6. **Syntax check & consolidation note.** Validated with `io.cucumber:gherkin:43.0.0` (10 files, 133 scenarios, 298 pickles, 0 parse errors). Audit note (2026-12-13): 7 scenarios (`SCN_AC6_18` PICT wrapper, `SCN_XC_12` microsecond unit check, `SCN_NF_05/06` perf, and 3 redundant `SCN_AC1_17`/`AC4_11`/`AC5_07`) + 28 bloat pickles (`SCN_AC1_15`, `AC2_01`, `AC3_06`, `AC4_01`, `XC_11`) are flagged for consolidation to unit/jqwik/k6 (target 126 scenarios / 256 pickles) upon QA sign-off.
+6. **Syntax check & consolidation note.** The previous validation with `io.cucumber:gherkin:43.0.0` covered 10 files, 133 scenarios and 298 pickles with 0 parse errors (2026-12-13). After this PO follow-up, the same parser validated all 10 files: 137 scenarios, 303 pickles, 0 parse errors (2026-12-16). Audit note (2026-12-13): 7 scenarios (`SCN_AC6_18` PICT wrapper, `SCN_XC_12` microsecond unit check, `SCN_NF_05/06` perf, and 3 redundant `SCN_AC1_17`/`AC4_11`/`AC5_07`) + 28 bloat pickles (`SCN_AC1_15`, `AC2_01`, `AC3_06`, `AC4_01`, `XC_11`) are flagged for consolidation upon QA sign-off. The former target of 126 scenarios / 256 pickles predates the four new scenarios and must be recalculated after QA sign-off.
 
 ### Tags
 
-`@REQ_WW-30` (Feature), `@TEST_<existing Xray key | TBD-new-...>`, `@AC<n>` (or `@XC`, `@SLO1/4/8`), `@SCN_<id>` (stable id), `@critical`, `@concurrency`, `@isolation`, `@pending_po`, `@pending_afonso`, `@contract_proposal`, `@needs_fixture`, `@db_level`, `@pict`, `@e2e`, `@a11y`, `@perf`.
+`@REQ_WW-30` (Feature), `@TEST_<existing Xray key | TBD-new-...>`, `@AC<n>` (or `@XC`, `@SLO1/4/8`), `@SCN_<id>` (stable id), `@critical`, `@concurrency`, `@isolation`, `@pending_po`, `@pending_afonso`, `@pending_qa_review`, `@contract_proposal`, `@needs_fixture`, `@db_level`, `@pict`, `@e2e`, `@a11y`, `@perf`.
 
 ### Step vocabulary
 
@@ -43,7 +43,7 @@ Existing steps reused: "I am signed in as ...", "the response status is {int}", 
 
 | AC | Xray Test | Scenarios | of which `pending_*` | Main techniques |
 |---|---|---:|---:|---|
-| AC1 create | WW-108 (+ split of WW-45 idempotency) | 21 | 7 | BR20 ranking rows, instants, validation outline, idempotency (proposal) |
+| AC1 create | WW-108 (+ split of WW-45 idempotency) | 25 | 13 | BR20 ranking rows include the PO-approved 2026-12-16 update (independent QA review pending), instants, validation outline, idempotency (proposal) |
 | AC2 max duration | WW-109 (+ tz split) | 10 | 3 | 120/121, per-organization maximum, DST, grandfathering |
 | AC3 quota | WW-110 | 17 | 2 | N/N+1, peak simultaneity, adjacency, lowering, buffer excluded, lifecycle status |
 | AC4 buffer | WW-111 (+ tz split) | 13 | 11 | both directions, seconds, per-organization buffer, DST, offsets, DB constraint |
@@ -53,7 +53,7 @@ Existing steps reused: "I am signed in as ...", "the response status is {int}", 
 | AC8 isolation | WW-115 | 13 | 2 | 404 without disclosure, byte equality, RLS as app role, interleaved sessions |
 | Cross-cutting | TBD-new | 12 | 6 | rollback snapshots, maintenance/withdrawal/quota/relocation/deactivation races, instants |
 | SLO1, SLO4, SLO8 | TBD-new | 6 | 1 | Playwright + axe, k6, post-run integrity |
-| **Total** | | **133** | **45** | |
+| **Total** | | **137** | **51** | |
 
 BR1, BR2, BR3 and BR22 (the TDD rules, T6) each have domain-level rows in the oracle matrix so that a failing test can be written before the code and its RED reason is the rule itself. The RED/GREEN **commit history is not designed here**: it must be produced genuinely during implementation (QA Manual: "never reconstruct history").
 
@@ -111,7 +111,7 @@ WW-113 stays the PICT pairwise Test (label `pairwise`) for SCN_AC6_01 and SCN_AC
 
 | Artefact | designed | implemented | executed | approved | imported-to-Xray |
 |---|---|---|---|---|---|
-| Gherkin features (133 scenarios) | yes | no | no | no | no |
+| Gherkin features (137 scenarios) | yes | no | no | no | no |
 | Oracle matrix | yes | no | no | no | no |
 | Concurrency and isolation design | yes | no | no | no | no |
 | jqwik properties, metamorphic relations, stateful sketch | yes | no | no | no | no |

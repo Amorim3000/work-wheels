@@ -37,7 +37,7 @@ Let `F` be the set of faults found in steps 1-2.
 | `HubOwner = foreign` (any other faults) | `HUB_NOT_FOUND`, or a request fault (R1, R2) code; **201 and every 409 code are forbidden** (they would reveal that the hub exists) |
 | always | a refusal never changes the committed state; the body never mentions the other organization |
 
-When `F` is empty and several vehicles are in `U`, the choice is checked by BR20 (most slack, then highest battery) only where the row makes the ranking unambiguous; otherwise membership of `U`.
+When `F` is empty and several vehicles are in `U`, derive one BR20 mode from all of `U`: if no raw previous-booking `end_at` to request-start gap is at least 60 minutes, compare descending gap then fresh battery; otherwise compare fresh battery then descending gap for every member of `U`. Unknown/stale battery is last, then ascending identifier and id. The threshold is fixed for MVP and is not an eligibility rule. This PO-approved oracle (2026-12-16) needs independent QA review; the existing PICT refusal vectors do not assert ranking unless the row explicitly defines enough candidate facts.
 
 ## Worked rows (hand-computed, to be re-derived by the reviewer)
 

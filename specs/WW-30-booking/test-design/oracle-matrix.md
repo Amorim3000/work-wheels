@@ -10,6 +10,7 @@ Every row states where the **expected result comes from**. The column "Oracle so
 |---|---|---|
 | OS-PS-BRn / OS-PS-T31 / OS-PS-UC2 / OS-PS-Sn / OS-PS-SLO | Product Specification (live capture of the Google Doc): Table 3.1 (parameters), Table 3.2 (BR1, BR3, BR4, BR8, BR20, BR22, BR26 and the worked example), Table 3.3 (BR2, BR19), UC2, scenarios S2/S4, Table 4.2 (SLO1, SLO4, SLO8), §5.2 | official |
 | OS-PS-BR17 | Product Baseline / Product Spec BR17 (tenant data only inside the caller's organization; safety net) | official |
+| OS-PO-BR20-2026-12-16 | Explicit PO decision recorded in `decisions/BR20-priority-2026-12-16.md` | PO approved; independent QA oracle review pending |
 | OS-ADR3 / OS-ADR10 / OS-ADR16 | ADR 0003 (booking consistency), ADR 0010 (request and assignment), ADR 0016 (Problem Details, 404 without disclosure, RLS) in the repository | Accepted |
 | OS-XRAY WW-1xx | Xray Test text WW-108..WW-115 (read in Jira 2026-12-13) and Jira WW-30 AC1-AC8 | official, where it conflicts with the Product Spec the conflict is a finding |
 | OS-QA / OS-QA-T8 | QA Manual §2.3 (D16), §3.3, §3.4, §5.2, §5.3-5.5, §6.4 | official |
@@ -31,7 +32,7 @@ Every row states where the **expected result comes from**. The column "Oracle so
 | BR8 | immediate use is a booking starting now with a bounded end | AC1, AC2 | SCN_AC1_05, SCN_AC2_05, SCN_AC3_16 | WW-108, WW-109 |
 | BR17 | tenant data only inside the organization | AC8 | SCN_AC8_*, I1-I12 | WW-115 |
 | BR19 | department fixed at acceptance | AC1, AC3 | SCN_AC1_12, SCN_AC3_14 | WW-108, WW-110 |
-| BR20 | the system chooses: most slack, then highest battery | AC1 | SCN_AC1_07..09, P12, P13 | WW-108 |
+| BR20 | filter eligibility first; gap-first below 60 min, otherwise battery-first across all eligible vehicles; final deterministic ties retained | AC1 | SCN_AC1_07..09, SCN_AC1_22..25, P12, P13 | WW-108; updated oracle review pending |
 | BR22 | turnaround buffer, per organization, default 10 min; excluded from quota | AC4, AC3 | SCN_AC4_*, SCN_AC3_03, 07 | WW-111, WW-110 |
 | BR26 | start at most 30 days ahead | AC6 | SCN_AC6_12..15, P08 | TBD-new-split-of-WW-113-1 |
 | WW-45 sc.6 (time zone offsets) | the real instant is kept | AC4, AC6 | SCN_AC4_10, 11, SCN_AC6_16, SCN_XC_11, 12, P09 | TBD-new-split-of-WW-45-3 |
@@ -52,9 +53,13 @@ Columns: scenario id (tag `@SCN_...` in the feature files, also in the `features
 | SCN_AC1_04 | AC1 | My bookings are listed with the newest start first and never cross a page limit silently | FR-U2, UC2, BR8, BR19, BR20 | WW-108 | API (Cucumber) | OS-PS-UC2; OS-PS-BR20; OS-XRAY | contract_proposal |
 | SCN_AC1_05 | AC1 | An immediate booking starts now and ends now plus the duration (BR8) | FR-U2, UC2, BR8, BR19, BR20 | WW-108 | API (Cucumber) | OS-PS-UC2; OS-PS-BR20; OS-XRAY | - |
 | SCN_AC1_06 | AC1 | Making a booking starts no trip, holds no deposit and does not change the vehicle (ADR 0016, Product Spec lifecycle) | FR-U2, UC2, BR8, BR19, BR20 | WW-108 | API (Cucumber) | OS-PS-UC2; OS-PS-BR20; OS-XRAY | - |
-| SCN_AC1_07 | AC1 | The vehicle with the most slack after its previous booking is chosen, whatever its identifier or battery | BR20 (slack first) | WW-108 | API | OS-PS-BR20 / ADR 0010 (most slack); OS-FIX | - |
-| SCN_AC1_08 | AC1 | With equal slack the vehicle with the highest battery is chosen | BR20 (battery second) | WW-108 | API | OS-PS-BR20 / ADR 0010 | - |
-| SCN_AC1_09 | AC1 | With equal slack and equal battery the choice is deterministic and does not depend on creation order | BR20 (determinism) | WW-108 | API (two fixtures) | Jira "deterministic tie-break"; OS-REF membership | pending_po |
+| SCN_AC1_07 | AC1 | Below 60 minutes for every eligible gap, the largest raw end-to-start gap wins, then fresh battery | BR20 (gap first below threshold) | WW-108 | API / `CreateBookingIT` | OS-PO-BR20-2026-12-16; OS-FIX | independent_qa_review_pending |
+| SCN_AC1_08 | AC1 | Any eligible gap >=60 minutes makes fresh battery first across the entire eligible set | BR20 (global battery first) | WW-108 | API / `CreateBookingIT` | OS-PO-BR20-2026-12-16; OS-FIX | independent_qa_review_pending |
+| SCN_AC1_09 | AC1 | Equal priority keys retain deterministic identifier then id order independent of creation order | BR20 (final tie-break) | WW-108 | API (two fixtures) / `VehicleSelectorTest` | OS-PO-BR20-2026-12-16; OS-FIX | independent_qa_review_pending |
+| SCN_AC1_22 | AC1 | At 59 min gap-first applies; at 60 and 61 min battery-first applies, using raw end_at | BR20 threshold and time source | WW-108 | API / `VehicleSelectorTest` | OS-PO-BR20-2026-12-16; OS-FIX | independent_qa_review_pending |
+| SCN_AC1_23 | AC1 | An ineligible >=60 min candidate cannot switch the ranking mode | BR20 eligible-set selection | WW-108 | API / `AvailabilityTest`, `CreateBookingIT` | OS-PO-BR20-2026-12-16; BR4; OS-FIX | independent_qa_review_pending |
+| SCN_AC1_24 | AC1 | Three or more candidates use one global, input-order-independent mode | BR20 transitive global ordering | WW-108 | unit/property / `VehicleSelectorTest`, `BookingJqwikPropertiesTest` | OS-PO-BR20-2026-12-16; independent reference oracle | independent_qa_review_pending |
+| SCN_AC1_25 | AC1 | The same rule and fresh battery ordering apply to future-booking reassignment | BR20 shared assignment/reassignment selector | WW-108 | integration / `BookingRelocationReassignmentIT` | OS-PO-BR20-2026-12-16; OS-FIX | independent_qa_review_pending |
 | SCN_AC1_10 | AC1 | A vehicle already booked at another time is still a candidate and the booking never touches the other bookings | FR-U2, UC2, BR8, BR19, BR20 | WW-108 | API (Cucumber) | OS-PS-UC2; OS-PS-BR20; OS-XRAY | - |
 | SCN_AC1_11 | AC1 | A destination hub of the same organization is only stored | FR-U2, UC2, BR8, BR19, BR20 | WW-108 | API (Cucumber) | OS-PS-UC2; OS-PS-BR20; OS-XRAY | - |
 | SCN_AC1_12 | AC1 | The booking is charged to the department of the employee at acceptance and keeps it when the employee moves | BR19 | WW-108 | API | OS-PS-BR19 | critical |

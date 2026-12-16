@@ -21,7 +21,7 @@
 | RQ-12 | Fleet additions; WW-30 does not call `reserve` | Francisco | open-window reassignment |
 | RQ-13 | `AccountGuard` (A5) | Francisco | create |
 | RQ-14 | Availability: contract text WW-29, code WW-30 first PR; Jira link | Afonso (WW-29), team (Jira) | create |
-| RQ-15 | Tie-break by identifier | Afonso, QA | WW-108 oracle |
+| RQ-15 | Tie-break by identifier | PO confirmed 2026-12-16 to preserve existing deterministic criteria; QA oracle review pending | WW-108; independent QA review |
 | RQ-16 | Horizon, offsets, past start, stale battery for "now" | PO, QA | WW-113 rows |
 | RQ-17 | Documentation corrections: XD-17 text, Table 4.4 | Francisco (register), PO / document owner | doc |
 | RQ-18 | Sweep ownership and WW-91 event boundary | Sweep covers missed withdrawal/fault events; WW-33 relocation uses atomic reassignment. PO confirmed the two modes and XD-17 order in PR #117 comment #7744041600 | WW-91 AC3 and WW-33 |
@@ -99,6 +99,8 @@ When relocation starts, Booking attempts to reassign every live `CONFIRMED` book
 - Jira: "WW-29 blocks WW-30" and "build it here". Ruled design: one internal `Availability` service; contract text in WW-29 (`availability-query.md`), code in WW-30's first PR (create needs it; ArchUnit forces the ports into that PR anyway); WW-29 adds only the route. **To confirm with Afonso (WW-29):** the `AssignResult`/`ExclusionReason`/`EligibilityMode` shape and the `alternatives` object (`nextFreeStart`, `otherHubs`) written in contracts/required-api-additions.md. **Jira link:** invert or change to "relates to": a request to the team, not edited here. Test design F-08: the algorithm and field names stay `contract_proposal` until WW-29 settles.
 
 ## RQ-15 — Deterministic tie-break
+
+**Decision (2026-12-16):** the PO explicitly confirmed retaining the existing deterministic final order: lowest ordinal `identifier`, then lowest vehicle id. This decision does not constitute QA approval of the refreshed BR20 oracle. The changed oracle is pending independent QA review.
 - Alternatives: lowest vehicle id. Spec: lowest `identifier`, then id, decided in Java, in `VehicleSelector` only (WW-29 and WW-31 cite it). Reason: random UUIDs make oracles unreadable; DB collation can differ from Java order. QA must approve in WW-108.
 
 ## RQ-16 — Time details — DECIDED

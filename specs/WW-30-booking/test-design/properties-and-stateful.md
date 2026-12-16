@@ -1,5 +1,7 @@
 > Status: QA design approval reported by the PO. Independent test design, 2026-12-13. Designed, not executed. Properties, relations and the model are written from BR1-BR4, BR20, BR22, BR26 and the Product Spec examples only.
 
+> BR20 oracle amendment: the 2026-12-16 global-priority rule is PO-approved and locally implemented. The earlier QA design approval does not cover this amendment; independent QA review is pending.
+
 # WW-30: property-based (jqwik), metamorphic and stateful tests
 
 QA Manual basis: §5.2 (jqwik for approved invariants: "preserve seeds, keep explicit boundary cases alongside generated inputs"), §5.5 (metamorphic relations: "agents propose, QA validates preconditions"; stateful exploration; "run without an LLM in ordinary verification"). Everything here needs QA approval of the properties **before** implementation (D16).
@@ -25,8 +27,8 @@ Notation: a *state* is a list of accepted bookings; `accept(state, request)` is 
 | P09 | **Instant invariance.** For any request and any list of offsets (-18:00..+18:00, minutes in {0,15,30,45}), the decision, the stored instants and the response instants are identical for every written form of the same instant | WW-45 sc.6, ADR 0003 | decision equality |
 | P10 | **Order independence of identical demand.** `k` identical requests (same window, same type, same hub, distinct people) against `n` free vehicles and quota `q` accept exactly `min(k, n, q)`, whatever the order | BR1, BR2 | closed form |
 | P11 | **Quota monotonicity.** Lowering the quota never turns a refusal into an acceptance for the same state and request; raising it never turns an acceptance into a refusal (quota fault only) | BR2, QA Manual relation | `Ref` |
-| P12 | **Choice legality (BR20).** The vehicle chosen is time-free and usable, and no usable time-free vehicle has strictly more slack; among equal slack none has strictly more battery. The tie-break is not asserted (RQ-15) | BR20 | `Ref.legalChoices` |
-| P13 | **Determinism.** Same state and request give the same vehicle, for any permutation of the candidate list | Jira "deterministic tie-break" | equality over permutations |
+| P12 | **Choice legality (BR20).** Filter by existing eligibility first. Compute one ranking mode from the full eligible set: gap-first if every raw previous `end_at` to request-start gap is <60 minutes (no previous reservation keeps the established unbounded gap), otherwise battery-first for all eligible vehicles. The selected candidate is the independent lexicographic winner with fresh batteries before stale/unknown, then the second key, lowest ordinal identifier, and lowest id. The threshold is fixed and is not an eligibility/configuration rule. | PO decision 2026-12-16 | Independent oracle `referenceWinner` in `BookingJqwikPropertiesTest`; QA review pending |
+| P13 | **Determinism.** Same state and request give the same vehicle, for any permutation of the candidate list; equal ranking keys resolve by ordinal identifier, then vehicle id | PO decision 2026-12-16 preserves existing deterministic ties | equality against `referenceWinner` over permutations; QA review pending |
 | P14 | **Cancellation restores.** For any state `S` and accepted `b`, removing `b` yields feasibility of any request that was feasible in `S` (monotone constraints) | BR1, BR2 | `Ref` |
 
 ### 2.1 Generation strategy
@@ -62,7 +64,7 @@ Preconditions are part of each relation; a relation applied outside them is fals
 | MR10 | **Refusal is a no-op** | a refused request | any read (my bookings, quota usage, availability) before and after is identical |
 | MR11 | **Search/booking agreement** (needs WW-29) | no contention | "available" in the search for (hub, type, start, duration) iff the booking is accepted; the proposed alternative start/hub, when booked, is accepted |
 | MR12 | **Quota monotonicity** (QA Manual) | same state and request | lowering the quota cannot admit a refused request; raising it cannot refuse an accepted one |
-| MR13 | **Battery monotonicity at "now"** | start = now only | raising V1's battery cannot turn an acceptance into a refusal; for a future start the battery has no effect at all |
+| MR13 | **Battery monotonicity at "now" and rank effect in future** | starts now and future | at now, raising battery cannot turn acceptance into refusal and eligibility remains unchanged; for future starts battery is not an eligibility filter but can affect BR20 ranking, including the global battery-first mode |
 | MR14 | **Cancel/rebook round trip** (WW-31 or fixture) | accepted booking `b` | cancel `b` then repeat the same request: accepted, on a vehicle with the same rank, and the counts equal those before `b` |
 | MR15 | **Alternative feasibility** | refusal with an alternative `(hub, start)` | booking at that hub/start with the same type and duration is accepted when nothing else changed; any earlier minute at that hub is refused (minimality, minute grid) |
 | MR16 | **Duplicate-key replay** (proposal) | same `Idempotency-Key` | identical body, one committed booking |
@@ -98,6 +100,6 @@ Goal: find sequences of operations whose combination breaks an invariant that si
 ## 5. Open points for QA review
 
 1. Frozen buffer per booking (P01, MR2 with changing buffers) is `@pending_po`; the model accepts a switch `bufferPolicy = FROZEN | CURRENT`.
-2. The ranking tie-break is not asserted (P12, P13).
+2. The 2026-12-16 BR20 ranking and tie-break oracle is PO-approved; independent QA review is pending. The previous QA approval does not cover it.
 3. The status set that holds quota after an early return is `@pending_po` (XD-22): a model flag `quotaEndsAtActualEnd`.
 4. `Ref` must be approved as an oracle before P03 is trusted.
