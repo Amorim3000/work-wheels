@@ -3,7 +3,10 @@ package pt.ua.workwheels.acceptance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.jayway.jsonpath.JsonPath;
 import io.cucumber.java.After;
@@ -17,11 +20,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.AuthentikClient;
+import pt.ua.workwheels.organization.MailerProbe;
 import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.support.ContainerSessions;
 import pt.ua.workwheels.support.FleetTestConfiguration;
@@ -41,9 +46,11 @@ public class AccessSteps {
     private static final UUID OPERATOR = UUID.fromString("bf1e5b18-4b4e-42df-874e-899838608531");
     private static final UUID OPERATIONS = UUID.fromString("b9d0a4dd-3527-4fdd-88e9-9291c503a0f1");
 
-    private record Person(String subject, Role role) {
-        String group() {
-            return "work-wheels-" + role.name().toLowerCase().replace('_', '-');
+    private record Person(String subject, List<Role> roles) {
+        List<String> groups() {
+            return roles.stream()
+                    .map(role -> "work-wheels-" + role.name().toLowerCase().replace('_', '-'))
+                    .toList();
         }
     }
 
@@ -108,11 +115,23 @@ public class AccessSteps {
         } else {
             db.member(subject, org.id(), org.defaultDepartment(), role);
         }
-        people.put(name, new Person(subject, role));
+        people.put(name, new Person(subject, List.of(role)));
+    }
+
+    @Given("{string} also holds the role {string}")
+    public void alsoHolds(String name, String role) {
+        Person person = people.get(name);
+        db.addRole(person.subject(), Role.valueOf(role));
+        people.put(
+                name,
+                new Person(
+                        person.subject(),
+                        Stream.concat(person.roles().stream(), Stream.of(Role.valueOf(role)))
+                                .toList()));
     }
 
     private String bearer(Person person) {
-        return TestTokens.token(person.subject(), person.group());
+        return TestTokens.token(person.subject(), person.groups().toArray(String[]::new));
     }
 
     /** Addresses are unique per scenario, because a pending invitation is unique per address. */
@@ -134,6 +153,40 @@ public class AccessSteps {
     @When("{string} invites {string} as {string} into {string}")
     public void invites(String inviter, String email, String role, String org) {
         invite(inviter, email, role, "WW-Operator".equals(org) ? OPERATOR : orgs.get(org).id());
+    }
+
+    @When("{string} invites {string} into {string} with the extra field {string}")
+    public void invitesWithExtraField(String inviter, String email, String org, String field) {
+        String extra =
+                switch (field) {
+                    case "roles" -> "[\"ADMIN\"]";
+                    case "status" -> "\"ACCEPTED\"";
+                    case "inviter" -> "\"" + people.get("root.admin").subject() + "\"";
+                    default -> throw new IllegalArgumentException(field);
+                };
+        api.signInWithToken(bearer(people.get(inviter)));
+        api.send(
+                "POST",
+                "/api/v1/invitations",
+                "{\"email\":\"%s\",\"name\":\"Synthetic Person\",\"role\":\"EMPLOYEE\",\"organizationId\":\"%s\",\"%s\":%s}"
+                        .formatted(address(email), orgs.get(org).id(), field, extra));
+    }
+
+    @Then("no invitation, identity or e-mail exists for {string}")
+    public void noTraceOf(String email) {
+        assertThat(
+                        db.system(() ->
+                                jdbc.sql("SELECT count(*) FROM invitation WHERE email = ?")
+                                        .param(address(email))
+                                        .query(Long.class)
+                                        .single()))
+                .isZero();
+        verify(authentik, never())
+                .createInvitation(
+                        anyString(),
+                        any(),
+                        argThat(data -> data != null && data.containsValue(address(email))));
+        MailerProbe.verifyNoMailTo(server, address(email));
     }
 
     @Given("{string} invited {string} as {string} into {string}")
@@ -277,7 +330,7 @@ public class AccessSteps {
 
     @When("{string} signs in through the browser")
     public void signsIn(String name) {
-        signIn(name, Instant.now(), Map.of("groups", List.of(people.get(name).group())));
+        signIn(name, Instant.now(), Map.of("groups", people.get(name).groups()));
     }
 
     @Given("{string} is signed in through the browser")
@@ -292,7 +345,7 @@ public class AccessSteps {
         signIn(
                 name,
                 Instant.now().minusSeconds(minutes * 60L + seconds),
-                Map.of("groups", List.of(people.get(name).group())));
+                Map.of("groups", people.get(name).groups()));
     }
 
     @When("{string} signs in through the browser with the ADMIN group")
@@ -431,7 +484,8 @@ public class AccessSteps {
                     case "an expired token" -> defective(carla, Defect.EXPIRED);
                     case "a token from another issuer" -> defective(carla, Defect.OTHER_ISSUER);
                     case "a token with another audience" -> defective(carla, Defect.OTHER_AUDIENCE);
-                    case "an ID token" -> TestTokens.idToken(carla.subject(), carla.group());
+                    case "an ID token" ->
+                            TestTokens.idToken(carla.subject(), carla.groups().get(0));
                     case "a token with the signature algorithm none" ->
                             defective(carla, Defect.UNSIGNED);
                     case "an empty bearer value" -> "";
@@ -444,7 +498,7 @@ public class AccessSteps {
     }
 
     private static String defective(Person person, Defect defect) {
-        return TestTokens.defective(person.subject(), defect, person.group());
+        return TestTokens.defective(person.subject(), defect, person.groups().get(0));
     }
 
     @Then("the response sets no cookie")
@@ -515,7 +569,7 @@ public class AccessSteps {
                                 CucumberSpringConfiguration.SIGN_IN,
                                 carla.subject(),
                                 Instant.now(),
-                                Map.of("groups", List.of(carla.group())));
+                                Map.of("groups", List.of(carla.groups().get(0))));
                         yield Map.of("X-XSRF-TOKEN", other.csrfToken());
                     }
                 };

@@ -53,19 +53,73 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
   @TEST_pending @AC1 @AC1a
   Scenario Outline: Who may invite which role
     When "<inviter>" invites "new.person@a.example" as "<role>" into "<organization>"
+    Then the response status is 201
+    And the number of pending invitations for "new.person@a.example" is 1
+
+    Examples:
+      | inviter      | role           | organization |
+      | root.admin   | FLEET_MANAGER  | WW-Operator  |
+      | root.admin   | CLIENT_MANAGER | Org-A        |
+      | felipe.fleet | CLIENT_MANAGER | Org-A        |
+      | felipe.fleet | TECHNICIAN     | WW-Operator  |
+      | carla.a      | EMPLOYEE       | Org-A        |
+
+  @TEST_pending @AC1 @AC1a
+  Scenario Outline: Inviting a role outside the inviter's authority is 403 and leaves no trace
+    When "<inviter>" invites "new.person@a.example" as "<role>" into "<organization>"
+    Then the response status is 403
+    And the error code is "ACCESS_DENIED"
+    And no invitation, identity or e-mail exists for "new.person@a.example"
+
+    Examples:
+      | inviter      | role           | organization |
+      | root.admin   | ADMIN          | WW-Operator  |
+      | root.admin   | TECHNICIAN     | WW-Operator  |
+      | root.admin   | EMPLOYEE       | Org-A        |
+      | felipe.fleet | ADMIN          | WW-Operator  |
+      | felipe.fleet | FLEET_MANAGER  | WW-Operator  |
+      | felipe.fleet | EMPLOYEE       | Org-A        |
+      | carla.a      | ADMIN          | Org-A        |
+      | carla.a      | FLEET_MANAGER  | WW-Operator  |
+      | carla.a      | TECHNICIAN     | WW-Operator  |
+      | carla.a      | CLIENT_MANAGER | Org-A        |
+      | carla.a      | EMPLOYEE       | Org-B        |
+      | ana.a        | EMPLOYEE       | Org-A        |
+      | tiago.tech   | TECHNICIAN     | WW-Operator  |
+
+  @TEST_pending @AC1 @AC1a
+  Scenario Outline: Someone with several roles may invite the union of their rows and nothing more
+    Given "<person>" also holds the role "<second role>"
+    When "<person>" invites "new.person@a.example" as "<role>" into "<organization>"
     Then the response status is <status>
     And the number of pending invitations for "new.person@a.example" is <pending>
 
     Examples:
-      | inviter      | role           | organization | status | pending |
-      | carla.a      | EMPLOYEE       | Org-A        | 201    | 1       |
-      | carla.a      | CLIENT_MANAGER | Org-A        | 403    | 0       |
-      | carla.a      | ADMIN          | Org-A        | 403    | 0       |
-      | carla.a      | EMPLOYEE       | Org-B        | 403    | 0       |
-      | felipe.fleet | CLIENT_MANAGER | Org-A        | 201    | 1       |
-      | felipe.fleet | TECHNICIAN     | WW-Operator  | 201    | 1       |
-      | felipe.fleet | ADMIN          | WW-Operator  | 403    | 0       |
-      | ana.a        | EMPLOYEE       | Org-A        | 403    | 0       |
+      | person       | second role | role           | organization | status | pending |
+      | felipe.fleet | ADMIN       | FLEET_MANAGER  | WW-Operator  | 201    | 1       |
+      | felipe.fleet | ADMIN       | CLIENT_MANAGER | Org-A        | 201    | 1       |
+      | felipe.fleet | ADMIN       | TECHNICIAN     | WW-Operator  | 201    | 1       |
+      | felipe.fleet | ADMIN       | EMPLOYEE       | Org-A        | 403    | 0       |
+      | felipe.fleet | ADMIN       | ADMIN          | WW-Operator  | 403    | 0       |
+      | tiago.tech   | ADMIN       | FLEET_MANAGER  | WW-Operator  | 201    | 1       |
+      | tiago.tech   | ADMIN       | TECHNICIAN     | WW-Operator  | 403    | 0       |
+      | felipe.fleet | TECHNICIAN  | FLEET_MANAGER  | WW-Operator  | 403    | 0       |
+      | carla.a      | EMPLOYEE    | EMPLOYEE       | Org-A        | 201    | 1       |
+      | carla.a      | EMPLOYEE    | CLIENT_MANAGER | Org-A        | 403    | 0       |
+
+  @TEST_pending @AC1 @AC1a
+  Scenario Outline: An invitation with a field outside the contract is refused and leaves no trace
+    # PO decision of 2026-12-16 (decisions.md): 400, where such a field used to be ignored.
+    When "carla.a" invites "new.person@a.example" into "Org-A" with the extra field "<field>"
+    Then the response status is 400
+    And the error code is "INVALID_REQUEST"
+    And no invitation, identity or e-mail exists for "new.person@a.example"
+
+    Examples:
+      | field   |
+      | roles   |
+      | status  |
+      | inviter |
 
   @TEST_pending @AC1 @AC1a
   Scenario: An address with a live invitation is a conflict that does not name the other organization
