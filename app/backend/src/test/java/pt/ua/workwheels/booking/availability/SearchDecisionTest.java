@@ -167,4 +167,18 @@ class SearchDecisionTest {
         assertThat(later.getFirst().batteryObservedAt())
                 .isEqualTo(AvailabilityScenario.NOW.minusSeconds(50));
     }
+
+    @Test
+    void theTelemetryOfVehiclesAtOtherHubsIsNotRead() {
+        UUID here = world.vehicles.getFirst().id();
+        for (int i = 0; i < 3; i++) {
+            world.add(
+                    Bike.at(Place.NEAR, "EB-N" + i),
+                    InMemoryAvailabilityWorld.OWN_ORGANIZATION,
+                    world.hubIds.get(Place.NEAR),
+                    false);
+        }
+        search(here(), "now", "30");
+        assertThat(world.telemetryAsked).containsExactly(here);
+    }
 }

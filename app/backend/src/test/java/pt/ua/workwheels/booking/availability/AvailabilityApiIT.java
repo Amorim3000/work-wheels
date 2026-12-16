@@ -3,11 +3,15 @@ package pt.ua.workwheels.booking.availability;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -60,6 +64,7 @@ class AvailabilityApiIT {
     @Autowired JdbcClient jdbc;
     @Autowired TransactionTemplate tx;
     @Autowired HubVehicles hubVehicles;
+    @Autowired MeterRegistry meters;
 
     private PostgresAvailabilityWorld world(int quota, List<Bike> bikes, List<Slot> slots) {
         return new PostgresAvailabilityWorld(
@@ -531,6 +536,45 @@ class AvailabilityApiIT {
                         world.own.id().toString(),
                         world.hubs.get(Place.REQUESTED).toString(),
                         world.bikes.getFirst().toString());
+    }
+
+    /** FR-023: each search is counted once, under the outcome the caller got. */
+    @Test
+    void everySearchIsCountedOnceUnderItsOutcome() {
+        var free = world(5, List.of(HERE), List.of());
+        var busy = world(5, List.of(HERE), List.of(Slot.confirmed(0, false, 1_740, 1_800)));
+        var full =
+                world(
+                        1,
+                        List.of(HERE, Bike.at(Place.REQUESTED, "EB-2")),
+                        List.of(Slot.confirmed(0, true, 1_740, 1_800)));
+        var unknownHub = parameters(free);
+        unknownHub.put("hubId", UUID.randomUUID().toString());
+        var tooLong = parameters(free);
+        tooLong.put("durationMinutes", "121");
+        Map<String, Runnable> searches =
+                Map.of(
+                        "found", () -> free.get(TOMORROW),
+                        "empty", () -> busy.get(TOMORROW),
+                        "quota", () -> full.get(TOMORROW),
+                        "hub_not_found", () -> free.get(free.token(), unknownHub),
+                        "validation", () -> free.get(free.token(), tooLong));
+        searches.forEach((outcome, search) -> {
+            var expected = new TreeMap<>(counted());
+            expected.merge(outcome, 1.0, Double::sum);
+            search.run();
+            assertThat(counted()).isEqualTo(expected);
+        });
+    }
+
+    private Map<String, Double> counted() {
+        return meters.find("workwheels.availability.searches").counters().stream()
+                .collect(
+                        Collectors.toMap(
+                                c -> c.getId().getTag("outcome"),
+                                Counter::count,
+                                Double::sum,
+                                TreeMap::new));
     }
 
     /** V3: the whole tenant data is the same before and after a search, found or empty. */

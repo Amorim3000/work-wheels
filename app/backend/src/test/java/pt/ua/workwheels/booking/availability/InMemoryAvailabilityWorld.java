@@ -89,6 +89,7 @@ public class InMemoryAvailabilityWorld implements AvailabilityWorld {
     final SimpleMeterRegistry meters = new SimpleMeterRegistry(SimpleConfig.DEFAULT, stopwatch);
     final AvailabilityScenario scenario;
     int telemetryReads;
+    final List<UUID> telemetryAsked = new ArrayList<>();
     Runnable onFleetRead = () -> {};
     Optional<UUID> department = Optional.of(OWN_DEPARTMENT);
     Function<UUID, Optional<UseRules>> rules;
@@ -393,11 +394,8 @@ public class InMemoryAvailabilityWorld implements AvailabilityWorld {
                 Hubs.class,
                 Map.of(
                         "find",
-                        args ->
-                                hubs.stream()
-                                        .filter(h -> h.organizationId().equals(OWN_ORGANIZATION))
-                                        .filter(h -> h.id().equals(args[0]))
-                                        .findFirst(),
+                        // Finds any hub: the search must check the organization itself (XD-16).
+                        args -> hubs.stream().filter(h -> h.id().equals(args[0])).findFirst(),
                         "list",
                         args ->
                                 hubs.stream()
@@ -422,6 +420,7 @@ public class InMemoryAvailabilityWorld implements AvailabilityWorld {
             @Override
             public Optional<LatestTelemetry> findByVehicleId(UUID vehicleId) {
                 telemetryReads++;
+                telemetryAsked.add(vehicleId);
                 return Optional.ofNullable(telemetry.get(vehicleId));
             }
         };

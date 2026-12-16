@@ -2,6 +2,7 @@ package pt.ua.workwheels.booking.availability;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -129,6 +130,7 @@ class AvailabilityFailureIT {
     @Autowired JdbcClient jdbc;
     @Autowired TransactionTemplate tx;
     @Autowired Faults faults;
+    @Autowired MeterRegistry meters;
     @LocalServerPort int port;
 
     private PostgresAvailabilityWorld world(List<Bike> bikes, List<Slot> slots) {
@@ -156,9 +158,15 @@ class AvailabilityFailureIT {
         }
     }
 
+    private double failures() {
+        return meters.counter("workwheels.availability.searches", "outcome", "error").count();
+    }
+
     private void failsWithoutAnAnswer(PostgresAvailabilityWorld world) throws Exception {
         String before = AvailabilityApiIT.fingerprint(world);
+        double failures = failures();
         HttpResponse<String> response = search(world);
+        assertThat(failures()).isEqualTo(failures + 1);
         assertThat(response.statusCode()).isEqualTo(500);
         assertThat(response.body())
                 .doesNotContain(
