@@ -20,6 +20,7 @@ import random
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -352,6 +353,7 @@ def main():
     parser.add_argument("--duration", default="2m")
     parser.add_argument("--warm-up", default="30s")
     options = parser.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that the container and the backend are always removed
     options.out.mkdir(parents=True, exist_ok=True)
     base = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
     data = Dataset(base)
