@@ -6,6 +6,7 @@ import http from "k6/http";
 import exec from "k6/execution";
 import { check, sleep } from "k6";
 import { Rate } from "k6/metrics";
+import { validSearch } from "./lib/availability.js";
 
 const BASE = __ENV.BASE_URL || "http://localhost:8080";
 const TOKENS = (__ENV.TOKENS || "").split(",").filter(Boolean);
@@ -80,9 +81,15 @@ export function setup() {
     `${BASE}/api/v1/availability?hubId=${encodeURIComponent(hubsByToken[0][0])}&type=${encodeURIComponent(TYPE)}&start=${encodeURIComponent(probeStart)}&durationMinutes=60`,
     { headers: headersFor(TOKENS[0]), tags: { name: "probe" } },
   );
-  if (searchProbe.status !== 200) {
+  const searchProbeRequest = {
+    hubId: hubsByToken[0][0],
+    type: TYPE,
+    start: probeStart,
+    durationMinutes: 60,
+  };
+  if (!validSearch(searchProbe, searchProbeRequest)) {
     exec.test.abort(
-      `Availability API probe returned ${searchProbe.status}; no SLO2 measurement taken.`,
+      `Availability API probe returned ${searchProbe.status} without a valid result; no SLO2 measurement taken.`,
     );
   }
   return { hubsByToken };
@@ -102,9 +109,15 @@ export default function (data) {
     headers,
     tags: { name: "search" },
   });
-  const searchExpected = [200, 404, 422].includes(search.status);
-  SEARCH_TECHNICAL_FAILURE.add(!searchExpected);
-  check(search, { "search returned a defined outcome": () => searchExpected });
+  // The hub, type, start and duration are always valid here, so only a well-formed 200 is a success.
+  const searchValid = validSearch(search, {
+    hubId,
+    type: TYPE,
+    start,
+    durationMinutes: 60,
+  });
+  SEARCH_TECHNICAL_FAILURE.add(!searchValid);
+  check(search, { "search returned a valid result": () => searchValid });
   const response = http.post(
     `${BASE}/api/v1/bookings`,
     JSON.stringify({ hubId, type: TYPE, start, durationMinutes: 60 }),
