@@ -1,7 +1,9 @@
 package pt.ua.workwheels.booking.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,11 +13,12 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
+import net.jqwik.api.constraints.LongRange;
 
 class BookingJqwikPropertiesTest {
     private record Action(boolean cancel, int start, int duration) {}
 
-    @Property(tries = 500)
+    @Property(tries = 1_000)
     void overlapIsSymmetric(
             @ForAll @IntRange(min = -100_000, max = 100_000) int leftStart,
             @ForAll @IntRange(min = 1, max = 3_600) int leftDuration,
@@ -27,7 +30,7 @@ class BookingJqwikPropertiesTest {
         assertThat(left.overlaps(right)).isEqualTo(right.overlaps(left));
     }
 
-    @Property(tries = 500)
+    @Property(tries = 1_000)
     void shiftingBothIntervalsByTheSameAmountPreservesOverlap(
             @ForAll @IntRange(min = -100_000, max = 100_000) int leftStart,
             @ForAll @IntRange(min = 1, max = 3_600) int leftDuration,
@@ -41,7 +44,7 @@ class BookingJqwikPropertiesTest {
                 .isEqualTo(left.overlaps(right));
     }
 
-    @Property(tries = 500)
+    @Property(tries = 1_000)
     void quotaPeakMatchesIndependentBoundaryEnumeration(
             @ForAll @IntRange(min = -100_000, max = 100_000) int requestStart,
             @ForAll @IntRange(min = 1, max = 3_600) int requestDuration,
@@ -62,7 +65,7 @@ class BookingJqwikPropertiesTest {
                 .isEqualTo(bruteForcePeak(existing, request));
     }
 
-    @Property(tries = 500)
+    @Property(tries = 1_000)
     void quotaAdmissionIsMonotoneInTheQuota(
             @ForAll @IntRange(min = -10_000, max = 10_000) int requestStart,
             @ForAll @IntRange(min = 1, max = 600) int requestDuration,
@@ -81,7 +84,7 @@ class BookingJqwikPropertiesTest {
         }
     }
 
-    @Property(tries = 500)
+    @Property(tries = 1_000)
     void halfOpenQuotaAdjacencyDoesNotCountThePreviousBooking(
             @ForAll @IntRange(min = -10_000, max = 10_000) int start,
             @ForAll @IntRange(min = 1, max = 600) int existingDuration,
@@ -94,7 +97,151 @@ class BookingJqwikPropertiesTest {
         assertThat(QuotaPolicy.admits(List.of(existing), overlapping, 1)).isFalse();
     }
 
-    @Property(tries = 500)
+    @Property(tries = 1_000)
+    void turnaroundBoundaryIsSymmetricAroundTheBlockedInterval(
+            @ForAll @IntRange(min = -10_000, max = 10_000) int start,
+            @ForAll @IntRange(min = 1, max = 600) int duration,
+            @ForAll @IntRange(min = 0, max = 1_200) int buffer,
+            @ForAll @IntRange(min = 1, max = 120) int requestDuration) {
+        Instant existingStart = Instant.ofEpochSecond(start);
+        Instant existingEnd = existingStart.plusSeconds(duration);
+        Instant blockedEnd = existingEnd.plusSeconds(buffer);
+        BookingInterval prior = new BookingInterval(existingStart, blockedEnd);
+        BookingInterval adjacentAfter =
+                new BookingInterval(blockedEnd, blockedEnd.plusSeconds(requestDuration));
+        BookingInterval oneSecondInsideAfter =
+                new BookingInterval(
+                        blockedEnd.minusSeconds(1),
+                        blockedEnd.minusSeconds(1).plusSeconds(requestDuration));
+        Instant nextBlockedStart = existingStart.minusSeconds(buffer);
+        BookingInterval next = new BookingInterval(nextBlockedStart, existingEnd);
+        BookingInterval adjacentBefore =
+                new BookingInterval(
+                        nextBlockedStart.minusSeconds(requestDuration), nextBlockedStart);
+        BookingInterval oneSecondInsideBefore =
+                new BookingInterval(
+                        nextBlockedStart.minusSeconds(requestDuration).plusSeconds(1),
+                        nextBlockedStart.plusSeconds(1));
+
+        assertThat(prior.overlaps(adjacentAfter)).isFalse();
+        assertThat(prior.overlaps(oneSecondInsideAfter)).isTrue();
+        assertThat(adjacentBefore.overlaps(next)).isFalse();
+        assertThat(oneSecondInsideBefore.overlaps(next)).isTrue();
+    }
+
+    @Property(tries = 1_000)
+    void organizationMaximumDurationHasAnExactInclusiveBoundary(
+            @ForAll @IntRange(min = 1, max = 240) int maximum,
+            @ForAll @IntRange(min = 1, max = 240) int lower) {
+        Instant now = Instant.parse("2027-01-15T12:00:00Z");
+        BookingRequestPolicy.Request atMaximum = requestAt(now, maximum);
+        BookingRequestPolicy.Request belowMaximum = requestAt(now, Math.min(lower, maximum));
+        BookingRequestPolicy.Request aboveMaximum = requestAt(now, maximum + 1);
+
+        BookingRequestPolicy.validate(atMaximum, java.time.Duration.ofMinutes(maximum), now);
+        BookingRequestPolicy.validate(
+                belowMaximum, java.time.Duration.ofMinutes(maximum), now);
+        assertThatThrownBy(() ->
+                        BookingRequestPolicy.validate(
+                                aboveMaximum, java.time.Duration.ofMinutes(maximum), now))
+                .isInstanceOf(BookingRequestPolicy.ValidationException.class)
+                .extracting(error -> ((BookingRequestPolicy.ValidationException) error).code())
+                .isEqualTo("MAX_DURATION");
+    }
+
+    @Property(tries = 1_000)
+    void horizonAcceptsExactLimitAndRejectsOneSecondBeyond(
+            @ForAll @LongRange(min = 1_700_000_000L, max = 1_800_000_000L) long epochSecond,
+            @ForAll @IntRange(min = 0, max = 86_399) int secondOfDay) {
+        Instant now = Instant.ofEpochSecond(epochSecond + secondOfDay);
+        Instant limit = now.plusSeconds(30L * 24 * 60 * 60);
+        BookingRequestPolicy.Request atLimit = requestAt(limit, 60);
+        BookingRequestPolicy.Request beyond = requestAt(limit.plusSeconds(1), 60);
+
+        BookingRequestPolicy.validateHorizon(atLimit, now);
+        assertThatThrownBy(() -> BookingRequestPolicy.validateHorizon(beyond, now))
+                .isInstanceOf(BookingRequestPolicy.ValidationException.class)
+                .extracting(error -> ((BookingRequestPolicy.ValidationException) error).code())
+                .isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Property(tries = 1_000)
+    void equivalentOffsetSpellingsParseToTheSameInstant(
+            @ForAll @LongRange(min = 1_700_000_000L, max = 1_800_000_000L) long epochSecond,
+            @ForAll @IntRange(min = -720, max = 840) int offsetMinutes) {
+        Instant instant = Instant.ofEpochSecond(epochSecond);
+        java.time.ZoneOffset offset = java.time.ZoneOffset.ofTotalSeconds(offsetMinutes * 60);
+        String offsetText = java.time.OffsetDateTime.ofInstant(instant, offset).toString();
+
+        BookingRequestPolicy.Request utc = requestAt(instant, 60);
+        BookingRequestPolicy.Request withOffset = BookingRequestPolicy.parse(offsetText, 60);
+
+        assertThat(withOffset.explicitStart()).isEqualTo(utc.explicitStart());
+        assertThat(withOffset.duration()).isEqualTo(utc.duration());
+    }
+
+    @Property(tries = 1_000)
+    void quotaAdmissionIsDownwardClosedWhenRequestWindowShrinks(
+            @ForAll @IntRange(min = -10_000, max = 10_000) int requestStart,
+            @ForAll @IntRange(min = 2, max = 600) int requestDuration,
+            @ForAll @IntRange(min = 0, max = 600) int leftTrim,
+            @ForAll @IntRange(min = 0, max = 600) int rightTrim,
+            @ForAll @IntRange(min = 1, max = 6) int quota) {
+        int boundedLeft = Math.min(leftTrim, requestDuration - 1);
+        int boundedRight = Math.min(rightTrim, requestDuration - boundedLeft - 1);
+        BookingInterval whole = interval(requestStart, requestDuration);
+        BookingInterval smaller =
+                interval(requestStart + boundedLeft, requestDuration - boundedLeft - boundedRight);
+        List<BookingInterval> existing =
+                List.of(
+                        interval(requestStart - 120, 60),
+                        interval(requestStart + 30, 45),
+                        interval(requestStart + requestDuration, 60));
+
+        if (QuotaPolicy.admits(existing, whole, quota)) {
+            assertThat(QuotaPolicy.admits(existing, smaller, quota)).isTrue();
+        }
+    }
+
+    @Property(tries = 1_000)
+    void selectedVehicleHasNoStrictlyBetterSlackOrBatteryCandidate(
+            @ForAll("candidateSets") List<VehicleSelector.Candidate> candidates) {
+        VehicleSelector.Candidate selected = VehicleSelector.rank(candidates).getFirst();
+        for (VehicleSelector.Candidate other : candidates) {
+            assertThat(slackRank(selected)).isGreaterThanOrEqualTo(slackRank(other));
+            if (slackRank(selected) == slackRank(other)) {
+                assertThat(batteryRank(selected)).isGreaterThanOrEqualTo(batteryRank(other));
+            }
+        }
+    }
+
+    @Property(tries = 1_000)
+    void cancellingOneExistingBookingPreservesFeasibilityOfAnAdmittedRequest(
+            @ForAll @IntRange(min = -10_000, max = 10_000) int requestStart,
+            @ForAll @IntRange(min = 1, max = 600) int requestDuration,
+            @ForAll @IntRange(min = -10_000, max = 10_000) int firstStart,
+            @ForAll @IntRange(min = 1, max = 600) int firstDuration,
+            @ForAll @IntRange(min = -10_000, max = 10_000) int secondStart,
+            @ForAll @IntRange(min = 1, max = 600) int secondDuration,
+            @ForAll @IntRange(min = -10_000, max = 10_000) int thirdStart,
+            @ForAll @IntRange(min = 1, max = 600) int thirdDuration,
+            @ForAll @IntRange(min = 0, max = 2) int cancelledIndex,
+            @ForAll @IntRange(min = 1, max = 6) int quota) {
+        BookingInterval request = interval(requestStart, requestDuration);
+        List<BookingInterval> existing =
+                new ArrayList<>(
+                        List.of(
+                                interval(firstStart, firstDuration),
+                                interval(secondStart, secondDuration),
+                                interval(thirdStart, thirdDuration)));
+
+        if (QuotaPolicy.admits(existing, request, quota)) {
+            existing.remove(cancelledIndex);
+            assertThat(QuotaPolicy.admits(existing, request, quota)).isTrue();
+        }
+    }
+
+    @Property(tries = 1_000)
     void statefulBookingAndCancellationSequencePreservesQuotaInvariant(
             @ForAll("operationSequences") List<Action> actions,
             @ForAll @IntRange(min = 1, max = 5) int quota) {
@@ -123,9 +270,48 @@ class BookingJqwikPropertiesTest {
         return action.list().ofMinSize(5).ofMaxSize(40);
     }
 
+    @Provide
+    Arbitrary<List<VehicleSelector.Candidate>> candidateSets() {
+        return net.jqwik.api.Arbitraries.integers()
+                .between(-10_000, 10_000)
+                .list()
+                .ofMinSize(1)
+                .ofMaxSize(20)
+                .map(values -> {
+                    List<VehicleSelector.Candidate> candidates = new ArrayList<>();
+                    for (int index = 0; index < values.size(); index++) {
+                        int value = values.get(index);
+                        boolean unlimitedSlack = Math.floorMod(value, 17) == 0;
+                        boolean batteryUnknown = Math.floorMod(value, 7) == 0;
+                        candidates.add(
+                                new VehicleSelector.Candidate(
+                                        new java.util.UUID(0, index),
+                                        "vehicle-" + index,
+                                        unlimitedSlack
+                                                ? null
+                                                : Duration.ofMinutes(Math.floorMod(value, 61)),
+                                        batteryUnknown ? null : Math.floorMod(value, 101),
+                                        batteryUnknown));
+                    }
+                    return candidates;
+                });
+    }
+
     private static BookingInterval interval(int startSeconds, int durationSeconds) {
         Instant start = Instant.ofEpochSecond(startSeconds);
         return new BookingInterval(start, start.plusSeconds(durationSeconds));
+    }
+
+    private static BookingRequestPolicy.Request requestAt(Instant instant, int durationMinutes) {
+        return BookingRequestPolicy.parse(instant.toString(), durationMinutes);
+    }
+
+    private static long slackRank(VehicleSelector.Candidate candidate) {
+        return candidate.slack() == null ? Long.MAX_VALUE : candidate.slack().toSeconds();
+    }
+
+    private static int batteryRank(VehicleSelector.Candidate candidate) {
+        return candidate.batteryUnknown() ? -1 : candidate.batteryPercent();
     }
 
     private static BookingInterval shift(BookingInterval interval, int seconds) {

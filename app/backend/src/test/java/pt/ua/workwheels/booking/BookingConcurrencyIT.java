@@ -111,10 +111,10 @@ class BookingConcurrencyIT {
             assertThat(counts.unexpected.get())
                     .as("round %s: %s", round, counts.firstError.get())
                     .isZero();
-            assertThat(counts.overlapRefusals.get() + counts.busy.get())
+            assertThat(counts.overlapRefusals.get())
                     .as("round %s", round)
                     .withFailMessage(
-                            "Expected overlap/busy=199, got overlap=%d, busy=%d, quota=%d, unavailable=%d, unexpected=%d (%s)",
+                            "Expected 199 business overlap refusals, got overlap=%d, busy=%d, quota=%d, unavailable=%d, unexpected=%d (%s)",
                             counts.overlapRefusals.get(),
                             counts.busy.get(),
                             counts.quotaRefusals.get(),
@@ -157,7 +157,7 @@ class BookingConcurrencyIT {
             RaceCounts counts = runRace(subjects, start.toString());
 
             assertThat(counts.accepted.get()).as("round %s", round).isEqualTo(1);
-            assertThat(counts.quotaRefusals.get() + counts.busy.get())
+            assertThat(counts.quotaRefusals.get())
                     .as("round %s", round)
                     .isEqualTo(threads - 1);
             assertThat(counts.unexpected.get())
@@ -234,7 +234,9 @@ class BookingConcurrencyIT {
 
     private RaceCounts runRace(List<String> subjects, String startIso) throws Exception {
         int threads = subjects.size();
-        ExecutorService pool = Executors.newFixedThreadPool(32);
+        // Every participant must reach the start gate. A smaller pool makes the ready latch
+        // impossible to satisfy and used to let its timeout expire silently.
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
         CountDownLatch ready = new CountDownLatch(threads);
         CountDownLatch go = new CountDownLatch(1);
         RaceCounts counts = new RaceCounts();
@@ -246,7 +248,9 @@ class BookingConcurrencyIT {
                         pool.submit(() -> {
                             ready.countDown();
                             try {
-                                go.await(20, TimeUnit.SECONDS);
+                                if (!go.await(20, TimeUnit.SECONDS)) {
+                                    throw new AssertionError("race start gate timed out");
+                                }
                                 TenantContext.call(
                                         TenantContext.Scope.of(org.id()),
                                         () ->
@@ -282,8 +286,13 @@ class BookingConcurrencyIT {
                             }
                         }));
             }
-            ready.await(20, TimeUnit.SECONDS);
+            assertThat(ready.await(20, TimeUnit.SECONDS))
+                    .as("all %s contenders reached the synchronized start gate", threads)
+                    .isTrue();
             go.countDown();
+            assertThat(awaitDatabaseWaiter())
+                    .as("the synchronized race creates observable PostgreSQL lock contention")
+                    .isTrue();
             for (Future<?> f : futures) {
                 f.get(30, TimeUnit.SECONDS);
             }
@@ -291,6 +300,24 @@ class BookingConcurrencyIT {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    private boolean awaitDatabaseWaiter() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            Integer waiting =
+                    db.system(() ->
+                            jdbc.sql(
+                                            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                                                    + " AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()")
+                                    .query(Integer.class)
+                                    .single());
+            if (waiting > 0) {
+                return true;
+            }
+            Thread.sleep(5);
+        }
+        return false;
     }
 
     private void assertCommittedInvariants(int expectedBookings) {
