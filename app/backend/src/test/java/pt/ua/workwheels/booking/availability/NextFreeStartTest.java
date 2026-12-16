@@ -85,15 +85,32 @@ class NextFreeStartTest {
     }
 
     @Test
-    void endsOfIrrelevantBookingsDoNotUseUpTheTwentyCandidates() {
-        // Twenty-five short uses of other bikes end while the only bike here is still busy.
-        List<Slot> slots = new ArrayList<>();
-        slots.add(Slot.confirmed(0, true, 60, 180));
-        for (int i = 0; i < 25; i++) {
-            slots.add(Slot.confirmed(1, true, 62 + 4 * i, 64 + 4 * i).withTurnaround(0));
-        }
-        assertThat(next(1, List.of(HERE, ELSEWHERE), slots, Request.at(60, 30)))
+    void endsOfTheDepartmentsOtherBookingsAreNotTriedWhileTheVehicleIsBusy() {
+        // The only bike here is ready at 190. Before that the department ends 25 uses of a bike
+        // elsewhere, within its quota of two; trying those ends would use up the 20 candidates.
+        List<Slot> slots = new ArrayList<>(shortUses(1, true));
+        slots.add(Slot.confirmed(0, false, 60, 180));
+        assertThat(next(2, List.of(HERE, ELSEWHERE), slots, Request.at(60, 30)))
                 .isEqualTo(new NextStart(190, 220, 1));
+    }
+
+    @Test
+    void vehiclesThatBecomeReadyAreNotTriedWhileTheQuotaIsFull() {
+        // The department's only place is taken until 180; colleagues return a bike here 25 times.
+        List<Slot> slots = new ArrayList<>(shortUses(1, false));
+        slots.add(Slot.confirmed(0, true, 60, 180));
+        Bike second = Bike.at(Place.REQUESTED, "EB-2");
+        assertThat(next(1, List.of(HERE, second), slots, Request.at(60, 30)))
+                .isEqualTo(new NextStart(180, 210, 1));
+    }
+
+    private static List<Slot> shortUses(int bike, boolean ownDepartment) {
+        List<Slot> slots = new ArrayList<>();
+        for (int i = 0; i < 25; i++) {
+            slots.add(
+                    Slot.confirmed(bike, ownDepartment, 62 + 4 * i, 64 + 4 * i).withTurnaround(0));
+        }
+        return slots;
     }
 
     @Test

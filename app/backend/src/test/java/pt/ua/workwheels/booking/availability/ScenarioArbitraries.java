@@ -34,6 +34,22 @@ final class ScenarioArbitraries {
                 .as(ScenarioArbitraries::build);
     }
 
+    /** States with a sound bike, some quota and several bookings: a later start usually exists. */
+    static Arbitrary<AvailabilityScenario> contended() {
+        return Combinators.combine(
+                        rules(),
+                        Arbitraries.of(1, 1, 2),
+                        bikes().list().ofMinSize(1).ofMaxSize(MAX_BIKES - 1),
+                        slots().list().ofMinSize(3).ofMaxSize(9),
+                        requests())
+                .as((rules, quota, others, slots, request) -> {
+                    List<Bike> bikes = new ArrayList<>();
+                    bikes.add(Bike.at(Place.REQUESTED, "?"));
+                    bikes.addAll(others);
+                    return build(rules, quota, bikes, slots, request);
+                });
+    }
+
     private static AvailabilityScenario build(
             Rules rules, int quota, List<Bike> drawn, List<Slot> slots, Request request) {
         List<Bike> bikes = new ArrayList<>();
