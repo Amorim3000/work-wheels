@@ -190,7 +190,11 @@ class AvailabilitySearchIT {
                                         "30"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.vehicles.length()").value(0));
+                .andExpect(jsonPath("$.vehicles.length()").value(0))
+                .andExpect(jsonPath("$.reason").value("NO_VEHICLE_AVAILABLE"))
+                .andExpect(
+                        jsonPath("$.alternatives.nextFreeStart.start")
+                                .value(bookingStart.plusSeconds(40 * 60).toString()));
         mvc.perform(
                         get(path(
                                         hub.toString(),
@@ -199,6 +203,82 @@ class AvailabilitySearchIT {
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.vehicles[0].identifier").value(identifier));
+    }
+
+    @Test
+    void emptySearchSuggestsAnotherHubInTheSameOrganization() throws Exception {
+        var firstIdentifier = "WW-ALT-" + UUID.randomUUID().toString().substring(0, 8);
+        fleet.registerIfAbsent(
+                firstIdentifier, "ELECTRIC_BIKE", Map.of("model", "Model X"), org.id(), hub);
+        var otherHub = UUID.randomUUID();
+        db.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version) VALUES (?, ?, 'Other Hub', 'Aveiro', 40.6310, -8.6510, 10, 0)")
+                    .params(otherHub, org.id())
+                    .update();
+            return null;
+        });
+        fleet.registerIfAbsent(
+                "WW-ALT-" + UUID.randomUUID().toString().substring(0, 8),
+                "ELECTRIC_BIKE",
+                Map.of("model", "Model X"),
+                org.id(),
+                otherHub);
+        var start =
+                Instant.now().plusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken)
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"hubId\":\""
+                                                + hub
+                                                + "\",\"type\":\"ELECTRIC_BIKE\",\"start\":\""
+                                                + start
+                                                + "\",\"durationMinutes\":30}"))
+                .andExpect(status().isCreated());
+        mvc.perform(
+                        get(path(hub.toString(), start.toString(), "30"))
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reason").value("NO_VEHICLE_AVAILABLE"))
+                .andExpect(
+                        jsonPath("$.alternatives.otherHubs[0].hubId").value(otherHub.toString()));
+    }
+
+    @Test
+    void staleBatteryIsUnknownForFutureAndExcludedForNow() throws Exception {
+        var identifier = "WW-ST-" + UUID.randomUUID().toString().substring(0, 8);
+        var vehicleId =
+                fleet.registerIfAbsent(
+                                identifier,
+                                "ELECTRIC_BIKE",
+                                Map.of("model", "Model X"),
+                                org.id(),
+                                hub)
+                        .id();
+        var staleAt = Instant.now().minusSeconds(120);
+        var staleAtUtc = java.time.OffsetDateTime.ofInstant(staleAt, java.time.ZoneOffset.UTC);
+        db.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO vehicle_telemetry_state (vehicle_id, battery_percent, hub_id, locked, fault_codes, observed_at, received_at) VALUES (?, 80, ?, false, '{}', ?, ?)")
+                    .params(vehicleId, hub.toString(), staleAtUtc, staleAtUtc)
+                    .update();
+            return null;
+        });
+        mvc.perform(
+                        get(path(hub.toString(), Instant.now().plusSeconds(3600).toString(), "30"))
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vehicles[0].identifier").value(identifier))
+                .andExpect(jsonPath("$.vehicles[0].batteryUnknown").value(true))
+                .andExpect(jsonPath("$.vehicles[0].batteryPercent").isEmpty());
+        mvc.perform(
+                        get(path(hub.toString(), "now", "30"))
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vehicles.length()").value(0));
     }
 
     @Test
@@ -212,5 +292,4 @@ class AvailabilitySearchIT {
                                         "Bearer " + TestTokens.technician()))
                 .andExpect(status().isForbidden());
     }
-
 }

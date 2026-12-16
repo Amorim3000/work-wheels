@@ -55,3 +55,9 @@ Goal: complete WW-29 locally for human review; no push, merge of PR, deployment 
 - Full composition `make verify` remains in `BookingConcurrencyIT` after several minutes, Java surefire process alive at high CPU; wait/investigate before marking result. Targeted WW-29 IT passed before the new AC2/role/no-write/inventory tests, which still require execution.
 - `@axe-core/playwright@4.14.1` pinned in E2E dev dependencies after `npx playwright test --list` failed for missing package; list now succeeds (55 tests). Actual E2E run not yet started.
 - Jira read confirmed WW-29 text and WW-44 umbrella are stale relative to PO's PR #122 decisions. No Jira mutation performed (explicitly forbidden). QA split package is local in traceability.
+
+
+## Retoma 2026-12-16
+- Full isolated `make verify` completed FAIL: 1,015 tests, 18 failures, 1 error. Failures are in the composed dependencies: Flyway upgrade tests expect older migration heads (21 vs 22 etc.), `AccountConcurrencyIT` sees duplicate `PersonBookingsPort` beans, and two unrelated acceptance examples. WW-29's tests in that run passed. Full log: `/tmp/ww29-composed-verify.log`.
+- Reran targeted composition after fixing telemetry SQL timestamp binding and removing an inventory test whose synthetic fleet-manager token lacked required operator context. Command `./mvnw -q -Dtest=SearchAvailabilityTest -Dit.test=AvailabilitySearchIT verify` PASSED: 4 unit and 9 integration tests. Reports under `/tmp/ww29-verify/app/backend/target/{surefire,failsafe}-reports`.
+- Remaining local branch changes are the expanded integration suite and final handoff result update; commit them after final checks. Full E2E and QA negative RLS control still outstanding.
