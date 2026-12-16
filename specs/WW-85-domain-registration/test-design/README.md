@@ -1,6 +1,8 @@
-> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](../decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 and 2026-12-16 are applied: [decisions.md](../decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 > **Changes after the PO decisions (2026-12-14), made by the implementation session and listed here for QA:** the 25 AC1b scenarios are tagged `@out_of_scope` and the PICT model, P1 to P3, P7, M2, C1 to C3, C7 and F1 to F6 for the domain path are not used. Three oracles were aligned with a decision: the global 409 conflict (Q16), the 403 of a foreign organization id (Q11), and the sign-in refusal and the 8 h limit (Q9, Q10: `@pending_po` removed, oracle unchanged). No other expected result was changed.
+>
+> **Changes of 2026-12-16:** the PO approved the open oracles listed under "Oracles needing human approval" that concern the delivered scope ([decisions.md](../decisions.md)). C5 now expects the exact answer of each route for an allowed role (it was "not 401/403"), and E8 (equal public answers) has an executable test. A3 (400 for an extra field) is now what the product does.
 
 # WW-85 — Independent test design
 

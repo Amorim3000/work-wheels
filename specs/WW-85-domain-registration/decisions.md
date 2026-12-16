@@ -13,7 +13,7 @@ One place for what was decided, by whom and where it is written. Everything else
 
 The PO is also the story owner and the spec was prepared with AI help, so the reviewer should read the oracles as carefully as the code.
 
-## Product decisions (PO)
+## Product decisions (PO), 2026-12-14
 
 Source: comments by the PO on [PR #127](https://github.com/Amorim3000/work-wheels/pull/127), 2026-12-14 11:31 and 12:03 UTC. W85-Q14 is also on PR #112 (Q16).
 
@@ -30,17 +30,37 @@ Source: comments by the PO on [PR #127](https://github.com/Amorim3000/work-wheel
 
 Someone who may invite and already knows an e-mail address can learn that it has a pending invitation or an account somewhere in Work Wheels. The answer never says in which organization.
 
+## Final decisions (PO), 2026-12-16
+
+Source: the PO's instruction that opened the session of final corrections (Claude Code), after an independent review of the published branch by Codex. They are not yet written on the pull request.
+
+| Subject | Decision | Effect here |
+| --- | --- | --- |
+| Registration | Stays by invitation only | None: confirms 2026-12-14 |
+| Silent sign-in again while the Authentik session is valid | Kept | None |
+| Session limits (30 min idle, 8 h absolute) | Kept | None |
+| A deactivated person who tries to sign in loses both sessions (Work Wheels and Authentik) | Kept | None |
+| Home page of a person with several roles | The present order is kept: fleet, client, employee, technician, admin | None |
+| Who may invite whom | The present matrix is kept ([existing-access-surface.md](contracts/existing-access-surface.md#who-may-invite-whom)) | None in the backend |
+| Invitation form | Offers exactly the roles the person may invite: the union over the roles they hold | Changed: the list used to depend on the page, not on the person |
+| Invitation for a role outside the matrix | 403, nothing created | Existing; now tested for the whole matrix and for two roles |
+| Invitation with a field outside the contract (`roles`, `status`, `inviter`, ...) | **400**, nothing created, no side effect. Only this contract: the other routes keep ignoring unknown fields | Changed: replaces "ignored" |
+| Employee who leaves the client organization | Deactivated by hand; access lasts until then | None: accepted limitation |
+| The other reference behaviours of W85-Q18 | Approved, with the present precision of the time tests | None |
+| Role authority | Not changed while the ADR 0014 amendment waits for technical approval | None |
+
+The same instruction asked for a direct comparison of the public answers for a deactivated and an unknown account. The answers are equal. The comparison uncovered a defect, now fixed: recovering the password enabled a deactivated person again in Authentik ([handoff.md](handoff.md)).
+
 ## Not decided
 
 | Question | Owner | What the code does meanwhile |
 | --- | --- | --- |
 | W85-Q12, XD-15d: business roles from local memberships alone (ADR 0014 amendment) | Team | Keeps the approved rule, `CLAIMS_AND_MEMBERSHIPS` |
 | W85-Q15: nine atomic Tests split from WW-92 | QA | `@TEST_pending` on every scenario |
-| W85-Q18: confirm the regression references below | QA | Uses them |
 
 ## Regression references (W85-Q18)
 
-The test design left these answers open. The tests pin what the approved contract or the delivered code does today, as a regression reference and not as a new requirement.
+The test design left these answers open. The tests pin what the approved contract or the delivered code does, as a regression reference and not as a new requirement. **Approved by the PO on 2026-12-16**, with the last row changed.
 
 | Point | Reference used | Finding |
 | --- | --- | --- |
@@ -57,4 +77,4 @@ The test design left these answers open. The tests pin what the approved contrac
 | `PUT /api/v1/vehicles/{id}` by a client manager of another organization | 403 for an existing and for an unknown id alike: the route belongs to the fleet manager. The design expected 404; what it protects (the two answers are equal) holds | new |
 | `HEAD` on `/api/v1/me`, `/api/v1/demo/*`, `/api/v1/organizations` | 403 to everybody (no rule names it) | new |
 | Membership lookup fails during a request | Never authorised: 403 with a session, 401 with a bearer token, as the design expected | F8 |
-| Extra field (`roles`, `status`) in `POST /api/v1/invitations` | Ignored: the invitation is created with the validated `role` only, so the field grants nothing. The design (A3) expected 400 with nothing created. No approved contract asks for the refusal, and refusing unknown fields would change every endpoint: **for the reviewer to accept or to turn into a follow-up** | A3 |
+| Extra field (`roles`, `status`) in `POST /api/v1/invitations` | 400 `INVALID_REQUEST`, nothing created, as the design (A3) expected. Until 2026-12-16 the field was ignored | A3 |

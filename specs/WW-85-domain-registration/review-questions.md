@@ -1,4 +1,4 @@
-> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 and 2026-12-16 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Review questions: WW-85
 
@@ -69,7 +69,7 @@
 
 ### W85-Q12. ADR amendments (W85-X1, W85-X2, W85-X4, W85-X8, W85-X9)
 - **Answer:** open (team). The role authority stays `CLAIMS_AND_MEMBERSHIPS`, the approved rule.
-- **Owner:** Team (the author may not edit approved ADRs). **Content:** ADR 0014 amendment recording who allocates domains, EMPLOYEE only, verification by mail; XD-15d (local memberships; ADMIN first-time provisioning only); `authentication.md` calling ADR 0018 "Proposed" while its status is Superseded; add `CSRF_TOKEN_REQUIRED` to the ADR 0016 code list; ADR 0004 "roles from groups claim" text.
+- **Owner:** Team (the author may not edit approved ADRs). **Content:** ADR 0014 amendment recording that the MVP registers by invitation only; XD-15d (local memberships; ADMIN first-time provisioning only); `authentication.md` calling ADR 0018 "Proposed" while its status is Superseded; add `CSRF_TOKEN_REQUIRED` to the ADR 0016 code list; ADR 0004 "roles from groups claim" text.
 
 ### W85-Q13. Shared-file order
 - **Answer:** the branch composes #112 and the head of #110 locally; production edits are small and additive. The merge order stays with the owners.
@@ -77,7 +77,7 @@
 
 ### W85-Q14. Account e-mail source (Q16)
 - **Answer:** **proposal A** (PO, 2026-12-14, with WW-86 Q16). Already built by #112.
-- **Owner:** Afonso with Francisco. **Recommendation:** accept proposal A: e-mail of the verified invitation, refreshed at sign-in; the DOMAIN path stores the same verified address.
+- **Owner:** Afonso with Francisco. **Recommendation:** accept proposal A: e-mail of the verified invitation, refreshed at sign-in.
 
 ### W85-Q15. Split WW-92 into atomic Tests
 - **Answer:** nine parts (AC1b is dropped with the domain path). The keys are still pending: QA creates them.
@@ -94,14 +94,14 @@
 - **Options:** (A) none, trust the Fleet Manager; (B) the Client Manager confirms the domain list of its organization before it becomes active; (C) a DNS TXT proof; (D) allocated domains expire and need re-confirmation. **Example:** `hospitaldaria.example` lapses and a stranger registers it. **Recommendation:** B for the first version (no new infrastructure), C if the PO wants it; A is acceptable only if the PO records the risk. **Consequence:** B adds a pending state to a domain.
 
 ### W85-Q18. Oracles of the test design that need a human answer
-- **Answer:** the prepared oracles are kept. Where they left the answer open, the existing contract and behaviour are used as a **regression reference**, listed in [decisions.md](decisions.md#regression-references-w85-q18). QA confirms.
-- **Owner:** QA, Afonso. Each is an expected outcome the test designer could not take from an approved source; none changes the spec text until answered: (1) wrong role plus cookie without CSRF token: `CSRF_TOKEN_REQUIRED` or `ACCESS_DENIED` (both 403); (2) anonymous call to an unlisted route: 401 (designer) versus the existing test, which covers the authenticated 403 only; (3) landing page of a person with two roles; (4) the inviter matrix and the role set of each route exist only as code (PS N5 mentions invitation by the Client Manager only, the code also lets the Fleet Manager and Admin invite); (5) CORS policy (none stated; `Idempotency-Key` and `PATCH` are not allowed by the current configuration); (6) the sign-out route name and the status of `GET /api/v1/csrf` for a bearer caller; (7) the instant of the 72 h and 30 min boundaries (inclusive or not); (8) a valid cookie with an invalid bearer header: 401 (contract-derived). The spec accepts the limitation that an employee who leaves keeps access until deactivated; the PO is asked to accept it.
+- **Answer:** the prepared oracles are kept. Where they left the answer open, the existing contract and behaviour are used as a **regression reference**, listed in [decisions.md](decisions.md#regression-references-w85-q18). **Approved by the PO on 2026-12-16**, including manual deactivation of an employee who leaves; an extra field in an invitation became 400.
+- **Owner:** QA, Afonso. Each is an expected outcome the test designer could not take from an approved source; the questions were: (1) wrong role plus cookie without CSRF token: `CSRF_TOKEN_REQUIRED` or `ACCESS_DENIED` (both 403); (2) anonymous call to an unlisted route: 401 (designer) versus the existing test, which covers the authenticated 403 only; (3) landing page of a person with two roles; (4) the inviter matrix and the role set of each route exist only as code (PS N5 mentions invitation by the Client Manager only, the code also lets the Fleet Manager and Admin invite); (5) CORS policy (none stated; `Idempotency-Key` and `PATCH` are not allowed by the current configuration); (6) the sign-out route name and the status of `GET /api/v1/csrf` for a bearer caller; (7) the instant of the 72 h and 30 min boundaries (inclusive or not); (8) a valid cookie with an invalid bearer header: 401 (contract-derived). The spec accepts the limitation that an employee who leaves keeps access until deactivated; the PO accepted it.
 
 ## Part 4. Contradictions found (ADR text, other ADR, code)
 
 | # | Contradiction | Who resolves |
 | --- | --- | --- |
-| W85-X1 | ADR 0014 (domain or invitation) versus code (invitation only); ADR 0018's human decision says invitation-only describes the present implementation | WW-85 delivers the domain path; keep the gap listed in `po-divergences` row 8 |
+| W85-X1 | ADR 0014 (domain or invitation) versus code (invitation only); ADR 0018's human decision says invitation-only describes the present implementation | The PO left the domain path out of the MVP (2026-12-14): the code is right for the MVP. The team amends the ADR text (W85-Q12); `po-divergences` row 8 says so |
 | W85-X2 | ADR 0018 status Superseded versus `authentication.md` "Proposed" | Team (documentation) |
 | W85-X3 | ADR 0004 "roles from the groups claim" versus code (claim AND membership) | Informational |
 | W85-X4 | Product Specification §4.3/§5.2 (official, live: authorities come from explicit local memberships, not unverified group claims) and XD-15d (pending) versus code default (claim AND membership) | Team and PO; WW-85 developer named. The official text, not only the proposal, names the gap |

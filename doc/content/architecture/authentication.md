@@ -48,7 +48,7 @@ A membership is one row per `(subject, role)` (migration V6): a person may hold 
 | `POST/PUT /api/v1/vehicles`, `GET/HEAD /api/v1/vehicles` | FLEET_MANAGER; read also CLIENT_MANAGER (own organization) |
 | `POST /api/v1/organizations` | FLEET_MANAGER |
 | `GET /api/v1/organizations` | FLEET_MANAGER (all), CLIENT_MANAGER (own) |
-| `POST /api/v1/invitations` | ADMIN, FLEET_MANAGER, CLIENT_MANAGER, then the policy above |
+| `POST /api/v1/invitations` | ADMIN, FLEET_MANAGER, CLIENT_MANAGER, then the policy above. A field other than `email`, `name`, `role`, `organizationId` is 400 |
 | `/actuator/**` (other) | FLEET_MANAGER (PR #43 contract), ADMIN |
 | anything else | denied |
 
@@ -56,7 +56,7 @@ A membership is one row per `(subject, role)` (migration V6): a person may hold 
 
 - **Sign in (BFF):** the SPA navigates to `/oauth2/authorization/authentik` (backend; authorization code with PKCE, state, nonce, fixed redirect URI) → redirect to `/application/o/authorize/` → Authentik redirects to `/if/flow/ww-authentication/` (the SPA renders it through the Flow Executor API) → `/login/oauth2/code/authentik` on the backend (code exchange with the client secret, ID token validated) → session cookie → `/app` → `GET /api/v1/me`. A new session id is issued at sign-in (session fixation protection). A failed callback (unknown state, error) lands on `/login?error` with no session, and the page says that the sign-in failed. **A deactivated account is refused at the same point** (WW-85), even while Authentik still accepts its password because the deactivation has not been synchronized: the backend asks `MembershipService.isDeactivated`, ends the new session, expires the cookie and sends the browser through Authentik's end-session endpoint, so the next *Sign in* asks who it is instead of silently bringing the same person back (`/login?error` is a registered logout address in the blueprint). If the status cannot be read the sign-in is refused too. The message does not give the reason; it is in the server log.
 - **Invitation:** inviter calls `POST /api/v1/invitations` → backend creates an Authentik invitation and emails `/if/flow/ww-invitation-enrollment/?itoken=…` → invitee sets a password (policy: 12+ chars, upper, lower, digit) → signed in → first `/me` binds the membership.
-- **Recovery:** `/if/flow/ww-recovery/` → email to the account → link → one explicit confirmation → new password → signed in. Spent or expired links restart the flow at the identification step.
+- **Recovery:** `/if/flow/ww-recovery/` → email to the account → link → one explicit confirmation → new password → signed in. Spent or expired links restart the flow at the identification step. Recovery never enables a deactivated account (`activate_user_on_success: false`): the flow ends without a session and the new password is refused.
 - **Sign out:** the SPA posts a form to `/logout` with the CSRF token; the backend invalidates the session and redirects to Authentik's end-session endpoint with the ID-token hint → the `ww-invalidation` flow ends the Authentik session → `/login`. A logout without the CSRF token is refused and leaves the session intact. Other tabs are signed out through a `BroadcastChannel`, and any API call after the session ends returns 401 and sends the user to sign-in.
 - **Session lifetime:** the backend session is idle-limited (`WW_SESSION_TIMEOUT`, default 30 min); the Authentik session lasts 8 hours (`ww-user-login`). After the idle limit the next sign-in is silent while the Authentik session lives. A session also ends 8 hours after its sign-in (`work-wheels.security.browser-session-max-age`, default 8 h), however active, configurable with `WW_SESSION_MAX_AGE`: its group and `ww_role` claims are those of the sign-in, so a role removed in Authentik reaches the browser at the latest then. Memberships and account status held by Work Wheels are read on every request.
 
@@ -97,6 +97,9 @@ Each criterion is covered by an automated test (Playwright `app/e2e/tests/`, bac
 | A29 | Given the routes the application serves, then each one has a row in the role matrix, and every role, with a session and with a token, gets exactly its rows (403 otherwise, 401 without a credential) | `RouteCoverageIT`, `AccessMatrixIT` |
 | A30 | Given a resource of another organization and one that does not exist, then the answers are the same on every route that takes an id; `POST /api/v1/invitations` answers 403 for both | `ExistenceHidingIT` |
 | A31 | Given a refused call without a session, then no session is created and no cookie is set | `AccessMatrixIT` |
+| A32 | Given a deactivated account and an address that does not exist, when somebody enters a wrong password or asks for recovery, then the public answers are the same, also past the rate limits; and recovery never enables the deactivated account | `deactivated-answers.spec.ts` |
+| A33 | Given an invitation request with a field outside the contract, then it is refused (400) and no invitation, identity or email is created | `ProvisioningControllerTest`, `registration-sign-in-and-access.feature`, `invitations.spec.ts` |
+| A34 | Given a person with one or several roles, when they open the invitation form, then it offers exactly the roles the policy lets them invite | `Areas.test.ts`, `invitations.spec.ts` |
 
 ## Running it
 

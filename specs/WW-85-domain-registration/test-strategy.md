@@ -1,4 +1,4 @@
-> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 and 2026-12-16 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Test strategy: WW-85
 
@@ -12,10 +12,10 @@ Registration by domain is out of the MVP (PO, 2026-12-14): every row marked "out
 
 | Level | Tool | Used for |
 | --- | --- | --- |
-| Unit and web slice | JUnit 5, MockMvc, Vitest | Sign-in page message, invitation body, chain selection, CSRF |
+| Unit and web slice | JUnit 5, MockMvc, Vitest | Sign-in page message, invitation body and the roles it offers, chain selection, CSRF |
 | Integration | Spring on a real port, Testcontainers PostgreSQL with the non-BYPASSRLS `workwheels_app` role, a stub identity provider (code flow with PKCE, signed tokens) | Refusal at the callback, session limits, role matrix, existence hiding |
 | API acceptance | Cucumber, `@REQ_WW-85`, `@TEST_pending`, `@AC1` to `@AC6` | The six criteria through HTTP (nine parts of WW-92) |
-| End to end | Playwright with the real Authentik | Landing per role, refused sign-in, expiry in real time |
+| End to end | Playwright with the real Authentik | Landing per role, refused sign-in, equal answers for deactivated and unknown accounts, expiry in real time |
 | Negative controls | One deliberate fault at a time in a copy of the backend | Proof that the tests see the fault (results in [handoff.md](handoff.md)) |
 | Concurrency | JUnit with threads | First requests of one person; deactivation against binding (`AccountConcurrencyIT`) |
 | Not used | PIT, jqwik, PICT, ZAP, k6, axe | The first three targeted the domain rules, which are out of scope. ZAP is optional and needs authorization. No SLO applies. No new screen was added, only one message |
@@ -37,7 +37,7 @@ How expiry is proved: `SignInAndSessionIT` ages Tomcat's own session and checks 
 | --- | --- | --- | --- | --- |
 | A1 | No credential on each protected route, GET and mutation | 401 `UNAUTHENTICATED` | `SecurityApiTest.meRejectsMissingTokenWithJson401`; `BrowserSessionTest.noCookieAndNoTokenIsRefusedWith401Json`, `anUnauthenticatedMutationIsA401NotACsrfError`; `authorization.spec.ts` "requests without a token or with an invalid token are unauthenticated"; stack `AccountAdminApiIT.everyAdminRoute...WithoutCredentials` | Closed: `AccessMatrixIT`, every protected route, both chains |
 | A2 | Invalid, expired, wrong-issuer, wrong-audience token, ID token as bearer | 401 | `JwtValidationTest`, `AccessTokenValidatorTest.rejectsAnIdTokenWhichHasNoScopeClaim` | None |
-| A3 | Wrong role, bearer | 403 `ACCESS_DENIED` | `SecurityApiTest.employeeCannotReadFleetManagerDemonstration`, `employeeAndTechnicianCannotInviteOrCreateOrganizations`, `operationalMetricsAreRestrictedToTheFleetManager`, `unlistedEndpointsAreDeniedByDefault`; `VehicleApiIT.onlyAFleetManagerMayRegisterOrEdit`, `employeeAndTechnicianCannotReadTheInventory`, `headRequestsFollowTheSameRoleRuleAsGet` | Closed: `AccessMatrixIT`, role x route x method incl. HEAD |
+| A3 | Wrong role, bearer | 403 `ACCESS_DENIED` | `SecurityApiTest.employeeCannotReadFleetManagerDemonstration`, `employeeAndTechnicianCannotInviteOrCreateOrganizations`, `operationalMetricsAreRestrictedToTheFleetManager`, `unlistedEndpointsAreDeniedByDefault`; `VehicleApiIT.onlyAFleetManagerMayRegisterOrEdit`, `employeeAndTechnicianCannotReadTheInventory`, `headRequestsFollowTheSameRoleRuleAsGet` | Closed: `AccessMatrixIT`, role x route x method incl. HEAD. An allowed role must get the one exact answer of its route; a redirect fails |
 | A4 | Wrong role, cookie session | 403 | `authorization.spec.ts` "the API enforces the same matrix, independent of the UI" | Closed: `AccessMatrixIT`, same table with a session |
 | A5 | ADMIN on business routes, business role on admin routes | 403 | `SecurityApiTest.adminDoesNotInheritBusinessPermissions`; `authorization.spec.ts` "the administrator is technical only"; stack admin feature | None |
 | A6 | Valid sign-in, group claim, no membership | 403, no authority | `ProvisionedJwtConverterTest.aTokenWithAKnownGroupButNoMembershipGetsNoAuthorities`; `invitations.spec.ts` "a token with a business group but no membership is refused..." | None |
@@ -71,12 +71,14 @@ How expiry is proved: `SignInAndSessionIT` ages Tomcat's own session and checks 
 | C7 | Unique-domain conflict never leaks to a client scope | no 409 text naming the other organization | none | Out of scope |
 | C8 | Operator roles cross organizations only where allowed | allowed | `TenantIsolationIT` operator scope | None |
 
-### D. Registration (AC1, Proposed rows)
+### D. Registration (AC1)
 
 | # | Case | Expected | Existing | Gap |
 | --- | --- | --- | --- | --- |
 | D1 | Valid invitation registers | role and organization of the row | `invitations.spec.ts` (activation tests); `ProvisioningIT`; `ProvisionedJwtConverterTest.aFirstLoginBindsTheInvitationHereAndGrantsItsStoredRole` | None |
 | D2 | Invalid, expired, reused, e-mail mismatch invitation | no membership | `invitations.spec.ts` "an invalid invitation token is rejected", "an expired invitation is rejected", "the activation link works once..."; `ProvisionedJwtConverterTest.anInvalidOrReusedInvitationGrantsNothing` | None |
+| D2b | Field outside the contract; role outside the inviter's matrix | 400 / 403, nothing created | `ProvisioningControllerTest`, `SecurityApiTest` | Closed: the same class and the feature (`@AC1a`), no row, identity or mail |
+| D2c | Roles offered by the invitation form | union of the person's roles | none | Closed: `Areas.test.ts`, `invitations.spec.ts` |
 | D3 | Domain, eligible | one invitation, one mail, EMPLOYEE after activation | none | Out of scope |
 | D4 | Domain, unknown / malformed / look-alike / sub-domain / denied | nothing created; response identical to D3 | none | Out of scope |
 | D5 | Existing account, deactivated account, pending invitation | nothing created; identical response | partial (`IDENTITY_EXISTS` for inviters) | Out of scope |
@@ -97,6 +99,8 @@ How expiry is proved: `SignInAndSessionIT` ages Tomcat's own session and checks 
 | E3 | Stale invitation or ADMIN claim of a deactivated subject | never re-provisioned | stack `AccountAdminApiIT.staleInvitationAndAdminClaimsNeverProvisionADeactivatedAccount` | Also at the callback: `SignInAndSessionIT` |
 | E4 | Session ended | next call 401, SPA to sign-in | `session.spec.ts` "when the backend session ends the next call returns the user to sign in" (removes the cookie, so it does **not** prove that a session expires, AC6) | Closed: `SignInAndSessionIT`, `session-expiry.spec.ts` |
 | E5 | Absolute age | anonymous after limit | stack `AccountAdminApiIT.aBrowserSessionOlderThanItsMaximumAgeMustSignInAgain` | Closed: `SignInAndSessionIT`, `session-expiry.spec.ts` |
+| E5b | Wrong password and recovery: deactivated versus unknown | same public answer | `login.spec.ts`, `recovery.spec.ts` (unknown only) | Closed: `deactivated-answers.spec.ts`. Response times are not compared |
+| E5c | Recovery by a deactivated person | stays disabled | none | Closed: `deactivated-answers.spec.ts` |
 | E6 | Sign-out, back button, other tab | session ended | `session.spec.ts` (4) | None |
 
 ## Concurrency, isolation, restart risks

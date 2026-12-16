@@ -1,4 +1,4 @@
-> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 and 2026-12-16 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Tasks: WW-85
 
@@ -50,7 +50,7 @@ The PO left domain registration out of the MVP (2026-12-14, [decisions.md](decis
 
 ## Phase 5: Documentation and closure
 
-- [ ] T029 Update `authentication.md` "Known limitations" and `po-divergences` row 8 only after the ADR 0014 amendment is accepted (team)
+- [ ] T029 `authentication.md`, `implementation-gaps.md` and `po-divergences.md` row 8 say that domain registration is out of the MVP. **Open:** the ADR 0014 amendment (team); the role-authority text changes only after it
 - [X] T030 `make verify` and `make e2e` on the revision in [handoff.md](handoff.md), with the results
 - [ ] T032 Declaration written in [handoff.md](handoff.md) section 3. **Open:** publish it in the PR description (Afonso)
 - [ ] T033 Independent AI review done, findings and fixes in [handoff.md](handoff.md) section 3. **Open:** the human disposition of each finding, in the PR
@@ -58,6 +58,17 @@ The PO left domain registration out of the MVP (2026-12-14, [decisions.md](decis
 - [ ] T035 Product Owner and QA acceptance (separate from merge and from CI)
 - [ ] T031 Optional ZAP baseline against the registration route in isolation (Jira: optional; needs authorization)
 
+## Phase 6: Final corrections after the PO decisions and the Codex review (2026-12-16)
+
+- [X] T036 RED/GREEN [AC1] A field outside the invitation contract is 400 with no effect; other routes unchanged (`main/organization/web/ProvisioningController.java`, `ProvisioningControllerTest`, feature)
+- [X] T037 [AC1] Whole inviter matrix and people with two roles, 403 without side effects (feature, `test/acceptance/AccessSteps.java`)
+- [X] T038 RED/GREEN [AC1] The invitation form offers the union of the person's roles (`app/frontend/src/pages/Areas.tsx`, `Areas.test.ts`, `invitations.spec.ts`)
+- [X] T039 [AC3] F1: one exact expected answer per route for an allowed role, redirects refused (`test/iam/AccessMatrixIT.java`, `RouteRegistry.java`)
+- [X] T040 [AC5] Equal public answers for a deactivated and an unknown account (`app/e2e/tests/deactivated-answers.spec.ts`)
+- [X] T041 RED/GREEN [AC5] Password recovery does not enable a deactivated account (`app/authentik/blueprints/work-wheels.yaml`)
+- [X] T042 F2: affected negative controls repeated, with their revision ([handoff.md](handoff.md) section 2)
+- [X] T043 Documents aligned: decisions, oracles, contracts, traceability, domain registration out of scope
+
 ## Dependencies
 
-T013 to T016 need T003. Phase 4 needs T017 to T021 RED before T022 to T027. T025 needs T024 and T023. T011 needs `test-design/`. Phases 2 and 3 can run in parallel.
+T013 to T016 need T003. T011 needs `test-design/`. Phases 2 and 3 can run in parallel.

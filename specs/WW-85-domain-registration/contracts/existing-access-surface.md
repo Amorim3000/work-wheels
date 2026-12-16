@@ -1,4 +1,4 @@
-> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](../decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 and 2026-12-16 are applied: [decisions.md](../decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Contract: existing access surface (reference for the matrix)
 
@@ -19,10 +19,12 @@ Refs: `main` = origin/main 20e7711; `stack` = origin/WW-91-integration-base 4518
 | Anonymous mutation on the browser chain | 401 | `UNAUTHENTICATED` | `BrowserSessionTest.anUnauthenticatedMutationIsA401NotACsrfError` |
 | Role not allowed on the route | 403 | `ACCESS_DENIED` | `SecurityConfiguration.java:59-72` |
 | Signed-in cookie mutation without a valid CSRF token | 403 | `CSRF_TOKEN_REQUIRED` | audit §2.1 |
-| Unlisted route | authenticated 403 `ACCESS_DENIED`; anonymous 401 `UNAUTHENTICATED` (default deny) | | `routes()` `anyRequest().denyAll()`; `SecurityApiTest.unlistedEndpointsAreDeniedByDefault` (authenticated case only; the anonymous 401 is the oracle of the test design, to confirm) |
+| Unlisted route | authenticated 403 `ACCESS_DENIED`; anonymous 401 `UNAUTHENTICATED` (default deny) | | `routes()` `anyRequest().denyAll()`; `SecurityApiTest.unlistedEndpointsAreDeniedByDefault` (authenticated case only; the anonymous 401 is the oracle of the test design, approved by the PO on 2026-12-16) |
 | Vehicle of another organization or missing | 404 `VEHICLE_NOT_FOUND`, same body | | `VehicleApiIT` (XD-14) |
 | Invitation outside the inviter's organization | 403 | `ACCESS_DENIED` | `TenantScope.requireSameOrganization`; the documented exception to XD-14, same answer for an unknown id (PO, W85-Q11) |
 | Unknown or non-client organization in an invitation, sent by an Admin or Fleet Manager | 400 | `INVALID_REQUEST` | `ProvisioningExceptionHandler`. Not reachable by a Client Manager: the tenant check runs first, so that caller always gets 403 (W85-Q11) |
+| Invitation with a field other than `email`, `name`, `role`, `organizationId` | 400, nothing created | `INVALID_REQUEST` | `ProvisioningController.InvitationRequest` (PO, 2026-12-16). Only this route: the others ignore unknown fields |
+| Invitation for a role the inviter may not invite | 403, nothing created | `ACCESS_DENIED` | `MembershipPolicy` |
 | Existing identity / pending invitation | 409 | `IDENTITY_EXISTS` / `INVITATION_PENDING` | `InvitationService.java:65-89`; global per e-mail, so an inviter of B can learn that the address is taken somewhere (accepted limitation, PO, W85-Q16) |
 | Authentik or mail failure | 502 | `IDENTITY_PROVIDER_UNAVAILABLE` / `MAIL_UNAVAILABLE` | `ProvisioningExceptionHandler` |
 | Authenticated identity with no active membership | 403 | `ACCESS_DENIED` (on `/me`) | `MeController.java:27-31` (stack) |
@@ -60,11 +62,11 @@ The role sets come from the contract of the story that owns each route, not from
 | `PUT /api/v1/admin/accounts/{subject}/roles` | ADMIN, FLEET_MANAGER | same |
 | `GET`, `HEAD /api/v1/role-targets` | FLEET_MANAGER | same |
 
-`HEAD` follows the rule of `GET`, except on `/api/v1/me`, `/api/v1/demo/*` and `/api/v1/organizations`: their rules name `GET` alone, so `HEAD` is refused to everybody (default deny, 403). No contract asks for it. The executable copy of both tables is the test class `RouteRegistry`; `RouteCoverageIT` fails when the application serves a route that is not in it. A later story (tickets, bookings, trips, reporting) adds its rows there.
+`HEAD` follows the rule of `GET`, except on `/api/v1/me`, `/api/v1/demo/*` and `/api/v1/organizations`: their rules name `GET` alone, so `HEAD` is refused to everybody (default deny, 403). No contract asks for it. The executable copy of both tables is the test class `RouteRegistry`, with the exact answer an allowed role gets for an unknown id and an empty body (200, 400 or 404 with its code; never a redirect); `RouteCoverageIT` fails when the application serves a route that is not in it. A later story (tickets, bookings, trips, reporting) adds its rows there.
 
 ## Who may invite whom
 
-`MembershipPolicy`; regression reference (W85-Q18, F-07).
+`MembershipPolicy`; approved by the PO on 2026-12-16 (W85-Q18, F-07). A person with several roles may invite the union of their rows. The invitation form offers exactly that.
 
 | Inviter | May invite | Into |
 | --- | --- | --- |

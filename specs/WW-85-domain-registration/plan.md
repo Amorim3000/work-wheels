@@ -1,4 +1,4 @@
-> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
+> Status: **In implementation** (2026-12-16). PO decisions of 2026-12-14 and 2026-12-16 are applied: [decisions.md](decisions.md). Go-ahead: the PO's statement recorded there, not a formal review. Independent human review and QA verification: pending.
 
 # Implementation Plan: WW-85
 
@@ -12,7 +12,7 @@ Two parts are built: (1) the tests that prove the six criteria and (2) the refus
 
 ## Summary
 
-Three additions to code that exists, in this order: (1) tests that close the 401/403/404/CSRF/session gaps and the Cucumber set tagged `@REQ_WW-85` (no production code); (2) refusal of a deactivated account at sign-in (small, needs a read from WW-86's account table); (3) registration by e-mail domain (new data, one service, one public route, reusing the invitation machinery).
+As planned before the PO decisions; part (3) was then left out. Three additions to code that exists, in this order: (1) tests that close the 401/403/404/CSRF/session gaps and the Cucumber set tagged `@REQ_WW-85` (no production code); (2) refusal of a deactivated account at sign-in (small, needs a read from WW-86's account table); (3) registration by e-mail domain (new data, one service, one public route, reusing the invitation machinery).
 
 ## Architecture inside the modular monolith
 
