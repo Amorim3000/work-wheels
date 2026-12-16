@@ -26,3 +26,10 @@ Product decisions are the PO's direct authorization in this session and the link
 - `make verify BASE_PROJECT=ww87-88 PORT_OFFSET=40`: Spotless, frontend lint/typecheck and Ruff passed; backend unit suite reached 867 tests with one failure in `PrometheusMetricsSourceTest.anOrganizationIsAskedForByIdAndHasNoLagYet`. Isolated rerun reproduces missing WireMock requests; implementation and test are unchanged from local `main` `63b6ada`, so this is a pre-existing WW-117 failure, not a WW-87 change. The remaining verify stages did not run after backend failure.
 - `make e2e BASE_PROJECT=ww87-88 PORT_OFFSET=40`: images built; isolated E2E stack failed health startup because Authentik remained unhealthy; the Makefile removed its own containers and volumes. Playwright did not run.
 - Stripe test mode was not run: no authorized test credentials were present in this session. No Xray execution, independent review, QA approval or acceptance is claimed.
+
+## Continued implementation checkpoint — 2026-12-16
+
+- Added billing hold/release application services, Stripe test-mode HTTP client and WireMock tests, tenant-scoped reconciler, trip start/read API and persistence, no-show/window clock, fleet lifecycle start effects, reporting bridge and frontend trip screen. Added a mocked trip-start test and pure release-state tests.
+- Corrected immediate-use `Idempotency-Key` validation, activation safety recheck, `AVAILABLE` vehicle start, return decision reads after vehicle lock, release classification using pre-cancel Stripe state, and billing/clock metrics. Added end-trip service lock-order/completion test.
+- Focused evidence: five `StripeClientTest`, two `TripControllerTest`, one `TripStartServiceTest`, one `EndTripServiceTest`, four `ReleaseSettlementTest`, fourteen `ArchitectureTest`, domain unit tests and jqwik properties passed. `ApplicationContextIT` passed after V24, and current sources passed `test-compile`.
+- Not run in this checkpoint: global make checks, E2E, full billing/recovery/concurrency/RLS suites, Stripe test-mode credentials/run, Xray or independent acceptance. No user data or secrets were added. Local commits remain pending.

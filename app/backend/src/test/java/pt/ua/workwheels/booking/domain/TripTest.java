@@ -49,6 +49,7 @@ class TripTest {
                         active.subject(),
                         active.departmentId(),
                         active.vehicleId(),
+                        active.vehicleSwapped(),
                         TripStatus.OVERDUE,
                         active.startRequestedAt(),
                         active.actualStart(),
@@ -80,5 +81,26 @@ class TripTest {
                         failed.activate(
                                 REQUESTED, REQUESTED.plusSeconds(3600), UUID.randomUUID(), true))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void overdueAndRecoveryTransitionsAreIdempotentAndKeepProductVisibility() {
+        var active = starting.activate(REQUESTED, REQUESTED.plusSeconds(3600), UUID.randomUUID(), true);
+        var overdue = active.markOverdue();
+        assertThat(overdue.status()).isEqualTo(TripStatus.OVERDUE);
+        assertThat(overdue.markOverdue()).isSameAs(overdue);
+        var recovered = overdue.closeAfterRecovery();
+        assertThat(recovered.status()).isEqualTo(TripStatus.RECOVERED);
+        assertThat(recovered.isProductTrip()).isTrue();
+        assertThat(recovered.closeAfterRecovery()).isSameAs(recovered);
+    }
+
+    @Test
+    void startingAttemptCanRecordAnEquivalentVehicleBeforeTheHoldExists() {
+        UUID replacement = UUID.randomUUID();
+        Trip swapped = starting.replaceVehicleBeforeHold(replacement);
+        assertThat(swapped.vehicleId()).isEqualTo(replacement);
+        assertThat(swapped.status()).isEqualTo(TripStatus.STARTING);
+        assertThat(swapped.version()).isEqualTo(starting.version() + 1);
     }
 }

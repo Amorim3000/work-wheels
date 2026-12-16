@@ -10,29 +10,29 @@
 - [ ] Checkpoint 0: migration applies on Testcontainers; dedicated two-organization RLS test for both tables remains pending.
 
 ## Phase 1 — billing ledger and hold protocol (US: AC4, AC8; SLO7). Starts first, needs only `TenantContext` and `Clock`
-- [~] T010 Partial domain foundation only: immutable `LedgerEntry` transitions and provider reference/terminal state guards plus `LedgerEntryTest`. Full HoldProtocol, key derivation and approved transition matrix remain pending.
+- [~] T010/T012 Partial implementation: hold/release ledger rows, leases, frozen amount/currency, release intents and conditional provider settlement are implemented in `DepositsService`; pure release settlement cases are covered by `ReleaseSettlementTest`. `DepositsContractIT`, full approved transition matrix, and ledger concurrency checks remain pending.
 - [ ] T011 [P] RED jqwik: any sequence of events leaves at most one hold per trip and never `SUCCEEDED` without `provider_ref`. GREEN same.
 - [ ] T012 RED `T/billing/application/DepositsContractIT`: `prepareHold` twice → one row; `BUSY` while leased; `requestRelease` in each hold state and twice (never touches the hold row), `Settlement.onTripEnded`; unique `(trip_id, kind)`. GREEN `M/billing/application/Deposits`, `M/billing/adapter/persistence/JdbcLedgerRepository`.
-- [ ] T013 RED `T/billing/StripeStubTest` (the stub itself: replay, mismatch, 409, forget-after-N, failure injection, counters; spec contract §5). GREEN `T/support/StripeHttpStub` (WireMock + transformer). Negative control included.
-- [ ] T014 RED `T/billing/application/StripeClientTest` for every row of the outcome table; startup refusal for a non-test key; redaction. GREEN `M/billing/application/StripeClient` (`RestClient`, explicit keys, no auto-retry, pinned API version).
-- [ ] T015 RED `T/billing/application/ExecuteHoldIT` (accepted, declined, insufficient funds, requires_action, timeout after execute, reset, 500 before/after, 409, 429, replay, lease; stale owner writes nothing; no `confirm` once a release row exists; bulkhead full). GREEN `executeHold` with conditional writes, `StripeBulkhead`.
-- [ ] T016 RED `T/billing/application/ReconcilerIT` at each crash point of plan §7 (second Spring context for restart), every row of the release table of the billing contract, 24 h rule via stub forget switch, `SKIP LOCKED` with two instances, two-organization listing under forced RLS. GREEN `M/billing/application/Reconciler`, scheduling config.
+- [~] T013 Partial: `StripeClientTest` uses WireMock for wire assertions and error propagation; the contract Stripe stub with replay/mismatch/forget/failure injection and negative control remains pending.
+- [~] T014 Partial: direct `StripeClient` implements test-key guard, pinned API version, manual capture, metadata, idempotency suffixes and timeouts; five WireMock tests pass. Full outcome matrix and redaction test remain pending.
+- [~] T015 Partial: `DepositsService.executeHold` has a lease, bulkhead and conditional writes; one service start success path is tested, but `ExecuteHoldIT` outcome/race matrix and SLO7 are pending.
+- [~] T016 Partial: `Reconciler` and scheduled system-scope listing/release processing are implemented with pending-age metric; crash-point, `SKIP LOCKED`, RLS and restart integration tests remain pending.
 - [ ] T017 RED `T/billing/Slo7IT` (contract §6 protocol, incl. negative control). GREEN no new code expected; if RED, fix the protocol bug.
 - [ ] T018 `BillingArchitectureTest` (domain framework-free, `billing` does not import `booking` or read its tables, application not importing adapter).
 - Checkpoint 1: `make integration` green for the billing package; SLO7 oracle shows 0 duplicates and the negative control shows >0.
 
 ## Phase 2 — fleet effects (US: AC7, AC1)
-- [ ] T020 RED `T/fleet/VehicleStartEffectsTest` state table (state × active × relocating × hub), idempotency, outcomes (`RELEASED`/`NOT_RESERVED`/`NOT_APPLICABLE`, `LEFT`/…), history cause and version. GREEN `M/fleet/domain/Vehicle` methods, `M/fleet/api/{FleetApi,VehicleHubs}`, `M/fleet/application/…`, all four new `LifecycleCause` values (`BOOKING_WINDOW_OPENED`, `BOOKING_RELEASED`, `TRIP_STARTED`, `TRIP_ENDED`).
+- [~] T020 Partial: reservation/release/start fleet effects and lifecycle causes are implemented. `VehicleTest` covers `RESERVED` and `AVAILABLE` trip starts; full state table/history/version and concurrency tests remain pending.
 - [ ] T021 [P] RED `T/fleet/StartEffectsConcurrencyIT`: `leaveHubForTrip` vs `markUnderMaintenance`, vs `deactivate`, vs `startRelocation`. GREEN lock handling.
 - [ ] T022 [P] In-memory fake for `VehicleHubs`/`FleetApi` additions for booking unit tests (same interface).
 - Checkpoint 2: fleet tests green; in-transit vehicle refused.
 
 ## Phase 3 — trip aggregate and start (US: AC1, AC2, AC3, AC4, AC5, AC8)
-- [~] T030 Trip aggregate start/end/extension foundation, `TripTest`, pure `TripStartPolicy` for stored half-open deadline and 45-second admission grace, deterministic boundary tests and two jqwik properties are implemented. Start eligibility/usability integration and jqwik A-01 remain pending.
-- [ ] T031 RED `T/booking/application/TripStartServiceIT` Cucumber `features/booking/start-trip.feature` for AC1, AC2a/b, AC4, AC5, AC8a/b with the stub. GREEN `M/booking/application/TripStartService` (Tx1, two-pass vehicle step, Tx2), `M/booking/adapter/persistence/JdbcTripRepository`, `M/booking/adapter/web/TripController` + `OpenApiConfiguration` codes.
-- [ ] T032 RED `features/booking/immediate-use.feature` (AC3, header rule). GREEN `ImmediateUseService`.
+- [~] T030 Partial: aggregate start/end/extension and policies plus deterministic/jqwik tests exist; eligibility was integrated and a mocked service success test added. Full A-01 properties and scenarios remain pending.
+- [~] T031 Partial: Tx1/provider/Tx2 service, persistence, routes and error handling are implemented; `TripStartServiceTest` covers accepted hold/activation and hard-safety recheck. Cucumber, recovery, swap and tenant contract suites remain pending.
+- [~] T032 Partial: immediate-use route reuses booking creation/start, and required `Idempotency-Key` format is validated as 422; Cucumber and retry/refusal scenarios remain pending.
 - [ ] T033 RED `T/booking/StartConcurrencyIT` for the cases C-03, C-05, C-07, C-08, C-09, C-10, C-11, C-14, C-16 of `test-design/concurrency-and-isolation.md`, with latches. GREEN lock order, lease use, swap restarts (full rollback, `reassignBooking`, at most 2).
-- [ ] T034 RED `T/booking/TripReadsContractTest` (`STARTING`/`START_FAILED` hidden; shared with WW-24/WW-89). GREEN `M/booking/api/TripReads` (incl. `activeTripOf`, `productTripStatusOfBooking`, `overdueCandidates`), `GET /trips/{id}`; replace `hasActiveTrip` in WW-30's `PersonBookingsAdapter` by `TripReads.activeTripOf(subject).isPresent()` (shared `PersonBookingsPortContractTest`). `TripLifecycle` is implemented by WW-88.
+- [~] T034 Partial: trip read/query ports, owner-filtered routes, active trip lookup and WW-30 adapter wiring are implemented. Contract tests for hidden attempts, history and cross-story status remain pending.
 - [ ] T035 RED `T/booking/StartRecoveryIT` for R.01–R.05 of the design and the crash points of plan §7. GREEN as needed.
 - [ ] T036 RED per-subject rate limit (429) on both start routes and `START_ATTEMPTS_EXHAUSTED` (Proposed cap); GREEN limiter in `api` (shared with WW-85; the first story to merge builds it), attempt counter.
 - [ ] T037 RED/GREEN extend WW-30's `BookingReassignment.reassignBooking` with `releaseReservation(old)`/`reserve(new)` for an open window and the `STARTING` attempt's `trip.vehicle_id`; extend WW-30's `BookingCancellation` shared step (`STARTING` attempt → `START_FAILED` + `requestRelease`; guarded `releaseReservation`).
@@ -40,13 +40,13 @@
 - Checkpoint 3: all AC1–AC5, AC8 scenarios green on the stub; invariants query green after every concurrent test.
 
 ## Phase 4 — clock job (US: AC6, AC7); the clock is this story's, the reassignment sweep WW-30's
-- [ ] T040 RED `features/booking/no-show.feature` (AC6a) and `window-opens.feature` (AC7) with an injected `Clock`. GREEN `M/booking/application/BookingClock`, scheduling wiring, per-booking tenant-bound transactions.
+- [~] T040 Partial: `BookingClock` uses injected `Clock`, per-organization transactions and exposes `workwheels.booking.clock.lag`; feature tests and tenant-bound clock integration remain pending.
 - [ ] T041 RED `T/booking/NoShowRaceIT` C-01, C-02, C-17 of the design (200 iterations, latches). GREEN the grace rule on `trip.start_requested_at` (if the PO accepts it), release through the shared step; two-organization listing test for the clock.
 - Checkpoint 4: no iteration shows both a trip and a release; `workwheels.booking.clock.lag` present.
 
 ## Phase 5 — quality, UI, evidence
 - [ ] T050 `BookingArchitectureTest` (domain framework-free, other modules only through `api`, adapters not used by application).
-- [ ] T051 Meters and log redaction test (plan §9).
+- [~] T051 Partial: Stripe call duration, rate-limit/bulkhead and pending-age metrics are implemented; redaction and meter contract tests remain pending.
 - [ ] T052 [P] Playwright + axe start flow: confirmed booking, immediate use, pending and refused messages. Frontend files under `app/frontend/` (paths to be fixed by the frontend owner).
 - [ ] T053 [P] Opt-in `@Tag("stripe-test-mode")` suite (a person with a test key runs it once; attach the result; confirms S4, S14, S20, S21, S7).
 - [ ] T054 Update `docs`: OpenAPI text, ADR 0007 note and baseline wording by their owners (not by this story); `make docs-build` if docs change.

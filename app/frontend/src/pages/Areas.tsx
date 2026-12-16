@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { Bookings } from "./Bookings";
+import { Trips } from "./Trips";
 import { useNav } from "../nav";
 import { SectionedArea } from "./Sections";
 import { VehicleInventory, type Vehicle } from "./Vehicles";
@@ -419,6 +420,7 @@ export const EmployeeArea = () => (
     <h1>My mobility</h1>
     <Stats path="/api/v1/demo/employee" title="Available vehicles" />
     <Bookings />
+    <Trips />
   </>
 );
 export const TechnicianArea = () => (

@@ -188,6 +188,16 @@ public class JdbcBookingRepository implements BookingStore {
         return count > 0;
     }
 
+    @Override
+    public boolean hasVisibleOverlapExcept(UUID vehicleId, BookingInterval blocked, UUID excludedBookingId) {
+        Integer count = jdbc.sql("SELECT COUNT(*) FROM booking WHERE vehicle_id=? AND id<>? "
+                        + "AND status IN ('CONFIRMED','STARTED') "
+                        + "AND tstzrange(start_at, blocked_until, '[)') && tstzrange(?, ?, '[)')")
+                .params(vehicleId, excludedBookingId, Timestamp.from(blocked.start()), Timestamp.from(blocked.end()))
+                .query(Integer.class).single();
+        return count > 0;
+    }
+
     public Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
             UUID organizationId, List<UUID> vehicleIds, BookingInterval blocked) {
         if (vehicleIds.isEmpty()) {

@@ -50,3 +50,9 @@ Overtime amounts, the overdue transition and the recovery ticket are covered by 
 ## Origin check
 
 Every FR in `spec.md` has an origin row there. Jira keys used exist in the Jira read of 2026-12-13: WW-24, WW-29..31, WW-33, WW-35, WW-82, WW-84, WW-87, WW-88, WW-89, WW-90, WW-91, WW-95, WW-105, WW-107, WW-116, WW-118, WW-122.
+
+## Implementation evidence checkpoint — 2026-12-16
+
+- Code in this worktree covers atomic fleet return/capacity admission, return timing and alternatives, blocking decisions, end-trip completion/release, lifecycle/completed-trip read ports, REST mappings and the employee trip page. `EndTripServiceTest` verifies the successful path and booking→trip→vehicle/read order. `ReturnTimingTest`/jqwik properties, `NearestHubsTest`/jqwik properties, `BlockedDecisionTest`, and `ReleaseSettlementTest` cover selected pure rules and ledger settlement classification.
+- The focused backend run including `EndTripServiceTest` passed (1 test); focused domain/service run evidence and migration/context result are in [WW-87's handoff](../WW-87-start-use/handoff.md). `ApplicationContextIT` passed with migrations V1–V24. These results do not cover the designed Cucumber, multi-tenant, concurrency, restart/provider, PIT or Playwright/axe scenarios.
+- PO decision provenance remains in `decisions.md`; unresolved XD-22 is not implemented. QA oracle approval, Xray split/keys/import and acceptance remain pending and are not represented as green evidence.

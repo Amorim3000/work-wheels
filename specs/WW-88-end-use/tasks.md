@@ -8,25 +8,24 @@
 
 ## Phase 1: fleet `parkAtReturn` (US1, US3)
 
-- [ ] T010 RED `T/fleet/application/ParkAtReturnTest` + shared contract test run against fake and real: every outcome, repeat, preconditions (relocation marker, wrong hub, RESERVED), state table, `active` untouched
-- [ ] T011 GREEN `…/fleet/api/VehicleHubs.java`, `ReturnResult.java`, `…/fleet/application/VehiclePlacementService.java` (on `assignHub`, no capacity code), history entry (`LifecycleCause.TRIP_ENDED` is added by WW-87, A4)
-- [ ] T012 RED+GREEN `VehicleWithdrawn(BLOCKED)` (with `organizationId`) published after commit for `PARKED_IN_MAINTENANCE` (A6)
+- [~] T010/T011 Partial: `parkAtReturn` reuses `HubCapacity`, enforces tenant/hub and vehicle preconditions, handles repeat/full outcomes, changes lifecycle/history atomically; full shared outcome/state/concurrency contract tests remain pending.
+- [x] T012 `VehicleWithdrawn(BLOCKED)` with organization id is registered after commit on maintenance return.
 - [ ] T013 RED integration: two returns to the last place against the real `HubCapacity`; return versus capacity decrease (both orders). Checkpoint: occupancy ≤ capacity after each
 
 ## Phase 2: domain rules, pure (US2, US5) `[P]` with Phase 1
 
-- [ ] T020 RED+GREEN `…/booking/domain/ReturnTiming` (warnings, `returnBy`, boundaries, 15-minute rule, extension +15)
-- [ ] T021 RED+GREEN `…/booking/domain/NearestHubs` (distance in whole metres, name, id, max 3, same organization, free places, excludes refused hub)
-- [ ] T022 RED+GREEN `…/booking/domain/BlockedDecision` (ticket OR any blocking code, unknown blocks, cosmetic never)
+- [x] T020 `ReturnTiming` plus boundary and jqwik properties: 5-minute warning, >15-minute rule, grace, one +15-minute extension and strict overtime boundary.
+- [x] T021 `NearestHubs` plus unit/property tests: straight-line metres, deterministic name/id order, same organization, free places, excludes refused hub, max 3.
+- [x] T022 `BlockedDecision` and unit tests cover blocking ticket/fault, unknown codes and cosmetic faults.
 - [~] T023 Trip aggregate end/extension guard foundation exists in shared `Trip`; completed repeat and return service remain pending.
-- [ ] T024 jqwik properties for T020–T021; PIT baseline on `booking.domain`
+- [~] T024 jqwik properties exist for timing and alternatives; PIT baseline remains pending.
 
 ## Phase 3: end transaction (US1, US2, US3, US4)
 
 - [ ] T030 RED Cucumber `features/booking/end-trip.feature` (tags `@REQ_WW-88 @ACn`, `@concurrency`): AC1–AC5 with a fake `Settlement`
-- [ ] T031 GREEN `…/booking/application/EndTripService` (lock order of `plan.md`, reads after the vehicle lock, value outcome for `HUB_FULL`, conditional updates), `…/booking/adapter/web/TripController` (`POST /trips/{id}/end`), Problem mappings, `SecurityConfiguration` entry (Francisco)
-- [ ] T032 RED+GREEN lock-order helper test: no advisory or organization lock, order booking → trip → vehicle → hub → ledger
-- [ ] T033 RED+GREEN alternatives read after commit (`AlternativesQuery`)
+- [~] T031 Partial: end transaction, return route, 422/404/409 mappings and security are implemented; `EndTripServiceTest` covers successful completion/release and booking→trip→vehicle/read order. Hub-full, tenant and provider failure tests remain pending.
+- [~] T032 Partial: focused service test verifies booking→trip→vehicle and blocking reads before fleet/settlement; tests proving absence of advisory/organization lock and full hub-order helper remain pending.
+- [x] T033 Alternatives are queried after the return transaction commits, only on `HUB_FULL`.
 - [ ] T034 RED+GREEN idempotency: double request, simultaneous requests, other-hub repeat, repeat after `HUB_FULL` (no second extension)
 - [ ] T035 RED+GREEN isolation: other organization hub/trip 404 identical; non-BYPASSRLS two-organization test
 - [ ] T036 RED+GREEN AC4 and the 422/404 order
@@ -34,20 +33,20 @@
 
 ## Phase 4: billing hand-off (US3, US6)
 
-- [ ] T040 RED+GREEN call `Settlement.onTripEnded` (text and `requestRelease` in WW-87): `DEPOSIT_RELEASE PENDING` once; `NOTHING_HELD` raises the anomaly metric and does not block; DB-only (no provider call)
+- [~] T040 `Settlement.onTripEnded` writes the release intent through WW-87 and counts `NOTHING_HELD`; test of DB-only/once/no-provider contract remains pending.
 - [ ] T041 RED integration with the provider stub: refused, timeout, 5xx, slow (30 s): end returns 200 fast; `PENDING` retried with the same key to one effective release; restart between commit and call
-- [ ] T042 RED+GREEN `booking.api.TripLifecycle` (`markOverdue`, `closeAfterRecovery`; outcomes `TRANSITIONED`, `UNCHANGED`, `NOT_ACTIVE`), `TripReads.overdueCandidates` and `historyOf`; twice → one transition; return vs `markOverdue` both orders; OVERDUE return (Q88-3)
-- [ ] T043 `[P]` `CompletedTrips.between` (the only completed read) and adapter hand-off to WW-24; boundary cases (`contracts/completed-trip-facts.md`)
+- [~] T042 Lifecycle and overdue/read ports plus recovered/overdue transitions are implemented; race/idempotency and history contract tests remain pending.
+- [~] T043 Completed-trip query and reporting adapter exist; boundary/contract tests remain pending.
 
 ## Phase 5: trip read and UI (US5)
 
-- [ ] T050 RED+GREEN `GET /trips/{id}` additions on WW-87's view (`returnBy`, `actualEnd`, `endHubId`, `warnings[]` content) with an injected clock
+- [~] T050 `TripView` exposes return/end facts and warnings from injected clock; API timing/content contract tests remain pending.
 - [ ] T051 `[P]` Frontend: warning banner, end action, hub selector, full-hub panel, confirmation; Playwright + axe (keyboard, aria-live)
 
 ## Phase 6: conditional and cross-cutting
 
 - [ ] T060 (only after PO answers XD-22) RED+GREEN `quota_end` shrink only; predicate shared with WW-30
-- [ ] T061 Metrics of `plan.md`; ArchUnit "no capacity decision outside `HubCapacity`"
+- [~] T061 End/completion/full/maintenance and billing anomaly metrics are implemented; capacity-decision ArchUnit rule and metric tests remain pending.
 - [ ] T062 Exploratory charter at the checkpoint (QA Manual §5.6); update OpenAPI text for the new codes; `VEHICLE_BUSY` is 409, `BOOKING_BUSY` 503
 - [ ] T063 Run `make test`, `make integration`, `make frontend-build`, `make verify`; write the handoff with real results
 - [ ] T064 AI declaration in the PR (`qa/handoff-contract.md` §3, `qa/ai-log-template.md`): tool, model, what it produced

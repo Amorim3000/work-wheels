@@ -21,3 +21,10 @@ Product decisions are sourced to the linked PO comments in `decisions.md` and th
 - `TripTest` and `LedgerEntryTest` passed in the focused Maven run.
 - No WW-88 API, UI, concurrency, settlement or acceptance scenario has been executed or passed.
 - No Xray execution, independent review, QA approval or acceptance is claimed.
+
+## Continued implementation checkpoint — 2026-12-16
+
+- Added fleet return with HubCapacity admission and after-commit maintenance withdrawal, return rules/alternatives, end-trip application and REST flow, warning/read data, completed reporting bridge and employee trip UI.
+- Added focused end-trip completion/lock-order test and jqwik properties for timing and alternatives. Corrected return decision reads to occur after booking/trip/vehicle locks. Updated the UI to disable controls while requests are in progress.
+- Evidence: `EndTripServiceTest` (1), `ReturnTimingTest` + properties (800 generated checks), `NearestHubsTest` + property (250), `BlockedDecisionTest`, and `ReleaseSettlementTest` passed. Application context and V1–V24 migration pass are recorded in the WW-87 handoff.
+- Remaining: global checks and higher-level concurrency/provider/RLS/UI tests, independent QA/Xray/AI review and acceptance; unresolved XD-22 was left conditional. No commits or remote actions yet.

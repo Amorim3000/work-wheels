@@ -14,6 +14,7 @@ public record Trip(
         String subject,
         UUID departmentId,
         UUID vehicleId,
+        boolean vehicleSwapped,
         TripStatus status,
         Instant startRequestedAt,
         Instant actualStart,
@@ -66,6 +67,7 @@ public record Trip(
                 subject,
                 departmentId,
                 vehicleId,
+                false,
                 TripStatus.STARTING,
                 requestedAt,
                 null,
@@ -97,6 +99,7 @@ public record Trip(
                 subject,
                 departmentId,
                 vehicleId,
+                vehicleSwapped,
                 TripStatus.IN_PROGRESS,
                 startRequestedAt,
                 now,
@@ -121,6 +124,7 @@ public record Trip(
                 subject,
                 departmentId,
                 vehicleId,
+                vehicleSwapped,
                 TripStatus.START_FAILED,
                 startRequestedAt,
                 null,
@@ -135,6 +139,15 @@ public record Trip(
                 version + 1);
     }
 
+    public Trip replaceVehicleBeforeHold(UUID replacementVehicleId) {
+        if (status != TripStatus.STARTING) throw new IllegalStateException("only a starting attempt can swap vehicles");
+        Objects.requireNonNull(replacementVehicleId);
+        if (replacementVehicleId.equals(vehicleId)) return this;
+        return new Trip(id, organizationId, bookingId, subject, departmentId, replacementVehicleId,
+                true, status, startRequestedAt, actualStart, plannedEnd, startHubId, actualEnd, endHubId,
+                fullHubExtensionAt, overdueExtensionUsed, wasOverdue, failureReason, version + 1);
+    }
+
     public Trip extendAtFullHub(Instant now) {
         if (status != TripStatus.IN_PROGRESS && status != TripStatus.OVERDUE)
             throw new IllegalStateException("trip is not active");
@@ -146,6 +159,7 @@ public record Trip(
                 subject,
                 departmentId,
                 vehicleId,
+                vehicleSwapped,
                 status,
                 startRequestedAt,
                 actualStart,
@@ -173,6 +187,7 @@ public record Trip(
                 subject,
                 departmentId,
                 vehicleId,
+                vehicleSwapped,
                 TripStatus.COMPLETED,
                 startRequestedAt,
                 actualStart,
@@ -184,6 +199,24 @@ public record Trip(
                 overdueExtensionUsed,
                 status == TripStatus.OVERDUE || wasOverdue,
                 null,
+                version + 1);
+    }
+
+    public Trip markOverdue() {
+        if (status == TripStatus.OVERDUE) return this;
+        if (status != TripStatus.IN_PROGRESS) throw new IllegalStateException("trip is not in progress");
+        return new Trip(id, organizationId, bookingId, subject, departmentId, vehicleId,
+                vehicleSwapped, TripStatus.OVERDUE, startRequestedAt, actualStart, plannedEnd, startHubId,
+                actualEnd, endHubId, fullHubExtensionAt, overdueExtensionUsed, true, null,
+                version + 1);
+    }
+
+    public Trip closeAfterRecovery() {
+        if (status == TripStatus.RECOVERED) return this;
+        if (status != TripStatus.OVERDUE) throw new IllegalStateException("trip is not overdue");
+        return new Trip(id, organizationId, bookingId, subject, departmentId, vehicleId,
+                vehicleSwapped, TripStatus.RECOVERED, startRequestedAt, actualStart, plannedEnd, startHubId,
+                actualEnd, endHubId, fullHubExtensionAt, overdueExtensionUsed, true, null,
                 version + 1);
     }
 

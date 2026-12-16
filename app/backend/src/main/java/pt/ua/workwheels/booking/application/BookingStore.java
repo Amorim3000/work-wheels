@@ -27,6 +27,7 @@ public interface BookingStore {
     InsertOutcome insertWithSavepoint(Booking booking);
 
     boolean hasVisibleOverlap(UUID vehicleId, BookingInterval blocked);
+    boolean hasVisibleOverlapExcept(UUID vehicleId, BookingInterval blocked, UUID excludedBookingId);
 
     Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
             UUID organizationId, List<UUID> vehicleIds, BookingInterval blocked);

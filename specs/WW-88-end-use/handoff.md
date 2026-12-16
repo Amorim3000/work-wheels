@@ -68,3 +68,10 @@ No implementation, no `/speckit-implement`, no tests written or run, no Xray Tes
 - **Spec Kit:** `/speckit-implement` and `specify` were not available in this environment; the prepared spec package was preserved and not regenerated.
 - **Xray mapping:** see `xray-mapping.md`; mapping is prepared from WW-95 with placeholders because no Test keys were provided/created. No Xray execution is claimed.
 - **Remaining:** all WW-88 service/API, atomic return/capacity, alternatives and one-time extension, release hand-off, overdue/recovery hooks, completed-trip contract, frontend/accessibility, designed verification and review evidence. WW-88 is not ready for independent review.
+
+## Resume checkpoint — 2026-12-16
+
+- **Current tree:** shared `../work-wheels-WW-87-88` worktree, branch `WW-87-88-implementation`, starting from `d7e3b2f`; working changes are uncommitted. No other worktree was changed.
+- **Implemented:** return lifecycle and HubCapacity call, full-hub extension and post-commit alternatives, blocking decision, end REST flow, completed and overdue read ports, reporting adapter, UI return/warnings/confirmation, billing release hand-off. The end transaction now acquires booking→trip→vehicle before maintenance/telemetry reads and fleet return.
+- **Evidence:** `EndTripServiceTest` passed its completion/release/lock-order case; `ReturnTimingTest` plus 800 jqwik calls passed; `NearestHubsTest` plus 250 jqwik calls passed; `BlockedDecisionTest` and `ReleaseSettlementTest` passed. `ApplicationContextIT` passed on V1–V24 migrations (see WW-87 handoff/report).
+- **Outstanding:** no Cucumber acceptance feature has been executed; no two-tenant/RLS, last-capacity-place race, return-vs-capacity-change, provider slow/failure/restart, return idempotency race, PIT, or Playwright/axe run yet. Full check suite and local commits remain pending. QA/Xray/review acceptance stays external; XD-22 remains unresolved and no quota shrink was added.

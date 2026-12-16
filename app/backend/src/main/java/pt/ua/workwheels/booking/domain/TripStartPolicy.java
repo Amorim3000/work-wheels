@@ -3,12 +3,24 @@ package pt.ua.workwheels.booking.domain;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import pt.ua.workwheels.telemetry.api.FreshnessPolicy;
+import pt.ua.workwheels.telemetry.api.LatestTelemetry;
 
 /** Start-window rules for admitting a request and resolving an in-flight start against no-show. */
 public final class TripStartPolicy {
     private static final Duration IN_FLIGHT_GRACE = Duration.ofSeconds(45);
 
     private TripStartPolicy() {}
+
+    /** Unknown or stale telemetry fails closed; the configured minimum is inclusive. */
+    public static boolean usableBattery(
+            LatestTelemetry reading, int minimumPercent, FreshnessPolicy freshness, Instant now) {
+        Objects.requireNonNull(freshness);
+        Objects.requireNonNull(now);
+        return reading != null
+                && reading.batteryPercent() >= minimumPercent
+                && !freshness.assess(reading, now).stale();
+    }
 
     /** The booking start instant is inclusive and its stored no-show deadline is exclusive. */
     public static boolean mayRequest(Instant startAt, Instant noShowDeadline, Instant now) {

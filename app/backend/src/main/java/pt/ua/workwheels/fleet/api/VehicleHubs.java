@@ -11,6 +11,12 @@ import java.util.UUID;
  * {@code organization.api.HubCapacity} (XD-17).
  */
 public interface VehicleHubs {
+    ReservationOutcome reserve(UUID vehicleId);
+    ReservationOutcome releaseReservation(UUID vehicleId);
+    ReservationOutcome leaveHubForTrip(UUID vehicleId);
+    /** Atomically parks a returned in-use vehicle and restores it unless a blocker requires maintenance. */
+    ReturnResult parkAtReturn(UUID vehicleId, UUID hubId, boolean blocked);
+
     /**
      * Moves an allocated vehicle from the operator's location to a hub of its organization, under
      * BR11. Refused ({@code VEHICLE_NOT_PLACEABLE}) when the vehicle is unallocated, already at

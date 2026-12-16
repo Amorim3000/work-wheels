@@ -1,0 +1,163 @@
+package pt.ua.workwheels.billing.application;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.billing.api.DepositRequest;
+import pt.ua.workwheels.billing.api.HoldExecutionOutcome;
+import pt.ua.workwheels.billing.api.HoldPreparation;
+import pt.ua.workwheels.billing.api.ReleaseOutcome;
+import pt.ua.workwheels.billing.api.ReleaseReason;
+import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.support.PostgresTestConfiguration;
+import pt.ua.workwheels.support.TestJwtConfiguration;
+
+@SpringBootTest
+@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
+class DepositsContractIT {
+    private static final WireMockServer STRIPE_STUB;
+    static {
+        STRIPE_STUB = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+        STRIPE_STUB.start();
+    }
+
+    @DynamicPropertySource
+    static void stripeProperties(DynamicPropertyRegistry registry) {
+        registry.add("workwheels.billing.stripe.secret-key", () -> "sk_test_contract");
+        registry.add("workwheels.billing.stripe.base-url", STRIPE_STUB::baseUrl);
+        registry.add("workwheels.billing.stub", () -> "true");
+    }
+
+    @Autowired private DepositsService deposits;
+    @Autowired private JdbcClient jdbc;
+    @Autowired private PlatformTransactionManager transactions;
+
+    private UUID tripId;
+    private UUID organizationId;
+    private UUID departmentId;
+    private TransactionTemplate tx;
+
+    @BeforeEach
+    void resetStripeStub() { STRIPE_STUB.resetAll(); }
+
+    @Test
+    void holdLeaseIsExclusiveAndReleaseIntentIsIdempotentWithoutChangingFrozenHold() {
+        initialize();
+        DepositRequest request = new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+
+        HoldPreparation first = inTenant(() -> deposits.prepareHold(request));
+        HoldPreparation second = inTenant(() -> deposits.prepareHold(new DepositRequest(
+                tripId, organizationId, departmentId, 9900, "USD")));
+        ReleaseOutcome release = inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
+        ReleaseOutcome repeated = inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
+        HoldPreparation afterRelease = inTenant(() -> deposits.prepareHold(request));
+        int[] counts = inTenant(() -> new int[] {
+            jdbc.sql("SELECT count(*)::int FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                    .param(tripId).query(Integer.class).single(),
+            jdbc.sql("SELECT count(*)::int FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                    .param(tripId).query(Integer.class).single()
+        });
+        long[] frozen = inTenant(() -> jdbc.sql(
+                "SELECT amount_cents, currency FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                .param(tripId).query((rs, row) -> new long[] {rs.getLong(1), rs.getString(2).equals("EUR") ? 1 : 0}).single());
+
+        assertEquals(HoldPreparation.Outcome.NEW, first.outcome());
+        assertNotNull(first.claim());
+        assertEquals(HoldPreparation.Outcome.BUSY, second.outcome());
+        assertEquals(ReleaseOutcome.QUEUED, release);
+        assertEquals(ReleaseOutcome.ALREADY_QUEUED, repeated);
+        assertEquals(HoldPreparation.Outcome.RELEASE_REQUESTED, afterRelease.outcome());
+        assertArrayEquals(new int[] {1, 1}, counts);
+        assertArrayEquals(new long[] {2500, 1}, frozen);
+    }
+
+    @Test
+    void releaseWithoutHoldIsReportedAsAnomalyOutcomeAndDoesNotInsertRows() {
+        initialize();
+
+        ReleaseOutcome outcome = inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
+        int count = inTenant(() -> jdbc.sql("SELECT count(*)::int FROM ledger_entry WHERE trip_id=?")
+                .param(tripId).query(Integer.class).single());
+
+        assertEquals(ReleaseOutcome.NOTHING_HELD, outcome);
+        assertEquals(0, count);
+    }
+
+    @Test
+    void acceptedHoldAndReleaseReconciliationUseStableProviderKeysAndClearFunds() {
+        initialize();
+        STRIPE_STUB.stubFor(post(urlEqualTo("/v1/payment_intents"))
+                .willReturn(okJson("{\"id\":\"pi_contract\",\"status\":\"requires_payment_method\"}")));
+        STRIPE_STUB.stubFor(post(urlEqualTo("/v1/payment_intents/pi_contract/confirm"))
+                .willReturn(okJson("{\"id\":\"pi_contract\",\"status\":\"requires_capture\"}")));
+        STRIPE_STUB.stubFor(get(urlEqualTo("/v1/payment_intents/pi_contract"))
+                .willReturn(okJson("{\"id\":\"pi_contract\",\"status\":\"requires_capture\"}")));
+        STRIPE_STUB.stubFor(post(urlEqualTo("/v1/payment_intents/pi_contract/cancel"))
+                .willReturn(okJson("{\"id\":\"pi_contract\",\"status\":\"canceled\"}")));
+        DepositRequest request = new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+
+        HoldPreparation preparation = inTenant(() -> deposits.prepareHold(request));
+        HoldExecutionOutcome execution = TenantContext.call(TenantContext.Scope.of(organizationId),
+                () -> deposits.executeHold(preparation.claim()));
+        ReleaseOutcome release = inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
+        TenantContext.call(TenantContext.Scope.of(organizationId), () -> {
+            deposits.reconcileRelease(tripId);
+            return null;
+        });
+        String[] statuses = inTenant(() -> new String[] {
+            jdbc.sql("SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                    .param(tripId).query(String.class).single(),
+            jdbc.sql("SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                    .param(tripId).query(String.class).single()
+        });
+
+        assertEquals(HoldPreparation.Outcome.NEW, preparation.outcome());
+        assertEquals(HoldExecutionOutcome.SUCCEEDED, execution);
+        assertEquals(ReleaseOutcome.QUEUED, release);
+        assertArrayEquals(new String[] {"SUCCEEDED", "SUCCEEDED"}, statuses);
+        STRIPE_STUB.verify(postRequestedFor(urlEqualTo("/v1/payment_intents"))
+                .withHeader("Idempotency-Key", equalTo("trip:" + tripId + ":DEPOSIT_HOLD/create")));
+        STRIPE_STUB.verify(postRequestedFor(urlEqualTo("/v1/payment_intents/pi_contract/confirm"))
+                .withHeader("Idempotency-Key", equalTo("trip:" + tripId + ":DEPOSIT_HOLD/confirm")));
+        STRIPE_STUB.verify(postRequestedFor(urlEqualTo("/v1/payment_intents/pi_contract/cancel"))
+                .withHeader("Idempotency-Key", equalTo("trip:" + tripId + ":DEPOSIT_RELEASE")));
+    }
+
+    @AfterEach
+    void cleanup() {
+        if (tripId == null) return;
+        TransactionTemplate transaction = tx == null ? new TransactionTemplate(transactions) : tx;
+        TenantContext.system(() -> {
+            transaction.executeWithoutResult(status -> jdbc.sql(
+                    "DELETE FROM ledger_entry WHERE trip_id=?").param(tripId).update());
+            return null;
+        });
+    }
+
+    private void initialize() {
+        if (tripId != null) return;
+        tripId = UUID.randomUUID();
+        organizationId = UUID.randomUUID();
+        departmentId = UUID.randomUUID();
+        tx = new TransactionTemplate(transactions);
+    }
+
+    private <T> T inTenant(Supplier<T> operation) {
+        return TenantContext.call(TenantContext.Scope.of(organizationId), () -> tx.execute(status -> operation.get()));
+    }
+}

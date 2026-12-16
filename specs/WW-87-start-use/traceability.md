@@ -1,4 +1,4 @@
-> Status: **PO implementation authorization recorded; independent QA/oracle approval remains pending.** Partial code and test results are recorded in `handoff.md`; most scenarios remain designed only and no Xray execution or acceptance is claimed. Keys: WW-94 is the existing Xray Test; all split keys remain placeholders.
+> Status: **PO implementation authorization recorded; local implementation in progress.** Evidence from the implementation checkpoint is in `handoff.md`; scenario-level Cucumber/Xray execution, independent QA/oracle approval and acceptance are not claimed. Keys: WW-94 is the existing Xray Test; all split keys remain placeholders.
 
 # Traceability — WW-87
 
@@ -59,3 +59,9 @@ Result: WW-94 (6 items) becomes 10 AC-keyed atomic Tests plus `-X`. The 132 scen
 
 ## 6. Evidence rule
 Stub-based green runs are logged as such. Acceptance evidence for the payment behaviour needs one recorded Stripe test-mode run (research S4, S14, S20, S21). No result is claimed in this folder.
+
+## 7. Implementation evidence checkpoint — 2026-12-16
+
+- Code in this worktree covers the hold/release application protocol, Stripe test-mode client, trip start/read routes and repository, start-window clock, fleet start effects, and the WW-30 active-trip adapter. Evidence includes `StripeClientTest` (5 WireMock cases), `TripStartServiceTest` (accepted hold, activation and hard-safety recheck), `TripControllerTest` (required/malformed idempotency key), `ReleaseSettlementTest` (4 provider-state mappings), `TripStartPolicyTest` and jqwik policy properties.
+- Focused run `mvn -q -f app/backend/pom.xml -Dtest=VehicleTest,TripTest,LedgerEntryTest,ReleaseSettlementTest,StripeClientTest,TripControllerTest,ReturnTimingTest,ReturnTimingPropertiesTest,NearestHubsTest,NearestHubsPropertiesTest,BlockedDecisionTest,TripStartPolicyTest,TripStartPolicyPropertiesTest,TripStartBatteryPolicyTest test` passed before the additional start-service test was added; a subsequent focused run including `TripStartServiceTest` and `EndTripServiceTest` passed (reports in `app/backend/target/surefire-reports`). `ArchitectureTest` passed (14 tests). The Spring `ApplicationContextIT` passed and applied migrations V1–V24.
+- These are unit, WireMock and context/migration results only. The contract test-design scenarios, billing recovery/SLO7/concurrency/RLS suites, Stripe live test-mode run and Xray remain unexecuted; no acceptance is inferred from these checks.

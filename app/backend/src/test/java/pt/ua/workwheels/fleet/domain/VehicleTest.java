@@ -41,6 +41,34 @@ class VehicleTest {
     }
 
     @Test
+    void tripStartLeavesHubAndMarksVehicleInUseWithoutChangingActivation() {
+        UUID hub = UUID.randomUUID();
+        Vehicle atHub = new Vehicle(UUID.randomUUID(), "WW-T-1", VehicleType.ELECTRIC_BIKE,
+                VehicleState.RESERVED, true, MODEL, UUID.randomUUID(), hub, null, 3L);
+
+        Vehicle inUse = atHub.leaveHubForTrip();
+
+        assertThat(inUse.state()).isEqualTo(VehicleState.IN_USE);
+        assertThat(inUse.currentHubId()).isNull();
+        assertThat(inUse.active()).isTrue();
+        assertThat(atHub.reserve()).isSameAs(atHub);
+        assertThat(inUse.releaseReservation()).isSameAs(inUse);
+    }
+
+    @Test
+    void tripCanStartFromAvailableWhenWindowClockHasNotReservedItYet() {
+        UUID hub = UUID.randomUUID();
+        Vehicle atHub = new Vehicle(UUID.randomUUID(), "WW-T-2", VehicleType.ELECTRIC_BIKE,
+                VehicleState.AVAILABLE, true, MODEL, UUID.randomUUID(), hub, null, 3L);
+
+        Vehicle inUse = atHub.leaveHubForTrip();
+
+        assertThat(inUse.state()).isEqualTo(VehicleState.IN_USE);
+        assertThat(inUse.currentHubId()).isNull();
+        assertThat(inUse.active()).isTrue();
+    }
+
+    @Test
     void registeredVehicleIsAvailableUnallocatedWithGivenData() {
         Vehicle v = Vehicle.register("WW-U-1", "CARGO_BIKE", Map.of("model", "M", "colour", "red"));
 

@@ -190,6 +190,13 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/bookings", "/api/v1/bookings/*")
                 .hasRole("EMPLOYEE")
+                // WW-87/WW-88: employee-owned trip start, end and read routes.
+                .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/trip", "/api/v1/trips", "/api/v1/trips/*/end")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(HttpMethod.GET, "/api/v1/trips/*")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/trips/*")
+                .hasRole("EMPLOYEE")
                 // WW-116 maintenance tickets: operator only. PUT (not PATCH) assigns, because CORS
                 // allows only
                 // GET/POST/PUT; HEAD is served by the GET handlers and needs its own rule.

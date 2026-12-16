@@ -1,0 +1,47 @@
+package pt.ua.workwheels.booking.adapter.web;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import pt.ua.workwheels.api.Problems;
+import pt.ua.workwheels.booking.application.TripStartException;
+
+@RestControllerAdvice(assignableTypes = TripController.class)
+public class TripExceptionHandler {
+    @ExceptionHandler(TripStartException.class)
+    public ResponseEntity<ProblemDetail> trip(TripStartException ex) {
+        if ("VALIDATION_FAILED".equals(ex.code())) {
+            ProblemDetail problem = Problems.of(HttpStatus.UNPROCESSABLE_CONTENT,
+                    ex.code(), "Idempotency-Key is required and must match the documented format");
+            problem.setProperty("fields", java.util.List.of(java.util.Map.of(
+                    "field", "Idempotency-Key", "message", "is required or has invalid format")));
+            return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(problem);
+        }
+        HttpStatus status = switch (ex.code()) {
+            case "BOOKING_NOT_FOUND", "TRIP_NOT_FOUND", "HUB_NOT_FOUND" -> HttpStatus.NOT_FOUND;
+            case "PAYMENT_NOT_CONFIGURED" -> HttpStatus.SERVICE_UNAVAILABLE;
+            default -> HttpStatus.CONFLICT;
+        };
+        return Problems.response(status, ex.code(), ex.getMessage());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ProblemDetail> invalidBody(MethodArgumentNotValidException ex) {
+        ProblemDetail problem = Problems.of(HttpStatus.UNPROCESSABLE_CONTENT,
+                "VALIDATION_FAILED", "Request body is invalid");
+        problem.setProperty("fields", ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> java.util.Map.of("field", error.getField(), "message", "is required"))
+                .toList());
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(problem);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ProblemDetail> malformedBody(HttpMessageNotReadableException ex) {
+        return Problems.response(HttpStatus.UNPROCESSABLE_CONTENT,
+                "VALIDATION_FAILED", "Request body is invalid");
+    }
+}
