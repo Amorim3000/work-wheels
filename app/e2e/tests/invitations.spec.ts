@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { activate, akShell, asBearer, bearerFor, createAuthentikUser, dbSql, GOOD_PASSWORD, personaSession, provisionAccount, signIn, signInAs, uniqueEmail } from './support/app';
+import { env, FLEET_MANAGER_ADMIN } from './support/env';
 import { linkFromMail, mailCount } from './support/mailpit';
 
 async function invite(request: any, token: string, data: object) {
@@ -101,6 +102,39 @@ test('role and organization cannot be manipulated: the inviter policy decides', 
     expect(response.status(), label).toBe(403);
   }
   await fleet.context.close(); await client.context.close(); await admin.context.close();
+});
+
+test('a person with two roles is offered the union of what each may invite, in both areas', async ({ page }) => {
+  await signIn(page, FLEET_MANAGER_ADMIN.username, env.password);
+  await expect(page.getByTestId('who')).toHaveText(FLEET_MANAGER_ADMIN.name);
+  const form = page.getByRole('form', { name: 'Invite a user' });
+  for (const area of FLEET_MANAGER_ADMIN.areas) {
+    await page.goto(area);
+    await expect(form.getByLabel('Role').locator('option')).toHaveText(['FLEET_MANAGER', 'CLIENT_MANAGER', 'TECHNICIAN']);
+  }
+  // The fleet area offers what only the administrator half of this person may invite, and the backend accepts it.
+  await page.goto('/app/fleet');
+  const email = uniqueEmail('union');
+  await form.getByLabel('Role').selectOption('FLEET_MANAGER');
+  await form.getByLabel('Full name').fill('Union Invited');
+  await form.getByLabel('Email').fill(email);
+  await form.getByRole('button', { name: 'Send invitation' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `Invitation sent to ${email}` })).toBeVisible();
+});
+
+test('a field outside the contract refuses the invitation: nothing is stored and no mail leaves', async ({ browser, request }) => {
+  const client = await personaSession(browser, 'CLIENT_MANAGER');
+  const email = uniqueEmail('extra');
+  for (const extra of [{ roles: ['ADMIN'] }, { status: 'ACCEPTED' }, { inviter: 'someone' }]) {
+    const refused = await invite(request, client.token, { email, name: 'Extra', role: 'EMPLOYEE', ...extra });
+    expect(refused.status(), JSON.stringify(extra)).toBe(400);
+    expect((await refused.json()).code).toBe('INVALID_REQUEST');
+  }
+  // The address is free: the same invitation without the extra field is the first one, with the only mail.
+  expect((await invite(request, client.token, { email, name: 'Extra', role: 'EMPLOYEE' })).status()).toBe(201);
+  await linkFromMail(email, /activate your work wheels account/i);
+  expect(await mailCount(email)).toBe(1);
+  await client.context.close();
 });
 
 test('roles without invitation rights are rejected and see no invitation form', async ({ browser, request }) => {
