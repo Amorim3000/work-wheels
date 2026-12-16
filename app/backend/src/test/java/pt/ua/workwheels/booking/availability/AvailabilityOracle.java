@@ -1,6 +1,7 @@
 package pt.ua.workwheels.booking.availability;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.IntStream;
 import pt.ua.workwheels.booking.availability.AvailabilityScenario.Bike;
@@ -13,11 +14,14 @@ import pt.ua.workwheels.booking.availability.AvailabilityScenario.Slot;
  * class and uses a different method on purpose: it walks every minute instead of comparing interval
  * bounds, so a wrong comparison in {@code BookingInterval} or {@code QuotaPolicy} cannot be
  * repeated here. Sources: BR1, BR2, BR4, BR5, BR17, BR20, BR22, BR26 and the PO decisions on PR
- * #122.
+ * #122 and of 2026-12-16.
  */
 public final class AvailabilityOracle {
     /** BR5 with the approved configuration: five publish intervals of ten seconds, inclusive. */
     private static final int STALE_AFTER_SECONDS = 50;
+
+    /** PO decision of 2026-12-16: a start that is not immediate is at least this far away. */
+    private static final int LEAD_MINUTES = 5;
 
     private AvailabilityOracle() {}
 
@@ -58,11 +62,11 @@ public final class AvailabilityOracle {
     }
 
     /**
-     * The bookable bikes of one hub in the order the booking prefers them: BR20 as the Product
-     * Owner decided it on 2026-12-16 (specs/WW-30-booking/decisions). Time since the previous
-     * booking ended comes first, until one bookable bike has rested 60 minutes: from then on the
-     * charge comes first for all of them. A bike never booked before has the longest rest, but does
-     * not by itself change the order.
+     * The bookable bikes of one hub in the order the booking prefers them: BR20, revision 2 of the
+     * Product Owner's decision of 2026-12-16 (specs/WW-30-booking/decisions). Bikes that rested 60
+     * minutes since their previous booking ended, or were never booked, come before all others;
+     * among them the charge decides, then the rest. Among the others the rest decides, then the
+     * charge.
      */
     static List<Listed> bookable(AvailabilityScenario s, Place hub, Request request) {
         record Ranked(Bike bike, long rest, Integer battery) {}
@@ -73,21 +77,16 @@ public final class AvailabilityOracle {
                     && bike.active()
                     && bike.type().equals("ELECTRIC_BIKE")
                     && List.of("AVAILABLE", "RESERVED").contains(bike.state())
-                    && (!request.now() || chargedEnough(bike, s.rules().minBattery()))
+                    && (!request.immediate() || chargedEnough(bike, s.rules().minBattery()))
                     && free(s, i, request.start(), request.duration())) {
                 ranked.add(new Ranked(bike, rest(s, i, request.start()), knownBattery(bike)));
             }
         }
-        boolean rested = ranked.stream().anyMatch(r -> r.rest() >= 60 && r.rest() != NEVER_BOOKED);
-        ranked.sort((a, b) -> {
-            int byRest = Long.compare(b.rest(), a.rest());
-            int byCharge = Integer.compare(charge(b.battery()), charge(a.battery()));
-            int first = rested ? byCharge : byRest;
-            int second = rested ? byRest : byCharge;
-            return first != 0
-                    ? first
-                    : second != 0 ? second : a.bike().name().compareTo(b.bike().name());
-        });
+        ranked.sort(
+                Comparator.comparing((Ranked r) -> r.rest() < 60)
+                        .thenComparing(r -> r.rest() < 60 ? -r.rest() : -charge(r.battery()))
+                        .thenComparing(r -> r.rest() < 60 ? -charge(r.battery()) : -r.rest())
+                        .thenComparing(r -> r.bike().name()));
         return ranked.stream().map(r -> new Listed(r.bike().name(), r.battery())).toList();
     }
 
@@ -102,7 +101,7 @@ public final class AvailabilityOracle {
                                         slot.start() <= minute && minute < slot.blockedUntil()));
     }
 
-    private static int charge(Integer battery) {
+    private static long charge(Integer battery) {
         return battery == null ? -1 : battery;
     }
 
@@ -138,7 +137,7 @@ public final class AvailabilityOracle {
     public static Integer nextFreeStart(AvailabilityScenario s) {
         int last = s.slots().stream().mapToInt(Slot::blockedUntil).max().orElse(0) + 1;
         int limit = Math.min(last, AvailabilityScenario.HORIZON_MINUTES);
-        for (int start = s.request().start() + 1; start <= limit; start++) {
+        for (int start = Math.max(s.request().start() + 1, LEAD_MINUTES); start <= limit; start++) {
             if (startable(s, start)) {
                 return start;
             }

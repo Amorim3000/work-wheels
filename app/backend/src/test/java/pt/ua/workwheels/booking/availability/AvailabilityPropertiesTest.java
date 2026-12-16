@@ -108,9 +108,9 @@ class AvailabilityPropertiesTest {
     }
 
     /**
-     * P10. For a later start the suggestion equals a minute-by-minute search. For {@code now} it
-     * only has to be bookable: the candidates are ends of bookings (RQ-12), while a battery that is
-     * too low now would by BR4 allow the very next minute.
+     * P10. For a later start the suggestion equals a minute-by-minute search. For an immediate one
+     * it only has to be bookable: the candidates are ends of bookings (RQ-12), while a battery that
+     * is too low now would by BR4 allow the very next minute.
      */
     @Property(tries = 4_000, seed = "31")
     void theNextFreeStartIsTheEarliestOneThatCanBeBooked(
@@ -120,7 +120,7 @@ class AvailabilityPropertiesTest {
 
         var next = world.search(s.request()).nextFreeStart();
 
-        if (!s.request().now()) {
+        if (!s.request().immediate()) {
             assertThat(next == null ? null : next.start())
                     .isEqualTo(AvailabilityOracle.nextFreeStart(s));
         }
@@ -186,7 +186,7 @@ class AvailabilityPropertiesTest {
     @Property(tries = 1_000, seed = "35")
     void movingEveryTimeByTheSameAmountMovesTheAnswer(
             @ForAll("states") AvailabilityScenario s, @ForAll Random random) {
-        Assume.that(!s.request().now());
+        Assume.that(!s.request().immediate());
         int shift = 1 + random.nextInt(2_000);
         var moved =
                 s.withSlots(
@@ -266,7 +266,7 @@ class AvailabilityPropertiesTest {
     void batteriesNeverDecideALaterStart(
             @ForAll("states") AvailabilityScenario s,
             @ForAll("readings") AvailabilityScenario.Reading reading) {
-        Assume.that(!s.request().now());
+        Assume.that(!s.request().immediate());
         var recharged = s.withBikes(s.bikes().stream().map(b -> b.withReading(reading)).toList());
         assertThat(names(search(recharged).bikes())).isEqualTo(names(search(s).bikes()));
     }

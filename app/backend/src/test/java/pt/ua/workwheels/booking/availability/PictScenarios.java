@@ -74,7 +74,13 @@ final class PictScenarios {
 
     static AvailabilityScenario scenario(Row row) {
         boolean now = row.get("Start").equals("Now");
-        int start = now ? 0 : 300;
+        int start =
+                switch (row.get("Start")) {
+                    case "Now", "ThisInstant" -> 0;
+                    case "InFiveMinutes" -> 5;
+                    case "Future" -> 300;
+                    default -> throw unknown(row, "Start");
+                };
         int duration = Integer.parseInt(row.get("Duration"));
         int end = start + duration;
         Rules rules =
@@ -170,6 +176,8 @@ final class PictScenarios {
                             slots.add(booking(start - 60, start - FROZEN).withStatus(status));
                     case "ReadyOneMinuteEarlier" ->
                             slots.add(booking(start - 60, start - FROZEN - 1).withStatus(status));
+                    case "RestedOneHour" ->
+                            slots.add(booking(start - 90, start - 60).withStatus(status));
                     case "CancelledOverlap" ->
                             slots.add(booking(start - 5, end).withStatus("CANCELLED"));
                     case "ReleasedOverlap" ->

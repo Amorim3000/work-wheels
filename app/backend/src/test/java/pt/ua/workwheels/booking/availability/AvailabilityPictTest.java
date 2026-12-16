@@ -34,12 +34,12 @@ class AvailabilityPictTest {
     /** Guards against masking: the previous model had only three rows with a bookable vehicle. */
     @Test
     void theModelsKeepTheirProportionOfAcceptedAndRefusedStates() {
-        assertThat(valid()).hasSize(213);
-        assertThat(singleFault()).hasSize(65);
+        assertThat(valid()).hasSize(256);
+        assertThat(singleFault()).hasSize(80);
         assertThat(
                         Stream.concat(valid().stream(), singleFault().stream())
                                 .map(PictScenarios::scenario)
                                 .filter(s -> AvailabilityOracle.search(s).reason() == null))
-                .hasSizeGreaterThanOrEqualTo(213);
+                .hasSizeGreaterThanOrEqualTo(256);
     }
 }

@@ -64,6 +64,7 @@ class SearchDecisionTest {
                 "yesterday, 121, durationMinutes+hubId+start, VALIDATION_FAILED",
                 "2026-12-14T08:59:59Z, 0, durationMinutes+hubId+start, VALIDATION_FAILED",
                 "2026-12-14T08:59:59Z, x, durationMinutes+hubId+start, VALIDATION_FAILED",
+                "2026-12-14T09:04:59Z, 0, durationMinutes+hubId+start, VALIDATION_FAILED",
                 "2027-01-13T09:00:01Z, 0, durationMinutes+hubId+start, VALIDATION_FAILED",
                 "2026-12-14T10:00:00Z, 0, durationMinutes+hubId, VALIDATION_FAILED",
                 "-, -, durationMinutes+hubId+start, VALIDATION_FAILED"
@@ -78,10 +79,15 @@ class SearchDecisionTest {
 
     @ParameterizedTest
     @CsvSource({
-        "2026-12-14T09:00:00Z, true", "2026-12-14T08:59:59.999999Z, false",
-        "2027-01-13T09:00:00Z, true", "2027-01-13T09:00:00.000001Z, false"
+        "2026-12-14T09:00:00Z, true",
+        "2026-12-14T08:59:59.999999Z, false",
+        "2026-12-14T09:05:00Z, true",
+        "2026-12-14T09:04:59.999999Z, false",
+        "2026-12-14T09:00:00.000001Z, false",
+        "2027-01-13T09:00:00Z, true",
+        "2027-01-13T09:00:00.000001Z, false"
     })
-    void theStartIsBetweenNowAndThirtyDays(String start, boolean accepted) {
+    void theStartIsNowOrBetweenFiveMinutesAndThirtyDays(String start, boolean accepted) {
         if (accepted) {
             assertThat(search(here(), start, "30").vehicles()).hasSize(1);
         } else {

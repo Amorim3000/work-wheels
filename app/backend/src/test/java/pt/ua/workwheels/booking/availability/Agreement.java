@@ -28,7 +28,7 @@ final class Agreement {
             assertThat(found.otherHubs())
                     .as("other hubs")
                     .isEqualTo(AvailabilityOracle.otherHubs(s));
-            if (!s.request().now()) {
+            if (!s.request().immediate()) {
                 Integer next = AvailabilityOracle.nextFreeStart(s);
                 assertThat(found.nextFreeStart())
                         .as("next free start")

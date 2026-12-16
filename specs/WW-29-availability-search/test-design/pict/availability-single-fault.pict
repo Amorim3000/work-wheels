@@ -1,7 +1,7 @@
 # WW-29, negative model: every row breaks exactly ONE rule for bike EB-1 and keeps all the others valid, so a refusal can
 # only come from that rule. Each fault meets each value of every other parameter (2-way). Draft, pending QA approval.
 Fault:      OtherType, OtherHub, OtherOrganization, Unallocated, Inactive, InMaintenance, Retired, InUse, Relocating, PreviousOneMinuteShort, PreviousStillRunning, NextOneMinuteShort, NextInside, Battery19, Battery0, Stale51, StaleReceived, NeverReported, QuotaFull, QuotaFullLastMinute, QuotaFullFirstMinute
-Start:      Now, Future
+Start:      Now, ThisInstant, InFiveMinutes, Future
 Duration:   1, 60, 120
 Previous:   None, ReadyExactlyAtStart, CancelledOverlap
 PrevStatus: CONFIRMED, STARTED
@@ -12,7 +12,7 @@ Quota:      Ample, OnePlaceLeft, EndsAtStart
 Healthy:    None, SameHub, OtherHub
 
 # Battery only matters for an immediate start (BR4).
-IF [Fault] in {"Battery19", "Battery0", "Stale51", "StaleReceived", "NeverReported"} THEN [Start] = "Now";
+IF [Fault] in {"Battery19", "Battery0", "Stale51", "StaleReceived", "NeverReported"} THEN [Start] in {"Now", "ThisInstant"};
 # A fault replaces the valid value of its own parameter.
 IF [Fault] in {"PreviousOneMinuteShort", "PreviousStillRunning"} THEN [Previous] = "None";
 IF [Fault] in {"NextOneMinuteShort", "NextInside"} THEN [Next] = "None";

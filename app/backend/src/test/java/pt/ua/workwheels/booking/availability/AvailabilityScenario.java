@@ -117,10 +117,15 @@ public record AvailabilityScenario(
 
     /**
      * @param now the literal token {@code now} (RQ-22); then {@code start} is 0
+     *     <p>An explicit start at this very instant is immediate too (PO decision of 2026-12-16).
      */
     public record Request(boolean now, int start, int duration) {
         public static Request now(int duration) {
             return new Request(true, 0, duration);
+        }
+
+        public boolean immediate() {
+            return now || start == 0;
         }
 
         public static Request at(int start, int duration) {

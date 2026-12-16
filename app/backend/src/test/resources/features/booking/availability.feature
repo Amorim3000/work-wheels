@@ -34,14 +34,17 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | battery | start                | offer                          |
       | 19      | now                  | no vehicle                     |
       | 20      | now                  | "EB-1" with 20 percent battery |
+      | 19      | 2026-12-14T09:00:00Z | no vehicle                     |
+      | 19      | 2026-12-14T09:05:00Z | "EB-1" with 19 percent battery |
       | 19      | 2026-12-15T14:00:00Z | "EB-1" with 19 percent battery |
 
   @AC1
-  Scenario Outline: The vehicle the booking would assign comes first (BR20, PO decision of 2026-12-16)
+  Scenario Outline: The vehicle the booking would assign comes first (BR20, revision 2 of 2026-12-16)
     Given the hub "Outpatient Clinic" has an electric bike "EB-1" with 95 percent battery
     And the hub "Outpatient Clinic" has an electric bike "EB-2" with 60 percent battery
     And the hub "Outpatient Clinic" has an electric bike "EB-3" with 90 percent battery
     And "EB-1" is booked from "2026-12-15T12:00:00Z" to "<previous end>"
+    And "EB-2" is booked from "2026-12-15T12:00:00Z" to "2026-12-15T12:30:00Z"
     When Marta searches "Outpatient Clinic" for an electric bike from "2026-12-15T14:00:00Z" for 60 minutes
     Then she is offered "<order>" in this order
     And her booking of the same period is accepted on "<assigned>"
@@ -135,6 +138,7 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | 2026-12-15T14:00:00Z | 121     | MAX_DURATION      | durationMinutes       |
       | 2026-12-15T14:00:00Z | 0       | VALIDATION_FAILED | durationMinutes       |
       | 2026-12-14T08:59:59Z | 60      | VALIDATION_FAILED | start                 |
+      | 2026-12-14T09:04:59Z | 60      | VALIDATION_FAILED | start                 |
       | 2027-01-13T09:00:01Z | 60      | VALIDATION_FAILED | start                 |
       | 2026-12-15T14:00:00  | 121     | VALIDATION_FAILED | durationMinutes,start |
 

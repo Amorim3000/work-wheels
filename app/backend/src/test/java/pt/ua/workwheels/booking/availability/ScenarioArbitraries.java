@@ -149,6 +149,11 @@ final class ScenarioArbitraries {
     static Arbitrary<Request> requests() {
         return Arbitraries.frequencyOf(
                 Tuple.of(1, minutes(10, 110).map(Request::now)),
+                // Immediate although written as an instant, and the earliest start that is not.
+                Tuple.of(
+                        1,
+                        Combinators.combine(Arbitraries.of(0, 5), minutes(10, 110))
+                                .as(Request::at)),
                 Tuple.of(
                         4,
                         Combinators.combine(minutes(10, 240), minutes(10, 110)).as(Request::at)));

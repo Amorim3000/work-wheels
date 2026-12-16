@@ -124,6 +124,23 @@ class NextFreeStartTest {
                 .isEqualTo(new NextStart(240, 270, 1));
     }
 
+    /** PO decision of 2026-12-16: a start that is not immediate is at least five minutes away. */
+    @Test
+    void nothingIsSuggestedBeforeTheFiveMinutesThatAFutureStartNeeds() {
+        // The only bike is ready at 2, at 5 and at 6.
+        assertThat(nextAfterNow(-8)).isEqualTo(new NextStart(5, 35, 1));
+        assertThat(nextAfterNow(-5)).isEqualTo(new NextStart(5, 35, 1));
+        assertThat(nextAfterNow(-4)).isEqualTo(new NextStart(6, 36, 1));
+    }
+
+    private static NextStart nextAfterNow(int previousEnd) {
+        return next(
+                5,
+                List.of(HERE),
+                List.of(Slot.confirmed(0, false, -60, previousEnd)),
+                Request.now(30));
+    }
+
     @Test
     void atMostTwentyCandidatesAreTried() {
         // Gaps of 20 minutes between bookings are too short; the n-th booking is ready at 70 + 60n.
