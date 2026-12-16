@@ -3,6 +3,7 @@ package pt.ua.workwheels.iam;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -58,7 +59,11 @@ public class BrowserSecurityConfiguration {
             ClientRegistrationRepository registrations,
             OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> tokenClient,
             MembershipService memberships,
-            @Value("${work-wheels.public-url}") String publicUrl)
+            @Value("${work-wheels.public-url}") String publicUrl,
+            @Value("${work-wheels.security.business-role-authority:CLAIMS_AND_MEMBERSHIPS}")
+                    BusinessRoleAuthority authority,
+            // The claims of a session are those of its sign-in; 8 h is the Authentik session.
+            @Value("${work-wheels.security.browser-session-max-age:PT8H}") Duration sessionMaxAge)
             throws Exception {
         var authorizationRequests =
                 new DefaultOAuth2AuthorizationRequestResolver(
@@ -99,7 +104,11 @@ public class BrowserSecurityConfiguration {
                                                 authorizationRequests))
                                 .tokenEndpoint(
                                         endpoint -> endpoint.accessTokenResponseClient(tokenClient))
-                                .defaultSuccessUrl("/app", true)
+                                .successHandler(
+                                        profileRecordingSuccess(
+                                                memberships,
+                                                new ProvisionedJwtConverter(
+                                                        memberships, authority)))
                                 .failureHandler((request, response, exception) -> {
                                     // The reason (invalid state, token exchange, ID-token
                                     // validation) is for operators; the browser only learns that
@@ -150,9 +159,43 @@ public class BrowserSecurityConfiguration {
                 // Business roles for the session are resolved per request through the same
                 // membership gate as bearer tokens.
                 .addFilterBefore(
-                        new ProvisionedSessionFilter(new ProvisionedJwtConverter(memberships)),
+                        new ProvisionedSessionFilter(
+                                new ProvisionedJwtConverter(memberships, authority), sessionMaxAge),
                         AuthorizationFilter.class)
                 .build();
+    }
+
+    /**
+     * After a browser sign-in, the verified ID-token profile (name, e-mail) is stored on the
+     * account for the admin list (WW-86 Q16, proposal A), then the user lands on /app. Best effort:
+     * a failure is logged and never blocks the sign-in.
+     */
+    private static org.springframework.security.web.authentication.AuthenticationSuccessHandler
+            profileRecordingSuccess(MembershipService memberships, ProvisionedJwtConverter gate) {
+        var landing =
+                new org.springframework.security.web.authentication
+                        .SimpleUrlAuthenticationSuccessHandler("/app");
+        landing.setAlwaysUseDefaultTargetUrl(true);
+        return (request, response, authentication) -> {
+            if (authentication.getPrincipal()
+                    instanceof org.springframework.security.oauth2.core.oidc.user.OidcUser user) {
+                try {
+                    // Resolve the identity first, exactly as the session filter does on every
+                    // request: a first sign-in binds its invitation here, so the account exists
+                    // before its profile is stored (Codex review 2026-12-12).
+                    gate.authorities(ProvisionedSessionFilter.asJwt(user.getIdToken()));
+                    // A signed claim is not a verified one: users may edit their Authentik
+                    // e-mail, so it is stored only when Authentik marks it verified; otherwise
+                    // the invitation's e-mail (V18, binding) stays (security review 2026-12-12).
+                    String email =
+                            Boolean.TRUE.equals(user.getEmailVerified()) ? user.getEmail() : null;
+                    memberships.recordProfile(user.getSubject(), email, user.getFullName());
+                } catch (RuntimeException e) {
+                    LOG.warn("Could not record the sign-in profile: {}", e.toString());
+                }
+            }
+            landing.onAuthenticationSuccess(request, response, authentication);
+        };
     }
 
     /**

@@ -47,6 +47,10 @@ work-wheels:
     client-secret: ${OIDC_CLIENT_SECRET:unset}
     audience: ${OIDC_AUDIENCE:work-wheels-api}
     allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
+    # WW-86 WW86-D01: MEMBERSHIPS grants business roles from local memberships alone (a role added by an admin applies
+    # from the next request). It depends on the ADR 0014 amendment, not approved yet, so the default stays the rule in
+    # force: CLAIMS_AND_MEMBERSHIPS (Authentik claim and local membership). ADMIN needs both in either mode.
+    business-role-authority: ${BUSINESS_ROLE_AUTHORITY:CLAIMS_AND_MEMBERSHIPS}
   telemetry:
     mqtt:
       enabled: ${MQTT_ENABLED:true}

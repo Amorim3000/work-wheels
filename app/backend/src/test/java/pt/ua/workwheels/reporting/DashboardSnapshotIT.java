@@ -74,6 +74,7 @@ class DashboardSnapshotIT {
         }
     }
 
+    @Autowired private org.springframework.transaction.support.TransactionTemplate transaction;
     @Autowired private MockMvc mvc;
     @Autowired private VehicleFixtures vehicles;
     @Autowired private JdbcTemplate jdbc;
@@ -111,10 +112,13 @@ class DashboardSnapshotIT {
         String before = dashboard();
         UUID client = UUID.randomUUID();
         BETWEEN_READS.set(() -> {
-            jdbc.update(
-                    "INSERT INTO organization (id, name, kind) VALUES (?, ?, 'CLIENT')",
-                    client,
-                    DashboardApiIT.unique("IT Snapshot"));
+            // Another session's write: the organization tables need their own (system) scope.
+            pt.ua.workwheels.organization.api.TenantContext.system(() ->
+                    transaction.execute(status ->
+                            jdbc.update(
+                                    "INSERT INTO organization (id, name, kind) VALUES (?, ?, 'CLIENT')",
+                                    client,
+                                    DashboardApiIT.unique("IT Snapshot"))));
             vehicles.allocate(identifier, client);
         });
 

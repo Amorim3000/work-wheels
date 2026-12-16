@@ -12,7 +12,8 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 
 /**
- * Boots the real application on a random port; scenarios talk to it over HTTP, nothing is stubbed.
+ * Boots the real application on a random port; scenarios talk to it over HTTP. Only the external
+ * identity provider and the mail sender are doubles ({@link IdentityProviderDoubles}).
  */
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
