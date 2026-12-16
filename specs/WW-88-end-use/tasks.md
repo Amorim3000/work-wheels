@@ -8,7 +8,7 @@
 
 ## Phase 1: fleet `parkAtReturn` (US1, US3)
 
-- [~] T010/T011 Partial: `parkAtReturn` reuses `HubCapacity`, enforces tenant/hub and vehicle preconditions, handles repeat/full outcomes, changes lifecycle/history atomically; full shared outcome/state/concurrency contract tests remain pending.
+- [~] T010/T011 Partial: `parkAtReturn` reuses `HubCapacity`, enforces tenant/hub and vehicle preconditions, handles repeat/full outcomes, changes lifecycle/history atomically; three focused tests cover lock-bound blocker reads, full hub no-write, and after-commit maintenance withdrawal. Full shared outcome/state/concurrency contract tests remain pending.
 - [x] T012 `VehicleWithdrawn(BLOCKED)` with organization id is registered after commit on maintenance return.
 - [ ] T013 RED integration: two returns to the last place against the real `HubCapacity`; return versus capacity decrease (both orders). Checkpoint: occupancy ≤ capacity after each
 
@@ -18,13 +18,13 @@
 - [x] T021 `NearestHubs` plus unit/property tests: straight-line metres, deterministic name/id order, same organization, free places, excludes refused hub, max 3.
 - [x] T022 `BlockedDecision` and unit tests cover blocking ticket/fault, unknown codes and cosmetic faults.
 - [~] T023 Trip aggregate end/extension guard foundation exists in shared `Trip`; completed repeat and return service remain pending.
-- [~] T024 jqwik properties exist for timing and alternatives; PIT baseline remains pending.
+- [~] T024 jqwik properties exist for timing and alternatives. A booking-domain PIT run generated 209 mutants, killed 191 (91%); surviving transition/distance mutants received stronger oracles and a confirming PIT rerun remains pending.
 
 ## Phase 3: end transaction (US1, US2, US3, US4)
 
 - [ ] T030 RED Cucumber `features/booking/end-trip.feature` (tags `@REQ_WW-88 @ACn`, `@concurrency`): AC1–AC5 with a fake `Settlement`
-- [~] T031 Partial: end transaction, return route, 422/404/409 mappings and security are implemented; `EndTripServiceTest` covers successful completion/release and booking→trip→vehicle/read order. Hub-full, tenant and provider failure tests remain pending.
-- [~] T032 Partial: focused service test verifies booking→trip→vehicle and blocking reads before fleet/settlement; tests proving absence of advisory/organization lock and full hub-order helper remain pending.
+- [~] T031 Partial: end transaction, return route, 422/404/409 mappings and security are implemented; `EndTripServiceTest` covers successful completion/release plus one-time full-hub extension and alternatives. `TripRlsIT` passes; `DepositsContractIT` also passes the release retry with the same provider key. Return-specific concurrency/idempotency and full refusal contract tests remain pending.
+- [~] T032 Partial: end service no longer locks the vehicle separately; `BooleanSupplier` lets Fleet read maintenance/telemetry under its single vehicle lock. Focused Fleet and service tests cover that boundary. The advisory/organization-lock and full hub-order integration tests remain pending.
 - [x] T033 Alternatives are queried after the return transaction commits, only on `HUB_FULL`.
 - [ ] T034 RED+GREEN idempotency: double request, simultaneous requests, other-hub repeat, repeat after `HUB_FULL` (no second extension)
 - [ ] T035 RED+GREEN isolation: other organization hub/trip 404 identical; non-BYPASSRLS two-organization test
@@ -41,13 +41,13 @@
 ## Phase 5: trip read and UI (US5)
 
 - [~] T050 `TripView` exposes return/end facts and warnings from injected clock; API timing/content contract tests remain pending.
-- [ ] T051 `[P]` Frontend: warning banner, end action, hub selector, full-hub panel, confirmation; Playwright + axe (keyboard, aria-live)
+- [~] T051 `[P]` Frontend warning banner, end action, hub selector, full-hub panel, accessible confirmation, 30-second warning refresh and Playwright + axe flows are implemented. Isolated E2E dependency install/execution remains pending.
 
 ## Phase 6: conditional and cross-cutting
 
 - [ ] T060 (only after PO answers XD-22) RED+GREEN `quota_end` shrink only; predicate shared with WW-30
 - [~] T061 End/completion/full/maintenance and billing anomaly metrics are implemented; capacity-decision ArchUnit rule and metric tests remain pending.
-- [ ] T062 Exploratory charter at the checkpoint (QA Manual §5.6); update OpenAPI text for the new codes; `VEHICLE_BUSY` is 409, `BOOKING_BUSY` 503
+- [~] T062 OpenAPI now lists the trip/end refusal codes; trip exception mapping covers `VEHICLE_BUSY` 409 and `BOOKING_BUSY` 503 with `Retry-After: 1`. An exploratory charter and execution remain pending.
 - [ ] T063 Run `make test`, `make integration`, `make frontend-build`, `make verify`; write the handoff with real results
 - [ ] T064 AI declaration in the PR (`qa/handoff-contract.md` §3, `qa/ai-log-template.md`): tool, model, what it produced
 - [ ] T065 Independent AI review of the PR against the approved criteria; each finding gets a human disposition (finding, severity, file/line, evidence, accepted/rejected/false positive, verification) recorded in the PR

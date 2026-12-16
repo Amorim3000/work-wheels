@@ -34,6 +34,7 @@ class TripTest {
         assertThat(active.status()).isEqualTo(TripStatus.IN_PROGRESS);
         assertThat(active.actualStart()).isEqualTo(REQUESTED.plusSeconds(30));
         assertThat(active.plannedEnd()).isEqualTo(REQUESTED.plusSeconds(3600));
+        assertThat(active.version()).isEqualTo(starting.version() + 1);
         assertThat(active.isProductTrip()).isTrue();
     }
 
@@ -66,7 +67,10 @@ class TripTest {
         assertThat(ended.status()).isEqualTo(TripStatus.COMPLETED);
         assertThat(ended.wasOverdue()).isTrue();
         assertThat(ended.actualEnd()).isEqualTo(REQUESTED.plusSeconds(4000));
+        assertThat(ended.version()).isEqualTo(overdue.version() + 1);
         assertThat(ended.isActive()).isFalse();
+        assertThatThrownBy(() -> overdue.endAt(REQUESTED.minusSeconds(1), UUID.randomUUID()))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -74,7 +78,12 @@ class TripTest {
         var active =
                 starting.activate(REQUESTED, REQUESTED.plusSeconds(3600), UUID.randomUUID(), true);
         var extended = active.extendAtFullHub(REQUESTED.plusSeconds(3000));
+        assertThat(extended.version()).isEqualTo(active.version() + 1);
+        assertThat(extended.fullHubExtensionAt()).isEqualTo(REQUESTED.plusSeconds(3000));
+        assertThat(extended.wasOverdue()).isFalse();
         assertThat(extended.extendAtFullHub(REQUESTED.plusSeconds(3100))).isSameAs(extended);
+        assertThatThrownBy(() -> starting.failStart("PAYMENT_REFUSED").extendAtFullHub(REQUESTED))
+                .isInstanceOf(IllegalStateException.class);
         var failed = starting.failStart("PAYMENT_REFUSED");
         assertThat(failed.isProductTrip()).isFalse();
         assertThatThrownBy(() ->
@@ -85,12 +94,15 @@ class TripTest {
 
     @Test
     void overdueAndRecoveryTransitionsAreIdempotentAndKeepProductVisibility() {
-        var active = starting.activate(REQUESTED, REQUESTED.plusSeconds(3600), UUID.randomUUID(), true);
+        var active =
+                starting.activate(REQUESTED, REQUESTED.plusSeconds(3600), UUID.randomUUID(), true);
         var overdue = active.markOverdue();
         assertThat(overdue.status()).isEqualTo(TripStatus.OVERDUE);
+        assertThat(overdue.version()).isEqualTo(active.version() + 1);
         assertThat(overdue.markOverdue()).isSameAs(overdue);
         var recovered = overdue.closeAfterRecovery();
         assertThat(recovered.status()).isEqualTo(TripStatus.RECOVERED);
+        assertThat(recovered.version()).isEqualTo(overdue.version() + 1);
         assertThat(recovered.isProductTrip()).isTrue();
         assertThat(recovered.closeAfterRecovery()).isSameAs(recovered);
     }
@@ -98,9 +110,18 @@ class TripTest {
     @Test
     void startingAttemptCanRecordAnEquivalentVehicleBeforeTheHoldExists() {
         UUID replacement = UUID.randomUUID();
+        assertThat(starting.replaceVehicleBeforeHold(starting.vehicleId())).isSameAs(starting);
         Trip swapped = starting.replaceVehicleBeforeHold(replacement);
         assertThat(swapped.vehicleId()).isEqualTo(replacement);
+        assertThat(swapped.vehicleSwapped()).isTrue();
         assertThat(swapped.status()).isEqualTo(TripStatus.STARTING);
         assertThat(swapped.version()).isEqualTo(starting.version() + 1);
+        var active =
+                swapped.activate(REQUESTED, REQUESTED.plusSeconds(3600), UUID.randomUUID(), true);
+        assertThat(active.vehicleSwapped()).isTrue();
+        var ended = active.endAt(REQUESTED.plusSeconds(1800), UUID.randomUUID());
+        assertThat(ended.vehicleSwapped()).isTrue();
+        assertThat(ended.wasOverdue()).isFalse();
+        assertThat(ended.version()).isEqualTo(active.version() + 1);
     }
 }

@@ -18,7 +18,8 @@ public final class ReturnTiming {
                 && now.isBefore(plannedEnd);
     }
 
-    public static Instant returnBy(Instant plannedEnd, long graceMinutes, boolean extensionGranted) {
+    public static Instant returnBy(
+            Instant plannedEnd, long graceMinutes, boolean extensionGranted) {
         Objects.requireNonNull(plannedEnd);
         return plannedEnd
                 .plus(Duration.ofMinutes(graceMinutes))

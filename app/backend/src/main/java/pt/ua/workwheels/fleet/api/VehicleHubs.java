@@ -2,6 +2,7 @@ package pt.ua.workwheels.fleet.api;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * A vehicle's current hub (D-05, XD-13), owned by fleet (contracts/vehicle-current-hub.md). WW-105
@@ -12,10 +13,17 @@ import java.util.UUID;
  */
 public interface VehicleHubs {
     ReservationOutcome reserve(UUID vehicleId);
+
     ReservationOutcome releaseReservation(UUID vehicleId);
+
     ReservationOutcome leaveHubForTrip(UUID vehicleId);
-    /** Atomically parks a returned in-use vehicle and restores it unless a blocker requires maintenance. */
-    ReturnResult parkAtReturn(UUID vehicleId, UUID hubId, boolean blocked);
+
+    /**
+     * Atomically parks a returned in-use vehicle and restores it unless a blocker requires
+     * maintenance.
+     */
+    ReturnResult parkAtReturn(
+            UUID vehicleId, UUID hubId, BooleanSupplier blockedWhileVehicleLocked);
 
     /**
      * Moves an allocated vehicle from the operator's location to a hub of its organization, under

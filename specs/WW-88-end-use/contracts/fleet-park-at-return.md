@@ -20,7 +20,7 @@ Only fleet may write the vehicle (Table 4.4, ArchUnit `otherModulesUseOnlyFleetA
 
 ```java
 // in pt.ua.workwheels.fleet.api.VehicleHubs
-ReturnResult parkAtReturn(UUID vehicleId, UUID hubId, boolean blocked);
+ReturnResult parkAtReturn(UUID vehicleId, UUID hubId, BooleanSupplier blockedWhileVehicleLocked);
 
 public record ReturnResult(Outcome outcome, VehicleState resultingState) {
     public enum Outcome {
@@ -34,7 +34,7 @@ public record ReturnResult(Outcome outcome, VehicleState resultingState) {
 }
 ```
 
-`blocked` is decided by booking before the call (maintenance ticket and telemetry fault reads, `contracts/rest-trip-end.md` step 5) and passed in, because fleet must not depend on maintenance or telemetry (`MaintenanceArchitectureTest`, `ArchitectureTest`).
+The supplier is owned by booking and reads the blocking maintenance-ticket and telemetry facts. Fleet invokes it exactly once after locking and validating the vehicle, while the vehicle row remains locked. This preserves fleet's dependency boundary while avoiding a second vehicle lock in booking (`contracts/rest-trip-end.md` step 5). The interface-owner decision remains pending with Francisco (Q88-7).
 
 ## Semantics
 
@@ -42,8 +42,9 @@ public record ReturnResult(Outcome outcome, VehicleState resultingState) {
 2. Finds the hub in the caller's scope (`Hubs.find`); empty → `HUB_NOT_FOUND`. Hub of another organization than the vehicle → `HUB_NOT_FOUND` (same as `admitVehicle`).
 3. **Preconditions on the vehicle** (else `VEHICLE_NOT_PLACEABLE`, nothing changed, caller counts a metric): allocated; `relocating_to_hub_id` is null; `currentHub` is null or equals `hubId`; state is `IN_USE`, or `MAINTENANCE` (a vehicle that was put in maintenance by a path that moves in-use vehicles, `markUnderMaintenance`). `RESERVED`, `AVAILABLE` without being at this hub, `RETIRED` are refused.
 4. **Repeat:** vehicle already at `hubId` and not in a trip (state AVAILABLE or MAINTENANCE) → returns `PARKED` / `PARKED_IN_MAINTENANCE` with no change and **without** a capacity check (like `placeFromOperatorLocation`). The trip layer's own status check makes this a defensive path only.
-5. `HubCapacity.admitVehicle(hubId, vehicle.organizationId())`: `HUB_FULL` → return `HUB_FULL`, nothing written. Accepted or accepted with margin warning → continue (the warning has no meaning for a return).
-6. Write, same transaction, one `vehicles.update`: `currentHub = hubId`; state: `MAINTENANCE` if `blocked` or already `MAINTENANCE`, else `AVAILABLE`. The `active` flag is never changed. A history entry (`TRIP_ENDED`, with the resulting state) is written **only when `LifecycleTransition.recorded(before, saved)` is true** (if the vehicle was already `MAINTENANCE`, `V19` `ck_lifecycle_real_change` forbids inserting a no-op state transition). Clarify `actorSubject` (`USER` vs `SYSTEM`, `V19` `ck_lifecycle_actor`) with Francisco.
+5. Invoke `blockedWhileVehicleLocked` once, after preconditions and before the capacity check. Its reads run while the vehicle row is locked; fleet imports neither maintenance nor telemetry.
+6. `HubCapacity.admitVehicle(hubId, vehicle.organizationId())`: `HUB_FULL` → return `HUB_FULL`, nothing written. Accepted or accepted with margin warning → continue (the warning has no meaning for a return).
+7. Write, same transaction, one `vehicles.update`: `currentHub = hubId`; state: `MAINTENANCE` if the callback returned true or the vehicle was already `MAINTENANCE`, else `AVAILABLE`. The `active` flag is never changed. A history entry (`TRIP_ENDED`, with the resulting state) is written **only when `LifecycleTransition.recorded(before, saved)` is true** (if the vehicle was already `MAINTENANCE`, `V19` `ck_lifecycle_real_change` forbids inserting a no-op state transition). Clarify `actorSubject` (`USER` vs `SYSTEM`, `V19` `ck_lifecycle_actor`) with Francisco.
 7. When the result is `PARKED_IN_MAINTENANCE`, publish `VehicleWithdrawn(BLOCKED)` after commit (enum value exists, no publisher; A6: fleet publishes, the return call site is WW-88's). The event carries `organizationId`; WW-30's listener binds it and calls `reassignBooking` in its own transaction with no lock held (R13 pattern in WW-30 `contracts/booking-reassignment.md`). Events are best effort; WW-30's sweep is the guarantee.
 
 ## Transaction and locks

@@ -43,6 +43,7 @@ export function Trips() {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [hubId, setHubId] = useState("");
   const [alternatives, setAlternatives] = useState<Alternative[]>([]);
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,6 +67,15 @@ export function Trips() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void api<Trip | null>("/api/v1/trips/active")
+        .then(setTrip)
+        .catch(() => undefined);
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   async function start(bookingId: string) {
     setBusy(true);
@@ -110,10 +120,12 @@ export function Trips() {
     setMessage(null);
     try {
       await api<Trip>(`/api/v1/trips/${trip.id}/end`, { method: "POST", body: { hubId } });
+      setConfirmingEnd(false);
       setTrip(null);
       setMessage("Trip completed. Your deposit release is being processed.");
       await load();
     } catch (e) {
+      setConfirmingEnd(false);
       if (e instanceof ApiError && e.code === "HUB_FULL") {
         const options = e.problem.alternatives;
         setAlternatives(Array.isArray(options) ? (options as Alternative[]) : []);
@@ -164,9 +176,29 @@ export function Trips() {
               ))}
             </select>
           </label>
-          <button type="button" onClick={() => void end()} disabled={busy || !hubId}>
+          <button type="button" onClick={() => setConfirmingEnd(true)} disabled={busy || !hubId}>
             {busy ? "Ending…" : "End trip"}
           </button>
+          {confirmingEnd && (
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="end-trip-title"
+              aria-describedby="end-trip-description"
+            >
+              <h3 id="end-trip-title">End trip</h3>
+              <p id="end-trip-description">
+                Return vehicle {trip.vehicleIdentifier} to{" "}
+                {hubs.find((hub) => hub.id === hubId)?.name ?? "the selected hub"}?
+              </p>
+              <button type="button" onClick={() => void end()} disabled={busy}>
+                {busy ? "Ending…" : "Confirm return"}
+              </button>
+              <button type="button" autoFocus onClick={() => setConfirmingEnd(false)} disabled={busy}>
+                Cancel
+              </button>
+            </div>
+          )}
           {alternatives.length > 0 && (
             <div aria-label="Nearby hubs with space">
               <h3>Nearby hubs with space</h3>

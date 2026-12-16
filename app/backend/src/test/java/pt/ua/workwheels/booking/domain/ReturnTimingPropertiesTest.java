@@ -28,7 +28,9 @@ class ReturnTimingPropertiesTest {
         Instant returnBy = Instant.ofEpochSecond(epochSecond);
 
         assertFalse(ReturnTiming.overtimeRunning(returnBy, returnBy));
-        assertEquals(minutesAfter > 0,
-                ReturnTiming.overtimeRunning(returnBy.plus(Duration.ofMinutes(minutesAfter)), returnBy));
+        assertEquals(
+                minutesAfter > 0,
+                ReturnTiming.overtimeRunning(
+                        returnBy.plus(Duration.ofMinutes(minutesAfter)), returnBy));
     }
 }

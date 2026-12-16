@@ -22,7 +22,8 @@ class TripReadServiceTest {
         FleetApi fleet = mock(FleetApi.class);
         when(trips.findByIdForOwner(trip.id(), trip.subject())).thenReturn(Optional.of(trip));
         when(fleet.findById(trip.vehicleId())).thenReturn(Optional.empty());
-        TripReadService service = new TripReadService(trips, fleet, Clock.fixed(now, ZoneOffset.UTC));
+        TripReadService service =
+                new TripReadService(trips, fleet, Clock.fixed(now, ZoneOffset.UTC));
 
         var view = service.findMine(trip.id(), trip.subject()).orElseThrow();
 
@@ -41,19 +42,35 @@ class TripReadServiceTest {
         FleetApi fleet = mock(FleetApi.class);
         when(trips.findByIdForOwner(trip.id(), trip.subject())).thenReturn(Optional.of(trip));
         when(fleet.findById(trip.vehicleId())).thenReturn(Optional.empty());
-        TripReadService atBoundary = new TripReadService(trips, fleet, Clock.fixed(returnBy, ZoneOffset.UTC));
-        TripReadService afterBoundary = new TripReadService(trips, fleet,
-                Clock.fixed(returnBy.plusNanos(1), ZoneOffset.UTC));
+        TripReadService atBoundary =
+                new TripReadService(trips, fleet, Clock.fixed(returnBy, ZoneOffset.UTC));
+        TripReadService afterBoundary =
+                new TripReadService(
+                        trips, fleet, Clock.fixed(returnBy.plusNanos(1), ZoneOffset.UTC));
 
-        assertEquals("RETURN_BY", atBoundary.findMine(trip.id(), trip.subject()).orElseThrow().warnings().getFirst().code());
-        assertTrue(afterBoundary.findMine(trip.id(), trip.subject()).orElseThrow().warnings().stream()
-                .anyMatch(warning -> warning.code().equals("OVERTIME_RUNNING")));
+        assertEquals(
+                "RETURN_BY",
+                atBoundary
+                        .findMine(trip.id(), trip.subject())
+                        .orElseThrow()
+                        .warnings()
+                        .getFirst()
+                        .code());
+        assertTrue(
+                afterBoundary.findMine(trip.id(), trip.subject()).orElseThrow().warnings().stream()
+                        .anyMatch(warning -> warning.code().equals("OVERTIME_RUNNING")));
     }
 
     private static Trip activeTrip(Instant plannedEnd) {
         Instant start = plannedEnd.minusSeconds(1800);
-        return Trip.starting(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "subject",
-                UUID.randomUUID(), UUID.randomUUID(), start.minusSeconds(1))
+        return Trip.starting(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "subject",
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        start.minusSeconds(1))
                 .activate(start, plannedEnd, UUID.randomUUID(), true);
     }
 }

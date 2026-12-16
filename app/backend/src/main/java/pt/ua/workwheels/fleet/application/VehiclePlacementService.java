@@ -1,21 +1,22 @@
 package pt.ua.workwheels.fleet.application;
 
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
-import java.time.Clock;
+import java.util.function.BooleanSupplier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pt.ua.workwheels.fleet.api.PlacementResult;
 import pt.ua.workwheels.fleet.api.PlacementResult.Outcome;
-import pt.ua.workwheels.fleet.api.ReturnResult;
-import pt.ua.workwheels.fleet.api.ReservationOutcome;
 import pt.ua.workwheels.fleet.api.RelocationAssessment;
 import pt.ua.workwheels.fleet.api.RelocationOutcome;
 import pt.ua.workwheels.fleet.api.RelocationRefusedException;
+import pt.ua.workwheels.fleet.api.ReservationOutcome;
+import pt.ua.workwheels.fleet.api.ReturnResult;
 import pt.ua.workwheels.fleet.api.VehicleHubs;
 import pt.ua.workwheels.fleet.api.VehiclePlacement;
 import pt.ua.workwheels.fleet.api.VehicleWithdrawn;
@@ -62,7 +63,8 @@ class VehiclePlacementService implements VehicleHubs {
     }
 
     @Override
-    public ReturnResult parkAtReturn(UUID vehicleId, UUID hubId, boolean blocked) {
+    public ReturnResult parkAtReturn(
+            UUID vehicleId, UUID hubId, BooleanSupplier blockedWhileVehicleLocked) {
         Optional<Vehicle> locked = lockVehicle(vehicleId);
         if (locked.isEmpty()) return ReturnResult.of(ReturnResult.Outcome.VEHICLE_NOT_FOUND);
         Vehicle vehicle = locked.get();
@@ -70,17 +72,20 @@ class VehiclePlacementService implements VehicleHubs {
         if (hub.isEmpty() || !hub.get().organizationId().equals(vehicle.organizationId())) {
             return ReturnResult.of(ReturnResult.Outcome.HUB_NOT_FOUND);
         }
-        if (vehicle.currentHubId() != null && vehicle.currentHubId().equals(hubId)
+        if (vehicle.currentHubId() != null
+                && vehicle.currentHubId().equals(hubId)
                 && (vehicle.state() == VehicleState.AVAILABLE
                         || vehicle.state() == VehicleState.MAINTENANCE)) {
             return parked(vehicle.state());
         }
-        if (vehicle.organizationId() == null || vehicle.relocatingToHubId() != null
+        if (vehicle.organizationId() == null
+                || vehicle.relocatingToHubId() != null
                 || (vehicle.currentHubId() != null && !vehicle.currentHubId().equals(hubId))
                 || (vehicle.state() != VehicleState.IN_USE
                         && vehicle.state() != VehicleState.MAINTENANCE)) {
             return ReturnResult.of(ReturnResult.Outcome.VEHICLE_NOT_PLACEABLE);
         }
+        boolean blocked = blockedWhileVehicleLocked.getAsBoolean();
         CapacityDecision decision = capacity.admitVehicle(hubId, vehicle.organizationId());
         if (decision.outcome() == CapacityDecision.Outcome.HUB_FULL) {
             return ReturnResult.of(ReturnResult.Outcome.HUB_FULL);
@@ -90,8 +95,14 @@ class VehiclePlacementService implements VehicleHubs {
         }
         Vehicle placed = vehicles.update(vehicle.returnedToHub(hubId, blocked));
         if (LifecycleTransition.recorded(vehicle, placed)) {
-            history.append(LifecycleTransition.of(
-                    vehicle, placed, LifecycleCause.TRIP_ENDED, null, null, clock.instant()));
+            history.append(
+                    LifecycleTransition.of(
+                            vehicle,
+                            placed,
+                            LifecycleCause.TRIP_ENDED,
+                            null,
+                            null,
+                            clock.instant()));
         }
         if (placed.state() == VehicleState.MAINTENANCE) {
             withdrawnAfterCommit(placed);
@@ -105,11 +116,15 @@ class VehiclePlacementService implements VehicleHubs {
         if (locked.isEmpty()) return ReservationOutcome.VEHICLE_NOT_FOUND;
         Vehicle before = locked.get();
         if (before.state() == VehicleState.RESERVED) return ReservationOutcome.UNCHANGED;
-        if (!before.active() || before.organizationId() == null || before.currentHubId() == null
-                || before.relocatingToHubId() != null || before.state() != VehicleState.AVAILABLE) {
+        if (!before.active()
+                || before.organizationId() == null
+                || before.currentHubId() == null
+                || before.relocatingToHubId() != null
+                || before.state() != VehicleState.AVAILABLE) {
             return ReservationOutcome.NOT_APPLICABLE;
         }
-        recordChange(before, vehicles.update(before.reserve()), LifecycleCause.BOOKING_WINDOW_OPENED);
+        recordChange(
+                before, vehicles.update(before.reserve()), LifecycleCause.BOOKING_WINDOW_OPENED);
         return ReservationOutcome.APPLIED;
     }
 
@@ -120,7 +135,10 @@ class VehiclePlacementService implements VehicleHubs {
         Vehicle before = locked.get();
         if (before.state() != VehicleState.RESERVED && before.state() != VehicleState.AVAILABLE)
             return ReservationOutcome.NOT_APPLICABLE;
-        recordChange(before, vehicles.update(before.releaseReservation()), LifecycleCause.BOOKING_RELEASED);
+        recordChange(
+                before,
+                vehicles.update(before.releaseReservation()),
+                LifecycleCause.BOOKING_RELEASED);
         return ReservationOutcome.APPLIED;
     }
 
@@ -130,13 +148,15 @@ class VehiclePlacementService implements VehicleHubs {
         if (locked.isEmpty()) return ReservationOutcome.VEHICLE_NOT_FOUND;
         Vehicle before = locked.get();
         if (before.state() != VehicleState.RESERVED) return ReservationOutcome.NOT_APPLICABLE;
-        recordChange(before, vehicles.update(before.leaveHubForTrip()), LifecycleCause.TRIP_STARTED);
+        recordChange(
+                before, vehicles.update(before.leaveHubForTrip()), LifecycleCause.TRIP_STARTED);
         return ReservationOutcome.APPLIED;
     }
 
     private void recordChange(Vehicle before, Vehicle after, LifecycleCause cause) {
         if (LifecycleTransition.recorded(before, after)) {
-            history.append(LifecycleTransition.of(before, after, cause, null, null, clock.instant()));
+            history.append(
+                    LifecycleTransition.of(before, after, cause, null, null, clock.instant()));
         }
     }
 
@@ -149,15 +169,20 @@ class VehiclePlacementService implements VehicleHubs {
     }
 
     private void withdrawnAfterCommit(Vehicle vehicle) {
-        VehicleWithdrawn event = new VehicleWithdrawn(
-                vehicle.id(), vehicle.organizationId(), VehicleWithdrawn.Reason.BLOCKED,
-                clock.instant(), vehicle.version());
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                events.publishEvent(event);
-            }
-        });
+        VehicleWithdrawn event =
+                new VehicleWithdrawn(
+                        vehicle.id(),
+                        vehicle.organizationId(),
+                        VehicleWithdrawn.Reason.BLOCKED,
+                        clock.instant(),
+                        vehicle.version());
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        events.publishEvent(event);
+                    }
+                });
     }
 
     @Override

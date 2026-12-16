@@ -22,7 +22,9 @@ public class TripReadService {
     private final Clock clock;
 
     public TripReadService(TripStore trips, FleetApi fleet, Clock clock) {
-        this.trips = trips; this.fleet = fleet; this.clock = clock;
+        this.trips = trips;
+        this.fleet = fleet;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -38,20 +40,39 @@ public class TripReadService {
     private TripView view(Trip trip) {
         String identifier = fleet.findById(trip.vehicleId()).map(v -> v.identifier()).orElse(null);
         Instant now = clock.instant();
-        boolean active = trip.status() == TripStatus.IN_PROGRESS || trip.status() == TripStatus.OVERDUE;
-        Instant returnBy = active ? ReturnTiming.returnBy(trip.plannedEnd(), 10, trip.fullHubExtensionAt() != null) : null;
+        boolean active =
+                trip.status() == TripStatus.IN_PROGRESS || trip.status() == TripStatus.OVERDUE;
+        Instant returnBy =
+                active
+                        ? ReturnTiming.returnBy(
+                                trip.plannedEnd(), 10, trip.fullHubExtensionAt() != null)
+                        : null;
         List<TripView.Warning> warnings = new ArrayList<>();
         if (trip.status() == TripStatus.IN_PROGRESS) {
             long minutes = Duration.between(trip.actualStart(), trip.plannedEnd()).toMinutes();
             if (ReturnTiming.endApproaching(now, trip.plannedEnd(), minutes))
-                warnings.add(new TripView.Warning("END_APPROACHING", trip.plannedEnd().minus(Duration.ofMinutes(5)), returnBy));
+                warnings.add(
+                        new TripView.Warning(
+                                "END_APPROACHING",
+                                trip.plannedEnd().minus(Duration.ofMinutes(5)),
+                                returnBy));
             if (!now.isBefore(trip.plannedEnd()))
                 warnings.add(new TripView.Warning("RETURN_BY", trip.plannedEnd(), returnBy));
             if (ReturnTiming.overtimeRunning(now, returnBy))
                 warnings.add(new TripView.Warning("OVERTIME_RUNNING", returnBy, returnBy));
         }
-        return new TripView(trip.id(), trip.bookingId(), trip.status().name(), identifier, trip.vehicleSwapped(),
-                trip.startHubId(), trip.actualStart(), trip.plannedEnd(), returnBy,
-                trip.actualEnd(), trip.endHubId(), List.copyOf(warnings));
+        return new TripView(
+                trip.id(),
+                trip.bookingId(),
+                trip.status().name(),
+                identifier,
+                trip.vehicleSwapped(),
+                trip.startHubId(),
+                trip.actualStart(),
+                trip.plannedEnd(),
+                returnBy,
+                trip.actualEnd(),
+                trip.endHubId(),
+                List.copyOf(warnings));
     }
 }

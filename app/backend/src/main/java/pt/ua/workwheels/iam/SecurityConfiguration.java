@@ -121,6 +121,11 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.GET, "/api/v1/demo/technician")
                 .hasRole("TECHNICIAN")
+                // WW-24 department usage is backed by WW-87/WW-88 completed-trip facts.
+                .requestMatchers(HttpMethod.GET, "/api/v1/department-usage")
+                .hasRole("CLIENT_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/department-usage")
+                .hasRole("CLIENT_MANAGER")
                 // WW-34: a technician's own tickets. HEAD is served by the GET handlers and needs
                 // its
                 // own rule. Which tickets are theirs is decided by the subject, not by the route.
@@ -191,7 +196,11 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/bookings", "/api/v1/bookings/*")
                 .hasRole("EMPLOYEE")
                 // WW-87/WW-88: employee-owned trip start, end and read routes.
-                .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/trip", "/api/v1/trips", "/api/v1/trips/*/end")
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/bookings/*/trip",
+                        "/api/v1/trips",
+                        "/api/v1/trips/*/end")
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.GET, "/api/v1/trips/*")
                 .hasRole("EMPLOYEE")

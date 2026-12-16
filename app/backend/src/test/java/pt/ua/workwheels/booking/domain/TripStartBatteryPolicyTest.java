@@ -15,15 +15,25 @@ class TripStartBatteryPolicyTest {
     private final Instant now = Instant.parse("2026-12-16T10:00:00Z");
     private final FreshnessPolicy freshness = new FreshnessPolicy(Duration.ofMinutes(5));
 
-    @Test void acceptsExactlyTwentyPercentWhenFresh() {
+    @Test
+    void acceptsExactlyTwentyPercentWhenFresh() {
         assertTrue(TripStartPolicy.usableBattery(reading(20, now), 20, freshness, now));
     }
-    @Test void rejectsLowUnknownAndStaleBattery() {
+
+    @Test
+    void rejectsLowUnknownAndStaleBattery() {
         assertFalse(TripStartPolicy.usableBattery(reading(19, now), 20, freshness, now));
         assertFalse(TripStartPolicy.usableBattery(null, 20, freshness, now));
-        assertFalse(TripStartPolicy.usableBattery(reading(90, now.minus(Duration.ofMinutes(5)).minusMillis(1)), 20, freshness, now));
+        assertFalse(
+                TripStartPolicy.usableBattery(
+                        reading(90, now.minus(Duration.ofMinutes(5)).minusMillis(1)),
+                        20,
+                        freshness,
+                        now));
     }
+
     private LatestTelemetry reading(int battery, Instant at) {
-        return new LatestTelemetry(UUID.randomUUID(), battery, battery < 20, null, false, List.of(), at, at);
+        return new LatestTelemetry(
+                UUID.randomUUID(), battery, battery < 20, null, false, List.of(), at, at);
     }
 }

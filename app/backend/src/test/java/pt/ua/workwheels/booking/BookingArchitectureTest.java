@@ -12,34 +12,64 @@ import com.tngtech.archunit.lang.ArchRule;
 class BookingArchitectureTest {
     @ArchTest
     static final ArchRule bookingDomainHasNoFrameworkOrPersistenceDependencies =
-            noClasses().that().resideInAPackage("pt.ua.workwheels.booking.domain..")
-                    .should().dependOnClassesThat().resideInAnyPackage(
-                            "org.springframework..", "jakarta.persistence..", "jakarta.validation..",
-                            "org.hibernate..", "java.sql..", "com.fasterxml.jackson..", "tools.jackson..");
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels.booking.domain..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "org.springframework..",
+                            "jakarta.persistence..",
+                            "jakarta.validation..",
+                            "org.hibernate..",
+                            "java.sql..",
+                            "com.fasterxml.jackson..",
+                            "tools.jackson..");
 
     @ArchTest
     static final ArchRule bookingDomainDoesNotDependOnOuterLayers =
-            noClasses().that().resideInAPackage("pt.ua.workwheels.booking.domain..")
-                    .should().dependOnClassesThat().resideInAnyPackage(
-                            "pt.ua.workwheels.booking.application..", "pt.ua.workwheels.booking.adapter..");
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels.booking.domain..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "pt.ua.workwheels.booking.application..",
+                            "pt.ua.workwheels.booking.adapter..");
 
     @ArchTest
     static final ArchRule otherModulesUseOnlyBookingApi =
-            noClasses().that().resideOutsideOfPackage("pt.ua.workwheels.booking..")
-                    .should().dependOnClassesThat().resideInAnyPackage(
-                            "pt.ua.workwheels.booking.domain..", "pt.ua.workwheels.booking.application..",
+            noClasses()
+                    .that()
+                    .resideOutsideOfPackage("pt.ua.workwheels.booking..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "pt.ua.workwheels.booking.domain..",
+                            "pt.ua.workwheels.booking.application..",
                             "pt.ua.workwheels.booking.adapter..");
 
     @ArchTest
     static final ArchRule bookingUsesOnlyPublishedApisOfItsNeighborModules =
-            noClasses().that().resideInAPackage("pt.ua.workwheels.booking..")
-                    .should().dependOnClassesThat().resideInAnyPackage(
-                            "pt.ua.workwheels.billing.application..", "pt.ua.workwheels.billing.domain..",
-                            "pt.ua.workwheels.billing.adapter..", "pt.ua.workwheels.fleet.application..",
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels.booking..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "pt.ua.workwheels.billing.application..",
+                                    "pt.ua.workwheels.billing.domain..",
+                            "pt.ua.workwheels.billing.adapter..",
+                                    "pt.ua.workwheels.fleet.application..",
                             "pt.ua.workwheels.fleet.domain..", "pt.ua.workwheels.fleet.adapter..",
-                            "pt.ua.workwheels.organization.domain..", "pt.ua.workwheels.organization.application..",
-                            "pt.ua.workwheels.organization.adapter..", "pt.ua.workwheels.telemetry.application..",
-                            "pt.ua.workwheels.telemetry.domain..", "pt.ua.workwheels.telemetry.adapter..",
-                            "pt.ua.workwheels.maintenance.application..", "pt.ua.workwheels.maintenance.domain..",
-                            "pt.ua.workwheels.maintenance.adapter..", "pt.ua.workwheels.reporting..");
+                            "pt.ua.workwheels.organization.domain..",
+                                    "pt.ua.workwheels.organization.application..",
+                            "pt.ua.workwheels.organization.adapter..",
+                                    "pt.ua.workwheels.telemetry.application..",
+                            "pt.ua.workwheels.telemetry.domain..",
+                                    "pt.ua.workwheels.telemetry.adapter..",
+                            "pt.ua.workwheels.maintenance.application..",
+                                    "pt.ua.workwheels.maintenance.domain..",
+                            "pt.ua.workwheels.maintenance.adapter..",
+                                    "pt.ua.workwheels.reporting..");
 }

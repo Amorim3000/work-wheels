@@ -43,8 +43,18 @@ class VehicleTest {
     @Test
     void tripStartLeavesHubAndMarksVehicleInUseWithoutChangingActivation() {
         UUID hub = UUID.randomUUID();
-        Vehicle atHub = new Vehicle(UUID.randomUUID(), "WW-T-1", VehicleType.ELECTRIC_BIKE,
-                VehicleState.RESERVED, true, MODEL, UUID.randomUUID(), hub, null, 3L);
+        Vehicle atHub =
+                new Vehicle(
+                        UUID.randomUUID(),
+                        "WW-T-1",
+                        VehicleType.ELECTRIC_BIKE,
+                        VehicleState.RESERVED,
+                        true,
+                        MODEL,
+                        UUID.randomUUID(),
+                        hub,
+                        null,
+                        3L);
 
         Vehicle inUse = atHub.leaveHubForTrip();
 
@@ -58,8 +68,18 @@ class VehicleTest {
     @Test
     void tripCanStartFromAvailableWhenWindowClockHasNotReservedItYet() {
         UUID hub = UUID.randomUUID();
-        Vehicle atHub = new Vehicle(UUID.randomUUID(), "WW-T-2", VehicleType.ELECTRIC_BIKE,
-                VehicleState.AVAILABLE, true, MODEL, UUID.randomUUID(), hub, null, 3L);
+        Vehicle atHub =
+                new Vehicle(
+                        UUID.randomUUID(),
+                        "WW-T-2",
+                        VehicleType.ELECTRIC_BIKE,
+                        VehicleState.AVAILABLE,
+                        true,
+                        MODEL,
+                        UUID.randomUUID(),
+                        hub,
+                        null,
+                        3L);
 
         Vehicle inUse = atHub.leaveHubForTrip();
 

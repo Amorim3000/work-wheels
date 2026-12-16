@@ -140,12 +140,30 @@ public record Trip(
     }
 
     public Trip replaceVehicleBeforeHold(UUID replacementVehicleId) {
-        if (status != TripStatus.STARTING) throw new IllegalStateException("only a starting attempt can swap vehicles");
+        if (status != TripStatus.STARTING)
+            throw new IllegalStateException("only a starting attempt can swap vehicles");
         Objects.requireNonNull(replacementVehicleId);
         if (replacementVehicleId.equals(vehicleId)) return this;
-        return new Trip(id, organizationId, bookingId, subject, departmentId, replacementVehicleId,
-                true, status, startRequestedAt, actualStart, plannedEnd, startHubId, actualEnd, endHubId,
-                fullHubExtensionAt, overdueExtensionUsed, wasOverdue, failureReason, version + 1);
+        return new Trip(
+                id,
+                organizationId,
+                bookingId,
+                subject,
+                departmentId,
+                replacementVehicleId,
+                true,
+                status,
+                startRequestedAt,
+                actualStart,
+                plannedEnd,
+                startHubId,
+                actualEnd,
+                endHubId,
+                fullHubExtensionAt,
+                overdueExtensionUsed,
+                wasOverdue,
+                failureReason,
+                version + 1);
     }
 
     public Trip extendAtFullHub(Instant now) {
@@ -204,19 +222,52 @@ public record Trip(
 
     public Trip markOverdue() {
         if (status == TripStatus.OVERDUE) return this;
-        if (status != TripStatus.IN_PROGRESS) throw new IllegalStateException("trip is not in progress");
-        return new Trip(id, organizationId, bookingId, subject, departmentId, vehicleId,
-                vehicleSwapped, TripStatus.OVERDUE, startRequestedAt, actualStart, plannedEnd, startHubId,
-                actualEnd, endHubId, fullHubExtensionAt, overdueExtensionUsed, true, null,
+        if (status != TripStatus.IN_PROGRESS)
+            throw new IllegalStateException("trip is not in progress");
+        return new Trip(
+                id,
+                organizationId,
+                bookingId,
+                subject,
+                departmentId,
+                vehicleId,
+                vehicleSwapped,
+                TripStatus.OVERDUE,
+                startRequestedAt,
+                actualStart,
+                plannedEnd,
+                startHubId,
+                actualEnd,
+                endHubId,
+                fullHubExtensionAt,
+                overdueExtensionUsed,
+                true,
+                null,
                 version + 1);
     }
 
     public Trip closeAfterRecovery() {
         if (status == TripStatus.RECOVERED) return this;
         if (status != TripStatus.OVERDUE) throw new IllegalStateException("trip is not overdue");
-        return new Trip(id, organizationId, bookingId, subject, departmentId, vehicleId,
-                vehicleSwapped, TripStatus.RECOVERED, startRequestedAt, actualStart, plannedEnd, startHubId,
-                actualEnd, endHubId, fullHubExtensionAt, overdueExtensionUsed, true, null,
+        return new Trip(
+                id,
+                organizationId,
+                bookingId,
+                subject,
+                departmentId,
+                vehicleId,
+                vehicleSwapped,
+                TripStatus.RECOVERED,
+                startRequestedAt,
+                actualStart,
+                plannedEnd,
+                startHubId,
+                actualEnd,
+                endHubId,
+                fullHubExtensionAt,
+                overdueExtensionUsed,
+                true,
+                null,
                 version + 1);
     }
 

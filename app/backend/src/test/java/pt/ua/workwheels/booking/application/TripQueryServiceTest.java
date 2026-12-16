@@ -23,8 +23,15 @@ class TripQueryServiceTest {
         TripStore store = mock(TripStore.class);
         Trip inProgress = activeTrip();
         AtomicReference<Trip> current = new AtomicReference<>(inProgress);
-        when(store.lockByIdForUpdate(inProgress.id())).thenAnswer(call -> Optional.of(current.get()));
-        doAnswer(call -> { current.set(call.getArgument(0)); return null; }).when(store).update(any());
+        when(store.lockByIdForUpdate(inProgress.id()))
+                .thenAnswer(call -> Optional.of(current.get()));
+        doAnswer(
+                        call -> {
+                            current.set(call.getArgument(0));
+                            return null;
+                        })
+                .when(store)
+                .update(any());
         TripQueryService service = new TripQueryService(store, Clock.fixed(NOW, ZoneOffset.UTC));
 
         assertEquals(TransitionOutcome.TRANSITIONED, service.markOverdue(inProgress.id()));
@@ -64,13 +71,21 @@ class TripQueryServiceTest {
 
         assertEquals(2, page.items().size());
         assertTrue(page.hasMore());
-        assertThrows(IllegalArgumentException.class, () -> service.historyOf("subject", null, null, 101));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.historyOf("subject", null, null, 101));
     }
 
     private static Trip activeTrip() {
         Instant start = NOW.minusSeconds(600);
-        return Trip.starting(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "subject",
-                UUID.randomUUID(), UUID.randomUUID(), start.minusSeconds(1))
+        return Trip.starting(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "subject",
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        start.minusSeconds(1))
                 .activate(start, NOW.plusSeconds(600), UUID.randomUUID(), true);
     }
 }

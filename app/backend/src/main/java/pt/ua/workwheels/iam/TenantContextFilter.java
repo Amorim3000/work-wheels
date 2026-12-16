@@ -54,7 +54,9 @@ class TenantContextFilter extends OncePerRequestFilter {
         // the request.
         scope.map(Scope::organizationId)
                 .ifPresent(id -> request.setAttribute(ReportingAccess.CALLER_ORGANIZATION, id));
-        if (request.getRequestURI().contains("/api/v1/reporting/")) {
+        String requestUri = request.getRequestURI();
+        if (requestUri.contains("/api/v1/reporting/")
+                || requestUri.equals("/api/v1/department-usage")) {
             reportingAccessOf(authentication)
                     .ifPresent(access -> request.setAttribute(ReportingAccess.ATTRIBUTE, access));
         }

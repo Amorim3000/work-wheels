@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -31,6 +33,7 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class DepositsContractIT {
     private static final WireMockServer STRIPE_STUB;
+
     static {
         STRIPE_STUB = new WireMockServer(WireMockConfiguration.options().dynamicPort());
         STRIPE_STUB.start();
@@ -53,28 +56,62 @@ class DepositsContractIT {
     private TransactionTemplate tx;
 
     @BeforeEach
-    void resetStripeStub() { STRIPE_STUB.resetAll(); }
+    void resetStripeStub() {
+        STRIPE_STUB.resetAll();
+    }
 
     @Test
     void holdLeaseIsExclusiveAndReleaseIntentIsIdempotentWithoutChangingFrozenHold() {
         initialize();
-        DepositRequest request = new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
 
         HoldPreparation first = inTenant(() -> deposits.prepareHold(request));
-        HoldPreparation second = inTenant(() -> deposits.prepareHold(new DepositRequest(
-                tripId, organizationId, departmentId, 9900, "USD")));
-        ReleaseOutcome release = inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
-        ReleaseOutcome repeated = inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
+        HoldPreparation second =
+                inTenant(() ->
+                        deposits.prepareHold(
+                                new DepositRequest(
+                                        tripId, organizationId, departmentId, 9900, "USD")));
+        ReleaseOutcome release =
+                inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
+        ReleaseOutcome repeated =
+                inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
         HoldPreparation afterRelease = inTenant(() -> deposits.prepareHold(request));
-        int[] counts = inTenant(() -> new int[] {
-            jdbc.sql("SELECT count(*)::int FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
-                    .param(tripId).query(Integer.class).single(),
-            jdbc.sql("SELECT count(*)::int FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
-                    .param(tripId).query(Integer.class).single()
-        });
-        long[] frozen = inTenant(() -> jdbc.sql(
-                "SELECT amount_cents, currency FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
-                .param(tripId).query((rs, row) -> new long[] {rs.getLong(1), rs.getString(2).equals("EUR") ? 1 : 0}).single());
+        int[] counts =
+                inTenant(() ->
+                        new int[] {
+                            jdbc.sql(
+                                            "SELECT count(*)::int FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                                    .param(tripId)
+                                    .query(Integer.class)
+                                    .single(),
+                            jdbc.sql(
+                                            "SELECT count(*)::int FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                                    .param(tripId)
+                                    .query(Integer.class)
+                                    .single()
+                        });
+        long[] frozen =
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT amount_cents, currency FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                                .param(tripId)
+                                .query((rs, row) ->
+                                        new long[] {
+                                            rs.getLong(1), rs.getString(2).equals("EUR") ? 1 : 0
+                                        })
+                                .single());
+        UUID otherOrganization = UUID.randomUUID();
+        int hidden =
+                TenantContext.call(
+                        TenantContext.Scope.of(otherOrganization),
+                        () ->
+                                tx.execute(status ->
+                                        jdbc.sql(
+                                                        "SELECT count(*)::int FROM ledger_entry WHERE trip_id=?")
+                                                .param(tripId)
+                                                .query(Integer.class)
+                                                .single()));
 
         assertEquals(HoldPreparation.Outcome.NEW, first.outcome());
         assertNotNull(first.claim());
@@ -84,15 +121,39 @@ class DepositsContractIT {
         assertEquals(HoldPreparation.Outcome.RELEASE_REQUESTED, afterRelease.outcome());
         assertArrayEquals(new int[] {1, 1}, counts);
         assertArrayEquals(new long[] {2500, 1}, frozen);
+        assertEquals(0, hidden);
+        assertThrows(
+                DataAccessException.class,
+                () ->
+                        TenantContext.call(
+                                TenantContext.Scope.of(otherOrganization),
+                                () ->
+                                        tx.execute(status ->
+                                                jdbc.sql(
+                                                                "INSERT INTO ledger_entry (id, organization_id, department_id, trip_id, kind, idempotency_key,"
+                                                                        + " amount_cents, currency, payment_method_ref, status)"
+                                                                        + " VALUES (?, ?, ?, ?, 'DEPOSIT_CAPTURE', ?, 1000, 'EUR', 'pm_test', 'PENDING')")
+                                                        .params(
+                                                                UUID.randomUUID(),
+                                                                organizationId,
+                                                                departmentId,
+                                                                tripId,
+                                                                "cross-tenant-" + UUID.randomUUID())
+                                                        .update())));
     }
 
     @Test
     void releaseWithoutHoldIsReportedAsAnomalyOutcomeAndDoesNotInsertRows() {
         initialize();
 
-        ReleaseOutcome outcome = inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
-        int count = inTenant(() -> jdbc.sql("SELECT count(*)::int FROM ledger_entry WHERE trip_id=?")
-                .param(tripId).query(Integer.class).single());
+        ReleaseOutcome outcome =
+                inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
+        int count =
+                inTenant(() ->
+                        jdbc.sql("SELECT count(*)::int FROM ledger_entry WHERE trip_id=?")
+                                .param(tripId)
+                                .query(Integer.class)
+                                .single());
 
         assertEquals(ReleaseOutcome.NOTHING_HELD, outcome);
         assertEquals(0, count);
@@ -101,41 +162,148 @@ class DepositsContractIT {
     @Test
     void acceptedHoldAndReleaseReconciliationUseStableProviderKeysAndClearFunds() {
         initialize();
-        STRIPE_STUB.stubFor(post(urlEqualTo("/v1/payment_intents"))
-                .willReturn(okJson("{\"id\":\"pi_contract\",\"status\":\"requires_payment_method\"}")));
-        STRIPE_STUB.stubFor(post(urlEqualTo("/v1/payment_intents/pi_contract/confirm"))
-                .willReturn(okJson("{\"id\":\"pi_contract\",\"status\":\"requires_capture\"}")));
-        STRIPE_STUB.stubFor(get(urlEqualTo("/v1/payment_intents/pi_contract"))
-                .willReturn(okJson("{\"id\":\"pi_contract\",\"status\":\"requires_capture\"}")));
-        STRIPE_STUB.stubFor(post(urlEqualTo("/v1/payment_intents/pi_contract/cancel"))
-                .willReturn(okJson("{\"id\":\"pi_contract\",\"status\":\"canceled\"}")));
-        DepositRequest request = new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_contract\",\"status\":\"requires_payment_method\"}")));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_contract/confirm"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_contract\",\"status\":\"requires_capture\"}")));
+        STRIPE_STUB.stubFor(
+                get(urlEqualTo("/v1/payment_intents/pi_contract"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_contract\",\"status\":\"requires_capture\"}")));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_contract/cancel"))
+                        .willReturn(okJson("{\"id\":\"pi_contract\",\"status\":\"canceled\"}")));
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
 
         HoldPreparation preparation = inTenant(() -> deposits.prepareHold(request));
-        HoldExecutionOutcome execution = TenantContext.call(TenantContext.Scope.of(organizationId),
-                () -> deposits.executeHold(preparation.claim()));
-        ReleaseOutcome release = inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
-        TenantContext.call(TenantContext.Scope.of(organizationId), () -> {
-            deposits.reconcileRelease(tripId);
-            return null;
-        });
-        String[] statuses = inTenant(() -> new String[] {
-            jdbc.sql("SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
-                    .param(tripId).query(String.class).single(),
-            jdbc.sql("SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
-                    .param(tripId).query(String.class).single()
-        });
+        HoldExecutionOutcome execution =
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(preparation.claim()));
+        ReleaseOutcome release =
+                inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
+        TenantContext.call(
+                TenantContext.Scope.of(organizationId),
+                () -> {
+                    deposits.reconcileRelease(tripId);
+                    return null;
+                });
+        String[] statuses =
+                inTenant(() ->
+                        new String[] {
+                            jdbc.sql(
+                                            "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                                    .param(tripId)
+                                    .query(String.class)
+                                    .single(),
+                            jdbc.sql(
+                                            "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                                    .param(tripId)
+                                    .query(String.class)
+                                    .single()
+                        });
 
         assertEquals(HoldPreparation.Outcome.NEW, preparation.outcome());
         assertEquals(HoldExecutionOutcome.SUCCEEDED, execution);
         assertEquals(ReleaseOutcome.QUEUED, release);
         assertArrayEquals(new String[] {"SUCCEEDED", "SUCCEEDED"}, statuses);
-        STRIPE_STUB.verify(postRequestedFor(urlEqualTo("/v1/payment_intents"))
-                .withHeader("Idempotency-Key", equalTo("trip:" + tripId + ":DEPOSIT_HOLD/create")));
-        STRIPE_STUB.verify(postRequestedFor(urlEqualTo("/v1/payment_intents/pi_contract/confirm"))
-                .withHeader("Idempotency-Key", equalTo("trip:" + tripId + ":DEPOSIT_HOLD/confirm")));
-        STRIPE_STUB.verify(postRequestedFor(urlEqualTo("/v1/payment_intents/pi_contract/cancel"))
-                .withHeader("Idempotency-Key", equalTo("trip:" + tripId + ":DEPOSIT_RELEASE")));
+        STRIPE_STUB.verify(
+                postRequestedFor(urlEqualTo("/v1/payment_intents"))
+                        .withHeader(
+                                "Idempotency-Key",
+                                equalTo("trip:" + tripId + ":DEPOSIT_HOLD/create")));
+        STRIPE_STUB.verify(
+                postRequestedFor(urlEqualTo("/v1/payment_intents/pi_contract/confirm"))
+                        .withHeader(
+                                "Idempotency-Key",
+                                equalTo("trip:" + tripId + ":DEPOSIT_HOLD/confirm")));
+        STRIPE_STUB.verify(
+                postRequestedFor(urlEqualTo("/v1/payment_intents/pi_contract/cancel"))
+                        .withHeader(
+                                "Idempotency-Key", equalTo("trip:" + tripId + ":DEPOSIT_RELEASE")));
+    }
+
+    @Test
+    void failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled() {
+        initialize();
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_retry\",\"status\":\"requires_payment_method\"}")));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_retry/confirm"))
+                        .willReturn(
+                                okJson("{\"id\":\"pi_retry\",\"status\":\"requires_capture\"}")));
+        STRIPE_STUB.stubFor(
+                get(urlEqualTo("/v1/payment_intents/pi_retry"))
+                        .willReturn(
+                                okJson("{\"id\":\"pi_retry\",\"status\":\"requires_capture\"}")));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_retry/cancel"))
+                        .inScenario("release retry")
+                        .whenScenarioStateIs(Scenario.STARTED)
+                        .willReturn(serverError())
+                        .willSetStateTo("provider recovered"));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_retry/cancel"))
+                        .inScenario("release retry")
+                        .whenScenarioStateIs("provider recovered")
+                        .willReturn(okJson("{\"id\":\"pi_retry\",\"status\":\"canceled\"}")));
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+
+        HoldPreparation preparation = inTenant(() -> deposits.prepareHold(request));
+        HoldExecutionOutcome execution =
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(preparation.claim()));
+        ReleaseOutcome release =
+                inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
+        TenantContext.call(
+                TenantContext.Scope.of(organizationId),
+                () -> {
+                    deposits.reconcileRelease(tripId);
+                    return null;
+                });
+        String pending =
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                                .param(tripId)
+                                .query(String.class)
+                                .single());
+        TenantContext.call(
+                TenantContext.Scope.of(organizationId),
+                () -> {
+                    deposits.reconcileRelease(tripId);
+                    return null;
+                });
+        String settled =
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                                .param(tripId)
+                                .query(String.class)
+                                .single());
+
+        assertEquals(HoldExecutionOutcome.SUCCEEDED, execution);
+        assertEquals(ReleaseOutcome.QUEUED, release);
+        assertEquals("PENDING", pending);
+        STRIPE_STUB.verify(
+                2,
+                postRequestedFor(urlEqualTo("/v1/payment_intents/pi_retry/cancel"))
+                        .withHeader(
+                                "Idempotency-Key", equalTo("trip:" + tripId + ":DEPOSIT_RELEASE")));
+        assertEquals("SUCCEEDED", settled);
     }
 
     @AfterEach
@@ -143,8 +311,8 @@ class DepositsContractIT {
         if (tripId == null) return;
         TransactionTemplate transaction = tx == null ? new TransactionTemplate(transactions) : tx;
         TenantContext.system(() -> {
-            transaction.executeWithoutResult(status -> jdbc.sql(
-                    "DELETE FROM ledger_entry WHERE trip_id=?").param(tripId).update());
+            transaction.executeWithoutResult(status ->
+                    jdbc.sql("DELETE FROM ledger_entry WHERE trip_id=?").param(tripId).update());
             return null;
         });
     }
@@ -158,6 +326,8 @@ class DepositsContractIT {
     }
 
     private <T> T inTenant(Supplier<T> operation) {
-        return TenantContext.call(TenantContext.Scope.of(organizationId), () -> tx.execute(status -> operation.get()));
+        return TenantContext.call(
+                TenantContext.Scope.of(organizationId),
+                () -> tx.execute(status -> operation.get()));
     }
 }

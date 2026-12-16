@@ -15,7 +15,7 @@ public record ReleaseSettlement(String holdStatus, String releaseStatus) {
             case "requires_capture" -> new ReleaseSettlement("SUCCEEDED", "SUCCEEDED");
             case "canceled" -> new ReleaseSettlement("CLOSED", "CLOSED");
             case "requires_payment_method", "requires_confirmation", "requires_action" ->
-                new ReleaseSettlement("CLOSED", "SUCCEEDED");
+                    new ReleaseSettlement("CLOSED", "SUCCEEDED");
             default -> throw new IllegalStateException("unclassified provider state");
         };
     }

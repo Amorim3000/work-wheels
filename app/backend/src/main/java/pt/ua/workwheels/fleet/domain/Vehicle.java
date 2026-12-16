@@ -238,7 +238,10 @@ public record Vehicle(
     /** Reserves an eligible allocated vehicle when a confirmed booking window opens. */
     public Vehicle reserve() {
         if (state == VehicleState.RESERVED) return this;
-        if (!active || organizationId == null || currentHubId == null || relocatingToHubId != null
+        if (!active
+                || organizationId == null
+                || currentHubId == null
+                || relocatingToHubId != null
                 || state != VehicleState.AVAILABLE) {
             throw new IllegalStateException("vehicle cannot be reserved");
         }
@@ -253,23 +256,48 @@ public record Vehicle(
 
     /** Starts a trip from a reserved vehicle and clears its current hub (D-05). */
     public Vehicle leaveHubForTrip() {
-        if ((state != VehicleState.RESERVED && state != VehicleState.AVAILABLE) || !active || organizationId == null
-                || currentHubId == null || relocatingToHubId != null) {
+        if ((state != VehicleState.RESERVED && state != VehicleState.AVAILABLE)
+                || !active
+                || organizationId == null
+                || currentHubId == null
+                || relocatingToHubId != null) {
             throw new IllegalStateException("vehicle is not reserved at a hub");
         }
-        return new Vehicle(id, identifier, type, VehicleState.IN_USE, active, attributes,
-                organizationId, null, null, version);
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                VehicleState.IN_USE,
+                active,
+                attributes,
+                organizationId,
+                null,
+                null,
+                version);
     }
 
     /** Parks a returned vehicle; a blocker takes precedence over its previous in-use state. */
     public Vehicle returnedToHub(UUID hubId, boolean blocked) {
-        if ((state != VehicleState.IN_USE && state != VehicleState.MAINTENANCE) || !active || organizationId == null
-                || currentHubId != null || relocatingToHubId != null) {
+        if ((state != VehicleState.IN_USE && state != VehicleState.MAINTENANCE)
+                || !active
+                || organizationId == null
+                || currentHubId != null
+                || relocatingToHubId != null) {
             throw new IllegalStateException("vehicle is not in a trip");
         }
-        return new Vehicle(id, identifier, type,
-                blocked || state == VehicleState.MAINTENANCE ? VehicleState.MAINTENANCE : VehicleState.AVAILABLE,
-                active, attributes, organizationId, hubId, null, version);
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                blocked || state == VehicleState.MAINTENANCE
+                        ? VehicleState.MAINTENANCE
+                        : VehicleState.AVAILABLE,
+                active,
+                attributes,
+                organizationId,
+                hubId,
+                null,
+                version);
     }
 
     /**

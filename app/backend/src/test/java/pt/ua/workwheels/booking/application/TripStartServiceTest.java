@@ -41,14 +41,49 @@ class TripStartServiceTest {
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         UUID bookingId = UUID.randomUUID(), org = UUID.randomUUID(), department = UUID.randomUUID();
         UUID vehicleId = UUID.randomUUID(), hubId = UUID.randomUUID();
-        Booking booking = new Booking(bookingId, org, department, "subject-1", hubId, null, vehicleId,
-                "WW-1", "ELECTRIC_BIKE", BookingStatus.STARTED, null, now.minusSeconds(1), now.plusSeconds(1800),
-                now.plusSeconds(1800), now.plusSeconds(1860), now.plusSeconds(1800), 1, 120, 20, 30,
-                2500, "EUR", null, null, now.minusSeconds(300), now.minusSeconds(300), 1);
-        CandidateVehicle vehicle = new CandidateVehicle(vehicleId, "WW-1", "ELECTRIC_BIKE", "RESERVED",
-                true, org, hubId, false, 1L);
-        LatestTelemetry reading = new LatestTelemetry(vehicleId, 80, false, hubId.toString(), false,
-                List.of(), now, now);
+        Booking booking =
+                new Booking(
+                        bookingId,
+                        org,
+                        department,
+                        "subject-1",
+                        hubId,
+                        null,
+                        vehicleId,
+                        "WW-1",
+                        "ELECTRIC_BIKE",
+                        BookingStatus.STARTED,
+                        null,
+                        now.minusSeconds(1),
+                        now.plusSeconds(1800),
+                        now.plusSeconds(1800),
+                        now.plusSeconds(1860),
+                        now.plusSeconds(1800),
+                        1,
+                        120,
+                        20,
+                        30,
+                        2500,
+                        "EUR",
+                        null,
+                        null,
+                        now.minusSeconds(300),
+                        now.minusSeconds(300),
+                        1);
+        CandidateVehicle vehicle =
+                new CandidateVehicle(
+                        vehicleId,
+                        "WW-1",
+                        "ELECTRIC_BIKE",
+                        "RESERVED",
+                        true,
+                        org,
+                        hubId,
+                        false,
+                        1L);
+        LatestTelemetry reading =
+                new LatestTelemetry(
+                        vehicleId, 80, false, hubId.toString(), false, List.of(), now, now);
 
         BookingStore bookings = mock(BookingStore.class);
         TripStore trips = mock(TripStore.class);
@@ -59,31 +94,61 @@ class TripStartServiceTest {
         LatestTelemetryQuery telemetry = mock(LatestTelemetryQuery.class);
         HubVehicles hubVehicles = mock(HubVehicles.class);
         PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
-        java.util.concurrent.atomic.AtomicReference<Trip> starting = new java.util.concurrent.atomic.AtomicReference<>();
-        java.util.concurrent.atomic.AtomicReference<Trip> saved = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<Trip> starting =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<Trip> saved =
+                new java.util.concurrent.atomic.AtomicReference<>();
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         doNothing().when(transactions).commit(any());
         when(bookings.lockByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
-        when(bookings.hasVisibleOverlapExcept(eq(vehicleId), any(), eq(bookingId))).thenReturn(false);
+        when(bookings.hasVisibleOverlapExcept(eq(vehicleId), any(), eq(bookingId)))
+                .thenReturn(false);
         when(trips.findByBooking(bookingId)).thenReturn(Optional.empty());
         when(trips.failedAttempts(bookingId)).thenReturn(0);
         when(trips.hasOtherActiveBySubject("subject-1", bookingId)).thenReturn(false);
-        when(trips.lockByIdForUpdate(any())).thenAnswer(call -> Optional.ofNullable(starting.get()));
+        when(trips.lockByIdForUpdate(any()))
+                .thenAnswer(call -> Optional.ofNullable(starting.get()));
         when(trips.findById(any())).thenAnswer(call -> Optional.ofNullable(starting.get()));
-        doAnswer(call -> { starting.set(call.getArgument(0)); return null; }).when(trips).insert(any());
-        doAnswer(call -> { saved.set(call.getArgument(0)); return null; }).when(trips).update(any());
-        when(hubVehicles.lockByIds(eq(hubId), eq("ELECTRIC_BIKE"), anyCollection())).thenReturn(List.of(vehicle));
+        doAnswer(
+                        call -> {
+                            starting.set(call.getArgument(0));
+                            return null;
+                        })
+                .when(trips)
+                .insert(any());
+        doAnswer(
+                        call -> {
+                            saved.set(call.getArgument(0));
+                            return null;
+                        })
+                .when(trips)
+                .update(any());
+        when(hubVehicles.lockByIds(eq(hubId), eq("ELECTRIC_BIKE"), anyCollection()))
+                .thenReturn(List.of(vehicle));
         when(hubVehicles.lockById(vehicleId)).thenReturn(Optional.of(vehicle));
         when(telemetry.findByVehicleId(vehicleId)).thenReturn(Optional.of(reading));
         when(maintenance.hasUnresolvedBlockingTicket(vehicleId)).thenReturn(false);
         when(fleet.reserve(vehicleId)).thenReturn(ReservationOutcome.UNCHANGED);
         when(fleet.leaveHubForTrip(vehicleId)).thenReturn(ReservationOutcome.APPLIED);
         HoldClaim claim = new HoldClaim(UUID.randomUUID(), UUID.randomUUID());
-        when(deposits.prepareHold(any(DepositRequest.class))).thenReturn(new HoldPreparation(HoldPreparation.Outcome.NEW, claim));
+        when(deposits.prepareHold(any(DepositRequest.class)))
+                .thenReturn(new HoldPreparation(HoldPreparation.Outcome.NEW, claim));
         when(deposits.executeHold(claim)).thenReturn(HoldExecutionOutcome.SUCCEEDED);
 
-        TripStartService service = new TripStartService(bookings, trips, fleet, deposits, accounts, maintenance,
-                telemetry, new FreshnessPolicy(Duration.ofMinutes(2)), hubVehicles, mock(JdbcClient.class), clock, transactions);
+        TripStartService service =
+                new TripStartService(
+                        bookings,
+                        trips,
+                        fleet,
+                        deposits,
+                        accounts,
+                        maintenance,
+                        telemetry,
+                        new FreshnessPolicy(Duration.ofMinutes(2)),
+                        hubVehicles,
+                        mock(JdbcClient.class),
+                        clock,
+                        transactions);
 
         TripStartService.Result result = service.start(bookingId, "subject-1");
 
@@ -96,5 +161,4 @@ class TripStartServiceTest {
         verify(fleet).leaveHubForTrip(vehicleId);
         assertEquals(TripStatus.IN_PROGRESS, saved.get().status());
     }
-
 }

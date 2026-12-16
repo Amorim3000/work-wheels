@@ -7,7 +7,11 @@ import java.util.UUID;
 
 public interface TripReads {
     Optional<TripFacts> activeTripOf(String subject);
+
     Optional<String> productTripStatusOfBooking(UUID bookingId);
+
     List<OverdueCandidate> overdueCandidates();
-    TripHistoryPage historyOf(String subject, Instant cursorActualStart, UUID cursorTripId, int limit);
+
+    TripHistoryPage historyOf(
+            String subject, Instant cursorActualStart, UUID cursorTripId, int limit);
 }

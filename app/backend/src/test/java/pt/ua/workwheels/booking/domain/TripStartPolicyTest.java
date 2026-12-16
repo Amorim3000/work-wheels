@@ -36,6 +36,8 @@ class TripStartPolicyTest {
 
     @Test
     void noShowWaitsOnlyForAnAdmittedOperationStillWithinGrace() {
+        assertThat(TripStartPolicy.shouldReleaseNoShow(DEADLINE, null, DEADLINE.minusSeconds(1)))
+                .isFalse();
         assertThat(TripStartPolicy.shouldReleaseNoShow(DEADLINE, null, DEADLINE)).isTrue();
         assertThat(TripStartPolicy.shouldReleaseNoShow(DEADLINE, START, DEADLINE)).isFalse();
         assertThat(TripStartPolicy.shouldReleaseNoShow(DEADLINE, START, DEADLINE.plus(GRACE)))

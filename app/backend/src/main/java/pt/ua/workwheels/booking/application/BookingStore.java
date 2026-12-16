@@ -17,7 +17,7 @@ public interface BookingStore {
         IDEMPOTENCY_CONFLICT
     }
 
-    record ReassignableBooking(UUID id, UUID organizationId) {}
+    record ReassignableBooking(UUID id, UUID organizationId, Instant startAt) {}
 
     void setLocalLockTimeoutMillis(long millis);
 
@@ -27,7 +27,9 @@ public interface BookingStore {
     InsertOutcome insertWithSavepoint(Booking booking);
 
     boolean hasVisibleOverlap(UUID vehicleId, BookingInterval blocked);
-    boolean hasVisibleOverlapExcept(UUID vehicleId, BookingInterval blocked, UUID excludedBookingId);
+
+    boolean hasVisibleOverlapExcept(
+            UUID vehicleId, BookingInterval blocked, UUID excludedBookingId);
 
     Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
             UUID organizationId, List<UUID> vehicleIds, BookingInterval blocked);
@@ -47,7 +49,9 @@ public interface BookingStore {
 
     boolean hasActiveTrip(String subject);
 
-    int cancelAllWithoutTrip(String subject, Instant now);
+    List<Booking> lockConfirmedForSubject(String subject);
+
+    int cancelConfirmed(UUID bookingId, Instant now);
 
     boolean hasUnfinishedBooking(UUID vehicleId, Instant now);
 
@@ -63,7 +67,8 @@ public interface BookingStore {
 
     boolean updateVehicleWithSavepoint(UUID bookingId, UUID newVehicleId);
 
-    List<ReassignableBooking> findWithdrawnConfirmedBookings(Instant now);
+    List<ReassignableBooking> findWithdrawnConfirmedBookings(
+            Instant now, Instant afterStart, UUID afterId);
 
     List<Instant> distinctBlockedUntilCandidates(
             UUID organizationId, UUID hubId, String type, Instant after, Instant horizon);

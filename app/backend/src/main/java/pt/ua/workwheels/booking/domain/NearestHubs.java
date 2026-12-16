@@ -11,7 +11,12 @@ public final class NearestHubs {
     private NearestHubs() {}
 
     public record Hub(
-            UUID id, UUID organizationId, String name, double latitude, double longitude, int freePlaces) {}
+            UUID id,
+            UUID organizationId,
+            String name,
+            double latitude,
+            double longitude,
+            int freePlaces) {}
 
     public record Result(UUID hubId, String name, int freePlaces, long distanceMeters) {}
 
@@ -25,23 +30,30 @@ public final class NearestHubs {
                 .filter(hub -> hub.organizationId().equals(organizationId))
                 .filter(hub -> !hub.id().equals(refusedHubId))
                 .filter(hub -> hub.freePlaces() > 0)
-                .map(hub -> new Result(
-                        hub.id(), hub.name(), hub.freePlaces(), distanceMeters(
-                                latitude, longitude, hub.latitude(), hub.longitude())))
-                .sorted(Comparator.comparingLong(Result::distanceMeters)
-                        .thenComparing(Result::name)
-                        .thenComparing(result -> result.hubId().toString()))
+                .map(hub ->
+                        new Result(
+                                hub.id(),
+                                hub.name(),
+                                hub.freePlaces(),
+                                distanceMeters(
+                                        latitude, longitude, hub.latitude(), hub.longitude())))
+                .sorted(
+                        Comparator.comparingLong(Result::distanceMeters)
+                                .thenComparing(Result::name)
+                                .thenComparing(result -> result.hubId().toString()))
                 .limit(3)
                 .toList();
     }
 
-    private static long distanceMeters(double latitude1, double longitude1, double latitude2, double longitude2) {
+    private static long distanceMeters(
+            double latitude1, double longitude1, double latitude2, double longitude2) {
         double lat1 = Math.toRadians(latitude1);
         double lat2 = Math.toRadians(latitude2);
         double dLat = Math.toRadians(latitude2 - latitude1);
         double dLon = Math.toRadians(longitude2 - longitude1);
-        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-                + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        double a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                        + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
         return Math.round(2 * EARTH_RADIUS_METERS * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     }
 }
