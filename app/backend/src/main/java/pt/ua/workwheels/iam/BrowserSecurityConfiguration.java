@@ -36,6 +36,7 @@ import org.springframework.security.oauth2.core.http.converter.OAuth2AccessToken
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.web.client.RestClient;
@@ -94,7 +95,15 @@ public class BrowserSecurityConfiguration {
                 // handler because the SPA echoes the endpoint's value.
                 .csrf(csrf ->
                         csrf.csrfTokenRepository(csrfTokens)
-                                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+                                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                                // Without a session there is no cookie authentication to forge: the
+                                // rules answer 401, and no session is created to hold a token.
+                                .requireCsrfProtectionMatcher(request ->
+                                        CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)
+                                                && request.getSession(false) != null))
+                // The SPA always lands on /app: no refused request is remembered, so a call without
+                // a credential leaves no session behind.
+                .requestCache(cache -> cache.disable())
                 .authorizeHttpRequests(authorize -> {
                     // Browser chain only: the bearer chain neither needs nor serves a CSRF token.
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/csrf").permitAll();
@@ -166,7 +175,7 @@ public class BrowserSecurityConfiguration {
                 .addFilterBefore(
                         new ProvisionedSessionFilter(
                                 new ProvisionedJwtConverter(memberships, authority), sessionMaxAge),
-                        org.springframework.security.web.csrf.CsrfFilter.class)
+                        CsrfFilter.class)
                 .build();
     }
 

@@ -53,3 +53,7 @@ The test design left these answers open. The tests pin what the approved contrac
 | Sign-out route | `POST /logout` with the CSRF token | F-13 |
 | `GET /api/v1/csrf` with a bearer token | Not served: 401 for an invalid token, 403 for a valid one | F-14 |
 | Exact instants 72 h, 30 min, 8 h | Not asserted; the tests use one second or more on each side | F-05 |
+| Malformed JSON | `MALFORMED_REQUEST` on vehicles, hubs and rules ([vehicle contract](../../doc/content/requirements/vehicle-contract.md)); `INVALID_REQUEST` on invitations and organizations. The design expected one code | new |
+| `PUT /api/v1/vehicles/{id}` by a client manager of another organization | 403 for an existing and for an unknown id alike: the route belongs to the fleet manager. The design expected 404; what it protects (the two answers are equal) holds | new |
+| `HEAD` on `/api/v1/me`, `/api/v1/demo/*`, `/api/v1/organizations` | 403 to everybody (no rule names it) | new |
+| Membership lookup fails during a request | Never authorised; see the handoff for the observed status | F8 |

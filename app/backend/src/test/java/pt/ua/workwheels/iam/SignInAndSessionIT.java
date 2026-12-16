@@ -13,8 +13,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
-import org.apache.catalina.Context;
-import org.apache.catalina.session.StandardSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,7 +21,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.tomcat.TomcatWebServer;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -34,6 +31,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.JdbcMembershipService;
 import pt.ua.workwheels.organization.api.Role;
+import pt.ua.workwheels.support.ContainerSessions;
 import pt.ua.workwheels.support.HttpBrowser;
 import pt.ua.workwheels.support.OrganizationFixtures;
 import pt.ua.workwheels.support.OrganizationFixtures.Org;
@@ -453,25 +451,10 @@ class SignInAndSessionIT {
 
     // ---- AC6: the session really ends ----
 
-    private StandardSession containerSession(String id) {
-        try {
-            Context context =
-                    (Context)
-                            ((TomcatWebServer) server.getWebServer())
-                                    .getTomcat()
-                                    .getHost()
-                                    .findChildren()[0];
-            return (StandardSession) context.getManager().findSession(id);
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
-        }
-    }
-
-    /** Moves the container's own last-access time of this session into the past. */
     private void idleFor(HttpBrowser browser, Duration idle) {
-        StandardSession session = containerSession(browser.session());
-        assertThat(session.getMaxInactiveInterval()).as("configured idle limit, s").isEqualTo(1800);
-        session.setCreationTime(System.currentTimeMillis() - idle.toMillis());
+        var sessions = new ContainerSessions(server);
+        assertThat(sessions.idleLimit(browser.session())).isEqualTo(Duration.ofMinutes(30));
+        sessions.idleFor(browser.session(), idle);
     }
 
     @ParameterizedTest
@@ -489,9 +472,9 @@ class SignInAndSessionIT {
         for (int i = 0; i < 4; i++) {
             idleFor(browser, Duration.ofMinutes(20));
             assertThat(browser.get("/api/v1/me").statusCode()).isEqualTo(200);
-            assertThat(containerSession(browser.session()).getIdleTimeInternal())
-                    .as("the request restarts the idle time, ms")
-                    .isLessThan(60_000);
+            assertThat(new ContainerSessions(server).idle(browser.session()))
+                    .as("the request restarts the idle time")
+                    .isLessThan(Duration.ofMinutes(1));
         }
     }
 

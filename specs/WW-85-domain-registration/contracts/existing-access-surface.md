@@ -60,7 +60,7 @@ The role sets come from the contract of the story that owns each route, not from
 | `PUT /api/v1/admin/accounts/{subject}/roles` | ADMIN, FLEET_MANAGER | same |
 | `GET`, `HEAD /api/v1/role-targets` | FLEET_MANAGER | same |
 
-`HEAD` follows the rule of `GET` on every route. The executable copy of both tables is the test class `RouteRegistry`; `RouteCoverageIT` fails when the application serves a route that is not in it. A later story (tickets, bookings, trips, reporting) adds its rows there.
+`HEAD` follows the rule of `GET`, except on `/api/v1/me`, `/api/v1/demo/*` and `/api/v1/organizations`: their rules name `GET` alone, so `HEAD` is refused to everybody (default deny, 403). No contract asks for it. The executable copy of both tables is the test class `RouteRegistry`; `RouteCoverageIT` fails when the application serves a route that is not in it. A later story (tickets, bookings, trips, reporting) adds its rows there.
 
 ## Who may invite whom
 
