@@ -551,4 +551,30 @@ class ProvisioningIT {
                 .as("the same role cannot be held twice")
                 .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
     }
+
+    @Test
+    void operatorMembersByRoleExcludeTheSameRoleInAClientOrganization() {
+        String operatorTech = "op-tech-" + suffix;
+        String clientTech = "client-tech-" + suffix;
+        UUID operator =
+                jdbc.sql("SELECT id FROM organization WHERE kind = 'OPERATOR'")
+                        .query(UUID.class)
+                        .single();
+        jdbc.sql(
+                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
+                .params(operatorTech, operator)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
+                .params(clientTech, clientA)
+                .update();
+
+        assertThat(memberships.findOperatorMembersByRole(Role.TECHNICIAN))
+                .extracting(m -> m.subject())
+                .contains(operatorTech)
+                .doesNotContain(clientTech);
+        assertThat(memberships.findByRole(Role.TECHNICIAN))
+                .extracting(m -> m.subject())
+                .contains(operatorTech, clientTech);
+    }
 }

@@ -33,8 +33,12 @@ class FlywayUpgradeIT {
     }
 
     private static Flyway flyway(String schema, String target) {
+        return flywayAs(POSTGRES.getUsername(), POSTGRES.getPassword(), schema, target);
+    }
+
+    private static Flyway flywayAs(String user, String password, String schema, String target) {
         return Flyway.configure()
-                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .dataSource(POSTGRES.getJdbcUrl(), user, password)
                 .schemas(schema)
                 .defaultSchema(schema)
                 .target(target)
@@ -71,11 +75,75 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(8);
+        assertThat(result.migrationsExecuted).isEqualTo(12);
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV8() throws Exception {
+    void ww35UpgradeBackFillsTheOpeningOfExistingTicketsWithoutInventingChangedValues()
+            throws Exception {
+        backFillUpgrade("history", POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
+
+    /**
+     * Review finding M1: FORCE row-level security applies to a schema owner that is not a
+     * superuser. The same upgrade, run by such an owner, must back-fill every ticket (or fail),
+     * never insert nothing silently.
+     */
+    @Test
+    void ww35TheBackFillAlsoWorksWhenTheMigrationRoleIsNotASuperuser() throws Exception {
+        String owner = "ww_owner";
+        String password = "ww-owner-test-only";
+        sql(
+                "public",
+                "CREATE ROLE "
+                        + owner
+                        + " LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '"
+                        + password
+                        + "'; CREATE SCHEMA history_owner AUTHORIZATION "
+                        + owner);
+        assertThat(
+                        scalar(
+                                "public",
+                                "SELECT (rolsuper OR rolbypassrls)::text FROM pg_roles WHERE rolname = '"
+                                        + owner
+                                        + "'"))
+                .isEqualTo("false");
+
+        backFillUpgrade("history_owner", owner, password);
+    }
+
+    private void backFillUpgrade(String schema, String user, String password) throws Exception {
+        flywayAs(user, password, schema, "9").migrate();
+        sql(
+                schema,
+                """
+                INSERT INTO vehicle (id, identifier, type, state, version) VALUES
+                  ('00000000-0000-0000-0000-0000000000a1', 'WW-HIST-1', 'ELECTRIC_BIKE', 'MAINTENANCE', 0);
+                INSERT INTO maintenance_ticket (id, vehicle_id, kind, priority, blocking, fault_category, description, status,
+                  assignee_subject, created_at, deadline, created_by, version) VALUES
+                  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000a1', 'REPAIR', 'P2', true,
+                   'BRAKES', 'never changed', 'OPEN', NULL, '2026-12-01T09:00:00Z', '2026-12-02T09:00:00Z', 'ines.duarte', 0),
+                  ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000a1', 'REPAIR', 'P1', true,
+                   'MOTOR', 'assigned and escalated', 'ASSIGNED', 'carlos.mendes', '2026-12-01T10:00:00Z',
+                   '2026-12-01T14:00:00Z', 'ines.duarte', 2)\
+                """);
+
+        var result = flywayAs(user, password, schema, "latest").migrate();
+
+        assertThat(result.success).isTrue();
+        assertThat(result.migrationsExecuted).isEqualTo(3); // V10, V11, and V12
+        assertThat(
+                        scalar(
+                                schema,
+                                "SELECT string_agg(event_type || ':' || ticket_version || ':' || actor_subject || ':'"
+                                        + " || coalesce(priority, '-') || ':' || coalesce(blocking::text, '-'), ',' ORDER BY occurred_at)"
+                                        + " FROM ticket_event"))
+                .as("one OPENED row each; initial values only for the ticket that never changed")
+                .isEqualTo("OPENED:0:ines.duarte:P2:true,OPENED:0:ines.duarte:-:-");
+    }
+
+    @Test
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV12() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -98,7 +166,7 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(4); // V5, V6, V7, V8
+        assertThat(result.migrationsExecuted).isEqualTo(8); // V5 to V12
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -160,5 +228,63 @@ class FlywayUpgradeIT {
                                 "collision",
                                 "SELECT count(*) FROM pg_constraint WHERE conname = 'uq_vehicle_identifier' AND connamespace = 'collision'::regnamespace"))
                 .isEqualTo("1");
+    }
+
+    @Test
+    void upgradeToV12KeepsVehiclesAtNoHubAndGivesEveryOrganizationTheDefaultMargin()
+            throws Exception {
+        flyway("hubs_upgrade", "8").migrate();
+        sql(
+                "hubs_upgrade",
+                """
+                INSERT INTO organization (id, name, kind) VALUES
+                  ('00000000-0000-0000-0000-0000000000e1', 'Client Before Hubs', 'CLIENT');
+                INSERT INTO vehicle (id, identifier, type, state, version, active, organization_id) VALUES
+                  ('00000000-0000-0000-0000-000000000021', 'WW-PRE-HUB', 'ELECTRIC_BIKE', 'IN_USE', 2, true,
+                   '00000000-0000-0000-0000-0000000000e1')\
+                """);
+
+        var result = flyway("hubs_upgrade", "latest").migrate();
+
+        assertThat(result.success).isTrue();
+        assertThat(result.migrationsExecuted).isEqualTo(4); // V9 to V12
+        assertThat(
+                        scalar(
+                                "hubs_upgrade",
+                                "SELECT coalesce(current_hub_id::text, 'none') || ':' || state || ':' || version FROM vehicle"))
+                .isEqualTo("none:IN_USE:2");
+        assertThat(scalar("hubs_upgrade", "SELECT DISTINCT hub_margin::text FROM organization"))
+                .isEqualTo("0.75");
+        assertThat(
+                        scalar(
+                                "hubs_upgrade",
+                                "SELECT relrowsecurity::text || relforcerowsecurity::text FROM pg_class WHERE relname = 'hub' AND relnamespace = 'hubs_upgrade'::regnamespace"))
+                .isEqualTo("truetrue");
+        // I3: an unallocated vehicle can never be at a hub, and a hub of another organization is
+        // refused.
+        sql(
+                "hubs_upgrade",
+                """
+                INSERT INTO organization (id, name, kind) VALUES
+                  ('00000000-0000-0000-0000-0000000000e2', 'Other Client', 'CLIENT');
+                INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity) VALUES
+                  ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000e2', 'H', 'L', 0, 0, 5)\
+                """);
+        assertThatThrownBy(() ->
+                        sql(
+                                "hubs_upgrade",
+                                "UPDATE vehicle SET current_hub_id = '00000000-0000-0000-0000-0000000000f2'"))
+                .hasMessageContaining("fk_vehicle_current_hub");
+        assertThatThrownBy(() ->
+                        sql(
+                                "hubs_upgrade",
+                                "UPDATE vehicle SET organization_id = NULL, current_hub_id = '00000000-0000-0000-0000-0000000000f2'"))
+                .hasMessageContaining("ck_vehicle_hub_requires_allocation");
+        // I4 backstop.
+        assertThatThrownBy(() ->
+                        sql(
+                                "hubs_upgrade",
+                                "UPDATE hub SET rule_capacity = 6 WHERE id = '00000000-0000-0000-0000-0000000000f2'"))
+                .hasMessageContaining("ck_hub_rule_capacity");
     }
 }
