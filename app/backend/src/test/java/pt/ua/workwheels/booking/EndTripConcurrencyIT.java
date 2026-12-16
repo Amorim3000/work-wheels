@@ -1,0 +1,147 @@
+package pt.ua.workwheels.booking;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.booking.application.EndTripService;
+import pt.ua.workwheels.booking.domain.TripStatus;
+import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.support.HubFixtures;
+import pt.ua.workwheels.support.OrganizationFixtures;
+import pt.ua.workwheels.support.OrganizationFixtures.Org;
+import pt.ua.workwheels.support.PostgresTestConfiguration;
+import pt.ua.workwheels.support.TestJwtConfiguration;
+
+/** Concurrent end requests exercise booking → trip → vehicle locking in the real database. */
+@SpringBootTest
+@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
+class EndTripConcurrencyIT {
+    @Autowired private EndTripService endTrip;
+    @Autowired private JdbcClient jdbc;
+    @Autowired private TransactionTemplate tx;
+
+    private OrganizationFixtures organizations;
+    private HubFixtures fixtures;
+    private ExecutorService pool;
+    private Org org;
+    private UUID hubId;
+    private UUID vehicleId;
+    private UUID bookingId;
+    private UUID tripId;
+    private String subject;
+
+    @BeforeEach
+    void setUp() {
+        organizations = new OrganizationFixtures(jdbc, tx);
+        fixtures = new HubFixtures(jdbc, tx);
+        pool = Executors.newFixedThreadPool(2);
+        org = organizations.client("WW-88 concurrent end");
+        hubId = fixtures.hub(org.id(), "Return", 1);
+        vehicleId = fixtures.vehicle(org.id(), "IN_USE", true, null);
+        subject = "ww88-" + UUID.randomUUID();
+        bookingId = UUID.randomUUID();
+        tripId = UUID.randomUUID();
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        organizations.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO booking (id, organization_id, department_id, subject, hub_id, vehicle_id, vehicle_type,"
+                                    + " status, start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version,"
+                                    + " max_duration_min, min_battery_pct, no_show_min, deposit_cents, deposit_currency, status_changed_at)"
+                                    + " VALUES (?, ?, ?, ?, ?, ?, 'ELECTRIC_BIKE', 'STARTED', ?, ?, ?, ?, ?, 0,"
+                                    + " 120, 20, 15, 2500, 'EUR', ?)")
+                    .params(
+                            bookingId,
+                            org.id(),
+                            org.defaultDepartment(),
+                            subject,
+                            hubId,
+                            vehicleId,
+                            Timestamp.from(now.minusSeconds(3600)),
+                            Timestamp.from(now.plusSeconds(3600)),
+                            Timestamp.from(now.plusSeconds(3600)),
+                            Timestamp.from(now.plusSeconds(3600)),
+                            Timestamp.from(now.minusSeconds(1800)),
+                            Timestamp.from(now))
+                    .update();
+            jdbc.sql(
+                            "INSERT INTO trip (id, organization_id, booking_id, subject, department_id, vehicle_id,"
+                                    + " status, start_requested_at, actual_start, planned_end, start_hub_id, version)"
+                                    + " VALUES (?, ?, ?, ?, ?, ?, 'IN_PROGRESS', ?, ?, ?, ?, 0)")
+                    .params(
+                            tripId,
+                            org.id(),
+                            bookingId,
+                            subject,
+                            org.defaultDepartment(),
+                            vehicleId,
+                            Timestamp.from(now.minusSeconds(3600)),
+                            Timestamp.from(now.minusSeconds(3600)),
+                            Timestamp.from(now.plusSeconds(3600)),
+                            hubId)
+                    .update();
+            return null;
+        });
+    }
+
+    @AfterEach
+    void tearDown() {
+        pool.shutdownNow();
+    }
+
+    @Test
+    void simultaneousEndRequestsCompleteAndReturnTheTripExactlyOnce() throws Exception {
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        Future<EndTripService.Result> first = pool.submit(() -> endAfter(barrier));
+        Future<EndTripService.Result> second = pool.submit(() -> endAfter(barrier));
+
+        EndTripService.Result one = first.get(20, TimeUnit.SECONDS);
+        EndTripService.Result two = second.get(20, TimeUnit.SECONDS);
+        int endedTransitions =
+                fixtures.in(
+                        TenantContext.Scope.of(org.id()),
+                        () ->
+                                jdbc.sql(
+                                                "SELECT count(*)::int FROM vehicle_lifecycle_change WHERE vehicle_id=? AND cause='TRIP_ENDED'")
+                                        .param(vehicleId)
+                                        .query(Integer.class)
+                                        .single());
+
+        assertThat(one.trip().status()).isEqualTo(TripStatus.COMPLETED);
+        assertThat(two.trip().id()).isEqualTo(one.trip().id());
+        assertThat(two.trip().status()).isEqualTo(TripStatus.COMPLETED);
+        assertThat(two.trip().endHubId()).isEqualTo(one.trip().endHubId());
+        assertThat(endedTransitions).isEqualTo(1);
+        assertThat(fixtures.occupancy(hubId)).isEqualTo(1);
+        assertThat(state()).isEqualTo("AVAILABLE");
+    }
+
+    private EndTripService.Result endAfter(CyclicBarrier barrier) throws Exception {
+        barrier.await(10, TimeUnit.SECONDS);
+        return TenantContext.call(
+                TenantContext.Scope.of(org.id()),
+                () -> tx.execute(status -> endTrip.end(tripId, hubId, subject)));
+    }
+
+    private String state() {
+        return fixtures.system(() ->
+                jdbc.sql("SELECT state FROM vehicle WHERE id=?")
+                        .param(vehicleId)
+                        .query(String.class)
+                        .single());
+    }
+}

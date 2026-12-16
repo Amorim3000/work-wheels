@@ -23,10 +23,10 @@
 ## Phase 3: end transaction (US1, US2, US3, US4)
 
 - [ ] T030 RED Cucumber `features/booking/end-trip.feature` (tags `@REQ_WW-88 @ACn`, `@concurrency`): AC1–AC5 with a fake `Settlement`
-- [~] T031 Partial: end transaction, return route, 422/404/409 mappings and security are implemented; `EndTripServiceTest` covers successful completion/release plus one-time full-hub extension and alternatives. `TripRlsIT` passes; `DepositsContractIT` also passes the release retry with the same provider key. Return-specific concurrency/idempotency and full refusal contract tests remain pending.
+- [~] T031 Partial: end transaction, return route, 422/404/409 mappings and security are implemented; `EndTripServiceTest` covers successful completion/release plus one-time full-hub extension and alternatives. `TripRlsIT` passes; `DepositsContractIT` passes the release retry with the same provider key; `EndTripConcurrencyIT` proves two concurrent end requests produce one `TRIP_ENDED` transition and a completed trip. Full refusal HTTP contract tests remain pending.
 - [~] T032 Partial: end service no longer locks the vehicle separately; `BooleanSupplier` lets Fleet read maintenance/telemetry under its single vehicle lock. Focused Fleet and service tests cover that boundary. The advisory/organization-lock and full hub-order integration tests remain pending.
 - [x] T033 Alternatives are queried after the return transaction commits, only on `HUB_FULL`.
-- [~] T034 Partial: full-hub retry grants only one extension; completed repeat at the same hub is idempotent and repeat at another hub returns `TRIP_COMPLETED_AT_OTHER_HUB`, with no second fleet or settlement call. Simultaneous-request and concurrent idempotency integration tests remain pending.
+- [x] T034 Full-hub retry grants only one extension; completed repeat at the same hub is idempotent and repeat at another hub returns `TRIP_COMPLETED_AT_OTHER_HUB`, with no second fleet or settlement call. `EndTripConcurrencyIT` proves simultaneous same-trip requests complete idempotently and emit one lifecycle transition.
 - [ ] T035 RED+GREEN isolation: other organization hub/trip 404 identical; non-BYPASSRLS two-organization test
 - [ ] T036 RED+GREEN AC4 and the 422/404 order
 - [ ] T037 After commit: reassignment of future bookings (WW-30 `reassignBooking` via the event, no lock held) for a maintenance return, and lost-event sweep case. Checkpoint: AC1 maintenance branch green
@@ -48,7 +48,7 @@
 - [ ] T060 (only after PO answers XD-22) RED+GREEN `quota_end` shrink only; predicate shared with WW-30
 - [~] T061 End/completion/full/maintenance and billing anomaly metrics are implemented; capacity-decision ArchUnit rule and metric tests remain pending.
 - [~] T062 OpenAPI now lists the trip/end refusal codes; trip exception mapping covers `VEHICLE_BUSY` 409 and `BOOKING_BUSY` 503 with `Retry-After: 1`. An exploratory charter and execution remain pending.
-- [~] T063 Run `make test`, `make integration`, `make frontend-build`, `make verify`; write the handoff with real results. Unit (927) and lint passed; integration/verify stopped on PostgreSQL connection exhaustion in Cucumber after a separate run hit the known Prometheus flake; frontend tests 251/252 due unrelated Areas expectation. Details below.
+- [~] T063 Run `make test`, `make integration`, `make frontend-build`, `make verify`; write the handoff with real results. Latest `make verify`: lint and 928 unit tests passed; Failsafe 1046 tests had 2 failures and 393 Cucumber context errors (the return-capacity assertion failure was fixed and both return concurrency tests now pass focused; the other failure is the existing synthetic inventory assertion; Cucumber could not obtain PostgreSQL connections). Earlier frontend tests were 251/252 due unrelated Areas expectation. Details below.
 - [ ] T064 AI declaration in the PR (`qa/handoff-contract.md` §3, `qa/ai-log-template.md`): tool, model, what it produced
 - [ ] T065 Independent AI review of the PR against the approved criteria; each finding gets a human disposition (finding, severity, file/line, evidence, accepted/rejected/false positive, verification) recorded in the PR
 - [ ] T066 QA creates the real Xray Tests of the WW-95 split; replace every `@TEST_TBD-new-split-of-WW-95` and `@TEST_WW-95` tag with the real key before the features move under `app/` (`xray-preflight.py` needs real keys); import the execution result of the integrated revision
@@ -71,6 +71,7 @@
 - Return idempotency/refusal contracts, provider failure/restart, and remaining independent QA/Xray gates are still outstanding.
 - `EndTripServiceTest.completedReturnIsIdempotentAtTheSameHubAndRefusesAnotherHub` passed; `fullHubCommitsOneExtensionAndReturnsAlternativesOnEveryRetry` verifies a repeated `HUB_FULL` response does not grant another extension. Concurrent request coverage remains open.
 - `DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` now exercises the real `Reconciler` for failed and successful retry attempts; the integration class passed all four tests.
+- `EndTripConcurrencyIT.simultaneousEndRequestsCompleteAndReturnTheTripExactlyOnce` passed on Testcontainers PostgreSQL: two synchronized end calls returned the completed trip, produced exactly one `TRIP_ENDED` lifecycle row, and left the vehicle available at a hub with capacity 1.
 
 ## Dependencies
 

@@ -100,14 +100,16 @@ class VehicleReturnConcurrencyIT {
 
             ReturnResult.Outcome returnOutcome = returned.get(20, TimeUnit.SECONDS);
             CapacityDecision.Outcome capacityOutcome = decreased.get(20, TimeUnit.SECONDS);
-            assertThat(
-                            (returnOutcome == ReturnResult.Outcome.PARKED
-                                            && capacityOutcome
-                                                    == CapacityDecision.Outcome.BELOW_HUB_OCCUPANCY)
-                                    || (returnOutcome == ReturnResult.Outcome.HUB_FULL
-                                            && capacityOutcome
-                                                    == CapacityDecision.Outcome.ACCEPTED))
-                    .isTrue();
+            assertThat(returnOutcome + "/" + capacityOutcome)
+                    .as("run %s return/capacity decisions", run)
+                    .isIn(
+                            ReturnResult.Outcome.PARKED
+                                    + "/"
+                                    + CapacityDecision.Outcome.BELOW_HUB_OCCUPANCY,
+                            ReturnResult.Outcome.HUB_FULL + "/" + CapacityDecision.Outcome.ACCEPTED,
+                            ReturnResult.Outcome.HUB_FULL
+                                    + "/"
+                                    + CapacityDecision.Outcome.ACCEPTED_WITH_MARGIN_WARNING);
             int physicalCapacity = fixtures.physical(hubId);
             assertThat(fixtures.occupancy(hubId)).isLessThanOrEqualTo(physicalCapacity);
             assertThat(physicalCapacity).isIn(1, 2);

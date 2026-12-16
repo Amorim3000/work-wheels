@@ -81,9 +81,15 @@ The focused Failsafe command and pass result are recorded in [tasks.md](tasks.md
 | Repeat completed trip at its original return hub | `EndTripServiceTest.completedReturnIsIdempotentAtTheSameHubAndRefusesAnotherHub` | Returns the existing completed trip; no Fleet, Settlement, maintenance, or telemetry effects. |
 | Repeat completed trip at another hub | Same test | Refused with `TRIP_COMPLETED_AT_OTHER_HUB`, without Fleet or Settlement effects. |
 | Repeat after `HUB_FULL` | `EndTripServiceTest.fullHubCommitsOneExtensionAndReturnsAlternativesOnEveryRetry` | Existing test verifies extension granted only once. |
+| Two simultaneous requests to end one trip | `EndTripConcurrencyIT.simultaneousEndRequestsCompleteAndReturnTheTripExactlyOnce` | Real PostgreSQL barrier race: both observe the completed trip; one lifecycle `TRIP_ENDED` row and one parked vehicle. |
 
-`EndTripServiceTest` passed. Concurrent duplicate end requests and refusal/RLS integration contracts remain pending.
+`EndTripServiceTest` and `EndTripConcurrencyIT` passed. Full refusal HTTP and end-route cross-organization contracts remain pending.
 
 ## T041 release reconciliation evidence — 2026-12-16
 
 `DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` injects provider HTTP 500 for the release call, observes `PENDING`, then invokes the real `Reconciler` and verifies the next attempt succeeds with the same idempotency key and ledger state `SUCCEEDED`. The focused class passed 4/4. The test does not restart the application process and does not cover slow/refused provider timing.
+
+## Latest global validation — 2026-12-16
+
+- `make verify` lint passed and 928 unit tests passed. Failsafe ran 1046 tests and reported 2 failures plus 393 Cucumber context errors. One failure was `VehicleReturnConcurrencyIT`'s assertion omitting the valid `ACCEPTED_WITH_MARGIN_WARNING`; that assertion was corrected, then both return concurrency tests passed focused (2/2). The other failure was the synthetic inventory expectation recorded in the existing validation log. The Cucumber root cause was PostgreSQL `FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute`.
+- After that run, focused Testcontainers PostgreSQL `EndTripConcurrencyIT` passed 1/1; `EndTripServiceTest` passed, `DepositsContractIT` passed 4/4, and current `make lint` passed. These focused results do not turn the global run green.
