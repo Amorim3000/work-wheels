@@ -47,6 +47,7 @@ class DepositsContractIT {
     }
 
     @Autowired private DepositsService deposits;
+    @Autowired private Reconciler reconciler;
     @Autowired private JdbcClient jdbc;
     @Autowired private PlatformTransactionManager transactions;
 
@@ -190,12 +191,7 @@ class DepositsContractIT {
                         () -> deposits.executeHold(preparation.claim()));
         ReleaseOutcome release =
                 inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
-        TenantContext.call(
-                TenantContext.Scope.of(organizationId),
-                () -> {
-                    deposits.reconcileRelease(tripId);
-                    return null;
-                });
+        reconciler.runOnce();
         String[] statuses =
                 inTenant(() ->
                         new String[] {
@@ -271,7 +267,7 @@ class DepositsContractIT {
         TenantContext.call(
                 TenantContext.Scope.of(organizationId),
                 () -> {
-                    deposits.reconcileRelease(tripId);
+                    reconciler.runOnce();
                     return null;
                 });
         String pending =
@@ -281,12 +277,7 @@ class DepositsContractIT {
                                 .param(tripId)
                                 .query(String.class)
                                 .single());
-        TenantContext.call(
-                TenantContext.Scope.of(organizationId),
-                () -> {
-                    deposits.reconcileRelease(tripId);
-                    return null;
-                });
+        reconciler.runOnce();
         String settled =
                 inTenant(() ->
                         jdbc.sql(

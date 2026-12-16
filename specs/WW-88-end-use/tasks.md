@@ -26,7 +26,7 @@
 - [~] T031 Partial: end transaction, return route, 422/404/409 mappings and security are implemented; `EndTripServiceTest` covers successful completion/release plus one-time full-hub extension and alternatives. `TripRlsIT` passes; `DepositsContractIT` also passes the release retry with the same provider key. Return-specific concurrency/idempotency and full refusal contract tests remain pending.
 - [~] T032 Partial: end service no longer locks the vehicle separately; `BooleanSupplier` lets Fleet read maintenance/telemetry under its single vehicle lock. Focused Fleet and service tests cover that boundary. The advisory/organization-lock and full hub-order integration tests remain pending.
 - [x] T033 Alternatives are queried after the return transaction commits, only on `HUB_FULL`.
-- [ ] T034 RED+GREEN idempotency: double request, simultaneous requests, other-hub repeat, repeat after `HUB_FULL` (no second extension)
+- [~] T034 Partial: full-hub retry grants only one extension; completed repeat at the same hub is idempotent and repeat at another hub returns `TRIP_COMPLETED_AT_OTHER_HUB`, with no second fleet or settlement call. Simultaneous-request and concurrent idempotency integration tests remain pending.
 - [ ] T035 RED+GREEN isolation: other organization hub/trip 404 identical; non-BYPASSRLS two-organization test
 - [ ] T036 RED+GREEN AC4 and the 422/404 order
 - [ ] T037 After commit: reassignment of future bookings (WW-30 `reassignBooking` via the event, no lock held) for a maintenance return, and lost-event sweep case. Checkpoint: AC1 maintenance branch green
@@ -34,7 +34,7 @@
 ## Phase 4: billing hand-off (US3, US6)
 
 - [~] T040 `Settlement.onTripEnded` writes the release intent through WW-87 and counts `NOTHING_HELD`; test of DB-only/once/no-provider contract remains pending.
-- [ ] T041 RED integration with the provider stub: refused, timeout, 5xx, slow (30 s): end returns 200 fast; `PENDING` retried with the same key to one effective release; restart between commit and call
+- [~] T041 Partial: provider-stub release failure (HTTP 500) leaves the release `PENDING`; the real `Reconciler` retries with the same key and settles it. Provider refusal/timeout/slow-response timing and process restart between commit/call remain pending.
 - [~] T042 Lifecycle and overdue/read ports plus recovered/overdue transitions are implemented; race/idempotency and history contract tests remain pending.
 - [~] T043 Completed-trip query and reporting adapter exist; boundary/contract tests remain pending.
 
@@ -69,6 +69,8 @@
 - `VehicleReturnConcurrencyIT` passed 2 tests / 100 races: simultaneous returns admit exactly one vehicle to the last place; racing a return against a capacity decrease produces only the valid serialized outcomes and never leaves occupancy above physical capacity.
 - Command: `./mvnw -q -Dtest=none -DfailIfNoTests=false -Dit.test=VehicleReturnConcurrencyIT failsafe:integration-test failsafe:verify` from `app/backend`.
 - Return idempotency/refusal contracts, provider failure/restart, and remaining independent QA/Xray gates are still outstanding.
+- `EndTripServiceTest.completedReturnIsIdempotentAtTheSameHubAndRefusesAnotherHub` passed; `fullHubCommitsOneExtensionAndReturnsAlternativesOnEveryRetry` verifies a repeated `HUB_FULL` response does not grant another extension. Concurrent request coverage remains open.
+- `DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` now exercises the real `Reconciler` for failed and successful retry attempts; the integration class passed all four tests.
 
 ## Dependencies
 

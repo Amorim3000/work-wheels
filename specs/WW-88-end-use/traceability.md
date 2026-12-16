@@ -73,3 +73,17 @@ Every FR in `spec.md` has an origin row there. Jira keys used exist in the Jira 
 | Return races physical-capacity decrease | `VehicleReturnConcurrencyIT.returningToTheLastPlaceRacingACapacityDecreaseNeverOverfillsTheHub` | 50 real-PostgreSQL races; only serially valid return/capacity outcomes; occupancy never exceeds physical capacity. |
 
 The focused Failsafe command and pass result are recorded in [tasks.md](tasks.md). This closes the T013 concurrency oracle only; T031/T034 idempotency/refusal cases and provider restart/failure tests remain open.
+
+## T034 sequential idempotency evidence — 2026-12-16
+
+| Oracle | Evidence | Result |
+| --- | --- | --- |
+| Repeat completed trip at its original return hub | `EndTripServiceTest.completedReturnIsIdempotentAtTheSameHubAndRefusesAnotherHub` | Returns the existing completed trip; no Fleet, Settlement, maintenance, or telemetry effects. |
+| Repeat completed trip at another hub | Same test | Refused with `TRIP_COMPLETED_AT_OTHER_HUB`, without Fleet or Settlement effects. |
+| Repeat after `HUB_FULL` | `EndTripServiceTest.fullHubCommitsOneExtensionAndReturnsAlternativesOnEveryRetry` | Existing test verifies extension granted only once. |
+
+`EndTripServiceTest` passed. Concurrent duplicate end requests and refusal/RLS integration contracts remain pending.
+
+## T041 release reconciliation evidence — 2026-12-16
+
+`DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` injects provider HTTP 500 for the release call, observes `PENDING`, then invokes the real `Reconciler` and verifies the next attempt succeeds with the same idempotency key and ledger state `SUCCEEDED`. The focused class passed 4/4. The test does not restart the application process and does not cover slow/refused provider timing.

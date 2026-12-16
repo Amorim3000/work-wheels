@@ -30,6 +30,84 @@ import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 
 class EndTripServiceTest {
     @Test
+    void completedReturnIsIdempotentAtTheSameHubAndRefusesAnotherHub() {
+        Instant now = Instant.parse("2026-10-01T10:00:00Z");
+        UUID org = UUID.randomUUID(), bookingId = UUID.randomUUID();
+        UUID vehicleId = UUID.randomUUID(),
+                hubId = UUID.randomUUID(),
+                otherHubId = UUID.randomUUID();
+        UUID tripId = UUID.randomUUID();
+        Trip completed =
+                Trip.starting(
+                                tripId,
+                                org,
+                                bookingId,
+                                "subject-1",
+                                UUID.randomUUID(),
+                                vehicleId,
+                                now.minusSeconds(3600))
+                        .activate(now.minusSeconds(1800), now.plusSeconds(1800), hubId, true)
+                        .endAt(now, hubId);
+        BookingStore bookings = mock(BookingStore.class);
+        TripStore trips = mock(TripStore.class);
+        Hubs hubs = mock(Hubs.class);
+        VehicleHubs fleet = mock(VehicleHubs.class);
+        MaintenanceApi maintenance = mock(MaintenanceApi.class);
+        LatestTelemetryQuery telemetry = mock(LatestTelemetryQuery.class);
+        Settlement settlement = mock(Settlement.class);
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(bookings.lockByIdForUpdate(bookingId)).thenReturn(Optional.of(mock(Booking.class)));
+        when(trips.findByIdForOwner(tripId, "subject-1")).thenReturn(Optional.of(completed));
+        when(trips.lockByIdForUpdate(tripId)).thenReturn(Optional.of(completed));
+        when(hubs.find(hubId))
+                .thenReturn(
+                        Optional.of(
+                                new HubView(
+                                        hubId,
+                                        org,
+                                        "Return Hub",
+                                        BigDecimal.ZERO,
+                                        BigDecimal.ZERO,
+                                        10,
+                                        4)));
+        when(hubs.find(otherHubId))
+                .thenReturn(
+                        Optional.of(
+                                new HubView(
+                                        otherHubId,
+                                        org,
+                                        "Other Hub",
+                                        BigDecimal.ZERO,
+                                        BigDecimal.ONE,
+                                        10,
+                                        4)));
+        EndTripService service =
+                new EndTripService(
+                        bookings,
+                        trips,
+                        hubs,
+                        fleet,
+                        maintenance,
+                        telemetry,
+                        settlement,
+                        new SimpleMeterRegistry(),
+                        Clock.fixed(now, ZoneOffset.UTC),
+                        transactions);
+
+        EndTripService.Result repeated = service.end(tripId, hubId, "subject-1");
+        TripStartException otherHub =
+                assertThrows(
+                        TripStartException.class,
+                        () -> service.end(tripId, otherHubId, "subject-1"));
+
+        assertSame(completed, repeated.trip());
+        assertFalse(repeated.full());
+        assertEquals("TRIP_COMPLETED_AT_OTHER_HUB", otherHub.code());
+        verifyNoInteractions(fleet, settlement, maintenance, telemetry);
+    }
+
+    @Test
     void fullHubCommitsOneExtensionAndReturnsAlternativesOnEveryRetry() {
         Instant now = Instant.parse("2026-10-01T10:00:00Z");
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
