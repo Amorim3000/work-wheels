@@ -306,14 +306,10 @@ class BookingJqwikPropertiesTest {
 
     private static VehicleSelector.Candidate referenceWinner(
             List<VehicleSelector.Candidate> candidates) {
-        boolean batteryPriority =
-                candidates.stream()
-                        .map(VehicleSelector.Candidate::gapFromPreviousBooking)
-                        .anyMatch(gap -> gap != null && gap.compareTo(Duration.ofMinutes(60)) >= 0);
         VehicleSelector.Candidate winner = candidates.getFirst();
         for (int index = 1; index < candidates.size(); index++) {
             VehicleSelector.Candidate candidate = candidates.get(index);
-            if (referencePrefers(candidate, winner, batteryPriority)) {
+            if (referencePrefers(candidate, winner)) {
                 winner = candidate;
             }
         }
@@ -321,15 +317,16 @@ class BookingJqwikPropertiesTest {
     }
 
     private static boolean referencePrefers(
-            VehicleSelector.Candidate candidate,
-            VehicleSelector.Candidate current,
-            boolean batteryPriority) {
+            VehicleSelector.Candidate candidate, VehicleSelector.Candidate current) {
+        boolean candidateShort = isShortGap(candidate);
+        boolean currentShort = isShortGap(current);
+        if (candidateShort != currentShort) {
+            return !candidateShort;
+        }
         int batteryOrder = compareBattery(candidate, current);
         int gapOrder = compareGap(candidate, current);
-        int order = batteryPriority ? batteryOrder : gapOrder;
-        if (order == 0) {
-            order = batteryPriority ? gapOrder : batteryOrder;
-        }
+        int order = candidateShort ? gapOrder : batteryOrder;
+        if (order == 0) order = candidateShort ? batteryOrder : gapOrder;
         if (order == 0) {
             order = candidate.identifier().compareTo(current.identifier());
         }
@@ -337,6 +334,11 @@ class BookingJqwikPropertiesTest {
             order = candidate.id().compareTo(current.id());
         }
         return order < 0;
+    }
+
+    private static boolean isShortGap(VehicleSelector.Candidate candidate) {
+        Duration gap = candidate.gapFromPreviousBooking();
+        return gap != null && gap.compareTo(Duration.ofMinutes(60)) < 0;
     }
 
     private static int compareBattery(

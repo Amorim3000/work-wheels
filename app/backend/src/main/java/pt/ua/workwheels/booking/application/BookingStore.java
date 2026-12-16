@@ -17,7 +17,7 @@ public interface BookingStore {
         IDEMPOTENCY_CONFLICT
     }
 
-    record ReassignableBooking(UUID id, UUID organizationId) {}
+    record ReassignableBooking(UUID id, UUID organizationId, Instant startAt) {}
 
     void setLocalLockTimeoutMillis(long millis);
 
@@ -62,7 +62,8 @@ public interface BookingStore {
 
     boolean updateVehicleWithSavepoint(UUID bookingId, UUID newVehicleId);
 
-    List<ReassignableBooking> findWithdrawnConfirmedBookings(Instant now);
+    List<ReassignableBooking> findWithdrawnConfirmedBookings(
+            Instant now, Instant afterStart, UUID afterId);
 
     List<Instant> distinctBlockedUntilCandidates(
             UUID organizationId, UUID hubId, String type, Instant after, Instant horizon);

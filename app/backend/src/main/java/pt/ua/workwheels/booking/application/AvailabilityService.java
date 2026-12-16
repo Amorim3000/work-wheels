@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -155,7 +156,7 @@ public class AvailabilityService {
             Duration duration,
             BookingRefusalCode refusalCode,
             boolean startsNow) {
-        Instant deadline = Instant.now().plus(ALTERNATIVES_BUDGET);
+        Instant deadline = clock.instant().plus(ALTERNATIVES_BUDGET);
         Optional<UseRules> rulesOpt = useRules.rulesFor(organizationId);
         if (rulesOpt.isEmpty()) {
             return Alternatives.EMPTY;
@@ -164,6 +165,7 @@ public class AvailabilityService {
         int effectiveQuota =
                 quotaQuery.quotaOf(departmentId).map(d -> d.effectiveQuota()).orElse(0);
         Instant now = clock.instant();
+        Instant earliestAlternativeStart = now.plus(Duration.ofMinutes(5));
         Instant horizon = now.plus(HORIZON);
 
         NextFreeStart nextFree =
@@ -177,6 +179,7 @@ public class AvailabilityService {
                         rules,
                         effectiveQuota,
                         refusalCode,
+                        earliestAlternativeStart,
                         horizon,
                         deadline);
 
@@ -205,18 +208,26 @@ public class AvailabilityService {
             UseRules rules,
             int effectiveQuota,
             BookingRefusalCode refusalCode,
+            Instant earliestStart,
             Instant horizon,
             Instant deadline) {
+        LinkedHashSet<Instant> candidateStarts = new LinkedHashSet<>();
+        candidateStarts.addAll(
+                repository.distinctQuotaEndCandidates(
+                        organizationId, departmentId, start, horizon));
+        candidateStarts.addAll(
+                repository.distinctBlockedUntilCandidates(
+                        organizationId, hubId, type, start, horizon));
         List<Instant> probes =
-                refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
-                        ? repository.distinctQuotaEndCandidates(
-                                organizationId, departmentId, start, horizon)
-                        : repository.distinctBlockedUntilCandidates(
-                                organizationId, hubId, type, start, horizon);
+                candidateStarts.stream()
+                        .filter(candidate -> !candidate.isBefore(earliestStart))
+                        .filter(candidate -> !candidate.isAfter(horizon))
+                        .sorted()
+                        .toList();
         List<CandidateVehicle> candidates = hubVehicles.candidates(hubId, type);
         int tested = 0;
         for (Instant probeStart : probes) {
-            if (tested >= MAX_PROBES || Instant.now().isAfter(deadline)) {
+            if (tested >= MAX_PROBES || clock.instant().isAfter(deadline)) {
                 break;
             }
             tested++;
@@ -276,7 +287,7 @@ public class AvailabilityService {
                 BookingInterval.of(start, start.plus(duration).plus(rules.turnaround()));
         List<OtherHub> result = new ArrayList<>();
         for (HubView hub : orgHubs) {
-            if (result.size() >= MAX_OTHER_HUBS_RETURNED || Instant.now().isAfter(deadline)) {
+            if (result.size() >= MAX_OTHER_HUBS_RETURNED || clock.instant().isAfter(deadline)) {
                 break;
             }
             List<CandidateVehicle> candidates = hubVehicles.candidates(hub.id(), type);

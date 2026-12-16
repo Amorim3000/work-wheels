@@ -133,6 +133,143 @@ class BookingPictApiIT {
     }
 
     @Test
+    void executesTheNinetySixQuotaTimeStatusRowsWithDecidedOracles() throws Exception {
+        List<String> quotaStates = List.of("below_by_one_slot", "at_quota", "lowered_below_use");
+        List<String> relations =
+                List.of(
+                        "disjoint_before",
+                        "adjacent_before",
+                        "partial_overlap_start",
+                        "contained",
+                        "containing",
+                        "partial_overlap_end",
+                        "adjacent_after",
+                        "identical");
+        List<String> statuses = List.of("CONFIRMED", "STARTED", "CANCELLED", "RELEASED");
+        int row = 0;
+        for (String quotaState : quotaStates) {
+            for (String relation : relations) {
+                for (String existingStatus : statuses) {
+                    row++;
+                    db.system(() -> {
+                        jdbc.sql("DELETE FROM booking WHERE organization_id = ?")
+                                .param(org.id())
+                                .update();
+                        jdbc.sql("DELETE FROM vehicle_telemetry_state WHERE vehicle_id IN (?, ?)")
+                                .params(firstVehicle, secondVehicle)
+                                .update();
+                        jdbc.sql("UPDATE department SET quota = 5 WHERE id = ?")
+                                .param(org.defaultDepartment())
+                                .update();
+                        jdbc.sql(
+                                        "UPDATE vehicle SET organization_id = ?, current_hub_id = ?, active = true, state = 'AVAILABLE' WHERE id IN (?, ?)")
+                                .params(org.id(), hubId, firstVehicle, secondVehicle)
+                                .update();
+                        return null;
+                    });
+
+                    Instant requestStart = FIXED_NOW.plus(1, ChronoUnit.DAYS);
+                    Instant requestEnd = requestStart.plus(30, ChronoUnit.MINUTES);
+                    Instant[] existing = quotaInterval(relation, requestStart, requestEnd);
+                    int quota =
+                            switch (quotaState) {
+                                case "below_by_one_slot" -> 2;
+                                case "at_quota" -> 1;
+                                case "lowered_below_use" -> 0;
+                                default -> throw new IllegalStateException(quotaState);
+                            };
+                    db.system(() -> {
+                        jdbc.sql("UPDATE department SET quota = ? WHERE id = ?")
+                                .params(quota, org.defaultDepartment())
+                                .update();
+                        return null;
+                    });
+                    UUID prior =
+                            insertBooking(
+                                    org.id(),
+                                    "quota-matrix-" + row,
+                                    quotaVehicles.getFirst(),
+                                    org.defaultDepartment(),
+                                    otherHubId,
+                                    existing[0],
+                                    existing[1]);
+                    db.system(() -> {
+                        jdbc.sql(
+                                        "UPDATE booking SET status = ?, cancel_reason = ?, status_changed_at = ? WHERE id = ?")
+                                .params(
+                                        existingStatus,
+                                        existingStatus.equals("CANCELLED") ? "USER" : null,
+                                        existingStatus.equals("CONFIRMED")
+                                                ? null
+                                                : Timestamp.from(FIXED_NOW),
+                                        prior)
+                                .update();
+                        return null;
+                    });
+
+                    boolean active =
+                            existingStatus.equals("CONFIRMED") || existingStatus.equals("STARTED");
+                    boolean overlaps =
+                            existing[0].isBefore(requestEnd) && requestStart.isBefore(existing[1]);
+                    boolean refused =
+                            quota == 0 || (quotaState.equals("at_quota") && active && overlaps);
+                    int before = committedCount();
+                    MvcResult result =
+                            mvc.perform(
+                                            post("/api/v1/bookings")
+                                                    .header(
+                                                            HttpHeaders.AUTHORIZATION,
+                                                            "Bearer " + token)
+                                                    .header(
+                                                            "Idempotency-Key",
+                                                            "quota-matrix-" + row)
+                                                    .contentType(MediaType.APPLICATION_JSON)
+                                                    .content(
+                                                            """
+                                                            {"hubId":"%s","type":"ELECTRIC_BIKE","start":"%s","durationMinutes":30}
+                                                            """
+                                                                    .formatted(
+                                                                            hubId, requestStart)))
+                                    .andReturn();
+                    assertThat(result.getResponse().getStatus())
+                            .as("row %s: %s/%s/%s", row, quotaState, relation, existingStatus)
+                            .isEqualTo(refused ? 409 : 201);
+                    if (refused) {
+                        assertThat(
+                                        JsonPath.<String>read(
+                                                result.getResponse().getContentAsString(),
+                                                "$.code"))
+                                .isEqualTo("QUOTA_EXCEEDED");
+                    }
+                    assertThat(committedCount())
+                            .as("row %s committed-row delta", row)
+                            .isEqualTo(before + (refused ? 0 : 1));
+                }
+            }
+        }
+        assertThat(row).isEqualTo(96);
+    }
+
+    private static Instant[] quotaInterval(String relation, Instant start, Instant end) {
+        return switch (relation) {
+            case "disjoint_before" ->
+                    new Instant[] {start.minusSeconds(7_200), start.minusSeconds(3_600)};
+            case "adjacent_before" -> new Instant[] {start.minusSeconds(3_600), start};
+            case "partial_overlap_start" ->
+                    new Instant[] {start.minusSeconds(900), start.plusSeconds(900)};
+            case "contained" -> new Instant[] {start.plusSeconds(300), start.plusSeconds(600)};
+            case "containing" -> new Instant[] {start.minusSeconds(300), end.plusSeconds(300)};
+            case "partial_overlap_end" ->
+                    new Instant[] {start.plusSeconds(900), end.plusSeconds(900)};
+            case "adjacent_after" -> new Instant[] {end, end.plusSeconds(1_800)};
+            case "identical" -> new Instant[] {start, end};
+            default ->
+                    throw new IllegalArgumentException(
+                            "Unknown quota interval relation " + relation);
+        };
+    }
+
+    @Test
     void freshBatteryAtTheConfiguredMinimumIsAcceptedForNowBookings() throws Exception {
         writeBattery(firstVehicle, 20);
 

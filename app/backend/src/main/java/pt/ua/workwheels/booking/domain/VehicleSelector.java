@@ -38,11 +38,20 @@ public final class VehicleSelector {
     private VehicleSelector() {}
 
     public static List<Candidate> rank(List<Candidate> candidates) {
-        boolean batteryPriority =
-                candidates.stream()
-                        .map(Candidate::gapFromPreviousBooking)
-                        .anyMatch(gap -> gap != null && gap.compareTo(BATTERY_PRIORITY_GAP) >= 0);
-        Comparator<Candidate> order = batteryPriority ? BATTERY_FIRST : GAP_FIRST;
-        return candidates.stream().sorted(order).toList();
+        return candidates.stream()
+                .sorted((left, right) -> {
+                    boolean leftBelowThreshold = isBelowThreshold(left);
+                    boolean rightBelowThreshold = isBelowThreshold(right);
+                    if (leftBelowThreshold != rightBelowThreshold) {
+                        return Boolean.compare(leftBelowThreshold, rightBelowThreshold);
+                    }
+                    return (leftBelowThreshold ? GAP_FIRST : BATTERY_FIRST).compare(left, right);
+                })
+                .toList();
+    }
+
+    private static boolean isBelowThreshold(Candidate candidate) {
+        Duration gap = candidate.gapFromPreviousBooking();
+        return gap != null && gap.compareTo(BATTERY_PRIORITY_GAP) < 0;
     }
 }

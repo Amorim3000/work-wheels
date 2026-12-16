@@ -172,7 +172,7 @@ public class CreateBooking {
                             parsed.effectiveStart(now),
                             parsed.duration(),
                             sig.code,
-                            parsed.startsNow());
+                            parsed.startsImmediatelyAt(now));
             throw new BookingRefusalException(sig.code, refusalDetail(sig.code), alts);
         } catch (BookingValidationException e) {
             meters.counter("workwheels.booking.decisions", "outcome", e.code()).increment();
@@ -254,7 +254,7 @@ public class CreateBooking {
                         cmd.type(),
                         blockedInterval,
                         start,
-                        parsed.startsNow(),
+                        parsed.startsImmediatelyAt(now),
                         rules.minBatteryPercent(),
                         Availability.EligibilityMode.LIVE);
         Availability.AssignResult assignResult = Availability.assign(assignReq, facts);
@@ -319,6 +319,7 @@ public class CreateBooking {
     private RefusalSignal quotaAlreadyFull(
             Command cmd, BookingRequestPolicy.Request parsed, Instant now) {
         return admissionProbeTx.execute(status -> {
+            repository.setLocalLockTimeoutMillis(LOCK_TIMEOUT_MS);
             accountGuard.requireActiveShared(cmd.subject());
             UUID departmentId =
                     memberships

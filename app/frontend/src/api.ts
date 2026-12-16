@@ -5,10 +5,15 @@ export function setUnauthorizedHandler(unauthorized: () => void) {
   onUnauthorized = unauthorized;
 }
 
+export type FieldError = { field: string; message: string };
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
+    public fields: FieldError[] = [],
+    public alternatives?: unknown,
+    public problem: Record<string, unknown> = {},
   ) {
     super(code);
   }
@@ -65,7 +70,16 @@ export async function api<T>(
     onUnauthorized();
     throw new ApiError(401, "UNAUTHENTICATED");
   }
-  if (!response.ok) throw new ApiError(response.status, codeOf(data) ?? "ERROR");
+  if (!response.ok) {
+    const body = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+    throw new ApiError(
+      response.status,
+      codeOf(data) ?? "ERROR",
+      Array.isArray(body.fields) ? (body.fields as FieldError[]) : [],
+      body.alternatives,
+      body,
+    );
+  }
   // A success that is not JSON (a misrouted or misbehaving proxy) must not reach callers as if it were data.
   if (data === UNPARSEABLE) throw new ApiError(response.status, "INVALID_RESPONSE");
   return data as T;
