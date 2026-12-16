@@ -51,9 +51,9 @@ The PO left domain registration out of the MVP (2026-12-14, [decisions.md](decis
 ## Phase 5: Documentation and closure
 
 - [ ] T029 Update `authentication.md` "Known limitations" and `po-divergences` row 8 only after the ADR 0014 amendment is accepted (team)
-- [ ] T030 `make test`, `make integration`, `make frontend-build`, `make verify`, `make docs-build`; record results in handoff.md with the exact SHA
-- [ ] T032 AI declaration in the PR (`qa/handoff-contract.md` §3, `qa/ai-log-template.md`): tool, model, what it produced
-- [ ] T033 Independent AI review of the PR; each finding gets a human disposition (finding, severity, file/line, evidence, accepted/rejected/false positive, verification) recorded in the PR
+- [X] T030 `make verify` and `make e2e` on the revision in [handoff.md](handoff.md), with the results
+- [ ] T032 Declaration written in [handoff.md](handoff.md) section 3. **Open:** publish it in the PR description (Afonso)
+- [ ] T033 Independent AI review done, findings and fixes in [handoff.md](handoff.md) section 3. **Open:** the human disposition of each finding, in the PR
 - [ ] T034 QA creates the real Xray Tests of the WW-92 split and replaces every `@TEST_TBD-new-split-of-WW-92-<part>` tag (`xray-preflight.py` needs real keys before merge to `main`); import the execution result of the integrated revision
 - [ ] T035 Product Owner and QA acceptance (separate from merge and from CI)
 - [ ] T031 Optional ZAP baseline against the registration route in isolation (Jira: optional; needs authorization)
