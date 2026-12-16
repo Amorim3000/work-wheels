@@ -66,6 +66,18 @@ class AccessMatrixIT extends RunningServer {
         }
     }
 
+    /**
+     * The request got past the security rules: the route itself answered, with exactly the status
+     * (and problem code) its contract gives to this request. A redirect or a 5xx is neither.
+     */
+    private static void assertAdmitted(HttpResponse<String> response, Route route) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(route.status());
+        assertThat(response.headers().firstValue("Location")).isEmpty();
+        if (route.code() != null && !route.method().equals("HEAD")) {
+            assertThat(JsonPath.<String>read(response.body(), "$.code")).isEqualTo(route.code());
+        }
+    }
+
     /** How many rows each business table holds: a refused call must not change them. */
     private Map<String, Long> rowCounts() {
         return db.system(() -> {
@@ -147,7 +159,7 @@ class AccessMatrixIT extends RunningServer {
                 as(people.get(role), mode, route.method(), route.path(), body(route));
 
         if (route.roles().contains(role)) {
-            assertThat(response.statusCode()).as(response.body()).isNotIn(401, 403).isLessThan(500);
+            assertAdmitted(response, route);
         } else {
             assertProblem(response, route.method(), 403, "ACCESS_DENIED");
             assertThat(rowCounts()).isEqualTo(before);
@@ -371,9 +383,7 @@ class AccessMatrixIT extends RunningServer {
         // With the right token the same call is answered on its merits; so is a bearer call, which
         // needs none.
         for (Mode mode : Mode.values()) {
-            assertThat(as(person, mode, route.method(), route.path(), EMPTY).statusCode())
-                    .as("%s with its own credential", mode)
-                    .isNotIn(401, 403);
+            assertAdmitted(as(person, mode, route.method(), route.path(), EMPTY), route);
         }
     }
 

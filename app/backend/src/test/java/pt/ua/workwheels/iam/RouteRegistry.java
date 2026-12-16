@@ -30,7 +30,28 @@ final class RouteRegistry {
         NOBODY
     }
 
-    record Route(String method, String pattern, Access access, Set<Role> roles) {
+    /**
+     * @param status what an allowed role gets for the request of the matrix: the resource of {@link
+     *     #path()}, which exists nowhere, and an empty form on a mutation. One exact status per
+     *     route, from the same contracts, so that a redirect or a server error is never taken for
+     *     an admission.
+     * @param code the problem code of that answer, when it is a refusal with one
+     */
+    record Route(
+            String method,
+            String pattern,
+            Access access,
+            Set<Role> roles,
+            int status,
+            String code) {
+        Route(String method, String pattern, Access access, Set<Role> roles) {
+            this(method, pattern, access, roles, 200, null);
+        }
+
+        Route answers(int status, String code) {
+            return new Route(method, pattern, access, roles, status, code);
+        }
+
         boolean mutating() {
             return !Set.of("GET", "HEAD").contains(method);
         }
@@ -79,13 +100,19 @@ final class RouteRegistry {
                     route("GET", "/api/v1/demo/technician", TECHNICIAN),
                     // WW-25 (contracts of the vehicle inventory), WW-105 current hub
                     route("GET", "/api/v1/vehicles", FLEET_MANAGER, CLIENT_MANAGER),
-                    route("GET", "/api/v1/vehicles/{id}", FLEET_MANAGER, CLIENT_MANAGER),
-                    route("POST", "/api/v1/vehicles", FLEET_MANAGER),
-                    route("PUT", "/api/v1/vehicles/{id}", FLEET_MANAGER),
-                    route("PUT", "/api/v1/vehicles/{id}/current-hub", FLEET_MANAGER),
+                    route("GET", "/api/v1/vehicles/{id}", FLEET_MANAGER, CLIENT_MANAGER)
+                            .answers(404, "VEHICLE_NOT_FOUND"),
+                    route("POST", "/api/v1/vehicles", FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
+                    route("PUT", "/api/v1/vehicles/{id}", FLEET_MANAGER)
+                            .answers(404, "VEHICLE_NOT_FOUND"),
+                    route("PUT", "/api/v1/vehicles/{id}/current-hub", FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
                     // ADR 0014 provisioning
-                    route("POST", "/api/v1/invitations", ADMIN, FLEET_MANAGER, CLIENT_MANAGER),
-                    route("POST", "/api/v1/organizations", FLEET_MANAGER),
+                    route("POST", "/api/v1/invitations", ADMIN, FLEET_MANAGER, CLIENT_MANAGER)
+                            .answers(400, "INVALID_REQUEST"),
+                    route("POST", "/api/v1/organizations", FLEET_MANAGER)
+                            .answers(400, "INVALID_REQUEST"),
                     route("GET", "/api/v1/organizations", ADMIN, FLEET_MANAGER, CLIENT_MANAGER),
                     // WW-105 hubs-rest-api.md
                     route(
@@ -96,40 +123,52 @@ final class RouteRegistry {
                             CLIENT_MANAGER,
                             EMPLOYEE),
                     route(
-                            "GET",
-                            "/api/v1/hubs/{id}",
-                            FLEET_MANAGER,
-                            TECHNICIAN,
-                            CLIENT_MANAGER,
-                            EMPLOYEE),
-                    route("POST", "/api/v1/hubs", FLEET_MANAGER),
-                    route("PUT", "/api/v1/hubs/{id}/capacity", FLEET_MANAGER),
+                                    "GET",
+                                    "/api/v1/hubs/{id}",
+                                    FLEET_MANAGER,
+                                    TECHNICIAN,
+                                    CLIENT_MANAGER,
+                                    EMPLOYEE)
+                            .answers(404, "HUB_NOT_FOUND"),
+                    route("POST", "/api/v1/hubs", FLEET_MANAGER).answers(422, "VALIDATION_FAILED"),
+                    route("PUT", "/api/v1/hubs/{id}/capacity", FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
                     // WW-23 rules-http-api.md
-                    route("PUT", "/api/v1/hubs/{hubId}/rule-capacity", CLIENT_MANAGER),
-                    route("GET", "/api/v1/rules-of-use", CLIENT_MANAGER),
-                    route("GET", "/api/v1/organizations/{organizationId}/rules", CLIENT_MANAGER),
-                    route("PUT", "/api/v1/organizations/{organizationId}/rules", CLIENT_MANAGER),
-                    route("GET", "/api/v1/departments/{departmentId}/quota", CLIENT_MANAGER),
-                    route("PUT", "/api/v1/departments/{departmentId}/quota", CLIENT_MANAGER),
-                    route(
-                            "GET",
-                            "/api/v1/departments/{departmentId}/vehicle-types",
-                            CLIENT_MANAGER),
-                    route(
-                            "PUT",
-                            "/api/v1/departments/{departmentId}/vehicle-types",
-                            CLIENT_MANAGER),
+                    route("PUT", "/api/v1/hubs/{hubId}/rule-capacity", CLIENT_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
+                    // the organizations of the fixture have no rules
+                    route("GET", "/api/v1/rules-of-use", CLIENT_MANAGER)
+                            .answers(404, "ORGANIZATION_NOT_FOUND"),
+                    route("GET", "/api/v1/organizations/{organizationId}/rules", CLIENT_MANAGER)
+                            .answers(404, "ORGANIZATION_NOT_FOUND"),
+                    route("PUT", "/api/v1/organizations/{organizationId}/rules", CLIENT_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
+                    route("GET", "/api/v1/departments/{departmentId}/quota", CLIENT_MANAGER)
+                            .answers(404, "DEPARTMENT_NOT_FOUND"),
+                    route("PUT", "/api/v1/departments/{departmentId}/quota", CLIENT_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
+                    route("GET", "/api/v1/departments/{departmentId}/vehicle-types", CLIENT_MANAGER)
+                            .answers(404, "DEPARTMENT_NOT_FOUND"),
+                    route("PUT", "/api/v1/departments/{departmentId}/vehicle-types", CLIENT_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
                     // WW-22 departments-api.md
                     route("GET", "/api/v1/departments", CLIENT_MANAGER),
-                    route("POST", "/api/v1/departments", CLIENT_MANAGER),
+                    route("POST", "/api/v1/departments", CLIENT_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
                     route("GET", "/api/v1/memberships", CLIENT_MANAGER),
-                    route("GET", "/api/v1/memberships/{subject}", CLIENT_MANAGER),
-                    route("PUT", "/api/v1/memberships/{subject}", CLIENT_MANAGER),
+                    route("GET", "/api/v1/memberships/{subject}", CLIENT_MANAGER)
+                            .answers(404, "MEMBER_NOT_FOUND"),
+                    route("PUT", "/api/v1/memberships/{subject}", CLIENT_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
                     // WW-86 admin-accounts.md
                     route("GET", "/api/v1/admin/accounts", ADMIN),
-                    route("POST", "/api/v1/admin/accounts/{subject}/deactivation", ADMIN),
-                    route("PUT", "/api/v1/admin/accounts/{subject}/roles", ADMIN, FLEET_MANAGER),
-                    route("GET", "/api/v1/role-targets", FLEET_MANAGER));
+                    route("POST", "/api/v1/admin/accounts/{subject}/deactivation", ADMIN)
+                            .answers(404, "MEMBER_NOT_FOUND"),
+                    route("PUT", "/api/v1/admin/accounts/{subject}/roles", ADMIN, FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
+                    // the search text is mandatory
+                    route("GET", "/api/v1/role-targets", FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"));
 
     /** Operations and API description (ADR 0016, PR #43 contract). */
     static final List<Route> OPERATIONS =
@@ -137,9 +176,10 @@ final class RouteRegistry {
                     open("GET", "/actuator/health"),
                     open("GET", "/actuator/info"),
                     route("GET", "/actuator", FLEET_MANAGER, ADMIN),
-                    route("GET", "/actuator/health/**", FLEET_MANAGER, ADMIN),
+                    route("GET", "/actuator/health/**", FLEET_MANAGER, ADMIN).answers(404, null),
                     route("GET", "/actuator/metrics", FLEET_MANAGER, ADMIN),
-                    route("GET", "/actuator/metrics/{requiredMetricName}", FLEET_MANAGER, ADMIN),
+                    route("GET", "/actuator/metrics/{requiredMetricName}", FLEET_MANAGER, ADMIN)
+                            .answers(404, null),
                     open("GET", "/v3/api-docs"),
                     open("GET", "/v3/api-docs/swagger-config"),
                     new Route("GET", "/v3/api-docs.yaml", Access.NOBODY, Set.of()),
@@ -155,7 +195,13 @@ final class RouteRegistry {
                 .map(r ->
                         NO_HEAD.contains(r.pattern())
                                 ? new Route("HEAD", r.pattern(), Access.NOBODY, Set.of())
-                                : new Route("HEAD", r.pattern(), r.access(), r.roles()))
+                                : new Route(
+                                        "HEAD",
+                                        r.pattern(),
+                                        r.access(),
+                                        r.roles(),
+                                        r.status(),
+                                        r.code()))
                 .forEach(all::add);
         all.addAll(OPERATIONS);
         return all;
