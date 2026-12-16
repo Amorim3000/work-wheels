@@ -6,29 +6,29 @@ Format: `[ID] [P] [AC] description (file)`. `[P]` = can run in parallel (differe
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm approvals and PO answers listed in handoff.md; QA splits WW-92 into atomic Tests, ten tags recommended (keys replace `TBD-new` in traceability.md)
-- [ ] T002 Rebase on the composed stack when #110/#112/#120 are merged; take the next free migration number (V22 today)
-- [ ] T003 Agree with Francisco the `isDeactivated` contract and the order of edits in the shared files (W85-Q13)
+- [ ] T001 PO answers recorded and go-ahead stated by the PO ([decisions.md](decisions.md)). **Open:** formal review of the spec on the pull request; QA splits WW-92 into nine atomic Tests (keys replace `TBD-new` in traceability.md)
+- [ ] T002 Base composed locally from #112 and the head of #110 (plan.md, "Base used"); no migration is needed. **Open:** update on `main` when the stack is merged
+- [ ] T003 `isDeactivated` built as the contract says (abstract). **Open:** Francisco confirms it in the review, with the edits in the shared files (W85-Q13)
 
 ## Phase 2: Matrix and gaps, no production code (AC3, AC4, AC6)
 
-- [ ] T004 [P] [AC3] Parameterized 401 test over the whole route table, both chains (`test/iam/RouteMatrixTest.java`)
-- [ ] T005 [P] [AC3] Role x route x method (incl. HEAD) 403 matrix, bearer and session (`test/iam/RouteMatrixTest.java`)
-- [ ] T006 [P] [AC3] Route-coverage test: every `RequestMappingHandlerMapping` handler has an explicit rule or is public by design (`test/iam/RouteCoverageTest.java`)
-- [ ] T007 [P] [AC3] CSRF refusal on every mutating route for a cookie session (`test/iam/CsrfMatrixTest.java`); request with cookie and bearer together (B8)
-- [ ] T008 [P] [AC4] Existence-hiding check per id-bearing route: body equal for foreign and missing id (`test/iam/TenantExistenceTest.java`)
-- [ ] T009 [P] [AC4] Invitation outside the inviter's organization asserts the status chosen in W85-Q11 (`test/organization/ProvisioningIT.java`, additive)
-- [ ] T010 [P] [AC6] Config test: session idle timeout follows `WW_SESSION_TIMEOUT` (`test/iam/SessionTimeoutConfigTest.java`)
-- [ ] T011 [AC1..AC6] Cucumber features tagged `@REQ_WW-85` / `@TEST_<key>` / `@AC1..@AC6` written from `test-design/` (`features/iam/sign-in-and-access.feature`, steps `test/acceptance/AccessSteps.java`)
-- [ ] T012 Map the six Playwright specs to the new Test keys in the test titles or tags (`app/e2e/tests/*.spec.ts`)
+- [X] T004 [P] [AC3] 401 for an anonymous browser and a garbage bearer on every protected route (`test/iam/AccessMatrixIT.java`, table in `test/iam/RouteRegistry.java`)
+- [X] T005 [P] [AC3] Role x route x method (incl. HEAD), session and bearer, 403 changes nothing (`test/iam/AccessMatrixIT.java`)
+- [X] T006 [P] [AC3] Route coverage both ways against the running application (`test/iam/RouteCoverageIT.java`)
+- [X] T007 [P] [AC3] CSRF on every mutating route (`test/iam/AccessMatrixIT.java`); cookie and bearer together (`test/iam/SignInAndSessionIT.java`)
+- [X] T008 [P] [AC4] Foreign and unknown id give the same answer on every route that takes one, plus the lists (`test/iam/ExistenceHidingIT.java`)
+- [X] T009 [P] [AC4] Invitation into another organization: 403, equal for an unknown one (W85-Q11) (`test/iam/ExistenceHidingIT.java`)
+- [X] T010 [P] [AC6] Configured idle limit (30 min) and age limit (8 h) decided by the running container (`test/iam/SignInAndSessionIT.java`); both follow `WW_SESSION_TIMEOUT` and `WW_SESSION_MAX_AGE` (`app/e2e/tests/session-expiry.spec.ts`)
+- [X] T011 [AC1..AC6] Cucumber feature tagged `@REQ_WW-85`, `@TEST_pending`, `@AC1..@AC6` and the part (`features/iam/registration-sign-in-and-access.feature`, `test/acceptance/AccessSteps.java`)
+- [ ] T012 Playwright specs mapped to the nine parts in traceability.md. **Open:** the real keys (QA)
 - **Checkpoint**: matrix rows A, B, C, E4 have a named test or a recorded gap owner.
 
 ## Phase 3: User Story 5 — deactivated account cannot sign in (AC5), after W85-Q9
 
-- [ ] T013 RED [AC5] End-state test: deactivated account, sync PENDING, correct password: no session cookie with authority, redirect `/login?error`, no re-provisioning by stale invitation or ADMIN claim (`test/iam/DeactivatedSignInIT.java`; Playwright `accounts` journey)
-- [ ] T014 RED contract tests for `MembershipService.isDeactivated`: active false, deactivated true, unknown false (`test/organization/DeactivatedStatusIT.java`)
-- [ ] T015 GREEN `MembershipService.isDeactivated` default method and `JdbcMembershipService` implementation (`main/organization/api/MembershipService.java`, `main/organization/JdbcMembershipService.java`)
-- [ ] T016 GREEN success handler on the browser chain invalidates the session when deactivated (`main/iam/BrowserSecurityConfiguration.java`); error page does not restart authorization (no loop)
+- [X] T013 RED [AC5] Refusal at the callback in every synchronization state, unreadable status, stale invitation, ADMIN claim, race (`test/iam/SignInAndSessionIT.java`; `app/e2e/tests/deactivated-sign-in.spec.ts`)
+- [X] T014 RED contract tests of `MembershipService.isDeactivated` (`test/organization/AccountStatusIT.java`)
+- [X] T015 GREEN `MembershipService.isDeactivated`, abstract (no default), and the `JdbcMembershipService` implementation (`main/organization/api/MembershipService.java`, `main/organization/JdbcMembershipService.java`)
+- [X] T016 GREEN the callback ends the session and lands on `/login?error` (`main/iam/BrowserSecurityConfiguration.java`); the page shows the failure and does not restart by itself (`app/frontend/src/App.tsx`, `App.test.ts`)
 - **Checkpoint**: T013, T014 green; `AccountAdminApiIT` still green.
 
 ## Phase 4: registration by e-mail domain — OUT OF SCOPE

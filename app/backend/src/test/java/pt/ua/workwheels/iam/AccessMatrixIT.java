@@ -282,6 +282,30 @@ class AccessMatrixIT extends RunningServer {
         }
     }
 
+    /** The same rewrites on every protected route (property P6 of the test design). */
+    @ParameterizedTest
+    @MethodSource("protectedRows")
+    void noRewriteOfAProtectedPathIsServedToAnAnonymousCaller(Route route) {
+        String plain = route.path();
+        int last = plain.lastIndexOf('/');
+        for (String path :
+                List.of(
+                        plain + "/",
+                        plain + ";x=y",
+                        plain + ".json",
+                        plain + "%2f",
+                        plain.toUpperCase(),
+                        plain.substring(0, last) + "/" + plain.substring(last),
+                        plain.substring(0, last) + "/." + plain.substring(last),
+                        plain + "/%2e%2e" + plain.substring(last),
+                        "/api/v1/status/.." + plain.substring(last),
+                        "/actuator/health/..;" + plain)) {
+            assertThat(anonymous().send(route.method(), path, body(route), Map.of()).statusCode())
+                    .as("%s %s", route.method(), path)
+                    .isGreaterThanOrEqualTo(400);
+        }
+    }
+
     @Test
     void anotherOriginGetsNoCrossOriginAccess() {
         HttpResponse<String> preflight =

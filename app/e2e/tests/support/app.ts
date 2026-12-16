@@ -75,10 +75,19 @@ export async function activate(browser: Browser, email: string, password: string
   await context.close();
 }
 
-const compose = (...args: string[]) => {
+const composeWith = (extra: Record<string, string>, ...args: string[]) => {
   const target = [...(env.composeProject ? ['-p', env.composeProject] : []), ...(env.envFile ? ['--env-file', env.envFile] : [])];
-  return execFileSync('docker', ['compose', ...target, '-f', env.composeFile, ...args], { encoding: 'utf8' });
+  return execFileSync('docker', ['compose', ...target, '-f', env.composeFile, ...args], { encoding: 'utf8', env: { ...process.env, ...extra } });
 };
+const compose = (...args: string[]) => composeWith({}, ...args);
+
+/**
+ * Recreates the backend with these session limits and waits until it is healthy; without limits it goes back to the configured ones.
+ * Every open session ends, so only the `session-limits` project, which runs alone after all other tests, may call it.
+ */
+export function restartBackendWith(limits: { WW_SESSION_TIMEOUT?: string; WW_SESSION_MAX_AGE?: string } = {}) {
+  composeWith(limits, '--profile', 'app', 'up', '-d', '--no-deps', '--no-build', '--force-recreate', '--wait', 'backend');
+}
 
 /** Test-only manipulation of Authentik state that has no public API (flow token expiry, users without a membership). The
  * backend's service account is deliberately least-privilege, so tests never borrow it for administration. */
