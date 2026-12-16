@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. The local implementation follows this plan where applicable; see [checkpoint.md](checkpoint.md) and [handoff.md](handoff.md) for executable results. The approval status is unchanged.
+> Status: Draft / Pending independent approval. The local implementation follows this plan where applicable; see [handoff.md](handoff.md) for executable results. The approval status is unchanged.
 
 # Implementation Plan: WW-29 — Search available vehicles
 
@@ -6,7 +6,7 @@
 
 ## Summary
 
-One read-only HTTP endpoint (`GET /api/v1/availability`) and one search page, both on top of a single availability query inside the `booking` module that WW-30 reuses under locks. The query combines existing reads (hubs, rules, quota, telemetry, freshness) with one new fleet read (hub candidates) and the `booking` table that WW-30 creates. No new table, column, index or migration. Search takes no lock.
+One read-only HTTP endpoint (`GET /api/v1/availability`) and one search page, both on top of a single availability query inside the `booking` module that WW-30 reuses under locks. The query combines existing reads (hubs, rules, quota, telemetry, freshness) with one new fleet read (hub candidates) and the `booking` table that WW-30 creates. No new table or column. One index, in V23, was added later for the reads (AD-29-05). Search takes no lock.
 
 **Build order (ruling).** The `Availability` service, its reads and the alternatives are **code of WW-30's first pull request**; this plan owns only their text ([contracts/availability-query.md](contracts/availability-query.md)). WW-29's pull request adds the controller and validation, the security entry, the options read, the page, the counters, the SLO2 binding and the k6 change. Reason: any class under `pt.ua.workwheels.booking..` makes `ArchitectureTest` fail until `PersonBookingsPort` and `maintenance.api.VehicleBookingsQuery` are both implemented (`ArchitectureTest.java:116-150`), so WW-29 cannot merge before WW-30's first pull request; the Jira link "WW-29 blocks WW-30" is a request to the team (RQ-08).
 

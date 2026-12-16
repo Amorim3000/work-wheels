@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval.** This specification was prepared on 2026-12-13; local implementation and executable evidence are now recorded in [checkpoint.md](checkpoint.md) and [handoff.md](handoff.md). The PO's decisions on PR #122, including no per-department vehicle-type eligibility, supersede conflicting draft wording. The spec/plan and independent QA-oracle approvals remain pending; no Xray execution or Jira update is claimed.
+> Status: **Draft / Pending independent approval.** This specification was prepared on 2026-12-13; local implementation and executable evidence are now recorded in [handoff.md](handoff.md). The PO's decisions on PR #122, including no per-department vehicle-type eligibility, supersede conflicting draft wording. The spec/plan and independent QA-oracle approvals remain pending; no Xray execution or Jira update is claimed.
 
 # Feature Specification: WW-29 — Search available vehicles by hub, type and time
 
