@@ -157,7 +157,7 @@ entries:
       template: email/password_reset.html
       subject: Work Wheels password reset
       token_expiry: minutes=30
-      activate_user_on_success: true
+      activate_user_on_success: false  # only an administrator decides who is active: a recovery mail must not undo a deactivation (WW-85)
       recovery_max_attempts: 5
       recovery_cache_timeout: minutes=5
   - model: authentik_stages_user_write.userwritestage
