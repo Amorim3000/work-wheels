@@ -55,7 +55,8 @@ label {
   margin: 0 0 1rem;
 }
 input,
-select {
+select,
+textarea {
   display: block;
   width: 100%;
   margin-top: 0.35rem;
@@ -67,6 +68,7 @@ select {
 }
 input:focus,
 select:focus,
+textarea:focus,
 button:focus-visible,
 a:focus-visible {
   outline: 3px solid #99d5cf;
@@ -85,7 +87,9 @@ button {
 button:hover {
   background: var(--brand-dark);
 }
-button:disabled {
+/* aria-disabled marks a request in flight: a disabled button would drop the keyboard focus. */
+button:disabled,
+button[aria-disabled="true"] {
   opacity: 0.6;
   cursor: wait;
 }
@@ -117,30 +121,168 @@ a {
 .bar {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1.25rem;
+  gap: 1.5rem;
+  min-height: 3.5rem;
+  padding: 0 1.25rem;
   background: #fff;
   border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
+}
+.bar > strong {
+  font-size: 1rem;
+  letter-spacing: -0.01em;
 }
 .bar nav {
   display: flex;
-  gap: 0.25rem;
+  align-self: stretch;
+  gap: 1.25rem;
   flex: 1;
-  flex-wrap: wrap;
 }
 .bar nav a {
-  padding: 0.4rem 0.7rem;
-  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.95rem;
   text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.bar nav a:hover {
+  color: var(--ink);
 }
 .bar nav a[aria-current] {
-  background: #e3f3f1;
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--brand);
+}
+/* The one user control: avatar and name open a menu. */
+.user-menu {
+  position: relative;
+}
+.user-button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.6rem 0.3rem 0.3rem;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.user-button:hover,
+.user-button[aria-expanded="true"] {
+  background: var(--bg);
+  border-color: var(--line);
+}
+.user-button::after {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  margin: -0.2rem 0.15rem 0 0.1rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+}
+.avatar.small {
+  width: 1.9rem;
+  height: 1.9rem;
+  font-size: 0.75rem;
+}
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 10;
+  min-width: 14rem;
+  padding: 0.35rem;
+  display: grid;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+}
+.menu-id {
+  display: grid;
+  margin: 0;
+  padding: 0.6rem 0.65rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.35rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.menu a,
+.menu button {
+  padding: 0.5rem 0.65rem;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.menu a:hover,
+.menu button:hover {
+  background: var(--bg);
+}
+.menu a[aria-current] {
   font-weight: 600;
 }
-.who {
-  color: var(--muted);
-  font-size: 0.9rem;
+/* Phone width: the brand and the user control share the first row, the area links take the second one (they scroll if they
+   ever outgrow it), so nothing wraps in the middle of a word or runs off the screen (feedback of the manual pass, 2026-12-08). */
+@media (max-width: 520px) {
+  .bar {
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+    min-height: 0;
+    padding: 0.35rem 1rem 0;
+  }
+  .bar > strong {
+    order: 1;
+    flex: none;
+    white-space: nowrap;
+  }
+  /* A wrapping flex line breaks before it shrinks, so the menu starts at zero width and takes what the brand leaves: a long
+     name is cut by the ellipsis instead of pushing the control onto a row of its own. */
+  .user-menu {
+    order: 2;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    justify-content: flex-end;
+  }
+  .user-button {
+    max-width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+  }
+  .user-button .avatar {
+    flex: none;
+  }
+  .user-button [data-testid="who"] {
+    min-width: 0;
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bar nav {
+    order: 3;
+    flex: 1 0 100%;
+    min-height: 2.75rem;
+    gap: 1rem;
+    overflow-x: auto;
+  }
+  .bar nav a {
+    white-space: nowrap;
+  }
+  .menu {
+    max-width: calc(100vw - 2rem);
+  }
 }
 .page {
   max-width: 880px;
@@ -170,6 +312,189 @@ a {
   margin: 0.15rem 0 0;
   font-size: 1.1rem;
   font-weight: 600;
+  overflow-wrap: anywhere; /* a long value such as an e-mail wraps inside its column instead of running into the next one */
+}
+.hint {
+  margin: -0.6rem 0 1rem;
+  font-size: 0.8rem;
+}
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.attributes {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.75rem 1rem 1rem;
+  margin: 0 0 1rem;
+}
+.attributes legend {
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+.attribute {
+  display: grid;
+  grid-template-columns: 1fr 2fr auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+.attribute button {
+  margin-bottom: 1rem;
+}
+.table-wrap {
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.table th {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+button.small {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+}
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: #eef1f4;
+  color: var(--muted);
+}
+.badge.state-available {
+  background: #e3f3f1;
+  color: var(--brand-dark);
+}
+.badge.state-maintenance,
+.badge.state-retired {
+  background: #fdecea;
+  color: var(--danger);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.hint-block {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+}
+.hint-block code {
+  background: #eef1f4;
+  border-radius: 4px;
+  padding: 0 0.25rem;
+}
+.page:has(.workspace) {
+  max-width: 1160px;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.sidenav {
+  position: sticky;
+  top: calc(1rem + env(safe-area-inset-top, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.75rem;
+}
+.sidenav a {
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  text-decoration: none;
+  color: var(--ink);
+}
+.sidenav a:hover {
+  background: var(--bg);
+}
+.sidenav a[aria-current] {
+  background: #e3f3f1;
+  color: var(--brand-dark);
+  font-weight: 600;
+}
+.sidenav a[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.eyebrow {
+  margin: 0.25rem 0.7rem 0.5rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.workspace-main {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.section-head h1 {
+  margin: 0;
+}
+.section-head h1:focus {
+  outline: none;
+}
+.section-head p {
+  margin: 0.25rem 0 0;
+}
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.panel-head h2 {
+  margin: 0;
+}
+.split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .workspace {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .sidenav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .sidenav a {
+    white-space: nowrap;
+  }
+  .eyebrow {
+    display: none;
+  }
 }
 @media (max-width: 520px) {
   .card {
@@ -178,4 +503,334 @@ a {
   .bar {
     gap: 0.5rem;
   }
+  .attribute {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+/* Tables and badges (WW-116): existing tokens only. */
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+caption {
+  text-align: left;
+  margin-bottom: 0.5rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+form.inline {
+  margin-top: 0.75rem;
+}
+th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+td.nowrap {
+  white-space: nowrap;
+}
+td.nowrap .badges {
+  flex-wrap: nowrap;
+}
+.badge {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #fff;
+}
+.badge.priority-p1 {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.badge.warn {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.badge.blocking {
+  color: var(--ink);
+}
+tr.near-deadline {
+  background: #fdeceb;
+}
+.empty {
+  color: var(--muted);
+  padding: 1rem 0;
+}
+.assign {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.assign select {
+  margin: 0;
+  min-width: 0;
+  max-width: 14rem;
+}
+.assignee {
+  margin: 0 0 0.4rem;
+  font-weight: 600;
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+label.check input {
+  width: auto;
+  margin: 0;
+}
+.hint {
+  margin: -0.6rem 0 1rem;
+}
+
+/* Section navigation inside an area (WW-116): tabs under the title, existing tokens only. */
+.subnav {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.subnav a {
+  padding: 0.5rem 0.9rem;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.subnav a[aria-current] {
+  font-weight: 600;
+  border-bottom-color: var(--brand);
+}
+
+/* Account page: identity header and a list of details (existing tokens only). */
+.account-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.account-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.account-head p {
+  margin: 0.15rem 0 0;
+  overflow-wrap: anywhere;
+}
+.details {
+  margin: 0;
+}
+.details > div {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
+  gap: 1rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.details > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.details dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.details dd {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .details > div {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+}
+
+/* Two columns for the short fields of a form; the long ones stay full width below. */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1rem;
+}
+@media (max-width: 520px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Operator dashboard (WW-26): existing tokens only. */
+.panel h3 {
+  font-size: 0.95rem;
+  margin: 1.25rem 0 0.5rem;
+}
+.hint-inline {
+  margin: 0 0 0.75rem;
+}
+.refresh {
+  margin-top: 1rem;
+}
+/* A grid item keeps its content's minimum width (a long client name, the table), which overflowed a phone screen. */
+.panel.dashboard,
+.panel.dashboard select,
+.panel.hubs {
+  min-width: 0;
+}
+.panel.dashboard p[role="status"]:empty {
+  margin: 0;
+}
+tr.shortage {
+  background: #fdeceb;
+}
+th[scope="row"] {
+  text-transform: none;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+/* WW-117: labels keep their units as written; the reason under each value wraps with it. */
+.technical-metrics .stats dt {
+  text-transform: none;
+}
+.technical-metrics .stats dd.metric-detail {
+  font-size: 0.875rem;
+  font-weight: normal;
+}
+
+/* Technician ticket list (WW-34): cards for a phone, existing tokens only. */
+.ticket-cards {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.ticket-cards li {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  background: #fff;
+}
+.ticket-cards li.overdue {
+  background: #fdeceb;
+}
+.ticket-cards p {
+  margin: 0.35rem 0;
+}
+.ticket-cards .ticket-title {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+.ticket-cards button {
+  min-height: 2.75rem;
+}
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.detail {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.detail-head h3 {
+  margin: 0;
+}
+dl.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1rem;
+  margin: 0.75rem 0 0;
+}
+dl.facts dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+dl.facts dd {
+  margin: 0;
+}
+.fault-codes {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+.badge.stale {
+  margin-left: 0.5rem;
+}
+@media (max-width: 520px) {
+  dl.facts {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+  dl.facts dd {
+    margin-bottom: 0.5rem;
+  }
+}
+
+/* Ticket actions and history (WW-35): touch-sized, existing tokens only. */
+.ticket-actions {
+  margin-top: 0.75rem;
+}
+.ticket-actions button {
+  width: 100%;
+  min-height: 2.75rem;
+}
+.history h4 {
+  margin: 1rem 0 0.25rem;
+}
+.history ol {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.history li {
+  margin: 0.2rem 0;
+}
+.history time {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* WW-35: an action button stays focusable while its request runs (review L2), so it is marked aria-disabled. */
+.ticket-actions button[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: progress;
 }

@@ -32,6 +32,7 @@ jobs:
             echo "::error::Missing XRAY_CLIENT_ID / XRAY_CLIENT_SECRET secrets (an Xray Cloud API key, not a Jira API token)"
             exit 1
           fi
+      # Checkout first: it empties the workspace, so a report downloaded before it would be deleted.
       # A run re-run with "Re-run failed jobs" keeps each attempt's cucumber-reports under the same name; take the newest.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
