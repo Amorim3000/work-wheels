@@ -4,10 +4,10 @@ The project gate targets `booking.domain` and its thresholds; neither was change
 
 | Classes | Tests | Mutations | Killed | Not covered |
 |---|---|---|---|---|
-| `SearchAvailability`, `AvailabilityService`, `Availability`, `BookingInterval`, `QuotaPolicy`, `VehicleSelector`, `BookingRequestPolicy` | unit tests of `booking.availability` and `booking.domain`, without the property tests | 184 | 180 (98 %) | 0 |
-| `AvailabilityController` | `AvailabilityApiIT`, `AvailabilityFailureIT` | 12 | see below | 0 |
+| `SearchAvailability`, `AvailabilityService`, `Availability`, `BookingInterval`, `QuotaPolicy`, `VehicleSelector`, `BookingRequestPolicy` | unit tests of `booking.availability` and `booking.domain`, without the property tests | 184 | 182 (99 %) | 0 |
+| `AvailabilityController` | `AvailabilityApiIT`, `AvailabilityFailureIT` | 12 | 12 (100 %) | 0 |
 
-The first run killed 167 of 182 (92 %). Its survivors led to these tests and one defect:
+The first runs killed 167 of 182 (92 %) and 6 of 12 (50 %). Their survivors led to these tests and one defect:
 
 | Survivor | Outcome |
 |---|---|
@@ -18,3 +18,22 @@ The first run killed 167 of 182 (92 %). Its survivors led to these tests and one
 | the hub's organization not checked by the search | the fake `Hubs.find` now returns foreign hubs, so the search must refuse them |
 | vehicles of other hubs kept as candidates | `SearchDecisionTest.theTelemetryOfVehiclesAtOtherHubsIsNotRead` |
 | outcome counters of the controller | `AvailabilityApiIT.everySearchIsCountedOnceUnderItsOutcome`, and the error count in `AvailabilityFailureIT` |
+
+Two mutants remain. Both change nothing that a caller can see:
+
+| Survivor | Why |
+|---|---|
+| `AvailabilityService`, alternatives without `REQUIRES_NEW` | since F1 was corrected no caller has a transaction open at that point (`SearchConnectionUseTest` checks it), so a new one starts either way |
+| `SearchAvailability`, `duration < 1` as `duration <= 1` | with a malformed start and a duration of 1 the answer is the same list of errors, given a few lines later |
+
+SQL is outside PIT. The [negative controls](negative-controls/README.md) M7 and M14 break it by hand.
+
+```bash
+B=pt.ua.workwheels.booking   # in app/backend of the composed tree
+./mvnw -DskipITs -DtargetClasses="$B.application.SearchAvailability*,$B.application.AvailabilityService*,$B.domain.Availability*,$B.domain.BookingInterval,$B.domain.QuotaPolicy,$B.domain.VehicleSelector*,$B.domain.BookingRequestPolicy*" \
+  -DtargetTests="$B.availability.*Test,$B.domain.*Test" \
+  -DexcludedTestClasses="$B.availability.AvailabilityPropertiesTest,$B.domain.BookingJqwikPropertiesTest,$B.domain.BookingDomainPropertiesTest" \
+  test-compile pitest:mutationCoverage
+./mvnw -DskipITs -DtargetClasses="$B.adapter.web.AvailabilityController*" -DtargetTests="$B.availability.AvailabilityApiIT,$B.availability.AvailabilityFailureIT" \
+  -DexcludedTestClasses=none.X -Dthreads=1 -DtimeoutConstant=60000 test-compile pitest:mutationCoverage
+```

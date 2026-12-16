@@ -9,7 +9,7 @@ specs/WW-29-availability-search/test-design/negative-controls/run.py /path/to/tr
 
 ## Result
 
-"Before" is the suite at `00613ff`'s parent state, as audited on 2026-12-16: 19 unit and 17 PostgreSQL tests for M1 to M9; for M10 and M11 only the 12 jqwik and PICT tests were run. "After" gives failing tests out of those run.
+"Before" is the suite as the audit found it on 2026-12-16 (`91d548e`): 19 unit and 17 PostgreSQL tests for M1 to M9; for M10 and M11 only the 12 jqwik and PICT tests were run. "After" gives failing tests out of those run.
 
 | # | Broken rule | Before | Unit, after | PostgreSQL, after |
 |---|---|---|---|---|
@@ -30,7 +30,7 @@ specs/WW-29-availability-search/test-design/negative-controls/run.py /path/to/tr
 | M14 | a trip that used no time still uses quota | rule added later | 0/332 | 1/344 |
 | M15 | battery first only after more than 60 minutes (BR20) | rule added later | 19/332 | 17/344 |
 
-The rows out of 288/301 ran on the composition of `8017744`'s parent, before BR20 changed. The rows out of 332/344 ran on the composition of `ffa0a4b`. Nothing was removed from the suites between the two.
+The rows out of 288/301 ran before `8017744`, which added the test for M10, and before BR20 changed. The rows out of 332/344 ran on the composition of `ffa0a4b`. Nothing was removed from the suites between the two.
 
 ## What the controls taught
 

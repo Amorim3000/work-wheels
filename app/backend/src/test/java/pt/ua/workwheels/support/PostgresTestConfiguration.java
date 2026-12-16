@@ -70,6 +70,10 @@ public class PostgresTestConfiguration {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", () -> APP_USER);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
+        // A cached context that no test is using gives its connections back. The maximum stays the
+        // default of 10: with all stories together, 32 contexts of 10 exceed the 300 slots.
+        registry.add("spring.datasource.hikari.minimum-idle", () -> 1);
+        registry.add("spring.datasource.hikari.idle-timeout", () -> 10_000);
         registry.add("spring.flyway.user", POSTGRES::getUsername);
         registry.add("spring.flyway.password", POSTGRES::getPassword);
     }
