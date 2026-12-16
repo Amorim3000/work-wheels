@@ -58,7 +58,7 @@
 - [x] T052 [P] Booking UI, Playwright journey and axe (SLO8, T8): final isolated `make e2e BASE_PROJECT=ww30-recovered PORT_OFFSET=40` on the updated booking source passed 120/120 scenarios; the booking journey and screen axe checks passed. The command removed its own project containers, volumes and network. Log: `/tmp/ww30-composition-recovered/.ww30-make-e2e-final-fastpath.log`.
 - [~] T053 Update `app/load/k6-booking-flow.js`; SLO1 run on the WW-84 dataset.
 - [ ] T054 [P] Optional TLC pilot if QA agrees (RQ-20).
-- [~] T055 Same isolated baseline source, one seeded variant M14 freshly compared: conventional quota unit selection passed 30/30 with quota locks removed; advanced deterministic PostgreSQL control detected double admission (`expected 1`, observed `2`). This is one measured detection difference, not the planned M01–M16 comparison; M01–M13 and M15–M16 and the full protocol remain open.
+- [~] T055 Targeted isolated probes on the same baseline: M14 conventional quota selection passed 30/30 while advanced PostgreSQL control detected double admission; M01's closed-right-boundary mutant was detected by both the selected conventional domain suite (1/2 failures) and advanced jqwik (2/13 failures). Logs and safe hashes are in `test-design/pit/results/negative-control-and-comparison.md`. These do not implement full C vs C+A; M02–M13, M15–M16, same-seed full-suite runs, timing/cost measures, and reviewer confirmation remain open.
 
 **Checkpoint 5:** SLO4 and SLO8 automated coverage exists; the 732-row PICT API refusal matrix and 13 jqwik properties execute. SLO1, two PICT matrices with unresolved oracles, full property/stateful coverage, and 15 seeded T055 variants remain open.
 
