@@ -59,11 +59,15 @@ class VehicleReturnConcurrencyIT {
             UUID secondVehicle = fixtures.vehicle(organizationId, "IN_USE", true, null);
             CyclicBarrier barrier = new CyclicBarrier(2);
 
-            Future<ReturnResult.Outcome> first = pool.submit(returnRace(barrier, firstVehicle, hubId));
-            Future<ReturnResult.Outcome> second = pool.submit(returnRace(barrier, secondVehicle, hubId));
+            Future<ReturnResult.Outcome> first =
+                    pool.submit(returnRace(barrier, firstVehicle, hubId));
+            Future<ReturnResult.Outcome> second =
+                    pool.submit(returnRace(barrier, secondVehicle, hubId));
 
-            assertThat(java.util.List.of(
-                            first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+            assertThat(
+                            java.util.List.of(
+                                    first.get(20, TimeUnit.SECONDS),
+                                    second.get(20, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(
                             ReturnResult.Outcome.PARKED, ReturnResult.Outcome.HUB_FULL);
             assertThat(fixtures.occupancy(hubId)).isEqualTo(1);
@@ -76,6 +80,7 @@ class VehicleReturnConcurrencyIT {
     void returningToTheLastPlaceRacingACapacityDecreaseNeverOverfillsTheHub() throws Exception {
         for (int run = 0; run < 50; run++) {
             UUID hubId = fixtures.hub(organizationId, "Capacity race " + run, 2);
+            fixtures.hub(organizationId, "Other capacity " + run, 1);
             fixtures.vehicle(organizationId, "AVAILABLE", true, hubId);
             UUID returningVehicle = fixtures.vehicle(organizationId, "IN_USE", true, null);
             CyclicBarrier barrier = new CyclicBarrier(2);
@@ -83,42 +88,50 @@ class VehicleReturnConcurrencyIT {
             Future<ReturnResult.Outcome> returned =
                     pool.submit(returnRace(barrier, returningVehicle, hubId));
             Future<CapacityDecision.Outcome> decreased =
-                    pool.submit(
-                            () -> {
-                                barrier.await(10, TimeUnit.SECONDS);
-                                return TenantContext.call(
-                                        TenantContext.Scope.of(organizationId),
-                                        () -> tx.execute(
-                                                ignored ->
-                                                        capacity.changePhysicalCapacity(hubId, 1)
-                                                                .outcome()));
-                            });
+                    pool.submit(() -> {
+                        barrier.await(10, TimeUnit.SECONDS);
+                        return TenantContext.call(
+                                TenantContext.Scope.of(organizationId),
+                                () ->
+                                        tx.execute(ignored ->
+                                                capacity.changePhysicalCapacity(hubId, 1)
+                                                        .outcome()));
+                    });
 
-            returned.get(20, TimeUnit.SECONDS);
-            decreased.get(20, TimeUnit.SECONDS);
+            ReturnResult.Outcome returnOutcome = returned.get(20, TimeUnit.SECONDS);
+            CapacityDecision.Outcome capacityOutcome = decreased.get(20, TimeUnit.SECONDS);
+            assertThat(
+                            (returnOutcome == ReturnResult.Outcome.PARKED
+                                            && capacityOutcome
+                                                    == CapacityDecision.Outcome.BELOW_HUB_OCCUPANCY)
+                                    || (returnOutcome == ReturnResult.Outcome.HUB_FULL
+                                            && capacityOutcome
+                                                    == CapacityDecision.Outcome.ACCEPTED))
+                    .isTrue();
             int physicalCapacity = fixtures.physical(hubId);
             assertThat(fixtures.occupancy(hubId)).isLessThanOrEqualTo(physicalCapacity);
             assertThat(physicalCapacity).isIn(1, 2);
         }
     }
 
-    private Callable<ReturnResult.Outcome> returnRace(CyclicBarrier barrier, UUID vehicleId, UUID hubId) {
+    private Callable<ReturnResult.Outcome> returnRace(
+            CyclicBarrier barrier, UUID vehicleId, UUID hubId) {
         return () -> {
             barrier.await(10, TimeUnit.SECONDS);
             return TenantContext.call(
                     TenantContext.Scope.of(organizationId),
-                    () -> tx.execute(
-                            ignored ->
-                                    vehicles.parkAtReturn(vehicleId, hubId, () -> false).outcome()));
+                    () ->
+                            tx.execute(ignored ->
+                                    vehicles.parkAtReturn(vehicleId, hubId, () -> false)
+                                            .outcome()));
         };
     }
 
     private String state(UUID vehicleId) {
-        return fixtures.system(
-                () ->
-                        jdbc.sql("SELECT state FROM vehicle WHERE id = ?")
-                                .param(vehicleId)
-                                .query(String.class)
-                                .single());
+        return fixtures.system(() ->
+                jdbc.sql("SELECT state FROM vehicle WHERE id = ?")
+                        .param(vehicleId)
+                        .query(String.class)
+                        .single());
     }
 }

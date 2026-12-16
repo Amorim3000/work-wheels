@@ -44,3 +44,9 @@ Product decisions are sourced to the linked PO comments in `decisions.md` and th
 - Verification: `make test` passed 927 tests; `make lint` passed. `DepositsContractIT` 4/4, `TripRlsIT` 1/1, reporting ITs 13/13, Flyway upgrades 16/16; PIT killed 209/209. All three WW-87/88 trip E2E scenarios passed in an isolated 141-test run (overall 131/141).
 - Remaining validation findings: `make frontend-build` 251/252 due existing unrelated `Areas.test.ts`; `make integration` first had the intermittent Prometheus failure, then a later `make verify` passed unit tests but Failsafe failed as Cucumber exhausted PostgreSQL connections (393 scenario errors). The separate full Failsafe/isolated Cucumber also exposed existing step/matcher errors, missing Authentik, and one unrelated seed expectation. Simulator, scripts, monitoring and strict docs targets passed independently.
 - No Stripe test key/run, Xray execution, independent QA/AI review, or PO/QA acceptance is claimed. XD-22 and QA-owned artifacts remain pending as recorded in `tasks.md`.
+
+## Return concurrency follow-up — 2026-12-16
+
+- Added `VehicleReturnConcurrencyIT` for the T013 advanced oracle. It uses real PostgreSQL and the shared `HubCapacity` implementation to race two returns for the final place and to race a return with reducing hub capacity (50 iterations per scenario).
+- Verification passed: 2 integration tests, 0 failures/errors. The test asserts the two valid serial outcomes for the capacity race and that hub occupancy never exceeds physical capacity. It was formatted/compiled as part of the focused Maven run.
+- No other pending task or external approval is inferred from this result.

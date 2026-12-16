@@ -10,7 +10,7 @@
 
 - [~] T010/T011 Partial: `parkAtReturn` reuses `HubCapacity`, enforces tenant/hub and vehicle preconditions, handles repeat/full outcomes, changes lifecycle/history atomically; three focused tests cover lock-bound blocker reads, full hub no-write, and after-commit maintenance withdrawal. Full shared outcome/state/concurrency contract tests remain pending.
 - [x] T012 `VehicleWithdrawn(BLOCKED)` with organization id is registered after commit on maintenance return.
-- [ ] T013 RED integration: two returns to the last place against the real `HubCapacity`; return versus capacity decrease (both orders). Checkpoint: occupancy ≤ capacity after each
+- [x] T013 RED/GREEN integration: `VehicleReturnConcurrencyIT` races two returns for the last place and return versus a capacity decrease against real PostgreSQL and `HubCapacity` (50 iterations per scenario); asserts each allowed serial outcome and occupancy ≤ capacity.
 
 ## Phase 2: domain rules, pure (US2, US5) `[P]` with Phase 1
 
@@ -63,6 +63,12 @@
 - `make frontend-build`: 251/252 tests passed; the existing unrelated `Areas.test.ts` expectation still omits “Relocate a vehicle” under Maintenance, so the build stage did not run.
 - Isolated `make e2e BASE_PROJECT=ww87-88-final PORT_OFFSET=300`: 131/141 passed. All three `tests/trips.spec.ts` scenarios passed. Ten failures were in pre-existing accessibility/account/allocation/department/quota/maintenance specs. The initial offset 40 collided with the separate `ww29aud` stack on port 11923; no other stack was changed.
 - `make verify` final result is recorded in the latest handoff and AI log. No Stripe test credential/run, Xray execution, independent QA approval/review, or acceptance is claimed.
+
+## Advanced return-capacity concurrency — 2026-12-16
+
+- `VehicleReturnConcurrencyIT` passed 2 tests / 100 races: simultaneous returns admit exactly one vehicle to the last place; racing a return against a capacity decrease produces only the valid serialized outcomes and never leaves occupancy above physical capacity.
+- Command: `./mvnw -q -Dtest=none -DfailIfNoTests=false -Dit.test=VehicleReturnConcurrencyIT failsafe:integration-test failsafe:verify` from `app/backend`.
+- Return idempotency/refusal contracts, provider failure/restart, and remaining independent QA/Xray gates are still outstanding.
 
 ## Dependencies
 

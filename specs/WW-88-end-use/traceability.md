@@ -64,3 +64,12 @@ Every FR in `spec.md` has an origin row there. Jira keys used exist in the Jira 
 - Direct full Failsafe reached 1044 cases but ended with accumulated PostgreSQL connection exhaustion in Cucumber plus one unrelated synthetic inventory assertion. A clean Cucumber rerun surfaced existing undefined steps, matcher misuse and missing Authentik. `make integration` also encountered the separately documented Prometheus failure before Failsafe.
 - Return-vs-capacity concurrent race, full provider failure/restart/retry matrix, exploratory execution, Xray/QA artifacts, independent review and acceptance remain pending. No result or approval is inferred.
 - Final `make verify` passed lint and 927 unit tests but Failsafe ended when the Cucumber Spring context exhausted PostgreSQL connections (393 scenario errors). Simulator (6), scripts (setup and 10 Python tests), monitoring rules/overlay and strict docs build passed independently.
+
+## T013 advanced concurrency evidence — 2026-12-16
+
+| Oracle | Evidence | Result |
+| --- | --- | --- |
+| Two returns contesting the last place | `VehicleReturnConcurrencyIT.twoReturnsToTheLastPlaceAdmitExactlyOneVehicleAcrossFiftyRaces` | 50 real-PostgreSQL races; exactly one `PARKED`, one `HUB_FULL`; occupancy remains 1. |
+| Return races physical-capacity decrease | `VehicleReturnConcurrencyIT.returningToTheLastPlaceRacingACapacityDecreaseNeverOverfillsTheHub` | 50 real-PostgreSQL races; only serially valid return/capacity outcomes; occupancy never exceeds physical capacity. |
+
+The focused Failsafe command and pass result are recorded in [tasks.md](tasks.md). This closes the T013 concurrency oracle only; T031/T034 idempotency/refusal cases and provider restart/failure tests remain open.

@@ -82,3 +82,9 @@ No implementation, no `/speckit-implement`, no tests written or run, no Xray Tes
 - `make test` passed 927 tests; `make lint` passed. `EndTripServiceTest`, atomic return tests 3/3, billing contract 4/4, trip RLS 1/1, department-usage ITs 13/13, Flyway upgrades 16/16, and PIT (209/209 mutants killed) passed. All three trip E2E cases passed within the 141-test isolated run (overall 131/141).
 - `make verify` passed lint and unit tests, then Failsafe ended at Cucumber because PostgreSQL exhausted connections, producing errors for 393 scenarios; other integration tests passed. `make frontend-build` was 251/252 on the unrelated `Areas.test.ts` relocation expectation. Simulator, scripts, monitoring and strict docs targets passed independently. Earlier `make integration` also encountered the documented Prometheus flake.
 - Remaining advanced return-capacity/provider-restart scenarios, Stripe test-mode execution, QA-created Xray keys/import, independent review, QA approval and PO/QA acceptance remain pending as recorded in [tasks.md](tasks.md). This is ready for independent code review with external validation limits visible; it is not represented as accepted.
+
+## Return concurrency evidence — 2026-12-16
+
+- `VehicleReturnConcurrencyIT` now passes 2 real-PostgreSQL integration tests with 50 races each: two vehicles contest the last hub place; a return races a reduction in physical capacity. Assertions check the permitted serial outcomes and `occupancy <= physical capacity`.
+- The run used `./mvnw -q -Dtest=none -DfailIfNoTests=false -Dit.test=VehicleReturnConcurrencyIT failsafe:integration-test failsafe:verify` from `app/backend`.
+- This closes task T013 only. Return idempotency/refusal contracts, provider failure/restart coverage, and external QA/Xray/review gates remain open.
