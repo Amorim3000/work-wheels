@@ -135,7 +135,7 @@ export function Availability({
           {fieldErrors.start && <small role="alert">{fieldErrors.start}</small>}
         </label>
         <p id="availability-start-help">
-          Enter now or a date and time with a UTC offset, such as 2026-12-16T14:00:00Z.
+          Enter now, or a date and time with a UTC offset, such as 2026-12-16T14:00:00Z, from 5 minutes to 30 days ahead.
         </p>
         <label>
           Duration (minutes){" "}
