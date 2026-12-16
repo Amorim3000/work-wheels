@@ -29,7 +29,7 @@ Rows A11 to A26, C15 and D13 describe domain registration and are out of scope.
 | Design scenario | Where it is checked, or why not |
 | --- | --- |
 | Invitation valid for 72 hours, boundary to the second (AC1a) | `ProvisioningIT` checks an invitation that expired 5 s ago and `InvitationService` uses 72 h from the clock; the two instants around 72 h are not simulated end to end, because Authentik holds its own expiry |
-| Extra field `"roles"` in an invitation is 400 (AC1a) | See "Findings" in the handoff |
+| Extra field `"roles"` in an invitation is 400 (AC1a) | The field is ignored, not refused, and grants nothing: `ProvisioningControllerTest.extraFieldsInTheBodyNeverChangeTheInvitation`. Divergence recorded in [decisions.md](decisions.md#regression-references-w85-q18) |
 | Wrong password, unknown person, empty form (AC2a) | `login.spec.ts` |
 | Silent sign-in, then password once the identity provider's session ended (AC6) | `session-expiry.spec.ts` |
 | Reactivated person signs in again (AC5) | `SignInAndSessionIT`, by changing the row: no product operation reactivates an account |

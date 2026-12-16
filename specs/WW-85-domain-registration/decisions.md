@@ -56,4 +56,5 @@ The test design left these answers open. The tests pin what the approved contrac
 | Malformed JSON | `MALFORMED_REQUEST` on vehicles, hubs and rules ([vehicle contract](../../doc/content/requirements/vehicle-contract.md)); `INVALID_REQUEST` on invitations and organizations. The design expected one code | new |
 | `PUT /api/v1/vehicles/{id}` by a client manager of another organization | 403 for an existing and for an unknown id alike: the route belongs to the fleet manager. The design expected 404; what it protects (the two answers are equal) holds | new |
 | `HEAD` on `/api/v1/me`, `/api/v1/demo/*`, `/api/v1/organizations` | 403 to everybody (no rule names it) | new |
-| Membership lookup fails during a request | Never authorised; see the handoff for the observed status | F8 |
+| Membership lookup fails during a request | Never authorised: 403 with a session, 401 with a bearer token, as the design expected | F8 |
+| Extra field (`roles`, `status`) in `POST /api/v1/invitations` | Ignored: the invitation is created with the validated `role` only, so the field grants nothing. The design (A3) expected 400 with nothing created. No approved contract asks for the refusal, and refusing unknown fields would change every endpoint: **for the reviewer to accept or to turn into a follow-up** | A3 |
