@@ -85,6 +85,15 @@ The focused Failsafe command and pass result are recorded in [tasks.md](tasks.md
 
 `EndTripServiceTest` and `EndTripConcurrencyIT` passed. Full refusal HTTP and end-route cross-organization contracts remain pending.
 
+## T035 tenant-boundary follow-up — 2026-12-16
+
+| Oracle | Evidence | Result |
+| --- | --- | --- |
+| Organization B cannot end organization A's trip | `EndTripConcurrencyIT.tripOwnedByAnotherOrganizationIsHiddenFromEndRequests` | PostgreSQL/RLS-backed service call returns `TRIP_NOT_FOUND`; the vehicle remains `IN_USE`. |
+| Organization A cannot return to organization B's hub | `EndTripConcurrencyIT.returnHubOwnedByAnotherOrganizationIsHiddenFromTripOwner` | PostgreSQL/RLS-backed service call returns `HUB_NOT_FOUND`; fleet state is unchanged. |
+
+Focused Failsafe `EndTripConcurrencyIT` passed 3/3 including the existing simultaneous-end race. These cover service-level tenant isolation; HTTP route-level cross-organization contracts and the explicit non-BYPASSRLS role assertion remain open.
+
 ## T041 release reconciliation evidence — 2026-12-16
 
 `DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` injects provider HTTP 500 for the release call, observes `PENDING`, then invokes the real `Reconciler` and verifies the next attempt succeeds with the same idempotency key and ledger state `SUCCEEDED`. The focused class passed 4/4. The test does not restart the application process and does not cover slow/refused provider timing.

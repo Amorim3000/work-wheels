@@ -1,6 +1,7 @@
 package pt.ua.workwheels.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -19,6 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.application.EndTripService;
+import pt.ua.workwheels.booking.application.TripStartException;
 import pt.ua.workwheels.booking.domain.TripStatus;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.HubFixtures;
@@ -39,7 +41,9 @@ class EndTripConcurrencyIT {
     private HubFixtures fixtures;
     private ExecutorService pool;
     private Org org;
+    private Org otherOrg;
     private UUID hubId;
+    private UUID otherHubId;
     private UUID vehicleId;
     private UUID bookingId;
     private UUID tripId;
@@ -51,7 +55,9 @@ class EndTripConcurrencyIT {
         fixtures = new HubFixtures(jdbc, tx);
         pool = Executors.newFixedThreadPool(2);
         org = organizations.client("WW-88 concurrent end");
+        otherOrg = organizations.client("WW-88 other tenant");
         hubId = fixtures.hub(org.id(), "Return", 1);
+        otherHubId = fixtures.hub(otherOrg.id(), "Foreign return", 1);
         vehicleId = fixtures.vehicle(org.id(), "IN_USE", true, null);
         subject = "ww88-" + UUID.randomUUID();
         bookingId = UUID.randomUUID();
@@ -128,6 +134,32 @@ class EndTripConcurrencyIT {
         assertThat(endedTransitions).isEqualTo(1);
         assertThat(fixtures.occupancy(hubId)).isEqualTo(1);
         assertThat(state()).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void tripOwnedByAnotherOrganizationIsHiddenFromEndRequests() {
+        assertThatThrownBy(() ->
+                        TenantContext.call(
+                                TenantContext.Scope.of(otherOrg.id()),
+                                () -> tx.execute(status -> endTrip.end(tripId, hubId, subject))))
+                .isInstanceOf(TripStartException.class)
+                .extracting(error -> ((TripStartException) error).code())
+                .isEqualTo("TRIP_NOT_FOUND");
+        assertThat(state()).isEqualTo("IN_USE");
+    }
+
+    @Test
+    void returnHubOwnedByAnotherOrganizationIsHiddenFromTripOwner() {
+        assertThatThrownBy(() ->
+                        TenantContext.call(
+                                TenantContext.Scope.of(org.id()),
+                                () ->
+                                        tx.execute(status ->
+                                                endTrip.end(tripId, otherHubId, subject))))
+                .isInstanceOf(TripStartException.class)
+                .extracting(error -> ((TripStartException) error).code())
+                .isEqualTo("HUB_NOT_FOUND");
+        assertThat(state()).isEqualTo("IN_USE");
     }
 
     private EndTripService.Result endAfter(CyclicBarrier barrier) throws Exception {

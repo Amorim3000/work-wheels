@@ -27,7 +27,7 @@
 - [~] T032 Partial: end service no longer locks the vehicle separately; `BooleanSupplier` lets Fleet read maintenance/telemetry under its single vehicle lock. Focused Fleet and service tests cover that boundary. The advisory/organization-lock and full hub-order integration tests remain pending.
 - [x] T033 Alternatives are queried after the return transaction commits, only on `HUB_FULL`.
 - [x] T034 Full-hub retry grants only one extension; completed repeat at the same hub is idempotent and repeat at another hub returns `TRIP_COMPLETED_AT_OTHER_HUB`, with no second fleet or settlement call. `EndTripConcurrencyIT` proves simultaneous same-trip requests complete idempotently and emit one lifecycle transition.
-- [ ] T035 RED+GREEN isolation: other organization hub/trip 404 identical; non-BYPASSRLS two-organization test
+- [~] T035 Partial: `EndTripConcurrencyIT` runs with PostgreSQL RLS and verifies a trip owned by another organization is hidden as `TRIP_NOT_FOUND`, while an owner choosing a hub owned by another organization gets `HUB_NOT_FOUND`; both leave the vehicle unchanged. Route-level HTTP contracts and explicit non-BYPASSRLS verification remain pending.
 - [ ] T036 RED+GREEN AC4 and the 422/404 order
 - [ ] T037 After commit: reassignment of future bookings (WW-30 `reassignBooking` via the event, no lock held) for a maintenance return, and lost-event sweep case. Checkpoint: AC1 maintenance branch green
 
@@ -72,6 +72,7 @@
 - `EndTripServiceTest.completedReturnIsIdempotentAtTheSameHubAndRefusesAnotherHub` passed; `fullHubCommitsOneExtensionAndReturnsAlternativesOnEveryRetry` verifies a repeated `HUB_FULL` response does not grant another extension. Concurrent request coverage remains open.
 - `DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` now exercises the real `Reconciler` for failed and successful retry attempts; the integration class passed all four tests.
 - `EndTripConcurrencyIT.simultaneousEndRequestsCompleteAndReturnTheTripExactlyOnce` passed on Testcontainers PostgreSQL: two synchronized end calls returned the completed trip, produced exactly one `TRIP_ENDED` lifecycle row, and left the vehicle available at a hub with capacity 1.
+- `EndTripConcurrencyIT` now passes 3/3: the concurrent end oracle plus the two cross-organization service/RLS boundaries in T035. The isolation assertions verify no fleet state change on refusal; HTTP route-level tenant contracts remain pending.
 
 ## Dependencies
 
