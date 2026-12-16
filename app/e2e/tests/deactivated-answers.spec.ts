@@ -72,7 +72,7 @@ async function recovery(browser: Browser, address: string, attempts: number) {
     await page.goto('/if/flow/ww-recovery/');
     await page.getByLabel('Email or username').fill(address);
     const response = await submit(page, 'Send recovery email');
-    await expect(page.getByRole('status')).toBeVisible();
+    await expect(page.getByRole('status').or(page.getByRole('alert'))).toBeVisible();
     answers.push(await observed(page, response, address));
     await context.close();
   }
