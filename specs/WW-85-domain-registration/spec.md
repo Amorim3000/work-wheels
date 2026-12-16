@@ -96,7 +96,7 @@ Scenarios keep the meaning of each Jira criterion (AC1 to AC6). None was added o
 ### User Story 5 — A deactivated account cannot sign in (P1) — AC5
 
 1. *(AC5, Existing on the stack)* **Given** an account deactivated by WW-86, **When** any request arrives with its old session or token, **Then** it gets no authority (the role gate joins `account.status = 'ACTIVE'`).
-2. *(AC5, PO decision W85-Q9 option B)* **Given** a deactivated account whose Authentik user is still enabled (synchronization `PENDING`), **When** the person signs in with the right password, **Then** the backend ends the attempt at the callback: no session is kept, the browser lands on `/login?error`, and no stale invitation or ADMIN claim re-provisions the account. If the account status cannot be read, the sign-in is refused too (fail closed).
+2. *(AC5, PO decision W85-Q9 option B)* **Given** a deactivated account whose Authentik user is still enabled (synchronization `PENDING`), **When** the person signs in with the right password, **Then** the backend ends the attempt at the callback: no session is kept, the identity provider's session ends as well, the browser lands on `/login?error`, and no stale invitation or ADMIN claim re-provisions the account. If the account status cannot be read, the sign-in is refused too (fail closed).
 3. *(AC5, Existing)* **Given** the Authentik user is disabled, **Then** Authentik refuses the password (`login.spec.ts`, seed user `ex.employee`).
 
 ### User Story 6 — Session expiry asks for sign-in again (P2) — AC6

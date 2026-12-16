@@ -315,6 +315,16 @@ public class AccessSteps {
         assertThat(callback.headers().firstValue("Location")).hasValue(path);
     }
 
+    @Then("the browser is signed out of the identity provider and returns to {string}")
+    public void signedOutOfTheIdentityProvider(String path) {
+        assertThat(callback.headers().firstValue("Location"))
+                .hasValueSatisfying(target ->
+                        assertThat(target)
+                                .startsWith(TestTokens.ISSUER + "end-session/?")
+                                .contains("id_token_hint=")
+                                .endsWith("post_logout_redirect_uri=http://localhost:3000" + path));
+    }
+
     @Then("the session of {string} holds exactly the role {string}")
     public void sessionHolds(String name, String role) {
         String me = browser.get("/api/v1/me").body();

@@ -205,7 +205,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
     # PO decision W85-Q9, option B (2026-12-14).
     Given the person "ana.a" is deactivated and the identity provider does not know it yet
     When "ana.a" signs in through the browser
-    Then the browser is sent to "/login?error"
+    Then the browser is signed out of the identity provider and returns to "/login?error"
     And that browser holds no session
 
   @TEST_pending @AC5
@@ -220,7 +220,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
     Given "carla.a" invited "ana.new@a.example" as "EMPLOYEE" into "Org-A"
     And the person "ana.a" is deactivated and the identity provider does not know it yet
     When "ana.a" signs in through the browser with <claim>
-    Then the browser is sent to "/login?error"
+    Then the browser is signed out of the identity provider and returns to "/login?error"
     And "ana.a" is still deactivated with the same memberships
 
     Examples:

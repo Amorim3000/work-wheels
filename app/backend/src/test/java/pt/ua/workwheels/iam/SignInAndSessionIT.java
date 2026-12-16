@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.willThrow;
 
 import com.jayway.jsonpath.JsonPath;
+import java.net.URLDecoder;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,6 +31,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 import pt.ua.workwheels.organization.JdbcMembershipService;
 import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.support.ContainerSessions;
@@ -98,6 +101,21 @@ class SignInAndSessionIT {
         return browser;
     }
 
+    /**
+     * The identity provider accepted this person, so its own session has to end as well: otherwise
+     * the next "Sign in" would silently bring the same refused person back.
+     */
+    private static void assertSentToSignOutOfTheIdentityProvider(HttpResponse<String> answer) {
+        var target = UriComponentsBuilder.fromUriString(location(answer)).build(true);
+        assertThat(location(answer)).startsWith(TestTokens.ISSUER + "end-session/?");
+        assertThat(target.getQueryParams().getFirst("id_token_hint")).isNotBlank();
+        assertThat(
+                        URLDecoder.decode(
+                                target.getQueryParams().getFirst("post_logout_redirect_uri"),
+                                StandardCharsets.UTF_8))
+                .isEqualTo("http://localhost:3000" + REFUSED);
+    }
+
     private static String location(HttpResponse<String> response) {
         return response.headers().firstValue("Location").orElse(null);
     }
@@ -122,7 +140,7 @@ class SignInAndSessionIT {
      * The browser must hold nothing that works, neither the new cookie nor the one it came with.
      */
     private void assertRefused(HttpBrowser browser, String earlier, HttpResponse<String> answer) {
-        assertThat(location(answer)).isEqualTo(REFUSED);
+        assertSentToSignOutOfTheIdentityProvider(answer);
         assertThat(browser.session()).as("session cookie after a refused sign-in").isNull();
         for (String header : answer.headers().allValues("Set-Cookie")) {
             String value = java.net.HttpCookie.parse(header).get(0).getValue();
@@ -198,7 +216,7 @@ class SignInAndSessionIT {
                                 "email_verified",
                                 true));
 
-        assertThat(location(answer)).isEqualTo(REFUSED);
+        assertSentToSignOutOfTheIdentityProvider(answer);
         assertThat(db.rows(carla)).isEqualTo(before);
         assertThat(status(carla)).startsWith("DEACTIVATED");
         assertThat(invitationStatus(invitation)).isEqualTo("PENDING");
@@ -226,11 +244,8 @@ class SignInAndSessionIT {
     @Test
     void reactivationLetsThePersonSignInAgainWithTheSameRole() {
         db.deactivate(carla);
-        assertThat(
-                        location(
-                                new HttpBrowser(port)
-                                        .signIn(IDP, carla, Instant.now(), CLIENT_MANAGER)))
-                .isEqualTo(REFUSED);
+        assertSentToSignOutOfTheIdentityProvider(
+                new HttpBrowser(port).signIn(IDP, carla, Instant.now(), CLIENT_MANAGER));
         jdbc.sql("UPDATE account SET status = 'ACTIVE', deactivated_at = NULL WHERE subject = ?")
                 .param(carla)
                 .update();
@@ -269,7 +284,10 @@ class SignInAndSessionIT {
                             db.deactivate(person);
                             return null;
                         });
-                assertThat(location(signIn.get())).isIn(SIGNED_IN, REFUSED);
+                HttpResponse<String> outcome = signIn.get();
+                if (!SIGNED_IN.equals(location(outcome))) {
+                    assertSentToSignOutOfTheIdentityProvider(outcome);
+                }
                 deactivation.get();
 
                 assertThat(browser.get("/api/v1/me").statusCode()).isIn(401, 403);
@@ -391,18 +409,14 @@ class SignInAndSessionIT {
                 .findBySubject(carla);
         String bearer = "Bearer " + TestTokens.token(carla, "work-wheels-client-manager");
 
-        for (HttpResponse<String> answer :
-                List.of(
-                        browser.get("/api/v1/vehicles"),
-                        new HttpBrowser(port)
-                                .send(
-                                        "GET",
-                                        "/api/v1/vehicles",
-                                        null,
-                                        Map.of("Authorization", bearer)))) {
-            assertThat(answer.statusCode()).isGreaterThanOrEqualTo(400);
-            assertThat(answer.body()).doesNotContain("synthetic outage");
-        }
+        HttpResponse<String> session = browser.get("/api/v1/vehicles");
+        HttpResponse<String> token =
+                new HttpBrowser(port)
+                        .send("GET", "/api/v1/vehicles", null, Map.of("Authorization", bearer));
+
+        assertThat(session.statusCode()).isEqualTo(403);
+        assertThat(token.statusCode()).isEqualTo(401);
+        assertThat(session.body() + token.body()).doesNotContain("synthetic outage");
     }
 
     // ---- AC1: one first sign-in, one person (C4) ----

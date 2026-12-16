@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { akShell, dbSql, provisionAccount, signIn } from './support/app';
+import { akShell, dbSql, provisionAccount, signIn, signInAs } from './support/app';
+import { PERSONAS } from './support/env';
 
 // WW-85 AC5 (PO decision W85-Q9, option B). login.spec.ts covers the person Authentik already refuses; here the deactivation exists only in
 // Work Wheels, so Authentik accepts the password and the backend has to refuse at the callback.
@@ -29,10 +30,11 @@ test('a person deactivated only in Work Wheels is refused although Authentik acc
   expect((await context.cookies()).filter((c) => c.name === 'ww_session')).toEqual([]);
   expect((await page.request.get('/api/v1/me')).status()).toBe(401);
 
-  // Trying again ends in the same place; it never loops by itself and never gets in.
+  // The Authentik session ended as well: the next sign-in asks who it is, so another person can use this browser.
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/login\?error$/);
-  expect((await page.request.get('/api/v1/me')).status()).toBe(401);
+  await expect(page.getByLabel('Email or username')).toBeVisible();
+  await signInAs(page, 'CLIENT_MANAGER');
+  await expect(page.getByTestId('who')).toHaveText(PERSONAS.CLIENT_MANAGER.name);
   await context.close();
 
   // The premise of the test: Authentik would still have let this person in.

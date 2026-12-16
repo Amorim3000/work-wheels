@@ -35,6 +35,7 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
@@ -78,6 +79,12 @@ public class BrowserSecurityConfiguration {
         logoutHandler.setPostLogoutRedirectUri(publicUrl + "/login");
         logoutHandler.setDefaultTargetUrl("/login");
 
+        // A refused person leaves the identity provider too and comes back to the message; both
+        // addresses are registered in the Authentik blueprint.
+        var refusedHandler = new OidcClientInitiatedLogoutSuccessHandler(registrations);
+        refusedHandler.setPostLogoutRedirectUri(publicUrl + "/login?error");
+        refusedHandler.setDefaultTargetUrl("/login?error");
+
         // The CSRF token lives in the server-side session, so the browser holds no cookie readable
         // by scripts (Sonar S3330).
         // The SPA reads it from GET /api/v1/csrf and sends it in X-XSRF-TOKEN (or `_csrf` in the
@@ -119,6 +126,7 @@ public class BrowserSecurityConfiguration {
                                         refusingDeactivated(
                                                 memberships,
                                                 secureCookie,
+                                                refusedHandler,
                                                 profileRecordingSuccess(
                                                         memberships,
                                                         new ProvisionedJwtConverter(
@@ -183,12 +191,14 @@ public class BrowserSecurityConfiguration {
      * WW-85 AC5 (PO decision W85-Q9, option B): a deactivated account cannot sign in, even while
      * the identity provider still accepts its password because the deactivation has not reached it.
      * Asked before anything else happens to the account. A status that cannot be read refuses as
-     * well. The session the callback created ends here, and the browser only learns that the
-     * sign-in failed.
+     * well. The session the callback created ends here and the one of the identity provider right
+     * after, or "Sign in" would silently bring the same person back. The browser only learns that
+     * the sign-in failed.
      */
     private static AuthenticationSuccessHandler refusingDeactivated(
             MembershipService memberships,
             boolean secureCookie,
+            LogoutSuccessHandler refused,
             AuthenticationSuccessHandler accepted) {
         return (request, response, authentication) -> {
             if (maySignIn(memberships, authentication)) {
@@ -206,7 +216,7 @@ public class BrowserSecurityConfiguration {
             expired.setSecure(secureCookie);
             expired.setMaxAge(0);
             response.addCookie(expired);
-            response.sendRedirect("/login?error");
+            refused.onLogoutSuccess(request, response, authentication);
         };
     }
 

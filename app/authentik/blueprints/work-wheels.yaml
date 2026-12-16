@@ -346,6 +346,10 @@ entries:
         - matching_mode: strict
           url: !Format ["%s/login", !Env [WW_PUBLIC_URL, "http://localhost:3000"]]
           redirect_uri_type: logout
+        # A refused sign-in of a deactivated account ends the Authentik session as well (WW-85).
+        - matching_mode: strict
+          url: !Format ["%s/login?error", !Env [WW_PUBLIC_URL, "http://localhost:3000"]]
+          redirect_uri_type: logout
       grant_types: [authorization_code]
       access_code_validity: minutes=5
       access_token_validity: !Env [WW_ACCESS_TOKEN_VALIDITY, "minutes=15"]
