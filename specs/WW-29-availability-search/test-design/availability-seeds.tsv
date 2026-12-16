@@ -1,5 +1,0 @@
-Type	Hub	Org	Active	State	Relocating	Start	BookingGap	BookingStatus	Battery	Reading	Quota	Telemetry
-Allowed	Requested	Own	Yes	AVAILABLE	No	Now	None	Confirmed	B20	FreshAgeLimit_minus1	Ample	Ok
-Allowed	Requested	Own	Yes	RESERVED	No	Now	None	Confirmed	B19	FreshAgeEqualsLimit	Ample	Ok
-Allowed	Requested	Own	Yes	AVAILABLE	No	Future	None	Confirmed	B0	NeverReported	Ample	Ok
-OtherType	Requested	Own	Yes	AVAILABLE	No	Future	None	Confirmed	B20	FreshAgeLimit_minus1	Ample	Ok
