@@ -13,6 +13,12 @@ Implements [ADR 0004](decisions/0004-authentik.md) as refined by [ADR 0014](deci
 
 Both paths end in the same rule: a role is granted only when the identity has a local membership with that role **and** Authentik claims it. Because the session is re-resolved on each request, a revoked membership applies immediately, not at the next sign-in. `/api/v1/me` returns the same roles for the same person on either path.
 
+## Account status (WW-86)
+
+Before any role is resolved, the gate reads the subject's local account. A `DEACTIVATED` account gets no authority on its next request, on both paths, whatever its token claims; invitation binding and `ADMIN` provisioning refuse it inside their own transaction. Memberships are kept for history. Deactivation then disables the user in Authentik after the local commit (`authentik_core.change_user` on the backend service account), with a persistent retry while Authentik is unreachable; the account stays locally blocked meanwhile (`DEACTIVATED_SYNC_PENDING` in the admin list).
+
+**Pending amendment, not in force.** WW-86 AC3 (an added role applies from the next request) needs business roles to come from local memberships alone (WW86-D01), and WW-86 Q12 proposes that `ADMIN` is provisioned from the Authentik group only for a subject without an account. Both change the rule above and wait for the team's ADR 0014 amendment (text in `specs/WW-86-account-admin/research.md` R2). The code holds both behind `work-wheels.security.business-role-authority=MEMBERSHIPS`; the default, `CLAIMS_AND_MEMBERSHIPS`, is the rule described on this page.
+
 ## Several roles per identity
 
 A membership is one row per `(subject, role)` (migration V6): a person may hold several roles, for example `FLEET_MANAGER` and `ADMIN` (Inês). Rules:
@@ -52,7 +58,7 @@ A membership is one row per `(subject, role)` (migration V6): a person may hold 
 - **Invitation:** inviter calls `POST /api/v1/invitations` → backend creates an Authentik invitation and emails `/if/flow/ww-invitation-enrollment/?itoken=…` → invitee sets a password (policy: 12+ chars, upper, lower, digit) → signed in → first `/me` binds the membership.
 - **Recovery:** `/if/flow/ww-recovery/` → email to the account → link → one explicit confirmation → new password → signed in. Spent or expired links restart the flow at the identification step.
 - **Sign out:** the SPA posts a form to `/logout` with the CSRF token; the backend invalidates the session and redirects to Authentik's end-session endpoint with the ID-token hint → the `ww-invalidation` flow ends the Authentik session → `/login`. A logout without the CSRF token is refused and leaves the session intact. Other tabs are signed out through a `BroadcastChannel`, and any API call after the session ends returns 401 and sends the user to sign-in.
-- **Session lifetime:** the backend session is idle-limited (`WW_SESSION_TIMEOUT`, default 30 min); the Authentik session lasts 8 hours (`ww-user-login`). After the idle limit the next sign-in is silent while the Authentik session lives.
+- **Session lifetime:** the backend session is idle-limited (`WW_SESSION_TIMEOUT`, default 30 min); the Authentik session lasts 8 hours (`ww-user-login`). After the idle limit the next sign-in is silent while the Authentik session lives. A session also ends 8 hours after its sign-in (`work-wheels.security.browser-session-max-age`), however active: its group and `ww_role` claims are those of the sign-in, so a role removed in Authentik reaches the browser at the latest then. Memberships and account status held by Work Wheels are read on every request.
 
 ## Acceptance criteria and traceability
 

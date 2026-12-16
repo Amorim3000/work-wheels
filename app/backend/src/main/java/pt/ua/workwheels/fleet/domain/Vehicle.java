@@ -21,6 +21,7 @@ public record Vehicle(
         boolean active,
         Map<String, String> attributes,
         UUID organizationId,
+        UUID currentHubId,
         Long version) {
     static final Pattern IDENTIFIER_PATTERN = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*$");
     static final Pattern ATTRIBUTE_KEY_PATTERN = Pattern.compile("^[a-z][a-z0-9_]{0,31}$");
@@ -60,6 +61,7 @@ public record Vehicle(
                 VehicleState.AVAILABLE,
                 false,
                 attributes,
+                null,
                 null,
                 null);
     }
@@ -103,12 +105,78 @@ public record Vehicle(
                 active,
                 requestedAttributes,
                 organizationId,
+                currentHubId,
                 version);
     }
 
-    /** Allocation to an organization (US01); nothing else changes. */
+    /**
+     * Allocation to an organization (US01); nothing else changes. A vehicle at a hub must leave it
+     * before its allocation changes (I3: its hub belongs to its organization, XD-13).
+     */
     public Vehicle allocatedTo(UUID organization) {
-        return new Vehicle(id, identifier, type, state, active, attributes, organization, version);
+        if (currentHubId != null && !java.util.Objects.equals(organization, organizationId)) {
+            throw new IllegalStateException("A vehicle at a hub cannot change organization");
+        }
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                state,
+                active,
+                attributes,
+                organization,
+                currentHubId,
+                version);
+    }
+
+    /**
+     * Initial placement preconditions (FR-010, XD-13): allocated, at the operator's location (no
+     * current hub) and not in a trip. The relocation-transit guard is added by WW-33 with its
+     * column.
+     */
+    public boolean placeableFromOperatorLocation() {
+        return organizationId != null && currentHubId == null && state != VehicleState.IN_USE;
+    }
+
+    /**
+     * Parks the vehicle at a hub. Capacity (BR11) and the hub's organization are checked by the
+     * caller under the hub lock; here only the invariants of the vehicle itself.
+     */
+    public Vehicle atHub(UUID hubId) {
+        if (hubId == null) {
+            throw new IllegalArgumentException("A hub id is required");
+        }
+        if (organizationId == null) {
+            throw new IllegalStateException("An unallocated vehicle cannot be at a hub");
+        }
+        if (currentHubId != null && !currentHubId.equals(hubId)) {
+            throw new IllegalStateException("The vehicle is already at another hub");
+        }
+        return new Vehicle(
+                id, identifier, type, state, active, attributes, organizationId, hubId, version);
+    }
+
+    /** Leaves the current hub (trip start, relocation start); no capacity check is needed. */
+    public Vehicle withoutHub() {
+        return new Vehicle(
+                id, identifier, type, state, active, attributes, organizationId, null, version);
+    }
+
+    /**
+     * Seed-only activation (WW-105 FR-019, Reviewer decision D-WW105-21): the product activation
+     * operation is WW-91's; nothing but the synthetic seed calls this.
+     */
+    public Vehicle activatedForSeed() {
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                state,
+                true,
+                attributes,
+                organizationId,
+                currentHubId,
+                version);
     }
 
     /**
@@ -127,6 +195,7 @@ public record Vehicle(
                 active,
                 attributes,
                 organizationId,
+                currentHubId,
                 version);
     }
 

@@ -40,7 +40,7 @@ MVN = docker run --rm -u $$(id -u):$$(id -g) --group-add $$(stat -c %g /var/run/
 endif
 
 # ex.employee is a deactivated account: signing in as it must fail.
-DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin sofia.lima tiago.reis
+DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin ops.admin sofia.lima tiago.reis
 
 .PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build simulator-test scripts-test format lint verify
 

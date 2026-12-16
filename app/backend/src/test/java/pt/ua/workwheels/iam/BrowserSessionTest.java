@@ -320,4 +320,78 @@ class BrowserSessionTest {
                                                 "post_logout_redirect_uri=http://localhost:3000/login")));
         assertThat(session.isInvalid()).isTrue();
     }
+
+    @Test
+    void expiredSessionMutationWithoutCsrfReturns401WhileValidSessionWithoutCsrfReturns403()
+            throws Exception {
+        // 1. Expired (>8h) session without CSRF -> 401 UNAUTHENTICATED (not 403
+        // CSRF_TOKEN_REQUIRED)
+        java.time.Instant nineHoursAgo = java.time.Instant.now().minusSeconds(9 * 3600);
+        var expiredToken =
+                oidcLogin()
+                        .clientRegistration(registrations.findByRegistrationId("authentik"))
+                        .oidcUser(
+                                new org.springframework.security.oauth2.core.oidc.user
+                                        .DefaultOidcUser(
+                                        List.of(new SimpleGrantedAuthority("OIDC_USER")),
+                                        new org.springframework.security.oauth2.core.oidc
+                                                .OidcIdToken(
+                                                "expired-id-token",
+                                                nineHoursAgo,
+                                                nineHoursAgo.plusSeconds(60),
+                                                java.util.Map.of(
+                                                        "sub",
+                                                        "ines",
+                                                        "name",
+                                                        "Ines Duarte",
+                                                        "email",
+                                                        "ines@example.test",
+                                                        "groups",
+                                                        List.of("work-wheels-fleet-manager")))));
+        mvc.perform(post("/api/v1/vehicles").with(expiredToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        // 2. Valid session without CSRF -> 403 CSRF_TOKEN_REQUIRED
+        given(memberships.findBySubject("ines")).willReturn(List.of(fleetManager("ines")));
+        MockHttpSession session = new MockHttpSession();
+        String csrfToken = tokenFor(session);
+        mvc.perform(
+                        post("/api/v1/vehicles")
+                                .with(signedIn("ines", "work-wheels-fleet-manager"))
+                                .session(session))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CSRF_TOKEN_REQUIRED"));
+
+        // 3. Valid session with CSRF -> 200
+        mvc.perform(
+                        post("/api/v1/vehicles")
+                                .with(signedIn("ines", "work-wheels-fleet-manager"))
+                                .session(session)
+                                .header("X-XSRF-TOKEN", csrfToken))
+                .andExpect(status().isOk());
+
+        // 4. Deactivated account (memberships empty) with valid session + CSRF -> 403 ACCESS_DENIED
+        given(memberships.findBySubject("deactivated")).willReturn(List.of());
+        mvc.perform(
+                        post("/api/v1/vehicles")
+                                .with(signedIn("deactivated", "work-wheels-fleet-manager"))
+                                .session(session)
+                                .header("X-XSRF-TOKEN", csrfToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        // 5. Bearer authentication -> 200 without CSRF
+        given(jwtDecoder.decode("valid-bearer"))
+                .willReturn(
+                        org.springframework.security.oauth2.jwt.Jwt.withTokenValue("valid-bearer")
+                                .header("alg", "none")
+                                .subject("ines")
+                                .claim("groups", List.of("work-wheels-fleet-manager"))
+                                .build());
+        mvc.perform(
+                        post("/api/v1/vehicles")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer valid-bearer"))
+                .andExpect(status().isOk());
+    }
 }

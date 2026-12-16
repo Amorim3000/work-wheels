@@ -18,9 +18,15 @@ public interface FleetApi {
     void markUnderMaintenance(UUID vehicleId);
 
     /**
-     * Idempotent by identifier (synthetic data loading): returns the existing vehicle untouched,
-     * else registers it allocated to {@code organizationId} (may be null).
+     * Idempotent by identifier (synthetic data loading only): returns the existing vehicle
+     * untouched, else registers it allocated to {@code organizationId} (may be null) and, when
+     * {@code hubId} is given, places it there under BR11 and activates it. An existing vehicle
+     * whose organization, type, attributes, hub or active flag differ fails the load.
      */
     VehicleRef registerIfAbsent(
-            String identifier, String type, Map<String, String> attributes, UUID organizationId);
+            String identifier,
+            String type,
+            Map<String, String> attributes,
+            UUID organizationId,
+            UUID hubId);
 }

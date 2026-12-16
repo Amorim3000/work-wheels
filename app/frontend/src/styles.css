@@ -85,7 +85,9 @@ button {
 button:hover {
   background: var(--brand-dark);
 }
-button:disabled {
+/* aria-disabled marks a request in flight: a disabled button would drop the keyboard focus. */
+button:disabled,
+button[aria-disabled="true"] {
   opacity: 0.6;
   cursor: wait;
 }
@@ -178,4 +180,22 @@ a {
   .bar {
     gap: 0.5rem;
   }
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1rem;
+}
+caption {
+  text-align: left;
+  margin-bottom: 0.5rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+form.inline {
+  margin-top: 0.75rem;
 }
