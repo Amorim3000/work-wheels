@@ -1,5 +1,5 @@
 diff --git a/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/persistence/JdbcBookingRepository.java b/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/persistence/JdbcBookingRepository.java
-index 70910e7..64cf974 100644
+index b844345..4c6255d 100644
 --- a/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/persistence/JdbcBookingRepository.java
 +++ b/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/persistence/JdbcBookingRepository.java
 @@ -188,6 +188,10 @@ public class JdbcBookingRepository implements BookingStore {
@@ -59,7 +59,7 @@ index 70910e7..64cf974 100644
                          """)
                  .params(
                          organizationId,
-@@ -472,13 +480,12 @@ public class JdbcBookingRepository implements BookingStore {
+@@ -479,13 +487,12 @@ public class JdbcBookingRepository implements BookingStore {
                          FROM booking b
                          JOIN vehicle v ON v.id = b.vehicle_id
                          WHERE b.organization_id = ?
@@ -153,10 +153,10 @@ index 1c9a613..e9dccc7 100644
                  .orElseThrow(() ->
                          new BookingNotFoundException("BOOKING_NOT_FOUND", "Booking not found"));
 diff --git a/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java b/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java
-index 0151e93..2cba894 100644
+index 97b7efd..d3a8b46 100644
 --- a/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java
 +++ b/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java
-@@ -1,15 +1,20 @@
+@@ -1,16 +1,20 @@
  package pt.ua.workwheels.booking.application;
  
 +import io.micrometer.core.instrument.MeterRegistry;
@@ -168,6 +168,7 @@ index 0151e93..2cba894 100644
 +import java.util.ArrayDeque;
  import java.util.ArrayList;
  import java.util.Comparator;
+-import java.util.LinkedHashSet;
 +import java.util.Deque;
  import java.util.List;
  import java.util.Map;
@@ -177,7 +178,23 @@ index 0151e93..2cba894 100644
  import org.springframework.stereotype.Service;
  import org.springframework.transaction.PlatformTransactionManager;
  import org.springframework.transaction.TransactionDefinition;
-@@ -53,6 +58,7 @@ public class AvailabilityService {
+@@ -18,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
+ import pt.ua.workwheels.booking.domain.Availability;
+ import pt.ua.workwheels.booking.domain.BookingInterval;
+ import pt.ua.workwheels.booking.domain.BookingRefusalCode;
++import pt.ua.workwheels.booking.domain.BookingRequestPolicy;
+ import pt.ua.workwheels.booking.domain.QuotaPolicy;
+ import pt.ua.workwheels.fleet.api.CandidateVehicle;
+ import pt.ua.workwheels.fleet.api.HubVehicles;
+@@ -45,6 +50,7 @@ public class AvailabilityService {
+     private static final int MAX_OTHER_HUBS_RETURNED = 3;
+     private static final Duration ALTERNATIVES_BUDGET = Duration.ofMillis(150);
+     private static final Duration HORIZON = Duration.ofDays(30);
++    private static final Duration MIN_FUTURE_LEAD = BookingRequestPolicy.MIN_FUTURE_LEAD;
+ 
+     private final BookingStore repository;
+     private final HubVehicles hubVehicles;
+@@ -54,6 +60,7 @@ public class AvailabilityService {
      private final LatestTelemetryQuery telemetry;
      private final FreshnessPolicy freshnessPolicy;
      private final Clock clock;
@@ -185,7 +202,7 @@ index 0151e93..2cba894 100644
      private final TransactionTemplate readOnlyTx;
  
      public AvailabilityService(
-@@ -64,6 +70,7 @@ public class AvailabilityService {
+@@ -65,6 +72,7 @@ public class AvailabilityService {
              LatestTelemetryQuery telemetry,
              FreshnessPolicy freshnessPolicy,
              Clock clock,
@@ -193,7 +210,7 @@ index 0151e93..2cba894 100644
              PlatformTransactionManager txManager) {
          this.repository = repository;
          this.hubVehicles = hubVehicles;
-@@ -73,6 +80,7 @@ public class AvailabilityService {
+@@ -74,6 +82,7 @@ public class AvailabilityService {
          this.telemetry = telemetry;
          this.freshnessPolicy = freshnessPolicy;
          this.clock = clock;
@@ -201,7 +218,7 @@ index 0151e93..2cba894 100644
          this.readOnlyTx = new TransactionTemplate(txManager);
          this.readOnlyTx.setReadOnly(true);
          this.readOnlyTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-@@ -102,7 +110,7 @@ public class AvailabilityService {
+@@ -103,7 +112,7 @@ public class AvailabilityService {
              Availability.BatteryFacts bf = null;
              if (lt != null) {
                  boolean fresh = !freshnessPolicy.assess(lt, now).stale();
@@ -210,7 +227,7 @@ index 0151e93..2cba894 100644
              }
              facts.add(
                      new Availability.VehicleFacts(
-@@ -130,19 +138,34 @@ public class AvailabilityService {
+@@ -131,19 +140,34 @@ public class AvailabilityService {
              Duration duration,
              BookingRefusalCode refusalCode,
              boolean startsNow) {
@@ -255,27 +272,36 @@ index 0151e93..2cba894 100644
          }
      }
  
-@@ -154,8 +177,8 @@ public class AvailabilityService {
+@@ -155,8 +179,8 @@ public class AvailabilityService {
              Instant start,
              Duration duration,
              BookingRefusalCode refusalCode,
 -            boolean startsNow) {
--        Instant deadline = Instant.now().plus(ALTERNATIVES_BUDGET);
+-        Instant deadline = clock.instant().plus(ALTERNATIVES_BUDGET);
 +            boolean startsNow,
 +            Budget budget) {
          Optional<UseRules> rulesOpt = useRules.rulesFor(organizationId);
          if (rulesOpt.isEmpty()) {
              return Alternatives.EMPTY;
-@@ -178,7 +201,7 @@ public class AvailabilityService {
-                         effectiveQuota,
+@@ -165,7 +189,7 @@ public class AvailabilityService {
+         int effectiveQuota =
+                 quotaQuery.quotaOf(departmentId).map(d -> d.effectiveQuota()).orElse(0);
+         Instant now = clock.instant();
+-        Instant earliestAlternativeStart = now.plus(Duration.ofMinutes(5));
++        Instant earliestAlternativeStart = wholeMinuteFrom(now.plus(MIN_FUTURE_LEAD));
+         Instant horizon = now.plus(HORIZON);
+ 
+         NextFreeStart nextFree =
+@@ -181,7 +205,7 @@ public class AvailabilityService {
                          refusalCode,
+                         earliestAlternativeStart,
                          horizon,
 -                        deadline);
 +                        budget);
  
          List<OtherHub> otherHubs =
                  refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
-@@ -191,7 +214,7 @@ public class AvailabilityService {
+@@ -194,7 +218,7 @@ public class AvailabilityService {
                                  duration,
                                  rules,
                                  startsNow,
@@ -284,17 +310,24 @@ index 0151e93..2cba894 100644
          return new Alternatives(nextFree, otherHubs);
      }
  
-@@ -206,25 +229,32 @@ public class AvailabilityService {
-             int effectiveQuota,
+@@ -210,32 +234,36 @@ public class AvailabilityService {
              BookingRefusalCode refusalCode,
+             Instant earliestStart,
              Instant horizon,
 -            Instant deadline) {
+-        LinkedHashSet<Instant> candidateStarts = new LinkedHashSet<>();
+-        candidateStarts.addAll(
+-                repository.distinctQuotaEndCandidates(
+-                        organizationId, departmentId, start, horizon));
+-        candidateStarts.addAll(
+-                repository.distinctBlockedUntilCandidates(
+-                        organizationId, hubId, type, start, horizon));
 -        List<Instant> probes =
--                refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
--                        ? repository.distinctQuotaEndCandidates(
--                                organizationId, departmentId, start, horizon)
--                        : repository.distinctBlockedUntilCandidates(
--                                organizationId, hubId, type, start, horizon);
+-                candidateStarts.stream()
+-                        .filter(candidate -> !candidate.isBefore(earliestStart))
+-                        .filter(candidate -> !candidate.isAfter(horizon))
+-                        .sorted()
+-                        .toList();
 +            Budget budget) {
 +        Candidates quotaEnds =
 +                new Candidates(after ->
@@ -307,7 +340,7 @@ index 0151e93..2cba894 100644
          List<CandidateVehicle> candidates = hubVehicles.candidates(hubId, type);
 -        int tested = 0;
 -        for (Instant probeStart : probes) {
--            if (tested >= MAX_PROBES || Instant.now().isAfter(deadline)) {
+-            if (tested >= MAX_PROBES || clock.instant().isAfter(deadline)) {
 -                break;
 -            }
 -            tested++;
@@ -315,6 +348,10 @@ index 0151e93..2cba894 100644
 +                refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
 +                        ? quotaEnds.firstAfter(start)
 +                        : vehicleEnds.firstAfter(start);
++        // What gets free before a future booking may start (5 minutes) is offered from then on.
++        if (probeStart != null && probeStart.isBefore(earliestStart)) {
++            probeStart = earliestStart;
++        }
 +        // While the quota is full, nothing can start before the department's next booking ends;
 +        // while no vehicle is free, nothing can start before the next vehicle is ready. Going to
 +        // the next instant of whichever rule refused therefore never skips a possible start.
@@ -330,7 +367,7 @@ index 0151e93..2cba894 100644
                  continue;
              }
              BookingInterval blocked =
-@@ -248,10 +278,48 @@ public class AvailabilityService {
+@@ -259,10 +287,54 @@ public class AvailabilityService {
                          probeEnd.truncatedTo(ChronoUnit.MICROS),
                          res.ranked().size());
              }
@@ -339,6 +376,12 @@ index 0151e93..2cba894 100644
          return null;
      }
  
++    /** Rounded up, so that the suggestion is readable and usually still valid when it is chosen. */
++    private static Instant wholeMinuteFrom(Instant instant) {
++        Instant minute = instant.truncatedTo(ChronoUnit.MINUTES);
++        return minute.equals(instant) ? minute : minute.plus(1, ChronoUnit.MINUTES);
++    }
++
 +    /** Ascending instants read one bounded page at a time, for an instant that only increases. */
 +    private static final class Candidates {
 +        private final Function<Instant, List<Instant>> pageAfter;
@@ -379,7 +422,7 @@ index 0151e93..2cba894 100644
      private List<OtherHub> findOtherHubs(
              UUID organizationId,
              HubView requestedHub,
-@@ -260,15 +328,15 @@ public class AvailabilityService {
+@@ -271,15 +343,15 @@ public class AvailabilityService {
              Duration duration,
              UseRules rules,
              boolean startsNow,
@@ -398,11 +441,11 @@ index 0151e93..2cba894 100644
                          .limit(MAX_OTHER_HUBS_EXAMINED)
                          .toList();
  
-@@ -276,7 +344,7 @@ public class AvailabilityService {
+@@ -287,7 +359,7 @@ public class AvailabilityService {
                  BookingInterval.of(start, start.plus(duration).plus(rules.turnaround()));
          List<OtherHub> result = new ArrayList<>();
          for (HubView hub : orgHubs) {
--            if (result.size() >= MAX_OTHER_HUBS_RETURNED || Instant.now().isAfter(deadline)) {
+-            if (result.size() >= MAX_OTHER_HUBS_RETURNED || clock.instant().isAfter(deadline)) {
 +            if (result.size() >= MAX_OTHER_HUBS_RETURNED || budget.isSpent()) {
                  break;
              }
@@ -424,6 +467,19 @@ index 65c07f9..a1f748e 100644
  
      /** The preceding confirmed booking's unbuffered end and its buffered availability boundary. */
      public record PreviousBookingFacts(Instant bookingEnd, Instant blockedUntil) {}
+diff --git a/app/backend/src/main/java/pt/ua/workwheels/booking/domain/BookingRequestPolicy.java b/app/backend/src/main/java/pt/ua/workwheels/booking/domain/BookingRequestPolicy.java
+index ea39b14..f431e54 100644
+--- a/app/backend/src/main/java/pt/ua/workwheels/booking/domain/BookingRequestPolicy.java
++++ b/app/backend/src/main/java/pt/ua/workwheels/booking/domain/BookingRequestPolicy.java
+@@ -11,7 +11,7 @@ import java.util.List;
+ /** Pure booking request parsing and temporal policy (BR3 and BR26). */
+ public final class BookingRequestPolicy {
+     private static final Duration MAX_HORIZON = Duration.ofDays(30);
+-    private static final Duration MIN_FUTURE_LEAD = Duration.ofMinutes(5);
++    public static final Duration MIN_FUTURE_LEAD = Duration.ofMinutes(5);
+ 
+     public record FieldError(String field, String message) {}
+ 
 diff --git a/app/backend/src/main/resources/db/migration/V23__booking_quota_by_end.sql b/app/backend/src/main/resources/db/migration/V23__booking_quota_by_end.sql
 new file mode 100644
 index 0000000..bf0e72a
@@ -435,6 +491,71 @@ index 0000000..bf0e72a
 +CREATE INDEX booking_department_quota_end
 +    ON booking (department_id, quota_end)
 +    WHERE status IN ('CONFIRMED', 'STARTED');
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/acceptance/BookingSteps.java b/app/backend/src/test/java/pt/ua/workwheels/acceptance/BookingSteps.java
+index 0ac0f49..740680f 100644
+--- a/app/backend/src/test/java/pt/ua/workwheels/acceptance/BookingSteps.java
++++ b/app/backend/src/test/java/pt/ua/workwheels/acceptance/BookingSteps.java
+@@ -63,6 +63,7 @@ public class BookingSteps {
+         departmentId = organization.defaultDepartment();
+         employee =
+                 fixtures.member(
++                        "db-" + UUID.randomUUID(),
+                         organizationId,
+                         departmentId,
+                         pt.ua.workwheels.organization.api.Role.EMPLOYEE);
+@@ -165,8 +166,8 @@ public class BookingSteps {
+         UUID foreignHub = UUID.randomUUID();
+         fixtures.system(() -> {
+             jdbc.sql(
+-                            "INSERT INTO hub (id, organization_id, name, location, physical_capacity, version)"
+-                                    + " VALUES (?, ?, 'Foreign hub', 'Other city', 5, 0)")
++                            "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version)"
++                                    + " VALUES (?, ?, 'Foreign hub', 'Other city', 40.64, -8.65, 5, 0)")
+                     .params(foreignHub, foreign.id())
+                     .update();
+             return null;
+@@ -185,7 +186,9 @@ public class BookingSteps {
+         OrganizationFixtures fixtures = new OrganizationFixtures(jdbc, tx);
+         UUID secondDepartment =
+                 fixtures.department(organizationId, "WW-30 race department " + UUID.randomUUID());
+-        String secondEmployee = fixtures.member(organizationId, secondDepartment, Role.EMPLOYEE);
++        String secondEmployee =
++                fixtures.member(
++                        "db-" + UUID.randomUUID(), organizationId, secondDepartment, Role.EMPLOYEE);
+         fixtures.system(() -> {
+             jdbc.sql("UPDATE department SET quota = 2 WHERE id = ?")
+                     .param(secondDepartment)
+@@ -245,7 +248,7 @@ public class BookingSteps {
+                         .system(() ->
+                                 jdbc.sql(
+                                                 "SELECT count(*) FROM booking WHERE organization_id = ? AND start_at = ?")
+-                                        .params(organizationId, start)
++                                        .params(organizationId, java.sql.Timestamp.from(start))
+                                         .query(Integer.class)
+                                         .single());
+         assertThat(committed).isEqualTo(1);
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/booking/BookingRelocationReassignmentIT.java b/app/backend/src/test/java/pt/ua/workwheels/booking/BookingRelocationReassignmentIT.java
+index 3f6898e..43e5280 100644
+--- a/app/backend/src/test/java/pt/ua/workwheels/booking/BookingRelocationReassignmentIT.java
++++ b/app/backend/src/test/java/pt/ua/workwheels/booking/BookingRelocationReassignmentIT.java
+@@ -90,7 +90,7 @@ class BookingRelocationReassignmentIT {
+     }
+ 
+     @Test
+-    void atomicReassignmentUsesGlobalBatteryPriorityAndLoadsFreshTelemetryForFutureBookings() {
++    void atomicReassignmentPrefersARestedVehicleToOneWithMoreBattery() {
+         Instant start = Instant.now().plus(6, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES);
+         CreateBooking.Result booking = create(start, "br20-reassign-priority");
+         UUID highBatteryShorterGap = registerVehicle("BR20-HIGH");
+@@ -106,7 +106,7 @@ class BookingRelocationReassignmentIT {
+                                 org.id(), sourceVehicleId, Instant.now()));
+ 
+         assertThat(moved).isEqualTo(1);
+-        assertThat(vehicleOf(booking.booking().id())).isEqualTo(highBatteryShorterGap);
++        assertThat(vehicleOf(booking.booking().id())).isEqualTo(lowBatteryThresholdGap);
+     }
+ 
+     @Test
 diff --git a/app/backend/src/test/java/pt/ua/workwheels/booking/BrowserSessionBookingIT.java b/app/backend/src/test/java/pt/ua/workwheels/booking/BrowserSessionBookingIT.java
 new file mode 100644
 index 0000000..38647c2
@@ -551,6 +672,50 @@ index 0000000..38647c2
 +                .isEqualTo(200);
 +    }
 +}
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/booking/CreateBookingIT.java b/app/backend/src/test/java/pt/ua/workwheels/booking/CreateBookingIT.java
+index 3118aa6..3ffeef9 100644
+--- a/app/backend/src/test/java/pt/ua/workwheels/booking/CreateBookingIT.java
++++ b/app/backend/src/test/java/pt/ua/workwheels/booking/CreateBookingIT.java
+@@ -717,8 +717,9 @@ class CreateBookingIT {
+                 .andExpect(status().isCreated());
+     }
+ 
++    /** BR20 revision 2 (decisions/BR20-priority-2026-12-16.md): rested vehicles come first. */
+     @Test
+-    void exactSixtyMinutePreviousBookingGapSwitchesToBatteryPriority() throws Exception {
++    void aSixtyMinuteGapComesBeforeFiftyNineMinutesWithMoreBattery() throws Exception {
+         UUID higherBatteryVehicle = registerEbike("WW-BR20-HIGH");
+         UUID thresholdVehicle = registerEbike("WW-BR20-THRESHOLD");
+         Instant requestStart =
+@@ -742,7 +743,7 @@ class CreateBookingIT {
+                                                 requestStart.toString(),
+                                                 30)))
+                 .andExpect(status().isCreated())
+-                .andExpect(jsonPath("$.vehicle.id").value(higherBatteryVehicle.toString()));
++                .andExpect(jsonPath("$.vehicle.id").value(thresholdVehicle.toString()));
+     }
+ 
+     @Test
+@@ -806,8 +807,9 @@ class CreateBookingIT {
+                 .andExpect(jsonPath("$.vehicle.id").value(sixtyMinuteGap.toString()));
+     }
+ 
++    /** BR20 revision 2 (decisions/BR20-priority-2026-12-16.md): rested vehicles come first. */
+     @Test
+-    void eligibleFiveMinuteGapCanWinByBatteryWhenZeroTurnaroundAllowsIt() throws Exception {
++    void aSixtyMinuteGapComesBeforeAnEligibleFiveMinuteGapWithMoreBattery() throws Exception {
+         UUID fiveMinuteGap = registerEbike("WW-BR20-FIVE-ZERO");
+         UUID sixtyMinuteGap = registerEbike("WW-BR20-SIXTY-LOW");
+         Instant requestStart =
+@@ -831,7 +833,7 @@ class CreateBookingIT {
+                                                 requestStart.toString(),
+                                                 30)))
+                 .andExpect(status().isCreated())
+-                .andExpect(jsonPath("$.vehicle.id").value(fiveMinuteGap.toString()));
++                .andExpect(jsonPath("$.vehicle.id").value(sixtyMinuteGap.toString()));
+     }
+ 
+     private UUID registerEbike(String prefix) {
 diff --git a/app/backend/src/test/java/pt/ua/workwheels/booking/NextFreeStartAfterRefusalIT.java b/app/backend/src/test/java/pt/ua/workwheels/booking/NextFreeStartAfterRefusalIT.java
 new file mode 100644
 index 0000000..533394f
