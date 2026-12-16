@@ -47,12 +47,20 @@
 ## Phase 5 — quality, UI, evidence
 - [x] T050 `BookingArchitectureTest` passes (domain framework-free, other modules only through `api`, adapters not used by application).
 - [~] T051 Partial: Stripe call duration, rate-limit/bulkhead and pending-age metrics are implemented; redaction and meter contract tests remain pending.
-- [~] T052 [P] Playwright + axe flows now cover confirmed-booking start with pending/refused retry messages, immediate use with an idempotency key, plus the WW-88 end/alternative flows. Isolated E2E execution remains pending.
+- [~] T052 [P] Playwright + axe flows cover confirmed-booking start with pending/refused retry messages, immediate use with an idempotency key, plus WW-88 end/alternative flows. All three trip E2E cases passed in the isolated run; the full stack had 131/141 tests pass, with existing unrelated failures.
 - [ ] T053 [P] Opt-in `@Tag("stripe-test-mode")` suite (a person with a test key runs it once; attach the result; confirms S4, S14, S20, S21, S7).
 - [ ] T054 Update `docs`: OpenAPI text, ADR 0007 note and baseline wording by their owners (not by this story); `make docs-build` if docs change.
-- [ ] T055 Run `make test`, `make integration`, `make frontend-build`, `make verify`.
+- [~] T055 Run `make test`, `make integration`, `make frontend-build`, `make verify`. Evidence: unit (927) and lint passed; integration/verify stopped on pre-existing Prometheus once and PostgreSQL connection exhaustion in Cucumber later; frontend tests 251/252 due unrelated Areas expectation. Details below.
 - [ ] T056 Replace every `@TEST_TBD-new-split-of-WW-94-*` tag by the real Xray key created by QA before the features are copied under `app/`; `.github/scripts/xray-preflight.py` accepts nothing else.
 - [ ] T057 AI declaration in the PR (tool and model, what it produced, what was reviewed) per `qa/handoff-contract.md` section 3.
 - [ ] T058 Independent AI review of the PR against the approved criteria; record each finding with the human disposition (accepted, rejected, false positive) and its verification.
 - [ ] T059 Xray execution import on the integrated revision; PO and QA acceptance recorded (QA Manual Checkpoint 2/3). No mandatory scenario stays `@wip` or `@Disabled` at the final revision.
+
+## Verification checkpoint — 2026-12-16
+
+- `make test`: passed, 927 backend unit tests. `make lint`: passed (Spotless, frontend Prettier/TypeScript, Ruff).
+- Billing contract tests passed 4/4, including release retry with the same provider idempotency key after HTTP 500. `FlywayUpgradeIT` passed 16/16 and `TripRlsIT` passed 1/1.
+- The direct full Failsafe run reached 1044 tests. The main integration classes for booking, trip RLS, ledger, fleet and migrations passed; the tail failed in Cucumber after PostgreSQL exhausted connection slots and in one unrelated synthetic-inventory assertion. A clean isolated Cucumber rerun reached all 393 scenarios but existing undefined steps, Mockito matcher misuse and unavailable Authentik caused 3 failures/64 errors.
+- Isolated `make e2e BASE_PROJECT=ww87-88-final PORT_OFFSET=300`: all three trip scenarios passed (start with pending/refusal retry, immediate-use idempotency, return and alternative hub). Overall suite was 131/141; remaining failures were in existing non-trip specs. `make frontend-build` passed 251/252 tests but stopped at the unrelated `Areas.test.ts` relocation-form expectation.
+- The combined `make verify` final outcome is recorded in the latest handoff and AI log. Stripe opt-in execution, start/no-show/reconciliation race matrix, Xray keys/import, independent review/QA approval and PO/QA acceptance remain pending; this log does not claim them complete.
 - Checkpoint 5: PR with requirement trace, evidence honestly labelled (stub vs test mode), no secrets, human approval of the merge.
