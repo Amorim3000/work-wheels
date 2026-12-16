@@ -26,8 +26,14 @@ git merge -q --no-edit "$accounts"
 # Everything WW-29 (with its WW-30 dependency) adds to main, as one change.
 delta=$(git commit-tree "$revision^{tree}" -p "$main" -m "WW-29 $revision over main")
 if ! git cherry-pick "$delta" >/dev/null 2>&1; then
-  conflicts=$(git diff --name-only --diff-filter=U)
-  [ "$conflicts" = app/frontend/src/pages/Areas.tsx ] || { echo "compose: unexpected conflicts: $conflicts"; exit 1; }
+  cucumber=app/backend/src/test/java/pt/ua/workwheels/acceptance/CucumberSpringConfiguration.java
+  for file in $(git diff --name-only --diff-filter=U); do
+    case $file in
+      app/frontend/src/pages/Areas.tsx) ;;
+      "$cucumber") git checkout -q --ours -- "$cucumber" ;; # the scenario clock is added again by the patch below
+      *) echo "compose: unexpected conflict: $file"; exit 1 ;;
+    esac
+  done
   # Both sides only add imports; the dependency heads already import the rest.
   python3 - <<'PY'
 import re

@@ -76,3 +76,38 @@ index 997623c..3df6614 100644
          FakeBookings fakeBookings(JdbcClient jdbc) {
              return new FakeBookings(jdbc);
          }
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/acceptance/CucumberSpringConfiguration.java b/app/backend/src/test/java/pt/ua/workwheels/acceptance/CucumberSpringConfiguration.java
+index 0c171bf..2fe3709 100644
+--- a/app/backend/src/test/java/pt/ua/workwheels/acceptance/CucumberSpringConfiguration.java
++++ b/app/backend/src/test/java/pt/ua/workwheels/acceptance/CucumberSpringConfiguration.java
+@@ -2,11 +2,15 @@ package pt.ua.workwheels.acceptance;
+ 
+ import io.cucumber.spring.CucumberContextConfiguration;
+ import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.test.context.TestConfiguration;
++import org.springframework.context.annotation.Bean;
+ import org.springframework.context.annotation.Import;
++import org.springframework.context.annotation.Primary;
+ import org.springframework.test.context.DynamicPropertyRegistry;
+ import org.springframework.test.context.DynamicPropertySource;
+ import pt.ua.workwheels.organization.IdentityProviderDoubles;
+ import pt.ua.workwheels.support.FleetTestConfiguration;
++import pt.ua.workwheels.support.MutableClock;
+ import pt.ua.workwheels.support.PostgresTestConfiguration;
+ import pt.ua.workwheels.support.PrometheusStub;
+ import pt.ua.workwheels.support.TestJwtConfiguration;
+@@ -24,4 +28,14 @@ public class CucumberSpringConfiguration implements IdentityProviderDoubles {
+     static void prometheus(DynamicPropertyRegistry registry) {
+         registry.add("work-wheels.reporting.prometheus.base-url", PrometheusStub::baseUrl);
+     }
++
++    /** Follows the system clock unless a scenario sets it (WW-29 boundaries are exact minutes). */
++    @TestConfiguration(proxyBeanMethods = false)
++    static class ScenarioClock {
++        @Bean
++        @Primary
++        MutableClock scenarioClock() {
++            return new MutableClock();
++        }
++    }
+ }
