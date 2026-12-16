@@ -154,7 +154,7 @@ test('when the hub has nothing free, its alternatives are real and can be booked
   await accessible(page);
 
   await otherHub.click();
-  await expect(panel.getByRole('heading', { name: /^\d+ vehicles available$/ })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: '1 vehicle available' })).toBeVisible();
   await expect(panel.getByLabel('Hub').locator('option:checked')).toHaveText(site.other);
 
   await search(page, { hub: site.home, start, minutes: 60 });
@@ -171,6 +171,6 @@ test('a refused search explains the field and stays accessible', async ({ page }
   await expect(panel.getByRole('alert').filter({ hasText: 'Check the highlighted fields.' })).toBeVisible();
   await expect(panel.locator('label', { hasText: 'Start' }).getByRole('alert')).toBeVisible();
   await expect(panel.locator('label', { hasText: 'Duration' }).getByRole('alert')).toBeVisible();
-  await expect(panel.getByRole('heading', { name: /vehicles available/i })).toBeHidden();
+  await expect(panel.getByRole('heading', { name: /vehicles? available/i })).toBeHidden();
   await accessible(page);
 });
