@@ -20,6 +20,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.workwheels.booking.application.BookingStore;
+import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingStatus;
@@ -220,29 +221,30 @@ public class JdbcBookingRepository implements BookingStore {
         return map;
     }
 
-    public Map<UUID, Instant> previousBlockedUntilByVehicle(
+    public Map<UUID, Availability.PreviousBookingFacts> previousBookingByVehicle(
             UUID organizationId, List<UUID> vehicleIds, Instant start) {
         if (vehicleIds.isEmpty()) {
             return Map.of();
         }
-        Map<UUID, Instant> map = new HashMap<>();
+        Map<UUID, Availability.PreviousBookingFacts> map = new HashMap<>();
         jdbc.sql(
                         """
-                        SELECT vehicle_id, MAX(blocked_until) AS prev_blocked_until
+                        SELECT DISTINCT ON (vehicle_id) vehicle_id, end_at, blocked_until
                         FROM booking
                         WHERE organization_id = ?
                           AND vehicle_id = ANY(?)
                           AND status IN ('CONFIRMED', 'STARTED')
                           AND blocked_until <= ?
-                        GROUP BY vehicle_id
+                        ORDER BY vehicle_id, blocked_until DESC, end_at DESC, id DESC
                         """)
                 .params(organizationId, vehicleIds.toArray(UUID[]::new), Timestamp.from(start))
                 .query((rs, rowNum) -> {
                     UUID vid = rs.getObject("vehicle_id", UUID.class);
-                    Timestamp ts = rs.getTimestamp("prev_blocked_until");
-                    if (ts != null) {
-                        map.put(vid, ts.toInstant());
-                    }
+                    map.put(
+                            vid,
+                            new Availability.PreviousBookingFacts(
+                                    rs.getTimestamp("end_at").toInstant(),
+                                    rs.getTimestamp("blocked_until").toInstant()));
                     return null;
                 })
                 .list();

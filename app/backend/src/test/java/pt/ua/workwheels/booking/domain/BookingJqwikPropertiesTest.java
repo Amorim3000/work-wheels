@@ -203,15 +203,14 @@ class BookingJqwikPropertiesTest {
     }
 
     @Property(tries = 1_000)
-    void selectedVehicleHasNoStrictlyBetterSlackOrBatteryCandidate(
+    void selectedVehicleMatchesIndependentGlobalPriorityOracleAndIgnoresInputOrder(
             @ForAll("candidateSets") List<VehicleSelector.Candidate> candidates) {
         VehicleSelector.Candidate selected = VehicleSelector.rank(candidates).getFirst();
-        for (VehicleSelector.Candidate other : candidates) {
-            assertThat(slackRank(selected)).isGreaterThanOrEqualTo(slackRank(other));
-            if (slackRank(selected) == slackRank(other)) {
-                assertThat(batteryRank(selected)).isGreaterThanOrEqualTo(batteryRank(other));
-            }
-        }
+        VehicleSelector.Candidate expected = referenceWinner(candidates);
+
+        assertThat(selected).isEqualTo(expected);
+        assertThat(VehicleSelector.rank(reversed(candidates)).getFirst()).isEqualTo(expected);
+        assertThat(VehicleSelector.rank(sortedById(candidates)).getFirst()).isEqualTo(expected);
     }
 
     @Property(tries = 1_000)
@@ -288,7 +287,7 @@ class BookingJqwikPropertiesTest {
                                         "vehicle-" + index,
                                         unlimitedSlack
                                                 ? null
-                                                : Duration.ofMinutes(Math.floorMod(value, 61)),
+                                                : Duration.ofMinutes(Math.floorMod(value, 62)),
                                         batteryUnknown ? null : Math.floorMod(value, 101),
                                         batteryUnknown));
                     }
@@ -305,12 +304,74 @@ class BookingJqwikPropertiesTest {
         return BookingRequestPolicy.parse(instant.toString(), durationMinutes);
     }
 
-    private static long slackRank(VehicleSelector.Candidate candidate) {
-        return candidate.slack() == null ? Long.MAX_VALUE : candidate.slack().toSeconds();
+    private static VehicleSelector.Candidate referenceWinner(
+            List<VehicleSelector.Candidate> candidates) {
+        boolean batteryPriority =
+                candidates.stream()
+                        .map(VehicleSelector.Candidate::gapFromPreviousBooking)
+                        .anyMatch(gap -> gap != null && gap.compareTo(Duration.ofMinutes(60)) >= 0);
+        VehicleSelector.Candidate winner = candidates.getFirst();
+        for (int index = 1; index < candidates.size(); index++) {
+            VehicleSelector.Candidate candidate = candidates.get(index);
+            if (referencePrefers(candidate, winner, batteryPriority)) {
+                winner = candidate;
+            }
+        }
+        return winner;
     }
 
-    private static int batteryRank(VehicleSelector.Candidate candidate) {
-        return candidate.batteryUnknown() ? -1 : candidate.batteryPercent();
+    private static boolean referencePrefers(
+            VehicleSelector.Candidate candidate,
+            VehicleSelector.Candidate current,
+            boolean batteryPriority) {
+        int batteryOrder = compareBattery(candidate, current);
+        int gapOrder = compareGap(candidate, current);
+        int order = batteryPriority ? batteryOrder : gapOrder;
+        if (order == 0) {
+            order = batteryPriority ? gapOrder : batteryOrder;
+        }
+        if (order == 0) {
+            order = candidate.identifier().compareTo(current.identifier());
+        }
+        if (order == 0) {
+            order = candidate.id().compareTo(current.id());
+        }
+        return order < 0;
+    }
+
+    private static int compareBattery(
+            VehicleSelector.Candidate left, VehicleSelector.Candidate right) {
+        if (left.batteryUnknown() != right.batteryUnknown()) {
+            return left.batteryUnknown() ? 1 : -1;
+        }
+        if (left.batteryUnknown()) {
+            return 0;
+        }
+        return Integer.compare(right.batteryPercent(), left.batteryPercent());
+    }
+
+    private static int compareGap(VehicleSelector.Candidate left, VehicleSelector.Candidate right) {
+        if (left.gapFromPreviousBooking() == null || right.gapFromPreviousBooking() == null) {
+            if (left.gapFromPreviousBooking() == null && right.gapFromPreviousBooking() == null) {
+                return 0;
+            }
+            return left.gapFromPreviousBooking() == null ? -1 : 1;
+        }
+        return right.gapFromPreviousBooking().compareTo(left.gapFromPreviousBooking());
+    }
+
+    private static List<VehicleSelector.Candidate> reversed(
+            List<VehicleSelector.Candidate> candidates) {
+        List<VehicleSelector.Candidate> reversed = new ArrayList<>(candidates);
+        java.util.Collections.reverse(reversed);
+        return reversed;
+    }
+
+    private static List<VehicleSelector.Candidate> sortedById(
+            List<VehicleSelector.Candidate> candidates) {
+        return candidates.stream()
+                .sorted(java.util.Comparator.comparing(VehicleSelector.Candidate::id))
+                .toList();
     }
 
     private static BookingInterval shift(BookingInterval interval, int seconds) {
