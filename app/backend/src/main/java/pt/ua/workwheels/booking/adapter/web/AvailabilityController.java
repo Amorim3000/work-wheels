@@ -1,5 +1,7 @@
 package pt.ua.workwheels.booking.adapter.web;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -22,10 +24,14 @@ import pt.ua.workwheels.organization.api.TenantContext;
 @RestController
 @RequestMapping("/api/v1/availability")
 public class AvailabilityController {
-    private final SearchAvailability search;
+    static final String SEARCH_COUNTER = "workwheels.availability.searches";
 
-    public AvailabilityController(SearchAvailability search) {
+    private final SearchAvailability search;
+    private final MeterRegistry meters;
+
+    public AvailabilityController(SearchAvailability search, MeterRegistry meters) {
         this.search = search;
+        this.meters = meters;
     }
 
     @GetMapping
@@ -36,16 +42,33 @@ public class AvailabilityController {
             @RequestParam(required = false) String start,
             @RequestParam(required = false) String durationMinutes) {
         UUID organizationId = TenantContext.current().organizationId();
-        var result =
-                search.search(
-                        new SearchAvailability.Command(
-                                jwt.getSubject(),
-                                organizationId,
-                                hubId,
-                                type,
-                                start,
-                                durationMinutes));
+        SearchAvailability.Result result;
+        try {
+            result =
+                    search.search(
+                            new SearchAvailability.Command(
+                                    jwt.getSubject(),
+                                    organizationId,
+                                    hubId,
+                                    type,
+                                    start,
+                                    durationMinutes));
+        } catch (BookingValidationException ex) {
+            count("validation");
+            throw ex;
+        } catch (BookingNotFoundException ex) {
+            count("hub_not_found");
+            throw ex;
+        }
+        count(
+                result.reason() == null
+                        ? "found"
+                        : result.reason().equals("QUOTA_EXCEEDED") ? "quota" : "empty");
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+    }
+
+    private void count(String outcome) {
+        meters.counter(SEARCH_COUNTER, Tags.of("outcome", outcome)).increment();
     }
 
     @RestControllerAdvice(assignableTypes = AvailabilityController.class)

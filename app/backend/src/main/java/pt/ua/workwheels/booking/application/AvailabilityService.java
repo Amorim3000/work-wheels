@@ -1,5 +1,7 @@
 package pt.ua.workwheels.booking.application;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -53,6 +55,7 @@ public class AvailabilityService {
     private final LatestTelemetryQuery telemetry;
     private final FreshnessPolicy freshnessPolicy;
     private final Clock clock;
+    private final MeterRegistry meters;
     private final TransactionTemplate readOnlyTx;
 
     public AvailabilityService(
@@ -64,6 +67,7 @@ public class AvailabilityService {
             LatestTelemetryQuery telemetry,
             FreshnessPolicy freshnessPolicy,
             Clock clock,
+            MeterRegistry meters,
             PlatformTransactionManager txManager) {
         this.repository = repository;
         this.hubVehicles = hubVehicles;
@@ -73,6 +77,7 @@ public class AvailabilityService {
         this.telemetry = telemetry;
         this.freshnessPolicy = freshnessPolicy;
         this.clock = clock;
+        this.meters = meters;
         this.readOnlyTx = new TransactionTemplate(txManager);
         this.readOnlyTx.setReadOnly(true);
         this.readOnlyTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -130,6 +135,8 @@ public class AvailabilityService {
             Duration duration,
             BookingRefusalCode refusalCode,
             boolean startsNow) {
+        Timer.Sample sample = Timer.start(meters);
+        String outcome = "ok";
         try {
             return readOnlyTx.execute(status ->
                     computeAlternatives(
@@ -142,7 +149,13 @@ public class AvailabilityService {
                             refusalCode,
                             startsNow));
         } catch (RuntimeException e) {
+            outcome = "error";
             return Alternatives.EMPTY;
+        } finally {
+            sample.stop(
+                    Timer.builder("workwheels.availability.alternatives")
+                            .tag("outcome", outcome)
+                            .register(meters));
         }
     }
 

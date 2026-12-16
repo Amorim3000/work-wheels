@@ -14,9 +14,20 @@ type SearchResult = {
   reason: "QUOTA_EXCEEDED" | "NO_VEHICLE_AVAILABLE" | null;
   alternatives: { nextFreeStart: Suggestion | null; otherHubs: AlternativeHub[] } | null;
 };
+type SearchRequest = { hubId: string; type: string; start: string; durationMinutes: number };
 
 export function bookingStart(requestedStart: string, resolvedStart: string): string {
   return requestedStart === "now" ? "now" : resolvedStart;
+}
+
+export function matchesSearchRequest(request: SearchRequest | null, current: SearchRequest): boolean {
+  return (
+    request !== null &&
+    request.hubId === current.hubId &&
+    request.type === current.type &&
+    request.start === current.start &&
+    request.durationMinutes === current.durationMinutes
+  );
 }
 
 export function batteryText(vehicle: Vehicle): string {
@@ -36,6 +47,7 @@ export function Availability({
   const [start, setStart] = useState("now");
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [result, setResult] = useState<SearchResult | null>(null);
+  const [searchedRequest, setSearchedRequest] = useState<SearchRequest | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -55,16 +67,24 @@ export function Availability({
     setBusy(true);
     setError("");
     setFieldErrors({});
+    const request: SearchRequest = {
+      hubId: override?.hubId ?? hubId,
+      type,
+      start: override?.start ?? start,
+      durationMinutes,
+    };
     try {
       const params = new URLSearchParams({
-        hubId: override?.hubId ?? hubId,
-        type,
-        start: override?.start ?? start,
-        durationMinutes: String(durationMinutes),
+        hubId: request.hubId,
+        type: request.type,
+        start: request.start,
+        durationMinutes: String(request.durationMinutes),
       });
       setResult(await api<SearchResult>(`/api/v1/availability?${params}`));
+      setSearchedRequest(request);
     } catch (reason) {
       setResult(null);
+      setSearchedRequest(null);
       if (reason instanceof ApiError) {
         setFieldErrors(Object.fromEntries(reason.fields.map((field) => [field.field, field.message])));
         setError(reason.fields.length ? "Check the highlighted fields." : `Search failed (${reason.code}).`);
@@ -75,6 +95,9 @@ export function Availability({
       setBusy(false);
     }
   }
+
+  const currentRequest = { hubId, type, start, durationMinutes };
+  const resultMatchesInputs = matchesSearchRequest(searchedRequest, currentRequest);
 
   return (
     <section className="panel" aria-label="Search available vehicles">
@@ -130,6 +153,7 @@ export function Availability({
       {error && <p role="alert">{error}</p>}
       {result && (
         <div aria-live="polite">
+          {!resultMatchesInputs && <p role="status">Search inputs changed. Search again to refresh these results.</p>}
           <h3>{result.vehicles.length ? `${result.vehicles.length} vehicles available` : "No vehicles available"}</h3>
           {result.reason === "QUOTA_EXCEEDED" && <p>Your department's quota is full for this interval.</p>}
           {result.reason === "NO_VEHICLE_AVAILABLE" && <p>No vehicle can be booked for the full interval.</p>}
@@ -140,15 +164,15 @@ export function Availability({
               </li>
             ))}
           </ul>
-          {!!result.vehicles.length && onBook && (
+          {!!result.vehicles.length && onBook && resultMatchesInputs && searchedRequest && (
             <button
               type="button"
               onClick={() => {
                 onBook({
-                  hubId: result.hubId,
-                  type: result.type,
-                  start: bookingStart(start, result.start),
-                  durationMinutes,
+                  hubId: searchedRequest.hubId,
+                  type: searchedRequest.type,
+                  start: bookingStart(searchedRequest.start, result.start),
+                  durationMinutes: searchedRequest.durationMinutes,
                 });
                 document.querySelector<HTMLElement>('[aria-label="Bookings"]')?.scrollIntoView();
               }}
@@ -156,7 +180,7 @@ export function Availability({
               Continue to booking
             </button>
           )}
-          {result.alternatives?.nextFreeStart && (
+          {resultMatchesInputs && result.alternatives?.nextFreeStart && (
             <button
               type="button"
               onClick={() => {
@@ -168,7 +192,7 @@ export function Availability({
               Try next free start: {result.alternatives.nextFreeStart.start}
             </button>
           )}
-          {!!result.alternatives?.otherHubs.length && (
+          {resultMatchesInputs && !!result.alternatives?.otherHubs.length && (
             <div>
               <h4>Other hubs</h4>
               <ul>
