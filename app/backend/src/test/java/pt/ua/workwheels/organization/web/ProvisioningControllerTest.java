@@ -3,6 +3,7 @@ package pt.ua.workwheels.organization.web;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -14,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,6 +73,26 @@ class ProvisioningControllerTest {
                                 .content(BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.role").value("EMPLOYEE"));
+    }
+
+    /** WW-85 AC1: nothing the body adds reaches the invitation; only the validated role counts. */
+    @Test
+    void extraFieldsInTheBodyNeverChangeTheInvitation() throws Exception {
+        mvc.perform(
+                        post("/api/v1/invitations")
+                                .with(as("cm-1", "work-wheels-client-manager"))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(
+                                        "{\"email\":\"new@example.test\",\"name\":\"New Person\",\"role\":\"EMPLOYEE\","
+                                                + "\"roles\":[\"ADMIN\"],\"status\":\"ACCEPTED\",\"inviter\":\"someone\"}"))
+                .andExpect(status().isCreated());
+        verify(invitations)
+                .invite(
+                        "cm-1",
+                        Set.of(Role.CLIENT_MANAGER),
+                        new InvitationService.Command(
+                                "new@example.test", "New Person", Role.EMPLOYEE, null, null));
     }
 
     @Test

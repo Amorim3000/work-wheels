@@ -85,11 +85,14 @@ abstract class RunningServer {
     }
 
     Person signIn(String subject, Role... roles) {
+        return signIn(anonymous(), subject, roles);
+    }
+
+    Person signIn(HttpBrowser browser, String subject, Role... roles) {
         String[] groups =
                 java.util.Arrays.stream(roles)
                         .map(r -> "work-wheels-" + r.name().toLowerCase().replace('_', '-'))
                         .toArray(String[]::new);
-        HttpBrowser browser = anonymous();
         browser.signIn(IDP, subject, Instant.now(), Map.of("groups", List.of(groups)));
         return new Person(subject, browser, browser.csrfToken(), TestTokens.token(subject, groups));
     }

@@ -11,8 +11,9 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
 
 /**
- * WW-85 AC3, completeness: every route the running application serves has a row in {@link
- * RouteRegistry}, and every row names a route that exists.
+ * WW-85 AC3, completeness: every controller and actuator route of the running application has a row
+ * in {@link RouteRegistry}, and every row names a route that exists. The sign-in and sign-out
+ * endpoints are filters, not handlers: SignInAndSessionIT and AccessMatrixIT cover them by name.
  */
 class RouteCoverageIT extends RunningServer {
     /** Only reached by an internal error dispatch. */

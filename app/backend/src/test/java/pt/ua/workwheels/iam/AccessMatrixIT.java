@@ -147,7 +147,7 @@ class AccessMatrixIT extends RunningServer {
                 as(people.get(role), mode, route.method(), route.path(), body(route));
 
         if (route.roles().contains(role)) {
-            assertThat(response.statusCode()).as(response.body()).isNotIn(401, 403);
+            assertThat(response.statusCode()).as(response.body()).isNotIn(401, 403).isLessThan(500);
         } else {
             assertProblem(response, route.method(), 403, "ACCESS_DENIED");
             assertThat(rowCounts()).isEqualTo(before);
@@ -274,15 +274,20 @@ class AccessMatrixIT extends RunningServer {
                 "/api/v1/demo//fleet"
             })
     void writingThePathDifferentlyOpensNothing(String path) {
-        assertThat(anonymous().get(path).statusCode()).as("anonymous").isIn(400, 401, 403, 404);
+        assertThat(anonymous().get(path).statusCode()).as("anonymous").isIn(400, 401);
         for (Mode mode : Mode.values()) {
             assertThat(as(people.get(Role.EMPLOYEE), mode, "GET", path, null).statusCode())
                     .as("employee, %s", mode)
-                    .isIn(400, 401, 403, 404);
+                    // 401 with a valid token: the firewall refuses the path before the token is
+                    // read. A 404 would mean that the request got past the rules.
+                    .isIn(400, 401, 403);
         }
     }
 
-    /** The same rewrites on every protected route (property P6 of the test design). */
+    /**
+     * The same rewrites on every protected route (property P6 of the test design). Only a refusal
+     * before the controller counts: a 404 or 422 would mean that the request got past the rules.
+     */
     @ParameterizedTest
     @MethodSource("protectedRows")
     void noRewriteOfAProtectedPathIsServedToAnAnonymousCaller(Route route) {
@@ -302,7 +307,7 @@ class AccessMatrixIT extends RunningServer {
                         "/actuator/health/..;" + plain)) {
             assertThat(anonymous().send(route.method(), path, body(route), Map.of()).statusCode())
                     .as("%s %s", route.method(), path)
-                    .isGreaterThanOrEqualTo(400);
+                    .isIn(400, 401);
         }
     }
 
@@ -325,7 +330,7 @@ class AccessMatrixIT extends RunningServer {
     // ---- AC3c: CSRF ----
 
     private Person allowedOn(Route route) {
-        return people.get(route.roles().iterator().next());
+        return people.get(route.roles().stream().sorted().findFirst().orElseThrow());
     }
 
     @ParameterizedTest
@@ -386,9 +391,11 @@ class AccessMatrixIT extends RunningServer {
 
     @Test
     void theTokenIsRenewedAtSignInAndDiesAtSignOut() {
-        Person first = signIn(people.get(Role.FLEET_MANAGER).subject(), Role.FLEET_MANAGER);
         var browser = anonymous();
         String beforeSignIn = browser.csrfToken();
+        // The same browser signs in, so a token that survived the sign-in would be seen.
+        Person first =
+                signIn(browser, people.get(Role.FLEET_MANAGER).subject(), Role.FLEET_MANAGER);
         assertThat(first.csrf()).isNotEqualTo(beforeSignIn);
         assertProblem(
                 first.browser()
