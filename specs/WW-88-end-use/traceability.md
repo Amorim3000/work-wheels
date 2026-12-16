@@ -1,0 +1,52 @@
+> Status: **PO implementation authorization recorded; independent QA/oracle approval remains pending.** The V23 shared schema and partial trip aggregate foundation exist; no WW-88 acceptance scenario has been implemented or executed. WW-95 remains the only existing Test; new keys are placeholders for QA, and no Xray execution or acceptance is claimed.
+
+# Traceability: WW-88
+
+## Umbrella Test and its split
+
+Existing Test: **WW-95** "AT-US19 — End a use: hub capacity, overtime charge, no duplicate ledger entry" (To Do, labels `split-per-ac`, `domain-billing`, not executed). Its title still says "overtime charge"; the body moves overtime to WW-122 (WW-118). It must be split per acceptance criterion before implementation. Its five approved-coverage items map as:
+
+| WW-95 item | Maps to | Note |
+| --- | --- | --- |
+| 1 Return to a full hub, extension once, also after the grace | AC2 | covered |
+| 2 Vehicle location (no current hub in use; return assigns it; capacity counts by current hub) | AC1 (placement) via D-05 | covered |
+| 3 "No hub with space is prevented by BR23" | none | a **rationale (D-07 discarded), not a testable scenario**. Proposal: do not make it a Test. Replace by a data invariant check inside the AC3 and AC2 tests (after any sequence of returns an organization never has all hubs full while a vehicle is in use), plus WW-105's BR23 tests. QA decides |
+| 4 Concurrent return to the last place | AC3 | covered |
+| 5 Deposit release once; repeated requests do not duplicate (D-03, D-08) | AC1 (release), AC5 | covered; split into two Tests |
+
+**Not covered by WW-95 today:** AC4 (unknown or other-organization hub), AC6 (5-minute and end warnings), the maintenance branch of AC1 (blocking issue). This spec proposes new Tests for them.
+
+## Requirement → AC → scenarios → Xray → level
+
+Source of truth for scenarios: [test-design/oracle-matrix.md](test-design/oracle-matrix.md) (78 scenarios in [features/WW-88-end-use.feature](test-design/features/WW-88-end-use.feature), 59 outline example rows). Status of every scenario: **designed**; none implemented, executed, approved or imported to Xray. `TBD-new (split of WW-95)` = a Test QA must create; no key is invented.
+
+| Requirement | AC | Scenarios (oracle-matrix rows) | Count | Xray Test | Level |
+| --- | --- | --- | ---: | --- | --- |
+| FR-001, FR-004, FR-005, BR10, BR12, BR18, D-04, D-05, XD-03, FR-013, FR-014 | AC1 | valid return; no hub in use, end hub on return; BR18 condition outline; blocking ticket opened during trip; maintenance reassigns future booking; already in maintenance stays; active flag untouched; effective capacity outline; capacity changed since booking; settlement facts once and hook failure rollback; late return; completed trips to reports | 16 | WW-95 item 5 (release), item 2 (location); TBD-new (split of WW-95): AC1 maintenance/BR18; TBD-new (split of WW-95): AC1 effective capacity and hand-off | A, I, U, P, C |
+| FR-016, Q88-5, XD-19 | AC1 | early return and quota (XD-22); old blocking fault (Q88-5); recovered trips in usage (XD-19) | (3 of the 16, `@pending_po`) | TBD-new (as above) | I, A |
+| FR-007, FR-008, BR24, D-06, P-2b | AC2 | full hub refuses and extends; extension once; after grace elapsed; other trips unaffected; alternatives nearest first; deterministic tie order; all other hubs full; retry succeeds; alternative filled before retry; capacity lowered to occupancy; no exceptional capacity (XD-05); overdue trip meets full hub | 14 | WW-95 item 1; (item 3 is a rationale, covered only as the "all other hubs full" guard) | A, U, P |
+| FR-003, FR-009, BR11 | AC3 | two races for the last place; N races with k places; return vs capacity decrease and increase; return vs relocation; relocation of an in-use vehicle refused; different hubs independent; stub admits / refuses; architecture rule | 11 | WW-95 item 4 (the other AC3 scenarios have no Test yet; QA decides) | I, C, A |
+| FR-002, FR-001, FR-015, BR10, ADR 0016, XD-14, XD-16 | AC4 | unknown / other-organization hub, non-leak; not my trip, other organization, `STARTING`; roles; cross-organization parallel and RLS | 9 | TBD-new (split of WW-95): AC4 | A, I |
+| FR-010, FR-011, BR14, D-08, UC4, SLO7 | AC5 | end twice; concurrent duplicates; provider failure outline; down, slow, restart, crash; other hub, overdue, no hold (Q88-2, Q88-3, Q88-6); return vs overdue job | 17 | WW-95 item 5 (idempotency); TBD-new (split of WW-95): AC5 provider failure and restart | A, I |
+| FR-012, BR13, ADR 0012 | AC6 | 5-minute boundaries; 15, 16, 30-minute bookings; "return by HH:MM" (Q88-1); overtime flag boundary; 15-minute reminders (Q88-9); restart, completed, other users; e2e with axe | 11 | TBD-new (split of WW-95): AC6 | U, A, E |
+
+Pending (`@pending_po`, `@pending_afonso`; the AC4 rows for `STARTING`/`START_FAILED` are `@pending_afonso`: the 404 and those trip states are not in any requirement; the extended return-by instant is `@pending_po`): XD-22, XD-19, XD-05, Q88-1, Q88-3, Q88-5, Q88-9, PR #80 Q2; Q88-2, Q88-6, Q88-10 and the empty alternatives list.
+
+**Umbrella to split:** WW-95. Items 1, 2, 4, 5 map as above; item 3 is not a Test. New Tests to create (all `TBD-new (split of WW-95)`): AC1 maintenance/BR18; AC1 effective capacity and hand-off; AC4; AC5 provider failure and restart; AC6. The title "overtime charge" belongs to WW-122.
+
+**Oracles that need approval** (listed in `test-design/README.md`): error codes for AC2/AC4/AC5, the `returnBy` formula and the "nearest = straight-line distance, at most 3" rule, warning offsets, the 5 s reassignment and 2 s provider bounds, round counts. **Oracle correction pending:** none from the cross-story review (the 409 `VEHICLE_BUSY` and `quota_end`-only shrink do not flip an oracle; one XD-22 comment line in the feature file needs re-approval, see the README note).
+
+Overtime amounts, the overdue transition and the recovery ticket are covered by **WW-122** (WW-118), not duplicated here.
+
+## Non-AC rules traced
+
+| Rule | Where |
+| --- | --- |
+| No second capacity rule (R1) | ArchUnit + contract test, `test-strategy.md` |
+| Lock order (booking → trip → vehicle → hub → ledger_entry; differs from the XD-17 text) | integration lock-order helper |
+| Tenant isolation on new columns (XD-16) | two-organization test |
+| Restart and provider failure | integration |
+
+## Origin check
+
+Every FR in `spec.md` has an origin row there. Jira keys used exist in the Jira read of 2026-12-13: WW-24, WW-29..31, WW-33, WW-35, WW-82, WW-84, WW-87, WW-88, WW-89, WW-90, WW-91, WW-95, WW-105, WW-107, WW-116, WW-118, WW-122.

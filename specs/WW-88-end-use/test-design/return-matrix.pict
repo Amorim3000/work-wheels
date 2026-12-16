@@ -1,0 +1,31 @@
+# Draft / Pending independent approval.
+# PICT model for the outcome of POST /trips/{id}/end. Designed, not run. Generate with: pict return-matrix.pict /o:3 (pairwise at least; run order 3 for the starred risk set).
+Hub:           free, lastSlot, full, otherOrg, unknown, malformed
+Trip:          inProgress, overdue, completed, recovered, starting, ofAnotherUser
+Vehicle:       clean, cosmeticTicket, cosmeticFault, blockingTicket, blockingFault, alreadyMaintenance
+Attempt:       first, repeatSameHub, repeatOtherHub
+Extension:     notYetGranted, alreadyGranted
+Provider:      ok, rejects, timeoutExecuted, down
+Role:          employee, manager, anonymous
+
+IF [Role] = "anonymous" THEN [Trip] = "inProgress";
+IF [Role] = "manager" THEN [Trip] = "inProgress";
+IF [Trip] IN {"completed"} THEN [Attempt] <> "first";
+IF [Trip] <> "completed" THEN [Attempt] = "first";
+IF [Hub] IN {"otherOrg","unknown","malformed"} THEN [Extension] = "notYetGranted";
+IF [Trip] IN {"starting","ofAnotherUser","recovered"} THEN [Extension] = "notYetGranted";
+
+# EXPECTED-OUTCOME RULE (first matching row wins; derived from Jira AC1-AC5, BR10-BR14, BR18, BR24, ADR 0016, XD-14 where noted)
+# 1 Role anonymous -> 401, nothing changes
+# 2 Role manager -> 403, nothing changes
+# 3 Trip in {starting, ofAnotherUser} -> 404 TRIP_NOT_FOUND (checked before the hub); for starting: pending (those trip states are in no requirement)
+# 4 Hub in {unknown, malformed, otherOrg} -> 404 HUB_NOT_FOUND (malformed: contract only); nothing changes; no extension
+# 5 Trip = recovered -> 409 TRIP_NOT_ACTIVE
+# 6 Trip = completed, Attempt = repeatSameHub -> 200 same body; no second completion, no second release
+# 7 Trip = completed, Attempt = repeatOtherHub -> no change; the code is pending (Q88-2)
+# 8 Trip = overdue -> pending (Q88-3, PR #80 Q2): asserted only as a consistent state
+# 9 Trip = inProgress, Hub = full -> 409 HUB_FULL; trip active; extension recorded once (Extension alreadyGranted => not granted again, returnBy unchanged); no release
+# 10 Trip = inProgress, Hub in {free, lastSlot} -> 200; trip COMPLETED once; hub occupancy +1;
+#      vehicle state: MAINTENANCE if Vehicle in {blockingTicket, blockingFault, alreadyMaintenance} else AVAILABLE (cosmetic never blocks);
+#      one release row regardless of Provider; Provider <> ok => release PENDING then net single release after retries
+# Hub = lastSlot is the boundary of rule 10: the occupancy after equals the capacity, never above.
