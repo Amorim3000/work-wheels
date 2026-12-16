@@ -109,4 +109,16 @@ class StripeClientTest {
                 RestClientResponseException.class,
                 () -> client.create(2500, "EUR", "trip-1", "ledger-1", "trip:trip-1:DEPOSIT_HOLD"));
     }
+
+    @Test
+    void rejectsUnknownProviderIntentStatus() {
+        server.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .willReturn(
+                                okJson("{\"id\":\"pi_123\",\"status\":\"not_a_stripe_state\"}")));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> client.create(2500, "EUR", "trip-1", "ledger-1", "trip:trip-1:DEPOSIT_HOLD"));
+    }
 }

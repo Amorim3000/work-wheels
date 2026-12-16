@@ -89,3 +89,7 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 ## T012 terminal hold release follow-up — 2026-12-16
 
 `DepositsContractIT.releaseDoesNotChangeFailedOrClosedHold` updates a real PostgreSQL hold to each terminal state and asserts `requestRelease` returns `NOTHING_HELD`, leaves the hold terminal and creates no release intent. Focused Failsafe report: `DepositsContractIT`, 5 tests, 0 failures/errors. This complements existing PENDING, SUCCEEDED and absent-hold cases; ledger concurrency and the full event transition matrix remain open.
+
+## T014 PaymentIntent status validation — 2026-12-16
+
+`StripeClientTest.rejectsUnknownProviderIntentStatus` failed first because `StripeClient` accepted an arbitrary non-empty status. The adapter now accepts only the known PaymentIntent states (`requires_payment_method`, `requires_confirmation`, `requires_action`, `processing`, `requires_capture`, `canceled`, `succeeded`). Focused `StripeClientTest` passed 6/6. Amount validation and the rest of the Stripe fault/redaction matrix remain open.

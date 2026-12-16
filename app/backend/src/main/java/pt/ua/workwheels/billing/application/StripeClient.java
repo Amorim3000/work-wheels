@@ -15,6 +15,16 @@ import org.springframework.web.client.RestClient;
 /** Direct Stripe test-mode HTTP client. Provider errors are deliberately not exposed to callers. */
 @Component
 public class StripeClient {
+    private static final java.util.Set<String> INTENT_STATUSES =
+            java.util.Set.of(
+                    "requires_payment_method",
+                    "requires_confirmation",
+                    "requires_action",
+                    "processing",
+                    "requires_capture",
+                    "canceled",
+                    "succeeded");
+
     public record Intent(String id, String status) {}
 
     private final String secretKey;
@@ -102,7 +112,8 @@ public class StripeClient {
         if (body == null
                 || !(body.get("id") instanceof String id)
                 || !id.startsWith("pi_")
-                || !(body.get("status") instanceof String status)) {
+                || !(body.get("status") instanceof String status)
+                || !INTENT_STATUSES.contains(status)) {
             throw new IllegalStateException("Stripe response was incomplete");
         }
         return new Intent(id, status);
