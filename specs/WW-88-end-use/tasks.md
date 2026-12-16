@@ -18,7 +18,7 @@
 - [x] T021 `NearestHubs` plus unit/property tests: straight-line metres, deterministic name/id order, same organization, free places, excludes refused hub, max 3.
 - [x] T022 `BlockedDecision` and unit tests cover blocking ticket/fault, unknown codes and cosmetic faults.
 - [~] T023 Trip aggregate end/extension guard foundation exists in shared `Trip`; completed repeat and return service remain pending.
-- [~] T024 jqwik properties exist for timing and alternatives. A booking-domain PIT run generated 209 mutants, killed 191 (91%); surviving transition/distance mutants received stronger oracles and a confirming PIT rerun remains pending.
+- [~] T024 jqwik properties exist for timing and alternatives. The confirming booking-domain PIT run generated 209 mutants and killed all 209 (100%; 0 surviving, 0 uncovered); 251 tests ran and measured line coverage was 257/279 (92%).
 
 ## Phase 3: end transaction (US1, US2, US3, US4)
 
@@ -41,18 +41,28 @@
 ## Phase 5: trip read and UI (US5)
 
 - [~] T050 `TripView` exposes return/end facts and warnings from injected clock; API timing/content contract tests remain pending.
-- [~] T051 `[P]` Frontend warning banner, end action, hub selector, full-hub panel, accessible confirmation, 30-second warning refresh and Playwright + axe flows are implemented. Isolated E2E dependency install/execution remains pending.
+- [~] T051 `[P]` Frontend warning banner, end action, hub selector, full-hub panel, accessible confirmation, 30-second warning refresh and Playwright + axe flows are implemented. All three trip E2E cases passed in the isolated run; the full stack had 131/141 tests pass, with existing unrelated failures.
 
 ## Phase 6: conditional and cross-cutting
 
 - [ ] T060 (only after PO answers XD-22) RED+GREEN `quota_end` shrink only; predicate shared with WW-30
 - [~] T061 End/completion/full/maintenance and billing anomaly metrics are implemented; capacity-decision ArchUnit rule and metric tests remain pending.
 - [~] T062 OpenAPI now lists the trip/end refusal codes; trip exception mapping covers `VEHICLE_BUSY` 409 and `BOOKING_BUSY` 503 with `Retry-After: 1`. An exploratory charter and execution remain pending.
-- [ ] T063 Run `make test`, `make integration`, `make frontend-build`, `make verify`; write the handoff with real results
+- [~] T063 Run `make test`, `make integration`, `make frontend-build`, `make verify`; write the handoff with real results. Unit (927) and lint passed; integration/verify stopped on PostgreSQL connection exhaustion in Cucumber after a separate run hit the known Prometheus flake; frontend tests 251/252 due unrelated Areas expectation. Details below.
 - [ ] T064 AI declaration in the PR (`qa/handoff-contract.md` §3, `qa/ai-log-template.md`): tool, model, what it produced
 - [ ] T065 Independent AI review of the PR against the approved criteria; each finding gets a human disposition (finding, severity, file/line, evidence, accepted/rejected/false positive, verification) recorded in the PR
 - [ ] T066 QA creates the real Xray Tests of the WW-95 split; replace every `@TEST_TBD-new-split-of-WW-95` and `@TEST_WW-95` tag with the real key before the features move under `app/` (`xray-preflight.py` needs real keys); import the execution result of the integrated revision
 - [ ] T067 Product Owner and QA acceptance (separate from merge and from CI)
+
+## Verification checkpoint — 2026-12-16
+
+- `make test`: passed, 927 backend unit tests.
+- `make lint`: passed (Spotless, frontend Prettier/TypeScript, Ruff).
+- Focused reporting regression: `TenantContextFilterTest`, `DepartmentUsageApiIT` (12), and `DepartmentUsageWithoutBookingIT` (1) passed after the request filter began setting the managed-organization attribute from the Client Manager membership.
+- Direct Failsafe reports: `DepositsContractIT` 4/4, `TripRlsIT` 1/1, department-usage ITs 13/13, and `FlywayUpgradeIT` 16/16 passed. Full direct Failsafe reached 1044 tests, then Cucumber hit PostgreSQL connection-slot exhaustion (393 errors) and `SyntheticDataLoaderIT` had one unrelated inventory assertion failure; the isolated Cucumber rerun also exposed existing undefined steps, Mockito misuse, and unavailable Authentik.
+- `make frontend-build`: 251/252 tests passed; the existing unrelated `Areas.test.ts` expectation still omits “Relocate a vehicle” under Maintenance, so the build stage did not run.
+- Isolated `make e2e BASE_PROJECT=ww87-88-final PORT_OFFSET=300`: 131/141 passed. All three `tests/trips.spec.ts` scenarios passed. Ten failures were in pre-existing accessibility/account/allocation/department/quota/maintenance specs. The initial offset 40 collided with the separate `ww29aud` stack on port 11923; no other stack was changed.
+- `make verify` final result is recorded in the latest handoff and AI log. No Stripe test credential/run, Xray execution, independent QA approval/review, or acceptance is claimed.
 
 ## Dependencies
 

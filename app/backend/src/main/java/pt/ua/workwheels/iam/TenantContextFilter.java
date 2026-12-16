@@ -55,10 +55,15 @@ class TenantContextFilter extends OncePerRequestFilter {
         scope.map(Scope::organizationId)
                 .ifPresent(id -> request.setAttribute(ReportingAccess.CALLER_ORGANIZATION, id));
         String requestUri = request.getRequestURI();
-        if (requestUri.contains("/api/v1/reporting/")
-                || requestUri.equals("/api/v1/department-usage")) {
+        if (requestUri.contains("/api/v1/reporting/")) {
             reportingAccessOf(authentication)
                     .ifPresent(access -> request.setAttribute(ReportingAccess.ATTRIBUTE, access));
+        }
+        if (requestUri.equals("/api/v1/department-usage")) {
+            managedOrganizationOf(authentication)
+                    .ifPresent(organizationId ->
+                            request.setAttribute(
+                                    ReportingAccess.MANAGED_ORGANIZATION, organizationId));
         }
         if (scope.isEmpty()) {
             chain.doFilter(request, response);
@@ -94,6 +99,23 @@ class TenantContextFilter extends OncePerRequestFilter {
                 .findBySubjectAndRole(Identity.subject(authentication), Role.CLIENT_MANAGER)
                 .map(Membership::organizationId)
                 .map(organizationId -> new ReportingAccess(false, organizationId));
+    }
+
+    private Optional<UUID> managedOrganizationOf(Authentication authentication) {
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof ClaimAccessor)) {
+            return Optional.empty();
+        }
+        boolean isClientManager =
+                authentication.getAuthorities().stream()
+                        .anyMatch(a -> Role.CLIENT_MANAGER.authority().equals(a.getAuthority()));
+        if (!isClientManager) {
+            return Optional.empty();
+        }
+        return memberships
+                .findBySubjectAndRole(Identity.subject(authentication), Role.CLIENT_MANAGER)
+                .map(Membership::organizationId);
     }
 
     private Optional<Scope> scopeOf(Authentication authentication) {
