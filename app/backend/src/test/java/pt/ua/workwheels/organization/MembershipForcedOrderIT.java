@@ -2,6 +2,7 @@ package pt.ua.workwheels.organization;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -199,6 +200,41 @@ class MembershipForcedOrderIT {
 
         verify(bookings, never()).cancelBookingsWithoutTrip(person);
         assertThat(db.rows(person)).hasSize(2);
+    }
+
+    @Test
+    void membershipWritesHappenBeforeEmployeeRemovedSoDepartmentLockIsNeverTakenAfterBooking()
+            throws Exception {
+        String person =
+                db.member(org.id(), org.defaultDepartment(), Role.CLIENT_MANAGER, Role.EMPLOYEE);
+        UUID secondDept = scoped(() -> departments.create(org.id(), "Second")).id();
+        // When employeeRemoved runs, the membership row must ALREADY carry the new department
+        // (proving INSERT/UPDATE membership and its implicit FK FOR KEY SHARE on department
+        // completed BEFORE booking/vehicle locks in PersonBookingsPort).
+        doAnswer(
+                        inv -> {
+                            String storedDept =
+                                    jdbc.sql(
+                                                    "SELECT department_id::text FROM membership WHERE subject = ? AND role = 'CLIENT_MANAGER'")
+                                            .param(person)
+                                            .query(String.class)
+                                            .single();
+                            assertThat(storedDept).isEqualTo(secondDept.toString());
+                            return 0;
+                        })
+                .when(bookings)
+                .cancelBookingsWithoutTrip(person);
+
+        scoped(() ->
+                administration.apply(
+                        "another-manager",
+                        EnumSet.of(Role.CLIENT_MANAGER),
+                        org.id(),
+                        person,
+                        secondDept,
+                        Set.of()));
+
+        verify(bookings).cancelBookingsWithoutTrip(person);
     }
 
     private void removeEmployee(String person) {
