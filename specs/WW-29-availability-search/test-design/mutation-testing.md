@@ -1,10 +1,10 @@
 # Mutation testing (PIT) of the WW-29 classes
 
-The project gate targets `booking.domain` and its thresholds; neither was changed. This is an extra local run on the classes that decide a search. Two runs, on the composed tree:
+The project gate targets `booking.domain` and its thresholds; neither was changed. This is an extra local run on the classes that decide a search. Two runs, on the composed tree (the rules on `bdee749`, the controller on `68aad36`; its class did not change since):
 
 | Classes | Tests | Mutations | Killed | Not covered |
 |---|---|---|---|---|
-| `SearchAvailability`, `AvailabilityService`, `Availability`, `BookingInterval`, `QuotaPolicy`, `VehicleSelector`, `BookingRequestPolicy` | unit tests of `booking.availability` and `booking.domain`, without the property tests | 184 | 182 (99 %) | 0 |
+| `SearchAvailability`, `AvailabilityService`, `Availability`, `BookingInterval`, `QuotaPolicy`, `VehicleSelector`, `BookingRequestPolicy` | unit tests of `booking.availability` and `booking.domain`, without the property tests | 190 | 188 (99 %) | 0 |
 | `AvailabilityController` | `AvailabilityApiIT`, `AvailabilityFailureIT` | 12 | 12 (100 %) | 0 |
 
 The first runs killed 167 of 182 (92 %) and 6 of 12 (50 %). Their survivors led to these tests and one defect:

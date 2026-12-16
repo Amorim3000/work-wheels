@@ -10,7 +10,7 @@ The audit read the code and broke nine rules on purpose before it read the recor
 |---|---|---|---|
 | F1, blocker | Empty searches held one connection and asked for a second: 12 at once stopped for 30 s | alternatives are computed after the first transaction ends | `SearchConnectionPoolIT`, `SearchConnectionUseTest` (RED and GREEN commits) |
 | F2, high | No next free start when quota and vehicle free up at different times | both limits in one ascending walk; in the shared service, also for the 409 of booking | `NextFreeStartTest`, `NextFreeStartAfterRefusalIT` |
-| F3, high | Nine broken rules passed the suite | all detected now, with six more | [negative controls](test-design/negative-controls/README.md), [mutation testing](test-design/mutation-testing.md) |
+| F3, high | Nine broken rules passed the suite | all detected now, with ten more | [negative controls](test-design/negative-controls/README.md), [mutation testing](test-design/mutation-testing.md) |
 | F4, high | PICT rows: 3 of 267 eligible, faults masked each other, the oracle shared code with the fixture | two new models, independent oracle, every row as real search and real booking | [results](test-design/results/README.md) |
 | F5, high | T025, T030 and T040 had disappeared from the tasks | original ids restored, work done | [tasks.md](tasks.md) |
 | F6, high | An expected value was changed to match the output, and quota with bookings was never tested | quota tested one booking at a time and by the oracle | `AvailabilityApiIT`, `AvailabilityAgreementIT` |
@@ -18,7 +18,7 @@ The audit read the code and broke nine rules on purpose before it read the recor
 | F8, medium | A scenario said that a start equal to the current instant acts as `now` (against RQ-22) | scenario and design corrected; later the same day the PO decided that this start *is* immediate, so both were changed again | feature files |
 | F9, medium | k6 counted 404 and 422 as success and checked no structure | every answer compared with the expected one | [performance](test-design/performance/README.md) |
 | F10, medium | Evidence in `/tmp`, composition not reproducible | pinned `compose.sh`, evidence in this folder | [composition](composition/README.md) |
-| F11, medium | Pull request text out of date, nothing pushed | text prepared in the [handoff](handoff.md); not pushed, as instructed | - |
+| F11, medium | Pull request text out of date, nothing pushed | branch pushed and the text of PR #122 rewritten on 2026-12-16, on the PO's instruction | PR #122 |
 | F12, medium | No sign of test-first in the history | separate RED and GREEN commits for every defect corrected here; older history was not rewritten | `git log` |
 | F13, low | The 150 ms limit used the wall clock | corrected first with a monotonic clock; later the same day the PO removed the limit (RQ-21) | `AlternativesCompletionTest` |
 | F14, low | Hubs at the same distance ordered by name | by id, as RQ-12 says | `NearestHubsTest` |
