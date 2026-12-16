@@ -81,3 +81,7 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 ## T032 sequential start retry evidence — 2026-12-16
 
 `TripStartServiceTest.activatesOnlyAfterConfirmedHoldAndRechecksHardSafety` now calls the service twice after the first activation. The retry returns the existing product trip (`created=false`) and does not prepare/execute a second deposit hold. Focused `TripStartServiceTest` passed; HTTP, simultaneous request, and provider-held response tests remain pending.
+
+## T013/T014 lost create response evidence — 2026-12-16
+
+`DepositsContractIT.lostCreateResponseRetriesWithTheSameKeyAndKeepsOneHoldRow` injects provider HTTP 500 on the first create, retries successfully, and asserts one `DEPOSIT_HOLD` ledger row plus two create calls carrying the same trip-scoped idempotency key. The focused billing contract integration class passed 5/5. Replay/mismatch/forgotten-key simulation, full fault matrix, and negative control remain pending.

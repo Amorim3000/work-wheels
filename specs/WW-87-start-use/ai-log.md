@@ -55,3 +55,4 @@ Product decisions are the PO's direct authorization in this session and the link
 
 - The WW-88 billing contract now uses the real `Reconciler` to retry a provider HTTP 500 on a pending release and verify the same provider key is reused. The focused `DepositsContractIT` passed 4/4; this supports WW-87 T016 while leaving process restart, RLS/multi-organization worker isolation, and `SKIP LOCKED` coverage pending.
 - Extended `TripStartServiceTest` to retry after an active trip exists and verify the existing trip is returned without preparing a second hold. Focused test passed; concurrent start/recovery and end-to-end retry cases are still pending.
+- Added a WireMock failure-injection contract: the first hold-create call returns HTTP 500, retry uses the same trip-scoped key, confirms the hold, and leaves one hold ledger row. `DepositsContractIT` passed 5/5. Full replay/mismatch/forgotten-key simulation and SLO7 negative control remain pending.

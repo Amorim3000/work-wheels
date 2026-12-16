@@ -161,6 +161,61 @@ class DepositsContractIT {
     }
 
     @Test
+    void lostCreateResponseRetriesWithTheSameKeyAndKeepsOneHoldRow() {
+        initialize();
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .inScenario("create retry")
+                        .whenScenarioStateIs(Scenario.STARTED)
+                        .willReturn(serverError())
+                        .willSetStateTo("provider recovered"));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .inScenario("create retry")
+                        .whenScenarioStateIs("provider recovered")
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_create_retry\",\"status\":\"requires_payment_method\"}")));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_create_retry/confirm"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_create_retry\",\"status\":\"requires_capture\"}")));
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+
+        HoldPreparation first = inTenant(() -> deposits.prepareHold(request));
+        HoldExecutionOutcome firstExecution =
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(first.claim()));
+        HoldPreparation retry = inTenant(() -> deposits.prepareHold(request));
+        HoldExecutionOutcome retryExecution =
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(retry.claim()));
+        int holds =
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT count(*)::int FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                                .param(tripId)
+                                .query(Integer.class)
+                                .single());
+
+        assertEquals(HoldPreparation.Outcome.NEW, first.outcome());
+        assertEquals(HoldExecutionOutcome.PENDING, firstExecution);
+        assertEquals(HoldPreparation.Outcome.NEW, retry.outcome());
+        assertEquals(HoldExecutionOutcome.SUCCEEDED, retryExecution);
+        assertEquals(1, holds);
+        STRIPE_STUB.verify(
+                2,
+                postRequestedFor(urlEqualTo("/v1/payment_intents"))
+                        .withHeader(
+                                "Idempotency-Key",
+                                equalTo("trip:" + tripId + ":DEPOSIT_HOLD/create")));
+    }
+
+    @Test
     void acceptedHoldAndReleaseReconciliationUseStableProviderKeysAndClearFunds() {
         initialize();
         STRIPE_STUB.stubFor(
