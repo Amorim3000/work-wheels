@@ -48,7 +48,6 @@ public class AvailabilityService {
     private static final int MAX_PROBES = 20;
     private static final int MAX_OTHER_HUBS_EXAMINED = 10;
     private static final int MAX_OTHER_HUBS_RETURNED = 3;
-    private static final Duration ALTERNATIVES_BUDGET = Duration.ofMillis(150);
     private static final Duration HORIZON = Duration.ofDays(30);
     private static final Duration MIN_FUTURE_LEAD = BookingRequestPolicy.MIN_FUTURE_LEAD;
 
@@ -141,25 +140,18 @@ public class AvailabilityService {
             BookingRefusalCode refusalCode,
             boolean startsNow) {
         Timer.Sample sample = Timer.start(meters);
-        Budget budget = new Budget();
         String outcome = "ok";
         try {
-            Alternatives found =
-                    readOnlyTx.execute(status ->
-                            computeAlternatives(
-                                    organizationId,
-                                    departmentId,
-                                    requestedHub,
-                                    type,
-                                    start,
-                                    duration,
-                                    refusalCode,
-                                    startsNow,
-                                    budget));
-            if (budget.spent) {
-                outcome = "budget_spent";
-            }
-            return found;
+            return readOnlyTx.execute(status ->
+                    computeAlternatives(
+                            organizationId,
+                            departmentId,
+                            requestedHub,
+                            type,
+                            start,
+                            duration,
+                            refusalCode,
+                            startsNow));
         } catch (RuntimeException e) {
             outcome = "error";
             return Alternatives.EMPTY;
@@ -179,8 +171,7 @@ public class AvailabilityService {
             Instant start,
             Duration duration,
             BookingRefusalCode refusalCode,
-            boolean startsNow,
-            Budget budget) {
+            boolean startsNow) {
         Optional<UseRules> rulesOpt = useRules.rulesFor(organizationId);
         if (rulesOpt.isEmpty()) {
             return Alternatives.EMPTY;
@@ -204,8 +195,7 @@ public class AvailabilityService {
                         effectiveQuota,
                         refusalCode,
                         earliestAlternativeStart,
-                        horizon,
-                        budget);
+                        horizon);
 
         List<OtherHub> otherHubs =
                 refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
@@ -217,8 +207,7 @@ public class AvailabilityService {
                                 start,
                                 duration,
                                 rules,
-                                startsNow,
-                                budget);
+                                startsNow);
         return new Alternatives(nextFree, otherHubs);
     }
 
@@ -233,8 +222,7 @@ public class AvailabilityService {
             int effectiveQuota,
             BookingRefusalCode refusalCode,
             Instant earliestStart,
-            Instant horizon,
-            Budget budget) {
+            Instant horizon) {
         Candidates quotaEnds =
                 new Candidates(after ->
                         repository.distinctQuotaEndCandidates(
@@ -255,9 +243,7 @@ public class AvailabilityService {
         // While the quota is full, nothing can start before the department's next booking ends;
         // while no vehicle is free, nothing can start before the next vehicle is ready. Going to
         // the next instant of whichever rule refused therefore never skips a possible start.
-        for (int tested = 0;
-                probeStart != null && tested < MAX_PROBES && !budget.isSpent();
-                tested++) {
+        for (int tested = 0; probeStart != null && tested < MAX_PROBES; tested++) {
             Instant probeEnd = probeStart.plus(duration);
             BookingInterval usage = BookingInterval.of(probeStart, probeEnd);
             List<BookingInterval> deptIntervals =
@@ -322,19 +308,6 @@ public class AvailabilityService {
         }
     }
 
-    /** Time allowed for the alternatives, on the registry's monotonic clock (never wall time). */
-    private final class Budget {
-        private final long startedAt = meters.config().clock().monotonicTime();
-        private boolean spent;
-
-        private boolean isSpent() {
-            spent |=
-                    meters.config().clock().monotonicTime() - startedAt
-                            > ALTERNATIVES_BUDGET.toNanos();
-            return spent;
-        }
-    }
-
     private List<OtherHub> findOtherHubs(
             UUID organizationId,
             HubView requestedHub,
@@ -342,8 +315,7 @@ public class AvailabilityService {
             Instant start,
             Duration duration,
             UseRules rules,
-            boolean startsNow,
-            Budget budget) {
+            boolean startsNow) {
         List<HubView> orgHubs =
                 hubs.list(organizationId).stream()
                         .filter(h -> !h.id().equals(requestedHub.id()))
@@ -359,7 +331,7 @@ public class AvailabilityService {
                 BookingInterval.of(start, start.plus(duration).plus(rules.turnaround()));
         List<OtherHub> result = new ArrayList<>();
         for (HubView hub : orgHubs) {
-            if (result.size() >= MAX_OTHER_HUBS_RETURNED || budget.isSpent()) {
+            if (result.size() >= MAX_OTHER_HUBS_RETURNED) {
                 break;
             }
             List<CandidateVehicle> candidates = hubVehicles.candidates(hub.id(), type);

@@ -78,9 +78,9 @@ function isCorrect(response, request) {
   if (JSON.stringify(listed(response).sort()) !== JSON.stringify(request.expected.vehicles)) return false;
   if (request.kind !== "empty") return true;
   const alternatives = alternativesOf(response);
-  // null: the 150 ms budget for alternatives ran out, which the contract allows; a wrong start is never allowed.
+  // The dataset always has a next free start, so a missing one is as wrong as another instant.
   return (
-    alternatives.nextFreeStart === null ||
+    alternatives.nextFreeStart !== null &&
     Date.parse(alternatives.nextFreeStart.start) === Date.parse(request.expected.nextFreeStart)
   );
 }

@@ -19,7 +19,7 @@ SELECTOR = BOOKING + "domain/VehicleSelector.java"
 INTERVAL = BOOKING + "domain/BookingInterval.java"
 CONTROLLER = BOOKING + "adapter/web/AvailabilityController.java"
 
-UNIT = ("AvailabilityTest,SearchDecisionTest,NextFreeStartTest,NearestHubsTest,AlternativesBudgetTest,"
+UNIT = ("AvailabilityTest,SearchDecisionTest,NextFreeStartTest,NearestHubsTest,AlternativesCompletionTest,"
         "SearchConnectionUseTest,AvailabilityPropertiesTest,AvailabilityPictTest")
 POSTGRES = "AvailabilitySearchIT,AvailabilityApiIT,AvailabilityAgreementIT,AvailabilityPostgresIT"
 

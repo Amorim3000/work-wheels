@@ -83,7 +83,7 @@ public class InMemoryAvailabilityWorld implements AvailabilityWorld {
     final CountingTransactions transactions = new CountingTransactions();
     final MutableClock clock = new MutableClock();
 
-    /** Time for the alternatives budget: it only moves when a test moves it. */
+    /** Elapsed time as the metrics see it: it only moves when a test moves it. */
     final MockClock stopwatch = new MockClock();
 
     final SimpleMeterRegistry meters = new SimpleMeterRegistry(SimpleConfig.DEFAULT, stopwatch);

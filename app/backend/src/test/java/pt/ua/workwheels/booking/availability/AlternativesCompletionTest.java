@@ -14,10 +14,10 @@ import pt.ua.workwheels.booking.availability.AvailabilityScenario.Rules;
 import pt.ua.workwheels.booking.availability.AvailabilityScenario.Slot;
 
 /**
- * RQ-21: the alternatives are limited to 150 ms and never change or fail the search. The time is
- * the registry's monotonic clock, moved by hand, so the tests do not depend on the machine.
+ * RQ-21: the alternatives have no time limit of their own, only the limits on how much is examined
+ * ({@link NextFreeStartTest}, {@link NearestHubsTest}), and their failure never fails the search.
  */
-class AlternativesBudgetTest {
+class AlternativesCompletionTest {
     private static final AvailabilityScenario NOTHING_FREE =
             new AvailabilityScenario(
                     Rules.DEFAULT,
@@ -38,43 +38,16 @@ class AlternativesBudgetTest {
     }
 
     @Test
-    void exactlyOneHundredAndFiftyMillisecondsIsStillWithinTheBudget() {
-        // Two fleet reads happen before the last check: the decision's and the next start's.
-        int[] reads = {0};
+    void slowReadsNeverShortenTheAlternatives() {
         world.onFleetRead =
                 () -> {
-                    if (++reads[0] == 2) {
-                        world.stopwatch.add(Duration.ofMillis(150));
-                    }
+                    world.stopwatch.add(Duration.ofMinutes(1));
+                    world.clock.advance(Duration.ofMinutes(1));
                 };
         var answer = world.search(NOTHING_FREE.request());
         assertThat(answer.nextFreeStart()).isNotNull();
         assertThat(answer.otherHubs()).containsExactly(new Hub(Place.NEAR, 1));
         assertThat(timed("ok")).isEqualTo(1);
-    }
-
-    @Test
-    void afterTheBudgetTheSearchStillAnswersAndTheCutIsVisibleInTheMetric() {
-        int[] reads = {0};
-        world.onFleetRead =
-                () -> {
-                    if (++reads[0] == 2) {
-                        world.stopwatch.add(Duration.ofMillis(150).plusNanos(1));
-                    }
-                };
-        var answer = world.search(NOTHING_FREE.request());
-        assertThat(answer.reason()).isEqualTo("NO_VEHICLE_AVAILABLE");
-        assertThat(answer.nextFreeStart()).isNull();
-        assertThat(answer.otherHubs()).isEmpty();
-        assertThat(timed("budget_spent")).isEqualTo(1);
-        assertThat(timed("ok")).isZero();
-    }
-
-    @Test
-    void changingTheWallClockDoesNotSpendTheBudget() {
-        world.onFleetRead = () -> world.clock.advance(Duration.ofHours(1));
-        assertThat(world.search(NOTHING_FREE.request()).otherHubs())
-                .containsExactly(new Hub(Place.NEAR, 1));
     }
 
     @Test
