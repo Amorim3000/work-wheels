@@ -446,14 +446,16 @@ public class JdbcBookingRepository implements BookingStore {
                                 }));
     }
 
-    public List<ReassignableBooking> findWithdrawnConfirmedBookings(Instant now) {
+    public List<ReassignableBooking> findWithdrawnConfirmedBookings(
+            Instant now, Instant afterStart, UUID afterId) {
         return jdbc.sql(
                         """
-                        SELECT b.id, b.organization_id
+                        SELECT b.id, b.organization_id, b.start_at
                         FROM booking b
                         JOIN vehicle v ON v.id = b.vehicle_id
                         WHERE b.status = 'CONFIRMED'
                           AND b.no_show_deadline > ?
+                          AND (?::timestamptz IS NULL OR (b.start_at, b.id) > (?, ?::uuid))
                           AND (
                               v.active = false
                               OR v.state IN ('MAINTENANCE', 'RETIRED')
@@ -464,11 +466,16 @@ public class JdbcBookingRepository implements BookingStore {
                         ORDER BY b.start_at ASC, b.id ASC
                         LIMIT 200
                         """)
-                .param(Timestamp.from(now))
+                .params(
+                        Timestamp.from(now),
+                        afterStart == null ? null : Timestamp.from(afterStart),
+                        afterStart == null ? null : Timestamp.from(afterStart),
+                        afterId)
                 .query((rs, rowNum) ->
                         new ReassignableBooking(
                                 rs.getObject("id", UUID.class),
-                                rs.getObject("organization_id", UUID.class)))
+                                rs.getObject("organization_id", UUID.class),
+                                rs.getTimestamp("start_at").toInstant()))
                 .list();
     }
 

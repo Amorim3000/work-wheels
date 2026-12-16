@@ -11,12 +11,17 @@ import java.util.List;
 /** Pure booking request parsing and temporal policy (BR3 and BR26). */
 public final class BookingRequestPolicy {
     private static final Duration MAX_HORIZON = Duration.ofDays(30);
+    public static final Duration MIN_FUTURE_LEAD = Duration.ofMinutes(5);
 
     public record FieldError(String field, String message) {}
 
     public record Request(boolean startsNow, Instant explicitStart, Duration duration) {
         public Instant effectiveStart(Instant now) {
             return startsNow ? now : explicitStart;
+        }
+
+        public boolean startsImmediatelyAt(Instant now) {
+            return startsNow || explicitStart.equals(now);
         }
     }
 
@@ -82,12 +87,22 @@ public final class BookingRequestPolicy {
         }
 
         validateStartNotPast(request, now);
+        validateFutureLead(request, now);
     }
 
     /** Past starts without an idempotency key are rejected during request validation. */
     public static void validateStartNotPast(Request request, Instant now) {
         if (!request.startsNow() && request.explicitStart().isBefore(now)) {
             throw invalidStart("must not be in the past");
+        }
+    }
+
+    /** A future reservation must start at least five minutes after the request reference time. */
+    public static void validateFutureLead(Request request, Instant now) {
+        if (!request.startsNow()
+                && request.explicitStart().isAfter(now)
+                && request.explicitStart().isBefore(now.plus(MIN_FUTURE_LEAD))) {
+            throw invalidStart("must be at least 5 minutes in the future");
         }
     }
 

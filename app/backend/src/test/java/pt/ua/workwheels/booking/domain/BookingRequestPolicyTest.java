@@ -86,4 +86,26 @@ class BookingRequestPolicyTest {
 
         assertThat(request.explicitStart()).isEqualTo(Instant.parse("2026-12-15T10:00:00Z"));
     }
+
+    @Test
+    void requiresFiveMinutesForFutureStartsAndTreatsTheReferenceInstantAsImmediate() {
+        var immediate = BookingRequestPolicy.parse(NOW.toString(), 30);
+        var fourMinutes = BookingRequestPolicy.parse(NOW.plusSeconds(239).toString(), 30);
+        var exactFiveMinutes = BookingRequestPolicy.parse(NOW.plusSeconds(300).toString(), 30);
+        var later = BookingRequestPolicy.parse(NOW.plusSeconds(301).toString(), 30);
+
+        assertThat(immediate.startsImmediatelyAt(NOW)).isTrue();
+        assertThatThrownBy(
+                        () -> BookingRequestPolicy.validate(fourMinutes, Duration.ofHours(2), NOW))
+                .isInstanceOf(BookingRequestPolicy.ValidationException.class)
+                .satisfies(error -> {
+                    var validation = (BookingRequestPolicy.ValidationException) error;
+                    assertThat(validation.code()).isEqualTo("VALIDATION_FAILED");
+                    assertThat(validation.fields())
+                            .extracting(BookingRequestPolicy.FieldError::field)
+                            .containsExactly("start");
+                });
+        BookingRequestPolicy.validate(exactFiveMinutes, Duration.ofHours(2), NOW);
+        BookingRequestPolicy.validate(later, Duration.ofHours(2), NOW);
+    }
 }

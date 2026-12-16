@@ -114,6 +114,24 @@ describe("api (session cookie client)", () => {
     await expect(api("/api/v1/me")).rejects.toEqual(expect.objectContaining({ status: 502, code: "ERROR" }));
   });
 
+  it("preserves validation fields and booking alternatives from refusal responses", async () => {
+    const body = {
+      code: "OVERLAP",
+      fields: [{ field: "start", message: "too soon" }],
+      alternatives: {
+        nextFreeStart: { start: "2030-01-01T10:00:00Z", end: "2030-01-01T10:30:00Z", vehicleCount: 1 },
+        otherHubs: [{ hubId: "hub-2", name: "North", distanceMeters: 500, vehicleCount: 2 }],
+      },
+    };
+    server({ status: 409, body });
+    await expect(api("/api/v1/bookings", { method: "POST", body: {} })).rejects.toMatchObject({
+      status: 409,
+      code: "OVERLAP",
+      fields: body.fields,
+      alternatives: body.alternatives,
+    });
+  });
+
   it("rejects a successful status whose body is not JSON instead of returning it as data", async () => {
     vi.stubGlobal(
       "fetch",

@@ -218,7 +218,8 @@ class InMemoryBookings implements BookingStore {
     }
 
     @Override
-    public List<ReassignableBooking> findWithdrawnConfirmedBookings(Instant now) {
+    public List<ReassignableBooking> findWithdrawnConfirmedBookings(
+            Instant now, Instant afterStart, UUID afterId) {
         throw unused();
     }
 }

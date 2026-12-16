@@ -113,7 +113,7 @@ public class SearchAvailability {
                         "QUOTA_EXCEEDED".equals(result.reason())
                                 ? BookingRefusalCode.QUOTA_EXCEEDED
                                 : BookingRefusalCode.VEHICLE_UNAVAILABLE,
-                        decision.request().startsNow());
+                        decision.request().startsImmediatelyAt(result.evaluatedAt()));
         return new Result(
                 result.hubId(),
                 result.type(),
@@ -174,13 +174,14 @@ public class SearchAvailability {
             }
         }
         Instant now = clock.instant();
-        // A wrong duration must not hide a start that is past or too late (FR-002).
+        // A wrong duration must not hide a start that is past, too near or too late (FR-002).
         BookingRequestPolicy.Request startProbe =
                 parsed == null ? startAlone(command.start()) : parsed;
         if (startProbe != null) {
             try {
                 BookingRequestPolicy.validateHorizon(startProbe, now);
                 BookingRequestPolicy.validateStartNotPast(startProbe, now);
+                BookingRequestPolicy.validateFutureLead(startProbe, now);
             } catch (BookingRequestPolicy.ValidationException e) {
                 for (BookingRequestPolicy.FieldError error : e.fields()) {
                     errors.add(
@@ -252,7 +253,7 @@ public class SearchAvailability {
                                     command.type(),
                                     blocked,
                                     start,
-                                    parsed.startsNow(),
+                                    parsed.startsImmediatelyAt(now),
                                     rules.minBatteryPercent(),
                                     Availability.EligibilityMode.LIVE),
                             facts);

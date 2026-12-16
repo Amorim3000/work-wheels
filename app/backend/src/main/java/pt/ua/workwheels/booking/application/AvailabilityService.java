@@ -22,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingRefusalCode;
+import pt.ua.workwheels.booking.domain.BookingRequestPolicy;
 import pt.ua.workwheels.booking.domain.QuotaPolicy;
 import pt.ua.workwheels.fleet.api.CandidateVehicle;
 import pt.ua.workwheels.fleet.api.HubVehicles;
@@ -49,6 +50,7 @@ public class AvailabilityService {
     private static final int MAX_OTHER_HUBS_RETURNED = 3;
     private static final Duration ALTERNATIVES_BUDGET = Duration.ofMillis(150);
     private static final Duration HORIZON = Duration.ofDays(30);
+    private static final Duration MIN_FUTURE_LEAD = BookingRequestPolicy.MIN_FUTURE_LEAD;
 
     private final BookingStore repository;
     private final HubVehicles hubVehicles;
@@ -187,6 +189,7 @@ public class AvailabilityService {
         int effectiveQuota =
                 quotaQuery.quotaOf(departmentId).map(d -> d.effectiveQuota()).orElse(0);
         Instant now = clock.instant();
+        Instant earliestAlternativeStart = wholeMinuteFrom(now.plus(MIN_FUTURE_LEAD));
         Instant horizon = now.plus(HORIZON);
 
         NextFreeStart nextFree =
@@ -200,6 +203,7 @@ public class AvailabilityService {
                         rules,
                         effectiveQuota,
                         refusalCode,
+                        earliestAlternativeStart,
                         horizon,
                         budget);
 
@@ -228,6 +232,7 @@ public class AvailabilityService {
             UseRules rules,
             int effectiveQuota,
             BookingRefusalCode refusalCode,
+            Instant earliestStart,
             Instant horizon,
             Budget budget) {
         Candidates quotaEnds =
@@ -243,6 +248,10 @@ public class AvailabilityService {
                 refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
                         ? quotaEnds.firstAfter(start)
                         : vehicleEnds.firstAfter(start);
+        // What gets free before a future booking may start (5 minutes) is offered from then on.
+        if (probeStart != null && probeStart.isBefore(earliestStart)) {
+            probeStart = earliestStart;
+        }
         // While the quota is full, nothing can start before the department's next booking ends;
         // while no vehicle is free, nothing can start before the next vehicle is ready. Going to
         // the next instant of whichever rule refused therefore never skips a possible start.
@@ -281,6 +290,12 @@ public class AvailabilityService {
             probeStart = vehicleEnds.firstAfter(probeStart);
         }
         return null;
+    }
+
+    /** Rounded up, so that the suggestion is readable and usually still valid when it is chosen. */
+    private static Instant wholeMinuteFrom(Instant instant) {
+        Instant minute = instant.truncatedTo(ChronoUnit.MINUTES);
+        return minute.equals(instant) ? minute : minute.plus(1, ChronoUnit.MINUTES);
     }
 
     /** Ascending instants read one bounded page at a time, for an instant that only increases. */

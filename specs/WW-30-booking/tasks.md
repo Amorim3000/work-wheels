@@ -17,10 +17,10 @@
 - [x] T013 GREEN `BookingInterval`, `RefusalClassifier` (PO-approved RQ-01) and `BookingDeadlines.noShowDeadline = min(start + noShow, end)` (PO-approved RQ-03).
 - [~] T014 RED `QuotaPolicyTest`; seeded checks compare peak to an independent boundary enumerator and check quota monotonicity; jqwik adds 1,000-try P02/P06 and request-window shrink properties. Full generated state-fold/reference suite remains partial.
 - [x] T015 GREEN `QuotaPolicy.peak`.
-- [x] T016 RED `VehicleSelectorTest`; 500 deterministic candidate permutations and 1,000 jqwik candidate sets check the updated P12 global ranking oracle (2026-12-16). New focused tests cover the inclusive 60-minute switch, raw booking end versus buffered boundary, unknown/stale battery, and order-independent three-plus candidate selection.
+- [x] T016 RED `VehicleSelectorTest`; 500 deterministic candidate permutations and 1,000 jqwik candidate sets checked BR20 revision 1's global ranking oracle (2026-12-16). **Historical and superseded:** revision 2 replaces that oracle with two priority groups; current tests and reruns are tracked below.
 - [x] T017 GREEN `VehicleSelector`; `Availability` now carries paired preceding `end_at`/`blocked_until` facts so the selector uses the unbuffered gap while eligibility retains the buffered interval.
 - [x] T018 `Booking` aggregate transitions: immutable `swapVehicle` and `cancel(Instant now, CancelReason reason)` are covered by 4 unit tests; creation remains owned by `CreateBooking`, not a domain factory.
-- [x] T019 PIT configured on `booking.domain`; report retained under `test-design/pit/results/`: 84/84 killed, 0 survivors/no-coverage, 93% line coverage. Run used the isolated dependency composition.
+- [x] T019 PIT configured on `booking.domain`; historical report retained under `test-design/pit/results/`: 84/84 killed, 0 survivors/no-coverage, 93% line coverage. **Not evidence for BR20 revision 2 or the changed code; rerun is tracked below.**
 
 **Checkpoint 1:** BR1, BR2, BR22 unit rules and BR3 policy are implemented; RED/GREEN commits exist for the original domain tests and request policy. A bounded deterministic property sample and PIT report exist; designed jqwik properties and full domain coverage remain incomplete.
 
@@ -54,7 +54,7 @@
 
 ## Phase 5 — Advanced and non-functional
 - [~] T050 [P] PICT refusal matrix: all 732 generated vectors execute against `POST /api/v1/bookings` with a fixed test clock, synthetic fixtures, independent allowed-fault sets, no-persistence checks, and foreign-tenant non-disclosure; generation checks report 404/404 pairs and 120/84 full-factorial rows. The quota/time/status and role/tenant/operation API matrices are not executed: their source design leaves `lowered_below_use`/`COMPLETED_early` or role `403` outcomes explicitly unresolved/proposed, so a passing oracle cannot be asserted without QA/PO decisions.
-- [~] T051 [P] 13 jqwik properties run 1,000 tries each; five deterministic seeded JUnit checks run 500 cases each. Coverage includes independent quota peak, half-open quota, two-sided buffer boundaries, duration/horizon/offset parsing, quota/window monotonicity, BR20 global selection against a separate reference winner and reversed/id-sorted candidate lists, and a stateful quota/cancellation invariant. API metamorphics cover offset equivalence, refusal no-op (PICT), quota-usage stability, and alternative feasibility; full P01/P03/P04/reference-fold and generated API stateful sequences remain open. The BR20 oracle addition still needs independent QA review.
+- [~] T051 [P] 13 jqwik properties run 1,000 tries each; five deterministic seeded JUnit checks run 500 cases each. Coverage includes independent quota peak, half-open quota, two-sided buffer boundaries, duration/horizon/offset parsing, quota/window monotonicity, BR20 revision 2's two-group selection against a separate reference winner and reversed/id-sorted candidate lists, and a stateful quota/cancellation invariant. API metamorphics cover offset equivalence, refusal no-op (PICT), quota-usage stability, and alternative feasibility; full P01/P03/P04/reference-fold and generated API stateful sequences remain open. The BR20 oracle addition still needs independent QA review.
 - [x] T052 [P] Booking UI, Playwright journey and axe (SLO8, T8): final isolated `make e2e BASE_PROJECT=ww30-recovered PORT_OFFSET=40` on the updated booking source passed 120/120 scenarios; the booking journey and screen axe checks passed. The command removed its own project containers, volumes and network. Log: `/tmp/ww30-composition-recovered/.ww30-make-e2e-final-fastpath.log`.
 - [~] T053 Update `app/load/k6-booking-flow.js`; SLO1 run on the WW-84 dataset.
 - [ ] T054 [P] Optional TLC pilot if QA agrees (RQ-20).
@@ -70,8 +70,25 @@
 - [ ] T064 Convergence step: corrected commit and final CI run on the final SHA (row 7).
 - [ ] T065 Human merge of the PR into `main`, then Xray execution imported with the 8 Tests (WW-45 excluded) on the integrated `main` revision (`xray-preflight.py` requires `push` on `main`); new Tests created by QA for the gaps and every `TBD-new-...` tag replaced by the real key before moving features to `app/`.
 - [~] T066 PO and QA acceptance. A merge alone does not close the story.
-- [x] T067 PO decision change (2026-12-16): BR20's conditional global priority, raw `end_at` gap semantics, unchanged eligibility, and unchanged final tie-breaks are recorded in `decisions/BR20-priority-2026-12-16.md`; implementation and focused creation/reassignment tests are updated. The refreshed oracle requires independent QA review and synchronization to Product Spec/Jira/Xray; no QA approval is claimed.
+- [x] T067 PO decision revision 1 (2026-12-16): conditional global priority, raw `end_at` gap semantics, unchanged eligibility, and unchanged final tie-breaks were recorded. **Revision 1 is explicitly revoked by the PO's revision 2 later on 2026-12-16**; see the decision record and current correction tracker below.
 - [x] T068 Final `make verify` for the BR20 follow-up passed on code/test commit `7c72dd5a08d7689da7a75c47db1a8936d9edce4a`: 861 backend unit and 1,023 integration/Cucumber tests, 0 failures/errors; frontend 249 and production build, simulator 6, setup-env 10, Prometheus and strict docs passed. Log: `/tmp/ww30-br20-make-verify.log`; detailed handoff records scope and E2E applicability. New oracles remain subject to independent review.
 
 
 `[!]` records a missed sequence requirement; it is not a completed task. `[~]` means the listed behavior exists but the full task evidence/acceptance is incomplete. Human review, main CI, merge, Xray execution and final acceptance remain external gates.
+
+## Independent-review corrections and PO decisions — 2026-12-16
+
+- [x] Record BR20 revision 2: two priority groups, with all >=60 minute/unlimited gaps above <60 minute gaps; group-specific keys and preserved tie-breaks. This explicitly supersedes the earlier same-day global-priority decision.
+- [x] Record the fixed five-minute minimum for future starts; exact clock-reference instants remain immediate; no configuration or automatic conversion to immediate.
+- [x] RED/GREEN on the new BR20 examples and five-minute domain boundary using the isolated recovered composition. Independent reference oracle and jqwik P12 updated.
+- [x] Fix after-commit event dispatch, open sweep listing in REQUIRES_NEW, and paginate the sweep using (start_at,id) keysets.
+- [x] Merge vehicle-release and quota-release candidate instants when computing next-free alternatives; expose and apply returned alternatives in the booking form.
+- [x] Apply local organization fixture rules 90/30/20/5 and add tagged AC3–AC8 Cucumber scenarios.
+- [ ] Execute fresh focused integration probes: lock timeout, alternatives/actual acceptance, event reassign/no substitute, and Cucumber AC1–AC8.
+- [ ] Execute 200 contenders across multiple departments for 50 rounds with real lock contention; run isolated control with both vehicle locks and exclusion constraint removed, then restore and verify source hash.
+- [ ] Execute the defined 96-row quota PICT matrix; resolve/differentiate cases with undecided refusal precedence.
+- [ ] Run PIT after BR20 revision 2 and document M12, equivalents, and RLS redundancy; do not reuse historical 84/84 as current evidence.
+- [ ] Add/execute deterministic BR19 transfer interleavings, snapshot/isolation/idempotency concurrency assertions, listener concurrent interaction, >200-row starvation regression, and real API booking E2E.
+- [ ] Review all references and strict docs, execute final make verify and relevant make e2e, update handoff/disposition with fresh logs, and commit only after the final SHA is verified.
+
+Previous T067/T068 describe revision 1 and its verification on an earlier SHA; they are historical only and do not close this review follow-up.
