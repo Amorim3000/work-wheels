@@ -125,6 +125,15 @@ public class SearchAvailability {
                 alternatives);
     }
 
+    /** The start with the shortest valid duration, or null when the start itself is malformed. */
+    private static BookingRequestPolicy.Request startAlone(String start) {
+        try {
+            return BookingRequestPolicy.parse(start, 1);
+        } catch (BookingRequestPolicy.ValidationException e) {
+            return null;
+        }
+    }
+
     private Decision decide(Command command) {
         UUID departmentId =
                 memberships
@@ -165,10 +174,13 @@ public class SearchAvailability {
             }
         }
         Instant now = clock.instant();
-        if (parsed != null) {
+        // A wrong duration must not hide a start that is past or too late (FR-002).
+        BookingRequestPolicy.Request startProbe =
+                parsed == null ? startAlone(command.start()) : parsed;
+        if (startProbe != null) {
             try {
-                BookingRequestPolicy.validateHorizon(parsed, now);
-                BookingRequestPolicy.validateStartNotPast(parsed, now);
+                BookingRequestPolicy.validateHorizon(startProbe, now);
+                BookingRequestPolicy.validateStartNotPast(startProbe, now);
             } catch (BookingRequestPolicy.ValidationException e) {
                 for (BookingRequestPolicy.FieldError error : e.fields()) {
                     errors.add(
