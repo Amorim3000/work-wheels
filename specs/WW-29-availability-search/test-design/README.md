@@ -9,7 +9,7 @@
 | [features/WW-29-search-booking-agreement.feature](features/WW-29-search-booking-agreement.feature) | agreement between search and the booking-time check; consistency, advisory only |
 | [oracle-matrix.md](oracle-matrix.md) | requirement, AC, scenario, Xray Test, level, data, oracle, result |
 | [concurrency-and-isolation.md](concurrency-and-isolation.md) | 12 concurrency/failure cases, 11 isolation cases, jqwik properties, metamorphic relations, stateful sketch, PIT targets |
-| [availability.pict](availability.pict) | PICT model with the independent oracle |
+| [pict/](pict/) | two PICT models (valid states; one fault per row) and the coverage check |
 | [performance-slo2-design.md](performance-slo2-design.md) | SLO2 design (60 vehicles, 10 000 bookings, 50 users, p95 < 300 ms), design only |
 
 ## Independence statement
@@ -27,7 +27,7 @@ Gherkin syntax & consolidation: validated with `io.cucumber:gherkin:43.0.0` (3 f
 | AC3 | 5 | 13 | 49/50/51 s, never reported, two clocks, now + stale (PO-approved scope), telemetry failure |
 | AC4 | 8 | 8 | next free start, gap too short, horizon, other hubs, quota cause, nothing created |
 | AC5 | 13 | 41 | duration, start, malformed values, hub/type, all errors together, order 422 before 404 |
-| AC6 | 10 | 14 | 404 equality, same identifiers in two orgs, alternatives leak, RLS, role matrix, department |
+| AC6 | 10 | 14 | 404 equality, same hub name in two orgs, alternatives leak, RLS, role matrix, department |
 | Advisory (no AC) | 3 | 3 | no-store, no write, repeatable, extra parameters |
 | Inventory unchanged | 6 | 15 | query-parameter characterization; no pre-change response fixture exists |
 | Agreement and advisory concurrency | 9 | 21 | iff property, ranking, next free start, stale advice, no half-seen booking |

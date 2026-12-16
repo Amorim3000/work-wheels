@@ -41,7 +41,7 @@ Times: clock fixed at 2026-12-14T09:00:00Z; "tomorrow" 2026-12-15. Defaults: max
 | BR3 | AC5 | maximum follows the organization rule | same | A | 45/46 | BR3 "per organization" | 45 ok, 46 422 |
 | XD-14 | AC5/AC6 | order 422 before 404 | same | A | | XD-14 + contract order | 422 |
 | BR17, ADR 0002, §5.2 | AC6 | other organization's hub | TBD-new-split-of-WW-44-AC6 (WW-44 sc.5) | A, C, I | North Depot | §5.2 "must not disclose existence"; XD-14 | 404 HUB_NOT_FOUND identical to a random id |
-| BR17 | AC6 | same identifiers in both orgs | same | I | EB-1 in both | BR17 | only own data |
+| BR17 | AC6 | same hub name in both orgs (identifiers are unique) | same | I | hub "Central" in both | BR17 | only own data |
 | BR17 | AC6 | alternatives leak | same | A | other org hub 100 m away | BR17 | never named or counted |
 | BR17 | AC6 | next free start from own bookings only | same | A | | BR17 | 15:10 |
 | ADR 0016 | AC6 | organization not a parameter | same | A | extra params | ADR 0016 | extra ignored |

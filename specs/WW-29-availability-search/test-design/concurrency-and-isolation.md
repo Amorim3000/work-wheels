@@ -35,7 +35,7 @@ Invariants:
 |---|---|---|---|
 | I-1 | Cross-tenant 404 equality | org B hub vs random id | status 404, same JSON body except `instance`/echoed id; same `Cache-Control`; response size within 0 bytes after normalising the echoed id (no size side channel) |
 | I-2 | RLS safety net | non-BYPASSRLS role, no tenant scope bound | the availability read returns zero vehicle, booking and hub rows; with scope A it returns only A rows; with scope B only B rows |
-| I-3 | Same identifiers in both orgs | EB-1 in A and B, different batteries, B booked | A's list shows A's battery and ignores B's booking; B's likewise |
+| I-3 | Same hub name in both orgs (corrected 2026-12-16: vehicle identifiers are unique across organizations, `uq_vehicle_identifier_ci`) | hub "Central" in A and B, different batteries, B booked | A's list shows A's vehicle and ignores B's booking; B's likewise |
 | I-4 | Alternatives | B hub 100 m from A's hub with free vehicles | never named, counted or used for `nextFreeStart` |
 | I-5 | System-scope reads (`FleetApi.findById`, `LatestTelemetryQuery` open system scope) | A passes only ids it read under its own scope | assert via a spy that the ids handed to those reads were all returned by the scoped read; a foreign id injected into the spy test is never fed back into a result |
 | I-6 | Request parameters cannot widen scope | `organizationId`, `departmentId`, `hubId` of B in query and headers | ignored or 404; result unchanged |
@@ -47,7 +47,7 @@ Invariants:
 
 ## Property-based (jqwik) statements
 Generators: vehicle state/active/relocation/type/hub/org, booking lists (status, interval, own turnaround), rules (max duration, min battery, turnaround), quota, battery and reading age, request. Seeds recorded; shrunk counterexamples saved.
-- **P1 oracle equality**: for every generated state and request the search result equals the independent oracle in `availability.pict` (rules 1-7).
+- **P1 oracle equality**: for every generated state and request the search result equals the independent oracle (`AvailabilityOracle`, rules 1-7 of the oracle matrix).
 - **P2 agreement**: with no concurrency, `search.size >= 1` iff booking accepted; the assigned vehicle equals `search.first`.
 - **P3 monotonicity (metamorphic)**: adding a CONFIRMED booking never adds a vehicle to the result; cancelling one never removes one.
 - **P4 turnaround boundary**: for any existing booking end E and request start S: listed iff `S >= E + turnaround` (and symmetric before a later booking).
@@ -69,7 +69,7 @@ Changed or new Java rules only (the booking module's availability rules). Each m
 - the freshness comparison (`>` vs `>=`) -> 50 s vs 51 s row;
 - the battery threshold (`>=` vs `>`; 19/20) and the "now only" condition;
 - the horizon (`<=` vs `<`) and "past" checks;
-- status filter (Cancelled/Released/Completed counted as blocking);
+- status filter (Cancelled/Released counted as blocking; there is no Completed status);
 - hub equality, organization equality, caller department quota;
 - quota: `>` vs `>=`, counting overlapping bookings instead of simultaneous, including the turnaround in the quota range;
 - ranking comparators (slack, battery, unknown-last, id);
@@ -77,4 +77,4 @@ Changed or new Java rules only (the booking module's availability rules). Each m
 Surviving mutants are reviewed by hand; equivalent mutants are recorded, not hidden.
 
 ## PICT
-`availability.pict`: pairwise over the full model, 3-way over the boundary block (BookingGap x BookingStatus x Start x Reading x Battery). Constraints and the independent oracle are in the file. Generated cases and the PICT seed are kept as evidence; each generated row runs as search AND booking (agreement).
+Two models in [pict/](pict/) replace the first one (2026-12-16), which masked faults: only 3 of its 267 rows had a vehicle that could be listed. `availability-valid.pict` combines valid values only, 3-way over the whole model; `availability-single-fault.pict` breaks exactly one rule per row, 2-way. Seed 29. Each row runs as search AND booking, in memory and on PostgreSQL. `pict/coverage.py` measures the covered combinations without using PICT.

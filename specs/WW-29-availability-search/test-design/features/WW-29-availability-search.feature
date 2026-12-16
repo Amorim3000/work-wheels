@@ -92,7 +92,6 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | CONFIRMED | 2026-12-15T14:10:00Z | 2026-12-15T14:50:00Z | not listed |
       | CANCELLED | 2026-12-15T14:30:00Z | 2026-12-15T15:30:00Z | listed     |
       | RELEASED  | 2026-12-15T14:30:00Z | 2026-12-15T15:30:00Z | listed     |
-      | COMPLETED | 2026-12-15T14:30:00Z | 2026-12-15T15:30:00Z | listed     |
 
   @REQ_WW-29 @AC1 @derived @TEST_TBD-new-split-of-WW-44-AC1
   Scenario: A booking of another employee of the same department blocks the vehicle and its owner is not disclosed
@@ -239,11 +238,11 @@ Feature: Search available vehicles by hub, type and time (WW-29)
 
   @REQ_WW-29 @AC1 @TEST_TBD-new-split-of-WW-44-AC1
   # PO-approved RQ-22: only the literal token "now" invokes immediate-start battery checks; explicit instants use future semantics.
-  # The start-one-minute-ahead boundary is covered by the literal-token decision.
-  Scenario: A start equal to the current instant behaves as "now" for the battery rule
+  # Corrected 2026-12-16: the scenario used to say the opposite of RQ-22. QA has not approved the corrected text yet.
+  Scenario: A start equal to the current instant is a later start, so its battery is not checked
     Given "Outpatient Clinic" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", state "AVAILABLE", active, battery 19, fresh reading
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-14T09:00:00Z", duration 60 minutes
-    Then the vehicle "EB-1" is not listed
+    Then the vehicle "EB-1" is listed with battery 19 percent
 
   @REQ_WW-29 @AC1 @TEST_TBD-new-split-of-WW-44-AC1
   # The minimum is the ORGANIZATION rule, not a global constant (spec.md FR-009).
@@ -567,10 +566,11 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     And the body equals the body of a search for a random unknown hub id except for the "instance" field and the echoed id
 
   @REQ_WW-29 @AC6 @critical @isolation @TEST_TBD-new-split-of-WW-44-AC6
-  Scenario: Same type, same identifiers, same time: only my organization's vehicles influence the result
+  # Corrected 2026-12-16: identifiers are unique across organizations (V5, uq_vehicle_identifier_ci), so the shared name is the hub's.
+  Scenario: Same hub name, same type, same time: only my organization's vehicles influence the result
     Given "Outpatient Clinic" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", AVAILABLE, active, battery 80, fresh reading
-    And "North Depot" of "Camara de Vale Verde" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", AVAILABLE, active, battery 15, fresh reading
-    And the vehicle "EB-1" of "Camara de Vale Verde" has a CONFIRMED booking from "2026-12-15T14:00:00Z" to "2026-12-15T15:00:00Z"
+    And "Camara de Vale Verde" also has a hub "Outpatient Clinic", with the vehicle "NV-1" of type "ELECTRIC_BIKE", AVAILABLE, active, battery 15, fresh reading
+    And the vehicle "NV-1" of "Camara de Vale Verde" has a CONFIRMED booking from "2026-12-15T14:00:00Z" to "2026-12-15T15:00:00Z"
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes
     Then the listed vehicles are exactly "EB-1" of "Hospital da Ria" with battery 80 percent
 
