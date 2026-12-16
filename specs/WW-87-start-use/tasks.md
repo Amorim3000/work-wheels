@@ -28,7 +28,7 @@
 - Checkpoint 2: fleet tests green; in-transit vehicle refused.
 
 ## Phase 3 — trip aggregate and start (US: AC1, AC2, AC3, AC4, AC5, AC8)
-- [~] T030 Partial trip aggregate start/end/extension state foundation and `TripTest`; `TripStartPolicy`, usability policy and jqwik A-01 remain pending.
+- [~] T030 Trip aggregate start/end/extension foundation, `TripTest`, pure `TripStartPolicy` for stored half-open deadline and 45-second admission grace, deterministic boundary tests and two jqwik properties are implemented. Start eligibility/usability integration and jqwik A-01 remain pending.
 - [ ] T031 RED `T/booking/application/TripStartServiceIT` Cucumber `features/booking/start-trip.feature` for AC1, AC2a/b, AC4, AC5, AC8a/b with the stub. GREEN `M/booking/application/TripStartService` (Tx1, two-pass vehicle step, Tx2), `M/booking/adapter/persistence/JdbcTripRepository`, `M/booking/adapter/web/TripController` + `OpenApiConfiguration` codes.
 - [ ] T032 RED `features/booking/immediate-use.feature` (AC3, header rule). GREEN `ImmediateUseService`.
 - [ ] T033 RED `T/booking/StartConcurrencyIT` for the cases C-03, C-05, C-07, C-08, C-09, C-10, C-11, C-14, C-16 of `test-design/concurrency-and-isolation.md`, with latches. GREEN lock order, lease use, swap restarts (full rollback, `reassignBooking`, at most 2).

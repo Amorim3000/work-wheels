@@ -9,7 +9,7 @@
 
 - Brought the prepared WW-87 package from the read-only PR #125 branch into this worktree; did not regenerate spec, plan or test design.
 - Recorded the PO authorization and PR #125 Q-23 decisions in `decisions.md`, updated the related start oracles, and added the WW-94 mapping.
-- Added `Trip`/`TripStatus`, the immutable ledger entry state model and unit tests, and the shared V23 `trip_and_ledger` migration with WW-88 schema fields.
+- Added `Trip`/`TripStatus`, the pure `TripStartPolicy` (stored half-open deadline, in-flight grace/no-show interaction), five boundary tests and two jqwik properties, the immutable ledger entry state model and unit tests, and the shared V23 `trip_and_ledger` migration with WW-88 schema fields.
 - Composed the current local main and local WW-30 base, then the WW-24/WW-33/WW-86 dependency stack; adapted `VehicleRepository`, telemetry/fleet test contract and reporting-access API where the merged branches exposed incompatible interfaces.
 
 ## Decision provenance
@@ -21,6 +21,7 @@ Product decisions are the PO's direct authorization in this session and the link
 - `javac` of the new domain classes: passed.
 - `mvn -q -f app/backend/pom.xml -Dtest=LedgerEntryTest,TripTest test`: passed after correcting the test to assert against the failed aggregate instance.
 - `mvn -q -f app/backend/pom.xml -Dtest=TelemetryServiceTest,LedgerEntryTest,TripTest test`: passed after aligning the dependency test fake with `FleetApi`'s in-use guard.
+- `./mvnw -q -Dtest=TripStartPolicyTest,TripStartPolicyPropertiesTest spotless:apply test` from `app/backend`: passed (5 deterministic tests; jqwik 1,000 + 61 generated/exhaustive checks).
 - `mvn -q -f app/backend/pom.xml -Dtest=TripTest,LedgerEntryTest -Dit.test=FlywayUpgradeIT#tripAndLedgerMigrationCreatesTenantProtectedSharedTables verify`: passed; 6 focused unit tests and the selected V1–V23 Testcontainers migration scenario passed.
 - `make verify BASE_PROJECT=ww87-88 PORT_OFFSET=40`: Spotless, frontend lint/typecheck and Ruff passed; backend unit suite reached 867 tests with one failure in `PrometheusMetricsSourceTest.anOrganizationIsAskedForByIdAndHasNoLagYet`. Isolated rerun reproduces missing WireMock requests; implementation and test are unchanged from local `main` `63b6ada`, so this is a pre-existing WW-117 failure, not a WW-87 change. The remaining verify stages did not run after backend failure.
 - `make e2e BASE_PROJECT=ww87-88 PORT_OFFSET=40`: images built; isolated E2E stack failed health startup because Authentik remained unhealthy; the Makefile removed its own containers and volumes. Playwright did not run.
