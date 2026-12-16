@@ -1,6 +1,5 @@
 package pt.ua.workwheels.fleet.adapter.persistence;
 
-import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;

@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval. Approver: none.** Status vocabulary: the scenarios and oracles are **designed** (`test-design/`); nothing is implemented, executed, approved or imported to Xray. Keys: the only existing Xray key is WW-94; every other key is `TBD-new (split of WW-94)`. Scenario ids are those of [test-design/features/WW-87-start-use.feature](test-design/features/WW-87-start-use.feature); the detailed oracle matrix is [test-design/oracle-matrix.md](test-design/oracle-matrix.md), and this file must match it.
+> Status: **PO implementation authorization recorded; independent QA/oracle approval remains pending.** Partial code and test results are recorded in `handoff.md`; most scenarios remain designed only and no Xray execution or acceptance is claimed. Keys: WW-94 is the existing Xray Test; all split keys remain placeholders.
 
 # Traceability — WW-87
 
@@ -10,7 +10,7 @@ WW-94 "AT-US18 — Start a use: battery, ownership, idempotent deposit hold" is 
 |---|---|
 | 1 accepted hold before activation | AC1 |
 | 2 battery below minimum, unknown or stale; equivalent vehicle tried, otherwise refused | AC2 |
-| 3 refused hold: `PAYMENT_REFUSED`, no trip, booking remains until no-show limit | AC8a |
+| 3 refused hold: `PAYMENT_REFUSED`, no trip; immediate-use booking is cancelled, future booking remains until no-show limit | AC8a |
 | 4 timeout: no trip, entry `PENDING`, retry with the same key | AC8b |
 | 5 pending hold reconciliation when the booking ends without a trip | AC8c |
 | 6 idempotency: duplicate starts or retries create one trip and one hold | AC4 |

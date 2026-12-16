@@ -104,17 +104,33 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(13);
+        assertThat(result.migrationsExecuted).isEqualTo(23);
     }
 
     @Test
     void tripAndLedgerMigrationCreatesTenantProtectedSharedTables() throws Exception {
         var result = flyway("trip_ledger", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(scalar("trip_ledger", "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'trip'")).isEqualTo("true");
-        assertThat(scalar("trip_ledger", "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'ledger_entry'")).isEqualTo("true");
-        assertThat(scalar("trip_ledger", "SELECT count(*) FROM information_schema.columns WHERE table_name = 'trip' AND column_name IN ('actual_end','end_hub_id','full_hub_extension_at')")).isEqualTo("3");
-        assertThat(scalar("trip_ledger", "SELECT count(*) FROM pg_indexes WHERE schemaname = 'trip_ledger' AND indexname = 'uq_ledger_trip_kind'")).isEqualTo("1");
+        assertThat(
+                        scalar(
+                                "trip_ledger",
+                                "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'trip'"))
+                .isEqualTo("t");
+        assertThat(
+                        scalar(
+                                "trip_ledger",
+                                "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'ledger_entry'"))
+                .isEqualTo("t");
+        assertThat(
+                        scalar(
+                                "trip_ledger",
+                                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'trip_ledger' AND table_name = 'trip' AND column_name IN ('actual_end','end_hub_id','full_hub_extension_at')"))
+                .isEqualTo("3");
+        assertThat(
+                        scalar(
+                                "trip_ledger",
+                                "SELECT count(*) FROM pg_indexes WHERE schemaname = 'trip_ledger' AND indexname = 'uq_ledger_trip_kind'"))
+                .isEqualTo("1");
     }
 
     @Test
@@ -170,7 +186,7 @@ class FlywayUpgradeIT {
         var result = flywayAs(user, password, schema, "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(3); // V10, V11, and V12
+        assertThat(result.migrationsExecuted).isEqualTo(14); // V10 to V23
         assertThat(
                         scalar(
                                 schema,
@@ -207,7 +223,7 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(8); // V5 to V12
+        assertThat(result.migrationsExecuted).isEqualTo(19); // V5 to V23
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -278,7 +294,7 @@ class FlywayUpgradeIT {
         var result = flyway("relocation_upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(2); // V20 and V21
+        assertThat(result.migrationsExecuted).isEqualTo(4); // V20 to V23
         assertThat(
                         scalar(
                                 "relocation_upgrade",

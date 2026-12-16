@@ -91,9 +91,9 @@ public class TelemetryService implements TelemetryIngestion {
                         observation.locked(),
                         observation.faultCodes(),
                         observation.observedAt());
-                // A blocking fault (ADR 0013) takes the vehicle out of service now, unless it is in
-                // use: a trip is not interrupted (WW-107 D-04). Recovery never clears maintenance.
-                // Every fault waits in the outbox, in this same transaction,
+                // A blocking fault (ADR 0013) takes the vehicle out of service, except during a
+                // trip (WW-107 D-04): there the ticket blocks it after the return. Recovery never
+                // clears maintenance. Every fault waits in the outbox, in this same transaction,
                 // until maintenance opens its ticket (WW-28, decision E2).
                 List<FaultCatalog.Entry> reported = byCategory(observation.faultCodes());
                 if (!reported.isEmpty()) {
@@ -101,7 +101,8 @@ public class TelemetryService implements TelemetryIngestion {
                             ref.id(), observation.hubId(), observation.observedAt(), reported, now);
                 }
                 if (FaultCatalog.blocks(observation.faultCodes())) {
-                    fleet.markUnderMaintenanceUnlessInUse(ref.id());
+                    fleet.markUnderMaintenanceUnlessInUse(
+                            ref.id(), new MaintenanceChange(null, null));
                     log.info(
                             "Vehicle {} has blocking fault codes {}: out of service unless in a trip",
                             ref.identifier(),

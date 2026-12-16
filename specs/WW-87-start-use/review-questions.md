@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval.** Only genuinely open items. Owners: PO, Afonso (story assignee and developer), Francisco, Nuno, QA. The decisions D-xx/P-x were recorded by Afonso in WW-107 (Jira comments 10120/10121) with no separate PO approval artifact; an independent confirmation is requested for them. Nothing here is approved on anyone's behalf. Each question: options, a concrete example, a recommendation, the consequence.
+> Status: **PO implementation authorization recorded; independent QA/oracle approval remains pending.** Product answers published on PR #125 are recorded with provenance in `decisions.md`; do not treat this implementation authorization as a QA review or acceptance.
 
 # Review questions — WW-87
 
@@ -6,9 +6,9 @@
 
 ## Product (PO)
 
-**Q-01 No-show deadline and what is frozen at acceptance (BR21 and Jira AC6 against XD-09).** Options: A start + no-show (literal BR21); B `min(start + no_show, end)` (XD-09). Example: a 10-minute booking at 09:00; A allows a start until 09:15 (after the planned end 09:10), B until 09:10. Also: which rule values are frozen on the booking at acceptance (XD-09)? *Recommendation (deadline):* B. *Recommendation (snapshot):* the single text is owned by WW-30 (its RQ-03, `specs/WW-30-booking/`): freeze at acceptance only the values that define the booking's own admission (for example the buffer), as WW-30's booking table defines; Proposed, pending PO. This spec reads a frozen value if the column exists, else the live rule. *Consequence:* one line in WW-30's `BookingDeadlines.noShowDeadline`; WW-87 only reads the stored column, so dropping the XD-09 snapshot columns breaks nothing here. Cucumber boundaries (test design F-23: short bookings).
+**Q-01 No-show deadline and what is frozen at acceptance (BR21 and Jira AC6 against XD-09). Answered by PO:** use the stored deadline `min(start + no_show, end)`; equality is released, subject to the 45-second grace for an operation admitted before the deadline. The booking snapshot is owned by WW-30; WW-87 reads its stored deadline. Source and exact oracle are in `decisions.md` and the feature file.
 
-**Q-06 Refused deposit on an immediate use.** Options: keep the booking until the no-show deadline (D-03 literal); cancel it at once. Example: refused at 09:00 for a 60-minute immediate use; literal keeps a vehicle and a quota slot blocked until 09:15. *Recommendation:* cancel at once for immediate use only (the user asked "now"; a retry makes a new request). *Consequence:* quota freed 15 minutes earlier; one more transition. This spec implements the literal rule.
+**Q-06 Refused deposit on an immediate use. Answered by PO:** cancel the just-created immediate-use booking on refusal and release its reservation/quota immediately. A refused start against a future booking leaves that booking confirmed until its no-show deadline. Source: PR #125 comment 7698131072, recorded in `decisions.md`.
 
 **Q-07 Whose payment method holds the deposit.** Staff do not pay (ADR 0007), yet a PaymentIntent needs a PaymentMethod. Options: one configured test PaymentMethod per environment; one per department/organization. *Recommendation:* per environment in I4 (`pm_card_visa`), explicitly "test mode only". *Consequence:* nothing in production-like use exists; the real source of a payment method is a later decision.
 
@@ -48,7 +48,7 @@
 
 **Q-22 Booking → telemetry/maintenance and billing wording against Product Specification Table 4.4 (owner: Product Specification owner via Francisco; Afonso).** Table 4.4 lets billing depend on a "shared kernel" (no such package exists; this spec says `TenantContext` + `Clock`) and lists no booking → `telemetry.api` or `maintenance.api` arrow, which every Booking/Trip story needs. No ArchUnit rule forbids them. *Recommendation:* update the table.
 
-**Q-23 — answered by the PO.** All nine decisions are recorded in [decisions.md](decisions.md), with provenance at [PR #125 comment 7776316568](https://github.com/Amorim3000/work-wheels/pull/125#issuecomment-7776316568). The design and affected oracles now apply: freshness equal to the limit is fresh; evaluate battery/freshness/eligibility immediately before the hold and do not fail solely for a drop during payment, while activation still checks hard safety/authorization/lifecycle; the stored no-show deadline is exclusive with the approved 45-second in-flight grace; BR20 uses WW-30's shared selector and agreed global ranking; one active trip per employee including overdue; re-reservation only on clock tick while window open and still eligible; frozen deposit values; first-failure precedence; and UI states/accessibility already designed. This PO decision does not imply independent QA approval or test execution.
+**Q-23 — answered by the PO.** All nine decisions and affected oracles are recorded in [decisions.md](decisions.md), with provenance at [PR #125 comment 7776316568](https://github.com/Amorim3000/work-wheels/pull/125#issuecomment-7776316568). This does not imply independent QA approval or test execution.
 
 ## QA
 

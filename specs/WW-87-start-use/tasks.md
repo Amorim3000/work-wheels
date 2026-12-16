@@ -6,11 +6,11 @@
 - [x] T001 Agree the fleet signatures (`reserve`, `releaseReservation`, `leaveHubForTrip`, A2/A3a/A4/A8), `AccountGuard` (A5) and the change of WW-105 `vehicle-current-hub.md:41-42` with Francisco; record the answer in `contracts/fleet-vehicle-effects.md`.
 - [ ] T002 [P] Confirm CS-1..CS-6 with the WW-30, WW-31, WW-86, WW-88 owners; confirm the hooks with Nuno (Q-14).
 - [x] T003 [P] Create the integration branch from Francisco's stack; list the exact SHAs in `handoff.md`.
-- [~] T004 Migration `trip_and_ledger` (name by purpose; number at rebase, after WW-30's `booking`): `trip`, `ledger_entry` (with `lease_owner`), constraints, the FK and CHECKs WW-88 needs, indexes, RLS ENABLE+FORCE + `_tenant` policies; update `FlywayUpgradeIT` counts. File: `src/main/resources/db/migration/`. Shared trip/ledger schema and WW-88 fields are written as V23; migration execution is blocked by dependency-stack compile failures documented in handoff.
-- Checkpoint 0: migration applies on Testcontainers; two-organization RLS test for both tables is RED then GREEN (`T/TenantIsolationIT`).
+- [x] T004 Shared `trip_and_ledger` migration is V23 after composition; includes WW-88 completion fields, constraints, indexes and forced tenant RLS. `FlywayUpgradeIT` counts/assertions updated.
+- [ ] Checkpoint 0: migration applies on Testcontainers; dedicated two-organization RLS test for both tables remains pending.
 
 ## Phase 1 — billing ledger and hold protocol (US: AC4, AC8; SLO7). Starts first, needs only `TenantContext` and `Clock`
-- [~] T010 RED `T/billing/domain/HoldProtocolTest`: core immutable ledger transitions, provider-intent and terminal-state guards; full transition matrix and compilation remain pending, `confirm_requested_at` requires `provider_ref`, key derivation (`trip:{id}:KIND`, `/create`, `/confirm`). GREEN `M/billing/domain/{LedgerEntry,EntryStatus,Kind,HoldProtocol}`.
+- [~] T010 Partial domain foundation only: immutable `LedgerEntry` transitions and provider reference/terminal state guards plus `LedgerEntryTest`. Full HoldProtocol, key derivation and approved transition matrix remain pending.
 - [ ] T011 [P] RED jqwik: any sequence of events leaves at most one hold per trip and never `SUCCEEDED` without `provider_ref`. GREEN same.
 - [ ] T012 RED `T/billing/application/DepositsContractIT`: `prepareHold` twice → one row; `BUSY` while leased; `requestRelease` in each hold state and twice (never touches the hold row), `Settlement.onTripEnded`; unique `(trip_id, kind)`. GREEN `M/billing/application/Deposits`, `M/billing/adapter/persistence/JdbcLedgerRepository`.
 - [ ] T013 RED `T/billing/StripeStubTest` (the stub itself: replay, mismatch, 409, forget-after-N, failure injection, counters; spec contract §5). GREEN `T/support/StripeHttpStub` (WireMock + transformer). Negative control included.
@@ -28,7 +28,7 @@
 - Checkpoint 2: fleet tests green; in-transit vehicle refused.
 
 ## Phase 3 — trip aggregate and start (US: AC1, AC2, AC3, AC4, AC5, AC8)
-- [~] T030 RED `T/booking/domain/TripTest` (activation requires confirmed deposit, planned end retained, end facts and overdue flag) added; usability policy and jqwik A-01 remain pending. GREEN `M/booking/domain/{Trip,TripStartPolicy}`.
+- [~] T030 Partial trip aggregate start/end/extension state foundation and `TripTest`; `TripStartPolicy`, usability policy and jqwik A-01 remain pending.
 - [ ] T031 RED `T/booking/application/TripStartServiceIT` Cucumber `features/booking/start-trip.feature` for AC1, AC2a/b, AC4, AC5, AC8a/b with the stub. GREEN `M/booking/application/TripStartService` (Tx1, two-pass vehicle step, Tx2), `M/booking/adapter/persistence/JdbcTripRepository`, `M/booking/adapter/web/TripController` + `OpenApiConfiguration` codes.
 - [ ] T032 RED `features/booking/immediate-use.feature` (AC3, header rule). GREEN `ImmediateUseService`.
 - [ ] T033 RED `T/booking/StartConcurrencyIT` for the cases C-03, C-05, C-07, C-08, C-09, C-10, C-11, C-14, C-16 of `test-design/concurrency-and-isolation.md`, with latches. GREEN lock order, lease use, swap restarts (full rollback, `reassignBooking`, at most 2).

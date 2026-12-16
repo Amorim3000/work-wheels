@@ -118,12 +118,12 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
       | now                  | status | code            | booking  | entries |
       | 2026-12-14T14:15:00Z | 409    | BOOKING_RELEASED | RELEASED | 0       |
 
-  @behaviour @pending_po @TEST_TBD-new-split-of-WW-94-AC1 @AC1 @AC6 @XD-09
+  @behaviour @TEST_TBD-new-split-of-WW-94-AC1 @AC1 @AC6 @XD-09
   Scenario: [A1.07] A booking shorter than the no-show limit cannot be started after it ended
     Given marta has a "CONFIRMED" booking "B2" for "WW-TEST-8702" at hub "North" from "2026-12-14T14:00:00Z" to "2026-12-14T14:10:00Z"
     And the clock is fixed at "2026-12-14T14:12:00Z"
     When marta starts booking "B2"
-    # PROPOSAL (XD-09): refused, the deadline is min(start + no-show, end). Jira text alone would allow it until 14:15. Oracle pending PO.
+    # PO-approved XD-09: the stored deadline is min(start + no-show, end).
     Then the response status is 409
     And the ledger holds 0 entries of kind "DEPOSIT_HOLD" for booking "B2"
 
@@ -179,14 +179,15 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
     Then the response status is 401
     And the provider received 0 requests
 
-  @behaviour @pending_po @TEST_TBD-new-split-of-WW-94-AC1 @AC1 @F-13
+  @behaviour @TEST_TBD-new-split-of-WW-94-AC1 @AC1 @F-13
   Scenario: [A1.13] An employee who already has an active trip starts a second booking
     Given marta has an active trip with vehicle "WW-TEST-8703"
     And marta has a "CONFIRMED" booking "B3" for "WW-TEST-8701" at hub "North" from "2026-12-14T14:00:00Z" to "2026-12-14T15:00:00Z"
     When marta starts booking "B3"
-    # No source says whether one person may hold two active trips. Oracle pending PO; the invariant below holds under either answer.
-    Then the response status is 201 or 409
-    And the number of funds-held deposits of marta equals the number of her active trips
+    # Q-23/F-13: an employee can have only one active trip, including an overdue trip.
+    Then the response status is 409
+    And booking "B3" remains "CONFIRMED"
+    And the ledger holds 0 entries of kind "DEPOSIT_HOLD" for booking "B3"
 
   # ===========================================================================================================================
   # AC2 - battery, telemetry, availability at start; substitution; no alternative
@@ -226,8 +227,7 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
       | 80 percent measured "3600 seconds ago"           | 409    | VEHICLE_UNAVAILABLE | 0      |
       | 80 percent measured "299 seconds ago"            | 201    |                     | 1      |
 
-    @pending_po
-    Examples: exactly at the limit (Jira: "older than" the limit is stale; the boundary instant is not stated)
+    Examples: exactly at the limit is fresh (Q-23/F-06)
       | reading                                          | status | code                | entries |
       | 80 percent measured "300 seconds ago"            | 201    |                     | 1      |
 
@@ -252,13 +252,12 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
     And the ledger holds exactly 1 entry of kind "DEPOSIT_HOLD" for booking "B1"
     And hub "North" holds 9 vehicles
 
-  @behaviour @TEST_TBD-new-split-of-WW-94-AC2 @AC2 @BR20 @pending_po
-  Scenario: [A2.05] Among several eligible equivalents the best-ranked one is chosen (battery decides when slack is equal)
+  @behaviour @TEST_TBD-new-split-of-WW-94-AC2 @AC2 @BR20 @F-09
+  Scenario: [A2.05] Among several eligible equivalents the shared BR20 selector chooses the best-ranked vehicle
     Given the latest telemetry of vehicle "WW-TEST-8701" is 10 percent measured "10 seconds ago"
     And vehicles "WW-TEST-8702" with battery 45 percent and "WW-TEST-8703" with battery 90 percent are eligible equivalents with no other booking
     When marta starts booking "B1"
-    # BR20 ranks by "most slack after the previous booking and highest battery". The order between the two criteria is not stated (F-09),
-    # so only the case with equal slack is asserted; a conflicting-criteria case is NOT designed.
+    # Q-23/F-09: below 60 minutes slack is primary; at/above 60 minutes battery is primary, then actual slack.
     Then booking "B1" has an active trip with vehicle "WW-TEST-8703"
 
   @behaviour @critical @TEST_TBD-new-split-of-WW-94-AC2 @AC2 @BR4 @BR5 @D-17
@@ -492,20 +491,21 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
     And marta has exactly 1 booking, 1 active trip and 1 ledger entry of kind "DEPOSIT_HOLD" once all requests finished
     And the provider reports funds held for exactly 1 deposit
 
-  @behaviour @pending_po @pending_afonso @TEST_TBD-new-split-of-WW-94-AC3 @AC3 @AC8 @Q-06
-  Scenario: [A3.11] Immediate use whose deposit is refused keeps the booking until the no-show limit
+  @behaviour @TEST_TBD-new-split-of-WW-94-AC3 @AC3 @AC8 @Q-06
+  Scenario: [A3.11] Immediate use whose deposit is refused cancels the booking and frees its reservation
     Given the payment provider refuses every deposit hold
     When marta starts an immediate use at hub "North" of type "ELECTRIC_BIKE" for 30 minutes with idempotency key "00000000-0000-4000-8000-0000000000f5"
-    # D-03 literal: "booking kept until the no-show limit". Open question Q-06 (spec review-questions): a booking that nobody asked for may be pointless.
+    # PO decision Q-06: immediate-use refusal cancels immediately; future bookings retain the no-show window.
     Then the response status is 409
     And the error code is "PAYMENT_REFUSED"
     And the response contains the booking id
-    And that booking has status "CONFIRMED" and no active trip until "2026-12-14T14:15:00Z"
+    And that booking has status "CANCELLED" and no active trip
+    And its vehicle reservation is released and its quota slot is free
 
   @behaviour @TEST_TBD-new-split-of-WW-94-AC3 @AC3 @AC6
-  Scenario: [A3.12] An immediate-use booking whose start never succeeds is released at the no-show limit
+  Scenario: [A3.12] A future booking whose start never succeeds is released at the no-show limit
     Given the payment provider refuses every deposit hold
-    And marta received 409 "PAYMENT_REFUSED" for an immediate use started at "2026-12-14T14:00:00Z"
+    And marta received 409 "PAYMENT_REFUSED" for a future booking starting at "2026-12-14T14:00:00Z"
     When the clock job runs at "2026-12-14T14:15:00Z"
     Then that booking has status "RELEASED" and the provider reports funds held for 0 deposits and no fee is charged
 
@@ -782,7 +782,7 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
       | recorded as accepted but the trip was not activated                                  | 1     |
       | recorded as refused                                                                  | 0     |
 
-  @behaviour @TEST_TBD-new-split-of-WW-94-AC6 @AC6 @pending_po @XD-22
+  @behaviour @TEST_TBD-new-split-of-WW-94-AC6 @AC6 @XD-22
   Scenario: [A6.11] A released booking no longer counts against quota or the vehicle
     Given department "Rehabilitation" has quota 1 and booking "B1"
     When the clock job runs at "2026-12-14T14:15:00Z"
@@ -829,11 +829,11 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
       | is in transit between hubs                   |
       | is inactive                                  |
 
-  @behaviour @TEST_TBD-new-split-of-WW-94-AC7 @AC7 @pending_po @needs_WW-88
+  @behaviour @TEST_TBD-new-split-of-WW-94-AC7 @AC7 @needs_WW-88 @F-15
   Scenario: [A7.05] A vehicle returned late while the window is open becomes RESERVED at the next tick
     Given vehicle "WW-TEST-8701" is "IN_USE" on the previous trip and the window of "B1" is open
     When the previous trip ends at hub "North" and the clock job runs
-    # By analogy with the maintenance case in AC7. Not stated for returns (F-15).
+    # Q-23/F-15: the next clock tick reserves this still-assigned, eligible vehicle while the booking window remains open.
     Then vehicle "WW-TEST-8701" has state "RESERVED"
 
   @behaviour @TEST_TBD-new-split-of-WW-94-AC7 @AC7
@@ -1412,7 +1412,7 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
     Then the payment client is disabled and no network call to the provider was made
 
   # ===========================================================================================================================
-  # Layer 4 - acceptance evidence (browser, accessibility) - needs the start screen of the frontend; no UI contract exists yet (F-16)
+  # Layer 4 - acceptance evidence (browser, accessibility) - copy/presentation is implementation-owned per Q-23/F-16; preserve the designed states and accessibility oracles.
   # ===========================================================================================================================
 
   @e2e @TEST_TBD-new-split-of-WW-94-X @AC1 @AC4 @AC8

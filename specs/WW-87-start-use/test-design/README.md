@@ -119,7 +119,7 @@ Marked **SPEC** when the finding should change `spec.md` or a contract; **PO** w
 | F-03 | Wording | "Refundable deposit" and "held" in Jira vs "deposit is kept" in WW-118 AC4 and "capture" in WW-95. A hold is not a refund. | Tests assert no capture in this story (INV-9). Hold-versus-capture definition belongs to the spec glossary (**SPEC**, WW-118) |
 | F-04 | Open codes | Status for `PAYMENT_REFUSED` and `PAYMENT_PENDING` is only in the contract (409; 402 considered, Q-20). 404 versus 403 for another employee's booking (Q-15). | Scenarios assert the code; the status is asserted as the contract says; A5.02 allows 404 or 403 (**PO**) |
 | F-05 | Untestable as written | "starting **at the booking hub**". The start API has no hub or location input; physical presence cannot be verified through any contract. | No scenario. The requirement is read as "the vehicle is at the booking hub" (D-05), tested in A2.08 (**PO** to confirm the reading) |
-| F-06 | Parameter | BR5 limit is "five publish intervals"; the interval is not in the sources. | Fixture uses 300 s and states it. Whether `age = limit` is stale is unspecified: boundary scenarios `@pending_po` (A2.02) |
+| F-06 | Parameter | BR5 limit is "five publish intervals"; the interval is not in the sources. | Fixture uses 300 s and states it. PO Q-23 confirms `age = limit` is fresh; A2.02 is the boundary oracle |
 | F-07 | Undefined set | The ledger status set beyond `PENDING` is defined by no official source. | Steps say "recorded as accepted / refused / closed"; the implementation maps them. Tests check *final* versus *PENDING*, not names (**SPEC**) |
 | F-08 | Ambiguity | AC8 allows "retry with the same idempotency key" only for a timeout. After a refusal D-03 says the booking is "kept", which implies a new attempt, but no source says a refusal permits another start or whether it reuses the key. | A4.07, A8a.04 assert the outcome (one active hold in total) without asserting key reuse (**PO**) |
 | F-09 | Ambiguity | BR20: "most slack after the previous booking and highest battery": precedence between criteria not stated. | A2.05 tests only the equal-slack case; conflicting criteria not designed (**PO**) |
@@ -128,7 +128,7 @@ Marked **SPEC** when the finding should change `spec.md` or a contract; **PO** w
 | F-12 | Terminology | "Trip" vs "start attempt": a refused or timed-out attempt is not a trip in the product sense but has a ledger entry. "One entry per (trip, kind)" is ambiguous if every attempt has its own trip id. | Oracles count **active trips** and **funds held per booking**, not attempt ids. SLO7 counts PaymentIntents per trip *and* funds held per booking (**SPEC**: define trip vs attempt in the glossary) |
 | F-13 | Missing rule | Can an employee hold two active trips? Nothing says. | A1.13 asserts only that funds held equal active trips (**PO**) |
 | F-14 | Missing code | Start of a booking whose trip already `COMPLETED` or `OVERDUE`: no status or code. | A4.06 asserts "4xx, nothing created" (**SPEC**) |
-| F-15 | Missing rule | AC7 re-reserves after maintenance. Return of a late previous trip while the window is open is analogous but unstated. | A7.05 `@pending_po` |
+| F-15 | Missing rule | AC7 re-reserves after maintenance. Return of a late previous trip while the window is open is analogous but unstated. | A7.05 follows the PO Q-23 clock-tick rule; QA oracle approval remains pending |
 | F-16 | Missing contract | Jira asks for a Playwright start flow with axe; no UI contract (screens, texts, states) exists. | E.01/E.02 are a skeleton; states derived from the API codes (**SPEC**, Afonso) |
 | F-17 | Precedence | Order of refusals (role, ownership, window, vehicle, payment) is stated only as "first failure wins" in a contract, not in a requirement. | PICT constraints pin lower-priority factors so the oracle is total; a precedence-conflict case is not designed (**SPEC**/**PO** if wanted) |
 | F-18 | Oracle conflict | WW-45 scenario 2 (stale battery at **booking**) conflicts with D-02 (stale check at **trip start**); WW-113 still says "pending decision D-02". Recorded on the Xray Tests WW-45 and WW-113. | Not a WW-87 test; here stale is a start-time rule (BR4/P-3) |
@@ -136,7 +136,7 @@ Marked **SPEC** when the finding should change `spec.md` or a contract; **PO** w
 | F-20 | Dependency | Eight scenarios need other stories (`@needs_WW-30`, `-31`, `-33`, `-28`, `-88`), and the other roles (A1.11). The only Cucumber step file today covers vehicle registration; every step here is new. | Step vocabulary below; no scenario is placed under `app/` |
 | F-21 | SLO7 protocol | The "same harness with the key header removed" negative control cannot be relied on: a correct application may avoid duplicates through its own ledger, so 0 duplicates there is not a blind oracle. | Replaced by a control client and an oracle self-test (L.03, L.04); the header-stripping run is informative only (`concurrency-and-isolation.md` §6) (**SPEC**/QA) |
 | F-22 | Security | Technician and administrator roles are not isolated by row-level security (cross-organisation scope); the role check is the only guard. | A1.11 and ISO-12 are regression tests for the role check |
-| F-23 | Time | No-show deadline for bookings shorter than 15 minutes (XD-09) and the exact instant (`now = start + 15 min`) are open. | A1.06, A1.07 `@pending_po`; property P-4 generates only unambiguous inputs |
+| F-23 | Time | No-show deadline for bookings shorter than 15 minutes (XD-09) and the exact instant (`now = start + 15 min`) are open. | PO Q-01/Q-23 answers: stored deadline is `min(start + no-show, end)`, exclusive, with 45-second grace for an admitted in-flight operation |
 
 ## Oracles that need human approval
 
@@ -166,14 +166,14 @@ Done by the specification fixer, after the designer finished (commit separately 
   4. A4.06 (booking already used): the contract now proposes 409 `BOOKING_ALREADY_USED`; the oracle (4xx, nothing created) still holds.
   5. A6.09, C-01, C-02: unchanged; the in-flight grace they probe is Proposed, PO + QA (Q-04).
 - SLO7: the spec's contract now uses a control client and an oracle self-test (as F-21 asks) and adds the oracle "cancel or deactivation between `create` sent and `create` answered"; QA to check that a held-`create` variant exists among A8c.06, A8c.08, C-10, C-11.
-- Findings routed: F-01, F-02, F-03, F-07, F-12 → spec "Contradictions and gaps"; F-04 → Q-15, Q-20; F-05 → Q-13; F-08 → Q-21; F-11 → Q-04; F-14 → `contracts/trip-start-api.md`; F-21 → `contracts/stripe-usage-and-test-layers.md` §6; F-22 → spec "Actors"; F-23 → Q-01; F-06, F-09, F-10, F-13, F-15, F-16, F-17, F-19 → Q-23; F-20 → `test-strategy.md`. `traceability.md` follows `oracle-matrix.md` (10 AC Tests plus `-X`).
+- Findings routed: F-01, F-02, F-03, F-07, F-12 → spec "Contradictions and gaps"; F-04 → Q-15, Q-20; F-05 → Q-13; F-08 → Q-21; F-11 → Q-04; F-14 → `contracts/trip-start-api.md`; F-21 → `contracts/stripe-usage-and-test-layers.md` §6; F-22 → spec "Actors"; F-23 → Q-01; F-06, F-09, F-10, F-13, F-15, F-16, F-17, F-19 → answered by the PO in Q-23; F-20 → `test-strategy.md`. `traceability.md` follows `oracle-matrix.md` (10 AC Tests plus `-X`).
 
 ## Corrections after review (oracle edits proved by the official text)
 
 - **TD-14, A4.01.** Original line: `Then the first response is 201 and the second is 200`, plus `And the second request made no provider request`. Jira WW-87 AC4 requires only one trip and one deposit, so the oracle now asserts "both responses 2xx, same trip identifier, 1 trip, 1 hold". The 201/200 and no-provider-request outcome moved to the new `@contract_proposal` scenario A4.01b (source: `contracts/trip-start-api.md`). QA to re-approve.
 - **TD-15, A6.08.** Not an oracle change: new scenario A6.08b forces both orders (start first, release first) so the race cannot pass because one side always wins; A6.08 keeps its text.
 - **TD-17.** Harness validity O-4 now also counts "operation executed, answer lost, retry with the same key" occurrences per operation kind. **TD-26.** The C-16 latency bound is marked informational.
-- **Left open (owner PO, Q-23):** TD-16, alignment of the `@pending_po` tags of A7.03 (same analogy as A7.05) and A1.06 (Table 3.1 "at 15 min release" supports A6.01).
+- **PO decisions now recorded:** Q-23 answers are in `decisions.md`; A7.03/A7.05 and A1.06 use the stored-deadline/re-reservation rules. Independent QA oracle approval is still pending.
 
 ## Not done
 
