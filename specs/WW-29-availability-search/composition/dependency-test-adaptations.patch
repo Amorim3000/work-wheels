@@ -7,7 +7,7 @@ index 474d4ef..d98e9f1 100644
          var result = flyway("clean_boot", "latest").migrate();
          assertThat(result.success).isTrue();
 -        assertThat(result.migrationsExecuted).isEqualTo(21);
-+        assertThat(result.migrationsExecuted).isEqualTo(22);
++        assertThat(result.migrationsExecuted).isEqualTo(23);
      }
  
      @Test
@@ -16,7 +16,7 @@ index 474d4ef..d98e9f1 100644
  
          assertThat(result.success).isTrue();
 -        assertThat(result.migrationsExecuted).isEqualTo(12); // V10 to V21
-+        assertThat(result.migrationsExecuted).isEqualTo(13); // V10 to V22
++        assertThat(result.migrationsExecuted).isEqualTo(14); // V10 to V23
          assertThat(
                          scalar(
                                  schema,
@@ -25,7 +25,7 @@ index 474d4ef..d98e9f1 100644
  
          assertThat(result.success).isTrue();
 -        assertThat(result.migrationsExecuted).isEqualTo(17); // V5 to V21
-+        assertThat(result.migrationsExecuted).isEqualTo(18); // V5 to V22
++        assertThat(result.migrationsExecuted).isEqualTo(19); // V5 to V23
          assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
          assertThat(
                          scalar(
@@ -34,7 +34,7 @@ index 474d4ef..d98e9f1 100644
  
          assertThat(result.success).isTrue();
 -        assertThat(result.migrationsExecuted).isEqualTo(2); // V20 and V21
-+        assertThat(result.migrationsExecuted).isEqualTo(3); // V20, V21 and V22
++        assertThat(result.migrationsExecuted).isEqualTo(4); // V20 to V23
          assertThat(
                          scalar(
                                  "relocation_upgrade",

@@ -10,6 +10,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import pt.ua.workwheels.booking.application.BookingStore;
+import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingStatus;
@@ -58,7 +59,7 @@ class InMemoryBookings implements BookingStore {
     }
 
     @Override
-    public Map<UUID, Instant> previousBlockedUntilByVehicle(
+    public Map<UUID, Availability.PreviousBookingFacts> previousBookingByVehicle(
             UUID organizationId, List<UUID> vehicleIds, Instant start) {
         return blocking(organizationId)
                 .filter(b -> vehicleIds.contains(b.vehicleId()))
@@ -66,8 +67,10 @@ class InMemoryBookings implements BookingStore {
                 .collect(
                         Collectors.toMap(
                                 Booking::vehicleId,
-                                Booking::blockedUntil,
-                                (a, b) -> a.isAfter(b) ? a : b));
+                                b ->
+                                        new Availability.PreviousBookingFacts(
+                                                b.endAt(), b.blockedUntil()),
+                                (a, b) -> a.blockedUntil().isAfter(b.blockedUntil()) ? a : b));
     }
 
     @Override
