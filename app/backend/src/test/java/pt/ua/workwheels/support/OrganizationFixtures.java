@@ -73,6 +73,18 @@ public final class OrganizationFixtures {
         return subject;
     }
 
+    /** An ACTIVE account that holds only ADMIN (no organization). */
+    public String admin(String subject) {
+        system(() -> {
+            jdbc.sql("INSERT INTO account (subject) VALUES (?)").param(subject).update();
+            jdbc.sql("INSERT INTO membership (subject, role) VALUES (?, 'ADMIN')")
+                    .param(subject)
+                    .update();
+            return null;
+        });
+        return subject;
+    }
+
     public void deactivate(String subject) {
         system(() ->
                 jdbc.sql(

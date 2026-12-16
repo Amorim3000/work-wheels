@@ -112,7 +112,7 @@ public final class TestTokens {
         }
     }
 
-    private static String sign(JWTClaimsSet claims) {
+    static String sign(JWTClaimsSet claims) {
         try {
             SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
             jwt.sign(new RSASSASigner(PRIVATE_KEY));

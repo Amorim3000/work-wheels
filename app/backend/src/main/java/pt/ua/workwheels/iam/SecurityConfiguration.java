@@ -216,7 +216,11 @@ public class SecurityConfiguration {
 
     static boolean carriesBearerToken(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
-        return header != null && header.regionMatches(true, 0, "Bearer ", 0, 7);
+        // The scheme alone (an empty token) is a bearer request too: refused, never served from a
+        // session cookie that comes with it.
+        return header != null
+                && header.regionMatches(true, 0, "Bearer", 0, 6)
+                && (header.length() == 6 || Character.isWhitespace(header.charAt(6)));
     }
 
     static void writeError(HttpServletResponse response, int status, String code)

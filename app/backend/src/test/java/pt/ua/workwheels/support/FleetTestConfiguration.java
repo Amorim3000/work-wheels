@@ -111,6 +111,13 @@ public class FleetTestConfiguration {
             }
 
             @Override
+            public boolean isDeactivated(String subject) {
+                return subject.startsWith(DATABASE_SUBJECT_PREFIX)
+                        ? database.get().isDeactivated(subject)
+                        : local.isDeactivated(subject);
+            }
+
+            @Override
             public java.util.Optional<Membership> bindInvitation(
                     String subject, String invitationId, String role, String email) {
                 if (subject.startsWith(DATABASE_SUBJECT_PREFIX)) {

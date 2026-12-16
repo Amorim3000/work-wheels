@@ -7,6 +7,7 @@ import java.sql.Statement;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
@@ -58,12 +59,19 @@ public class PostgresTestConfiguration {
 
     @Bean
     DynamicPropertyRegistrar postgresProperties() {
-        return registry -> {
-            registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-            registry.add("spring.datasource.username", () -> APP_USER);
-            registry.add("spring.datasource.password", () -> APP_PASSWORD);
-            registry.add("spring.flyway.user", POSTGRES::getUsername);
-            registry.add("spring.flyway.password", POSTGRES::getPassword);
-        };
+        return PostgresTestConfiguration::register;
+    }
+
+    /**
+     * The same values for a test on the running server ({@code RANDOM_PORT}), called from its
+     * {@code @DynamicPropertySource}: there the filters, and with them the database, are created
+     * while Tomcat starts, before the registrar bean is used.
+     */
+    public static void register(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", () -> APP_USER);
+        registry.add("spring.datasource.password", () -> APP_PASSWORD);
+        registry.add("spring.flyway.user", POSTGRES::getUsername);
+        registry.add("spring.flyway.password", POSTGRES::getPassword);
     }
 }
