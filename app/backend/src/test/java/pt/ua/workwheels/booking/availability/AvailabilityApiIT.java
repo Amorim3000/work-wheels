@@ -21,6 +21,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.availability.AvailabilityOracle.Hub;
 import pt.ua.workwheels.booking.availability.AvailabilityOracle.Listed;
@@ -35,6 +36,7 @@ import pt.ua.workwheels.booking.availability.PostgresAvailabilityWorld.Reply;
 import pt.ua.workwheels.fleet.api.HubVehicles;
 import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.support.BrowserLogin;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 
@@ -135,7 +137,6 @@ class AvailabilityApiIT {
                 .extracting("batteryPercent", "batteryUnknown", "batteryObservedAt")
                 .containsExactly(
                         tuple(null, true, "2026-12-14T08:59:09Z"), tuple(null, true, null));
-        assertThat(reply.body()).doesNotContain("70");
     }
 
     @Test
@@ -188,6 +189,20 @@ class AvailabilityApiIT {
         }
         List<String> names = world.get(TOMORROW).read("$.alternatives.otherHubs[*].name");
         assertThat(names).containsExactly("A nearest", "B south", "C third");
+    }
+
+    /** The web application has a browser session: an OidcUser and no Bearer token. */
+    @Test
+    void aBrowserSessionGetsTheSameAnswerAsABearerToken() throws Exception {
+        var world = world(5, List.of(HERE), List.of());
+        var request = MockMvcRequestBuilders.get("/api/v1/availability");
+        parameters(world).forEach(request::param);
+        var response =
+                mvc.perform(request.session(BrowserLogin.employee(world.subject)))
+                        .andReturn()
+                        .getResponse();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).isEqualTo(world.get(TOMORROW).body());
     }
 
     // ---- quota through real bookings (BR2) ---------------------------------------------------

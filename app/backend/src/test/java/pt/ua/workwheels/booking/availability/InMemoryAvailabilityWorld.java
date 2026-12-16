@@ -90,6 +90,7 @@ public class InMemoryAvailabilityWorld implements AvailabilityWorld {
     final AvailabilityScenario scenario;
     int telemetryReads;
     Runnable onFleetRead = () -> {};
+    Optional<UUID> department = Optional.of(OWN_DEPARTMENT);
     Function<UUID, Optional<UseRules>> rules;
     Function<UUID, Optional<DepartmentQuota>> quota;
 
@@ -358,15 +359,12 @@ public class InMemoryAvailabilityWorld implements AvailabilityWorld {
         return () -> Set.of("ELECTRIC_BIKE", "CARGO_BIKE");
     }
 
-    private static MembershipService memberships() {
+    private MembershipService memberships() {
         return port(
                 MembershipService.class,
                 Map.of(
                         "bookingDepartmentOf",
-                        args ->
-                                "marta".equals(args[0])
-                                        ? Optional.of(OWN_DEPARTMENT)
-                                        : Optional.empty()));
+                        args -> "marta".equals(args[0]) ? department : Optional.empty()));
     }
 
     private UseRulesApi useRules() {
