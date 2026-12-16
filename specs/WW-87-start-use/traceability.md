@@ -73,3 +73,11 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 - `make integration` stopped at the known unrelated Prometheus unit-test flake before Failsafe. Direct Failsafe reached 1044 tests, then Cucumber exhausted PostgreSQL connections and the synthetic data loader had one inventory assertion failure. Clean isolated Cucumber rerun exposed pre-existing undefined steps, Mockito matcher misuse and Authentik not running. These are reported as validation gaps, not WW-87 green evidence.
 - The full advanced start/no-show/provider/restart race matrix, Stripe test-mode run, Xray execution, independent test-oracle approval, review and acceptance remain pending. No result or approval is inferred.
 - Final `make verify` passed lint and the 927-test unit suite but Failsafe ended when Cucumber's Spring context exhausted PostgreSQL connections (393 scenario errors). Simulator (6 tests), scripts (setup and 10 Python tests), monitoring rules/overlay and strict docs build passed independently.
+
+## T016 reconciliation retry evidence — 2026-12-16
+
+`DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` injects provider HTTP 500 for a pending release and invokes the real system-scope `Reconciler`; it verifies the later successful attempt uses the same provider idempotency key and settles the ledger. The focused billing contract class passed 4/4. Process restart, `SKIP LOCKED`, and multi-organization worker isolation remain open.
+
+## T032 sequential start retry evidence — 2026-12-16
+
+`TripStartServiceTest.activatesOnlyAfterConfirmedHoldAndRechecksHardSafety` now calls the service twice after the first activation. The retry returns the existing product trip (`created=false`) and does not prepare/execute a second deposit hold. Focused `TripStartServiceTest` passed; HTTP, simultaneous request, and provider-held response tests remain pending.

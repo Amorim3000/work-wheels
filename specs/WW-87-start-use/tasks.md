@@ -16,7 +16,7 @@
 - [~] T013 Partial: `StripeClientTest` uses WireMock for wire assertions and error propagation; the contract Stripe stub with replay/mismatch/forget/failure injection and negative control remains pending.
 - [~] T014 Partial: direct `StripeClient` implements test-key guard, pinned API version, manual capture, metadata, idempotency suffixes and timeouts; five WireMock tests pass. Full outcome matrix and redaction test remain pending.
 - [~] T015 Partial: `DepositsService.executeHold` has a lease, bulkhead and conditional writes; one service start success path is tested, but `ExecuteHoldIT` outcome/race matrix and SLO7 are pending.
-- [~] T016 Partial: `Reconciler` and scheduled system-scope listing/release processing are implemented with pending-age metric; crash-point, `SKIP LOCKED`, RLS and restart integration tests remain pending.
+- [~] T016 Partial: `Reconciler` and scheduled system-scope listing/release processing are implemented with pending-age metric. WW-88's `DepositsContractIT` now verifies the real worker retries a pending release after provider HTTP 500 with the same key; crash-point, `SKIP LOCKED`, RLS and process-restart integration tests remain pending.
 - [ ] T017 RED `T/billing/Slo7IT` (contract §6 protocol, incl. negative control). GREEN no new code expected; if RED, fix the protocol bug.
 - [x] T018 `BillingArchitectureTest` passes (domain framework-free, `billing` does not import `booking` or read its tables, application not importing adapter).
 - Checkpoint 1: `make integration` green for the billing package; SLO7 oracle shows 0 duplicates and the negative control shows >0.
@@ -30,7 +30,7 @@
 ## Phase 3 — trip aggregate and start (US: AC1, AC2, AC3, AC4, AC5, AC8)
 - [~] T030 Partial: aggregate start/end/extension and policies plus deterministic/jqwik tests exist; eligibility was integrated and a mocked service success test added. Full A-01 properties and scenarios remain pending.
 - [~] T031 Partial: Tx1/provider/Tx2 service, persistence, routes and error handling are implemented; `TripStartServiceTest`, focused controller mappings and `TripRlsIT` pass. Activation rechecks a concurrent account cancellation. Cucumber, crash recovery, full swap and tenant contract suites remain pending.
-- [~] T032 Partial: immediate-use route reuses booking creation/start, and required `Idempotency-Key` format is validated as 422; Cucumber and retry/refusal scenarios remain pending.
+- [~] T032 Partial: immediate-use route reuses booking creation/start, required `Idempotency-Key` format is validated as 422, and `TripStartServiceTest` verifies a sequential retry returns the existing active trip without preparing/executing another hold. Cucumber, HTTP retry/refusal and concurrent start cases remain pending.
 - [ ] T033 RED `T/booking/StartConcurrencyIT` for the cases C-03, C-05, C-07, C-08, C-09, C-10, C-11, C-14, C-16 of `test-design/concurrency-and-isolation.md`, with latches. GREEN lock order, lease use, swap restarts (full rollback, `reassignBooking`, at most 2).
 - [~] T034 Partial: trip read/query ports, owner-filtered routes, active trip lookup and WW-30 adapter wiring are implemented. Contract tests for hidden attempts, history and cross-story status remain pending.
 - [ ] T035 RED `T/booking/StartRecoveryIT` for R.01–R.05 of the design and the crash points of plan §7. GREEN as needed.

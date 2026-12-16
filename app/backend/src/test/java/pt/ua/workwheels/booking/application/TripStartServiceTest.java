@@ -103,7 +103,8 @@ class TripStartServiceTest {
         when(bookings.lockByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
         when(bookings.hasVisibleOverlapExcept(eq(vehicleId), any(), eq(bookingId)))
                 .thenReturn(false);
-        when(trips.findByBooking(bookingId)).thenReturn(Optional.empty());
+        when(trips.findByBooking(bookingId))
+                .thenAnswer(call -> Optional.ofNullable(saved.get() == null ? null : saved.get()));
         when(trips.failedAttempts(bookingId)).thenReturn(0);
         when(trips.hasOtherActiveBySubject("subject-1", bookingId)).thenReturn(false);
         when(trips.lockByIdForUpdate(any()))
@@ -151,12 +152,16 @@ class TripStartServiceTest {
                         transactions);
 
         TripStartService.Result result = service.start(bookingId, "subject-1");
+        TripStartService.Result retry = service.start(bookingId, "subject-1");
 
         assertTrue(result.created());
+        assertFalse(retry.created());
+        assertEquals(result.trip(), retry.trip());
         assertEquals(TripStatus.IN_PROGRESS, result.trip().status());
         assertEquals(hubId, result.trip().startHubId());
         assertEquals(now, result.trip().actualStart());
         verify(deposits).executeHold(claim);
+        verify(deposits, times(1)).prepareHold(any(DepositRequest.class));
         verify(maintenance).hasUnresolvedBlockingTicket(vehicleId);
         verify(fleet).leaveHubForTrip(vehicleId);
         assertEquals(TripStatus.IN_PROGRESS, saved.get().status());

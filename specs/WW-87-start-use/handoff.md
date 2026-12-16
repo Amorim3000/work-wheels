@@ -40,7 +40,7 @@
 
 ## Latest continuation and validation — 2026-12-16
 
-- Commit `b0b6771` checkpoints the accumulated WW-87/WW-88 implementation and was pushed to `origin/WW-87-88-implementation` after the user's explicit request. Subsequent filter, regression-test and evidence updates are local; no later push or merge occurred.
+- Commits through `049ad56` (including the WW-87 and WW-88 evidence commits that had been local) were pushed to `origin/WW-87-88-implementation` after the user's explicit request. Later focused return-concurrency evidence is in local commit `908f190`; no push or merge followed it.
 - `make test` passed 927 tests; `make lint` passed. Billing contract 4/4, trip RLS 1/1, department-usage ITs 13/13, and Flyway upgrades 16/16 passed. PIT killed 209/209 mutants. Isolated Playwright passed all 3 trip flows; the full run was 131/141.
 - `make integration` first stopped at the known intermittent pre-existing Prometheus test. A later `make verify` passed lint and unit tests, then Failsafe reached 1044 tests and failed at the 393-scenario Cucumber suite because PostgreSQL had no free connection slots. Other integrations passed. `make frontend-build` was 251/252 due the unrelated `Areas.test.ts` relocation expectation. Simulator, scripts, monitoring and strict docs targets passed independently.
 - No Stripe test key/run, QA-created Xray keys/import, independent review, QA approval or acceptance is claimed. The advanced no-show/start/provider/restart/rate-limit matrices and external sign-offs remain pending where marked in [tasks.md](tasks.md). This worktree is ready for independent code review with those limits visible; it is not represented as QA-accepted.
