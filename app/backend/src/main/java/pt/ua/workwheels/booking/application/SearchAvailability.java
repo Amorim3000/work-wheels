@@ -222,7 +222,12 @@ public class SearchAvailability {
                         quota);
         List<Vehicle> vehicles = List.of();
         if (!quotaExceeded) {
-            List<CandidateVehicle> candidates = hubVehicles.candidates(hub.id(), command.type());
+            // The port returns every vehicle of the organization; reading the bookings and the
+            // telemetry of those elsewhere would only cost time.
+            List<CandidateVehicle> candidates =
+                    hubVehicles.candidates(hub.id(), command.type()).stream()
+                            .filter(v -> hub.id().equals(v.currentHubId()))
+                            .toList();
             BookingInterval blocked = BookingInterval.of(start, end.plus(rules.turnaround()));
             List<Availability.VehicleFacts> facts =
                     availabilityService.toVehicleFacts(
