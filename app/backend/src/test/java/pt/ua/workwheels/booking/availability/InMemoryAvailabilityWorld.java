@@ -61,7 +61,7 @@ public class InMemoryAvailabilityWorld implements AvailabilityWorld {
     static final UUID FOREIGN_ORGANIZATION = UUID.randomUUID();
     static final UUID OWN_DEPARTMENT = UUID.randomUUID();
     static final UUID OTHER_DEPARTMENT = UUID.randomUUID();
-    private static final double LATITUDE = 40.63;
+    static final double LATITUDE = 40.63;
 
     /** Degrees of latitude north of the requested hub: about 850 m, 3 km and 100 m. */
     static final Map<Place, Double> OFFSETS =
@@ -228,13 +228,16 @@ public class InMemoryAvailabilityWorld implements AvailabilityWorld {
     }
 
     UUID hub(String name, double latitude, UUID organization) {
-        UUID id = UUID.randomUUID();
+        return hub(UUID.randomUUID(), name, latitude, organization);
+    }
+
+    UUID hub(UUID id, String name, Double latitude, UUID organization) {
         hubs.add(
                 new HubView(
                         id,
                         organization,
                         name,
-                        BigDecimal.valueOf(latitude),
+                        latitude == null ? null : BigDecimal.valueOf(latitude),
                         BigDecimal.valueOf(-8.65),
                         50,
                         0));
