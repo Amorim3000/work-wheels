@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent QA approval. The matrix remains design input; selected isolation and concurrency controls have executable evidence in [handoff.md](../handoff.md). Remaining scenario execution and QA approval are not claimed. Independent test designer, 2026-12-13; implementation evidence added 2026-12-16.
+> Status: Draft / Pending independent QA approval. The matrix remains design input; the table "Where each case runs" names the tests that execute it. QA approval is not claimed. Independent test designer, 2026-12-13; implementation evidence added 2026-12-16.
 
 # WW-29: concurrency, isolation, failure and idempotency test design
 
@@ -44,6 +44,38 @@ Invariants:
 | I-9 | Cache poisoning | A and B request the same URL within 1 s | different bodies; `no-store`; no shared cache key by URL only (check at the HTTP layer with a caching proxy in the test) |
 | I-10 | Sessions | B's token with A's hub id | 404 identical to unknown; A's token after A is deactivated gets 401/403 per XD-14 (@pending_po) |
 | I-11 | Logs and metrics | grep captured logs and the metric tags for the hub name, vehicle identifier, organization id | none (FR-023, XD-18) |
+
+## Where each case runs (2026-12-16)
+
+Classes are in `app/backend/src/test/java/pt/ua/workwheels/booking/availability/` unless another story is named. "Differs" says what the test does not do as designed above.
+
+| Case | Test | Differs |
+|---|---|---|
+| C-1, C-2 | `SearchConcurrencyIT.aSearchNeitherWaitsForNorSeesAnUncommittedBooking` | the writer holds the locks until the search has answered, so waiting would time out; no polling of `pg_locks` |
+| C-3 | `SearchConcurrencyIT.aVehicleTakenAfterTheSearchIsNotBookedTwice` | |
+| C-4 | `SearchConcurrencyIT.searchesAndBookingsTogetherKeepTheBookingRules` | bounded by requests, not by 30 s |
+| C-5 | `SearchConcurrencyIT.anAnswerNeverContradictsItselfWhileBookingsChange`, 1,000 searches | the list and the alternatives are two transactions: the test checks the property, the design does not guarantee one snapshot |
+| C-6 | WW-30 `BookingConcurrencyIT` | owned by WW-30 |
+| C-7 | `SearchConcurrencyIT.repeatingASearchGivesTheSameAnswerAndWritesNothing` | |
+| C-8 | `AvailabilityFailureIT.telemetryFailingForOneVehicleOrForAllFailsTheSearchUntilItRecovers` | |
+| C-9 | `AvailabilityFailureIT.anOrganizationWithoutRulesDoesNotAllowEverything` | |
+| C-10 | `AvailabilityFailureIT.anUnreadableQuotaIsNotTreatedAsFullNorAsFree` | the status is now decided: 500 `INTERNAL_ERROR` |
+| C-11 | `AvailabilityRestartIT` | the Spring context restarts, not the process |
+| C-12 | `SearchDecisionTest.aReadingGoesStaleBetweenTwoSearches` | |
+| I-1 | `AvailabilityApiIT.aForeignHubCannotBeToldFromAnUnknownOne` | |
+| I-2 | `AvailabilityApiIT.withoutATenantScopeTheDatabaseReturnsNoRows` | |
+| I-3 | `AvailabilityApiIT.twoOrganizationsWithTheSameHubNameEachSeeOnlyTheirOwn` | |
+| I-4 | `AvailabilityApiIT.aNearerHubOfAnotherOrganizationIsNeverSuggestedOrCounted` | |
+| I-5 | `AvailabilityFailureIT.telemetryIsAskedOnlyAboutTheCallersVehicles` | |
+| I-6 | `AvailabilityApiIT.parametersCannotChangeTheOrganizationOrTheDepartment` | |
+| I-7 | `AvailabilityApiIT.aColleaguesBookingHidesTheVehicleAndNothingElseIsToldAboutIt` | |
+| I-8 | `AvailabilityApiIT.anotherDepartmentsBookingsDoNotUseMyQuota` | |
+| I-9 | `Cache-Control: no-store` asserted in `AvailabilitySearchIT` and `AvailabilityApiIT` | **not run** with a caching proxy |
+| I-10 | `AvailabilityApiIT.aDeactivatedAccountCannotSearch` | 403; the oracle is still `@pending_po` |
+| I-11 | `AvailabilityApiIT.logsAndMetricsCarryNoIdentifiers` | |
+| P1 to P11 | `AvailabilityPropertiesTest`; P1 and P2 also on PostgreSQL in `AvailabilityAgreementIT` | |
+
+The stateful sketch below was not built: P3 and P4 and the 150 states stored in PostgreSQL cover single changes, not command sequences.
 
 ## Property-based (jqwik) statements
 Generators: vehicle state/active/relocation/type/hub/org, booking lists (status, interval, own turnaround), rules (max duration, min battery, turnaround), quota, battery and reading age, request. Seeds recorded; shrunk counterexamples saved.

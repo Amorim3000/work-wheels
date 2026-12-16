@@ -17,7 +17,7 @@ Read: Jira WW-29 and the umbrella WW-44 (read 2026-12-13), the live Product Spec
 
 ## Method
 Gherkin per acceptance criterion with concrete times and counts; boundary-value and equivalence-class outlines; a golden-master check for the inventory route; an agreement test that runs the same state through search and booking; PICT pairwise/3-way with an independent oracle; jqwik properties and metamorphic relations; a stateful sketch; PIT targets by rule; SLO2 design.
-Gherkin syntax & consolidation: validated with `io.cucumber:gherkin:43.0.0` (3 files, 74 scenarios, 160 pickles, 0 parse errors). Audit note (2026-12-13): 9 redundant scenarios (`L0130`, `L0191`, `L0202`, `L0215`, `L0253`, `L0479`, `L0501`, `L0543`, `L0613`) + 13 bloat pickles are flagged for consolidation with `WW-30` (target 65 scenarios / 134 pickles) upon QA sign-off. Steps are new vocabulary (the existing steps cover only the vehicle inventory); the step definitions are an implementation task.
+Gherkin syntax & consolidation: validated with `io.cucumber:gherkin:43.0.0` (3 files, 74 scenarios, 160 pickles, 0 parse errors). Audit note (2026-12-13): 9 redundant scenarios (`L0130`, `L0191`, `L0202`, `L0215`, `L0253`, `L0479`, `L0501`, `L0543`, `L0613`) + 13 bloat pickles are flagged for consolidation with `WW-30` (target 65 scenarios / 134 pickles) upon QA sign-off. Steps are new vocabulary (the existing steps cover only the vehicle inventory); `app/backend/src/test/resources/features/booking/availability.feature` holds the executable subset, one or more scenarios per criterion.
 
 ## Coverage (scenarios / example rows)
 | AC | Scenarios | Rows | Notes |
@@ -29,7 +29,7 @@ Gherkin syntax & consolidation: validated with `io.cucumber:gherkin:43.0.0` (3 f
 | AC5 | 13 | 41 | duration, start, malformed values, hub/type, all errors together, order 422 before 404 |
 | AC6 | 10 | 14 | 404 equality, same hub name in two orgs, alternatives leak, RLS, role matrix, department |
 | Advisory (no AC) | 3 | 3 | no-store, no write, repeatable, extra parameters |
-| Inventory unchanged | 6 | 15 | query-parameter characterization; no pre-change response fixture exists |
+| Inventory unchanged | 6 | 15 | golden master recorded on `20e7711` (`InventoryGoldenMasterIT`) |
 | Agreement and advisory concurrency | 9 | 21 | iff property, ranking, next free start, stale advice, no half-seen booking |
 | Total | 74 | 160 | |
 
@@ -38,10 +38,16 @@ Page (FR-019, SC-005): Playwright with axe, no scenario written in Gherkin becau
 ## Status
 | Item | designed | implemented | executed | approved | imported-to-Xray |
 |---|---|---|---|---|---|
-| Independent Gherkin design scenarios | yes | no | no | pending QA | no |
-| PICT pairwise and 3-way vectors | yes | yes | yes (shared domain rule) | pending QA | no |
-| WW-29 API integration subset | yes | yes | yes (handoff evidence) | pending QA | no |
-| Page/E2E with axe | yes | yes | yes (123/123 Playwright tests pass in isolated Compose; 3/3 WW-29 flows, see `results/README.md`) | pending QA | no |
+| Independent Gherkin design scenarios (74) | yes | no, as Gherkin | no, as Gherkin | pending QA | no |
+| Acceptance criteria AC1 to AC6 and agreement, executable Cucumber | yes | yes | yes | pending QA | no |
+| Concurrency, failure and isolation cases | yes | yes, see the table in [concurrency-and-isolation.md](concurrency-and-isolation.md) | yes | pending QA | no |
+| PICT, two models | yes | yes | yes, as search and as booking, in memory and on PostgreSQL | pending QA | no |
+| Properties P1 to P11 | yes | yes | yes | pending QA | no |
+| Inventory golden master | yes | yes | yes, recorded on `20e7711` | pending QA | no |
+| Page/E2E with axe | yes | yes | see [results](results/README.md) | pending QA | no |
+| SLO2 workload | yes | yes | rehearsed locally only, see [performance](performance/README.md) | pending QA, WW-84 | no |
+
+The 74 scenarios stay as design. Most of their rows run as JUnit tests against the same values; turning all of them into Gherkin waits for QA to approve the oracles and to choose the split, so that one set of steps is written once.
 
 ## Umbrella Test to split
 WW-44 (AT-US09) has no atomic Tests and no scenario for AC3 or AC4. Proposed split (new keys are created by QA; placeholders in the tags): **-AC1**, **-AC2**, **-AC3**, **-AC4**, **-AC5**, **-AC6** (one per Jira criterion), plus **-INVENTORY** (no silent change), **-ADVISORY** (no-store, no write, stale advice), **-AGREEMENT** (search/booking), **-E2E** (page and axe), **-PERF** (SLO2). WW-44's own scenario 2 (adjacent 11:00 accepted) is outdated and must not be reused as an oracle (see oracle-matrix.md). Existing keys WW-108 to WW-115 are WW-30's and are only cross-referenced.

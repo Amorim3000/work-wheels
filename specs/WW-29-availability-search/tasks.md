@@ -1,59 +1,53 @@
-# WW-29 — implementation and closeout tasks
+# Tasks: WW-29 — Search available vehicles
 
-Status: implementation is prepared locally for human review. Checkboxes represent completed work or executed evidence only. Independent approval, Xray, Jira changes, the WW-84 performance run and merge remain external. The implementation reuses the shared WW-30 availability and quota logic at dependency SHA `14ca32b6986d1dd5384eeb7d38910f9a7179ff0a` and adds no second availability algorithm.
+The tasks and ids of 2026-12-13 (commit `6b2f264`), which an edit on 2026-12-15 had replaced by a shorter list. `[x]` means done and shown by the named evidence. `[~]` means the part this branch can do is done; the rest names its owner. The phase order was not followed: implementation started before the approval of T001, which is still missing.
 
-## Requirements, decisions and dependencies
+Evidence: [handoff.md](handoff.md) section 2, [test results](test-design/results/README.md).
 
-- [x] Reconcile the local spec with the PO decisions recorded on PR #122, including no per-department vehicle-type eligibility in the MVP.
-- [x] Record unresolved provisional choices in [autonomous-decisions.md](autonomous-decisions.md).
-- [x] Build and validate against an isolated dependency composition without changing the WW-30 checkout or branch.
-- [ ] Independent human approval of the spec, plan and QA oracle package.
-- [ ] PO review each provisional decision AD-29-01 through AD-29-04; Francisco/IAM and QA validate the fleet read and role gate (RQ-09/RQ-10).
-- [ ] XD-14 owners approve the `MAX_DURATION` amendment (RQ-07); PO corrects AC5's "end before start" wording (RQ-06).
-- [ ] Reconcile the stale WW-29 acceptance wording and dependency direction in Jira; this session is not authorized to mutate Jira.
+## Phase 1: Approval and agreements
+- [ ] T001 Independent approval of spec and plan; QA splits WW-44 (traceability.md). **PO and QA**
+- [x] T002 RQ-01 to RQ-05 answered by the PO on PR #122; order with WW-30 agreed (WW-30 first)
+- [~] T003 Fleet read A1 and route gate implemented as proposed; approval of RQ-09 and RQ-10 pending. **Francisco**
+- [~] T004 `booking` columns and `assign` contract used as WW-30 wrote them; the Jira link direction is unchanged. **Team**
+- [~] T005 WW-30 (`99f8538`) is merged into this branch locally; a rebase on its merged pull request is only possible after that merge. "No migration in this story" no longer holds: V23, see AD-29-05
 
-## Availability rules, reads and agreement
+## Phase 2: Pure rules (AC1, AC2, AC3) — code in WW-30, oracles here
+- [x] T010, T011 [AC2] turnaround before and after: `AvailabilityPictTest`, `AvailabilityPropertiesTest`, acceptance scenarios @AC2
+- [x] T012, T013 [AC1, AC3] battery 19/20 and reading 50/51 s on both clocks: same tests, `AvailabilityApiIT`
+- [x] T014, T015 [AC1] vehicle filter: single-fault model (one broken rule per row) and P1 against the oracle
+- [x] T016 [AC1] ranking: rank follows `VehicleSelector`, including the BR20 decision of 2026-12-16
+- [x] T017 reasons: `AvailabilityTest` (WW-30) and `theSharedRuleAloneDecidesTheHalfOpenOverlap`
 
-The rules and booking-time recheck are WW-30-owned and remain implemented once in its shared API.
+## Phase 3: Reads and search service (AC1, AC2, AC6)
+- [x] T020 [AC6] two organizations, non-BYPASSRLS role, no scope: `AvailabilityApiIT` (written after the code, not as RED)
+- [x] T021, T022 reads and quota as maximum simultaneity on PostgreSQL: `AvailabilityAgreementIT`, `AvailabilityPostgresIT`
+- [x] T023 search service without locks: `SearchConcurrencyIT` C-1, C-2
+- [x] T024 [AC1] quota reason first: `SearchDecisionTest`, `AvailabilityAgreementIT`
+- [x] T025 Agreement with booking: `AvailabilityAgreementIT` sends every PICT row and 150 generated states through the real search and the real booking; `AvailabilityPropertiesTest` P2 does it in memory for 3,000 states
 
-- [x] Run the shared availability unit suite and property checks: interval/buffer, battery boundaries, freshness, selection and eligibility.
-- [x] Generate pairwise and 3-way PICT suites with the recorded Microsoft PICT revision; execute their rows against an independent oracle and the shared evaluator.
-- [x] Execute ten jqwik properties over overlap, time translation, monotonicity, buffer boundary, duration shrink, tenant invariance, order independence, battery semantics and read repeatability (4,900 generated checks total).
-- [x] Exercise search/booking agreement, sound next-start and other-hub alternatives, quota precedence and no-write behavior in the isolated integration composition.
-- [x] Exercise an application-role negative RLS control with no tenant scope; confirm the role has neither superuser nor `BYPASSRLS` privileges and the availability fleet read returns no rows.
-- [x] Exercise cross-organization vehicle/alternative non-disclosure and identical 404 bodies for foreign and unknown hubs.
+## Phase 4: HTTP contract (AC5, AC6)
+- [x] T030 [AC5] executable Cucumber `features/booking/availability.feature` for AC1 to AC6 and the agreement; limits and order of checks in `AvailabilityApiIT`. Not written before the code
+- [x] T031, T032 [AC5, AC6] controller, Problem Details, role gate; also browser sessions and 500 `INTERNAL_ERROR`
+- [x] T033 inventory unchanged: `InventoryGoldenMasterIT`, recorded on `20e7711`
+- [~] T034 OpenAPI documents the route; the options read was not built (AD-29-01, RQ-11). **PO**
 
-## HTTP contract, validation and inventory regression
+## Phase 5: Alternatives (AC4)
+- [x] T040 [AC4] `NextFreeStartTest`, `NearestHubsTest`, `AlternativesBudgetTest`, P10: next free start with both limits, 20 probes, 10 hubs, 3 suggestions, 30 days, quota without other hubs, nothing anywhere
+- [x] T041 [AC4] limits in one place in `AvailabilityService`; RED and GREEN commits for the corrections (F1, F2, F14)
 
-- [x] Implement the read-only `GET /api/v1/availability` route, `Cache-Control: no-store`, safe Problem Details and low-cardinality outcome metrics.
-- [x] Verify validation for malformed/missing values, unknown type, duration 0/120/121, past start, the 30-day horizon, offset requirements and aggregated field errors before hub lookup.
-- [x] Verify employee access and negative controls for anonymous, technician, client-manager and no-active-membership callers.
-- [x] Restore the inventory regression test with a valid client-manager membership fixture; verify `/api/v1/vehicles` returns the same body when availability search parameters are supplied.
-- [x] Verify stale telemetry handling, turnaround boundary, same-organization alternatives and that search creates no booking.
-- [ ] QA approves the corrected characterization and creates the real WW-44/Xray cases.
+## Phase 6: Page (AC1 to AC5)
+- [x] T050 `Availability.test.ts`
+- [x] T051 page, navigation, "not a reservation" text
+- [x] T052 Playwright: `availability.spec.ts` (page states, stubbed API) and `availability-journey.spec.ts` (real search and booking, SLO8 screens, axe in the result, empty and error states)
 
-## Employee page and accessibility
+## Phase 7: Observability and performance
+- [x] T060 counters, outcome `error` included, and the alternatives timer
+- [~] T061 plans on a synthetic dataset of the official size: [performance](test-design/performance/README.md). On the WW-84 dataset: **WW-84**
+- [~] T062 k6 step corrected and SLO text updated here; approval and the SLO2 measurement: **QA, WW-84**
 
-- [x] Implement the employee search form, advisory text, battery status, field errors, empty results and alternative retry.
-- [x] Hand off only the exact searched hub/type/start/duration. If inputs change, hide stale actions and ask for a new search.
-- [x] Run frontend tests, TypeScript and production build.
-- [x] Run the availability Playwright flow with axe, including stale-result invalidation and booking handoff (3/3 WW-29 E2E cases pass in isolated Compose; final full-suite result is recorded in `handoff.md`).
-- [ ] QA validates journey length against SLO8 and approves the page/oracles.
-
-## Observability, performance and evidence
-
-- [x] Add low-cardinality search outcome counters and an alternatives timer; verify meters through integration assertions.
-- [x] Update the k6 search step and local SLO2 documentation to target `/api/v1/availability`; verify JavaScript syntax.
-- [ ] Run `EXPLAIN (ANALYZE, BUFFERS)` against the approved WW-84 10,000-booking dataset and request any evidence-based index change from WW-30.
-- [ ] Run the approved SLO2 k6 workload against WW-84's 60-vehicle/10,000-booking dataset and archive raw evidence. No threshold result is claimed here.
-- [x] Record only real local executions and separate exact-branch checks from isolated-composition checks in [handoff.md](handoff.md).
-
-## Final verification and handoff
-
-- [x] Run `make format`, `make lint`, `make frontend-build`, `make docs-build`, PICT generator tests and PICT-vector/jqwik unit tests.
-- [x] Rerun the expanded WW-29 integration suite (17/17), PICT/jqwik unit tests and PIT after the final coverage changes; record the exact latest mutation result in the handoff.
-- [x] Run final `make verify` on the exact branch and an equivalent full verification on a valid composition without WW-29; compare outcomes. The full composition has the same 18 failures and 1 error as the 1,010-test control, with no WW-29 failures.
-- [x] Complete an independent AI review, disposition actionable findings locally and rerun their affected tests; human review is still required.
-- [x] Maintain this task map, the checkpoint, AI log, autonomous-decision register and QA handoff.
-- [ ] QA splits WW-44, creates the Xray Test keys, imports the integrated execution and confirms the corrected oracles.
-- [ ] PO/QA accept the story and a human reviewer approves any merge. No push or merge is performed by this task.
+## Phase 8: Closing
+- [x] T070 checks on the composed tree, with their limits, in the handoff
+- [~] T071 AI log up to date; the declaration in the pull request is prepared in the handoff, not posted
+- [~] T072 independent AI review and audit recorded ([independent-ai-review.md](independent-ai-review.md)); the disposition by a person is pending. **Reviewer**
+- [ ] T073 QA creates the Xray Tests of the WW-44 split and replaces the `@TEST_TBD-...` tags. The executable feature carries no test key until then. **QA**
+- [ ] T074 Product Owner and QA acceptance

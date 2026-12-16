@@ -1,0 +1,33 @@
+# Building WW-29 before its dependencies are on main
+
+WW-29 needs WW-13, WW-22, WW-23, WW-24, WW-30, WW-33, WW-86 and WW-91, which are in open pull requests. On its own this branch does not compile.
+
+```bash
+specs/WW-29-availability-search/composition/compose.sh /path/to/empty-directory [revision]
+cd /path/to/empty-directory/app/backend && ./mvnw verify
+```
+
+`compose.sh` clones into the directory, merges pinned heads of those pull requests, adds the WW-29 change over `main` and commits the result there. It changes no branch of this repository and pushes nothing. The pins are in the script: the result does not move when the branches do.
+
+| File | What it is |
+|---|---|
+| `dependency-test-adaptations.patch` | Tests of other stories that assume there is no booking table: the migration count (V22, V23), "has no bookings", the fake booking port. Each is the change its owner needs when booking merges. No assertion is removed. |
+| `ww30-shared-fixes.patch` | For the WW-30 developer, below. |
+
+## Fixes in code that WW-30 owns
+
+Search and booking share `AvailabilityService`, `JdbcBookingRepository` and the alternatives of the 409 answer, so these defects are in both stories. They are fixed here once. WW-30's branch and worktree were not touched. To take them into WW-30 without merging WW-29, from a checkout at `99f8538`:
+
+```bash
+git apply --index specs/WW-29-availability-search/composition/ww30-shared-fixes.patch
+```
+
+| Defect | Seen as | Test in the patch |
+|---|---|---|
+| Alternatives opened new connections while holding one | 12 parallel refusals exhausted the pool of 10 | search side: `SearchConnectionPoolIT` (WW-29) |
+| The next free start stopped at the first limit | no suggestion when quota and vehicle free up at different times, or a later booking follows | `NextFreeStartAfterRefusalIT` |
+| Other hubs at the same distance came in no fixed order | RQ-12 asks for the hub id | `NearestHubsTest` (WW-29) |
+| Booking read only bearer tokens | every booking from the web application failed with a `NullPointerException`: the browser session holds an `OidcUser`, not a `Jwt` | `BrowserSessionBookingIT` |
+| Quota and overlap reads went through all past bookings | 911 pages for one search on 10,000 bookings, now 146 ([evidence](../test-design/performance/README.md)) | the existing suites check the same results |
+
+V23 is renumbered with the others before the merge (XD-20).
