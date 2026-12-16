@@ -40,9 +40,9 @@ public class PostgresAvailabilityWorld implements AvailabilityWorld {
         }
     }
 
-    private final MockMvc mvc;
-    private final JdbcClient jdbc;
-    private final OrganizationFixtures db;
+    private MockMvc mvc;
+    private JdbcClient jdbc;
+    private OrganizationFixtures db;
     private final String suffix = "-" + UUID.randomUUID().toString().substring(0, 8);
     public final Org own;
     public final Org foreign;
@@ -83,6 +83,13 @@ public class PostgresAvailabilityWorld implements AvailabilityWorld {
             }
             return null;
         });
+    }
+
+    /** The same stored state, seen through a new application context. */
+    void restarted(MockMvc newMvc, JdbcClient newJdbc, TransactionTemplate newTx) {
+        mvc = newMvc;
+        jdbc = newJdbc;
+        db = new OrganizationFixtures(newJdbc, newTx);
     }
 
     public static String employeeToken(String subject) {
