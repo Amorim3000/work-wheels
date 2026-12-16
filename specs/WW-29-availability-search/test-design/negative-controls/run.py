@@ -15,6 +15,7 @@ BOOKING = "src/main/java/pt/ua/workwheels/booking/"
 SEARCH = BOOKING + "application/SearchAvailability.java"
 SERVICE = BOOKING + "application/AvailabilityService.java"
 JDBC = BOOKING + "adapter/persistence/JdbcBookingRepository.java"
+SELECTOR = BOOKING + "domain/VehicleSelector.java"
 INTERVAL = BOOKING + "domain/BookingInterval.java"
 CONTROLLER = BOOKING + "adapter/web/AvailabilityController.java"
 
@@ -37,6 +38,8 @@ CONTROLS = [
     ("M7", "a cancelled booking still blocks the vehicle (BR1)", JDBC,
      r"(AND status IN \('CONFIRMED', 'STARTED')(\)\s+AND blocked_until > \? AND start_at)",
      r"\1, 'CANCELLED'\2"),
+    ("M15", "the battery comes first only after more than 60 minutes (BR20)", SELECTOR,
+     r"compareTo\(BATTERY_PRIORITY_GAP\) >= 0", "compareTo(BATTERY_PRIORITY_GAP) > 0"),
     ("M14", "a trip that used no time still uses quota", JDBC, r" AND quota_end > start_at\n", "\n"),
     ("M8", "other hubs farthest first (RQ-12)", SERVICE, r"\.thenComparing\(h -> h\.id\(\)\.toString\(\)\)\)",
      ".thenComparing(h -> h.id().toString()).reversed())"),

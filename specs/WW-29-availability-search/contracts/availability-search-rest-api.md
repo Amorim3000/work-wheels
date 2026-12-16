@@ -84,8 +84,8 @@ Alternatives are suggestions: the page repeats the search at that start or hub. 
 | 404 | `HUB_NOT_FOUND` | hub unknown or of another organization | identical body for both, except `instance` |
 | 409 | none | the search has no state-dependent refusal: an empty answer is a 200 | stated so tests do not expect one |
 | 422 | `VALIDATION_FAILED` | any invalid parameter | `fields: [{field, message}]` listing **all** wrong fields (a too-long duration is listed too) |
-| 422 | `MAX_DURATION` | `durationMinutes` is a valid integer over the organization's maximum and every other syntax check passed | code named by BR3, same as `POST /api/v1/bookings`; `fields: [{field: "durationMinutes", message}]`. XD-14 says 422 carries only `VALIDATION_FAILED`: amendment requested (RQ-07) |
-| 500 | generic | technical failure (for example the telemetry read) | no partial result |
+| 422 | `MAX_DURATION` | `durationMinutes` is a valid integer over the organization's maximum and every other syntax check passed | code named by BR3, same as `POST /api/v1/bookings`; `fields: [{field: "durationMinutes", message}]`. allowed by XD-14 as amended on 2026-12-15 (RQ-07) |
+| 500 | `INTERNAL_ERROR` | technical failure (for example the telemetry read, unknown rules or the database) | no partial result and no internal detail; counted as outcome `error`. An empty answer never stands for a failure |
 
 Order when several apply: 401, 403, 422 (all field errors together), 404, 200. One status per response keeps tests deterministic.
 

@@ -28,10 +28,10 @@ WW-29 **adds no table, column, index or migration.** It reads existing tables th
 ## What the design relies on from the `booking` table (list owned by WW-30; not restated here)
 
 - Columns `start_at`, `blocked_until` (end plus the turnaround read at acceptance; never shrinks), `quota_end` (= `end_at`; shrinks only by the XD-22 early-return rule, if accepted), `status` in (`CONFIRMED`, `STARTED`, `CANCELLED`, `RELEASED`).
-- **No generated range columns.** Every query repeats the two exact expressions `tstzrange(start_at, blocked_until, '[)')` (vehicle blocking) and `tstzrange(start_at, quota_end, '[)')` (department quota) so that the indexes are used.
-- `booking_no_overlap`: `EXCLUDE USING gist (vehicle_id WITH =, tstzrange(start_at, blocked_until, '[)') WITH &&) WHERE (status IN ('CONFIRMED','STARTED'))`. Serves the overlap read (the explicit organization predicate stays in the query; the index is tenant-independent, WW-30 R18). The search may list a vehicle blocked by another organization's leftover booking; booking refuses it, search stays advisory.
-- `booking_quota`: GiST `(department_id, tstzrange(start_at, quota_end, '[)'))` partial on the same statuses. Serves the quota read.
-- `booking_vehicle_previous`: btree `(vehicle_id, blocked_until DESC)` partial on the same statuses. Serves the previous-booking (slack) read. It is in WW-30's index list, so WW-29 adds no migration.
+- **No generated range columns.** The constraint `booking_no_overlap` uses `tstzrange(start_at, blocked_until, '[)')`. The search reads compare the two ends instead: under row-level security PostgreSQL cannot use a range `&&` in an index condition (the operator is not leakproof), so the reads went through the whole history (measured 2026-12-16, [performance evidence](test-design/performance/README.md)).
+- `booking_no_overlap`: `EXCLUDE USING gist (vehicle_id WITH =, tstzrange(start_at, blocked_until, '[)') WITH &&) WHERE (status IN ('CONFIRMED','STARTED'))`. Guarantees BR1 (the index is tenant-independent, WW-30 R18); the overlap read keeps its explicit organization predicate and uses `booking_vehicle_previous`. The search may list a vehicle blocked by another organization's leftover booking; booking refuses it, search stays advisory.
+- `booking_quota`: GiST `(department_id, tstzrange(start_at, quota_end, '[)'))` partial on the same statuses. Not used by the quota read, see above; WW-29 adds `booking_department_quota_end (department_id, quota_end)` in V23 ([AD-29-05](autonomous-decisions.md)).
+- `booking_vehicle_previous`: btree `(vehicle_id, blocked_until DESC)` partial on the same statuses. Serves the overlap read and the previous-booking read.
 - Existing indexes used on the other side: `ix_vehicle_current_hub (current_hub_id)`, `ix_vehicle_organization (organization_id)`, `uq_hub_name_ci`.
 
 ## The three reads (shape, not final SQL)
@@ -40,19 +40,19 @@ WW-29 **adds no table, column, index or migration.** It reads existing tables th
 -- overlap: bookings that block the candidates in the requested blocked interval
 SELECT vehicle_id FROM booking
  WHERE organization_id = :org AND vehicle_id = ANY(:candidateIds) AND status IN ('CONFIRMED','STARTED')
-   AND tstzrange(start_at, blocked_until, '[)') && tstzrange(:start, :end + :turnaround, '[)')
+   AND blocked_until > :start AND start_at < :end + :turnaround
    AND id IS DISTINCT FROM :excludeBookingId;
 
--- previous booking per candidate (slack for ranking)
-SELECT vehicle_id, max(blocked_until) FROM booking
- WHERE vehicle_id = ANY(:candidateIds) AND status IN ('CONFIRMED','STARTED') AND blocked_until <= :start
-   AND id IS DISTINCT FROM :excludeBookingId
- GROUP BY vehicle_id;
+-- previous booking per candidate (gap for the ranking), one index lookup each
+SELECT b.* FROM unnest(:candidateIds) v(id) CROSS JOIN LATERAL (
+  SELECT vehicle_id, end_at, blocked_until FROM booking
+   WHERE vehicle_id = v.id AND status IN ('CONFIRMED','STARTED') AND blocked_until <= :start
+   ORDER BY blocked_until DESC, end_at DESC, id DESC LIMIT 1) b;
 
 -- quota maximum simultaneity (the BR2 predicate shared with WW-30 and WW-24)
 WITH o AS (SELECT start_at, quota_end FROM booking
             WHERE department_id = :d AND status IN ('CONFIRMED','STARTED')
-              AND tstzrange(start_at, quota_end, '[)') && tstzrange(:start, :end, '[)') AND id IS DISTINCT FROM :excludeBookingId)
+              AND quota_end > :start AND start_at < :end AND quota_end > start_at AND id IS DISTINCT FROM :excludeBookingId)
 SELECT coalesce(max((SELECT count(*) FROM o WHERE o.start_at <= p AND p < o.quota_end)), 0)
 FROM (SELECT :start AS p UNION SELECT start_at FROM o WHERE start_at > :start) pts;
 ```

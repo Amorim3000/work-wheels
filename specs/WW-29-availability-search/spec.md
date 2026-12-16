@@ -45,7 +45,7 @@ Each Jira acceptance criterion (AC1 to AC6) is one user story with its scenarios
 3. **Given** EB-1 has a CONFIRMED booking [14:30, 15:30), **When** Marta searches ELECTRIC_BIKE tomorrow 14:00 for 60 minutes, **Then** EB-1 is not listed (the requested period overlaps the booking).
 4. *(derived)* **Given** the department's quota is 1 and it already holds one booking [14:00, 15:00) on another vehicle, **When** Marta searches [14:30, 15:30), **Then** no vehicle is listed and the reason is `QUOTA_EXCEEDED`. With a booking [14:00, 15:00) and a search for [15:00, 16:00) the quota does not block (adjacent intervals are not simultaneous, BR2; the turnaround does not count towards quota).
 5. *(derived)* **Given** EB-1 has battery 19 percent with a fresh reading, **When** Marta searches `start = now`, **Then** EB-1 is not listed; with battery 20 percent it is listed (19 refused, 20 accepted, BR4). For a start tomorrow 14:00 the same 19-percent vehicle **is** listed, showing 19.
-6. *(derived)* **Given** two free vehicles at the hub, **When** Marta searches, **Then** they are listed in the order the booking would prefer them: most slack after the previous booking, then highest battery, then lowest `identifier`, then vehicle id (BR20; the single ranking rule is WW-30's `VehicleSelector`, cited in [contracts/availability-query.md](contracts/availability-query.md) 3.5).
+6. *(derived)* **Given** two free vehicles at the hub, **When** Marta searches, **Then** they are listed in the order the booking would prefer them: longest time since the previous booking ended, then highest battery; once any listed vehicle has rested 60 minutes, highest battery first and then time; then lowest `identifier`, then vehicle id (BR20, [PO decision of 2026-12-16](../WW-30-booking/decisions/BR20-priority-2026-12-16.md); the single ranking rule is WW-30's `VehicleSelector`, cited in [contracts/availability-query.md](contracts/availability-query.md) 3.5).
 7. *(derived)* **Given** a vehicle that is `RESERVED` for a window that is open now and is free again from 16:00, **When** Marta searches tomorrow 09:00, **Then** it is a candidate and is listed if no booking overlaps tomorrow 09:00 (the state matters only through the booking ranges and the hub).
 
 ### User Story 2 — The turnaround buffer is respected (AC2, P1)
@@ -143,7 +143,7 @@ Each Jira acceptance criterion (AC1 to AC6) is one user story with its scenarios
 - **FR-008**: The search MUST apply the department's quota: when the maximum number of simultaneous `CONFIRMED` or `STARTED` bookings of the department within `[start, start + duration)` (unbuffered, half-open) plus one exceeds the department's effective quota, the list is empty and the reason is `QUOTA_EXCEEDED`. The quota predicate is the one WW-30 enforces, not a second implementation. *Derived from Specification §3.2.2 and BR2; PO approved on PR #122 (RQ-04); Developer contract with WW-30 and WW-24 for the single predicate.*
 - **FR-009**: Battery rule. For `start = now`: list a vehicle only if its latest reading is fresh (BR5) and `batteryPercent ≥ minimum battery of the organization` (default 20: 19 refused, 20 accepted; the organization value, never the global `lowBattery`). For any later start: no battery filter and no prediction. *Official BR4, ADR 0010; Recorded decision D-02, P-3; the immediate-use extension is Approved by PO on PR #122 (RQ-03).*
 - **FR-010**: For each listed vehicle the response MUST carry the battery percentage when the reading is fresh; when the reading is stale or the vehicle never reported it MUST set `batteryUnknown = true`, omit the percentage and show no last value. Freshness is decided by the shared freshness policy (the worse of the two clocks, equal to the limit is fresh). *Official: BR5, Jira AC3; scope approved by the PO on PR #122 (RQ-02).*
-- **FR-011**: Listed vehicles MUST be ordered by the booking ranking: most slack after the previous booking (no previous booking counts as unlimited), then highest battery (unknown last), then lowest `identifier`, then vehicle id: the single rule of WW-30's `VehicleSelector`, so that create picks the first vehicle the search lists. *Official BR20 for the first two keys; the tie-break is a developer contract with WW-30.*
+- **FR-011**: Listed vehicles MUST be ordered by the booking ranking: longest time since the previous booking ended (`start − end_at`; no previous booking counts as unlimited), then highest battery (unknown last). When any eligible vehicle has a previous booking that ended at least 60 minutes before `start`, the two keys change places for all of them. Then lowest `identifier`, then vehicle id: the single rule of WW-30's `VehicleSelector`, so that create picks the first vehicle the search lists. *BR20 as changed by the [PO decision of 2026-12-16](../WW-30-booking/decisions/BR20-priority-2026-12-16.md), whose record is WW-30's; the tie-break is a developer contract with WW-30.*
 - **FR-012**: A listed vehicle shows its public identifier, type, battery fields and nothing else; no internal id, no booking, no other user's data. The user never chooses the vehicle: the booking request carries hub, type, start and duration only. *Official: ADR 0010, BR20.*
 
 **When nothing is listed**
@@ -167,7 +167,7 @@ Each Jira acceptance criterion (AC1 to AC6) is one user story with its scenarios
 
 - **FR-021**: p95 latency of `GET /api/v1/availability` below 300 ms with 60 vehicles, 10,000 bookings and 50 concurrent users (SLO2). *Official: Table 4.2; route approved by PO on PR #122 (RQ-01).* Planned, not measured.
 - **FR-022**: WW-29 MUST add no table, column, index or migration. The previous-booking index (`booking_vehicle_previous`) is in WW-30's index list; if the query plan check (test-strategy) shows another index is needed, it is requested from WW-30's migration. *Engineering recommendation.*
-- **FR-023**: A search outcome counter (`found`, `empty`, `quota`, `validation`, `hub_not_found`) with no subject, booking, vehicle or organization tag. *Engineering recommendation (XD-18 keeps the organization tag off).*
+- **FR-023**: A search outcome counter (`found`, `empty`, `quota`, `validation`, `hub_not_found`, `error`) with no subject, booking, vehicle or organization tag. *Engineering recommendation (XD-18 keeps the organization tag off).*
 
 ### Key entities
 
@@ -198,14 +198,16 @@ Planned targets; nothing has been measured.
 
 | Needs | From | State |
 |---|---|---|
-| Hubs (`Hubs.find/list`, current hub, coordinates) | WW-105, PR #109 | open, not on `main` |
+| Hubs (`Hubs.find/list`, current hub, coordinates) | WW-105, PR #109 | on `main` since 2026-12-15 |
 | Rules of use and department quota read | WW-23, PR #111 | open, not on `main` |
 | Booking department of an employee | WW-22, PR #110 | open, not on `main` |
-| Freshness policy | WW-117, PR #113 | open, not on `main` |
+| Freshness policy | WW-117, PR #113 | on `main` since 2026-12-15 |
 | Latest telemetry read | `telemetry.api.LatestTelemetryQuery` | on `main` |
-| Candidate vehicles of a hub and type (`fleet.api`, proposed read A1 of WW-30's `required-api-additions.md`) | fleet (Francisco approves) | proposed, no code |
-| The `booking` table, its exclusion constraint and indexes | WW-30 migration (branch `WW-30-booking`, `specs/WW-30-booking/data-model.md`) | proposed, no code |
-| `Availability` implementation | WW-30's first pull request (this spec holds the text) | proposed |
+| Candidate vehicles of a hub and type (`fleet.api`, proposed read A1 of WW-30's `required-api-additions.md`) | fleet (Francisco approves) | implemented in WW-30 (PR #123), approval pending |
+| The `booking` table, its exclusion constraint and indexes | WW-30 migration (branch `WW-30-booking`, `specs/WW-30-booking/data-model.md`) | V22 implemented in WW-30 (PR #123), not on `main` |
+| `Availability` implementation | WW-30 (PR #123; this spec holds the text) | implemented, not on `main` |
+
+Until the open pull requests merge, this branch compiles only in the tree that [composition/compose.sh](composition/compose.sh) builds.
 
 Jira says WW-29 blocks WW-30; the real order is WW-30 first (Clarifications, RQ-08).
 
@@ -235,7 +237,7 @@ Jira says WW-29 blocks WW-30; the real order is WW-30 first (Clarifications, RQ-
 | RQ-04 | Does search apply quota? | PO | Yes, as department-level `QUOTA_EXCEEDED` |
 | RQ-05 | Candidates are the vehicles at the hub now | PO | Yes; no return prediction |
 | RQ-06 | AC5 "end before start" means non-positive duration | Product Owner (Jira wording) | Implementation-session choice AD-29-02: duration ≤ 0; validate and correct Jira wording |
-| RQ-07 | XD-14 amendment: 422 also carries BR3's `MAX_DURATION` (the code itself is decided: BR3 names it) | XD-14 editors (PR #102), QA | Amend XD-14; same code on search and booking |
+| RQ-07 (**accepted 2026-12-15**, PR #102) | XD-14 amendment: 422 also carries BR3's `MAX_DURATION` (the code itself is decided: BR3 names it) | XD-14 editors (PR #102), QA | Amend XD-14; same code on search and booking |
 | RQ-08 | Jira link "WW-29 blocks WW-30" contradicts the build order (WW-30 first; code of the query in WW-30's first PR) | team (Jira owner), Afonso | Invert the link or make it "relates to"; not edited by this spec |
 | RQ-09 | The fleet read of hub candidates (A1) | Francisco (fleet) | Approve the minimum fields |
 | RQ-10 | EMPLOYEE gate for the new route in `SecurityConfiguration` | Francisco (iam) | Add one rule |

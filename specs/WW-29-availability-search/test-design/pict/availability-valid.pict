@@ -12,7 +12,7 @@ State:      AVAILABLE, RESERVED
 Battery:    0, 19, 20, 100
 Reading:    Age49, Age50, Age51, ReceivedLate, Never
 Quota:      Ample, OnePlaceLeft, EndsAtStart, StartsAtEnd, TwoInSequence
-Rival:      None, MoreCharge, LessSlack, Busy
+Rival:      None, MoreCharge, MoreChargeRested10, MoreChargeRested59, MoreChargeRested60, Busy
 
 # BR4/BR5: an immediate start needs a fresh reading of at least the minimum; any other value is a fault, see the other model.
 IF [Start] = "Now" THEN [Battery] in {20, 100};

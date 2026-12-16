@@ -72,7 +72,7 @@ Changed or new Java rules only (the booking module's availability rules). Each m
 - status filter (Cancelled/Released counted as blocking; there is no Completed status);
 - hub equality, organization equality, caller department quota;
 - quota: `>` vs `>=`, counting overlapping bookings instead of simultaneous, including the turnaround in the quota range;
-- ranking comparators (slack, battery, unknown-last, id);
+- ranking comparators (gap, 60-minute switch, battery, unknown-last, id);
 - alternatives: candidate limit, horizon cut-off, other-org leakage, ordering by distance.
 Surviving mutants are reviewed by hand; equivalent mutants are recorded, not hidden.
 

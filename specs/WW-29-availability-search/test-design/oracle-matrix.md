@@ -13,7 +13,7 @@ Times: clock fixed at 2026-12-14T09:00:00Z; "tomorrow" 2026-12-15. Defaults: max
 | BR1, BR22 | AC1 | overlap by status (Confirmed, Started listed out; Cancelled, Released, Completed in) | same | A, I | 7 booking rows | BR1 (exclusion over active bookings); lifecycle statuses | not listed for CONFIRMED/STARTED, listed otherwise |
 | BR2, S2 | AC1 | quota outline (PO-approved RQ-04) | same | A, I | quota 1, one dept booking 14:00-15:00 | BR2: N accepted, N+1 QUOTA_EXCEEDED; adjacent intervals not simultaneous; turnaround excluded | 14:30 none/QUOTA_EXCEEDED; 13:00 and 15:00 listed; 13:01 none |
 | BR2 | AC1 | simultaneity not overlap count (PO-approved RQ-04) | same | P, I | quota 2, back-to-back bookings | BR2 (simultaneous) | listed |
-| BR20 | AC1 | ranking | same | U, P | 4 vehicles | BR20 (most slack, then highest battery) | EB-D, EB-C, EB-B, EB-A (tie-break: WW-30's `VehicleSelector`, lowest identifier then id; not asserted here) |
+| BR20 | AC1 | ranking | same | U, P | 4 vehicles | BR20 as decided on 2026-12-16 (a gap of 60 minutes puts the battery first) | EB-A, EB-D, EB-C, EB-B (tie-break: WW-30's `VehicleSelector`, lowest identifier then id; not asserted here) |
 | BR17, ADR 0010 | AC1 | public view only | same | A, C | one vehicle | ADR 0010; ADR 0016 (no internal ids) | fields identifier, type, battery view |
 | BR22 | AC2 | turnaround boundary 10:30/11:00/11:09/11:10/11:11 | TBD-new-split-of-WW-44-AC2 | U, P, A | booking 10:00-11:00 | BR22: end 10:00 allows 10:10, not 10:09 | 11:09 not listed, 11:10 listed |
 | BR1, BR22 | AC2 | turnaround before a later booking (40/41/39 min) | same | U, A | booking from 12:00 | BR1: end plus buffer equal to next start accepted, one minute less refused | 40 listed, 41 not |

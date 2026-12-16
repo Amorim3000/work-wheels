@@ -81,7 +81,7 @@ sequenceDiagram
 | hub | `Hubs.find` | 1 | hub primary key |
 | candidates | fleet read by hub and type | at most about 15 vehicles of one hub (60 vehicles over 4 hubs), fewer per type | `ix_vehicle_current_hub` (V12); `ix_vehicle_organization` |
 | overlap | `booking WHERE organization_id = :org AND vehicle_id = ANY(:ids) AND status IN (…) AND tstzrange(start_at, blocked_until,'[)') && :rb` | only bookings near the interval, not the ~170 per vehicle of history | `booking_no_overlap` GiST `(vehicle_id, tstzrange(start_at, blocked_until,'[)'))` partial on status (WW-30; tenant-independent, the explicit `organization_id` predicate is a filter) |
-| previous booking (slack) | latest `blocked_until <= :start` per vehicle | one row per candidate | `booking_vehicle_previous (vehicle_id, blocked_until DESC)` partial, in WW-30's index list (RQ-15 only if `EXPLAIN` asks for more) |
+| previous booking (gap) | latest `blocked_until <= :start` per vehicle | one row per candidate | `booking_vehicle_previous (vehicle_id, blocked_until DESC)` partial, in WW-30's index list (RQ-15 only if `EXPLAIN` asks for more) |
 | quota maximum simultaneity | overlapping department bookings | a handful | `booking_quota` GiST `(department_id, tstzrange(start_at, quota_end,'[)'))` partial (WW-30) |
 | telemetry | `LatestTelemetryQuery.findByVehicleIds` (A7 batch read, single query) | at most about 15 | telemetry state primary key; required upfront for SLO2 (`performance-slo2-design.md:30` forbids N+1) |
 | alternatives (empty results only) | up to 20 probe evaluations, up to 10 hubs | bounded | same indexes |
@@ -107,7 +107,7 @@ Role gate: one `SecurityConfiguration` entry for `GET /api/v1/availability` (and
 ## Observability
 
 - `http.server.requests{uri=/api/v1/availability}` measures SLO2 (histogram buckets must include 300 ms; `application.yml` has them). `workwheels.api.requests` has no `uri` tag and is only the aggregate.
-- New counter `workwheels.availability.searches{outcome=found|empty|quota|validation|hub_not_found}`; no subject, vehicle, hub or organization tag (XD-18).
+- New counter `workwheels.availability.searches{outcome=found|empty|quota|validation|hub_not_found|error}`; no subject, vehicle, hub or organization tag (XD-18).
 - Timer `workwheels.availability.alternatives` (only for empty results) so the p95 of the common path and of the expensive path can be told apart.
 
 ## Frontend

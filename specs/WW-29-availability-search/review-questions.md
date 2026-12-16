@@ -50,7 +50,8 @@ Questions below are retained for traceability. The PO-closed entries are marked;
 - **Owner:** XD-14 editors (PR #102), with QA. Related: BR3.
 - **Decided (engineering, official name):** a too-long duration is 422 with `code = MAX_DURATION` and `fields[{field: "durationMinutes"}]` when every syntax check passed, otherwise `VALIDATION_FAILED` listing all fields; the same on search and booking.
 - **Open:** XD-14 says 422 carries only `VALIDATION_FAILED`; it needs "…and `MAX_DURATION`, named by BR3". The test-design scenario still asserts only status, field and shape; its oracle can be tightened at re-approval.
-- **Implementation-session decision (AD-29-03, pending PO validation):** the endpoint uses `MAX_DURATION` when all syntax is valid but duration exceeds the organization limit; all other validation errors use `VALIDATION_FAILED`.
+- **Answer:** accepted by the PO on 2026-12-15 ([PR #102](https://github.com/Amorim3000/work-wheels/pull/102#issuecomment-7744043540)).
+- **Implementation-session decision (AD-29-03):** the endpoint uses `MAX_DURATION` when all syntax is valid but duration exceeds the organization limit; all other validation errors use `VALIDATION_FAILED`.
 
 ## RQ-08 Build order and the Jira link
 - **Owner:** team (Jira owner) with Afonso. Cross-story contract to confirm.

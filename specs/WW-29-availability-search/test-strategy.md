@@ -19,12 +19,12 @@
 
 Business oracles (boundary values, reasons, ordering) come from the Specification and the examples in [spec.md](spec.md), not from the code under test. Independent test design writes the scenario matrix; the QA owner approves the oracles of the critical stories first (QA Manual §2.3). The author of the implementation must not choose the expected values.
 
-**Who writes which tests.** The pure rules, reads and `Availability` are implemented once in WW-30; WW-29 supplies independent oracles, generated PICT vectors and API agreement checks. The route, validation, page, inventory characterization and SLO2 load step are WW-29's. Remaining human approvals are the role gate, MAX_DURATION amendment, official product SLO wording and QA acceptance of the inventory characterization/Xray split.
+**Who writes which tests.** The pure rules, reads and `Availability` are implemented once in WW-30; WW-29 supplies independent oracles, generated PICT vectors and API agreement checks. The route, validation, page, inventory characterization and SLO2 load step are WW-29's. Remaining human approvals are the role gate, official product SLO wording and QA acceptance of the inventory characterization/Xray split.
 
 ## Risks to cover
 
 - Concurrency: a search during a committing booking never blocks, never errors; a booking race is WW-30's. A property test runs searches while another transaction books and asserts only that every response is valid for **some** committed state.
-- Isolation: two organizations with the same hub names and vehicle identifiers in separate tenants; unknown id versus other-organization id bodies equal.
+- Isolation: two organizations with the same hub names (vehicle identifiers are unique across organizations); unknown id versus other-organization id bodies equal.
 - Restart: none; the search is stateless.
 - Time: injected `Clock`; instants across a daylight-saving change are plain instants; exact `now + 30 days`.
 - Telemetry: reading exactly at the limit, `receivedAt` newer than `observedAt`, never reported.
@@ -38,8 +38,8 @@ Business oracles (boundary values, reasons, ordering) come from the Specificatio
 - **Evidence** (Specification measurement guidance): build SHA, environment, seed counts and tenant distribution, tool version, workload, duration, request counts, warm-up, error-rate denominator separating expected refusal (404, 422) from technical failure (5xx), raw k6 summary and exit status, histogram of `uri=/api/v1/availability`.
 - **Query plan checks**: `EXPLAIN (ANALYZE, BUFFERS)` of the overlap, previous-booking and quota reads on the full dataset, with a future booking in range and with all-past history. Pass when the plans use `booking_no_overlap`, `booking_quota` and `booking_vehicle_previous` and no sequential scan of `booking` remains for these reads. Engineering budget (proposal, not an SLO): database time under about a third of the 300 ms.
 - **Indexes the design relies on** (WW-30's list): `booking_no_overlap` (GiST on `vehicle_id`, `tstzrange(start_at, blocked_until,'[)')`, partial on status), `booking_quota` (GiST on `department_id`, `tstzrange(start_at, quota_end,'[)')`, partial), `booking_vehicle_previous` (btree `vehicle_id`, `blocked_until DESC`, partial), `ix_vehicle_current_hub`, `ix_vehicle_organization`, hub primary key.
-- **Implemented locally**: the WW-29 `/api/v1/availability` search step and its response-shape checks are present in `app/load/k6-booking-flow.js`; `node --check` passes. This does not constitute a performance run.
-- **Not claimed**: there is no SLO2 result. WW-84 owns the approved 60-vehicle/10,000-booking dataset and benchmark run; its dataset and a local `k6` binary are not present in this environment. The full WW-29/WW-30 code is present in the isolated verification composition.
+- **Implemented**: `app/load/lib/availability.js` checks that a 200 answers the request and does not contradict itself. `k6-booking-flow.js` uses it; until 2026-12-16 it counted any 200, 404 or 422 as a success without reading the body. `k6-availability.js` runs the mix above and compares each answer with the one computed from the dataset.
+- **Rehearsed, not measured**: [test-design/performance](test-design/performance/README.md) is a run on a developer machine with a synthetic dataset of the official size. WW-84 owns the dataset, the environment and the SLO2 result.
 
 ## `@wip`, RED and mutation goal
 

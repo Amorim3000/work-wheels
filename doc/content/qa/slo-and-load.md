@@ -5,7 +5,8 @@ Jira [WW-57](https://work-wheels-tqs.atlassian.net/browse/WW-57). Status on 2026
 | Item | State |
 |---|---|
 | SLO definitions | **Agreed** by the Product Owner on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)); SLO2 tightened to 300 ms |
-| `app/load/k6-booking-flow.js` | **Prepared, not executed**: the search and booking endpoints do not exist |
+| `app/load/k6-booking-flow.js` | **Prepared, not executed** against a deployed instance: the search (WW-29) and booking (WW-30) endpoints are in open pull requests |
+| `app/load/k6-availability.js` | Search only, every answer compared with the expected one. Rehearsed on a developer machine, **not** an SLO2 result ([evidence](https://github.com/Amorim3000/work-wheels/tree/main/specs/WW-29-availability-search/test-design/performance)) |
 | `app/load/k6-smoke.js` | Availability probe of `/api/v1/status` only. **Not** a performance result for any business flow |
 | Executed load test results | **None** |
 
@@ -23,7 +24,7 @@ The IDs follow the [Product Specification](../requirements/product-specification
 | SLO4 | No double booking or quota overrun under concurrency | count of overlapping bookings and quota overruns | 0 and 0 | 200 concurrent attempts on the last slot | Integration test (Testcontainers) first; k6 may add load |
 | SLO3, SLO5–SLO8 | Telemetry lag, dashboard, availability window, charges, journey time | see Product Specification | see Product Specification | not covered by this k6 script | Simulator run, integration tests, Playwright (I3/I4) |
 
-Counted as failed: network errors and any HTTP status other than 200, 201, 409 and 422. A `409` or `422` is a valid business refusal (overlap, quota, validation) and counts toward latency but not as an error. A request is never excluded to improve the percentile.
+Counted as failed: network errors and any HTTP status other than 200, 201, 409 and 422. A `409` or `422` is a valid business refusal (overlap, quota, validation) and counts toward latency but not as an error. A `200` from the search counts as a success only when its body answers the request (`app/load/lib/availability.js`). A request is never excluded to improve the percentile.
 
 **Approval.** Agreed by the Product Owner (Afonso) on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)); record it also as a Jira comment on WW-57. The numbers are working figures to be recalibrated after the first baseline run on representative data (I4).
 

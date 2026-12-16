@@ -131,7 +131,8 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     Then the listed vehicles are exactly "EB-1"
 
   @REQ_WW-29 @AC1 @derived @TEST_TBD-new-split-of-WW-44-AC1
-  # BR20 (ranking: most slack after the previous booking, then highest battery). Tie-break by id is a WW-30 design note, so it is asserted only for exact ties.
+  # BR20, changed by the PO on 2026-12-16 (specs/WW-30-booking/decisions): EB-B and EB-C ended 130 minutes before, so the battery comes first for all.
+  # The order was EB-D, EB-C, EB-B, EB-A before that decision. QA has not approved the new order yet.
   Scenario: Listed vehicles come in the order the booking would prefer them
     Given "Outpatient Clinic" holds the vehicles:
       | identifier | type          | state     | active | battery | reading age | previous booking blocked until |
@@ -140,7 +141,7 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | EB-C       | ELECTRIC_BIKE | AVAILABLE | yes    | 90      | 5 s         | 2026-12-15T12:00:00Z           |
       | EB-D       | ELECTRIC_BIKE | AVAILABLE | yes    | 90      | 5 s         | none                           |
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes
-    Then the listed vehicles are, in this order, "EB-D", "EB-C", "EB-B", "EB-A"
+    Then the listed vehicles are, in this order, "EB-A", "EB-D", "EB-C", "EB-B"
 
   @REQ_WW-29 @AC1 @TEST_TBD-new-split-of-WW-44-AC1
   Scenario: The response exposes only the public view of a vehicle

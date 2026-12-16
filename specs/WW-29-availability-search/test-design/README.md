@@ -59,14 +59,14 @@ WW-44 (AT-US09) has no atomic Tests and no scenario for AC3 or AC4. Proposed spl
 | F-08 | **"Now" is undefined**: BR4 checks the battery only for now. | PO approved `now` as the literal request token on PR #122 (RQ-22); explicit ISO instants use future semantics. |
 | F-09 | **Stale limit**: the stale limit comes from the shared freshness policy. | PO approved the configured policy value (50 seconds in the current setup) and its boundary semantics on PR #122 (RQ-22). |
 | F-10 | **Past start**: RQ-16 (a few seconds in the past) undecided; any past instant is refused in the proposal. | Boundary scenarios fix the clock; the "slightly past" case is not asserted. |
-| F-11 | **Error code for too-long duration**: MAX_DURATION (BR3/WW-30 Test WW-109) or VALIDATION_FAILED (RQ-07). | AD-29-03 provisionally uses `MAX_DURATION`; amend XD-14 and validate the oracle. |
+| F-11 | **Error code for too-long duration**: MAX_DURATION (BR3/WW-30 Test WW-109) or VALIDATION_FAILED (RQ-07). | `MAX_DURATION`, accepted by the PO on 2026-12-15 ([PR #102](https://github.com/Amorim3000/work-wheels/pull/102#issuecomment-7744043540)). QA validates the oracle. |
 | F-12 | **Alternatives limits and ordering** (20 candidates, 3 hubs, distance order) are engineering proposals; only "next free time or another hub" is Jira. Candidate times come from candidate-vehicle bookings. | PO approved RQ-12 on PR #122; implementation and focused alternative assertions use the approved bounds. |
 | F-13 | **Only vehicles parked at the hub now are candidates** (RQ-05): a vehicle on a trip that returns before tomorrow is never offered. | PO approved this MVP boundary on PR #122; no return prediction is performed. |
 | F-14 | **Role gate for the route** is a recommendation (RQ-10). Jira says "an employee". | AD-29-04 provisionally allows only an active employee with a booking department; role matrix remains `@pending_po` for human validation. |
 | F-15 | **Agreement property** ("accepted iff listed") is valid only without concurrent changes, with quota included in search. | Cross-story contract §6 and PO decisions condition agreement accordingly; concurrency only asserts no double-booking. |
 
 ## Oracles needing human approval
-Still requiring external validation: role gate (F-14/RQ-10), MAX_DURATION error-code amendment (F-11/RQ-07), error-rate target/SLO wording in the product-owned source (F-01/RQ-13), and the independent QA approval of the inventory characterization baseline. PO approvals for RQ-01/02/03/04/05/12/19/20/22/23, including no per-department type eligibility, are recorded on PR #122.
+Still requiring external validation: role gate (F-14/RQ-10), error-rate target/SLO wording in the product-owned source (F-01/RQ-13), and the independent QA approval of the inventory characterization baseline. PO approvals for RQ-01/02/03/04/05/12/19/20/22/23, including no per-department type eligibility, are recorded on PR #122.
 
 ## Findings left open
 
@@ -79,7 +79,7 @@ Made by the spec author after review, not by the test designer; no oracle or exp
 |---|---|
 | Local-only citations replaced by the original sources (Jira keys, PR #80, PR #102, Product Specification) | this README, `features/WW-29-availability-search.feature` header and the comment on the battery flag (now "spec US3.3, RQ-03") |
 | Contract renames | none needed: the tests use neither `blocked`/`quota_range` nor the old tie-break wording. The tie-break note in `oracle-matrix.md` was reworded after the review (author edit, no oracle moved) and now cites WW-30's `VehicleSelector` (lowest identifier, then id); the ranking scenarios contain no exact tie, so no oracle moves |
-| Oracles needing re-approval | none flipped by the cross-story rulings. Two can now be tightened by the approver: F-11 (a too-long duration is 422 `MAX_DURATION`, per BR3; XD-14 amendment pending, spec RQ-07) and F-07 (a failing eligibility read is a 500, a missing department is "not eligible"; contract section 5) |
+| Oracles needing re-approval | none flipped by the cross-story rulings. Two can now be tightened by the approver: F-11 (a too-long duration is 422 `MAX_DURATION`, per BR3 and XD-14 as amended) and F-07 (a failing eligibility read is a 500, a missing department is "not eligible"; contract section 5) |
 | Placeholder spelling | `TBD-new-split-of-WW-44-<part>` in tags and the matrix means "TBD-new (split of WW-44)"; keys are created by QA |
 
 ### What each finding became in the spec
@@ -95,7 +95,7 @@ Made by the spec author after review, not by the test designer; no oracle or exp
 | F-08 "now" undefined | approved by PO in PR #122 (RQ-22): literal `now` token |
 | F-09 stale limit | approved by PO in PR #122 (RQ-22): use shared freshness configuration |
 | F-10 past start | pending Afonso: RQ-16 |
-| F-11 too-long duration code | applied: `MAX_DURATION` (BR3); XD-14 amendment pending: RQ-07 |
+| F-11 too-long duration code | applied: `MAX_DURATION` (BR3); amendment of XD-14 accepted by the PO on 2026-12-15 ([PR #102](https://github.com/Amorim3000/work-wheels/pull/102#issuecomment-7744043540)) |
 | F-12 alternatives candidates | approved by PO in PR #122 (RQ-12); candidate instants come from all bookings of the hub's candidates, not only overlapping ones (query contract 3.7) |
 | F-13 vehicles on a trip | approved by PO in PR #122 (RQ-05): no return prediction in MVP |
 | F-14 role gate | pending Francisco: RQ-10 |
