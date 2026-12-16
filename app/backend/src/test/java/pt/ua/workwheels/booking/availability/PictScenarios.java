@@ -205,9 +205,11 @@ final class PictScenarios {
         switch (row.get("Rival")) {
             case "None" -> {}
             case "MoreCharge" -> bikes.add(other);
-            case "LessSlack" -> {
+            case "MoreChargeRested10", "MoreChargeRested59", "MoreChargeRested60" -> {
+                int rest =
+                        Integer.parseInt(row.get("Rival").substring("MoreChargeRested".length()));
                 bikes.add(other);
-                slots.add(Slot.confirmed(index, false, start - 60, start - FROZEN));
+                slots.add(Slot.confirmed(index, false, start - rest - 30, start - rest));
             }
             case "Busy" -> {
                 bikes.add(other);

@@ -37,14 +37,19 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | 19      | 2026-12-15T14:00:00Z | "EB-1" with 19 percent battery |
 
   @AC1
-  Scenario: The vehicle the booking would assign comes first
+  Scenario Outline: The vehicle the booking would assign comes first (BR20, PO decision of 2026-12-16)
     Given the hub "Outpatient Clinic" has an electric bike "EB-1" with 95 percent battery
     And the hub "Outpatient Clinic" has an electric bike "EB-2" with 60 percent battery
     And the hub "Outpatient Clinic" has an electric bike "EB-3" with 90 percent battery
-    And "EB-1" is booked from "2026-12-15T12:00:00Z" to "2026-12-15T13:00:00Z"
+    And "EB-1" is booked from "2026-12-15T12:00:00Z" to "<previous end>"
     When Marta searches "Outpatient Clinic" for an electric bike from "2026-12-15T14:00:00Z" for 60 minutes
-    Then she is offered "EB-3, EB-2, EB-1" in this order
-    And her booking of the same period is accepted on "EB-3"
+    Then she is offered "<order>" in this order
+    And her booking of the same period is accepted on "<assigned>"
+
+    Examples:
+      | previous end         | order            | assigned |
+      | 2026-12-15T13:01:00Z | EB-3, EB-2, EB-1 | EB-3     |
+      | 2026-12-15T13:00:00Z | EB-1, EB-3, EB-2 | EB-1     |
 
   @AC1
   Scenario Outline: A full department quota leaves nothing to offer, even with a free vehicle

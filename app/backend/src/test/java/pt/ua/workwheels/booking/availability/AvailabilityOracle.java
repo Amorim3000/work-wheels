@@ -1,7 +1,6 @@
 package pt.ua.workwheels.booking.availability;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.stream.IntStream;
 import pt.ua.workwheels.booking.availability.AvailabilityScenario.Bike;
@@ -25,6 +24,8 @@ public final class AvailabilityOracle {
     /**
      * @param battery null when unknown
      */
+    private static final long NEVER_BOOKED = Long.MAX_VALUE;
+
     public record Listed(String name, Integer battery) {}
 
     public record Hub(Place place, int bikes) {}
@@ -56,9 +57,15 @@ public final class AvailabilityOracle {
                 .count();
     }
 
-    /** The bookable bikes of one hub in the order the booking prefers them (BR20). */
+    /**
+     * The bookable bikes of one hub in the order the booking prefers them: BR20 as the Product
+     * Owner decided it on 2026-12-16 (specs/WW-30-booking/decisions). Time since the previous
+     * booking ended comes first, until one bookable bike has rested 60 minutes: from then on the
+     * charge comes first for all of them. A bike never booked before has the longest rest, but does
+     * not by itself change the order.
+     */
     static List<Listed> bookable(AvailabilityScenario s, Place hub, Request request) {
-        record Ranked(Bike bike, long slack, Integer battery) {}
+        record Ranked(Bike bike, long rest, Integer battery) {}
         List<Ranked> ranked = new ArrayList<>();
         for (int i = 0; i < s.bikes().size(); i++) {
             Bike bike = s.bikes().get(i);
@@ -68,13 +75,19 @@ public final class AvailabilityOracle {
                     && List.of("AVAILABLE", "RESERVED").contains(bike.state())
                     && (!request.now() || chargedEnough(bike, s.rules().minBattery()))
                     && free(s, i, request.start(), request.duration())) {
-                ranked.add(new Ranked(bike, slack(s, i, request.start()), knownBattery(bike)));
+                ranked.add(new Ranked(bike, rest(s, i, request.start()), knownBattery(bike)));
             }
         }
-        ranked.sort(
-                Comparator.comparingLong((Ranked r) -> -r.slack())
-                        .thenComparingInt(r -> r.battery() == null ? 1 : -r.battery())
-                        .thenComparing(r -> r.bike().name()));
+        boolean rested = ranked.stream().anyMatch(r -> r.rest() >= 60 && r.rest() != NEVER_BOOKED);
+        ranked.sort((a, b) -> {
+            int byRest = Long.compare(b.rest(), a.rest());
+            int byCharge = Integer.compare(charge(b.battery()), charge(a.battery()));
+            int first = rested ? byCharge : byRest;
+            int second = rested ? byRest : byCharge;
+            return first != 0
+                    ? first
+                    : second != 0 ? second : a.bike().name().compareTo(b.bike().name());
+        });
         return ranked.stream().map(r -> new Listed(r.bike().name(), r.battery())).toList();
     }
 
@@ -89,13 +102,18 @@ public final class AvailabilityOracle {
                                         slot.start() <= minute && minute < slot.blockedUntil()));
     }
 
-    private static long slack(AvailabilityScenario s, int bike, int start) {
+    private static int charge(Integer battery) {
+        return battery == null ? -1 : battery;
+    }
+
+    /** Minutes from the end of use (not of the turnaround) of the latest earlier booking. */
+    private static long rest(AvailabilityScenario s, int bike, int start) {
         return s.slots().stream()
                 .filter(slot -> slot.bike() == bike && slot.blocks())
                 .filter(slot -> slot.blockedUntil() <= start)
-                .mapToLong(slot -> (long) start - slot.blockedUntil())
+                .mapToLong(slot -> (long) start - slot.end())
                 .min()
-                .orElse(Long.MAX_VALUE);
+                .orElse(NEVER_BOOKED);
     }
 
     private static boolean chargedEnough(Bike bike, int minimum) {
