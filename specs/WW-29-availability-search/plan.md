@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Approver: none. Plan for [spec.md](spec.md); no code exists.
+> Status: Draft / Pending independent approval. The local implementation follows this plan where applicable; see [checkpoint.md](checkpoint.md) and [handoff.md](handoff.md) for executable results. The approval status is unchanged.
 
 # Implementation Plan: WW-29 — Search available vehicles
 

@@ -1,5 +1,5 @@
 # Independent test design for WW-29 (search available vehicles by hub, type and time), 2026-12-13.
-# Status: designed, never executed. Draft / Pending independent approval. Do NOT copy under app/ until spec.md and plan.md are approved.
+# Status: design package pending independent QA approval. Executable selections and results are linked from test-design/README.md and handoff.md.
 # Designed from: Jira WW-29 (AC1-AC6), Product Specification (FR-U1, UC1, BR1-BR5, BR17, BR20, BR22, BR26, SLO2), approved defaults,
 # decisions D-02/P-3 (PR #80, not merged), XD-14/XD-16 (PR #102, pending), ADR 0002/0003/0010/0016 and the PUBLIC contracts in contracts/.
 # Not read: plan.md, research.md, data-model.md, test-strategy.md, tasks.md, quickstart.md, handoff.md, review-questions.md.
@@ -11,8 +11,8 @@
 #   Default rules (approved parameters): max duration 120 min, min battery 20 percent, turnaround 10 min, horizon 30 days, stale limit L
 #   (spec.md says 50 seconds = 5 publish intervals; the tests use "the stale limit" and the table below, see README finding F-09).
 # Tags: @REQ_WW-29 on every scenario. @TEST_TBD-new-split-of-WW-44-<n> = Test to be created by splitting umbrella WW-44 (no atomic Test exists;
-#   replace before any Xray import). @AC<n> = Jira criterion. @pending_po / @pending_afonso = oracle waits for that person (reason in comment).
-#   @derived = follows from an official rule the Jira text leaves implicit.
+#   replace before any Xray import). @AC<n> = Jira criterion. / @pending_afonso = oracle waits for that person (reason in comment).
+#   @derived = follows from an official rule the Jira text leaves implicit. @pending_po remains only for RQ-07 and RQ-10.
 # Step vocabulary: the existing Cucumber steps (vehicle-registration.feature) cover only the vehicle inventory; every availability step below is NEW.
 @REQ_WW-29
 Feature: Search available vehicles by hub, type and time (WW-29)
@@ -103,8 +103,8 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     And the response body does not mention "Bruno"
     And the response body contains no booking identifier
 
-  @REQ_WW-29 @AC1 @derived @pending_po @TEST_TBD-new-split-of-WW-44-AC1
-  # RQ-04: Jira AC1 does not mention quota; spec.md proposes department quota in search. Oracle: BR2 (N accepted, N+1 QUOTA_EXCEEDED; adjacent not simultaneous).
+  @REQ_WW-29 @AC1 @derived @TEST_TBD-new-split-of-WW-44-AC1
+  # PO decision on PR #122 (RQ-04): department quota is part of search; BR2 oracle uses maximum simultaneity.
   Scenario Outline: The department quota empties the result (reason QUOTA_EXCEEDED); adjacent intervals do not count
     Given the department "Rehabilitation" has an effective quota of 1
     And "Outpatient Clinic" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", state "AVAILABLE", active, battery 80, fresh reading
@@ -122,8 +122,8 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | 2026-12-15T13:00:00Z | "EB-1" | empty            |
       | 2026-12-15T13:01:00Z | none   | "QUOTA_EXCEEDED" |
 
-  @REQ_WW-29 @AC1 @derived @pending_po @TEST_TBD-new-split-of-WW-44-AC1
-  # Quota counts maximum simultaneity, not the number of overlapping bookings (BR2): quota 2, two back-to-back bookings, request across both.
+  @REQ_WW-29 @AC1 @derived @TEST_TBD-new-split-of-WW-44-AC1
+  # PO-approved RQ-04: quota counts maximum simultaneity, not the number of overlapping bookings (BR2).
   Scenario: Quota is about simultaneity, not about how many bookings overlap the request
     Given the department "Rehabilitation" has an effective quota of 2
     And "Outpatient Clinic" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", state "AVAILABLE", active, battery 80, fresh reading
@@ -193,20 +193,20 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T08:00:00Z", duration 111 minutes
     Then the vehicle "EB-1" is not listed
 
-  @REQ_WW-29 @AC2 @pending_po @TEST_TBD-new-split-of-WW-44-AC2
+  @REQ_WW-29 @AC2 @TEST_TBD-new-split-of-WW-44-AC2
   # F-04: spec.md US2.3 expects 11:10 refused after the rule moves 10 -> 15, but FR-006 says the earlier booking's own stored buffer governs the gap.
-  # With the buffer stored on the booking (XD-09, pending) 11:10 is listed; without a stored buffer (current rule applies) 11:15 is the first. Oracle undecided.
+  # PO decision on PR #122 (RQ-23/XD-09): the earlier booking keeps its accepted 10-minute buffer, so 11:10 is listed.
   Scenario Outline: A turnaround rule change after the booking was accepted
     Given "EB-1" has a CONFIRMED booking from "2026-12-15T10:00:00Z" to "2026-12-15T11:00:00Z" accepted when the turnaround was 10 minutes
     And the organization "Hospital da Ria" changes the turnaround to 15 minutes
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "<start>", duration 30 minutes
-    Then the vehicle "EB-1" is <outcome with stored buffer> if the booking keeps its own buffer, otherwise <outcome with current rule>
+    Then the vehicle "EB-1" is <outcome>
 
     Examples:
-      | start                | outcome with stored buffer | outcome with current rule |
-      | 2026-12-15T11:10:00Z | listed                     | not listed                |
-      | 2026-12-15T11:14:00Z | listed                     | not listed                |
-      | 2026-12-15T11:15:00Z | listed                     | listed                    |
+      | start                | outcome |
+      | 2026-12-15T11:10:00Z | listed  |
+      | 2026-12-15T11:14:00Z | listed  |
+      | 2026-12-15T11:15:00Z | listed  |
 
   @REQ_WW-29 @AC2 @TEST_TBD-new-split-of-WW-44-AC2
   Scenario: Turnaround does not consume department quota (BR2 / BR22)
@@ -221,8 +221,8 @@ Feature: Search available vehicles by hub, type and time (WW-29)
   # Battery: now versus future (BR4, ADR 0010, D-02) and AC3 (stale telemetry flagged "battery unknown")
   # =================================================================================================================
 
-  @REQ_WW-29 @AC1 @critical @pending_po @TEST_TBD-new-split-of-WW-44-AC1
-  # RQ-03: the filter for start = now extends D-02 (decided for trip start) to immediate booking. BR4: "checked at booking only for now"; 19 refused, 20 accepted.
+  @REQ_WW-29 @AC1 @critical @TEST_TBD-new-split-of-WW-44-AC1
+  # PO-approved RQ-03: unknown/stale or below-minimum battery is excluded for an immediate start; 19 refused, 20 accepted.
   Scenario Outline: Battery minimum applies when the start is now, never to a later start
     Given "Outpatient Clinic" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", state "AVAILABLE", active, battery <battery>, fresh reading
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "<start>", duration 60 minutes
@@ -237,15 +237,15 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | 19      | 2026-12-15T14:00:00Z | listed with battery 19 percent                |
       | 0       | 2026-12-15T14:00:00Z | listed with battery 0 percent                 |
 
-  @REQ_WW-29 @AC1 @pending_po @TEST_TBD-new-split-of-WW-44-AC1
-  # F-10: BR4 says "now" but not how close a start must be to count as "now" (the page sends the word "now"; the API also takes an instant).
-  # Oracle undecided for a start one minute ahead; the test only pins that the word "now" and the equal instant behave the same.
+  @REQ_WW-29 @AC1 @TEST_TBD-new-split-of-WW-44-AC1
+  # PO-approved RQ-22: only the literal token "now" invokes immediate-start battery checks; explicit instants use future semantics.
+  # The start-one-minute-ahead boundary is covered by the literal-token decision.
   Scenario: A start equal to the current instant behaves as "now" for the battery rule
     Given "Outpatient Clinic" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", state "AVAILABLE", active, battery 19, fresh reading
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-14T09:00:00Z", duration 60 minutes
     Then the vehicle "EB-1" is not listed
 
-  @REQ_WW-29 @AC1 @pending_po @TEST_TBD-new-split-of-WW-44-AC1
+  @REQ_WW-29 @AC1 @TEST_TBD-new-split-of-WW-44-AC1
   # The minimum is the ORGANIZATION rule, not a global constant (spec.md FR-009).
   Scenario Outline: The minimum battery follows the organization rule
     Given the organization "Hospital da Ria" has a minimum battery of <minimum> percent
@@ -266,8 +266,8 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes
     Then the vehicle "EB-1" is listed with battery 25 percent
 
-  @REQ_WW-29 @AC3 @critical @pending_po @TEST_TBD-new-split-of-WW-44-AC3
-  # RQ-02: P-3 may move the stale display to WW-27; spec treats AC3 as in scope for a flag only (no last value). Boundary: age equal to the limit is fresh (BR5 "older than").
+  @REQ_WW-29 @AC3 @critical @TEST_TBD-new-split-of-WW-44-AC3
+  # PO-approved RQ-02/RQ-22: AC3 flags stale/unknown battery with no stale value; the configured freshness limit is inclusive at equality.
   Scenario Outline: A vehicle with stale or no telemetry is flagged "battery unknown" and shows no number
     Given "Outpatient Clinic" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", state "AVAILABLE", active, <reading>
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes
@@ -282,7 +282,7 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | battery 70 observed 2 days before now           | "battery unknown" and no battery percent        |
       | no telemetry ever received                      | "battery unknown" and no battery percent        |
 
-  @REQ_WW-29 @AC3 @pending_po @TEST_TBD-new-split-of-WW-44-AC3
+  @REQ_WW-29 @AC3 @TEST_TBD-new-split-of-WW-44-AC3
   # BR5: "age = the worse of the observed and received clocks" (PR #105). A fresh received time with an old observed time is stale, and the reverse.
   Scenario Outline: Freshness uses the worse of the observed and the received clock
     Given "Outpatient Clinic" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", state "AVAILABLE", active, battery 70
@@ -298,8 +298,8 @@ Feature: Search available vehicles by hub, type and time (WW-29)
       | 5        | 120      | "battery unknown" and no battery percent |
       | 50       | 50       | battery 70 percent                       |
 
-  @REQ_WW-29 @AC3 @pending_po @TEST_TBD-new-split-of-WW-44-AC3
-  # D-02: unknown or stale battery counts as insufficient. For start = now it is therefore not listed (spec.md US3.3, RQ-03). Consequence: AC3 is visible only on later starts.
+  @REQ_WW-29 @AC3 @TEST_TBD-new-split-of-WW-44-AC3
+  # PO-approved RQ-03: unknown or stale battery is insufficient for start = now; AC3 flag is visible for future starts.
   Scenario Outline: For an immediate start an unknown or stale battery never appears with a number
     Given "Outpatient Clinic" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", state "AVAILABLE", active, <reading>
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "now", duration 60 minutes
@@ -377,16 +377,16 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     And the suggested next free start is absent
     And the suggested other hubs are none
 
-  @REQ_WW-29 @AC4 @pending_po @TEST_TBD-new-split-of-WW-44-AC4
-  # Bound of the suggestion search: spec.md proposes at most 20 candidate instants and at most 3 hubs (RQ-12). The AC says only "the next free time". Oracle: BR26 horizon.
+  @REQ_WW-29 @AC4 @TEST_TBD-new-split-of-WW-44-AC4
+  # PO-approved RQ-12: the suggestion search is bounded to 20 candidate instants and at most 3 other hubs within BR26 horizon.
   Scenario: A suggested start is never beyond the 30-day horizon
     Given "Outpatient Clinic" holds the vehicle "EB-1" of type "ELECTRIC_BIKE", AVAILABLE, active, battery 80, fresh reading
     And "EB-1" is booked continuously until "2027-01-13T09:00:00Z"
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes
     Then the suggested next free start is absent or starts at or before "2027-01-13T09:00:00Z"
 
-  @REQ_WW-29 @AC4 @pending_po @TEST_TBD-new-split-of-WW-44-AC4
-  # Spec.md proposes nearest-first, at most 3, each bookable for the requested interval. Only the "bookable for the requested interval" part is official (UC1).
+  @REQ_WW-29 @AC4 @TEST_TBD-new-split-of-WW-44-AC4
+  # PO-approved RQ-12: other hubs are bookable for the requested interval and ordered nearest first, with at most 3 returned.
   Scenario: Suggested other hubs really have a vehicle for the requested period and are ordered nearest first
     Given "Outpatient Clinic" has no bookable ELECTRIC_BIKE for "2026-12-15T14:00:00Z" for 60 minutes
     And "Main Building" (850 m) has a bookable ELECTRIC_BIKE for that period
@@ -394,7 +394,7 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes
     Then the suggested other hubs are exactly "Main Building"
 
-  @REQ_WW-29 @AC4 @pending_po @TEST_TBD-new-split-of-WW-44-AC4
+  @REQ_WW-29 @AC4 @TEST_TBD-new-split-of-WW-44-AC4
   Scenario: When the quota is the cause, another hub is not suggested
     Given the department "Rehabilitation" has an effective quota of 1 and a CONFIRMED booking from "2026-12-15T14:00:00Z" to "2026-12-15T15:00:00Z"
     And "Main Building" holds a bookable ELECTRIC_BIKE for that period
@@ -529,10 +529,12 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     And the error lists fields "type", "start" and "durationMinutes"
 
   @REQ_WW-29 @AC5 @pending_po @TEST_TBD-new-split-of-WW-44-AC5
-  # Spec.md RQ-07: code for a too-long duration is MAX_DURATION or VALIDATION_FAILED; WW-30 AC2 (Test WW-109) uses MAX_DURATION. Until decided the code is not asserted, only the status, the field and the Problem Details shape.
+  # AD-29-03 provisionally follows BR3 and the booking endpoint; PO/XD-14 approval remains pending.
   Scenario: A duration over the maximum is a Problem Details body with a field list
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 121 minutes
-    Then the response is of type "application/problem+json"
+    Then the response status is 422
+    And the error has code "MAX_DURATION"
+    And the response is of type "application/problem+json"
     And the error has a top-level "code"
     And the error lists field "durationMinutes" with a text message
 
@@ -618,7 +620,7 @@ Feature: Search available vehicles by hub, type and time (WW-29)
   # =================================================================================================================
 
   @REQ_WW-29 @AC6 @derived @pending_po @TEST_TBD-new-split-of-WW-44-AC6
-  # RQ-10: the role gate is an engineering recommendation. Jira says "an employee" only.
+  # AD-29-04 provisionally applies least privilege; PO/IAM approval remains pending.
   Scenario Outline: Authentication and role matrix of the search
     Given I am <caller>
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes

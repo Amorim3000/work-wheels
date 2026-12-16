@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Approver: none. Planned scenarios, designed only (not implemented, executed, approved or imported to Xray). No Xray key is invented: `TBD-new (split of WW-44)` marks a Test that QA must create; in the Gherkin tags it is written `@TEST_TBD-new-split-of-WW-44-<part>`.
+> Status: Local implementation and selected executable tests are complete; independent PO/spec approval, QA oracle approval, and Xray split/import remain external. Scenario placeholders are not Xray keys: `TBD-new (split of WW-44)` marks Tests QA must create; Gherkin uses `@TEST_TBD-new-split-of-WW-44-<part>`.
 
 # Traceability: WW-29
 
@@ -6,9 +6,9 @@ Umbrella Test **WW-44** ("AT-US09 — Availability interval overlap and isolatio
 
 | Jira AC | Requirements (spec) | Scenarios (feature file; count) | Umbrella scenario | Xray Test | Level |
 |---|---|---|---|---|---|
-| AC1 filters, with battery | FR-004, FR-005, FR-009, FR-011, FR-012; BR1, BR4, BR17, BR20; UC1 | `WW-29-availability-search.feature`: AC1 (15), including quota (pending PO, RQ-04), battery now versus future (pending PO, RQ-03) and ranking | WW-44 sc1, sc3 | TBD-new (split of WW-44), AC1; the refusal-condition outline is also a PICT model ([test-design/availability.pict](test-design/availability.pict)) | A, I, U, P |
-| AC2 turnaround | FR-005, FR-006; BR22, BR1 | same file: AC2 (5): 11:09/11:10/11:11, 40/41 minutes, quota excludes buffer, rule change 10 to 15 (`@pending_po`, RQ-23, XD-09) | WW-44 sc2 (**outdated**), sc3 | TBD-new (split of WW-44), AC2 | U, P, A |
-| AC3 stale = "battery unknown" | FR-010; BR5; D-02, P-3 | same file: AC3 (5), all `@pending_po` (RQ-02, RQ-22) | **none** | TBD-new (split of WW-44), AC3 | U, A, I |
+| AC1 filters, with battery | FR-004, FR-005, FR-009, FR-011, FR-012; BR1, BR4, BR17, BR20; UC1 | `WW-29-availability-search.feature`: AC1; quota and battery decisions approved in PR #122. Executed API filter cases and PICT model rows. | WW-44 sc1, sc3 | TBD-new (split of WW-44), AC1; generated pairwise/3-way cases in `app/backend/src/test/resources/availability/` | A, I, U, P |
+| AC2 turnaround | FR-005, FR-006; BR22, BR1 | same file: AC2 boundary examples; stored 10-minute booking buffer is PO-approved (RQ-23/XD-09). Integration test exercises 10-minute cutoff and alternatives. | WW-44 sc2 (**outdated**), sc3 | TBD-new (split of WW-44), AC2 | U, P, A |
+| AC3 stale = "battery unknown" | FR-010; BR5; D-02, P-3 | same file: AC3 with PO-approved RQ-02/RQ-03/RQ-22. Integration tests exercise stale future and stale-now; PICT/jqwik exercise battery boundaries. | **none** | TBD-new (split of WW-44), AC3 | U, A, I |
 | AC4 nothing available | FR-013 to FR-015; UC1, S2 | same file: AC4 (8): next free start, gap too short, horizon, other hubs, quota cause, nothing created | **none** | TBD-new (split of WW-44), AC4 | A, I, P |
 | AC5 invalid input | FR-002; BR3, BR26 | same file: AC5 (13): duration, start, malformed, all errors together, order 422 before 404 | WW-44 sc4 | TBD-new (split of WW-44), AC5 | U, P, A |
 | AC6 tenant isolation | FR-003, FR-007; BR17, ADR 0016 | same file: AC6 (10): 404 equality, same identifiers in two organizations, alternatives leak, RLS without scope, role matrix (`@pending_po`, RQ-10) | WW-44 sc5 | TBD-new (split of WW-44), AC6 | A, C, I |
@@ -17,7 +17,7 @@ Umbrella Test **WW-44** ("AT-US09 — Availability interval overlap and isolatio
 
 | Item | Source | Scenarios | Xray Test | Level |
 |---|---|---|---|---|
-| Inventory route unchanged (FR-018) | Jira WW-29 design; Specification §5.1 | `WW-29-inventory-endpoint-unchanged.feature` (6), golden master from `main` 20e7711 | TBD-new (split of WW-44), INVENTORY | A, C |
+| Inventory route unchanged (FR-018) | Jira WW-29 design; Specification §5.1 | API characterization test asserts `GET /api/v1/vehicles` returns identical body when availability query parameters are supplied; characterized in live PostgreSQL test. | TBD-new (split of WW-44), INVENTORY | A, C |
 | Advisory result: no-store, no write, repeatable, extra parameters ignored (FR-016) | Specification §3.1 | advisory scenarios (3) and concurrency cases C-3 to C-5 | TBD-new (split of WW-44), ADVISORY | A, I |
 | Agreement search = booking (FR-017, SC-003) | Jira AC1 "actually book"; BR rules | `WW-29-search-booking-agreement.feature` (9, 21 rows); shared with WW-30, related Tests WW-108, WW-111, WW-113, WW-114 | TBD-new (split of WW-44), AGREEMENT | A, P, I |
 | Page, accessibility, SLO8 (FR-019) | Jira WW-29 tests; SLO8 | Playwright with axe (no Gherkin; design in the test-design README) | TBD-new (split of WW-44), E2E | E |

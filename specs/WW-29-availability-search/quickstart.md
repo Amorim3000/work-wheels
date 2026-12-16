@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Approver: none. Nothing here has been run; it describes how a reviewer will validate WW-29 once it is implemented.
+> Status: Draft / Pending independent approval. The commands below remain the reviewer workflow; actual local executions and results are in [handoff.md](handoff.md). No independent approval is claimed.
 
 # Quickstart: validating WW-29
 

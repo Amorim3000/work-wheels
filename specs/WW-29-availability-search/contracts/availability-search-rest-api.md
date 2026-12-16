@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Approver: none. Proposed contract; nothing implemented.
+> Status: Draft / Pending independent approval. The contract is implemented in the local WW-29 branch; executable evidence is in [handoff.md](../handoff.md). Independent contract approval remains pending.
 
 # Contract: availability search REST API (owner WW-29)
 

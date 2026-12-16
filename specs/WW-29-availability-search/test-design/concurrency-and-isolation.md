@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Designed, never executed. Independent test designer, 2026-12-13.
+> Status: Draft / Pending independent QA approval. The matrix remains design input; selected isolation and concurrency controls have executable evidence in [handoff.md](../handoff.md). Remaining scenario execution and QA approval are not claimed. Independent test designer, 2026-12-13; implementation evidence added 2026-12-16.
 
 # WW-29: concurrency, isolation, failure and idempotency test design
 

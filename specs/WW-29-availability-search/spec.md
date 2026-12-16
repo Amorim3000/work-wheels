@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval.** Approver: none. Written 2026-12-13 for Francisco Correia; not written or approved by Afonso Amorim, who stays the assignee. Nothing in this folder has been implemented, executed or approved.
+> Status: **Draft / Pending independent approval.** This specification was prepared on 2026-12-13; local implementation and executable evidence are now recorded in [checkpoint.md](checkpoint.md) and [handoff.md](handoff.md). The PO's decisions on PR #122, including no per-department vehicle-type eligibility, supersede conflicting draft wording. The spec/plan and independent QA-oracle approvals remain pending; no Xray execution or Jira update is claimed.
 
 # Feature Specification: WW-29 — Search available vehicles by hub, type and time
 
@@ -130,7 +130,7 @@ Each Jira acceptance criterion (AC1 to AC6) is one user story with its scenarios
 
 **Request and validation**
 
-- **FR-001**: An EMPLOYEE MUST be able to call `GET /api/v1/availability` with `hubId`, `type`, `start` (`now` or an ISO-8601 instant with offset) and `durationMinutes`, all required. Other roles get `403`; unauthenticated callers `401`. A caller with the EMPLOYEE role but no department (`bookingDepartmentOf` empty) gets `403 ACCESS_DENIED`. *Official FR-U1, UC1; the route and the role gate are Engineering recommendations pending RQ-01, RQ-10.*
+- **FR-001**: An EMPLOYEE MUST be able to call `GET /api/v1/availability` with `hubId`, `type`, `start` (`now` or an ISO-8601 instant with offset) and `durationMinutes`, all required. Other roles get `403`; unauthenticated callers `401`. A caller with the EMPLOYEE role but no department (`bookingDepartmentOf` empty) gets `403 ACCESS_DENIED`. *Official FR-U1, UC1; the route was approved in PR #122. Role gate is the implementation-session choice AD-29-04, pending PO/IAM validation.*
 - **FR-002**: Invalid input MUST return `422 VALIDATION_FAILED` with every wrong field in `fields[]` and run no search: `durationMinutes` not an integer ≥ 1; `start` not `now` or an offset instant, in the past, or later than now plus the booking horizon (30 days; exactly 30 days accepted); `hubId` missing or not a UUID; `type` missing or malformed. A duration over the maximum, with every other check passed, returns `422` with `code = MAX_DURATION` (the name BR3 gives) and `fields[{field: "durationMinutes"}]`, as `POST /bookings` does. *Official: Jira AC5, BR3, BR26, ADR 0016. XD-14's "422 only `VALIDATION_FAILED`" needs one amendment (RQ-07).*
 - **FR-003**: A `hubId` that is unknown or outside the caller's organization MUST return `404 HUB_NOT_FOUND` with an identical body for both cases. *Official: AC6, BR17; Specification §5.2; XD-14.*
 
@@ -149,7 +149,7 @@ Each Jira acceptance criterion (AC1 to AC6) is one user story with its scenarios
 **When nothing is listed**
 
 - **FR-013**: An empty result MUST be a `200` with an empty `vehicles` list and a `reason` (`QUOTA_EXCEEDED` takes precedence over `NO_VEHICLE_AVAILABLE`, the same order in which the booking would refuse), never an error status. *Official UC1; Derived.*
-- **FR-014**: When the list is empty and the type is allowed for the department, the response MUST offer `alternatives`: (a) `nextFreeStart`: the earliest start after the requested one, within the booking horizon, at which the same duration passes the same query at the same hub (including quota), found among at most 20 candidate instants; (b) `otherHubs`: up to three other hubs of the same organization that have at least one vehicle bookable for the **requested** interval, ordered by great-circle distance from the requested hub then hub id. For reason `QUOTA_EXCEEDED` `otherHubs` is empty. Alternatives are computed from fresh reads, never under locks, and are as advisory as the list. *Official: Jira AC4, UC1; limits and ordering are Engineering recommendations (RQ-12); time budget and failure rule (RQ-21).*
+- **FR-014**: When the list is empty for a known catalogue type, the response MUST offer `alternatives`: (a) `nextFreeStart`: the earliest start after the requested one, within the booking horizon, at which the same duration passes the same query at the same hub (including quota), found among at most 20 candidate instants; (b) `otherHubs`: up to three other hubs of the same organization that have at least one vehicle bookable for the **requested** interval, ordered by great-circle distance from the requested hub then hub id. For reason `QUOTA_EXCEEDED` `otherHubs` is empty. Alternatives are computed from fresh reads, never under locks, and are as advisory as the list. *Official: Jira AC4, UC1; limits and ordering approved by the PO on PR #122 (RQ-12); time budget and failure rule (RQ-21).*
 - **FR-015**: No battery prediction anywhere: `nextFreeStart` considers a vehicle at the hub from the booking ranges only, never from an expected charge or an expected return. *Official BR4, ADR 0010.*
 
 **Nature of the result**
@@ -234,7 +234,7 @@ Jira says WW-29 blocks WW-30; the real order is WW-30 first (Clarifications, RQ-
 | RQ-03 | Unknown or stale battery is not listed for `start = now` | PO | Yes (consistent with D-02) |
 | RQ-04 | Does search apply quota? | PO | Yes, as department-level `QUOTA_EXCEEDED` |
 | RQ-05 | Candidates are the vehicles at the hub now | PO | Yes; no return prediction |
-| RQ-06 | AC5 "end before start" means non-positive duration | Afonso (Jira wording) | Confirm |
+| RQ-06 | AC5 "end before start" means non-positive duration | Product Owner (Jira wording) | Implementation-session choice AD-29-02: duration ≤ 0; validate and correct Jira wording |
 | RQ-07 | XD-14 amendment: 422 also carries BR3's `MAX_DURATION` (the code itself is decided: BR3 names it) | XD-14 editors (PR #102), QA | Amend XD-14; same code on search and booking |
 | RQ-08 | Jira link "WW-29 blocks WW-30" contradicts the build order (WW-30 first; code of the query in WW-30's first PR) | team (Jira owner), Afonso | Invert the link or make it "relates to"; not edited by this spec |
 | RQ-09 | The fleet read of hub candidates (A1) | Francisco (fleet) | Approve the minimum fields |
@@ -248,7 +248,7 @@ Jira says WW-29 blocks WW-30; the real order is WW-30 first (Clarifications, RQ-
 | RQ-17 | Hand-over from a result to the booking page; one owner per k6 change (WW-29: the `search` step; WW-30: the booking steps) | Afonso (WW-30 UI) | Prefilled hub, type, start, duration |
 | RQ-18 | Cross-story contracts (columns, shared quota predicate, `excludeBookingId`, `assign` result, agreement test) | Afonso, Francisco | Confirm; text in this folder and in WW-30's `data-model.md` |
 | RQ-19 | Booking reads `telemetry.api` (and WW-88 `maintenance.api`), arrows not in Table 4.4 | PO / document owner, Afonso | Add the arrows to Table 4.4, or read telemetry through `fleet.api` |
-| RQ-20 | Interim rule while `UseRulesApi` is absent (Jira: all types eligible) | Afonso | Drop it: WW-23 is a prerequisite, and "all types" would list what booking later refuses |
+| RQ-20 | Interim rule while `UseRulesApi` is absent | Product Owner | Closed on PR #122: the MVP has no department-level type eligibility; all known catalogue types are eligible in every department |
 | RQ-21 | Time budget and failure rule of alternatives; per-subject limit on the route | Afonso, Nuno | Same advice-only rule on both routes (an alternatives failure returns the empty answer without `alternatives`, and a counter); reuse the limiter built for WW-85/WW-87 |
 | RQ-22 | Two definitions the oracles need: "now" (only the token `now`, or also an instant equal or close to the server clock) and the stale limit (50 s assumed) | PO, Afonso, Nuno | `now` = the token only; limit from the freshness policy configuration |
 | RQ-23 | Buffer after a rule change: frozen per booking at acceptance (XD-09) or current rule | PO | Frozen at acceptance for the booking's own admission values (XD-09 recommendation, text owned by WW-30; Proposed); US2.3 shows both outcomes |
@@ -274,7 +274,7 @@ Jira says WW-29 blocks WW-30; the real order is WW-30 first (Clarifications, RQ-
 
 ## Verification strategy (summary; detail in [test-strategy.md](test-strategy.md))
 
-Unit tests for the pure availability rules and the ranking with boundary values; Testcontainers PostgreSQL integration tests for the overlap, quota and previous-booking reads, row-level security and the two-organization case; Cucumber API scenarios tagged `@REQ_WW-29` and `@AC1`..`@AC6`; an agreement test with WW-30; equivalence-class and pairwise (PICT) tests over the filter conditions; Playwright with axe on the page; a planned k6 run for SLO2 on the WW-84 dataset with `EXPLAIN` evidence. All are *designed* at most; none has run.
+Verification uses pure-domain unit and jqwik properties, PICT vectors checked against an independent oracle and the shared evaluator, Testcontainers API/RLS integration tests, and Playwright with axe. Executed results and their exact verification composition are recorded in [handoff.md](handoff.md); the designed Gherkin/Xray cases are not claimed as executed. The SLO2 k6 search step is implemented, but its performance run and `EXPLAIN` evidence remain with WW-84 and its approved dataset.
 
 ## Approval status
 

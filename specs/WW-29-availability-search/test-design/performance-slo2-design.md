@@ -1,10 +1,10 @@
-> Status: Draft / Pending independent approval. DESIGN ONLY: nothing is measured, nothing is run. Independent test designer, 2026-12-13.
+> Status: Draft / Pending independent approval. The performance design is not an execution result. The WW-29 k6 search step exists locally; no SLO2 workload or query-plan measurement has been run. Independent test designer, 2026-12-13.
 
 # SLO2 performance test design (design only)
 
 **Requirement (official, Product Specification Table 4.2 / ADR 0017)**: p95 latency of the search (named there as `GET /api/v1/vehicles` with hub, type, start, duration) below 300 ms with 50 concurrent users, 60 vehicles, 10 000 bookings; measured with k6 thresholds. SLO3 sets how to measure: record build SHA, environment, seed counts, tenant distribution, tool version, workload, duration, request counts, raw outputs and threshold results; report warm-up and the error-rate denominator; distinguish expected refusal from technical failure.
 
-**Route conflict (README F-01)**: the official SLO names the inventory route, which must not change and ignores these parameters; the spec proposes `GET /api/v1/availability` (RQ-01, pending PO). The test is parameterised by the route; until the PO decides, the measured route is undefined. Run **only** against the route that carries the search; never accept SLO2 as met by measuring the parameterless inventory list.
+**Route decision (README F-01)**: the PO approved `GET /api/v1/availability` for SLO2 in PR #122 (RQ-01); `GET /api/v1/vehicles` retains inventory semantics. The load script measures the availability route. The Product Specification source still needs its owner to synchronize the route text.
 
 ## Dataset (to be built by WW-84, deterministic, synthetic)
 - 60 vehicles over 4 hubs (15 per hub), at least 2 types, 3 organizations and 6 departments (matching Product Spec Table 4.2 population) so tenant filtering and department quotas are exercised; a documented split of the 10 000 bookings per organization.
@@ -38,4 +38,4 @@
 Same container image and resources as the CI/staging profile; PostgreSQL on its own container; fixed CPU/memory limits documented; clock sources consistent (SLO3). The k6 script and the dataset are versioned by WW-84; this document does not change them. The script change (route, params, shape) is RQ-13 and needs QA and Francisco.
 
 ## Status
-designed: yes; implemented: no; executed: no; approved: no; imported-to-Xray: no. Xray Test: TBD-new-split-of-WW-44-PERF.
+design: yes; WW-29 k6 search step: implemented; performance workload: not executed; approved: no; imported-to-Xray: no. Xray Test: TBD-new-split-of-WW-44-PERF.

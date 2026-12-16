@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Approver: none. Proposed contract between WW-29 (owner of this text) and WW-30, WW-31, WW-87 (consumers). Nothing implemented.
+> Status: Draft / Pending independent approval. The shared WW-30 availability evaluator and WW-29 search adapter implement this contract; see [handoff.md](../handoff.md). Independent contract approval remains pending.
 
 # Contract: the shared availability query (single text: WW-29; code: WW-30's first pull request)
 

@@ -1,8 +1,10 @@
-# Draft / Pending independent approval.
+# Draft / Pending QA oracle approval.
 # PICT model for WW-29 availability: one vehicle, one request. Pairwise (-o:2) for the full model; 3-way (-o:3) on the boundary block.
-# Status: designed, never run. Expected outcome is computed by the independent oracle below (NOT by the implementation) and compared with BOTH the search and the booking (agreement property).
+# The PO approved quota and battery-in-now filtering in PR #122. There is no per-department vehicle-type eligibility in the MVP.
+# Expected eligibility is computed by the independent oracle below and exercised against WW-30's shared domain evaluator. API and booking agreement are separately integration-tested; PICT rows do not claim a per-row HTTP replay.
+# Seed rows in availability-seeds.tsv force positive and battery-boundary paths alongside generated covering rows.
 # Request is always for hub OC, type ELECTRIC_BIKE, duration 60, caller Marta (Rehabilitation, quota 1 when Quota<>Ample).
-Type:            Allowed, NotAllowedForDept, OtherType
+Type:            Allowed, OtherType
 Hub:             Requested, OtherHubSameOrg, NoHub
 Org:             Own, Other, Unallocated
 Active:          Yes, No
@@ -25,8 +27,7 @@ IF [Quota] = "FullAdjacent" THEN [BookingGap] = "None";
 # Precedence below is a design choice, not in any source: any of these conditions gives its outcome; the order only picks one when several apply.
 # 1. Telemetry = ReadFails                                       -> technical error 500, no list (spec FR / failure behaviour).
 # 2. Type = OtherType (unknown)                                  -> 200 empty, NO_VEHICLE_AVAILABLE, no alternatives.
-#    Type = NotAllowedForDept                                    -> 200 empty, NO_VEHICLE_AVAILABLE, no alternatives (indistinguishable from unknown).
-# 3. Quota in (FullOverlapping)                                  -> 200 empty, QUOTA_EXCEEDED (pending PO, RQ-04). FullAdjacent / FullSimultaneityBelowQuota -> quota does not block.
+# 3. Quota = FullOverlapping                                     -> 200 empty, QUOTA_EXCEEDED (PO-approved in PR #122). FullAdjacent / FullSimultaneityBelowQuota -> quota does not block.
 # (State = RESERVED is not in the list below: a design assumption, pending.)
 # 4. Org <> Own OR Active = No OR State in (MAINTENANCE, RETIRED, IN_USE) OR Relocating = Yes OR Hub <> Requested
 #                                                                -> vehicle not listed.
@@ -36,4 +37,4 @@ IF [Quota] = "FullAdjacent" THEN [BookingGap] = "None";
 # 6. Start = Now: not listed unless Reading in (FreshAgeLimit_minus1, FreshAgeEqualsLimit) AND Battery in (B20, B100).
 #    Start = Future: listed; battery shown when Reading fresh, "battery unknown" when StaleLimit_plus1 or NeverReported; never filtered.
 # 7. Otherwise listed.
-# Expected result of the booking for the same inputs (no concurrent change): accepted iff the search lists >= 1 vehicle (agreement property); QUOTA rows in step 3 follow RQ-04.
+# Expected result of the booking for the same inputs (no concurrent change): accepted iff search lists >= 1 vehicle once the PO-approved quota check is also applied. This is the contract oracle; the PICT domain test itself validates only the shared per-vehicle evaluator.

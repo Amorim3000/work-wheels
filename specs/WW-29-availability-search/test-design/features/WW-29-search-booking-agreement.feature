@@ -1,5 +1,5 @@
 # Independent test design for WW-29: agreement between the search result and the booking-time check (consistency, ADVISORY only).
-# Status: designed, never executed. Draft / Pending independent approval.
+# Status: design package pending independent QA approval; executable selected coverage is linked from the handoff.
 # Oracle (independent of any implementation): Product Specification BR1/BR2/BR4/BR20/BR22/BR26 and S1/S2, ADR 0010, Jira WW-29 AC1 ("vehicles they could actually book").
 # Statement: for ANY committed database state and request with NO concurrent change, the search lists at least one vehicle exactly when the booking is accepted; the vehicle the booking
 # assigns is the first of the search's ordered list (BR20). Under concurrent change the search guarantees NOTHING (advice, not a reservation): only the safety invariant
@@ -37,8 +37,8 @@ Feature: Search and booking agree on what "available" means, and the search neve
       | AVAILABLE   | active   | 19      | fresh            | 2026-12-15T10:00:00Z | 2026-12-15T11:00:00Z | 2026-12-15T14:00:00Z | 60      | 1      | accepted |
       | AVAILABLE   | active   | 70      | older than limit | 2026-12-15T10:00:00Z | 2026-12-15T11:00:00Z | now                  | 60      | 0      | refused  |
 
-  @REQ_WW-29 @REQ_WW-30 @critical @pending_po @TEST_TBD-new-split-of-WW-44-AGREEMENT
-  # The stale/unknown battery for a FUTURE start: the search lists with "battery unknown" (AC3); WW-30 must accept it, since BR4 forecasts nothing. If the PO rules otherwise (RQ-02/RQ-03) this row changes.
+  @REQ_WW-29 @REQ_WW-30 @critical @TEST_TBD-new-split-of-WW-44-AGREEMENT
+  # The stale/unknown battery for a FUTURE start: the search lists with "battery unknown" (AC3); WW-30 must accept it, since BR4 forecasts nothing. PO approved the future-start behavior in PR #122 (RQ-02/RQ-03).
   Scenario: A vehicle listed as "battery unknown" for a future start is accepted by the booking
     Given the hub "Outpatient Clinic" with one ELECTRIC_BIKE "EB-1" AVAILABLE, active, with no telemetry ever received
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "2026-12-15T14:00:00Z", duration 60 minutes
@@ -46,9 +46,9 @@ Feature: Search and booking agree on what "available" means, and the search neve
     Then the search lists 1 vehicle flagged "battery unknown"
     And the booking is accepted
 
-  @REQ_WW-29 @REQ_WW-30 @critical @pending_po @TEST_TBD-new-split-of-WW-44-AGREEMENT
-  # Quota is in the search only if RQ-04 is approved; the booking enforces it regardless (BR2). If RQ-04 is rejected, this scenario documents the allowed disagreement direction: the search lists, the booking refuses.
-  Scenario Outline: Department quota: search and booking agree (when quota is part of the search)
+  @REQ_WW-29 @REQ_WW-30 @critical @TEST_TBD-new-split-of-WW-44-AGREEMENT
+  # PO approved quota-aware search in PR #122 (RQ-04); search and booking agree without concurrent changes, while adjacent slots remain admissible.
+  Scenario Outline: Department quota: search and booking agree
     Given the department "Rehabilitation" has an effective quota of 1 and a CONFIRMED booking from "2026-12-15T14:00:00Z" to "2026-12-15T15:00:00Z" on another vehicle
     And the hub "Outpatient Clinic" with one free ELECTRIC_BIKE "EB-1"
     When I search the hub "Outpatient Clinic", type "ELECTRIC_BIKE", start "<start>", duration 60 minutes
