@@ -204,6 +204,49 @@ class CreateBookingIT {
     }
 
     @Test
+    void turnaroundBufferAppliesToANewBookingBeforeAnExistingBooking() throws Exception {
+        Instant laterStart =
+                Instant.now()
+                        .plusSeconds(14_400)
+                        .truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId, "ELECTRIC_BIKE", laterStart.toString(), 30)))
+                .andExpect(status().isCreated());
+
+        Instant nineMinuteGapStart = laterStart.minusSeconds(39 * 60L);
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                nineMinuteGapStart.toString(),
+                                                30)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OVERLAP"));
+
+        Instant exactBufferStart = laterStart.minusSeconds(40 * 60L);
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                exactBufferStart.toString(),
+                                                30)))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void departmentVehicleTypeRestrictionDoesNotAffectBookingInMvp() throws Exception {
         db.system(() -> {
             jdbc.sql(
