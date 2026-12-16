@@ -2,6 +2,7 @@ package pt.ua.workwheels.booking.availability;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -131,6 +132,21 @@ class NextFreeStartTest {
         assertThat(nextAfterNow(-8)).isEqualTo(new NextStart(5, 35, 1));
         assertThat(nextAfterNow(-5)).isEqualTo(new NextStart(5, 35, 1));
         assertThat(nextAfterNow(-4)).isEqualTo(new NextStart(6, 36, 1));
+    }
+
+    @Test
+    void theFiveMinutesAreRoundedUpToAWholeMinute() {
+        var scenario =
+                new AvailabilityScenario(
+                        Rules.DEFAULT,
+                        5,
+                        List.of(HERE),
+                        List.of(Slot.confirmed(0, false, -60, -8)),
+                        Request.now(30));
+        var world = new InMemoryAvailabilityWorld(scenario);
+        world.clock.advance(Duration.ofSeconds(1));
+        assertThat(world.search(Request.now(30)).nextFreeStart())
+                .isEqualTo(new NextStart(6, 36, 1));
     }
 
     private static NextStart nextAfterNow(int previousEnd) {
