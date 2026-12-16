@@ -85,3 +85,7 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 ## T013/T014 lost create response evidence — 2026-12-16
 
 `DepositsContractIT.lostCreateResponseRetriesWithTheSameKeyAndKeepsOneHoldRow` injects provider HTTP 500 on the first create, retries successfully, and asserts one `DEPOSIT_HOLD` ledger row plus two create calls carrying the same trip-scoped idempotency key. The focused billing contract integration class passed 5/5. Replay/mismatch/forgotten-key simulation, full fault matrix, and negative control remain pending.
+
+## T012 terminal hold release follow-up — 2026-12-16
+
+`DepositsContractIT.releaseDoesNotChangeFailedOrClosedHold` updates a real PostgreSQL hold to each terminal state and asserts `requestRelease` returns `NOTHING_HELD`, leaves the hold terminal and creates no release intent. Focused Failsafe report: `DepositsContractIT`, 5 tests, 0 failures/errors. This complements existing PENDING, SUCCEEDED and absent-hold cases; ledger concurrency and the full event transition matrix remain open.

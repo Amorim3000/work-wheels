@@ -161,6 +161,37 @@ class DepositsContractIT {
     }
 
     @Test
+    void releaseDoesNotChangeFailedOrClosedHold() {
+        initialize();
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        inTenant(() -> deposits.prepareHold(request));
+
+        String[] statuses = {"FAILED", "CLOSED"};
+        for (String status : statuses) {
+            inTenant(() -> {
+                jdbc.sql("UPDATE ledger_entry SET status=? WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                        .params(status, tripId)
+                        .update();
+                return null;
+            });
+            assertEquals(
+                    ReleaseOutcome.NOTHING_HELD,
+                    inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED)));
+        }
+
+        String[] rows =
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT kind, status FROM ledger_entry WHERE trip_id=? ORDER BY kind")
+                                .param(tripId)
+                                .query((rs, row) -> rs.getString(1) + ":" + rs.getString(2))
+                                .list()
+                                .toArray(String[]::new));
+        assertArrayEquals(new String[] {"DEPOSIT_HOLD:CLOSED"}, rows);
+    }
+
+    @Test
     void lostCreateResponseRetriesWithTheSameKeyAndKeepsOneHoldRow() {
         initialize();
         STRIPE_STUB.stubFor(
