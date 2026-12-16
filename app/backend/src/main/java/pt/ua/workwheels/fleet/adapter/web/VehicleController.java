@@ -40,11 +40,15 @@ class VehicleController {
     }
 
     @PostMapping
-    ResponseEntity<VehicleResponse> register(@RequestBody VehicleRequest request) {
+    ResponseEntity<VehicleResponse> register(
+            @RequestBody VehicleRequest request, Authentication authentication) {
         VehicleResponse created =
                 VehicleResponse.of(
                         vehicles.register(
-                                request.identifier(), request.type(), request.attributes()));
+                                request.identifier(),
+                                request.type(),
+                                request.attributes(),
+                                Identity.subject(authentication)));
         return ResponseEntity.created(URI.create("/api/v1/vehicles/" + created.id())).body(created);
     }
 
@@ -57,6 +61,45 @@ class VehicleController {
                         request.type(),
                         request.attributes(),
                         request.version()));
+    }
+
+    /** Lifecycle operations (WW-91, contract C1): the optimistic version is mandatory. */
+    record VersionRequest(Long version) {}
+
+    @PostMapping("/{id}/activate")
+    VehicleResponse activate(
+            @PathVariable UUID id,
+            @RequestBody VersionRequest request,
+            Authentication authentication) {
+        return VehicleResponse.of(
+                vehicles.activate(id, request.version(), Identity.subject(authentication)));
+    }
+
+    @PostMapping("/{id}/deactivate")
+    VehicleResponse deactivate(
+            @PathVariable UUID id,
+            @RequestBody VersionRequest request,
+            Authentication authentication) {
+        return VehicleResponse.of(
+                vehicles.deactivate(id, request.version(), Identity.subject(authentication)));
+    }
+
+    @PostMapping("/{id}/retire")
+    VehicleResponse retire(
+            @PathVariable UUID id,
+            @RequestBody VersionRequest request,
+            Authentication authentication) {
+        return VehicleResponse.of(
+                vehicles.retire(id, request.version(), Identity.subject(authentication)));
+    }
+
+    @PostMapping("/{id}/confirm-removal")
+    VehicleResponse confirmRemoval(
+            @PathVariable UUID id,
+            @RequestBody VersionRequest request,
+            Authentication authentication) {
+        return VehicleResponse.of(
+                vehicles.confirmRemoval(id, request.version(), Identity.subject(authentication)));
     }
 
     record PlacementRequest(String hubId) {}

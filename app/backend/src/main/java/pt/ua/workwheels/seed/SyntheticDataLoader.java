@@ -26,9 +26,9 @@ import pt.ua.workwheels.organization.api.UseRulesProvisioning;
  * only through fleet.api (XD-16). Opt-in (work-wheels.seed.synthetic.enabled), independent of
  * Authentik, and idempotent: every row is keyed by a fixed id or the vehicle identifier, so
  * re-running adds nothing. Existing rows are never overwritten: an organization or department whose
- * id exists with other content, or a vehicle owned by another organization, aborts the load, and
- * the whole load is one transaction, so an aborted load writes nothing. Operational state a user
- * may change (hub capacities, a vehicle's current hub or active flag) is not checked. Single
+ * id exists with other content, or a vehicle registered into another organization, aborts the load,
+ * and the whole load is one transaction, so an aborted load writes nothing. Operational state a
+ * user may change (hub capacities, a vehicle's current hub or active flag) is not checked. Single
  * backend instance assumed at startup (the deployment overlay runs one).
  */
 @Component

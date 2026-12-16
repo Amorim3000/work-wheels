@@ -9,8 +9,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import pt.ua.workwheels.api.Problems;
+import pt.ua.workwheels.fleet.api.RelocationRefusedException;
 import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.maintenance.domain.NotATechnicianException;
+import pt.ua.workwheels.maintenance.domain.RelocationAlreadyOpenException;
 import pt.ua.workwheels.maintenance.domain.TicketNotAssignableException;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketTransitionException;
@@ -18,10 +20,16 @@ import pt.ua.workwheels.maintenance.domain.TicketValidationException;
 import pt.ua.workwheels.maintenance.domain.TicketVehicleNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketVersionConflictException;
 import pt.ua.workwheels.maintenance.domain.UnresolvedTicketExistsException;
+import pt.ua.workwheels.maintenance.domain.VehicleHasBookingsException;
 import pt.ua.workwheels.maintenance.domain.VehicleRetiredException;
 
 /** RFC 9457 Problem Details with a stable {@code code} (see {@link Problems}). */
-@RestControllerAdvice(assignableTypes = {TicketController.class, TechnicianTicketController.class})
+@RestControllerAdvice(
+        assignableTypes = {
+            TicketController.class,
+            TechnicianTicketController.class,
+            RelocationController.class
+        })
 class TicketExceptionHandler {
     @ExceptionHandler(TicketValidationException.class)
     ResponseEntity<ProblemDetail> validation(TicketValidationException e) {
@@ -37,6 +45,42 @@ class TicketExceptionHandler {
     @ExceptionHandler(TicketVehicleNotFoundException.class)
     ResponseEntity<ProblemDetail> vehicleNotFound(TicketVehicleNotFoundException e) {
         return Problems.response(HttpStatus.NOT_FOUND, "VEHICLE_NOT_FOUND", "Vehicle not found");
+    }
+
+    /** WW-33: what fleet refused; nothing changed (contracts/relocation-api.md). */
+    @ExceptionHandler(RelocationRefusedException.class)
+    ResponseEntity<ProblemDetail> relocationRefused(RelocationRefusedException e) {
+        return switch (e.outcome()) {
+            case VEHICLE_NOT_FOUND ->
+                    Problems.response(
+                            HttpStatus.NOT_FOUND, e.outcome().name(), "Vehicle not found");
+            case HUB_NOT_FOUND ->
+                    Problems.response(HttpStatus.NOT_FOUND, e.outcome().name(), "Hub not found");
+            default ->
+                    Problems.response(
+                            HttpStatus.CONFLICT,
+                            e.outcome().name(),
+                            switch (e.outcome()) {
+                                case VEHICLE_IN_TRIP -> "The vehicle is in a trip";
+                                case VEHICLE_NOT_RELOCATABLE ->
+                                        "Only an available vehicle can be relocated";
+                                case HUB_NOT_IN_VEHICLE_ORGANIZATION ->
+                                        "Both hubs must belong to the vehicle's organization";
+                                case ORIGIN_MISMATCH -> "The vehicle is not at the origin hub";
+                                case HUB_FULL -> "The destination hub is full";
+                                default -> "The vehicle cannot be relocated";
+                            });
+        };
+    }
+
+    @ExceptionHandler(RelocationAlreadyOpenException.class)
+    ResponseEntity<ProblemDetail> alreadyOpen(RelocationAlreadyOpenException e) {
+        return Problems.response(HttpStatus.CONFLICT, "RELOCATION_ALREADY_OPEN", e.getMessage());
+    }
+
+    @ExceptionHandler(VehicleHasBookingsException.class)
+    ResponseEntity<ProblemDetail> hasBookings(VehicleHasBookingsException e) {
+        return Problems.response(HttpStatus.CONFLICT, "VEHICLE_HAS_BOOKINGS", e.getMessage());
     }
 
     @ExceptionHandler(VehicleRetiredException.class)

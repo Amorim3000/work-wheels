@@ -34,6 +34,10 @@ public class VehicleEntity {
     @Column(name = "current_hub_id")
     private UUID currentHubId;
 
+    /** WW-33: set while the vehicle is in transit to that hub. */
+    @Column(name = "relocating_to_hub_id")
+    private UUID relocatingToHubId;
+
     @Version private Long version;
 
     @ElementCollection(fetch = FetchType.EAGER)
@@ -96,6 +100,14 @@ public class VehicleEntity {
 
     public void setCurrentHubId(UUID currentHubId) {
         this.currentHubId = currentHubId;
+    }
+
+    public UUID getRelocatingToHubId() {
+        return relocatingToHubId;
+    }
+
+    public void setRelocatingToHubId(UUID relocatingToHubId) {
+        this.relocatingToHubId = relocatingToHubId;
     }
 
     public Long getVersion() {

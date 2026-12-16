@@ -142,9 +142,25 @@ public class SecurityConfiguration {
                 .hasRole("TECHNICIAN")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/technician/tickets/*/history")
                 .hasRole("TECHNICIAN")
+                // WW-33: the fleet manager creates relocations; a technician only reads the ones
+                // assigned to them (decided by the subject in the service).
+                .requestMatchers(HttpMethod.POST, "/api/v1/relocations")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.GET, "/api/v1/relocations/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/relocations/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN")
                 .requestMatchers(HttpMethod.POST, "/api/v1/vehicles")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
+                .hasRole("FLEET_MANAGER")
+                // WW-91 lifecycle operations: fleet manager only (contract C1).
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/vehicles/*/activate",
+                        "/api/v1/vehicles/*/deactivate",
+                        "/api/v1/vehicles/*/retire",
+                        "/api/v1/vehicles/*/confirm-removal")
                 .hasRole("FLEET_MANAGER")
                 // WW-105 initial placement and hub management: fleet manager only (D-WW105-17).
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*/current-hub")
@@ -245,6 +261,14 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/role-targets")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/organizations")
+                .hasRole("FLEET_MANAGER")
+                // WW-13 allocation of pool vehicles to a client organization, and the count of
+                // what the pool could give (HEAD needs its own rule).
+                .requestMatchers(HttpMethod.GET, "/api/v1/vehicle-pool")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicle-pool")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/organizations/*/vehicle-allocations")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.GET, "/api/v1/organizations")
                 .hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")

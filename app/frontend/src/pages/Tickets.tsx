@@ -7,6 +7,7 @@ import {
   formatDeadline,
   formatTimeLeft,
   KIND_LABEL,
+  OPENABLE_KINDS,
   openOutcomeMessage,
   reloadsListAfter,
   rowName,
@@ -15,6 +16,7 @@ import {
   technicianLabel,
   ticketErrorMessage,
 } from "./ticketFormat";
+import { RelocationForm, relocationLocation, routeText, useRelocations, type Relocation } from "./relocation";
 
 interface Ticket {
   id: string;
@@ -99,6 +101,9 @@ export function MaintenanceTickets() {
           vehiclesFailed={vehiclesFailed}
           onChanged={reload}
         />
+      </section>
+      <section className="panel">
+        <RelocationForm onChanged={reload} />
       </section>
       <section className="panel" aria-labelledby="ticket-list-heading">
         <h2 id="ticket-list-heading">Open tickets</h2>
@@ -200,9 +205,9 @@ function OpenTicketForm({
               setBlockingChoice(null);
             }}
           >
-            {Object.entries(KIND_LABEL).map(([key, label]) => (
+            {OPENABLE_KINDS.map((key) => (
               <option key={key} value={key}>
-                {label}
+                {KIND_LABEL[key]}
               </option>
             ))}
           </select>
@@ -283,6 +288,7 @@ function TicketList({
   techniciansFailed: boolean;
   onChanged: () => void;
 }) {
+  const relocations = useRelocations(tickets);
   if (loadError)
     return (
       <p role="alert" className="error">
@@ -317,7 +323,13 @@ function TicketList({
         </thead>
         <tbody>
           {tickets.map((t) => (
-            <TicketRow key={t.id} ticket={t} technicians={technicians} onChanged={onChanged} />
+            <TicketRow
+              key={t.id}
+              ticket={t}
+              relocation={relocations[t.id]}
+              technicians={technicians}
+              onChanged={onChanged}
+            />
           ))}
         </tbody>
       </table>
@@ -327,10 +339,12 @@ function TicketList({
 
 function TicketRow({
   ticket,
+  relocation,
   technicians,
   onChanged,
 }: {
   ticket: Ticket;
+  relocation?: Relocation | null;
   technicians: Technician[];
   onChanged: () => void;
 }) {
@@ -372,6 +386,13 @@ function TicketRow({
       <td>
         {KIND_LABEL[ticket.kind] ?? ticket.kind}
         {ticket.kind === "REPAIR" && <div className="muted">{categoryLabel(ticket.faultCategory)}</div>}
+        {relocation && (
+          <div className="muted">
+            {routeText(relocation)}
+            <br />
+            {relocationLocation(relocation)}
+          </div>
+        )}
       </td>
       <td>{STATUS_LABEL[ticket.status] ?? ticket.status}</td>
       <td className="nowrap">

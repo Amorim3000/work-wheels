@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.MaintenanceChange;
 import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
@@ -115,12 +116,12 @@ public class FakeVehicles implements FleetApi {
     }
 
     @Override
-    public void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+    public void markUnderMaintenanceUnlessInUse(UUID vehicleId, MaintenanceChange cause) {
         unlessInUseCalls.add(vehicleId);
         if (busy.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
             throw new VehicleBusyException();
         }
-        FleetApi.super.markUnderMaintenanceUnlessInUse(vehicleId);
+        FleetApi.super.markUnderMaintenanceUnlessInUse(vehicleId, cause);
     }
 
     /**
@@ -178,7 +179,7 @@ public class FakeVehicles implements FleetApi {
     }
 
     @Override
-    public boolean releaseFromMaintenance(UUID vehicleId) {
+    public boolean releaseFromMaintenance(UUID vehicleId, MaintenanceChange cause) {
         releaseCalls.add(vehicleId);
         VehicleSnapshot v = byId.get(vehicleId);
         if (v == null) {

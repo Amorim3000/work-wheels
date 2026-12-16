@@ -33,6 +33,20 @@ class OpenApiConfiguration {
             "Refused by an organization rule (code LAST_CLIENT_MANAGER, LAST_ROLE,"
                     + " ACCOUNT_DEACTIVATED, ACTIVE_TRIP)";
 
+    private static final String ALLOCATIONS = "/api/v1/organizations/{id}/vehicle-allocations";
+    private static final String ALLOCATION_CONFLICTS =
+            "Refused, nothing allocated (code INSUFFICIENT_VEHICLES with `available`,"
+                    + " HUB_CAPACITY_BELOW_FLEET, ALLOCATION_CHANGED)";
+
+    private static final String RELOCATION_CONFLICTS =
+            "Refused, nothing changed (code RELOCATION_ALREADY_OPEN, VEHICLE_IN_TRIP,"
+                    + " VEHICLE_NOT_RELOCATABLE, HUB_NOT_IN_VEHICLE_ORGANIZATION, ORIGIN_MISMATCH)";
+    private static final String STATUS_CONFLICTS =
+            "Refused, nothing changed (code TICKET_VERSION_CONFLICT, TICKET_TRANSITION_INVALID;"
+                    + " for a relocation also VEHICLE_IN_TRIP, VEHICLE_NOT_RELOCATABLE,"
+                    + " VEHICLE_HAS_BOOKINGS, ORIGIN_MISMATCH, HUB_FULL,"
+                    + " HUB_NOT_IN_VEHICLE_ORGANIZATION)";
+
     @Bean
     OpenAPI workWheelsOpenApi() {
         return new OpenAPI()
@@ -162,6 +176,48 @@ class OpenApiConfiguration {
                                                                     "Validation failed (code VALIDATION_FAILED, `fields`)"));
                                         }
                                     }));
+            // WW-13: the body is read as a tree (so that 1.5 is not truncated), so it is described
+            // here.
+            var allocation = openApi.getPaths().get(ALLOCATIONS);
+            if (allocation != null) {
+                allocation
+                        .getPost()
+                        .requestBody(
+                                new io.swagger.v3.oas.models.parameters.RequestBody()
+                                        .required(true)
+                                        .content(
+                                                new Content()
+                                                        .addMediaType(
+                                                                "application/json",
+                                                                new MediaType()
+                                                                        .schema(
+                                                                                allocationBody()))));
+                allocation
+                        .getPost()
+                        .getResponses()
+                        .addApiResponse(
+                                "404",
+                                problem(
+                                        "No such client organization (code ORGANIZATION_NOT_FOUND)"))
+                        .addApiResponse("409", problem(ALLOCATION_CONFLICTS))
+                        .addApiResponse(
+                                "422",
+                                problem("Validation failed (code VALIDATION_FAILED, `fields`)"));
+            }
+            // WW-33 (contracts/relocation-api.md): creating, reading, and the ticket's own
+            // start and completion, which for a relocation also move the vehicle.
+            var relocations = openApi.getPaths().get("/api/v1/relocations");
+            if (relocations != null) {
+                relocations
+                        .getPost()
+                        .getResponses()
+                        .addApiResponse("404", problem("Code VEHICLE_NOT_FOUND or HUB_NOT_FOUND"))
+                        .addApiResponse("409", problem(RELOCATION_CONFLICTS));
+            }
+            var status = openApi.getPaths().get("/api/v1/technician/tickets/{id}/status");
+            if (status != null) {
+                status.getPut().getResponses().addApiResponse("409", problem(STATUS_CONFLICTS));
+            }
             // WW-22: the department and membership routes name their refusal codes
             // (contracts/departments-api.md). After the shared responses, which they refine.
             openApi.getPaths()
@@ -195,6 +251,23 @@ class OpenApiConfiguration {
                         }
                     });
         };
+    }
+
+    private static Schema<?> allocationBody() {
+        return new ObjectSchema()
+                .addProperty(
+                        "vehicleCount",
+                        new IntegerSchema()
+                                .minimum(java.math.BigDecimal.ONE)
+                                .maximum(java.math.BigDecimal.valueOf(1_000)))
+                .addProperty(
+                        "expectedAllocatedCount",
+                        new IntegerSchema()
+                                .minimum(java.math.BigDecimal.ZERO)
+                                .description(
+                                        "Optional: refuse if the organization no longer has this many"
+                                                + " vehicles. Not an idempotency key."))
+                .addRequiredItem("vehicleCount");
     }
 
     private static ApiResponse problem(String description) {

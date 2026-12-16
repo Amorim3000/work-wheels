@@ -15,9 +15,34 @@ public interface VehicleHubs {
      * Moves an allocated vehicle from the operator's location to a hub of its organization, under
      * BR11. Refused ({@code VEHICLE_NOT_PLACEABLE}) when the vehicle is unallocated, already at
      * another hub, in a trip, or the hub belongs to another organization. Repeating it with the hub
-     * the vehicle is already at returns {@code PLACED} and changes nothing.
+     * the vehicle is already at returns {@code PLACED} and changes nothing. A vehicle in relocation
+     * transit is not at the operator's location and is refused (WW-33).
      */
     PlacementResult placeFromOperatorLocation(UUID vehicleId, UUID hubId);
+
+    /**
+     * WW-33: locks the vehicle row and says whether it can be relocated from {@code originHubId} to
+     * {@code destinationHubId} now. Changes nothing.
+     *
+     * @throws RelocationRefusedException VEHICLE_NOT_FOUND or HUB_NOT_FOUND
+     */
+    RelocationAssessment assessRelocation(UUID vehicleId, UUID originHubId, UUID destinationHubId);
+
+    /**
+     * WW-33, relocation start: the vehicle leaves the origin hub and is marked as in transit to the
+     * destination. Locks the vehicle row; no hub lock, leaving cannot break BR11.
+     *
+     * @throws RelocationRefusedException nothing changed
+     */
+    void startRelocation(UUID vehicleId, UUID originHubId, UUID destinationHubId);
+
+    /**
+     * WW-33, relocation arrival: the vehicle in transit is placed at the destination, under BR11 at
+     * the hub's effective capacity now. Its state is kept. Locks the vehicle row, then the hub.
+     *
+     * @throws RelocationRefusedException HUB_FULL among others; nothing changed
+     */
+    void completeRelocation(UUID vehicleId, UUID destinationHubId);
 
     /** Fleet's location of a vehicle; empty when the vehicle is unknown or outside the scope. */
     Optional<VehiclePlacement> placement(UUID vehicleId);

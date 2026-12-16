@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.MaintenanceChange;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 import pt.ua.workwheels.maintenance.api.TicketSummary;
 import pt.ua.workwheels.maintenance.api.TicketSummaryQuery;
@@ -100,7 +101,7 @@ public class TicketService implements TicketSummaryQuery {
             return existing(existing.get(), candidate, vehicle);
         }
         Ticket stored = tickets.insert(candidate);
-        applyBlock(stored, vehicle);
+        applyBlock(stored, vehicle, command.createdBy());
         return new OpenResult(stored, true, false);
     }
 
@@ -279,7 +280,7 @@ public class TicketService implements TicketSummaryQuery {
             Instant now = clock.instant();
             Ticket raised = current.escalate(asked.priority(), asked.blocking(), now, sla);
             if (raised == current) {
-                applyBlock(current, vehicle);
+                applyBlock(current, vehicle, asked.createdBy());
                 return new OpenResult(current, false, false);
             }
             try {
@@ -291,7 +292,7 @@ public class TicketService implements TicketSummaryQuery {
                                         current.status(),
                                         asked.createdBy(),
                                         now));
-                applyBlock(saved, vehicle);
+                applyBlock(saved, vehicle, asked.createdBy());
                 return new OpenResult(saved, false, true);
             } catch (TicketVersionConflictException conflict) {
                 current =
@@ -309,11 +310,14 @@ public class TicketService implements TicketSummaryQuery {
      * operation, which decides on the state itself; it runs in the open's transaction, on the row
      * that transaction already locked. Idempotent.
      */
-    private void applyBlock(Ticket ticket, VehicleSnapshot vehicle) {
+    private void applyBlock(Ticket ticket, VehicleSnapshot vehicle, String requester) {
         if (ticket.blocking()) {
             // No filter on the snapshot here: the guarded move reads the state itself and leaves
             // IN_USE, MAINTENANCE and RETIRED vehicles alone.
-            fleet.markUnderMaintenanceUnlessInUse(vehicle.id());
+            // Telemetry's tickets have no person behind them: the history records the system.
+            String actor = TelemetryFaultTickets.CREATED_BY.equals(requester) ? null : requester;
+            fleet.markUnderMaintenanceUnlessInUse(
+                    vehicle.id(), new MaintenanceChange(ticket.id(), actor));
         }
     }
 }

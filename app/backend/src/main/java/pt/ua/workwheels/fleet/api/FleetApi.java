@@ -26,7 +26,7 @@ public interface FleetApi {
 
     /**
      * Idempotent. Moves AVAILABLE, RESERVED or IN_USE to MAINTENANCE; no-op for MAINTENANCE and
-     * RETIRED.
+     * RETIRED, so a late fault of a retired vehicle changes nothing and is not an error.
      */
     void markUnderMaintenance(UUID vehicleId);
 
@@ -36,7 +36,7 @@ public interface FleetApi {
      * write; the default only serves test doubles, {@code SystemFleetApi} does it atomically.
      * Idempotent; unknown ids fail like {@link #markUnderMaintenance}.
      */
-    default void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
+    default void markUnderMaintenanceUnlessInUse(UUID vehicleId, MaintenanceChange cause) {
         findById(vehicleId)
                 .filter(v -> !"IN_USE".equals(v.state()))
                 .ifPresent(v -> markUnderMaintenance(vehicleId));
@@ -50,13 +50,14 @@ public interface FleetApi {
      * the vehicle row locked, and joins the caller's transaction when there is one. Returns true
      * when the vehicle was moved. Unknown ids fail like {@link #markUnderMaintenance}.
      */
-    boolean releaseFromMaintenance(UUID vehicleId);
+    boolean releaseFromMaintenance(UUID vehicleId, MaintenanceChange cause);
 
     /**
      * Idempotent by identifier (synthetic data loading only): returns the existing vehicle
      * untouched, else registers it allocated to {@code organizationId} (may be null) and, when
      * {@code hubId} is given, places it there under BR11 and activates it. An existing vehicle
-     * whose organization, type, attributes, hub or active flag differ fails the load.
+     * registered into another organization, or with another type or attributes, fails the load; its
+     * current allocation, hub, state and active flag are operational and are left as they are.
      */
     VehicleRef registerIfAbsent(
             String identifier,

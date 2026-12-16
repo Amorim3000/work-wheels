@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.MaintenanceChange;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 import pt.ua.workwheels.maintenance.domain.FieldError;
 import pt.ua.workwheels.maintenance.domain.Ticket;
@@ -44,9 +45,15 @@ public class TicketWorkService {
     private final FleetApi fleet;
     private final LatestTelemetryQuery telemetry;
     private final Clock clock;
+    private final TicketKindEffects effects;
 
     public TicketWorkService(
-            TicketRepository tickets, FleetApi fleet, LatestTelemetryQuery telemetry, Clock clock) {
+            TicketRepository tickets,
+            FleetApi fleet,
+            LatestTelemetryQuery telemetry,
+            Clock clock,
+            TicketKindEffects effects) {
+        this.effects = effects;
         this.tickets = tickets;
         this.fleet = fleet;
         this.telemetry = telemetry;
@@ -88,6 +95,12 @@ public class TicketWorkService {
                             () -> {
                                 Ticket saved =
                                         tickets.update(transition.ticket(), transition.change());
+                                // WW-33: a refused effect rolls back the status and its history.
+                                if (target == TicketStatus.IN_PROGRESS) {
+                                    effects.onStart(saved);
+                                } else {
+                                    effects.onResolve(saved);
+                                }
                                 VehicleRelease release =
                                         target == TicketStatus.RESOLVED ? release(saved) : null;
                                 return new Applied(saved, release);
@@ -139,7 +152,8 @@ public class TicketWorkService {
         if (hasActiveBlockingFault(resolved.vehicleId())) {
             return VehicleRelease.KEPT_BY_FAULT;
         }
-        return fleet.releaseFromMaintenance(resolved.vehicleId())
+        MaintenanceChange cause = new MaintenanceChange(resolved.id(), resolved.assigneeSubject());
+        return fleet.releaseFromMaintenance(resolved.vehicleId(), cause)
                 ? VehicleRelease.RELEASED
                 : VehicleRelease.NOT_IN_MAINTENANCE;
     }
@@ -211,7 +225,7 @@ public class TicketWorkService {
     private VehicleRelease recheckFault(UUID vehicleId, VehicleRelease released) {
         try {
             if (hasActiveBlockingFault(vehicleId)) {
-                fleet.markUnderMaintenanceUnlessInUse(vehicleId);
+                fleet.markUnderMaintenanceUnlessInUse(vehicleId, new MaintenanceChange(null, null));
                 return VehicleRelease.KEPT_BY_FAULT;
             }
             return released;

@@ -62,12 +62,22 @@ function Stats({ path, title }: { path: string; title: string }) {
   );
 }
 
-function InviteForm({ roles, orgs, onInvited }: { roles: string[]; orgs?: Org[]; onInvited?: () => void }) {
+function InviteForm({
+  roles,
+  orgs,
+  initialOrganizationId = "",
+  onInvited,
+}: {
+  roles: string[];
+  orgs?: Org[];
+  initialOrganizationId?: string;
+  onInvited?: () => void;
+}) {
   const [busy, run] = useBusy();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState(roles[0]);
-  const [organizationId, setOrganizationId] = useState("");
+  const [organizationId, setOrganizationId] = useState(initialOrganizationId);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const needsOrg = role === "CLIENT_MANAGER" && !!orgs;
 
@@ -152,16 +162,16 @@ function InviteForm({ roles, orgs, onInvited }: { roles: string[]; orgs?: Org[];
   );
 }
 
-function CreateOrg({ onCreated }: { onCreated: () => void }) {
+function CreateOrg({ onCreated }: { onCreated: (organization: Org) => void }) {
   const [name, setName] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   async function submit(event: FormEvent) {
     event.preventDefault();
     setMsg(null);
     try {
-      await api("/api/v1/organizations", { method: "POST", body: { name } });
+      const created = await api<Org>("/api/v1/organizations", { method: "POST", body: { name } });
       setName("");
-      onCreated();
+      onCreated(created);
       setMsg("Organization created.");
     } catch (e) {
       setMsg(
@@ -321,6 +331,12 @@ export function FleetArea() {
   const { orgs, error: orgsError, reload } = useOrgs();
   // While a vehicle save is in flight the side menu is held: leaving the section would drop its answer.
   const [saving, setSaving] = useState(false);
+  // The organization being set up (created, allocated to): kept across the sections that act on it.
+  const [chosen, setChosen] = useState("");
+  const created = (organization: Org) => {
+    setChosen(organization.id);
+    reload();
+  };
   return (
     <SectionedArea
       locked={saving}
@@ -376,7 +392,7 @@ export function FleetArea() {
           slug: "people",
           label: "People",
           summary: "Invite Client Managers and Technicians. They receive an email to create their account.",
-          element: <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />,
+          element: <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} initialOrganizationId={chosen} />,
         },
       ]}
     />

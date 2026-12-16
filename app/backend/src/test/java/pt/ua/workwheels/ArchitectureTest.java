@@ -117,6 +117,29 @@ class ArchitectureTest {
                     .resideInAPackage("pt.ua.workwheels..adapter..")
                     .because("application code reaches persistence and the web through ports");
 
+    /**
+     * WW-33 (FR-008): a relocation asks {@code VehicleBookingsQuery} before it starts, only when an
+     * implementation exists (there is no production stand-in). As soon as booking classes exist, an
+     * implementation must exist too, or vehicles would leave with their bookings.
+     */
+    @ArchTest
+    static void bookingImplementsVehicleBookingsQueryOnceItExists(
+            com.tngtech.archunit.core.domain.JavaClasses classes) {
+        boolean bookingExists =
+                classes.stream()
+                        .anyMatch(c -> c.getPackageName().startsWith("pt.ua.workwheels.booking"));
+        boolean implemented =
+                classes.stream()
+                        .anyMatch(c ->
+                                !c.isInterface()
+                                        && c.isAssignableTo(
+                                                pt.ua.workwheels.maintenance.api
+                                                        .VehicleBookingsQuery.class));
+        org.assertj.core.api.Assertions.assertThat(!bookingExists || implemented)
+                .as("the booking module must implement VehicleBookingsQuery (WW-33 FR-008)")
+                .isTrue();
+    }
+
     private static final String[] FRAMEWORKS = {
         "org.springframework..",
         "jakarta.persistence..",
