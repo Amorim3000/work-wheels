@@ -2,23 +2,29 @@ package pt.ua.workwheels.booking.availability;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Assume;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.statistics.Statistics;
 import pt.ua.workwheels.booking.availability.AvailabilityOracle.Listed;
 import pt.ua.workwheels.booking.availability.AvailabilityScenario.Bike;
 import pt.ua.workwheels.booking.availability.AvailabilityScenario.Place;
 import pt.ua.workwheels.booking.availability.AvailabilityScenario.Request;
 import pt.ua.workwheels.booking.availability.AvailabilityScenario.Slot;
+import pt.ua.workwheels.booking.domain.Availability;
+import pt.ua.workwheels.booking.domain.BookingInterval;
 
 /**
  * Properties P1 to P10 of the WW-29 test design over generated database states. They run the real
@@ -276,5 +282,56 @@ class AvailabilityPropertiesTest {
         assertThat(world.bookings.rows).isEqualTo(rows);
         assertThat(world.transactions.allReadOnly).isTrue();
         assertThat(world.transactions.mostOpenAtOnce).isEqualTo(1);
+    }
+
+    /**
+     * The reads already leave out bookings that do not overlap, so through the search this rule is
+     * a second check. Here it decides alone, with every booking of the vehicle in its hands.
+     */
+    @Property(tries = 2_000, seed = "29")
+    void theSharedRuleAloneDecidesTheHalfOpenOverlap(
+            @ForAll @IntRange(min = 0, max = 12) int bookedFrom,
+            @ForAll @IntRange(min = 1, max = 12) int bookedFor,
+            @ForAll @IntRange(min = 0, max = 12) int askedFrom,
+            @ForAll @IntRange(min = 1, max = 12) int askedFor) {
+        UUID id = new UUID(0, 1);
+        var bike =
+                new Availability.VehicleFacts(
+                        id,
+                        "EB-1",
+                        "ELECTRIC_BIKE",
+                        "AVAILABLE",
+                        true,
+                        id,
+                        id,
+                        false,
+                        null,
+                        List.of(minutes(bookedFrom, bookedFor)),
+                        null);
+        var asked = minutes(askedFrom, askedFor);
+        var request =
+                new Availability.AssignRequest(
+                        id,
+                        id,
+                        "ELECTRIC_BIKE",
+                        asked,
+                        asked.start(),
+                        false,
+                        20,
+                        Availability.EligibilityMode.LIVE);
+
+        // Counts the minutes both occupy instead of comparing ends.
+        long shared =
+                IntStream.range(askedFrom, askedFrom + askedFor)
+                        .filter(m -> m >= bookedFrom && m < bookedFrom + bookedFor)
+                        .count();
+
+        assertThat(Availability.firstFailure(request, bike))
+                .isEqualTo(shared > 0 ? Availability.ExclusionReason.TIME_CONFLICT : null);
+    }
+
+    private static BookingInterval minutes(int from, int length) {
+        Instant start = Instant.parse("2026-12-15T10:00:00Z").plusSeconds(from * 60L);
+        return BookingInterval.of(start, start.plusSeconds(length * 60L));
     }
 }
