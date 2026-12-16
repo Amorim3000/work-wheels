@@ -1,0 +1,21 @@
+# WW-87 implementation decisions and authorization
+
+## PO authorization
+
+Afonso Amorim, acting as Product Owner and responsible for WW-87 and WW-88, explicitly authorized integral implementation in this session on 2026-12-16, incorporating the decisions already published. This is implementation authorization only; it is not represented as an independent QA approval, test-design approval, human code review, Xray execution, or acceptance sign-off.
+
+## Product decisions incorporated
+
+Source: [PO comment on PR #125, Q-23](https://github.com/Amorim3000/work-wheels/pull/125#issuecomment-7776316568), Afonso Amorim, 2026-12-16. The following existing test oracles now govern implementation:
+
+1. Freshness uses the existing `FreshnessPolicy`; age equal to its limit is fresh and only greater age is stale.
+2. Battery, freshness, and start eligibility are checked immediately before requesting the hold. A drop in battery or freshness during that payment does not alone refuse activation. Activation still rechecks hard safety, authorization and lifecycle conditions: blocking fault/maintenance, physical availability at the hub, relocation, cancellation/release and account deactivation. A replacement must itself be eligible. Trip activation requires a confirmed deposit.
+3. A new start is rejected at or after the stored deadline `min(start + noShow, end)`. An operation initiated before that deadline retains the approved 45-second in-flight grace.
+4. Reuse WW-30's shared BR20 selector: up to 60 minutes, slack first and battery on a tie; at or above 60 minutes, battery first then actual slack. No previous booking means unbounded slack. Unknown battery ranks last where permitted; identifier/id ties stay deterministic. Sixty minutes is a ranking threshold only.
+5. One employee can have only one active trip, including overdue trips. Concurrent distinct starts cannot both activate; same-operation retries remain idempotent.
+6. A late returned or maintenance released vehicle can be reserved on the next clock tick for the next confirmed booking only while its start window remains open and it is still assigned and eligible. Cancelled/released bookings and expired windows are excluded.
+7. Deposit amount and currency are frozen from the booking; retries preserve the original provider parameters.
+8. Refusal precedence follows the start plan/REST contract, first failure wins; retain WW-30's refusal classifier and authorization/tenant-existence protections.
+9. UI copy/presentation is an implementation choice within the existing states and accessibility oracles; no extra PO wording approval is needed.
+
+The published decision also requests reconciliation of both Spec Kits and their affected oracles. It explicitly implies no independent QA sign-off or test execution.

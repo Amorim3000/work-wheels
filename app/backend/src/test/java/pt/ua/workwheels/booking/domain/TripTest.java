@@ -1,0 +1,48 @@
+package pt.ua.workwheels.booking.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class TripTest {
+    private static final Instant REQUESTED = Instant.parse("2026-12-16T10:00:00Z");
+    private final Trip starting = Trip.starting(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+            "employee-1", UUID.randomUUID(), UUID.randomUUID(), REQUESTED);
+
+    @Test
+    void activationRequiresConfirmedDepositAndKeepsPlannedEnd() {
+        assertThatThrownBy(() -> starting.activate(REQUESTED, REQUESTED.plusSeconds(3600), UUID.randomUUID(), false))
+                .isInstanceOf(IllegalStateException.class);
+        var active = starting.activate(REQUESTED.plusSeconds(30), REQUESTED.plusSeconds(3600), UUID.randomUUID(), true);
+        assertThat(active.status()).isEqualTo(TripStatus.IN_PROGRESS);
+        assertThat(active.actualStart()).isEqualTo(REQUESTED.plusSeconds(30));
+        assertThat(active.plannedEnd()).isEqualTo(REQUESTED.plusSeconds(3600));
+        assertThat(active.isProductTrip()).isTrue();
+    }
+
+    @Test
+    void endRecordsActualHubAndOverdueOrigin() {
+        var active = starting.activate(REQUESTED, REQUESTED.plusSeconds(3600), UUID.randomUUID(), true);
+        var overdue = new Trip(active.id(), active.organizationId(), active.bookingId(), active.subject(), active.departmentId(),
+                active.vehicleId(), TripStatus.OVERDUE, active.startRequestedAt(), active.actualStart(), active.plannedEnd(),
+                active.startHubId(), null, null, null, false, false, null, active.version());
+        var ended = overdue.endAt(REQUESTED.plusSeconds(4000), UUID.randomUUID());
+        assertThat(ended.status()).isEqualTo(TripStatus.COMPLETED);
+        assertThat(ended.wasOverdue()).isTrue();
+        assertThat(ended.actualEnd()).isEqualTo(REQUESTED.plusSeconds(4000));
+        assertThat(ended.isActive()).isFalse();
+    }
+
+    @Test
+    void fullHubExtensionIsOnlyRecordedOnceAndStartFailureIsTerminal() {
+        var active = starting.activate(REQUESTED, REQUESTED.plusSeconds(3600), UUID.randomUUID(), true);
+        var extended = active.extendAtFullHub(REQUESTED.plusSeconds(3000));
+        assertThat(extended.extendAtFullHub(REQUESTED.plusSeconds(3100))).isSameAs(extended);
+        assertThat(starting.failStart("PAYMENT_REFUSED").isProductTrip()).isFalse();
+        assertThatThrownBy(() -> starting.activate(REQUESTED, REQUESTED.plusSeconds(3600), UUID.randomUUID(), true))
+                .isInstanceOf(IllegalStateException.class);
+    }
+}

@@ -75,7 +75,17 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(12);
+        assertThat(result.migrationsExecuted).isEqualTo(13);
+    }
+
+    @Test
+    void tripAndLedgerMigrationCreatesTenantProtectedSharedTables() throws Exception {
+        var result = flyway("trip_ledger", "latest").migrate();
+        assertThat(result.success).isTrue();
+        assertThat(scalar("trip_ledger", "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'trip'")).isEqualTo("true");
+        assertThat(scalar("trip_ledger", "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'ledger_entry'")).isEqualTo("true");
+        assertThat(scalar("trip_ledger", "SELECT count(*) FROM information_schema.columns WHERE table_name = 'trip' AND column_name IN ('actual_end','end_hub_id','full_hub_extension_at')")).isEqualTo("3");
+        assertThat(scalar("trip_ledger", "SELECT count(*) FROM pg_indexes WHERE schemaname = 'trip_ledger' AND indexname = 'uq_ledger_trip_kind'")).isEqualTo("1");
     }
 
     @Test

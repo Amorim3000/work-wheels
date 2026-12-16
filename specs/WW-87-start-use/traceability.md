@@ -1,0 +1,61 @@
+> Status: **Draft / Pending independent approval. Approver: none.** Status vocabulary: the scenarios and oracles are **designed** (`test-design/`); nothing is implemented, executed, approved or imported to Xray. Keys: the only existing Xray key is WW-94; every other key is `TBD-new (split of WW-94)`. Scenario ids are those of [test-design/features/WW-87-start-use.feature](test-design/features/WW-87-start-use.feature); the detailed oracle matrix is [test-design/oracle-matrix.md](test-design/oracle-matrix.md), and this file must match it.
+
+# Traceability — WW-87
+
+## 1. The umbrella problem
+
+WW-94 "AT-US18 — Start a use: battery, ownership, idempotent deposit hold" is the **only** Test linked to WW-87 (labels `split-per-ac`, `coverage-proposal`, `domain-booking`). Its approved coverage after WW-107 has **6 items for 8 acceptance criteria**:
+
+| WW-94 item (verbatim topic) | Covers |
+|---|---|
+| 1 accepted hold before activation | AC1 |
+| 2 battery below minimum, unknown or stale; equivalent vehicle tried, otherwise refused | AC2 |
+| 3 refused hold: `PAYMENT_REFUSED`, no trip, booking remains until no-show limit | AC8a |
+| 4 timeout: no trip, entry `PENDING`, retry with the same key | AC8b |
+| 5 pending hold reconciliation when the booking ends without a trip | AC8c |
+| 6 idempotency: duplicate starts or retries create one trip and one hold | AC4 |
+
+**Not covered by WW-94:** AC3 (immediate use), AC5 (another person's booking), AC6 (no-show release and the start/release race), AC7 (Reserved when the window opens). **AC8 needs three Tests.** Item 2 bundles a swap and a refusal. Item 5 words a mechanism ("query Stripe with the same idempotency key") that cannot work (keys are not lookup ids); the oracle checks the outcome. Umbrella treatment (keep WW-94 as AC1, legacy umbrella, or remove from WW-87) is QA's decision for all stories (Q-17). Overlaps with other stories: WW-29/WW-30 own the alternatives oracle; AC3 immediate use overlaps WW-30's start-now booking; each Test is owned by the story named here.
+
+## 2. Proposed split (11 Tests, as in the test design)
+
+| Placeholder | Title (proposed) | AC | From | Scenarios (feature ids) | Level |
+|---|---|---|---|---|---|
+| `TBD-new (split of WW-94)` -AC1 (or WW-94 repurposed) | Accepted hold before activation; trip active only afterwards | AC1 | item 1 | A1.01–A1.13, T.01 | API, integration |
+| `TBD-new (split of WW-94)` -AC2 | Battery, stale or unknown, swap, no alternative: no deposit held | AC2 | item 2 | A2.01–A2.13 | API outline (PICT), unit |
+| `TBD-new (split of WW-94)` -AC3 | Immediate use creates booking and trip together | AC3 | none | A3.01–A3.12 | API |
+| `TBD-new (split of WW-94)` -AC4 | Double tap and retries create one trip and one deposit hold | AC4 | item 6 | A4.01–A4.09, T.03 | API, integration (2, 20, 100 parallel) |
+| `TBD-new (split of WW-94)` -AC5 | Another employee's booking cannot be started | AC5 | none | A5.01–A5.05 | API (security) |
+| `TBD-new (split of WW-94)` -AC6 | No-show release; start versus release at the deadline | AC6 | none | A6.01–A6.11 | API with injected clock; integration (200 repetitions) |
+| `TBD-new (split of WW-94)` -AC7 | Vehicle becomes Reserved when the window opens, and again after maintenance | AC7 | none | A7.01–A7.10 | API, job |
+| `TBD-new (split of WW-94)` -AC8a | Refused deposit: `PAYMENT_REFUSED`, no trip, booking kept | AC8 | item 3 | A2.14, A8a.01–A8a.07, T.02 | API, stub |
+| `TBD-new (split of WW-94)` -AC8b | Timeout: `PAYMENT_PENDING`, no trip, retry makes one hold | AC8 | item 4 | A8b.01–A8b.07, A8b.09, T.05 | stub, integration |
+| `TBD-new (split of WW-94)` -AC8c | Booking ends with a pending or accepted hold: released once or closed | AC8 | item 5 | A8c.01–A8c.08, T.04 | integration, stub |
+| `TBD-new (split of WW-94)` -X | Races, restart, SLO7, tenant isolation, test mode, E2E (QA may split further) | AC1–AC8, SLO7 | none | X.01–X.10, R.01–R.05, L.01–L.04, I.01–I.05, T.06, T.07, E.01, E.02 | integration, protocol, opt-in test mode, E2E |
+
+Result: WW-94 (6 items) becomes 10 AC-keyed atomic Tests plus `-X`. The 132 scenarios of the feature file are all assigned above (count per Test: 14, 13, 12, 11, 5, 12, 10, 9, 9, 9, 28).
+
+## 3. Requirement → AC → scenarios → Test
+
+| Requirement | AC | Scenarios | Test |
+|---|---|---|---|
+| FR-U3, BR12, D-16, ADR 0020, BR14, BR15, BR19 | AC1 | A1.01–A1.13 | -AC1 |
+| BR4, BR5, BR20, D-02, P-3, D-17 | AC2 | A2.01–A2.13 | -AC2 |
+| BR8, FR-U3, BR3 `MAX_DURATION`, BR1 `OVERLAP` | AC3 | A3.01–A3.12 | -AC3 |
+| BR14, D-08, SLO7 | AC4 | A4.01–A4.09; C-03, C-04 (design) | -AC4, -X |
+| BR19, ADR 0016 | AC5 | A5.01–A5.05 | -AC5 |
+| BR21, Spec §3.2.2, Table 3.8 | AC6 | A6.01–A6.11; C-01, C-02 | -AC6, -X |
+| ADR 0013, FR-O3, Appendix B decision 8 | AC7 | A7.01–A7.10 | -AC7 |
+| D-03, ADR 0020 | AC8a, AC8b | A2.14, A8a.*, A8b.* | -AC8a, -AC8b |
+| P-4 | AC8c | A8c.01–A8c.08 | -AC8c |
+| FR-87-05, -08, -12, -13, -14, -16, -17 (engineering) | — | X.*, R.*, L.*, I.*; contract and integration tests; no Xray Test of its own beyond `-X` | -X |
+| SLO7 (Table 4.2), P-5 | AC4, AC8 | L.01–L.04 | -X |
+
+## 4. Tags
+`@REQ_WW-87` on every scenario; `@AC<n>`; `@RULE_BR12` etc.; `@concurrency`; `@TEST_TBD-new-split-of-WW-94-<n>` until QA creates the Xray Test, then the real key (the placeholders are test-design only; `xray-preflight.py` needs real keys before the features move under `app/`; task T056); `@pending_po` only on scenarios whose decision remains open after the PO answers in `decisions.md`.
+
+## 5. Oracle corrections owed by QA or PO
+- A3.08 expects 422 `IDEMPOTENCY_KEY_REUSED`; the contract now says 409; A5.04 expects 403 `ACCOUNT_DEACTIVATED` for a deactivated account; the contract says 403 `ACCESS_DENIED` (409 only in the race): listed in `test-design/README.md`, "oracle needs re-approval". WW-111/112/114 (WW-30's Tests) are the same kind of correction (BR1 `OVERLAP`), owned by QA, not by this story.
+
+## 6. Evidence rule
+Stub-based green runs are logged as such. Acceptance evidence for the payment behaviour needs one recorded Stripe test-mode run (research S4, S14, S20, S21). No result is claimed in this folder.
