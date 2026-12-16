@@ -154,7 +154,11 @@ export function Availability({
       {result && (
         <div aria-live="polite">
           {!resultMatchesInputs && <p role="status">Search inputs changed. Search again to refresh these results.</p>}
-          <h3>{result.vehicles.length ? `${result.vehicles.length} vehicles available` : "No vehicles available"}</h3>
+          <h3>
+            {result.vehicles.length
+              ? `${result.vehicles.length} ${result.vehicles.length === 1 ? "vehicle" : "vehicles"} available`
+              : "No vehicles available"}
+          </h3>
           {result.reason === "QUOTA_EXCEEDED" && <p>Your department's quota is full for this interval.</p>}
           {result.reason === "NO_VEHICLE_AVAILABLE" && <p>No vehicle can be booked for the full interval.</p>}
           <ul>
