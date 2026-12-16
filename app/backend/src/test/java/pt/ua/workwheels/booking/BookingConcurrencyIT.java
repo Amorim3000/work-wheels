@@ -2,6 +2,11 @@ package pt.ua.workwheels.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -19,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.application.BookingRefusalException;
@@ -46,6 +52,7 @@ class BookingConcurrencyIT {
     @Autowired private FleetApi fleet;
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
+    @Autowired private Environment environment;
 
     private OrganizationFixtures db;
     private Org org;
@@ -103,7 +110,7 @@ class BookingConcurrencyIT {
         }
 
         Instant firstStart = Instant.now().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
-        for (int round = 0; round < 20; round++) {
+        for (int round = 0; round < 50; round++) {
             Instant start = firstStart.plusSeconds(round * 7200L);
             RaceCounts counts = runRace(subjects, start.toString());
 
@@ -152,7 +159,7 @@ class BookingConcurrencyIT {
         }
 
         Instant firstStart = Instant.now().plusSeconds(10800).truncatedTo(ChronoUnit.MINUTES);
-        for (int round = 0; round < 20; round++) {
+        for (int round = 0; round < 50; round++) {
             Instant start = firstStart.plusSeconds(round * 7200L);
             RaceCounts counts = runRace(subjects, start.toString());
 
@@ -287,12 +294,14 @@ class BookingConcurrencyIT {
             assertThat(ready.await(20, TimeUnit.SECONDS))
                     .as("all %s contenders reached the synchronized start gate", threads)
                     .isTrue();
-            go.countDown();
-            assertThat(awaitDatabaseWaiter())
-                    .as("the synchronized race creates observable PostgreSQL lock contention")
-                    .isTrue();
-            for (Future<?> f : futures) {
-                f.get(30, TimeUnit.SECONDS);
+            try (Connection observer = openObserverConnection()) {
+                go.countDown();
+                assertThat(awaitDatabaseWaiter(observer))
+                        .as("the synchronized race creates observable PostgreSQL lock contention")
+                        .isTrue();
+                for (Future<?> f : futures) {
+                    f.get(30, TimeUnit.SECONDS);
+                }
             }
             return counts;
         } finally {
@@ -300,20 +309,28 @@ class BookingConcurrencyIT {
         }
     }
 
-    private boolean awaitDatabaseWaiter() throws InterruptedException {
+    private Connection openObserverConnection() throws SQLException {
+        return DriverManager.getConnection(
+                environment.getRequiredProperty("spring.datasource.url"),
+                environment.getRequiredProperty("spring.datasource.username"),
+                environment.getRequiredProperty("spring.datasource.password"));
+    }
+
+    private boolean awaitDatabaseWaiter(Connection observer)
+            throws InterruptedException, SQLException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            Integer waiting =
-                    db.system(() ->
-                            jdbc.sql(
-                                            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                                                    + " AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()")
-                                    .query(Integer.class)
-                                    .single());
-            if (waiting > 0) {
-                return true;
+        try (PreparedStatement query =
+                observer.prepareStatement(
+                        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                                + " AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()")) {
+            while (System.nanoTime() < deadline) {
+                try (ResultSet result = query.executeQuery()) {
+                    if (result.next() && result.getInt(1) > 0) {
+                        return true;
+                    }
+                }
+                Thread.sleep(5);
             }
-            Thread.sleep(5);
         }
         return false;
     }

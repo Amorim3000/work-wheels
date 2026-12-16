@@ -35,6 +35,7 @@ import pt.ua.workwheels.fleet.api.HubVehicles;
 import pt.ua.workwheels.organization.api.AccountGuard;
 import pt.ua.workwheels.organization.api.DepartmentNotFoundException;
 import pt.ua.workwheels.organization.api.DepartmentQuota;
+import pt.ua.workwheels.organization.api.DepartmentQuotaQuery;
 import pt.ua.workwheels.organization.api.HubView;
 import pt.ua.workwheels.organization.api.Hubs;
 import pt.ua.workwheels.organization.api.MembershipService;
@@ -63,6 +64,7 @@ public class CreateBooking {
     private final AccountGuard accountGuard;
     private final MembershipService memberships;
     private final UseRulesApi useRules;
+    private final DepartmentQuotaQuery quotaQuery;
     private final Hubs hubs;
     private final VehicleTypeCatalogue typeCatalogue;
     private final HubVehicles hubVehicles;
@@ -71,12 +73,14 @@ public class CreateBooking {
     private final Clock clock;
     private final TransactionTemplate writeTx;
     private final TransactionTemplate readOnlyTx;
+    private final TransactionTemplate admissionProbeTx;
 
     public CreateBooking(
             BookingStore repository,
             AccountGuard accountGuard,
             MembershipService memberships,
             UseRulesApi useRules,
+            DepartmentQuotaQuery quotaQuery,
             Hubs hubs,
             VehicleTypeCatalogue typeCatalogue,
             HubVehicles hubVehicles,
@@ -88,6 +92,7 @@ public class CreateBooking {
         this.accountGuard = accountGuard;
         this.memberships = memberships;
         this.useRules = useRules;
+        this.quotaQuery = quotaQuery;
         this.hubs = hubs;
         this.typeCatalogue = typeCatalogue;
         this.hubVehicles = hubVehicles;
@@ -98,6 +103,10 @@ public class CreateBooking {
         this.readOnlyTx = new TransactionTemplate(txManager);
         this.readOnlyTx.setReadOnly(true);
         this.readOnlyTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.admissionProbeTx = new TransactionTemplate(txManager);
+        this.admissionProbeTx.setPropagationBehavior(
+                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.admissionProbeTx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
     public Result create(Command cmd) {
@@ -129,6 +138,15 @@ public class CreateBooking {
 
         Timer.Sample lockSample = Timer.start(meters);
         try {
+            // A stable snapshot can safely reject requests whose quota is already full, before
+            // they queue behind the department writer lock. Requests that might fit still enter
+            // the authoritative locked transaction and re-check against its current state.
+            if (cmd.idempotencyKey() == null) {
+                RefusalSignal snapshotRefusal = quotaAlreadyFull(cmd, parsed, now);
+                if (snapshotRefusal != null) {
+                    throw snapshotRefusal;
+                }
+            }
             Result created =
                     writeTx.execute(status -> executeCreateTx(cmd, parsed, fingerprint, hub, now));
             lockSample.stop(meters.timer("workwheels.booking.lock_wait"));
@@ -207,18 +225,7 @@ public class CreateBooking {
         }
 
         // 5. Validate MAX_DURATION & start-in-past under locked rules
-        try {
-            BookingRequestPolicy.validate(parsed, rules.maxDuration(), now);
-        } catch (BookingRequestPolicy.ValidationException e) {
-            throw new BookingValidationException(
-                    e.code(),
-                    e.getMessage(),
-                    e.fields().stream()
-                            .map(error ->
-                                    new BookingValidationException.FieldError(
-                                            error.field(), error.message()))
-                            .toList());
-        }
+        validateRequest(parsed, rules.maxDuration(), now);
         Instant start = parsed.effectiveStart(now);
 
         Instant end = start.plus(parsed.duration()).truncatedTo(ChronoUnit.MICROS);
@@ -295,6 +302,7 @@ public class CreateBooking {
             if (outcome == BookingStore.InsertOutcome.INSERTED) {
                 return new Result(booking, false);
             }
+
             if (outcome == BookingStore.InsertOutcome.IDEMPOTENCY_CONFLICT) {
                 throw new IdempotencyConflictSignal();
             }
@@ -306,6 +314,50 @@ public class CreateBooking {
 
         meters.counter("workwheels.booking.exclusion_violations").increment();
         throw new RefusalSignal(BookingRefusalCode.OVERLAP, departmentId);
+    }
+
+    private RefusalSignal quotaAlreadyFull(
+            Command cmd, BookingRequestPolicy.Request parsed, Instant now) {
+        return admissionProbeTx.execute(status -> {
+            accountGuard.requireActiveShared(cmd.subject());
+            UUID departmentId =
+                    memberships
+                            .bookingDepartmentOf(cmd.subject())
+                            .orElseThrow(() ->
+                                    new AccessDeniedException(
+                                            "Caller has no active EMPLOYEE department"));
+            UseRules rules =
+                    useRules.rulesFor(cmd.organizationId())
+                            .orElseThrow(() -> new AccessDeniedException("Organization not found"));
+            validateRequest(parsed, rules.maxDuration(), now);
+            DepartmentQuota quota =
+                    quotaQuery
+                            .quotaOf(departmentId)
+                            .orElseThrow(() -> new DepartmentNotFoundException());
+            Instant start = parsed.effectiveStart(now);
+            BookingInterval usage = BookingInterval.of(start, start.plus(parsed.duration()));
+            List<BookingInterval> existing =
+                    repository.overlappingQuotaIntervals(cmd.organizationId(), departmentId, usage);
+            return QuotaPolicy.admits(existing, usage, quota.effectiveQuota())
+                    ? null
+                    : new RefusalSignal(BookingRefusalCode.QUOTA_EXCEEDED, departmentId);
+        });
+    }
+
+    private static void validateRequest(
+            BookingRequestPolicy.Request parsed, java.time.Duration maxDuration, Instant now) {
+        try {
+            BookingRequestPolicy.validate(parsed, maxDuration, now);
+        } catch (BookingRequestPolicy.ValidationException e) {
+            throw new BookingValidationException(
+                    e.code(),
+                    e.getMessage(),
+                    e.fields().stream()
+                            .map(error ->
+                                    new BookingValidationException.FieldError(
+                                            error.field(), error.message()))
+                            .toList());
+        }
     }
 
     private Optional<Result> lookupReplay(
