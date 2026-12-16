@@ -28,6 +28,6 @@ git apply --index specs/WW-29-availability-search/composition/ww30-shared-fixes.
 | The next free start stopped at the first limit | no suggestion when quota and vehicle free up at different times, or a later booking follows | `NextFreeStartAfterRefusalIT` |
 | Other hubs at the same distance came in no fixed order | RQ-12 asks for the hub id | `NearestHubsTest` (WW-29) |
 | Booking read only bearer tokens | every booking from the web application failed with a `NullPointerException`: the browser session holds an `OidcUser`, not a `Jwt` | `BrowserSessionBookingIT` |
-| Quota and overlap reads went through all past bookings | 911 pages for one search on 10,000 bookings, now 146 ([evidence](../test-design/performance/README.md)) | the existing suites check the same results |
+| Quota and overlap reads went through all past bookings | 911 pages for one search on 10,000 bookings, now 158 ([evidence](../test-design/performance/README.md)) | the existing suites check the same results |
 
 V23 is renumbered with the others before the merge (XD-20).

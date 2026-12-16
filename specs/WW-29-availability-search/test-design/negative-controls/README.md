@@ -1,0 +1,41 @@
+# Negative controls
+
+Each row breaks one rule on purpose in production code, runs the WW-29 suites and restores the file. A suite that stays green accepts the broken rule.
+
+```bash
+specs/WW-29-availability-search/composition/compose.sh /path/to/tree
+specs/WW-29-availability-search/test-design/negative-controls/run.py /path/to/tree [M1 M7 ...]
+```
+
+## Result
+
+"Before" is the suite at `00613ff`'s parent state, as audited on 2026-12-16: 19 unit and 17 PostgreSQL tests for M1 to M9; for M10 and M11 only the 12 jqwik and PICT tests were run. "After" gives failing tests out of those run.
+
+| # | Broken rule | Before | Unit, after | PostgreSQL, after |
+|---|---|---|---|---|
+| M0 | nothing (the suite must pass) | passes | 0/332 | 0/344 |
+| M1 | search ignores the turnaround of the new request (BR22) | **survived** | 6/288 | 5/301 |
+| M2 | search ignores the department's bookings in the quota (BR2) | **survived** | 12/288 | 14/301 |
+| M3 | minimum battery is 0 in the search (BR4) | **survived** | 8/288 | 8/301 |
+| M4 | list in reverse order (BR20) | **survived** | 142/332 | 143/344 |
+| M5 | battery percentage never returned (AC1) | **survived** | 152/288 | 149/301 |
+| M6 | an immediate start lists nothing (AC1) | **survived** | 49/288 | 47/301 |
+| M7 | a cancelled booking still blocks the vehicle (BR1) | **survived** | 0/332 | 93/344 |
+| M8 | other hubs farthest first (RQ-12) | **survived** | 5/288 | 2/301 |
+| M9 | next free start ignores the quota (FR-014) | **survived** | 4/288 | 1/301 |
+| M10 | intervals closed on the right (BR1) | **survived** | 1/332 | 0/344 |
+| M11 | only bookings that start before the request overlap (BR1) | **survived** | 9/288 | 7/301 |
+| M12 | a reading is never stale (BR5) | not run | 75/288 | 76/301 |
+| M13 | another hub's vehicles counted from the caller's hub only (FR-014) | not run | 28/288 | 25/301 |
+| M14 | a trip that used no time still uses quota | rule added later | 0/332 | 1/344 |
+| M15 | battery first only after more than 60 minutes (BR20) | rule added later | 19/332 | 17/344 |
+
+The rows out of 288/301 ran on the composition of `8017744`'s parent, before BR20 changed. The rows out of 332/344 ran on the composition of `ffa0a4b`. Nothing was removed from the suites between the two.
+
+## What the controls taught
+
+- **M10 survived the first new suite too.** SQL filters the bookings before the domain sees them, so a wrong `BookingInterval.overlaps` had no effect on an answer. A direct property (`theSharedRuleAloneDecidesTheHalfOpenOverlap`) now holds the rule, and only that test fails under M10.
+- **M7 and M14 live in SQL.** Unit tests cannot see them; they need PostgreSQL.
+- **The PICT rows missed BR20.** When the order changed, the old model stayed green and only the property test failed. The model got a rival with more charge and a gap of 10, 59 or 60 minutes.
+
+The controls are chosen by hand and prove only what they break. [Mutation testing](../mutation-testing.md) covers the rest of the code.

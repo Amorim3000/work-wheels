@@ -1,3 +1,5 @@
+> Log of the implementation session of 2026-12-15 and 16, kept as it was written. It is not the current state: the paths in `/tmp` no longer exist and the numbers were replaced. See [handoff.md](handoff.md).
+
 # WW-29 session checkpoint — 2026-12-15
 
 Goal: complete WW-29 locally for human review; no push, merge of PR, deployment or Jira mutation.
