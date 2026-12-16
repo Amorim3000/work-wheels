@@ -29,7 +29,7 @@ if ! git cherry-pick "$delta" >/dev/null 2>&1; then
   cucumber=app/backend/src/test/java/pt/ua/workwheels/acceptance/CucumberSpringConfiguration.java
   for file in $(git diff --name-only --diff-filter=U); do
     case $file in
-      app/frontend/src/pages/Areas.tsx) ;;
+      app/frontend/src/pages/Areas.tsx | app/frontend/src/api.ts) ;;
       "$cucumber") git checkout -q --ours -- "$cucumber" ;; # the scenario clock is added again by the patch below
       *) echo "compose: unexpected conflict: $file"; exit 1 ;;
     esac
@@ -42,6 +42,13 @@ ours = 'import { Bookings, type BookingPrefill } from "./Bookings";\nimport { Av
 text = open(path).read()
 text, n = re.subn(r"<<<<<<< [^\n]*\n(.*?)=======\n.*?>>>>>>> [^\n]*\n", lambda m: m.group(1) + ours, text, flags=re.S)
 assert n == 1, f"expected one conflict, found {n}"
+open(path, "w").write(text)
+
+# WW-30 adds `alternatives` to the same error class to which WW-91 adds `problem`; our side has both.
+path = "app/frontend/src/api.ts"
+text = open(path).read()
+text, n = re.subn(r"<<<<<<< [^\n]*\n.*?=======\n(.*?)>>>>>>> [^\n]*\n", lambda m: m.group(1), text, flags=re.S)
+assert n == 2, f"expected two conflicts, found {n}"
 open(path, "w").write(text)
 PY
   git add -A
