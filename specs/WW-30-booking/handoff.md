@@ -11,17 +11,19 @@ Decision provenance and prior-version replacement are recorded in [BR20-priority
 
 ## Current validation evidence
 
-- Focused isolated-composition run passed 33 tests: selector, availability, request policy, and 13 jqwik properties ×1,000. It ran against `/tmp/ww30-composition-recovered` using `/tmp/ww30-m2-isolated`.
-- Focused isolated-composition run passed 33 tests; a subsequent full unit phase passed 864 tests. `ReviewProbe2IT` passed 8/8 and `BookingPictApiIT` passed 6/6 in the full run, including the 96-row quota matrix. Frontend lint, Ruff and Spotless passed.
-- `make verify` was interrupted by the user's session-limit pause while `BookingConcurrencyIT` was starting, so it is not a successful global verification. The current run exposed two expected-vehicle assertion mismatches in `CreateBookingIT` after BR20 revision 2 and one failure in `BookingRelocationReassignmentIT`; see the failsafe reports in `/tmp/ww30-composition-recovered/app/backend/target/failsafe-reports/`. The `BookingConcurrencyIT` report in that directory is stale from 16:29 and must not be used as evidence for this revision.
-- The normal checkout is missing some dependency APIs present in the recovered integration composition. Compile/verification claims must name the composition used and its dependency-only adjustments; no composition-only change is part of this branch.
-- Real-stack E2E, PIT, successful 200×50 last-vehicle run, isolated vehicle-lock/exclusion-constraint negative control, and final clean `make verify` remain pending. Earlier verification for revision 1 is historical and does not apply.
+- Final `make verify` passed in `/tmp/ww30-composition-recovered` with Maven cache `/tmp/ww30-m2-isolated`: backend 1,043 tests with zero failures/errors/skips; frontend 250 tests and production build; simulator 6 tests; setup-env, Prometheus and strict docs checks passed.
+- Filtered Cucumber scenarios tagged `@TEST_WW-108` through `@TEST_WW-115` passed. `ReviewProbe2IT` passed 8/8; `BookingPictApiIT` passed 6/6, including all 96 quota-matrix rows. BR19 transfer interleavings passed 2/2.
+- `BookingConcurrencyIT` ran 200 contenders across ten departments for 50 rounds with observed lock contention and passed. An isolated negative control with vehicle row locks and exclusion constraint removed failed as expected (five acceptances vs one); the protections were restored and verified.
+- Full revised-domain PIT passed: 99/99 killed, zero survivors, no-coverage, timeouts or equivalents; mutated-class line coverage 163/174 (94%), strength 100%. Focused request policy PIT passed 27/27.
+- Real-stack `npx playwright test tests/bookings.spec.ts` passed 4/4, covering existing UI checks plus real OIDC-backed employee booking and five-minute refusal. Full 120-test E2E was not run on this correction.
+- The normal checkout is missing some dependency APIs present in the recovered integration composition. Verification used the recovered composition and isolated Maven cache; dependency-only composition adjustments are not part of this branch.
+- The all-nine seeded-defect campaign, uniform same-SHA C-vs-C+A comparison, full 120-test E2E run, and concurrent deactivation/creation stress race remain incomplete. No independent QA approval of changed oracles is claimed.
 
 ## Integration and external synchronization
 
 Local changes cover the booking API, ranking and request policy, alternatives, reassignment event handling and pagination, Cucumber tags WW-108–WW-115, PICT quota rows, and UI controls. The exact implemented and pending evidence for F1–F16 is in [review-disposition.md](review-disposition.md).
 
-The dependent stories WW-29, WW-31, and WW-87 need their owners to synchronize the alternatives contract, shared selector, and start-time contract. The Product Specification source document and generated snapshot need owner synchronization. ADR 0010 still describes the prior BR20 priority; an architecture owner should decide whether a superseding ADR is needed. Jira WW-30 and Xray WW-108–WW-115 have not been edited or run. No colleague branches, Jira, Xray, PR, remote, or deployment were changed.
+The dependent stories WW-29, WW-31, and WW-87 need their owners to synchronize the alternatives contract, shared selector, and start-time contract. The Product Specification source document and generated snapshot need owner synchronization. ADR 0010 still describes the prior BR20 priority; an architecture owner should decide whether a superseding ADR is needed. Jira WW-30 AC1/AC6 and Xray WW-108–WW-115 need expected-result/import synchronization and remote execution. No colleague branches, Jira, Xray, PR, remote, or deployment were changed.
 
 ## TDD and authorship
 
