@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 
 import com.jayway.jsonpath.JsonPath;
+import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -308,6 +309,17 @@ public class AccessSteps {
                         invitationOf("ana.new@a.example"),
                         "EMPLOYEE",
                         address("ana.new@a.example")));
+    }
+
+    /** The database is shared by the suite: a pending row would be retried by other tests. */
+    @After
+    public void leaveNothingToSynchronize() {
+        for (var person : people.values()) {
+            jdbc.sql(
+                            "UPDATE account SET idp_sync = 'DONE' WHERE subject = ? AND idp_sync = 'PENDING'")
+                    .param(person.subject())
+                    .update();
+        }
     }
 
     @Then("the browser is sent to {string}")

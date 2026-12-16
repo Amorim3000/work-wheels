@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,6 +30,14 @@ class AccountStatusIT {
 
     private OrganizationFixtures db;
     private String person;
+
+    /** The database is shared by the suite: a pending row would be retried by other tests. */
+    @AfterEach
+    void leaveNothingToSynchronize() {
+        jdbc.sql("UPDATE account SET idp_sync = 'DONE' WHERE subject = ? AND idp_sync = 'PENDING'")
+                .param(person)
+                .update();
+    }
 
     @BeforeEach
     void person() {

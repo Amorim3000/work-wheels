@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -132,6 +133,14 @@ class SignInAndSessionIT {
                 .param(subject)
                 .query(String.class)
                 .single();
+    }
+
+    /** The database is shared by the suite: a pending row would be retried by other tests. */
+    @AfterEach
+    void leaveNothingToSynchronize() {
+        jdbc.sql("UPDATE account SET idp_sync = 'DONE' WHERE subject = ? AND idp_sync = 'PENDING'")
+                .param(carla)
+                .update();
     }
 
     // ---- AC5: a deactivated account cannot sign in ----
