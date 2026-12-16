@@ -2,6 +2,8 @@
 
 **This is not the SLO2 measurement.** The load generator, PostgreSQL and the application shared one laptop, which also ran other containers. The dataset and the measurement that count belong to WW-84, and QA approves them. What this run can show: every answer is right under load, what the database reads for one search, and that nothing fails when 50 people search at once.
 
+These runs had two rules that changed later the same day: the 150 ms limit of the alternatives, removed by the PO (RQ-21, [effect measured separately](no-time-limit-2026-12-16/README.md)), and the first revision of BR20.
+
 ## Reproduce
 
 ```bash
@@ -29,7 +31,7 @@ k6 compares each answer with the one computed from the dataset. Only for `start=
 
 No request failed, the backend logged no error and no booking row changed.
 
-The last run is a stress test, not a user population: 57 searches per second, each needing about 50 statements, use all the CPU. Before the correction of F1 this situation exhausted the connection pool. Now it slows down, and in 32 % of the answers there is no next free start because the 150 ms allowed for alternatives ran out. The contract allows that. Earlier runs on the same day, with other test stacks on the machine, gave p95 values of the mix between 70 and 205 ms; times from this machine should not be compared with each other.
+The last run is a stress test, not a user population: 57 searches per second, each needing about 50 statements, use all the CPU. Before the correction of F1 this situation exhausted the connection pool. Now it slows down, and in 32 % of the answers there is no next free start because the 150 ms then allowed for alternatives ran out. Earlier runs on the same day, with other test stacks on the machine, gave p95 values of the mix between 70 and 205 ms; times from this machine should not be compared with each other.
 
 ## What one search reads
 

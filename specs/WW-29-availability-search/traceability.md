@@ -22,7 +22,7 @@ All run on the composed tree ([composition](composition/README.md)); none has an
 | AC1 | @AC1 | `AvailabilityPictTest`, `AvailabilityAgreementIT`, `AvailabilityApiIT` (fields, quota, cancelled booking), `SearchDecisionTest` |
 | AC2 | @AC2 | same, with both directions and a rule changed after a booking |
 | AC3 | @AC3 | same, 49/50/51 s on both clocks |
-| AC4 | @AC4 | `NextFreeStartTest`, `NearestHubsTest`, `AlternativesBudgetTest`, `NextFreeStartAfterRefusalIT` |
+| AC4 | @AC4 | `NextFreeStartTest`, `NearestHubsTest`, `AlternativesCompletionTest`, `NextFreeStartAfterRefusalIT` |
 | AC5 | @AC5 | `AvailabilityApiIT`, `SearchDecisionTest` |
 | AC6 | @AC6 | `AvailabilityApiIT`, `AvailabilityFailureIT` |
 | FR-017 agreement | scenarios that also book | `AvailabilityAgreementIT` (search and booking) |

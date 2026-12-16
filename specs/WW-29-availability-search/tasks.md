@@ -32,7 +32,7 @@ Evidence: [handoff.md](handoff.md) section 2, [test results](test-design/results
 - [~] T034 OpenAPI documents the route; the options read was not built (AD-29-01, RQ-11). **PO**
 
 ## Phase 5: Alternatives (AC4)
-- [x] T040 [AC4] `NextFreeStartTest`, `NearestHubsTest`, `AlternativesBudgetTest`, P10: next free start with both limits, 20 probes, 10 hubs, 3 suggestions, 30 days, quota without other hubs, nothing anywhere
+- [x] T040 [AC4] `NextFreeStartTest`, `NearestHubsTest`, `AlternativesCompletionTest`, P10: next free start with both limits, 20 probes, 10 hubs, 3 suggestions, 30 days, quota without other hubs, nothing anywhere
 - [x] T041 [AC4] limits in one place in `AvailabilityService`; RED and GREEN commits for the corrections (F1, F2, F14)
 
 ## Phase 6: Page (AC1 to AC5)

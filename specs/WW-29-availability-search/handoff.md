@@ -37,7 +37,7 @@ What the audit found and how each point was resolved: [independent-ai-review.md]
 | Jira text, Product Specification (SLO2 route, BR20) and ADR 0010 are behind the decisions | their owners |
 | Migrations are renumbered before the merge (XD-20) | whoever merges second |
 
-Known limits: the list and its alternatives come from two transactions, so a change between them can appear in one only. Under saturation the next free start may be missing, because alternatives have 150 ms.
+Known limits: the list and its alternatives come from two transactions, so a change between them can appear in one only. Alternatives have no time limit of their own (RQ-21), so under saturation empty searches get slower and are never cut short.
 
 ## 4. Text for the pull request
 

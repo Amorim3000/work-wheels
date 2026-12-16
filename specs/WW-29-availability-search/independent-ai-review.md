@@ -20,7 +20,7 @@ The audit read the code and broke nine rules on purpose before it read the recor
 | F10, medium | Evidence in `/tmp`, composition not reproducible | pinned `compose.sh`, evidence in this folder | [composition](composition/README.md) |
 | F11, medium | Pull request text out of date, nothing pushed | text prepared in the [handoff](handoff.md); not pushed, as instructed | - |
 | F12, medium | No sign of test-first in the history | separate RED and GREEN commits for every defect corrected here; older history was not rewritten | `git log` |
-| F13, low | The 150 ms limit used the wall clock | monotonic clock of the registry, controllable | `AlternativesBudgetTest` |
+| F13, low | The 150 ms limit used the wall clock | corrected first with a monotonic clock; later the same day the PO removed the limit (RQ-21) | `AlternativesCompletionTest` |
 | F14, low | Hubs at the same distance ordered by name | by id, as RQ-12 says | `NearestHubsTest` |
 | F15, low | A test name promised more than a mock proved | replaced by tests of the behaviour | `SearchDecisionTest` |
 

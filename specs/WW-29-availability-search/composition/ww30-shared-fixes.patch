@@ -153,7 +153,7 @@ index 1c9a613..e9dccc7 100644
                  .orElseThrow(() ->
                          new BookingNotFoundException("BOOKING_NOT_FOUND", "Booking not found"));
 diff --git a/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java b/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java
-index 97b7efd..d3a8b46 100644
+index 97b7efd..a93690d 100644
 --- a/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java
 +++ b/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java
 @@ -1,16 +1,20 @@
@@ -186,15 +186,17 @@ index 97b7efd..d3a8b46 100644
  import pt.ua.workwheels.booking.domain.QuotaPolicy;
  import pt.ua.workwheels.fleet.api.CandidateVehicle;
  import pt.ua.workwheels.fleet.api.HubVehicles;
-@@ -45,6 +50,7 @@ public class AvailabilityService {
+@@ -43,8 +48,8 @@ public class AvailabilityService {
+     private static final int MAX_PROBES = 20;
+     private static final int MAX_OTHER_HUBS_EXAMINED = 10;
      private static final int MAX_OTHER_HUBS_RETURNED = 3;
-     private static final Duration ALTERNATIVES_BUDGET = Duration.ofMillis(150);
+-    private static final Duration ALTERNATIVES_BUDGET = Duration.ofMillis(150);
      private static final Duration HORIZON = Duration.ofDays(30);
 +    private static final Duration MIN_FUTURE_LEAD = BookingRequestPolicy.MIN_FUTURE_LEAD;
  
      private final BookingStore repository;
      private final HubVehicles hubVehicles;
-@@ -54,6 +60,7 @@ public class AvailabilityService {
+@@ -54,6 +59,7 @@ public class AvailabilityService {
      private final LatestTelemetryQuery telemetry;
      private final FreshnessPolicy freshnessPolicy;
      private final Clock clock;
@@ -202,7 +204,7 @@ index 97b7efd..d3a8b46 100644
      private final TransactionTemplate readOnlyTx;
  
      public AvailabilityService(
-@@ -65,6 +72,7 @@ public class AvailabilityService {
+@@ -65,6 +71,7 @@ public class AvailabilityService {
              LatestTelemetryQuery telemetry,
              FreshnessPolicy freshnessPolicy,
              Clock clock,
@@ -210,7 +212,7 @@ index 97b7efd..d3a8b46 100644
              PlatformTransactionManager txManager) {
          this.repository = repository;
          this.hubVehicles = hubVehicles;
-@@ -74,6 +82,7 @@ public class AvailabilityService {
+@@ -74,6 +81,7 @@ public class AvailabilityService {
          this.telemetry = telemetry;
          this.freshnessPolicy = freshnessPolicy;
          this.clock = clock;
@@ -218,7 +220,7 @@ index 97b7efd..d3a8b46 100644
          this.readOnlyTx = new TransactionTemplate(txManager);
          this.readOnlyTx.setReadOnly(true);
          this.readOnlyTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-@@ -103,7 +112,7 @@ public class AvailabilityService {
+@@ -103,7 +111,7 @@ public class AvailabilityService {
              Availability.BatteryFacts bf = null;
              if (lt != null) {
                  boolean fresh = !freshnessPolicy.assess(lt, now).stale();
@@ -227,40 +229,18 @@ index 97b7efd..d3a8b46 100644
              }
              facts.add(
                      new Availability.VehicleFacts(
-@@ -131,19 +140,34 @@ public class AvailabilityService {
+@@ -131,6 +139,8 @@ public class AvailabilityService {
              Duration duration,
              BookingRefusalCode refusalCode,
              boolean startsNow) {
 +        Timer.Sample sample = Timer.start(meters);
-+        Budget budget = new Budget();
 +        String outcome = "ok";
          try {
--            return readOnlyTx.execute(status ->
--                    computeAlternatives(
--                            organizationId,
--                            departmentId,
--                            requestedHub,
--                            type,
--                            start,
--                            duration,
--                            refusalCode,
--                            startsNow));
-+            Alternatives found =
-+                    readOnlyTx.execute(status ->
-+                            computeAlternatives(
-+                                    organizationId,
-+                                    departmentId,
-+                                    requestedHub,
-+                                    type,
-+                                    start,
-+                                    duration,
-+                                    refusalCode,
-+                                    startsNow,
-+                                    budget));
-+            if (budget.spent) {
-+                outcome = "budget_spent";
-+            }
-+            return found;
+             return readOnlyTx.execute(status ->
+                     computeAlternatives(
+@@ -143,7 +153,13 @@ public class AvailabilityService {
+                             refusalCode,
+                             startsNow));
          } catch (RuntimeException e) {
 +            outcome = "error";
              return Alternatives.EMPTY;
@@ -272,18 +252,15 @@ index 97b7efd..d3a8b46 100644
          }
      }
  
-@@ -155,8 +179,8 @@ public class AvailabilityService {
-             Instant start,
+@@ -156,7 +172,6 @@ public class AvailabilityService {
              Duration duration,
              BookingRefusalCode refusalCode,
--            boolean startsNow) {
+             boolean startsNow) {
 -        Instant deadline = clock.instant().plus(ALTERNATIVES_BUDGET);
-+            boolean startsNow,
-+            Budget budget) {
          Optional<UseRules> rulesOpt = useRules.rulesFor(organizationId);
          if (rulesOpt.isEmpty()) {
              return Alternatives.EMPTY;
-@@ -165,7 +189,7 @@ public class AvailabilityService {
+@@ -165,7 +180,7 @@ public class AvailabilityService {
          int effectiveQuota =
                  quotaQuery.quotaOf(departmentId).map(d -> d.effectiveQuota()).orElse(0);
          Instant now = clock.instant();
@@ -292,28 +269,31 @@ index 97b7efd..d3a8b46 100644
          Instant horizon = now.plus(HORIZON);
  
          NextFreeStart nextFree =
-@@ -181,7 +205,7 @@ public class AvailabilityService {
+@@ -180,8 +195,7 @@ public class AvailabilityService {
+                         effectiveQuota,
                          refusalCode,
                          earliestAlternativeStart,
-                         horizon,
+-                        horizon,
 -                        deadline);
-+                        budget);
++                        horizon);
  
          List<OtherHub> otherHubs =
                  refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
-@@ -194,7 +218,7 @@ public class AvailabilityService {
+@@ -193,8 +207,7 @@ public class AvailabilityService {
+                                 start,
                                  duration,
                                  rules,
-                                 startsNow,
+-                                startsNow,
 -                                deadline);
-+                                budget);
++                                startsNow);
          return new Alternatives(nextFree, otherHubs);
      }
  
-@@ -210,32 +234,36 @@ public class AvailabilityService {
+@@ -209,33 +222,34 @@ public class AvailabilityService {
+             int effectiveQuota,
              BookingRefusalCode refusalCode,
              Instant earliestStart,
-             Instant horizon,
+-            Instant horizon,
 -            Instant deadline) {
 -        LinkedHashSet<Instant> candidateStarts = new LinkedHashSet<>();
 -        candidateStarts.addAll(
@@ -328,7 +308,7 @@ index 97b7efd..d3a8b46 100644
 -                        .filter(candidate -> !candidate.isAfter(horizon))
 -                        .sorted()
 -                        .toList();
-+            Budget budget) {
++            Instant horizon) {
 +        Candidates quotaEnds =
 +                new Candidates(after ->
 +                        repository.distinctQuotaEndCandidates(
@@ -355,9 +335,7 @@ index 97b7efd..d3a8b46 100644
 +        // While the quota is full, nothing can start before the department's next booking ends;
 +        // while no vehicle is free, nothing can start before the next vehicle is ready. Going to
 +        // the next instant of whichever rule refused therefore never skips a possible start.
-+        for (int tested = 0;
-+                probeStart != null && tested < MAX_PROBES && !budget.isSpent();
-+                tested++) {
++        for (int tested = 0; probeStart != null && tested < MAX_PROBES; tested++) {
              Instant probeEnd = probeStart.plus(duration);
              BookingInterval usage = BookingInterval.of(probeStart, probeEnd);
              List<BookingInterval> deptIntervals =
@@ -367,7 +345,7 @@ index 97b7efd..d3a8b46 100644
                  continue;
              }
              BookingInterval blocked =
-@@ -259,10 +287,54 @@ public class AvailabilityService {
+@@ -259,10 +273,41 @@ public class AvailabilityService {
                          probeEnd.truncatedTo(ChronoUnit.MICROS),
                          res.ranked().size());
              }
@@ -406,28 +384,16 @@ index 97b7efd..d3a8b46 100644
 +        }
 +    }
 +
-+    /** Time allowed for the alternatives, on the registry's monotonic clock (never wall time). */
-+    private final class Budget {
-+        private final long startedAt = meters.config().clock().monotonicTime();
-+        private boolean spent;
-+
-+        private boolean isSpent() {
-+            spent |=
-+                    meters.config().clock().monotonicTime() - startedAt
-+                            > ALTERNATIVES_BUDGET.toNanos();
-+            return spent;
-+        }
-+    }
-+
      private List<OtherHub> findOtherHubs(
              UUID organizationId,
              HubView requestedHub,
-@@ -271,15 +343,15 @@ public class AvailabilityService {
+@@ -270,16 +315,15 @@ public class AvailabilityService {
+             Instant start,
              Duration duration,
              UseRules rules,
-             boolean startsNow,
+-            boolean startsNow,
 -            Instant deadline) {
-+            Budget budget) {
++            boolean startsNow) {
          List<HubView> orgHubs =
                  hubs.list(organizationId).stream()
                          .filter(h -> !h.id().equals(requestedHub.id()))
@@ -441,12 +407,12 @@ index 97b7efd..d3a8b46 100644
                          .limit(MAX_OTHER_HUBS_EXAMINED)
                          .toList();
  
-@@ -287,7 +359,7 @@ public class AvailabilityService {
+@@ -287,7 +331,7 @@ public class AvailabilityService {
                  BookingInterval.of(start, start.plus(duration).plus(rules.turnaround()));
          List<OtherHub> result = new ArrayList<>();
          for (HubView hub : orgHubs) {
 -            if (result.size() >= MAX_OTHER_HUBS_RETURNED || clock.instant().isAfter(deadline)) {
-+            if (result.size() >= MAX_OTHER_HUBS_RETURNED || budget.isSpent()) {
++            if (result.size() >= MAX_OTHER_HUBS_RETURNED) {
                  break;
              }
              List<CandidateVehicle> candidates = hubVehicles.candidates(hub.id(), type);
@@ -930,3 +896,55 @@ index 0000000..818c023
 +        return session;
 +    }
 +}
+diff --git a/specs/WW-30-booking/contracts/rest-bookings.md b/specs/WW-30-booking/contracts/rest-bookings.md
+index cd8a679..504181d 100644
+--- a/specs/WW-30-booking/contracts/rest-bookings.md
++++ b/specs/WW-30-booking/contracts/rest-bookings.md
+@@ -51,7 +51,7 @@ Refusal body, extra members. `alternatives` has the shape and semantics owned by
+   "alternatives": { "nextFreeStart": { "start": "2026-12-14T15:10:00Z", "end": "2026-12-14T16:10:00Z", "vehicleCount": 1 },
+                     "otherHubs": [ { "hubId": "uuid", "name": "Main Building", "distanceMeters": 850, "vehicleCount": 1 } ] } }
+ ```
+-`otherHubs` is empty for `QUOTA_EXCEEDED` (a quota is independent of the hub). Empty or absent members mean "none found". Alternatives are advice, never a reservation, and are computed after the rollback in a read-only transaction under a time budget (plan.md §4). A per-subject rate limit on refused requests (they trigger a search) is open: RQ-30.
++`otherHubs` is empty for `QUOTA_EXCEEDED` (a quota is independent of the hub). Empty or absent members mean "none found". Alternatives are advice, never a reservation, and are computed after the rollback in a read-only transaction, without a time limit of their own (plan.md §4). A per-subject rate limit on refused requests (they trigger a search) is open: RQ-30.
+ 
+ ## GET /bookings?mine=true&status=&limit=&offset=
+ 
+diff --git a/specs/WW-30-booking/plan.md b/specs/WW-30-booking/plan.md
+index cc15037..a8fb60d 100644
+--- a/specs/WW-30-booking/plan.md
++++ b/specs/WW-30-booking/plan.md
+@@ -98,7 +98,7 @@ sequenceDiagram
+ | withdrawal vs booking | as above; lost event covered by the sweep |
+ 
+ ## 4. Failure behaviour
+-- Business refusal: rollback, then (separate read-only transaction, no locks, 150 ms budget, ≤ 20 probe points) the alternatives. A failure of the alternatives search is swallowed and logged: the refusal still returns. WW-29's route should follow the same budget and "advice only" rule (RQ-30).
++- Business refusal: rollback, then (separate read-only transaction, no locks, ≤ 20 probe points, no time limit of its own by PO decision of 2026-12-16) the alternatives. A failure of the alternatives search is swallowed and logged: the refusal still returns. WW-29's route uses the same service and the same "advice only" rule.
+ - `DepartmentNotFoundException`, any `lockQuota` exception: the transaction is rollback-only; map to 403 `ACCESS_DENIED` (department) or 500 (unexpected). A non-`ACTIVE` account found by A5: 409 `ACCOUNT_DEACTIVATED`.
+ - SQLSTATE 55P03 (lock timeout) and 40P01 (deadlock), through Spring's locking exceptions: 503 `BOOKING_BUSY`. A `VehicleBusyException` from an optimistic version conflict is 409 `VEHICLE_BUSY`.
+ - SQLSTATE 23P01 (exclusion violation) raised after the classifier accepted: returned as 409 `OVERLAP`, counted by `workwheels.booking.exclusion_violations` only when an overlapping row exists in the caller's visible organization or no candidate remains (a 23P01 from an RLS-invisible row of another organization after re-allocation is handled by the candidate savepoint loop without leaking that row). Each candidate insert runs under its own `SAVEPOINT` (validated in the PostgreSQL 18 spike: rolling back to the savepoint clears `23P01` without aborting the transaction so the next candidate can insert). SQLSTATE 23505 on `booking_idempotency` (possible when concurrent requests span a department transfer): **never** query inside the aborted `25P02` transaction — roll back the transaction and re-read in a fresh read-only transaction (validated in the PostgreSQL 18 spike).
+diff --git a/specs/WW-30-booking/research.md b/specs/WW-30-booking/research.md
+index d4cb63a..775aa1e 100644
+--- a/specs/WW-30-booking/research.md
++++ b/specs/WW-30-booking/research.md
+@@ -19,7 +19,7 @@
+ | R13 | `hasActiveTrip` before trips exist | real query on `STARTED` bookings, replaced by WW-87 (`TripReads.activeTripOf`) | constant `false`; wait for WW-87 | a constant breaks the "no production no-op" rule; waiting blocks `ArchitectureTest` (it needs both ports with the first booking class) |
+ | R14 | `VehicleBookingsQuery` predicate | `status='CONFIRMED' AND end_at > now` | `blocked_until > now`, include `STARTED` | after an early return a `STARTED` row keeps a future `end_at`; relocation must not be blocked by a finished trip |
+ | R15 | Reassignment trigger | listener + sweep, sweep also covers maintenance | event only | the event is best effort (`VehicleWithdrawn.java:7-9` in C); `BLOCKED` is never emitted yet |
+-| R16 | Availability and alternatives | one internal `Availability` service, code in WW-30's first PR, contract text in WW-29; alternatives computed after rollback, read-only, budgeted | compute under locks; second mechanism in booking; WW-29 first | no lock held; one mechanism; create needs the code and ArchUnit already forces WW-30 first (RQ-14) |
++| R16 | Availability and alternatives | one internal `Availability` service, code in WW-30's first PR, contract text in WW-29; alternatives computed after rollback, read-only, bounded by 20 start times and 10 hubs | compute under locks; second mechanism in booking; WW-29 first | no lock held; one mechanism; create needs the code and ArchUnit already forces WW-30 first (RQ-14) |
+ | R17 | Optional `Idempotency-Key` vs deduplicating on (subject, hub, start) | header | natural-key dedupe | no rule forbids two bookings of one person (RQ-07); natural-key dedupe would invent one |
+ | R18 | Exclusion constraint and RLS | constraint on `vehicle_id` and the range only (tenant-independent); reassignment treats a vehicle no longer allocated to the organization as unusable; a 23P01 from a row the caller cannot see is a time-blocked vehicle, disclosing nothing | `organization_id WITH =` inside `booking_no_overlap` (earlier choice) | Codex review finding: BR1 is a physical invariant of the vehicle. With `organization_id` in the constraint, a re-allocated vehicle with a live booking of the old organization accepted an overlapping booking of the new one (the rows differ in `organization_id`). Cost accepted: a hidden leftover row can refuse an insert, which is correct because the vehicle is blocked (data-model.md §3, RQ-31) |
+ | R19 | `no_show_deadline` | stored by WW-30 from one function `BookingDeadlines`; WW-31 recomputes, WW-87 reads | computing from `no_show_min` in each story; leaving it to WW-87 | one formula in one place; independent of the XD-09 snapshot columns; the PO-approved formula is `min(start + no-show, end)` |
+diff --git a/specs/WW-30-booking/review-questions.md b/specs/WW-30-booking/review-questions.md
+index 2e5c1ec..dd9945c 100644
+--- a/specs/WW-30-booking/review-questions.md
++++ b/specs/WW-30-booking/review-questions.md
+@@ -150,7 +150,7 @@ When relocation starts, Booking attempts to reassign every live `CONFIRMED` book
+ 
+ ## RQ-30 — Hardening that needs another developer
+ - **Composite foreign keys** `(hub_id, organization_id)` and so on, to make "a row references only its own organization's vehicle, hub and department" a database fact (needs `UNIQUE (id, organization_id)` on the parents; owners WW-105, WW-22, fleet). Alternative: application checks plus the planned test. Recommendation: ask for the keys. **Owner Francisco.**
+-- **Per-subject rate limit** on `POST /bookings` refusals and `GET /availability` (a refusal triggers a search), and the same budget and "advice only" failure rule on WW-29's route. Recommendation: reuse the limiter that WW-85/WW-87 introduce (429 `TOO_MANY_REQUESTS`). **Owner Nuno** (proxy and limiter), Afonso.
++- **Per-subject rate limit** on `POST /bookings` refusals and `GET /availability` (a refusal triggers a search). WW-29's route already shares the "advice only" failure rule; the time limit of the alternatives was removed by the PO on 2026-12-16 (WW-29 RQ-21). Recommendation: reuse the limiter that WW-85/WW-87 introduce (429 `TOO_MANY_REQUESTS`). **Owner Nuno** (proxy and limiter), Afonso.
+ 
+ ---
+ 

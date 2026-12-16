@@ -31,6 +31,8 @@ git apply --index specs/WW-29-availability-search/composition/ww30-shared-fixes.
 | Quota and overlap reads went through all past bookings | 911 pages for one search on 10,000 bookings, now 158 ([evidence](../test-design/performance/README.md)) | the existing suites check the same results |
 | What became free within the next 5 minutes was dropped from the next free start, also when the vehicle stays free | a later start, or none, was suggested | `NextFreeStartTest` (WW-29) |
 
+The patch also carries a PO decision of 2026-12-16 ([RQ-21](../review-questions.md)): the alternatives lose their limit of 150 ms, on the search and on the 409 answers alike. The limits of 20 start times, 10 hubs examined and 3 suggested stay. WW-30's plan, research, review questions and REST contract are updated to say so.
+
 The patch also changes four WW-30 tests. `CreateBookingIT` (two) and `BookingRelocationReassignmentIT` (one) still expected the order of BR20 revision 1, which the PO revoked. `BookingSteps` assumed a fake membership, a hub without coordinates and an `Instant` as SQL parameter; with the other pull requests merged those scenarios failed.
 
 V23 is renumbered with the others before the merge (XD-20).

@@ -101,9 +101,12 @@ Assumptions, not claims about other branches (branch + path): (a) the `booking` 
 - **Decision:** the MVP has no department-level vehicle-type eligibility. Every known catalogue type is eligible for every department; the search does not fail closed while WW-23 is absent. Organization, hub, lifecycle, interval, battery and quota rules still apply.
 - **Evidence:** PO decision recorded on PR #122 and the cross-department acceptance case in `AvailabilitySearchIT` and the corrected AC1 test design.
 
-## RQ-21 Alternatives budget, failure rule, rate limit
-- **Owner:** Afonso, Nuno. WW-30 gives its alternatives step a time budget and treats failure as advice-only; this route answers 500. A refused booking and a search both drive up to 20 probes and about 15 telemetry reads each, and no per-user limit exists for authenticated routes.
-- **Recommendation:** same budget and rule on both routes (failure returns the empty answer without `alternatives`, plus a counter); a per-subject limit on this route using the component built for WW-85/WW-87.
+## RQ-21 Alternatives: time limit (closed by PO 2026-12-16), failure rule, rate limit
+- **Decision (Afonso, PO, 2026-12-16):** the alternatives have no time limit of their own. The internal limit of 150 ms, which WW-30 introduced and both routes shared, is removed. They follow the same timeouts as every other request. The limits of 20 start times, 10 hubs examined and 3 hubs suggested stay, and so does the separate read-only transaction that starts after the first one has returned its connection.
+- **What the normal timeouts are:** the application sets none for a request. What applies are the defaults of the platform: 30 s waiting for a database connection (HikariCP) and 60 s for an answer through the proxy (nginx).
+- **Consequence:** a missing `nextFreeStart` now means that none was found within the limits, or that the calculation failed; never that time ran out. The metric `workwheels.availability.alternatives` no longer has the outcome `budget_spent`. The effect on response times is in [performance](test-design/performance/no-time-limit-2026-12-16/README.md).
+- **Failure rule, as implemented on both routes:** a failure of the alternatives does not fail the answer; it returns them empty and counts `outcome=error`.
+- **Still open (Nuno, Afonso):** a per-subject limit on this route, using the component built for WW-85/WW-87. No per-user limit exists for authenticated routes, and an empty search is the most expensive one.
 
 ## RQ-22 Definitions the oracles need — closed by PO in PR #122 (2026-12-14)
 - **Decision:** only literal `now` applies immediate-start battery checks; freshness uses the shared configured policy value (50 seconds in current setup).

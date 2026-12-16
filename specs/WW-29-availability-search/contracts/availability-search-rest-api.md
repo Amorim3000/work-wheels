@@ -69,7 +69,7 @@ Parameter names equal the body names of `POST /api/v1/bookings` so the page hand
 | `nextFreeStart` | earliest start after the requested one, ≥ now + 5 minutes and ≤ now + 30 days, with the same duration, passing the same rules at the same hub including quota; `vehicleCount` = vehicles bookable then |
 | `otherHubs` | other hubs of the caller's organization with at least one vehicle bookable for the requested interval; nearest first (great-circle distance from the requested hub, then hub id); empty for `QUOTA_EXCEEDED` |
 
-Alternatives are suggestions: the page repeats the search at that start or hub. They are not held. The `alternatives` object is the one WW-30 places in its 409 bodies. Their time budget and failure rule are open (RQ-21).
+Alternatives are suggestions: the page repeats the search at that start or hub. They are not held. The `alternatives` object is the one WW-30 places in its 409 bodies. They have no time limit of their own; if their calculation fails, the answer is still 200, with `nextFreeStart` null and `otherHubs` empty (RQ-21).
 
 ### Headers
 
