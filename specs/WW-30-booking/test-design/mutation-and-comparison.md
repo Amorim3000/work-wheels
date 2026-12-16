@@ -42,7 +42,7 @@ The report records: total, killed, survived, no-coverage, timed out, equivalent 
 
 ## 4. Conventional versus advanced test comparison on the same SHA
 
-Question (QA Manual §5.5, §6.4): which additional **distinct confirmed defects** do PICT, metamorphic, stateful, property and race tests find over the conventional BDD/unit suite, at what cost? No result is claimed here: this is the design of the measurement.
+Question (QA Manual §5.5, §6.4): which additional **distinct confirmed defects** do PICT, metamorphic, stateful, property and race tests find over the conventional BDD/unit suite, at what cost? The retained probes below are a partial result; they do not complete the controlled comparison protocol.
 
 ### 4.1 Protocol
 
@@ -74,6 +74,26 @@ Question (QA Manual §5.5, §6.4): which additional **distinct confirmed defects
 | M16 | rollback | refusal after the vehicle was touched leaves a history row | A (SCN_XC_01 snapshot diff) |
 
 Each M-id has a **killer-first hypothesis** that is recorded before the run so that the comparison cannot be tuned afterwards.
+
+### 4.3 Retained probe outcomes (2026-12-16)
+
+These are targeted, isolated mutant runs from `/tmp/ww30-t055-M*.log`, not a uniform C-then-C+A experiment. A failing assertion/error is counted as detection only where the output identifies the expected rule violation. The suite composition and source revision vary for some probes; no aggregate score or incremental-advantage claim follows.
+
+| Mutant | Evidence | Outcome |
+|---|---|---|
+| M01 | `M01-conventional.log`, `M01-advanced.log` | Detected by both selections: conventional `BookingIntervalTest` 1/2 failed; jqwik 2/13 failed. |
+| M02 | `M02-conventional-api.log` | Detected by API integration assertions: two expected `409`, observed `201` results, including the new-before-existing boundary. |
+| M03–M04 | `M03-conventional.log`, `M04-conventional.log`; corresponding `advanced` logs | Detected by boundary and discrete-sweep/peak properties. These runs are targeted domain selections. |
+| M05–M06 | `M05-advanced-api.log`, `M06-advanced-api.log` | Detected by API quota checks: cancelled booking counted and turnaround buffer counted against quota, respectively. The assertions are now retained in `BookingPictApiIT`. |
+| M07–M10 | `M07-conventional.log` through `M10-conventional.log`; corresponding advanced logs | Detected by targeted policy/availability tests. M07 and M09 surface as test errors because the mutated rule rejects a valid boundary input; M08 and M10 fail assertions. |
+| M11 | `M11-advanced.log`, `M11-advanced-pict.log`, `M11-fixed-advanced-api.log` | Earlier selected suites passed (miss); the added exact-minimum battery API assertion then failed under the mutant (`expected 201`). The fixed-probe file contains a failure in the named assertion. |
+| M12 | `M12-confirmed-advanced-api.log` | Not detected by the 5-test API selection (all passed). The probe is a survivor/inconclusive result and is not accepted as equivalent. |
+| M13 | `M13-conventional.log`, `M13-advanced.log` | Detected by offset-preservation/request-policy properties. |
+| M14 | `M14-conventional.log`, `M14-advanced.log` | Conventional quota selection passed 30/30 (miss); the advanced deterministic PostgreSQL control detected double admission (`expected 1`, observed 2). |
+| M15 | `M15-conventional-api.log` | The targeted API test errored with `DataIntegrityViolationException` on the cross-organization conflict path, consistent with the seeded 23P01-to-500 defect. Retain as detection evidence, but it was not a clean status assertion. |
+| M16 | no probe log found | Not run. |
+
+The probe set is not fully reproducible from this repository: isolated mutant patches and per-run hashes/seeds were not all retained. The complete same-SHA/same-seed C vs C+A execution, timing/review-cost data, clean status-oracle rerun for M15, and M16 remain open. No mutation threshold or oracle has been changed. The raw M01/M14 evidence and safe-source hashes are described in `pit/results/negative-control-and-comparison.md`.
 
 ## 5. Independent opinion on the TLA+/TLC pilot
 
