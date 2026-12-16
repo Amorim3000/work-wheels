@@ -470,13 +470,12 @@ public class JdbcBookingRepository implements BookingStore {
                         FROM booking b
                         JOIN vehicle v ON v.id = b.vehicle_id
                         WHERE b.organization_id = ?
-                          AND b.hub_id = ?
-                          AND b.vehicle_type = ?
+                          AND v.current_hub_id = ?
+                          AND v.type = ?
                           AND b.status IN ('CONFIRMED', 'STARTED')
                           AND b.blocked_until > ?
                           AND b.blocked_until <= ?
                           AND v.organization_id = b.organization_id
-                          AND v.current_hub_id = b.hub_id
                           AND v.active = true
                           AND v.state IN ('AVAILABLE', 'RESERVED')
                           AND v.relocating_to_hub_id IS NULL

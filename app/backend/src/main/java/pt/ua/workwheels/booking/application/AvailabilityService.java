@@ -6,12 +6,15 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -136,18 +139,25 @@ public class AvailabilityService {
             BookingRefusalCode refusalCode,
             boolean startsNow) {
         Timer.Sample sample = Timer.start(meters);
+        Budget budget = new Budget();
         String outcome = "ok";
         try {
-            return readOnlyTx.execute(status ->
-                    computeAlternatives(
-                            organizationId,
-                            departmentId,
-                            requestedHub,
-                            type,
-                            start,
-                            duration,
-                            refusalCode,
-                            startsNow));
+            Alternatives found =
+                    readOnlyTx.execute(status ->
+                            computeAlternatives(
+                                    organizationId,
+                                    departmentId,
+                                    requestedHub,
+                                    type,
+                                    start,
+                                    duration,
+                                    refusalCode,
+                                    startsNow,
+                                    budget));
+            if (budget.spent) {
+                outcome = "budget_spent";
+            }
+            return found;
         } catch (RuntimeException e) {
             outcome = "error";
             return Alternatives.EMPTY;
@@ -167,8 +177,8 @@ public class AvailabilityService {
             Instant start,
             Duration duration,
             BookingRefusalCode refusalCode,
-            boolean startsNow) {
-        Instant deadline = Instant.now().plus(ALTERNATIVES_BUDGET);
+            boolean startsNow,
+            Budget budget) {
         Optional<UseRules> rulesOpt = useRules.rulesFor(organizationId);
         if (rulesOpt.isEmpty()) {
             return Alternatives.EMPTY;
@@ -191,7 +201,7 @@ public class AvailabilityService {
                         effectiveQuota,
                         refusalCode,
                         horizon,
-                        deadline);
+                        budget);
 
         List<OtherHub> otherHubs =
                 refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
@@ -204,7 +214,7 @@ public class AvailabilityService {
                                 duration,
                                 rules,
                                 startsNow,
-                                deadline);
+                                budget);
         return new Alternatives(nextFree, otherHubs);
     }
 
@@ -219,25 +229,32 @@ public class AvailabilityService {
             int effectiveQuota,
             BookingRefusalCode refusalCode,
             Instant horizon,
-            Instant deadline) {
-        List<Instant> probes =
-                refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
-                        ? repository.distinctQuotaEndCandidates(
-                                organizationId, departmentId, start, horizon)
-                        : repository.distinctBlockedUntilCandidates(
-                                organizationId, hubId, type, start, horizon);
+            Budget budget) {
+        Candidates quotaEnds =
+                new Candidates(after ->
+                        repository.distinctQuotaEndCandidates(
+                                organizationId, departmentId, after, horizon));
+        Candidates vehicleEnds =
+                new Candidates(after ->
+                        repository.distinctBlockedUntilCandidates(
+                                organizationId, hubId, type, after, horizon));
         List<CandidateVehicle> candidates = hubVehicles.candidates(hubId, type);
-        int tested = 0;
-        for (Instant probeStart : probes) {
-            if (tested >= MAX_PROBES || Instant.now().isAfter(deadline)) {
-                break;
-            }
-            tested++;
+        Instant probeStart =
+                refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
+                        ? quotaEnds.firstAfter(start)
+                        : vehicleEnds.firstAfter(start);
+        // While the quota is full, nothing can start before the department's next booking ends;
+        // while no vehicle is free, nothing can start before the next vehicle is ready. Going to
+        // the next instant of whichever rule refused therefore never skips a possible start.
+        for (int tested = 0;
+                probeStart != null && tested < MAX_PROBES && !budget.isSpent();
+                tested++) {
             Instant probeEnd = probeStart.plus(duration);
             BookingInterval usage = BookingInterval.of(probeStart, probeEnd);
             List<BookingInterval> deptIntervals =
                     repository.overlappingQuotaIntervals(organizationId, departmentId, usage);
             if (!QuotaPolicy.admits(deptIntervals, usage, effectiveQuota)) {
+                probeStart = quotaEnds.firstAfter(probeStart);
                 continue;
             }
             BookingInterval blocked =
@@ -261,8 +278,46 @@ public class AvailabilityService {
                         probeEnd.truncatedTo(ChronoUnit.MICROS),
                         res.ranked().size());
             }
+            probeStart = vehicleEnds.firstAfter(probeStart);
         }
         return null;
+    }
+
+    /** Ascending instants read one bounded page at a time, for an instant that only increases. */
+    private static final class Candidates {
+        private final Function<Instant, List<Instant>> pageAfter;
+        private Deque<Instant> page;
+
+        private Candidates(Function<Instant, List<Instant>> pageAfter) {
+            this.pageAfter = pageAfter;
+        }
+
+        private Instant firstAfter(Instant instant) {
+            if (page == null) {
+                page = new ArrayDeque<>(pageAfter.apply(instant));
+            }
+            Instant last = page.peekLast();
+            if (last != null && !last.isAfter(instant)) {
+                page = new ArrayDeque<>(pageAfter.apply(instant));
+            }
+            while (!page.isEmpty() && !page.peekFirst().isAfter(instant)) {
+                page.removeFirst();
+            }
+            return page.peekFirst();
+        }
+    }
+
+    /** Time allowed for the alternatives, on the registry's monotonic clock (never wall time). */
+    private final class Budget {
+        private final long startedAt = meters.config().clock().monotonicTime();
+        private boolean spent;
+
+        private boolean isSpent() {
+            spent |=
+                    meters.config().clock().monotonicTime() - startedAt
+                            > ALTERNATIVES_BUDGET.toNanos();
+            return spent;
+        }
     }
 
     private List<OtherHub> findOtherHubs(
@@ -273,7 +328,7 @@ public class AvailabilityService {
             Duration duration,
             UseRules rules,
             boolean startsNow,
-            Instant deadline) {
+            Budget budget) {
         List<HubView> orgHubs =
                 hubs.list(organizationId).stream()
                         .filter(h -> !h.id().equals(requestedHub.id()))
@@ -289,7 +344,7 @@ public class AvailabilityService {
                 BookingInterval.of(start, start.plus(duration).plus(rules.turnaround()));
         List<OtherHub> result = new ArrayList<>();
         for (HubView hub : orgHubs) {
-            if (result.size() >= MAX_OTHER_HUBS_RETURNED || Instant.now().isAfter(deadline)) {
+            if (result.size() >= MAX_OTHER_HUBS_RETURNED || budget.isSpent()) {
                 break;
             }
             List<CandidateVehicle> candidates = hubVehicles.candidates(hub.id(), type);
