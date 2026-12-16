@@ -62,7 +62,10 @@ class SearchDecisionTest {
                 "yesterday, x, durationMinutes+hubId+start, VALIDATION_FAILED",
                 "2026-12-14T10:00:00Z, 121, durationMinutes+hubId, VALIDATION_FAILED",
                 "yesterday, 121, durationMinutes+hubId+start, VALIDATION_FAILED",
-                "2026-12-14T08:59:59Z, 0, durationMinutes+hubId, VALIDATION_FAILED",
+                "2026-12-14T08:59:59Z, 0, durationMinutes+hubId+start, VALIDATION_FAILED",
+                "2026-12-14T08:59:59Z, x, durationMinutes+hubId+start, VALIDATION_FAILED",
+                "2027-01-13T09:00:01Z, 0, durationMinutes+hubId+start, VALIDATION_FAILED",
+                "2026-12-14T10:00:00Z, 0, durationMinutes+hubId, VALIDATION_FAILED",
                 "-, -, durationMinutes+hubId+start, VALIDATION_FAILED"
             })
     void everyWrongFieldIsReportedOnce(String start, String duration, String fields, String code) {

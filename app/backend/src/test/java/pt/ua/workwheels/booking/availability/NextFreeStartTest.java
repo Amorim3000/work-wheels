@@ -114,6 +114,17 @@ class NextFreeStartTest {
     }
 
     @Test
+    void candidatesBeyondTheFirstPageAreReadWhenTheQuotaSkipsThem() {
+        // A bike returned 25 times until 160, then in use until 230. The quota is full from 92 to
+        // 180, so the first twenty returns are all in the past when the bike is needed again.
+        List<Slot> slots = new ArrayList<>(shortUses(0, false));
+        slots.add(Slot.confirmed(0, false, 175, 230));
+        slots.add(Slot.confirmed(1, true, 92, 180));
+        assertThat(next(1, List.of(HERE, ELSEWHERE), slots, Request.at(60, 30)))
+                .isEqualTo(new NextStart(240, 270, 1));
+    }
+
+    @Test
     void atMostTwentyCandidatesAreTried() {
         // Gaps of 20 minutes between bookings are too short; the n-th booking is ready at 70 + 60n.
         assertThat(next(5, List.of(HERE), backToBack(20), Request.at(60, 30)))

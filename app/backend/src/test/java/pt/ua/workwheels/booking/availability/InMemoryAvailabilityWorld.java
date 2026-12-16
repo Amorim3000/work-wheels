@@ -133,6 +133,9 @@ public class InMemoryAvailabilityWorld implements AvailabilityWorld {
                         "ELECTRIC_BIKE",
                         startOf(request),
                         String.valueOf(request.duration()));
+        if ((result.reason() == null) != (result.alternatives() == null)) {
+            throw new AssertionError("alternatives come with a reason, and only then: " + result);
+        }
         return new SearchAnswer(
                 result.reason(),
                 result.vehicles().stream()
@@ -233,13 +236,17 @@ public class InMemoryAvailabilityWorld implements AvailabilityWorld {
     }
 
     UUID hub(UUID id, String name, Double latitude, UUID organization) {
+        return hub(id, name, latitude, -8.65, organization);
+    }
+
+    UUID hub(UUID id, String name, Double latitude, double longitude, UUID organization) {
         hubs.add(
                 new HubView(
                         id,
                         organization,
                         name,
                         latitude == null ? null : BigDecimal.valueOf(latitude),
-                        BigDecimal.valueOf(-8.65),
+                        BigDecimal.valueOf(longitude),
                         50,
                         0));
         return id;

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import pt.ua.workwheels.booking.application.AvailabilityService.OtherHub;
 import pt.ua.workwheels.booking.availability.AvailabilityScenario.Bike;
 import pt.ua.workwheels.booking.availability.AvailabilityScenario.Place;
@@ -37,17 +39,17 @@ class NearestHubsTest {
     }
 
     private List<String> suggested() {
-        return world
-                .search(
+        return others().stream().map(OtherHub::name).toList();
+    }
+
+    private List<OtherHub> others() {
+        return world.search(
                         world.hubIds.get(Place.REQUESTED).toString(),
                         "ELECTRIC_BIKE",
                         InMemoryAvailabilityWorld.at(60).toString(),
                         "30")
                 .alternatives()
-                .otherHubs()
-                .stream()
-                .map(OtherHub::name)
-                .toList();
+                .otherHubs();
     }
 
     @Test
@@ -83,5 +85,27 @@ class NearestHubsTest {
         hub(UUID.randomUUID(), "unknown place", null, true);
         hub(UUID.randomUUID(), "known place", 0.02, true);
         assertThat(suggested()).containsExactly("known place", "unknown place");
+    }
+
+    /**
+     * Expected metres from the angle between the two position vectors on a sphere of 6,371 km, a
+     * different formula from the one in production.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "Porto, 41.1496, -8.6110, 57870",
+        "Coimbra, 40.2033, -8.4103, 51604",
+        "Lisbon, 38.7223, -9.1393, 216219"
+    })
+    void theDistanceIsMeasuredOverTheSurfaceInBothDirections(
+            String city, double latitude, double longitude, int metres) {
+        UUID id = UUID.randomUUID();
+        world.hub(id, city, latitude, longitude, InMemoryAvailabilityWorld.OWN_ORGANIZATION);
+        world.add(
+                Bike.at(Place.REQUESTED, "EB"),
+                InMemoryAvailabilityWorld.OWN_ORGANIZATION,
+                id,
+                false);
+        assertThat(others()).singleElement().extracting(OtherHub::distanceMeters).isEqualTo(metres);
     }
 }
