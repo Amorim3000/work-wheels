@@ -335,8 +335,8 @@ public class AvailabilityService {
                         .sorted(
                                 Comparator.comparingInt(
                                                 (HubView h) -> distanceMeters(requestedHub, h))
-                                        .thenComparing(HubView::name)
-                                        .thenComparing(HubView::id))
+                                        // As text: UUID.compareTo is signed.
+                                        .thenComparing(h -> h.id().toString()))
                         .limit(MAX_OTHER_HUBS_EXAMINED)
                         .toList();
 
