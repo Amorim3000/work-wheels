@@ -139,8 +139,7 @@ class BookingJqwikPropertiesTest {
         BookingRequestPolicy.Request aboveMaximum = requestAt(now, maximum + 1);
 
         BookingRequestPolicy.validate(atMaximum, java.time.Duration.ofMinutes(maximum), now);
-        BookingRequestPolicy.validate(
-                belowMaximum, java.time.Duration.ofMinutes(maximum), now);
+        BookingRequestPolicy.validate(belowMaximum, java.time.Duration.ofMinutes(maximum), now);
         assertThatThrownBy(() ->
                         BookingRequestPolicy.validate(
                                 aboveMaximum, java.time.Duration.ofMinutes(maximum), now))
