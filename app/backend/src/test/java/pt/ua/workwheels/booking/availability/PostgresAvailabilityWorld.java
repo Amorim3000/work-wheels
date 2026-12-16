@@ -236,8 +236,8 @@ public class PostgresAvailabilityWorld implements AvailabilityWorld {
             String vehicle =
                     one(
                             String.class,
-                            "SELECT v.identifier FROM booking b JOIN vehicle v ON v.id = b.vehicle_id WHERE b.subject = ? ORDER BY b.created_at DESC, b.id LIMIT 1",
-                            subject);
+                            "SELECT v.identifier FROM booking b JOIN vehicle v ON v.id = b.vehicle_id WHERE b.id = ?::uuid",
+                            (String) reply.read("$.id"));
             return new BookingAnswer(true, plain(vehicle), null, null, List.of());
         }
         if (reply.status() != 409) {

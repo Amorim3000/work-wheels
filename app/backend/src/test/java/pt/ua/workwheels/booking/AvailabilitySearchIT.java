@@ -25,6 +25,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.booking.availability.AvailabilityScenario;
+import pt.ua.workwheels.booking.availability.AvailabilityTestConfiguration;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.HubVehicles;
 import pt.ua.workwheels.organization.api.Role;
@@ -37,8 +39,14 @@ import pt.ua.workwheels.support.TestTokens;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
+@Import({
+    PostgresTestConfiguration.class,
+    TestJwtConfiguration.class,
+    AvailabilityTestConfiguration.class
+})
 class AvailabilitySearchIT {
+    private static final Instant NOW = AvailabilityScenario.NOW;
+
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
     @Autowired TransactionTemplate tx;
@@ -105,7 +113,7 @@ class AvailabilitySearchIT {
 
     @Test
     void enforcesDurationAndStartBoundariesWithFieldErrors() throws Exception {
-        var future = Instant.now().plusSeconds(3600).toString();
+        var future = NOW.plusSeconds(3600).toString();
         mvc.perform(
                         get(path(hub.toString(), future, "120"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
@@ -123,26 +131,20 @@ class AvailabilitySearchIT {
                 .andExpect(jsonPath("$.code").value("MAX_DURATION"))
                 .andExpect(jsonPath("$.fields[0].field").value("durationMinutes"));
         mvc.perform(
-                        get(path(hub.toString(), Instant.now().minusSeconds(10).toString(), "30"))
+                        get(path(hub.toString(), NOW.minusSeconds(1).toString(), "30"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.fields[0].field").value("start"));
         mvc.perform(
                         get(path(
                                         hub.toString(),
-                                        Instant.now().plusSeconds(31L * 86_400).toString(),
+                                        NOW.plusSeconds(30L * 86_400 + 1).toString(),
                                         "30"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.fields[0].field").value("start"));
         mvc.perform(
-                        get(path(
-                                        hub.toString(),
-                                        Instant.now()
-                                                .plusSeconds(30L * 86_400)
-                                                .minusSeconds(1)
-                                                .toString(),
-                                        "30"))
+                        get(path(hub.toString(), NOW.plusSeconds(30L * 86_400).toString(), "30"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isOk());
         mvc.perform(
@@ -158,7 +160,7 @@ class AvailabilitySearchIT {
                         get("/api/v1/availability")
                                 .param("hubId", UUID.randomUUID().toString())
                                 .param("type", "UNKNOWN")
-                                .param("start", Instant.now().plusSeconds(3600).toString())
+                                .param("start", NOW.plusSeconds(3600).toString())
                                 .param("durationMinutes", "30")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isUnprocessableEntity())
@@ -168,7 +170,7 @@ class AvailabilitySearchIT {
 
     @Test
     void missingOrMalformedQueryParametersReturnFieldErrorsBeforeHubLookup() throws Exception {
-        var start = Instant.now().plusSeconds(3600).toString();
+        var start = NOW.plusSeconds(3600).toString();
         mvc.perform(
                         get("/api/v1/availability")
                                 .param("type", "ELECTRIC_BIKE")
@@ -215,7 +217,7 @@ class AvailabilitySearchIT {
     @Test
     void unknownHubReturnsNotFound() throws Exception {
         double before = outcomeCount("hub_not_found");
-        var start = Instant.now().plusSeconds(3600).toString();
+        var start = NOW.plusSeconds(3600).toString();
         mvc.perform(
                         get(path(UUID.randomUUID().toString(), start, "30"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
@@ -225,12 +227,12 @@ class AvailabilitySearchIT {
     }
 
     @Test
-    void returnsQuotaLimitedAdvisoryResultWithoutCaching() throws Exception {
+    void anOrganizationWithoutVehiclesHasAnEffectiveQuotaOfZero() throws Exception {
         double beforeQuotaOutcome = outcomeCount("quota");
         long before =
                 db.system(
                         () -> jdbc.sql("SELECT COUNT(*) FROM booking").query(Long.class).single());
-        var start = Instant.now().plusSeconds(3600).toString();
+        var start = NOW.plusSeconds(3600).toString();
         mvc.perform(
                         get(path(hub.toString(), start, "30"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
@@ -251,7 +253,7 @@ class AvailabilitySearchIT {
         var identifier = "WW-AS-" + UUID.randomUUID().toString().substring(0, 8);
         fleet.registerIfAbsent(
                 identifier, "ELECTRIC_BIKE", Map.of("model", "Model X"), org.id(), hub);
-        var start = Instant.now().plusSeconds(7200).toString();
+        var start = NOW.plusSeconds(7200).toString();
         mvc.perform(
                         get(path(hub.toString(), start, "30"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
@@ -281,7 +283,7 @@ class AvailabilitySearchIT {
                     .update();
             return null;
         });
-        var start = Instant.now().plusSeconds(10_800).toString();
+        var start = NOW.plusSeconds(10_800).toString();
         mvc.perform(
                         get(path(hub.toString(), start, "30"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
@@ -328,7 +330,7 @@ class AvailabilitySearchIT {
                         "work-wheels-employee");
 
         mvc.perform(
-                        get(path(hub.toString(), Instant.now().plusSeconds(3600).toString(), "30"))
+                        get(path(hub.toString(), NOW.plusSeconds(3600).toString(), "30"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.vehicles[0].identifier").value(identifier));
@@ -346,7 +348,7 @@ class AvailabilitySearchIT {
                     .update();
             return null;
         });
-        var start = Instant.now().plusSeconds(3600).toString();
+        var start = NOW.plusSeconds(3600).toString();
         var unknown =
                 mvc.perform(
                                 get(path(UUID.randomUUID().toString(), start, "30"))
@@ -411,10 +413,7 @@ class AvailabilitySearchIT {
 
         var result =
                 mvc.perform(
-                                get(path(
-                                                hub.toString(),
-                                                Instant.now().plusSeconds(3600).toString(),
-                                                "30"))
+                                get(path(hub.toString(), NOW.plusSeconds(3600).toString(), "30"))
                                         .header(
                                                 HttpHeaders.AUTHORIZATION,
                                                 "Bearer " + employeeToken))
@@ -459,8 +458,7 @@ class AvailabilitySearchIT {
         var identifier = "WW-BUF-" + UUID.randomUUID().toString().substring(0, 8);
         fleet.registerIfAbsent(
                 identifier, "ELECTRIC_BIKE", Map.of("model", "Model X"), org.id(), hub);
-        var bookingStart =
-                Instant.now().plusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        var bookingStart = NOW.plusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
         mvc.perform(
                         post("/api/v1/bookings")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken)
@@ -515,8 +513,7 @@ class AvailabilitySearchIT {
                 Map.of("model", "Model X"),
                 org.id(),
                 otherHub);
-        var start =
-                Instant.now().plusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        var start = NOW.plusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
         mvc.perform(
                         post("/api/v1/bookings")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken)
@@ -557,7 +554,7 @@ class AvailabilitySearchIT {
                                 org.id(),
                                 hub)
                         .id();
-        var staleAt = Instant.now().minusSeconds(120);
+        var staleAt = NOW.minusSeconds(120);
         var staleAtUtc = java.time.OffsetDateTime.ofInstant(staleAt, java.time.ZoneOffset.UTC);
         db.system(() -> {
             jdbc.sql(
@@ -567,7 +564,7 @@ class AvailabilitySearchIT {
             return null;
         });
         mvc.perform(
-                        get(path(hub.toString(), Instant.now().plusSeconds(3600).toString(), "30"))
+                        get(path(hub.toString(), NOW.plusSeconds(3600).toString(), "30"))
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + employeeToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.vehicles[0].identifier").value(identifier))
@@ -582,7 +579,7 @@ class AvailabilitySearchIT {
 
     @Test
     void roleGateRejectsAnonymousAndNonEmployee() throws Exception {
-        var start = Instant.now().plusSeconds(3600).toString();
+        var start = NOW.plusSeconds(3600).toString();
         mvc.perform(get(path(hub.toString(), start, "30"))).andExpect(status().isUnauthorized());
         mvc.perform(
                         get(path(hub.toString(), start, "30"))
@@ -610,7 +607,7 @@ class AvailabilitySearchIT {
         var identifier = "WW-INV-" + UUID.randomUUID().toString().substring(0, 8);
         fleet.registerIfAbsent(
                 identifier, "ELECTRIC_BIKE", Map.of("model", "Model X"), org.id(), hub);
-        var start = Instant.now().plusSeconds(3600).toString();
+        var start = NOW.plusSeconds(3600).toString();
 
         var inventory =
                 mvc.perform(
