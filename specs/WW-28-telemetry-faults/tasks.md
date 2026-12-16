@@ -14,6 +14,11 @@
 - [x] T007 Unit and integration tests, negative control.
 - [x] T008 Cucumber scenarios with `@TEST_` keys (after T002): `features/telemetry/telemetry-faults.feature`, 11 scenarios for AC2 (WW-167), AC3 (WW-168), AC4 (WW-169), AC5 (WW-170) and AC7 (WW-172), without bookings. AC1 (WW-43) and AC6 (WW-171) have no scenario yet.
 
+## Phase 1b — GPS position (R-4)
+- [x] T012 Optional `position` in the contract, parser, `VehicleObservation`; simulator sends it (`GPS=0` turns it off).
+- [x] T013 V23 migration, conditional upsert keeps `position_since`; `LatestTelemetry.stationaryFor`.
+- [x] T014 Unit, parser, simulator and PostgreSQL integration tests; Cucumber scenario with its `@TEST_` key.
+
 ## Phase 2 — Blocked
 - [ ] T009 AC1: organization minimum battery (needs WW-23) and not offered in search (needs WW-30).
 - [ ] T010 AC2/AC3 booking move to an equivalent vehicle, exactly once (needs WW-30).

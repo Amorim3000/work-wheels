@@ -1,7 +1,10 @@
 package pt.ua.workwheels.telemetry.adapter.persistence;
 
+import java.math.BigDecimal;
 import java.sql.Array;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -9,20 +12,30 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import pt.ua.workwheels.telemetry.api.GeoPosition;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.StoredTelemetry;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 
 public class JdbcLatestTelemetryStore implements LatestTelemetryStore {
     // One conditional upsert: idempotent and order-safe under concurrent or redelivered messages.
+    // position_since survives only while the position is unchanged (R-4); NULL position, NULL
+    // since.
     private static final String UPSERT =
             """
             INSERT INTO vehicle_telemetry_state AS s
-                (vehicle_id, battery_percent, hub_id, locked, fault_codes, observed_at, received_at)
-            VALUES (:vehicleId, :battery, :hubId, :locked, :faults, :observedAt, :receivedAt)
+                (vehicle_id, battery_percent, hub_id, locked, fault_codes, observed_at, received_at,
+                 latitude, longitude, position_since)
+            VALUES (:vehicleId, :battery, :hubId, :locked, :faults, :observedAt, :receivedAt,
+                    :latitude, :longitude, CASE WHEN CAST(:latitude AS numeric) IS NULL THEN NULL ELSE CAST(:observedAt AS timestamptz) END)
             ON CONFLICT (vehicle_id) DO UPDATE SET
                 battery_percent = EXCLUDED.battery_percent, hub_id = EXCLUDED.hub_id, locked = EXCLUDED.locked,
-                fault_codes = EXCLUDED.fault_codes, observed_at = EXCLUDED.observed_at, received_at = EXCLUDED.received_at
+                fault_codes = EXCLUDED.fault_codes, observed_at = EXCLUDED.observed_at, received_at = EXCLUDED.received_at,
+                latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude,
+                position_since = CASE
+                    WHEN EXCLUDED.latitude IS NOT NULL AND s.latitude = EXCLUDED.latitude AND s.longitude = EXCLUDED.longitude
+                    THEN s.position_since
+                    ELSE EXCLUDED.position_since END
             WHERE s.observed_at < EXCLUDED.observed_at
             """;
 
@@ -43,6 +56,14 @@ public class JdbcLatestTelemetryStore implements LatestTelemetryStore {
                         .param("faults", o.faultCodes().toArray(String[]::new))
                         .param("observedAt", utc(o.observedAt()))
                         .param("receivedAt", utc(receivedAt))
+                        .param(
+                                "latitude",
+                                o.gpsPosition().map(GeoPosition::latitude).orElse(null),
+                                Types.NUMERIC)
+                        .param(
+                                "longitude",
+                                o.gpsPosition().map(GeoPosition::longitude).orElse(null),
+                                Types.NUMERIC)
                         .update();
         if (rows == 1) return Write.APPLIED;
         // 0 rows: not newer. Equal observed_at is a redelivery, anything else is out of order.
@@ -59,7 +80,8 @@ public class JdbcLatestTelemetryStore implements LatestTelemetryStore {
     public Optional<StoredTelemetry> find(UUID vehicleId) {
         return jdbc.sql(
                         """
-                        SELECT s.vehicle_id, v.identifier, s.battery_percent, s.hub_id, s.locked, s.fault_codes, s.observed_at, s.received_at
+                        SELECT s.vehicle_id, v.identifier, s.battery_percent, s.hub_id, s.locked, s.fault_codes, s.observed_at, s.received_at,
+                               s.latitude, s.longitude, s.position_since
                         FROM vehicle_telemetry_state s JOIN vehicle v ON v.id = s.vehicle_id WHERE s.vehicle_id = :id\
                         """)
                 .param("id", vehicleId)
@@ -73,13 +95,24 @@ public class JdbcLatestTelemetryStore implements LatestTelemetryStore {
                                         rs.getInt("battery_percent"),
                                         rs.getString("hub_id"),
                                         rs.getBoolean("locked"),
-                                        codes(rs.getArray("fault_codes"))),
-                                rs.getObject("received_at", OffsetDateTime.class).toInstant()))
+                                        codes(rs.getArray("fault_codes")),
+                                        position(rs)),
+                                rs.getObject("received_at", OffsetDateTime.class).toInstant(),
+                                instant(rs.getObject("position_since", OffsetDateTime.class))))
                 .optional();
     }
 
     private static OffsetDateTime utc(Instant instant) {
         return OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    private static GeoPosition position(ResultSet rs) throws SQLException {
+        BigDecimal latitude = rs.getBigDecimal("latitude");
+        return latitude == null ? null : new GeoPosition(latitude, rs.getBigDecimal("longitude"));
+    }
+
+    private static Instant instant(OffsetDateTime value) {
+        return value == null ? null : value.toInstant();
     }
 
     private static List<String> codes(Array array) throws SQLException {

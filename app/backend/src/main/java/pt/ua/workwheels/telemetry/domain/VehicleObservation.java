@@ -3,6 +3,8 @@ package pt.ua.workwheels.telemetry.domain;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
+import pt.ua.workwheels.telemetry.api.GeoPosition;
 
 /**
  * One telemetry observation, independent of how it arrived. {@code vehicleIdentifier} is the fleet
@@ -15,7 +17,8 @@ public record VehicleObservation(
         int batteryPercent,
         String hubId,
         boolean locked,
-        List<String> faultCodes) {
+        List<String> faultCodes,
+        GeoPosition position) {
     public static final int MAX_TEXT_LENGTH = 64;
     public static final int MAX_FAULT_CODES = 16;
 
@@ -32,6 +35,21 @@ public record VehicleObservation(
                     "fault_codes must have at most " + MAX_FAULT_CODES + " entries");
         }
         faultCodes = faultCodes.stream().map(code -> text(code, "fault_codes entry")).toList();
+    }
+
+    /** A reading without a GPS fix ({@code position} is optional in contract v1). */
+    public VehicleObservation(
+            String vehicleIdentifier,
+            Instant observedAt,
+            int batteryPercent,
+            String hubId,
+            boolean locked,
+            List<String> faultCodes) {
+        this(vehicleIdentifier, observedAt, batteryPercent, hubId, locked, faultCodes, null);
+    }
+
+    public Optional<GeoPosition> gpsPosition() {
+        return Optional.ofNullable(position);
     }
 
     public boolean hasFaults() {

@@ -3,6 +3,7 @@ package pt.ua.workwheels.telemetry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +18,7 @@ import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
+import pt.ua.workwheels.telemetry.api.GeoPosition;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore.Write;
@@ -121,5 +123,92 @@ class JdbcLatestTelemetryStoreIT {
                                 .param("id", v.id())
                                 .update()));
         assertThat(find(v)).isEmpty();
+    }
+
+    // ---- WW-28, R-4: GPS position and since when the vehicle has been there ----
+
+    private static final GeoPosition HUB =
+            new GeoPosition(new BigDecimal("40.6303"), new BigDecimal("-8.6575"));
+    private static final GeoPosition ELSEWHERE =
+            new GeoPosition(new BigDecimal("40.6310"), new BigDecimal("-8.6575"));
+
+    private static VehicleObservation at(VehicleRef v, Instant when, GeoPosition position) {
+        return new VehicleObservation(
+                v.identifier(), when, 50, "hub-001", true, List.of(), position);
+    }
+
+    @Test
+    void ww28PositionSinceStaysWhileThePositionIsUnchanged() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(30), HUB), T.plusSeconds(30));
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(61), HUB), T.plusSeconds(61));
+        var stored = find(v).orElseThrow();
+        assertThat(stored.observation().position()).isEqualTo(HUB);
+        assertThat(stored.positionSince()).isEqualTo(T);
+        assertThat(stored.observation().observedAt()).isEqualTo(T.plusSeconds(61));
+    }
+
+    @Test
+    void ww28MovingRestartsPositionSince() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(30), ELSEWHERE), T.plusSeconds(30));
+        var stored = find(v).orElseThrow();
+        assertThat(stored.observation().position()).isEqualTo(ELSEWHERE);
+        assertThat(stored.positionSince()).isEqualTo(T.plusSeconds(30));
+    }
+
+    @Test
+    void ww28AReadingWithoutAFixClearsThePositionAndTheNextFixStartsAgain() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(10), null), T.plusSeconds(10));
+        var lost = find(v).orElseThrow();
+        assertThat(lost.observation().gpsPosition()).isEmpty();
+        assertThat(lost.positionSince()).isNull();
+
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(20), HUB), T.plusSeconds(20));
+        assertThat(find(v).orElseThrow().positionSince()).isEqualTo(T.plusSeconds(20));
+    }
+
+    @Test
+    void ww28DuplicateAndStaleReadingsLeavePositionAndSinceUntouched() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        assertThat(store.upsertIfNewer(v.id(), at(v, T, ELSEWHERE), T.plusSeconds(1)))
+                .isEqualTo(Write.DUPLICATE);
+        assertThat(
+                        store.upsertIfNewer(
+                                v.id(), at(v, T.minusSeconds(5), ELSEWHERE), T.plusSeconds(2)))
+                .isEqualTo(Write.STALE);
+        var stored = find(v).orElseThrow();
+        assertThat(stored.observation().position()).isEqualTo(HUB);
+        assertThat(stored.positionSince()).isEqualTo(T);
+    }
+
+    @Test
+    void ww28TheDatabaseRefusesHalfAPosition() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        "UPDATE vehicle_telemetry_state SET longitude = NULL WHERE vehicle_id = :id")
+                                .param("id", v.id())
+                                .update())
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void ww28TheQueryExposesPositionAndStationaryProof() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(60), HUB), T.plusSeconds(60));
+        var latest =
+                TenantContext.system(() -> tx.execute(status -> query.findByVehicleId(v.id())))
+                        .orElseThrow();
+        assertThat(latest.position()).isEqualTo(HUB);
+        assertThat(latest.positionSince()).isEqualTo(T);
+        assertThat(latest.stationaryFor(java.time.Duration.ofMinutes(1), T)).isTrue();
     }
 }

@@ -17,6 +17,7 @@
 | AC5 — a fault that disappears keeps the vehicle restricted until its ticket is resolved | **done** (release rule of WW-35) | `TelemetryFaultTicketIT.ac5…` |
 | AC6 — offline vehicle, battery-drop and movement-without-trip alerts | **not started** (W28-D3) | — |
 | AC7 — a second telemetry source passes the same contract with no business-code change | **done** | `TelemetryFaultTicketIT.ac7…` |
+| AC-GPS (R-4) — telemetry v1 carries the GPS position additively; the latest position and the stationary proof are available to the trip/recovery flow | **second slice, implemented, awaiting approval** (FR-007..FR-009) | `GeoPositionTest`, `TelemetryMessageParserTest.ww28…`, `LatestTelemetryStationaryTest`, `JdbcLatestTelemetryStoreIT.ww28…`, simulator `test_position…` |
 
 ## Requirements (this slice)
 
@@ -27,11 +28,18 @@
 - **FR-005:** The job runs in the background at start-up and then every `work-wheels.maintenance.telemetry-ticket-interval` (default 5 s), up to `telemetry-ticket-batch` (default 50) faults per run; `work-wheels.maintenance.telemetry-tickets=false` turns it off (tests do, and run it explicitly).
 - **FR-006:** A fault that disappears never releases the vehicle; only resolving its ticket does (BR18, WW-35).
 
+### Second slice: GPS position (R-4, WW-107 / PR #80)
+
+- **FR-007:** Contract v1 gains an optional `position` `{latitude, longitude}` (decimal degrees, rounded to 6 decimals). Absent or `null` is "no fix", stored as unknown, never 0,0 (US07). A malformed position is logged and dropped; the rest of the reading is applied, so a GPS error never loses a fault. Producers without the field stay valid.
+- **FR-008:** The latest state stores `latitude`, `longitude` and `position_since` (V23), all set or all NULL. `position_since` is the device time of the first consecutive reading at the same 6-decimal position; a different position or a reading without a fix restarts it. Duplicate and stale readings change nothing (same conditional upsert).
+- **FR-009:** `LatestTelemetry` exposes `position`, `positionSince` and `stationaryFor(minimum, from)`: true when the readings show the vehicle at one position for at least `minimum`, counted from the later of `from` (the fault report) and `position_since`, up to the last reading (never "now"). The overtime stop itself belongs to WW-32 (recovery) and WW-118 (overtime).
+
 ## Decisions
 
 - **E2 (accepted by the owner, PR #106, 2026-12-11):** outbox table; ticket opened by maintenance after the reading commits.
 - **W28-D2 (owner, 2026-12-11): maintenance reads the outbox** rather than a telemetry dispatcher calling maintenance. Reason: no module cycle and no move of `FaultCategories`, which Francisco left open in the register.
 - **W28-D1 (owner's proposal, 2026-12-11; pending the Product Owner):** priority of a telemetry ticket by category: BRAKES, SAFETY, UNKNOWN → P1 (4 h); BATTERY, MOTOR → P2 (24 h); COSMETIC_BODY, COSMETIC_SADDLE → P3 (72 h). No document sets it; BR16 gives only the hours per priority. Pinned by `TelemetryFaultTicketsTest.w28d1…`.
+- **W28-D4 (pending, Product Owner):** "same GPS position" (R-4) is implemented as equal coordinates at 6 decimals (about 0.1 m). Real receivers jitter by metres, so a real device could never prove it is stationary; if a tolerance radius is wanted (for example 10 m), the PO sets it. The simulator reports an exact fixed position, so the demo is not affected.
 - **W28-D3 (pending, Product Owner):** AC6 thresholds: the staleness limit for "offline" (WW-34 uses 50 s for display), what counts as an abnormal battery drop, and where the operator sees the alerts.
 - **Open question to the PO (PR #106, 2026-12-10, unanswered):** must a vehicle blocked by telemetry show a fresh reading without the fault before it is released? Today WW-35 keeps it in maintenance only while the latest reading still has a blocking fault.
 

@@ -3,14 +3,17 @@ package pt.ua.workwheels.telemetry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import pt.ua.workwheels.telemetry.adapter.mqtt.TelemetryMessageParser;
+import pt.ua.workwheels.telemetry.api.GeoPosition;
 import pt.ua.workwheels.telemetry.domain.InvalidObservationException;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 
@@ -66,6 +69,41 @@ class TelemetryMessageParserTest {
                         .replace("\"locked\"", "\"future_field\": {\"a\": 1}, \"locked\"");
         assertThat(parse(TOPIC, payload).observedAt())
                 .isEqualTo(Instant.parse("2026-11-19T08:00:00Z"));
+    }
+
+    private VehicleObservation withPosition(String position) {
+        return parse(
+                TOPIC, valid().replace("\"locked\"", "\"position\": " + position + ", \"locked\""));
+    }
+
+    @Test
+    void ww28ReadsTheOptionalGpsPosition() {
+        VehicleObservation o = withPosition("{\"latitude\": 40.6303, \"longitude\": -8.6575}");
+        assertThat(o.position())
+                .isEqualTo(new GeoPosition(new BigDecimal("40.6303"), new BigDecimal("-8.6575")));
+    }
+
+    @Test
+    void ww28AMessageWithoutPositionHasNoFixNeverZeroZero() {
+        assertThat(parse(TOPIC, valid()).gpsPosition()).isEmpty();
+        assertThat(withPosition("null").gpsPosition()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "not an object | \"40.6,-8.6\"",
+                "latitude missing | {\"longitude\": -8.6575}",
+                "latitude as string | {\"latitude\": \"40.6303\", \"longitude\": -8.6575}",
+                "latitude out of range | {\"latitude\": 90.5, \"longitude\": -8.6575}",
+                "longitude out of range | {\"latitude\": 40.6303, \"longitude\": -181}"
+            })
+    void ww28AMalformedPositionIsDroppedButTheReadingIsKept(String name, String position) {
+        VehicleObservation o = withPosition(position);
+        assertThat(o.gpsPosition()).isEmpty();
+        assertThat(o.batteryPercent()).isEqualTo(87);
+        assertThat(o.vehicleIdentifier()).isEqualTo("bike-001");
     }
 
     static Stream<Arguments> invalid() {

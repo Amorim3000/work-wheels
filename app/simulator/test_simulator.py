@@ -12,7 +12,16 @@ class FleetTest(unittest.TestCase):
         self.assertEqual(topic, "fleet/bike-001/telemetry")
         self.assertEqual(
             set(payload),
-            {"schema_version", "vehicle_id", "observed_at", "battery_percent", "hub_id", "locked", "fault_codes"},
+            {
+                "schema_version",
+                "vehicle_id",
+                "observed_at",
+                "battery_percent",
+                "hub_id",
+                "locked",
+                "fault_codes",
+                "position",
+            },
         )
         self.assertEqual(payload["schema_version"], 1)
         self.assertEqual(payload["vehicle_id"], "bike-001")
@@ -45,6 +54,19 @@ class FleetTest(unittest.TestCase):
         fleet = Fleet(count=2, seed=1, fault_at=3, fault_code="E99")
         faults = [[p["fault_codes"] for _, p in fleet.tick(NOW)] for _ in range(4)]
         self.assertEqual(faults, [[[], []], [[], []], [["E99"], []], [["E99"], []]])
+
+    def test_position_is_a_fix_near_the_hub_that_never_moves(self):
+        fleet = Fleet(count=2, seed=1, hub_position=(40.6303, -8.6575))
+        first = [p["position"] for _, p in fleet.tick(NOW)]
+        self.assertEqual(
+            first, [{"latitude": 40.6303, "longitude": -8.6575}, {"latitude": 40.6304, "longitude": -8.6575}]
+        )
+        for _ in range(5):
+            self.assertEqual([p["position"] for _, p in fleet.tick(NOW)], first)
+
+    def test_gps_off_omits_the_position_field(self):
+        _, payload = Fleet(count=1, seed=1, gps=False).tick(NOW)[0]
+        self.assertNotIn("position", payload)
 
 
 if __name__ == "__main__":

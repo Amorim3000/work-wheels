@@ -27,6 +27,8 @@ public class LatestTelemetryService implements LatestTelemetryQuery {
                                 stored.observation().locked(),
                                 stored.observation().faultCodes(),
                                 stored.observation().observedAt(),
-                                stored.receivedAt()));
+                                stored.receivedAt(),
+                                stored.observation().position(),
+                                stored.positionSince()));
     }
 }
