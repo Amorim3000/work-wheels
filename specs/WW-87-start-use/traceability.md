@@ -101,3 +101,7 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 ## T014 create amount consistency — 2026-12-17
 
 `StripeClientTest.rejectsCreateResponseWhoseAmountDoesNotMatchTheFrozenLedgerAmount` failed first because `StripeClient.create` accepted a mismatching provider response. The client now rejects create responses whose `amount` is absent or differs from the frozen request amount. `StripeClientTest` passed 7/7 and `DepositsContractIT` passed 7/7 after updating synthetic provider responses. Confirm/retrieve amount comparisons and the broader failure/redaction matrix remain open.
+
+## T055 final global validation — 2026-12-17
+
+`make verify` passed lint and 930 backend unit tests. Failsafe completed 1055 tests and reported one existing `SyntheticDataLoaderIT` assertion (`expected 0L but was 1L`) plus 393 `AcceptanceIT` context errors; Hibernate failed to determine its PostgreSQL dialect because JDBC metadata was unavailable during Spring context startup. No WW-87 focused billing failures appeared: `DepositsContractIT` passed 7/7 and `StripeClientTest` passed 7/7. The integration failure stopped frontend and later verify targets. Prior separate `make frontend-build` was 251/252 on the unrelated Areas relocation expectation.
