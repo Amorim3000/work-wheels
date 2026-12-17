@@ -72,4 +72,15 @@ class BookingArchitectureTest {
                                     "pt.ua.workwheels.maintenance.domain..",
                             "pt.ua.workwheels.maintenance.adapter..",
                                     "pt.ua.workwheels.reporting..");
+
+    @ArchTest
+    static final ArchRule bookingDelegatesReturnCapacityAdmissionThroughFleet =
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels.booking..")
+                    .should()
+                    .dependOnClassesThat()
+                    .haveFullyQualifiedName("pt.ua.workwheels.organization.api.HubCapacity")
+                    .because(
+                            "booking may display advisory alternatives, but Fleet owns the vehicle lock and calls the shared hub-capacity decision");
 }
