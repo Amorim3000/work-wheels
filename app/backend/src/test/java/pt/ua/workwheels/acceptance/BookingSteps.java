@@ -232,6 +232,15 @@ public class BookingSteps {
     public void allocateVehicleToAnotherOrganization() {
         OrganizationFixtures.Org foreign =
                 new OrganizationFixtures(jdbc, tx).client("WW-30 foreign " + UUID.randomUUID());
+        // A vehicle of another type keeps this organization's F at 1, so the effective quota
+        // (XD-07: min(configured, F)) still admits the request and only vehicle eligibility
+        // decides.
+        fleet.registerIfAbsent(
+                "WW-30-other-type-" + UUID.randomUUID().toString().substring(0, 8),
+                "CARGO_BIKE",
+                Map.of("model", "Synthetic booking vehicle"),
+                organizationId,
+                hubId);
         // V12 (fk_vehicle_current_hub): a vehicle leaves its hub before its allocation changes, so
         // a vehicle of another organization can never have this hub as its current hub. Its latest
         // telemetry still places it here with a fresh, sufficient battery.
