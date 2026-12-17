@@ -28,4 +28,11 @@ public interface VehicleTicketGuard {
 
     /** The vehicles, of those asked about, that have a ticket not resolved, under their locks. */
     Set<UUID> lockAndFindWithUnresolvedTickets(Collection<UUID> vehicleIds);
+
+    /**
+     * Whether this vehicle has an open relocation ticket, under its maintenance lock (WW-33 Q12).
+     */
+    default boolean lockAndHasOpenRelocation(UUID vehicleId) {
+        return false;
+    }
 }
