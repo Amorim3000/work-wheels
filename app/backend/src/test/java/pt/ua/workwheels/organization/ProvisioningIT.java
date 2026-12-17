@@ -598,4 +598,32 @@ class ProvisioningIT {
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class)
                 .hasMessageContaining("fk_membership_account");
     }
+
+    @Test
+    void operatorMembersByRoleExcludeTheSameRoleInAClientOrganization() {
+        String operatorTech = "op-tech-" + suffix;
+        String clientTech = "client-tech-" + suffix;
+        UUID operator =
+                jdbc.sql("SELECT id FROM organization WHERE kind = 'OPERATOR'")
+                        .query(UUID.class)
+                        .single();
+        account(operatorTech);
+        jdbc.sql(
+                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
+                .params(operatorTech, operator)
+                .update();
+        account(clientTech);
+        jdbc.sql(
+                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
+                .params(clientTech, clientA)
+                .update();
+
+        assertThat(memberships.findOperatorMembersByRole(Role.TECHNICIAN))
+                .extracting(m -> m.subject())
+                .contains(operatorTech)
+                .doesNotContain(clientTech);
+        assertThat(memberships.findByRole(Role.TECHNICIAN))
+                .extracting(m -> m.subject())
+                .contains(operatorTech, clientTech);
+    }
 }

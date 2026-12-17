@@ -28,7 +28,7 @@ Feature: Register hubs and their capacity (WW-105)
   # AC1 - register a hub; visible to its organization only (and to operator roles, ADR 0016)
   # ---------------------------------------------------------------------------------------------------------------
 
-  @REQ_WW-105 @AC1 @TEST_pending
+  @REQ_WW-105 @AC1 @TEST_WW-119
   Scenario: Operator registers a hub for a client organization and only that organization sees it
     Given I am signed in as a fleet manager
     When I register a hub for "Client A" named "North", location "North car park, Building 3", latitude 40.6303, longitude -8.6575 and physical capacity 25
@@ -41,7 +41,7 @@ Feature: Register hubs and their capacity (WW-105)
     And a client manager of "Client B" does not see the hub "North" in the hub list
     And an employee of "Client B" does not see the hub "North" in the hub list
 
-  @REQ_WW-105 @AC1 @TEST_pending
+  @REQ_WW-105 @AC1 @TEST_WW-119
   Scenario Outline: Boundary values of a valid hub are accepted
     Given I am signed in as a fleet manager
     When I register a hub for "Client A" named "<name>", location "Gate 1", latitude <latitude>, longitude <longitude> and physical capacity <capacity>
@@ -56,7 +56,7 @@ Feature: Register hubs and their capacity (WW-105)
       | Six places  | 40.630312  | -8.657512   | 6          |
       | Int maximum | 1          | 1           | 2147483647 |
 
-  @REQ_WW-105 @AC1 @TEST_pending
+  @REQ_WW-105 @AC1 @TEST_WW-119
   Scenario: The same hub name may exist in two organizations
     # FR-001 name uniqueness is per organization (Engineering recommendation).
     Given I am signed in as a fleet manager
@@ -70,7 +70,7 @@ Feature: Register hubs and their capacity (WW-105)
   # AC2 - a hub never holds more vehicles than its (effective) capacity (BR11, FR-006, FR-015)
   # ---------------------------------------------------------------------------------------------------------------
 
-  @REQ_WW-105 @AC2 @TEST_pending
+  @REQ_WW-105 @AC2 @TEST_WW-179
   Scenario Outline: Placing a vehicle at a hub respects its capacity
     Given I am signed in as a fleet manager
     And "Client A" has a hub "North" with physical capacity 5
@@ -87,7 +87,7 @@ Feature: Register hubs and their capacity (WW-105)
       | 4      | 200    | (none)   | 5     | hub "North" |
       | 5      | 409    | HUB_FULL | 5     | no hub      |
 
-  @REQ_WW-105 @AC2 @TEST_pending
+  @REQ_WW-105 @AC2 @TEST_WW-179
   Scenario: A full hub refuses the sixth vehicle and still holds five (Jira AC2 verbatim)
     Given I am signed in as a fleet manager
     And "Client A" has a hub "North" with physical capacity 5
@@ -98,7 +98,7 @@ Feature: Register hubs and their capacity (WW-105)
     And the error code is "HUB_FULL"
     And the hub "North" holds 5 vehicles
 
-  @REQ_WW-105 @AC2 @TEST_pending
+  @REQ_WW-105 @AC2 @TEST_WW-179
   Scenario: The limit is the effective capacity when a client rule capacity is set
     # FR-005, FR-006, XD-03: effective = rule capacity when set. Rule capacity written by fixture (WW-23 not built yet).
     Given I am signed in as a fleet manager
@@ -110,7 +110,7 @@ Feature: Register hubs and their capacity (WW-105)
     And the error code is "HUB_FULL"
     And the hub "North" holds 5 vehicles
 
-  @REQ_WW-105 @AC2 @TEST_pending
+  @REQ_WW-105 @AC2 @TEST_WW-179
   Scenario: Occupancy counts every vehicle at the hub whatever its state, and no vehicle in a trip
     # FR-015, D-05, XD-13: occupancy = vehicles whose current hub is the hub; never filtered by state or active flag.
     Given I am signed in as a fleet manager
@@ -123,7 +123,7 @@ Feature: Register hubs and their capacity (WW-105)
     And the hub "North" holds 5 vehicles
     And the hub "North" reports current count 5 and effective capacity 5
 
-  @REQ_WW-105 @RULE_PLACEMENT @TEST_pending
+  @REQ_WW-105 @RULE_PLACEMENT @TEST_WW-179
   Scenario Outline: Initial placement accepts only an allocated vehicle at the operator's location
     # FR-010, FR-016 (Reviewer decisions, XD-13); code per vehicle-current-hub.md §2 (VEHICLE_NOT_PLACEABLE).
     Given I am signed in as a fleet manager
@@ -143,7 +143,7 @@ Feature: Register hubs and their capacity (WW-105)
       | allocated to "Client A", IN_USE, no hub       | at no hub    |
       | allocated to "Client A", parked at "South"    | at "South"   |
 
-  @REQ_WW-105 @RULE_PLACEMENT @TEST_pending
+  @REQ_WW-105 @RULE_PLACEMENT @TEST_WW-179
   Scenario: Repeating a placement at the same hub changes nothing, even when the hub is now full
     Given I am signed in as a fleet manager
     And "Client A" has a hub "North" with physical capacity 5
@@ -155,7 +155,7 @@ Feature: Register hubs and their capacity (WW-105)
     And the hub "North" holds 5 vehicles
     And the vehicle "WW-HUB-0111" is at hub "North"
 
-  @REQ_WW-105 @RULE_PLACEMENT @TEST_pending
+  @REQ_WW-105 @RULE_PLACEMENT @TEST_WW-179
   Scenario Outline: Placement with an unknown vehicle or hub is not found
     Given I am signed in as a fleet manager
     And "Client A" has a hub "North" with physical capacity 5
@@ -169,7 +169,7 @@ Feature: Register hubs and their capacity (WW-105)
       | WW-HUB-0112     | (random id)     | HUB_NOT_FOUND     |
       | (random id)     | North           | VEHICLE_NOT_FOUND |
 
-  @REQ_WW-105 @RULE_TELEMETRY @TEST_pending
+  @REQ_WW-105 @RULE_TELEMETRY @TEST_WW-179
   Scenario: Telemetry reporting a hub never changes the current hub
     # FR-017 (Engineering recommendation, XD-13).
     Given "Client A" has a hub "North" with physical capacity 5
@@ -182,7 +182,7 @@ Feature: Register hubs and their capacity (WW-105)
   # AC3 - BR23: the organization's hubs always hold its whole fleet, warning under the 0.75 margin
   # ---------------------------------------------------------------------------------------------------------------
 
-  @REQ_WW-105 @AC3 @TEST_pending
+  @REQ_WW-105 @AC3 @TEST_WW-180
   Scenario Outline: Physical capacity change against 60 allocated vehicles (Product Specification §3.2.4)
     # Start: "North" 40 + "South" 50 = 90 places, 60 allocated, none parked (BR11 does not interfere).
     Given I am signed in as a fleet manager
@@ -204,7 +204,7 @@ Feature: Register hubs and their capacity (WW-105)
       | 20           | 60  | 200    | HUB_MARGIN_LOW | (none)                   | 20     | 60        |
       | 19           | 59  | 409    | (none)         | HUB_CAPACITY_BELOW_FLEET | 50     | 90        |
 
-  @REQ_WW-105 @AC3 @TEST_pending
+  @REQ_WW-105 @AC3 @TEST_WW-180
   Scenario Outline: Hub registration against 60 allocated vehicles
     Given I am signed in as a fleet manager
     And "Client A" has a hub "North" with physical capacity 40
@@ -223,7 +223,7 @@ Feature: Register hubs and their capacity (WW-105)
       | 20       | 60  | 201    | HUB_MARGIN_LOW | (none)                   | 2    |
       | 19       | 59  | 409    | (none)         | HUB_CAPACITY_BELOW_FLEET | 1    |
 
-  @REQ_WW-105 @AC3 @TEST_pending
+  @REQ_WW-105 @AC3 @TEST_WW-180
   Scenario: The margin warning reports the numbers it was computed from
     Given I am signed in as a fleet manager
     And "Client A" has a hub "North" with physical capacity 40
@@ -233,7 +233,7 @@ Feature: Register hubs and their capacity (WW-105)
     Then the response status is 200
     And the warning "HUB_MARGIN_LOW" reports 70 effective places for 60 allocated vehicles
 
-  @REQ_WW-105 @AC3 @TEST_pending
+  @REQ_WW-105 @AC3 @TEST_WW-180
   Scenario: Every allocated vehicle counts, whatever its state or active flag
     # XD-02 (official BR23 "allocated"): 60 = 50 AVAILABLE + 3 MAINTENANCE + 2 IN_USE + 2 RESERVED + 1 RETIRED + 2 inactive AVAILABLE.
     Given I am signed in as a fleet manager
@@ -245,7 +245,7 @@ Feature: Register hubs and their capacity (WW-105)
     And the error code is "HUB_CAPACITY_BELOW_FLEET"
     And the hub "South" has physical capacity 50
 
-  @REQ_WW-105 @AC3 @TEST_pending
+  @REQ_WW-105 @AC3 @TEST_WW-180
   Scenario: An organization without vehicles registers a hub with no warning
     Given I am signed in as a fleet manager
     And "Client A" has 0 allocated vehicles
@@ -253,7 +253,7 @@ Feature: Register hubs and their capacity (WW-105)
     Then the response status is 201
     And the response has no warnings
 
-  @REQ_WW-105 @AC3 @TEST_pending
+  @REQ_WW-105 @AC3 @TEST_WW-180
   Scenario Outline: A capacity decrease never goes below the vehicles parked at the hub
     # FR-007, BR11, XD-03. "South" 40 keeps BR23 out of the way (C stays >= 55 >= F = 15).
     Given I am signed in as a fleet manager
@@ -271,7 +271,7 @@ Feature: Register hubs and their capacity (WW-105)
       | 14           | 409    | HUB_CAPACITY_BELOW_OCCUPANCY | 20     |
       | 10           | 409    | HUB_CAPACITY_BELOW_OCCUPANCY | 20     |
 
-  @REQ_WW-105 @AC3 @TEST_pending
+  @REQ_WW-105 @AC3 @TEST_WW-180
   Scenario Outline: Physical capacity never goes below an explicit client rule capacity, and never edits it
     # FR-007a (Reviewer decision, XD-03). Rule capacity written by fixture.
     Given I am signed in as a fleet manager
@@ -288,7 +288,7 @@ Feature: Register hubs and their capacity (WW-105)
       | 14           | 409    | HUB_CAPACITY_BELOW_RULE | 20              |
       | 25           | 200    | (none)                  | 25              |
 
-  @REQ_WW-105 @AC3 @TEST_pending
+  @REQ_WW-105 @AC3 @TEST_WW-180
   Scenario: A capacity change with a stale version is refused and the other change is kept
     Given I am signed in as a fleet manager
     And "Client A" has a hub "North" with physical capacity 20
@@ -298,7 +298,7 @@ Feature: Register hubs and their capacity (WW-105)
     And the error code is "HUB_VERSION_CONFLICT"
     And the hub "North" has physical capacity 22
 
-  @REQ_WW-105 @AC3 @pending_po @TEST_pending
+  @REQ_WW-105 @AC3 @pending_po @TEST_WW-180
   Scenario: An organization already below BR23 cannot register a hub that still leaves it below (literal BR23)
     # XD-04, Pending PO approval. Official rule applied literally: any registration leaving C < F is refused.
     # Proposal A (story author): while C < F allow registrations and increases (this registration would be 201).
@@ -311,7 +311,7 @@ Feature: Register hubs and their capacity (WW-105)
     And the error code is "HUB_CAPACITY_BELOW_FLEET"
     And "Client A" has 0 hubs
 
-  @REQ_WW-105 @AC3 @TEST_pending
+  @REQ_WW-105 @AC3 @TEST_WW-180
   Scenario: An organization already below BR23 may register one hub that covers its fleet
     # Same under XD-04 options A and B: C = 48 >= F = 48; 0.75 x 48 = 36 < 48, so the warning is returned.
     Given I am signed in as a fleet manager
@@ -320,7 +320,7 @@ Feature: Register hubs and their capacity (WW-105)
     Then the response status is 201
     And the response warnings are "HUB_MARGIN_LOW"
 
-  @REQ_WW-105 @AC2 @pending_po @TEST_pending
+  @REQ_WW-105 @AC2 @pending_po @TEST_WW-179
   Scenario: No exceptional capacity: a hub at its effective capacity refuses another vehicle while physical space exists
     # XD-05, Pending PO approval. Official model (BR11 hard limit, ADR 0011): only physical and effective capacity.
     # Proposal: an "exceptional" tier (e.g. normal 12, exceptional 17, physical 20) usable only by returns (WW-88).
@@ -338,7 +338,7 @@ Feature: Register hubs and their capacity (WW-105)
   # AC4 - invalid input reports each invalid field and stores nothing
   # ---------------------------------------------------------------------------------------------------------------
 
-  @REQ_WW-105 @AC4 @TEST_pending
+  @REQ_WW-105 @AC4 @TEST_WW-181
   Scenario Outline: Invalid hub registrations fail with field errors and store nothing
     Given I am signed in as a fleet manager
     When I register a hub with organization "<organization>", name "<name>", location "<location>", latitude "<latitude>", longitude "<longitude>" and physical capacity "<capacity>"
@@ -368,7 +368,7 @@ Feature: Register hubs and their capacity (WW-105)
       | (operator Work Wheels)| North       | Gate 1    | 40.63      | -8.65       | 10         | organizationId   |
       | (missing)             | North       | Gate 1    | 40.63      | -8.65       | 10         | organizationId   |
 
-  @REQ_WW-105 @AC4 @TEST_pending
+  @REQ_WW-105 @AC4 @TEST_WW-181
   Scenario: Several invalid fields are all reported at once
     Given I am signed in as a fleet manager
     When I register a hub with organization "Client A", name "", location "Gate 1", latitude "91", longitude "-8.65" and physical capacity "0"
@@ -377,7 +377,7 @@ Feature: Register hubs and their capacity (WW-105)
     And the error lists fields "name, latitude, physicalCapacity"
     And no hub was stored
 
-  @REQ_WW-105 @AC4 @pending_po @TEST_pending
+  @REQ_WW-105 @AC4 @pending_po @TEST_WW-181
   Scenario: An unknown organization in the registration body is a field error (Jira AC4)
     # Official: Jira AC4 lists "an unknown organization" among invalid input reported with field errors -> 422.
     # Proposal (WW-153 story-level item, recommended Accept): report it as 404 ORGANIZATION_NOT_FOUND like every other
@@ -389,7 +389,7 @@ Feature: Register hubs and their capacity (WW-105)
     And the error lists field "organizationId"
     And no hub was stored
 
-  @REQ_WW-105 @AC4 @TEST_pending
+  @REQ_WW-105 @AC4 @TEST_WW-181
   Scenario Outline: A duplicate name in the same organization, also by case or whitespace, is refused
     # 409 HUB_NAME_TAKEN, not 422: it depends on existing data (XD-14).
     Given I am signed in as a fleet manager
@@ -405,7 +405,7 @@ Feature: Register hubs and their capacity (WW-105)
       | north gate       |
       | "  North Gate  " |
 
-  @REQ_WW-105 @AC4 @TEST_pending
+  @REQ_WW-105 @AC4 @TEST_WW-181
   Scenario Outline: Invalid capacity changes fail with field errors and change nothing
     Given I am signed in as a fleet manager
     And "Client A" has a hub "North" with physical capacity 20
@@ -427,7 +427,7 @@ Feature: Register hubs and their capacity (WW-105)
   # AC5 - hubs are tenant-isolated: other organizations get "not found" and no data, even by id
   # ---------------------------------------------------------------------------------------------------------------
 
-  @REQ_WW-105 @AC5 @TEST_pending
+  @REQ_WW-105 @AC5 @TEST_WW-182
   Scenario Outline: A user of another organization reading a hub by id gets the same not found as for a random id
     Given "Client A" has a hub "North" with physical capacity 10
     And I am signed in as <role> of "Client B"
@@ -443,7 +443,7 @@ Feature: Register hubs and their capacity (WW-105)
       | a client manager |
       | an employee      |
 
-  @REQ_WW-105 @AC5 @TEST_pending
+  @REQ_WW-105 @AC5 @TEST_WW-182
   Scenario Outline: A user of another organization never sees the hub in a list, also when filtering by its organization
     Given "Client A" has a hub "North" with physical capacity 10
     And "Client B" has a hub "Harbour" with physical capacity 8
@@ -460,7 +460,7 @@ Feature: Register hubs and their capacity (WW-105)
       | an employee      | without a filter                         |
       | an employee      | with organizationId of "Client A"        |
 
-  @REQ_WW-105 @AC5 @TEST_pending
+  @REQ_WW-105 @AC5 @TEST_WW-182
   Scenario Outline: A user of another organization cannot change a hub or place a vehicle at it, and learns nothing
     # AC5 says "reported as not found (404)". The authorization matrix (hubs-rest-api.md) refuses these operations to
     # every client role with 403 before any lookup (XD-14), so over HTTP the observable outcome is 403 with a body that
@@ -481,7 +481,7 @@ Feature: Register hubs and their capacity (WW-105)
       | an employee      | change to physical capacity 20                  |
       | an employee      | place the vehicle "WW-HUB-0130" of "Client B" at |
 
-  @REQ_WW-105 @RULE_AUTHZ @TEST_pending
+  @REQ_WW-105 @RULE_AUTHZ @TEST_WW-119
   Scenario Outline: Only the fleet manager registers hubs, changes physical capacity and places vehicles
     # Authorization matrix (Reviewer decision D-WW105-17); ADMIN has no business permission (XD-15).
     Given "Client A" has a hub "North" with physical capacity 10
@@ -508,7 +508,7 @@ Feature: Register hubs and their capacity (WW-105)
   # AC6 - two placements on the last free place: exactly one succeeds
   # ---------------------------------------------------------------------------------------------------------------
 
-  @REQ_WW-105 @AC6 @concurrency @TEST_pending
+  @REQ_WW-105 @AC6 @concurrency @TEST_WW-183
   Scenario: Two placements on the last free place at the same time
     # Gherkin view of the criterion. The proof is VehiclePlacementConcurrencyIT (C-1: 50 runs of 2 + 1 run of 20, latch
     # start, persisted count asserted), linked to the same Xray Test through the JUnit mapping.

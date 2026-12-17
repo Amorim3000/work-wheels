@@ -24,6 +24,12 @@ public class InMemoryMemberships implements MembershipService {
     public static final String FLEET_AND_CLIENT_MANAGER = "dual.manager";
 
     /**
+     * A technician of a client organization: the system never creates one today, but the picker and
+     * the assignment must refuse it anyway.
+     */
+    public static final String CLIENT_TECHNICIAN = "client.technician";
+
+    /**
      * A client manager of Hospital da Ria who is also an employee there: the two memberships carry
      * different departments.
      */
@@ -67,6 +73,24 @@ public class InMemoryMemberships implements MembershipService {
                                     OPERATIONS,
                                     "Work Wheels",
                                     "Field Service")),
+                    "bruno.sousa",
+                    List.of(
+                            new Membership(
+                                    "bruno.sousa",
+                                    Role.TECHNICIAN,
+                                    WORK_WHEELS,
+                                    OPERATIONS,
+                                    "Work Wheels",
+                                    "Field Service")),
+                    CLIENT_TECHNICIAN,
+                    List.of(
+                            new Membership(
+                                    CLIENT_TECHNICIAN,
+                                    Role.TECHNICIAN,
+                                    HOSPITAL_DA_RIA,
+                                    FACILITIES,
+                                    "Hospital da Ria",
+                                    "Mobility & Facilities")),
                     FLEET_AND_CLIENT_MANAGER,
                     List.of(
                             new Membership(
@@ -103,6 +127,21 @@ public class InMemoryMemberships implements MembershipService {
     @Override
     public List<Membership> findBySubject(String subject) {
         return memberships.getOrDefault(subject, List.of());
+    }
+
+    @Override
+    public List<Membership> findByRole(Role role) {
+        return memberships.values().stream()
+                .flatMap(List::stream)
+                .filter(m -> m.role() == role)
+                .toList();
+    }
+
+    @Override
+    public List<Membership> findOperatorMembersByRole(Role role) {
+        return findByRole(role).stream()
+                .filter(m -> WORK_WHEELS.equals(m.organizationId()))
+                .toList();
     }
 
     @Override

@@ -199,6 +199,28 @@ public record Vehicle(
                 version);
     }
 
+    /**
+     * WW-35 (BR18): MAINTENANCE becomes AVAILABLE; every other state stays as it is, so a retired
+     * vehicle stays retired. The active flag is never changed (ADR 0013): an inactive vehicle
+     * becomes available but stays inactive. Whether anything still blocks the vehicle is decided by
+     * the caller, not here.
+     */
+    public Vehicle releaseFromMaintenance() {
+        if (state != VehicleState.MAINTENANCE) {
+            return this;
+        }
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                VehicleState.AVAILABLE,
+                active,
+                attributes,
+                organizationId,
+                currentHubId,
+                version);
+    }
+
     private static VehicleType validateTypeAndAttributes(
             String type, Map<String, String> attributes, List<FieldError> errors) {
         VehicleType parsed = null;
