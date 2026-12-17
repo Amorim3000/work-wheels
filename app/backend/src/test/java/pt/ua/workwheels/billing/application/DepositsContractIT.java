@@ -559,6 +559,71 @@ class DepositsContractIT {
     }
 
     @Test
+    void lostConfirmResponseRetrievesAndRetriesTheSamePaymentIntent() {
+        initialize();
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_confirm_retry\",\"status\":\"requires_payment_method\",\"amount\":2500}")));
+        STRIPE_STUB.stubFor(
+                get(urlEqualTo("/v1/payment_intents/pi_confirm_retry"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_confirm_retry\",\"status\":\"requires_payment_method\",\"amount\":2500}")));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_confirm_retry/confirm"))
+                        .inScenario("confirm response lost")
+                        .whenScenarioStateIs(Scenario.STARTED)
+                        .willReturn(serverError().withBody("provider-confirm-detail"))
+                        .willSetStateTo("provider recovered"));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_confirm_retry/confirm"))
+                        .inScenario("confirm response lost")
+                        .whenScenarioStateIs("provider recovered")
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_confirm_retry\",\"status\":\"requires_capture\",\"amount\":2500}")));
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+
+        HoldPreparation initial = inTenant(() -> deposits.prepareHold(request));
+        HoldExecutionOutcome first =
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(initial.claim()));
+        HoldPreparation retry = inTenant(() -> deposits.prepareHold(request));
+        HoldExecutionOutcome recovered =
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(retry.claim()));
+        String[] ledger =
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT status, provider_ref, count(*) OVER ()::text FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                                .param(tripId)
+                                .query((rs, row) ->
+                                        new String[] {
+                                            rs.getString(1), rs.getString(2), rs.getString(3)
+                                        })
+                                .single());
+
+        assertEquals(HoldPreparation.Outcome.NEW, initial.outcome());
+        assertEquals(HoldExecutionOutcome.PENDING, first);
+        assertEquals(HoldPreparation.Outcome.RESUMED, retry.outcome());
+        assertEquals(HoldExecutionOutcome.SUCCEEDED, recovered);
+        assertArrayEquals(new String[] {"SUCCEEDED", "pi_confirm_retry", "1"}, ledger);
+        STRIPE_STUB.verify(1, postRequestedFor(urlEqualTo("/v1/payment_intents")));
+        STRIPE_STUB.verify(1, getRequestedFor(urlEqualTo("/v1/payment_intents/pi_confirm_retry")));
+        STRIPE_STUB.verify(
+                2,
+                postRequestedFor(urlEqualTo("/v1/payment_intents/pi_confirm_retry/confirm"))
+                        .withHeader(
+                                "Idempotency-Key",
+                                equalTo("trip:" + tripId + ":DEPOSIT_HOLD/confirm")));
+    }
+
+    @Test
     void acceptedHoldAndReleaseReconciliationUseStableProviderKeysAndClearFunds() {
         initialize();
         STRIPE_STUB.stubFor(
