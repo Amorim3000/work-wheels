@@ -93,3 +93,7 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 ## T014 PaymentIntent status validation — 2026-12-16
 
 `StripeClientTest.rejectsUnknownProviderIntentStatus` failed first because `StripeClient` accepted an arbitrary non-empty status. The adapter now accepts only the known PaymentIntent states (`requires_payment_method`, `requires_confirmation`, `requires_action`, `processing`, `requires_capture`, `canceled`, `succeeded`). Focused `StripeClientTest` passed 6/6. Amount validation and the rest of the Stripe fault/redaction matrix remain open.
+
+## T011/T012 concurrent hold preparation — 2026-12-17
+
+`DepositsContractIT.simultaneousHoldPreparationCreatesOneLedgerRowAndOneLease` synchronized two callers at a barrier and ran them against real Testcontainers PostgreSQL. The class passed 7/7; the new oracle observed one hold ledger row, exactly one lease claim, and only `NEW`/`BUSY` preparation outcomes. This does not cover provider-call races, stale lease takeover or the full event transition matrix.

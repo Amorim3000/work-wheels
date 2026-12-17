@@ -7,6 +7,11 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -189,6 +194,40 @@ class DepositsContractIT {
                                 .list()
                                 .toArray(String[]::new));
         assertArrayEquals(new String[] {"DEPOSIT_HOLD:CLOSED"}, rows);
+    }
+
+    @Test
+    void simultaneousHoldPreparationCreatesOneLedgerRowAndOneLease() throws Exception {
+        initialize();
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        ExecutorService callers = Executors.newFixedThreadPool(2);
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        try {
+            Future<HoldPreparation> first = callers.submit(() -> prepareAfter(barrier, request));
+            Future<HoldPreparation> second = callers.submit(() -> prepareAfter(barrier, request));
+            HoldPreparation[] results = {
+                first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)
+            };
+            long claims = java.util.Arrays.stream(results).filter(r -> r.claim() != null).count();
+            long holds =
+                    inTenant(() ->
+                            jdbc.sql(
+                                            "SELECT count(*) FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                                    .param(tripId)
+                                    .query(Long.class)
+                                    .single());
+
+            assertEquals(1, claims);
+            assertEquals(1, holds);
+            assertTrue(
+                    java.util.Arrays.stream(results)
+                            .allMatch(r ->
+                                    r.outcome() == HoldPreparation.Outcome.NEW
+                                            || r.outcome() == HoldPreparation.Outcome.BUSY));
+        } finally {
+            callers.shutdownNow();
+        }
     }
 
     @Test
@@ -406,5 +445,11 @@ class DepositsContractIT {
         return TenantContext.call(
                 TenantContext.Scope.of(organizationId),
                 () -> tx.execute(status -> operation.get()));
+    }
+
+    private HoldPreparation prepareAfter(CyclicBarrier barrier, DepositRequest request)
+            throws Exception {
+        barrier.await(5, TimeUnit.SECONDS);
+        return inTenant(() -> deposits.prepareHold(request));
     }
 }
