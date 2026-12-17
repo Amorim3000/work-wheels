@@ -72,6 +72,10 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 - `make lint` passed. `make frontend-build` ran 252 tests: 251 passed and the unrelated `Areas.test.ts` relocation-form assertion failed. Isolated Playwright ran 141: 131 passed, including trip start, immediate-use idempotency, return and alternative selection; ten existing non-trip tests failed.
 - `make integration` stopped at the known unrelated Prometheus unit-test flake before Failsafe. Direct Failsafe reached 1044 tests, then Cucumber exhausted PostgreSQL connections and the synthetic data loader had one inventory assertion failure. Clean isolated Cucumber rerun exposed pre-existing undefined steps, Mockito matcher misuse and Authentik not running. These are reported as validation gaps, not WW-87 green evidence.
 - The full advanced start/no-show/provider/restart race matrix, Stripe test-mode run, Xray execution, independent test-oracle approval, review and acceptance remain pending. No result or approval is inferred.
+
+## T041 focused no-show evidence — 2026-12-17
+
+`BookingClockIT` passed 1/1 against PostgreSQL with an injected fixed clock. An expired `STARTING` trip was failed as `BOOKING_RELEASED`; its booking became `RELEASED`, its reserved vehicle became `AVAILABLE`, exactly one deposit release was queued, and hub occupancy returned to zero. This exercises the no-show outcome path, but does not cover C-01/C-02's 200-iteration start/no-show latch race or the explicit two-organization clock candidate-listing oracle; T041 remains partial.
 - Final `make verify` passed lint and the 927-test unit suite but Failsafe ended when Cucumber's Spring context exhausted PostgreSQL connections (393 scenario errors). Simulator (6 tests), scripts (setup and 10 Python tests), monitoring rules/overlay and strict docs build passed independently.
 
 ## T016 reconciliation retry evidence — 2026-12-16

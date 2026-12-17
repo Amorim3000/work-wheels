@@ -41,7 +41,7 @@
 
 ## Phase 4 — clock job (US: AC6, AC7); the clock is this story's, the reassignment sweep WW-30's
 - [~] T040 Partial: `BookingClock` uses injected `Clock`, per-organization transactions, paginated due/no-show queries and exposes `workwheels.booking.clock.lag`; feature tests and tenant-bound/no-show race integration remain pending.
-- [ ] T041 RED `T/booking/NoShowRaceIT` C-01, C-02, C-17 of the design (200 iterations, latches). GREEN the grace rule on `trip.start_requested_at` (if the PO accepts it), release through the shared step; two-organization listing test for the clock.
+- [~] T041 Partial: `BookingClockIT` verifies with a fixed clock and PostgreSQL that an expired `STARTING` trip loses to no-show: booking becomes `RELEASED`, trip becomes `START_FAILED:BOOKING_RELEASED`, reserved vehicle returns to `AVAILABLE`, one deposit release is queued, and hub occupancy is zero. Focused Failsafe passed 1/1. The 200-iteration start/no-show latch race and explicit two-organization candidate-listing test remain pending.
 - Checkpoint 4: no iteration shows both a trip and a release; `workwheels.booking.clock.lag` present.
 
 ## Phase 5 — quality, UI, evidence

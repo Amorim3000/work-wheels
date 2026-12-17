@@ -62,3 +62,9 @@ Product decisions are the PO's direct authorization in this session and the link
 - Added a RED-first Stripe create amount mismatch test; it failed because `StripeClient` trusted the provider amount. Create now fails closed if the response amount does not equal the frozen amount. `StripeClientTest` and `DepositsContractIT` passed 7/7 each; confirm/retrieve consistency remains uncovered.
 - Ran final `make verify` on 2026-12-17: lint and 930 unit tests passed; Failsafe completed 1055 tests with one pre-existing synthetic inventory failure and 393 AcceptanceIT context errors (`Unable to determine Dialect without JDBC metadata`). The integration phase ended before remaining verify stages. Focused Stripe/billing suites passed 7/7.
 - Inspected composed WW-30 code/test commits `12ddb51`, `02856c8`, and `6de993f` for shared booking API effects; the compatibility tests `BookingConcurrencyIT` (3), `BookingRelocationReassignmentIT` (4), and `CreateBookingIT` (12) passed in the global run. No other worktree or branch was changed.
+
+## T041 no-show clock follow-up — 2026-12-17
+
+- Added `BookingClockIT` with a fixed test clock and synthetic PostgreSQL tenant/hub/booking/trip fixtures. The focused Failsafe report passed 1/1 and observed release of the expired booking, `START_FAILED:BOOKING_RELEASED` trip, available vehicle, one queued deposit release, and zero hub occupancy.
+- Updated T041 and traceability to partial: the 200-iteration latch race and explicit two-organization query-scope oracle have not been implemented or run.
+- This test was added after the red global `make verify`; it does not change or resolve that global result.
