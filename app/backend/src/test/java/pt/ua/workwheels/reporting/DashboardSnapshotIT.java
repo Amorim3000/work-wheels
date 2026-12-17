@@ -20,14 +20,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.Organizations;
 import pt.ua.workwheels.organization.api.ClientDirectory;
 import pt.ua.workwheels.organization.api.ClientOrganization;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.FleetTestConfiguration.VehicleFixtures;
+import pt.ua.workwheels.support.OrganizationFixtures;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.support.TestTokens;
@@ -76,7 +78,8 @@ class DashboardSnapshotIT {
 
     @Autowired private MockMvc mvc;
     @Autowired private VehicleFixtures vehicles;
-    @Autowired private JdbcTemplate jdbc;
+    @Autowired private JdbcClient jdbcClient;
+    @Autowired private TransactionTemplate tx;
 
     private final String fleet = TestTokens.fleetManager();
 
@@ -109,19 +112,20 @@ class DashboardSnapshotIT {
                         .getResponse();
         assertThat(registered.getStatus()).isEqualTo(201);
         String before = dashboard();
-        UUID client = UUID.randomUUID();
+        // The organization tables have row-level security since V16, so the client is created in
+        // the explicit system scope, as every other organization fixture is.
+        AtomicReference<UUID> created = new AtomicReference<>();
         BETWEEN_READS.set(() -> {
-            jdbc.update(
-                    "INSERT INTO organization (id, name, kind) VALUES (?, ?, 'CLIENT')",
-                    client,
-                    DashboardApiIT.unique("IT Snapshot"));
-            vehicles.allocate(identifier, client);
+            UUID id = new OrganizationFixtures(jdbcClient, tx).client("IT Snapshot").id();
+            created.set(id);
+            vehicles.allocate(identifier, id);
         });
 
         String during = dashboard();
         String after = dashboard();
 
         assertThat(BETWEEN_READS.get()).as("the hook ran").isNull();
+        UUID client = created.get();
         // One snapshot from before the change: the vehicle is still unallocated, and it never
         // appears under an organization the answer does not list.
         assertThat(number(during, "$.total")).isEqualTo(number(before, "$.total"));

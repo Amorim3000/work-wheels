@@ -122,8 +122,21 @@ public class JdbcMembershipService implements MembershipService {
                 .list();
     }
 
+    /**
+     * Like {@link #findBySubject}: inside a transaction it reads in the caller's scope, otherwise
+     * in its own system-scope transaction. Since V16 the membership table has row-level security,
+     * so a read with no scope at all would see no rows (the technician picker and the assignment
+     * check call this outside a transaction).
+     */
     @Override
     public List<Membership> findOperatorMembersByRole(Role role) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return selectOperatorMembersByRole(role);
+        }
+        return inSystemScope(() -> selectOperatorMembersByRole(role));
+    }
+
+    private List<Membership> selectOperatorMembersByRole(Role role) {
         return jdbc.sql(SELECT_OPERATOR_BY_ROLE)
                 .param(role.name())
                 .query((rs, n) ->

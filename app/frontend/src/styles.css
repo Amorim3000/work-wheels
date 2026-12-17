@@ -707,6 +707,7 @@ label.check input {
 .panel.dashboard,
 .panel.dashboard select,
 .panel.rules,
+.panel.members,
 .panel.hubs {
   min-width: 0;
 }
