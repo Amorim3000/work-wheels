@@ -84,6 +84,10 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 ## T014 confirm/retrieve amount verification — 2026-12-17
 
 `StripeClient` now requires a positive amount in provider PaymentIntent responses, and `DepositsService` compares it with the frozen ledger amount after create, retrieve, confirm and cancel. `StripeClientTest` passed 8/8, including missing/mismatching provider amount. `DepositsContractIT` passed 10/10; mismatching confirm stays pending, and mismatching retrieve prevents confirmation. The remaining T014 provider-state/fault/redaction matrix remains open.
+
+## T012 ledger contract matrix — 2026-12-17
+
+The latest focused `DepositsContractIT` passed 10/10. Across its contracts it verifies repeat preparation, lease `BUSY`, idempotent release, `NOTHING_HELD` for absent/FAILED/CLOSED holds, release from PENDING/SUCCEEDED, database-only `Settlement.onTripEnded`, one row per trip/kind and concurrent preparation with one hold/lease. T012 is complete; broader provider and restart faults stay in T013–T016.
 - Final `make verify` passed lint and the 927-test unit suite but Failsafe ended when Cucumber's Spring context exhausted PostgreSQL connections (393 scenario errors). Simulator (6 tests), scripts (setup and 10 Python tests), monitoring rules/overlay and strict docs build passed independently.
 
 ## T016 reconciliation retry evidence — 2026-12-16

@@ -75,7 +75,7 @@ Numbering is the Jira numbering (AC1–AC8). Planned scenarios are in `traceabil
 ### AC5 — Not someone else's booking (P1) [OFF BR19; ADR 0016]
 **Given** a booking of another employee (same or other organization), **When** I start it, **Then** `404`, no state change, no ledger row, no data of the other person.
 
-### AC6 — No-show release and the race (P1) [OFF BR21; Spec §3.2.2, Table 3.8; the in-flight grace is Proposed, PO + QA]
+### AC6 — No-show release and the race (P1) [OFF BR21; Spec §3.2.2, Table 3.8; Q-04 grace approved by PO, QA oracle approval pending]
 **Given** a `CONFIRMED` booking with no trip, **When** the deadline passes, **Then** the booking becomes `RELEASED`, the vehicle returns to `AVAILABLE`, the quota slot is free, no fee is charged, and any pending or accepted hold is released exactly once (one `DEPOSIT_RELEASE` row). **Given** a start and the release at the same instant, **Then** exactly one wins: a trip is `IN_PROGRESS` xor the booking is `RELEASED`; never an active deposit on a released booking.
 
 ### AC7 — Vehicle becomes Reserved when the window opens (P1) [OFF ADR 0013, FR-O3, Appendix B decision 8]
@@ -99,7 +99,7 @@ Numbering is the Jira numbering (AC1–AC8). Planned scenarios are in `traceabil
 | FR-87-07 | A start that finds its trip `IN_PROGRESS` returns `200` with it and makes no Stripe call. | AC4 |
 | FR-87-08 | At most one process calls Stripe for one ledger entry at a time (a lease with an owner token; every write is conditional on it); a concurrent start answers `409 PAYMENT_PENDING` at once. `confirm` is never sent once a release row exists. | AC4 [ENG] |
 | FR-87-09 | Immediate use requires an `Idempotency-Key` (`[A-Za-z0-9_-]{1,64}`); the same key and body from the same subject return the same booking and attempt; the same key with another body or route is `409 IDEMPOTENCY_KEY_REUSED`. | AC3, AC4 [ENG] |
-| FR-87-10 | The booking clock job opens windows (reserve) and releases no-shows, one transaction per booking under that booking's organization, injected `Clock`. Start and release both lock the booking row first. **The official boundary is BR21 / Jira AC6: released 15 minutes after the start time; start and release never both happen.** *Proposed (PO + QA, not engineers):* a start requested before the deadline may still activate for up to one fixed grace (45 s) after it, and the release skips that booking meanwhile. If rejected, the release happens at the deadline and a late activation answers `409 BOOKING_RELEASED`. Either way the job reads only booking's own `trip.start_requested_at`. | AC6, AC7; ADR 0010 |
+| FR-87-10 | The booking clock job opens windows (reserve) and releases no-shows, one transaction per booking under that booking's organization, injected `Clock`. Start and release both lock the booking row first. **The official boundary is BR21 / Jira AC6: released 15 minutes after the start time; start and release never both happen.** PO-approved Q-04: a start requested before the deadline may still activate for up to one fixed grace (45 s) after it, and the release skips that booking meanwhile. The job reads only booking's own `trip.start_requested_at`. | AC6, AC7; ADR 0010; `decisions.md` |
 | FR-87-11 | A release or cancellation never leaves a hold: the trip attempt becomes `START_FAILED` and `Deposits.requestRelease` records the release intent in the same transaction; the billing reconciler performs the cancel. | AC8c; P-4 |
 | FR-87-12 | After a process restart no start is stuck: every `PENDING` entry and every `STARTING` attempt is resolved by the reconciler or by the user's retry; the reconciler never confirms a hold. | AC8; recovery [ENG] |
 | FR-87-13 | The deposit amount is read once (booking snapshot if XD-09 is approved, else the organization's rule) and frozen on the ledger row; every retry reuses the row, never the current rules. | ENG; Stripe parameter match rule |
@@ -115,7 +115,7 @@ BR4 (battery at start; 19% refused, 20% accepted), BR5 (stale = unknown), BR8 (i
 ## Edge cases (the full race catalogue is in `plan.md` §6 and `test-strategy.md`)
 
 - Start at the exact deadline instant: the window is half-open; refused and released (XD-09 recommendation B: deadline = `min(start + no_show, end)`; pending PO; the stored deadline comes from WW-30's `BookingDeadlines`).
-- Start accepted at 09:14:59, Stripe slow past 09:15:00: with the proposed grace (FR-87-10, PO + QA) the release skips that booking and activation accepts an attempt requested inside the window; without it the booking is released at 09:15:00. See plan §4 and §6.
+- Start accepted at 09:14:59, Stripe slow past 09:15:00: with the PO-approved grace (FR-87-10/Q-04) the release skips that booking and activation accepts an attempt requested inside the window. See plan §4 and §6; independent QA oracle approval remains pending.
 - Hold accepted but the user never returns: the booking is released at the deadline; the hold is voided.
 - Vehicle withdrawn during the Stripe call: the activation transaction rolls back and the one swap operation (WW-30 `reassignBooking`) runs with no lock held; the hold belongs to the trip, not the vehicle.
 - Account deactivated during the Stripe call: activation takes the account lock `SHARE` first and refuses; attempt `START_FAILED`; hold voided.
@@ -141,7 +141,7 @@ BR4 (battery at start; 19% refused, 20% accepted), BR5 (stale = unknown), BR8 (i
 - **P-4 wording and Xray WW-94 item 5:** "query Stripe with the same idempotency key" cannot be a lookup (keys are not ids, expire after 24 h). This spec keeps the behaviour and changes the mechanism (durable PaymentIntent id). Oracles check the outcome, not the mechanism. [Afonso with Francisco; QA for WW-94]
 - **D-08 wording:** "idempotency key also sent to Stripe". The two-step hold sends `key/create` and `key/confirm`; ledger key stays `trip:{id}:DEPOSIT_HOLD`. [Afonso]
 - **"One booking produces zero or one trip"** (Product Specification §3.1, Table 3.8) vs `STARTING`/`START_FAILED` rows in `trip`: only product trips (status `IN_PROGRESS`, `OVERDUE`, `COMPLETED`, `RECOVERED`) count; one read predicate (Q-03). [PO / Afonso]
-- **No-show boundary vs the in-flight grace:** BR21 / Jira AC6 vs FR-87-10's proposal. [PO + QA, Q-04]
+- **No-show boundary vs the in-flight grace:** BR21 / Jira AC6 vs FR-87-10. PO answer: accept 45-second grace, recorded in `decisions.md`; independent QA oracle approval pending (Q-04).
 - **AC2 "hasn't been returned yet"** has no domain definition; defined here as "not at the booking hub now" (D-05). "Starting at the booking hub" has no input in the API and cannot be verified; it is read as the same rule (test design F-05). [PO confirm, Q-13]
 - **D-15 (start window) and D-17 (equivalent vehicle)** are "previously answered" but their text is not in PR #80. This spec relies on the D-17 wording quoted in XD-11 and on AC1 ("start time has arrived"). [Afonso]
 - **AC8 "same idempotency key" after a refusal:** Stripe replays the saved decline; a retry after a refusal therefore uses a new attempt. [Afonso]
@@ -153,8 +153,8 @@ BR4 (battery at start; 19% refused, 20% accepted), BR5 (stale = unknown), BR8 (i
 
 | Owner | Ids |
 |---|---|
-| PO (decisions recorded by Afonso in WW-107 are not independently approved) | no-show deadline and snapshot (XD-09, Q-01); refused immediate use (Q-06); payment method (Q-07); planned end of a late start and quota after start (XD-22, Q-12); D-15/D-17 text and "at the hub" (Q-13); hold expiry vs overdue (Q-14); attempt cap and retry after refusal (Q-21); Q-23 oracle decisions recorded in [decisions.md](decisions.md) |
-| PO + QA | in-flight start vs no-show boundary (grace; Q-04) |
+| PO | No unresolved PO implementation decision; approved answers are incorporated in [decisions.md](decisions.md), including Q-04's 45-second in-flight grace and Q-23's oracle decisions. |
+| Independent QA | Approval of the AC1–AC8 test oracles, including the Q-04 grace oracle (QA Manual §2.3). |
 | Afonso / Francisco (engineering) | two-step hold (Q-02), attempt rows (Q-03), `Idempotency-Key` on immediate use (Q-05), fleet signatures A2/A3a/A4/A8 and `AccountGuard` (Q-11), Stripe client type (Q-09), bulkhead N and limiter component (Q-21) |
 | Nuno | WW-118 hooks (`TransitionOutcome`, `overdueCandidates`, `onTripEnded` extension, recovery gap), capture-from-hold (P-1, Q-14), blocking-ticket event, proxy/limiter mechanism |
 | QA | WW-94 split and Xray corrections (Q-17), SLO7 setup text and negative control (Q-18), WW-94 oracle approval first (QA Manual §2.3) |
@@ -170,7 +170,7 @@ SC-1 AC1–AC8 each have at least one planned atomic Xray Test. SC-2 after 100 f
 | FR-87-01..03 | Jira AC1, AC2, AC6; BR4, BR5, BR20, BR21; D-02, D-17, P-3; XD-09 |
 | FR-87-04..08 | Jira AC1, AC4, AC8; BR14; D-03, D-08, D-16, P-4; ADR 0019, 0020; engineering for lease and no-call-under-lock |
 | FR-87-09 | Jira AC3, AC4; engineering (Q-05) |
-| FR-87-10..12 | Jira AC6, AC7, AC8; ADR 0010, 0013; Spec §3.2.2; P-4; the grace is engineering, pending PO + QA |
+| FR-87-10..12 | Jira AC6, AC7, AC8; ADR 0010, 0013; Spec §3.2.2; P-4; Q-04's 45-second grace is approved in `decisions.md`; independent QA oracle approval remains pending |
 | FR-87-13..15 | ADR 0019; engineering |
 | FR-87-16, 17 | ADR 0016, XD-14; engineering (security review of start and payment routes) |
 | Scope split | Jira WW-87 Out of scope; WW-88, WW-118, WW-89 |
@@ -181,4 +181,4 @@ Cucumber API scenarios per AC (`@REQ_WW-87`, `@AC<n>`), real PostgreSQL integrat
 
 ## Approval
 
-Draft / Pending independent approval; approver: none. Required before implementation: approval of this spec and plan (QA Manual §2.3), QA approval of the oracles for AC1–AC8, the developer contracts in `review-questions.md` (fleet and `AccountGuard`: Francisco; billing hooks: Nuno).
+Draft / Pending independent review and QA oracle approval. PO implementation authorization and published decisions are recorded in `decisions.md`; they do not represent independent QA approval, Xray execution or acceptance.
