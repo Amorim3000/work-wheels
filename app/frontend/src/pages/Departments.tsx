@@ -45,6 +45,10 @@ export function placementBody(departmentId: string, employee: boolean) {
 
 type Result = { ok: boolean; text: string };
 const failure = (e: unknown): Result => ({ ok: false, text: refusalText(e instanceof ApiError ? e.code : "ERROR") });
+const placementFailure = (e: unknown): Result =>
+  e instanceof ApiError && e.code === "VALIDATION_FAILED"
+    ? { ok: false, text: "Select a valid department." }
+    : failure(e);
 
 function Message({ result }: { result: Result | null }) {
   if (!result) return null;
@@ -179,6 +183,10 @@ function Placement({
   }
   async function save() {
     setResult(null);
+    if (!departmentId) {
+      setResult({ ok: false, text: "Select a department." });
+      return;
+    }
     try {
       await api(`/api/v1/memberships/${encodeURIComponent(member.subject)}`, {
         method: "PUT",
@@ -187,7 +195,7 @@ function Placement({
       setResult({ ok: true, text: "Saved." });
       onSaved();
     } catch (e) {
-      setResult(failure(e));
+      setResult(placementFailure(e));
     }
   }
   return (
@@ -195,6 +203,7 @@ function Placement({
       <label>
         Department
         <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} disabled={deactivated}>
+          <option value="">Select a department…</option>
           {departments.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}

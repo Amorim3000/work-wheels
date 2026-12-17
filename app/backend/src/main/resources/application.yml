@@ -70,6 +70,10 @@ management:
         include: health,info,metrics
   # Deployment overlay sets MANAGEMENT_SERVER_PORT (private) and adds prometheus to the exposure; local dev keeps one port.
   metrics:
+    # WW-117: SLO buckets for the per-route histogram (no organization tag); WW-84 reads SLO1/2/5 from it.
+    distribution:
+      slo:
+        http.server.requests: 50ms,100ms,200ms,300ms,500ms,800ms,1s,2s,5s,10s
     tags:
       application: work-wheels-backend
       environment: ${WW_ENVIRONMENT:local}

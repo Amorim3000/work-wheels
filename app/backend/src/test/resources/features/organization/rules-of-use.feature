@@ -30,7 +30,7 @@ Feature: Configure quotas and rules of use (WW-23)
   # AC1 - quota between 0 and the allocated vehicles F; above F refused
   # ---------------------------------------------------------------------------------------------------------------
 
-  @REQ_WW-23 @AC1 @TEST_pending
+  @REQ_WW-23 @AC1 @TEST_WW-38
   Scenario Outline: A quota between 0 and the allocated vehicles is stored, above is refused
     Given "Client A" has 3 allocated vehicles
     And the department "Administration" has configured quota 2
@@ -45,7 +45,7 @@ Feature: Configure quotas and rules of use (WW-23)
       | 3     | 200    | (none)                 | 3      |
       | 4     | 409    | QUOTA_ABOVE_ALLOCATION | 2      |
 
-  @REQ_WW-23 @AC1 @TEST_pending
+  @REQ_WW-23 @AC1 @TEST_WW-38
   Scenario: The refusal names the allocated vehicle count
     Given "Client A" has 3 allocated vehicles
     When I set the quota of "Administration" to 4
@@ -53,7 +53,7 @@ Feature: Configure quotas and rules of use (WW-23)
     And the error code is "QUOTA_ABOVE_ALLOCATION"
     And the error detail mentions 3 allocated vehicles
 
-  @REQ_WW-23 @AC1 @TEST_pending
+  @REQ_WW-23 @AC1 @TEST_WW-38
   Scenario Outline: A malformed quota is a field error and changes nothing
     Given "Client A" has 3 allocated vehicles
     And the department "Administration" has configured quota 2
@@ -70,7 +70,7 @@ Feature: Configure quotas and rules of use (WW-23)
       | "x"       |
       | (missing) |
 
-  @REQ_WW-23 @AC1 @TEST_pending
+  @REQ_WW-23 @AC1 @TEST_WW-38
   Scenario: Every allocated vehicle counts in F, whatever its state or active flag
     # XD-02: F = 3 = 1 AVAILABLE + 1 MAINTENANCE + 1 RETIRED (still allocated, XD-12 PO decision), one of them inactive.
     Given "Client A" has allocated vehicles: 1 AVAILABLE inactive, 1 MAINTENANCE, 1 RETIRED
@@ -78,7 +78,7 @@ Feature: Configure quotas and rules of use (WW-23)
     Then the response status is 200
     And the department "Administration" has configured quota 3
 
-  @REQ_WW-23 @AC1 @TEST_pending
+  @REQ_WW-23 @AC1 @TEST_WW-38
   Scenario: The sum of department quotas may exceed the allocated vehicles
     # XD-07 (Reviewer decision): each department is limited separately.
     Given "Client A" has 10 allocated vehicles
@@ -87,7 +87,7 @@ Feature: Configure quotas and rules of use (WW-23)
     Then every response status is 200
     And each of the three departments has configured quota 10
 
-  @REQ_WW-23 @AC1 @TEST_pending
+  @REQ_WW-23 @AC1 @TEST_WW-38
   Scenario: The quota read returns configured, allocated and effective values
     Given "Client A" has 10 allocated vehicles
     And the department "Administration" has configured quota 8
@@ -95,7 +95,7 @@ Feature: Configure quotas and rules of use (WW-23)
     Then the response status is 200
     And the quota is configured 8, allocated vehicles 10 and effective 8
 
-  @REQ_WW-23 @AC1 @pending_po @TEST_pending
+  @REQ_WW-23 @AC1 @pending_po @TEST_WW-38
   Scenario Outline: The quota applied never exceeds the allocated vehicles, and the configured value is kept
     # Official BR2: "quota at most the organization's allocated vehicles". XD-07 (Pending PO approval) proposes the
     # mechanism: keep the configured value and apply effective = min(configured, F), recovering by itself when F rises.
@@ -112,7 +112,7 @@ Feature: Configure quotas and rules of use (WW-23)
       | 8 | 8         |
       | 9 | 8         |
 
-  @REQ_WW-23 @AC1 @pending_po @TEST_pending
+  @REQ_WW-23 @AC1 @pending_po @TEST_WW-38
   Scenario: A new organization's General department starts with quota 0
     # FR-003 initial value = F at department creation (Reviewer decision, XD-07). Consequence Pending PO approval
     # (XD-07): General is created when F = 0, so nobody can book after an allocation until the quota is raised.
@@ -127,14 +127,14 @@ Feature: Configure quotas and rules of use (WW-23)
   # AC2 - rules of use: defaults, change within limits, new values apply to new bookings only
   # ---------------------------------------------------------------------------------------------------------------
 
-  @REQ_WW-23 @AC2 @TEST_pending
+  @REQ_WW-23 @AC2 @TEST_WW-188
   Scenario: A client organization starts with the Table 3.1 defaults
     When I read the rules of "Client A"
     Then the response status is 200
     And the rules are maximum duration 120 minutes, minimum battery 20 percent, turnaround 10 minutes and no-show 15 minutes
     And the deposit is 1000 cents in "EUR"
 
-  @REQ_WW-23 @AC2 @TEST_pending
+  @REQ_WW-23 @AC2 @TEST_WW-188
   Scenario: Changing a rule stores it, returns it in the rules query and increases the version
     Given the rules of "Client A" are at version v
     When I change the maximum duration of "Client A" to 90 minutes with version v
@@ -143,7 +143,7 @@ Feature: Configure quotas and rules of use (WW-23)
     And the rules version is greater than v
     And the published rules for "Client A" have maximum duration 90 minutes and the same version
 
-  @REQ_WW-23 @AC2 @TEST_pending
+  @REQ_WW-23 @AC2 @TEST_WW-188
   Scenario Outline: Technical domain of the four rules (until the PO sets product limits)
     # FR-007 technical domain (Engineering recommendation): whole minutes, max duration >= 1, turnaround >= 0,
     # no-show >= 1, minimum battery 0..100. Not product limits (XD-21).
@@ -166,7 +166,7 @@ Feature: Configure quotas and rules of use (WW-23)
       | no-show          | 1     | 200    | (none)            | 1      |
       | no-show          | 0     | 422    | VALIDATION_FAILED | 15     |
 
-  @REQ_WW-23 @AC2 @TEST_pending
+  @REQ_WW-23 @AC2 @TEST_WW-188
   Scenario: A rules change is all or nothing
     # FR-009: one invalid field refuses the whole change.
     When I change the rules of "Client A" to maximum duration 90, minimum battery 101, turnaround 10 and no-show 15 with the current version
@@ -175,7 +175,7 @@ Feature: Configure quotas and rules of use (WW-23)
     And the error lists field "minBatteryPercent"
     And the rules are maximum duration 120 minutes, minimum battery 20 percent, turnaround 10 minutes and no-show 15 minutes
 
-  @REQ_WW-23 @AC2 @TEST_pending
+  @REQ_WW-23 @AC2 @TEST_WW-188
   Scenario: A rules change with a stale version is refused and the other change is kept
     Given the rules of "Client A" are at version v
     And I change the maximum duration of "Client A" to 90 minutes with version v
@@ -184,7 +184,7 @@ Feature: Configure quotas and rules of use (WW-23)
     And the error code is "USE_RULES_VERSION_CONFLICT"
     And the maximum duration of "Client A" is 90
 
-  @REQ_WW-23 @AC2 @pending_po @TEST_pending
+  @REQ_WW-23 @AC2 @pending_po @TEST_WW-188
   Scenario: The deposit is not changed by a rules change
     # FR-006: deposit stays at the official EUR 10, not editable in this story (Reviewer decision, listed for PO
     # confirmation in WW-153, RQ-05). What the API does with a depositAmountCents field in the body is not specified
@@ -239,7 +239,7 @@ Feature: Configure quotas and rules of use (WW-23)
   # AC4 - hub rule capacity: within physical capacity, not below occupancy, BR23 refusal and margin warning
   # ---------------------------------------------------------------------------------------------------------------
 
-  @REQ_WW-23 @AC4 @TEST_pending
+  @REQ_WW-23 @AC4 @TEST_WW-190
   Scenario Outline: Rule capacity at most the physical capacity
     Given "Client A" has a hub "North" with physical capacity 5 and no rule capacity
     And "Client A" has 0 allocated vehicles
@@ -254,7 +254,7 @@ Feature: Configure quotas and rules of use (WW-23)
       | 6    | 409    | RULE_CAPACITY_ABOVE_PHYSICAL | none   | 5         |
       | -1   | 422    | VALIDATION_FAILED            | none   | 5         |
 
-  @REQ_WW-23 @AC4 @TEST_pending
+  @REQ_WW-23 @AC4 @TEST_WW-190
   Scenario Outline: Rule capacity never below the vehicles parked at the hub (BR11)
     # The hub "South" keeps BR23 out of the way: C stays >= 40 >= F = 5.
     Given "Client A" has a hub "North" with physical capacity 10 and no rule capacity
@@ -271,7 +271,7 @@ Feature: Configure quotas and rules of use (WW-23)
       | 4    | 409    | HUB_CAPACITY_BELOW_OCCUPANCY | none   |
       | 0    | 409    | HUB_CAPACITY_BELOW_OCCUPANCY | none   |
 
-  @REQ_WW-23 @AC4 @TEST_pending
+  @REQ_WW-23 @AC4 @TEST_WW-190
   Scenario Outline: Rule capacity change against 60 allocated vehicles (Product Specification §3.2.4)
     # Start: "North" 50 + "South" 40 = 90 places (no rule), 60 allocated, none parked.
     Given "Client A" has a hub "North" with physical capacity 50 and no rule capacity
@@ -292,7 +292,7 @@ Feature: Configure quotas and rules of use (WW-23)
       | 10   | 60  | 200    | HUB_MARGIN_LOW | (none)                   | 10     | 60        |
       | 9    | 59  | 409    | (none)         | HUB_CAPACITY_BELOW_FLEET | none   | 90        |
 
-  @REQ_WW-23 @AC4 @TEST_pending
+  @REQ_WW-23 @AC4 @TEST_WW-190
   Scenario Outline: Rule capacity 0 only for an empty hub, and only if BR23 still holds
     # FR-014, XD-03.
     Given "Client A" has a hub "North" with physical capacity 20 and no rule capacity
@@ -309,7 +309,7 @@ Feature: Configure quotas and rules of use (WW-23)
       | 40    | 30 | 1      | 409    | HUB_CAPACITY_BELOW_OCCUPANCY | 20        |
       | 20    | 30 | 0      | 409    | HUB_CAPACITY_BELOW_FLEET     | 20        |
 
-  @REQ_WW-23 @AC4 @TEST_pending
+  @REQ_WW-23 @AC4 @TEST_WW-190
   Scenario: Clearing the rule capacity makes the effective capacity the physical one, still warning if the margin is low
     # C goes from 50 + 15 = 65 to 50 + 20 = 70; 0.75 x 70 = 52.5 < 60, so the warning stays.
     Given "Client A" has a hub "North" with physical capacity 50 and no rule capacity
@@ -328,7 +328,7 @@ Feature: Configure quotas and rules of use (WW-23)
   # AC6 - only the organization's client manager changes (and reads) its values
   # ---------------------------------------------------------------------------------------------------------------
 
-  @REQ_WW-23 @AC6 @TEST_pending
+  @REQ_WW-23 @AC6 @TEST_WW-192
   Scenario Outline: Callers other than the organization's client manager are refused and nothing changes
     Given "Client A" has 3 allocated vehicles
     And the department "Administration" has configured quota 2
@@ -354,7 +354,7 @@ Feature: Configure quotas and rules of use (WW-23)
       | a platform admin only           | change the maximum duration to 90 minutes             | 403    |
       | an anonymous caller             | read the rules                                        | 401    |
 
-  @REQ_WW-23 @AC6 @TEST_pending
+  @REQ_WW-23 @AC6 @TEST_WW-192
   Scenario Outline: Another organization's ids give the same not found as random ids
     Given I am signed in as a client manager of "Client B"
     When I <operation> using the id of "Client A"'s <resource>

@@ -686,4 +686,47 @@ class ProvisioningIT {
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class)
                 .hasMessageContaining("fk_membership_account");
     }
+
+    @Test
+    void operatorMembersByRoleExcludeTheSameRoleInAClientOrganization() {
+        String operatorTech = "op-tech-" + suffix;
+        String clientTech = "client-tech-" + suffix;
+        UUID operator =
+                jdbc.sql("SELECT id FROM organization WHERE kind = 'OPERATOR'")
+                        .query(UUID.class)
+                        .single();
+        account(operatorTech);
+        jdbc.sql(
+                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
+                .params(operatorTech, operator)
+                .update();
+        account(clientTech);
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
+                                .params(clientTech, clientA)
+                                .update())
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+        system(() -> {
+            assertThat(memberships.findOperatorMembersByRole(Role.TECHNICIAN))
+                    .extracting(m -> m.subject())
+                    .contains(operatorTech);
+            assertThat(memberships.findOperatorMembersByRole(Role.CLIENT_MANAGER))
+                    .extracting(m -> m.subject())
+                    .doesNotContain(managerA);
+            assertThat(memberships.findByRole(Role.CLIENT_MANAGER))
+                    .extracting(m -> m.subject())
+                    .contains(managerA);
+            return null;
+        });
+    }
+
+    @Test
+    void provisionAdminForClientMemberReturnsEmptyAndKeepsExistingMemberships() {
+        assertThat(memberships.provisionAdmin(managerA)).isEmpty();
+        assertThat(memberships.findBySubject(managerA))
+                .extracting(m -> m.role())
+                .containsExactly(Role.CLIENT_MANAGER);
+    }
 }

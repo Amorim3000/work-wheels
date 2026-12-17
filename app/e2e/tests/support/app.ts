@@ -22,8 +22,22 @@ export async function signInAs(page: Page, role: RoleName) {
   await expect(page.getByTestId('who')).toHaveText(PERSONAS[role].name);
 }
 
+/** The account details are their own page, opened from the person's name in the bar. */
+export async function openAccount(page: Page) {
+  await page.getByTestId('who').click();
+  await page.getByRole('link', { name: 'Account' }).click();
+  await expect(page).toHaveURL(/\/app\/account$/);
+}
+
+/**
+ * The app shows the sign-in page as soon as it submits the sign-out form, while the real sign-out (backend session, then the
+ * Authentik end-session and invalidation flow, then /login) is still under way. Returning at that point let the next navigation
+ * cancel it, so the first user was still signed in. Wait for the round trip to end at /login.
+ */
 export async function signOut(page: Page) {
+  await page.getByTestId('who').click();
   await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.waitForURL(/\/login$/);
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 }
 
@@ -93,5 +107,6 @@ export function dbSql(sql: string) {
 
 export function createAuthentikUser(username: string, password: string, groups: string[] = []) {
   const j = JSON.stringify;
-  akShell(`from authentik.core.models import User, Group\nu = User.objects.create(username=${j(username)}, name=${j(username)}, email=${j(username)})\nu.set_password(${j(password)})\nu.save()\nfor g in ${j(groups)}: u.ak_groups.add(Group.objects.get(name=g))`);
+  // Authentik 2026.11 stores passwords in a PasswordDevice; User.set_password() now raises.
+  akShell(`from authentik.core.models import User, Group\nfrom authentik.stages.password.models import PasswordDevice\nu = User.objects.create(username=${j(username)}, name=${j(username)}, email=${j(username)})\nPasswordDevice.set_password(u, ${j(password)})\nfor g in ${j(groups)}: u.ak_groups.add(Group.objects.get(name=g))`);
 }
