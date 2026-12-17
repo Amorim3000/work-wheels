@@ -149,7 +149,6 @@ public class CreateBooking {
             }
             Result created =
                     writeTx.execute(status -> executeCreateTx(cmd, parsed, fingerprint, hub, now));
-            lockSample.stop(meters.timer("workwheels.booking.lock_wait"));
             meters.counter("workwheels.booking.decisions", "outcome", "ACCEPTED").increment();
             return created;
         } catch (IdempotencyConflictSignal sig) {
@@ -180,6 +179,8 @@ public class CreateBooking {
         } catch (PessimisticLockingFailureException e) {
             meters.counter("workwheels.booking.decisions", "outcome", "BUSY").increment();
             throw e;
+        } finally {
+            lockSample.stop(meters.timer("workwheels.booking.lock_wait"));
         }
     }
 
@@ -205,7 +206,7 @@ public class CreateBooking {
         try {
             quota = useRules.lockQuota(departmentId);
         } catch (DepartmentNotFoundException e) {
-            throw new AccessDeniedException("Department not found for caller");
+            throw departmentAccessDenied();
         }
 
         // 3. Re-read rulesFor(org) INSIDE lockQuota for closed-rule consistency
@@ -334,7 +335,7 @@ public class CreateBooking {
             DepartmentQuota quota =
                     quotaQuery
                             .quotaOf(departmentId)
-                            .orElseThrow(() -> new DepartmentNotFoundException());
+                            .orElseThrow(CreateBooking::departmentAccessDenied);
             Instant start = parsed.effectiveStart(now);
             BookingInterval usage = BookingInterval.of(start, start.plus(parsed.duration()));
             List<BookingInterval> existing =
@@ -343,6 +344,10 @@ public class CreateBooking {
                     ? null
                     : new RefusalSignal(BookingRefusalCode.QUOTA_EXCEEDED, departmentId);
         });
+    }
+
+    static AccessDeniedException departmentAccessDenied() {
+        return new AccessDeniedException("Department not found for caller");
     }
 
     private static void validateRequest(

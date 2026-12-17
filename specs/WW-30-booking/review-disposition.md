@@ -1,6 +1,6 @@
 # Independent review disposition — WW-30
 
-Status at 2026-12-16. Test evidence is only claimed when captured in this worktree/composition; prior evidence is historical and does not apply to changed code. No independent QA approval of revised oracles is claimed.
+Status at 2026-12-17. Test evidence is only claimed when captured in this worktree/composition; prior evidence is historical and does not apply to changed code. No independent QA approval of revised oracles is claimed.
 
 | Finding | Disposition | Correction / executable evidence | State |
 |---|---|---|---|
@@ -31,3 +31,26 @@ Status at 2026-12-16. Test evidence is only claimed when captured in this worktr
 ## Final validation — 2026-12-16
 
 Final `make verify` passed in `/tmp/ww30-composition-recovered` using `/tmp/ww30-m2-isolated`: backend 1,043 tests, zero failures/errors/skips; frontend 250 tests and production build; simulator 6 tests; setup-env, Prometheus and strict docs checks passed. Pertinent real-stack Playwright booking tests passed 4/4. Full PIT on the revised domain killed 99/99 mutants (94% mutated-class line coverage, 100% strength); focused request-policy PIT killed 27/27. The 200×50 last-vehicle test passed, and the isolated lock/constraint negative control failed as expected (five acceptances where one was allowed). PICT quota matrix passed all 96 rows. The full 120-test E2E suite and uniform seeded-mutant C-vs-C+A campaign were not run.
+
+## Nuno review correction — PR #123 review 6381123604 and Xray comment 7787935520
+
+| Finding | Correction | Executable evidence | State |
+|---|---|---|---|
+| WW-109 maximum boundary | Same Xray-tagged scenario accepts the fixture maximum of 90 minutes, then refuses 91 minutes with HTTP 422 `MAX_DURATION`; persisted employee booking count remains exactly one. | Focused `AcceptanceIT`: scenario passed. | Implemented and focused-pass |
+| WW-110 quota and adjacency | Added an at-capacity simultaneous refusal (`QUOTA_EXCEEDED`, one stored booking) and a separate quota-1 case accepting adjacent half-open intervals on separate vehicles. | Both focused `AcceptanceIT` scenarios passed. | Implemented and focused-pass |
+| WW-111 turnaround | With the approved 10-minute turnaround, end + 9 returns HTTP 409 `OVERLAP`; end + 10 is accepted. Final persisted count is two. | Focused `AcceptanceIT` scenario passed. | Implemented and focused-pass |
+| WW-112 quota race | Kept the last-vehicle race and added a same-department race for the final quota slot; the independent committed-row oracle requires one booking and outcomes `accepted` + `QUOTA_EXCEEDED`. | Both focused `AcceptanceIT` scenarios passed. | Implemented and focused-pass |
+| WW-113 updated eligibility/battery/time rules | Added inactive, maintenance, foreign-organization hub, immediate 19% refusal/20% acceptance, 4-minute refusal/5-minute acceptance, and exact 30-day acceptance/31-day refusal. Department-level type eligibility was not restored. Cucumber's fixed test clock makes temporal boundaries deterministic. | Eight tagged `AcceptanceIT` scenarios passed; expected HTTP codes and stored-row counts asserted for refusals. | Implemented and focused-pass |
+| WW-238 BR20 rev. 2 | Added Nuno's exact example values and asserts the three sequential assignments B (90 min/80%), A (no prior/40%), C (30 min/95%). | Tagged `AcceptanceIT` scenario passed. | Implemented and focused-pass |
+| `workwheels.booking.lock_wait` | Moved timer stop to `finally` so accepted, refused and busy attempts are recorded. | `ReviewProbe2IT`: quota refusal and contended HTTP timeout assert the timer count increments; class passed 9/9. | Implemented and regression-pass |
+| Admission probe missing-department exception | Both the quota-lock path and fast admission probe use the same `AccessDeniedException` factory/message. | `CreateBookingAccessDeniedTest` passed 1/1 after the global run. | Implemented; focused regression passed |
+
+Focused acceptance command used the recovered integration composition and isolated Maven cache. It reported 398 discovered, 15 executed, 383 filtered/skipped, zero failures and zero errors. `ReviewProbe2IT` reported 9/9. The focused missing-department exception regression reported 1/1. Neither run updates Jira or Xray; all keys remain local tags pending QA import/execution.
+
+## Final validation attempt — 2026-12-17
+
+The single global `make verify` used `/tmp/ww30-composition-recovered` and Maven cache `/tmp/ww30-m2-isolated`. Spotless, frontend lint/typecheck and Ruff passed; Surefire passed 864/864. Failsafe ran 1,054 tests and reported 6 failures, 57 errors, 0 skipped. The 398-scenario `AcceptanceIT` had 5 failures and 57 errors from organization/account scenarios after Authentik refused connections at `localhost:9000`, leaving invalid Mockito matcher state in `AccountSteps.forgetIdentityProviderState`. The other failure was the existing `BookingConcurrencyIT.slo4LastDepartmentQuotaSlot200ConcurrentAttemptsProducesAtMostOneBookingAndZeroOverruns`: final booking outcomes passed, but its secondary assertion that a PostgreSQL lock wait was observed failed. The revised booking scenarios ran successfully, `ReviewProbe2IT` passed 9/9, `BookingPictApiIT` passed 6/6 and `CreateBookingIT` passed 16/16. Because `make verify` stopped at the backend integration target, frontend build/tests, simulator, scripts and strict documentation build were not reached. The focused `CreateBookingAccessDeniedTest` passed 1/1 after that run. No global rerun was made.
+
+## Remaining external integration holds
+
+The head-compilation and merge/migration-order blockers reported by Nuno depend on the #114–#117 integration stack. Per request, this correction did not merge or rebase that stack, resolve integration conflicts, or renumber V22. Those checks must be revisited on the final integrated SHA by the branch owners. The global verification result is recorded in `handoff.md`.

@@ -6,6 +6,7 @@ import com.jayway.jsonpath.JsonPath;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -33,9 +34,15 @@ public class BookingSteps {
     private final TransactionTemplate tx;
     private final FleetApi fleet;
     private final CreateBooking createBooking;
+    private final Clock clock;
     private UUID hubId;
     private UUID organizationId;
     private UUID departmentId;
+    private UUID vehicleId;
+    private UUID br20NoHistoryVehicleId;
+    private UUID br20LongGapVehicleId;
+    private UUID br20ShortGapVehicleId;
+    private String vehicleType;
     private String employee;
     private Instant start;
     private List<String> raceOutcomes = List.of();
@@ -46,12 +53,14 @@ public class BookingSteps {
             JdbcClient jdbc,
             TransactionTemplate tx,
             FleetApi fleet,
-            CreateBooking createBooking) {
+            CreateBooking createBooking,
+            Clock clock) {
         this.api = api;
         this.jdbc = jdbc;
         this.tx = tx;
         this.fleet = fleet;
         this.createBooking = createBooking;
+        this.clock = clock;
     }
 
     @Given("a client employee has a hub with an available {string} vehicle")
@@ -60,6 +69,7 @@ public class BookingSteps {
         OrganizationFixtures.Org organization =
                 fixtures.client("WW-30 Cucumber " + UUID.randomUUID());
         organizationId = organization.id();
+        vehicleType = type;
         departmentId = organization.defaultDepartment();
         employee =
                 fixtures.member(
@@ -78,18 +88,20 @@ public class BookingSteps {
             jdbc.sql(
                             "INSERT INTO use_rules (organization_id, max_duration_minutes, min_battery_percent,"
                                     + " turnaround_minutes, no_show_minutes, version, updated_at, updated_by)"
-                                    + " VALUES (?, 90, 30, 20, 5, 0, now(), NULL)")
+                                    + " VALUES (?, 90, 20, 10, 5, 0, now(), NULL)")
                     .param(organizationId)
                     .update();
             jdbc.sql("UPDATE department SET quota = 2 WHERE id = ?").param(departmentId).update();
             return null;
         });
-        fleet.registerIfAbsent(
-                "WW-30-" + UUID.randomUUID().toString().substring(0, 8),
-                type,
-                Map.of("model", "Synthetic booking vehicle"),
-                organizationId,
-                hubId);
+        vehicleId =
+                fleet.registerIfAbsent(
+                                "WW-30-" + UUID.randomUUID().toString().substring(0, 8),
+                                type,
+                                Map.of("model", "Synthetic booking vehicle"),
+                                organizationId,
+                                hubId)
+                        .id();
         api.signInWithToken(TestTokens.token(employee, "work-wheels-employee"));
         api.send("GET", "/api/v1/me", null);
         assertThat(api.last().statusCode())
@@ -101,7 +113,39 @@ public class BookingSteps {
 
     @When("I request a {int} minute booking at that hub")
     public void requestBooking(int duration) {
-        start = Instant.now().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
+        start = clock.instant().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
+        sendBooking(start, duration);
+    }
+
+    @When("I request a booking starting {int} minutes from now for {int} minutes")
+    public void requestAtMinutesFromNow(int leadMinutes, int duration) {
+        start = clock.instant().plus(Duration.ofMinutes(leadMinutes));
+        sendBooking(start, duration);
+    }
+
+    @When("I request another 30 minute booking at the same interval")
+    public void requestSameIntervalAgain() {
+        sendBooking(start, 30);
+    }
+
+    @When("I request a 30 minute booking at the configured BR20 start")
+    public void requestAtConfiguredBr20Start() {
+        sendBooking(start, 30);
+    }
+
+    @When("I request an immediate booking for {int} minutes")
+    public void requestImmediately(int duration) {
+        String body =
+                """
+                {"hubId":"%s","type":"%s","start":"now","durationMinutes":%d}
+                """
+                        .formatted(hubId, vehicleType, duration);
+        api.send("POST", "/api/v1/bookings", body);
+    }
+
+    @When("I request a booking starting {int} days from now for {int} minutes")
+    public void requestAtDaysFromNow(int days, int duration) {
+        start = clock.instant().plus(Duration.ofDays(days));
         sendBooking(start, duration);
     }
 
@@ -128,12 +172,160 @@ public class BookingSteps {
 
     @When("I request another {int} minute booking after the turnaround at that hub")
     public void requestAfterTurnaround(int duration) {
-        sendBooking(start.plus(Duration.ofMinutes(50)), duration);
+        sendBooking(start.plus(Duration.ofMinutes(40)), duration);
+    }
+
+    @When("I request another booking {int} minutes after the first booking ends")
+    public void requestAfterTurnaroundMinutes(int minutes) {
+        sendBooking(start.plus(Duration.ofMinutes(30L + minutes)), 30);
+    }
+
+    @When(
+            "I request another booking {int} minutes after the first booking ends on a different vehicle")
+    public void requestAdjacentOnDifferentVehicle(int minutes) {
+        registerVehicle("quota-adjacent");
+        sendBooking(start.plus(Duration.ofMinutes(30L + minutes)), 30);
+    }
+
+    @When("I create a second vehicle for this hub")
+    public void createSecondVehicle() {
+        registerVehicle("second");
+    }
+
+    private UUID registerVehicle(String label) {
+        return fleet.registerIfAbsent(
+                        "WW-30-" + label + "-" + UUID.randomUUID().toString().substring(0, 8),
+                        vehicleType,
+                        Map.of("model", "Synthetic booking vehicle"),
+                        organizationId,
+                        hubId)
+                .id();
+    }
+
+    @When("I set the department quota to {int}")
+    public void setDepartmentQuota(int quota) {
+        new OrganizationFixtures(jdbc, tx)
+                .system(() -> {
+                    jdbc.sql("UPDATE department SET quota = ? WHERE id = ?")
+                            .params(quota, departmentId)
+                            .update();
+                    return null;
+                });
+    }
+
+    @When("the available vehicle is inactive")
+    public void deactivateVehicle() {
+        systemUpdate("UPDATE vehicle SET active = false WHERE id = ?", vehicleId);
+    }
+
+    @When("the available vehicle is under maintenance")
+    public void putVehicleInMaintenance() {
+        systemUpdate("UPDATE vehicle SET state = 'MAINTENANCE' WHERE id = ?", vehicleId);
+    }
+
+    @When("the available vehicle battery is {int} percent")
+    public void setVehicleBattery(int percent) {
+        setBattery(vehicleId, percent);
+    }
+
+    private void setBattery(UUID vehicle, int percent) {
+        Instant observed = clock.instant();
+        new OrganizationFixtures(jdbc, tx)
+                .system(() -> {
+                    jdbc.sql(
+                                    "INSERT INTO vehicle_telemetry_state (vehicle_id, battery_percent, hub_id, locked, fault_codes, observed_at, received_at) "
+                                            + "VALUES (?, ?, ?, false, '{}', ?, ?) ON CONFLICT (vehicle_id) DO UPDATE SET "
+                                            + "battery_percent = EXCLUDED.battery_percent, hub_id = EXCLUDED.hub_id, locked = false, "
+                                            + "fault_codes = '{}', observed_at = EXCLUDED.observed_at, received_at = EXCLUDED.received_at")
+                            .params(
+                                    vehicle,
+                                    percent,
+                                    hubId.toString(),
+                                    java.sql.Timestamp.from(observed),
+                                    java.sql.Timestamp.from(observed))
+                            .update();
+                    return null;
+                });
+    }
+
+    private void systemUpdate(String sql, Object... params) {
+        new OrganizationFixtures(jdbc, tx)
+                .system(() -> {
+                    jdbc.sql(sql).params(params).update();
+                    return null;
+                });
+    }
+
+    @When("I lower the department quota to {int}")
+    public void lowerQuota(int quota) {
+        setDepartmentQuota(quota);
+    }
+
+    @When("two requests race for the last quota slot")
+    public void twoRequestsRaceForLastQuotaSlot() throws Exception {
+        registerVehicle("quota-race");
+        setDepartmentQuota(1);
+        start = clock.instant().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch go = new CountDownLatch(1);
+            var first = pool.submit(() -> raceRequest(employee, departmentId, ready, go));
+            var second = pool.submit(() -> raceRequest(employee, departmentId, ready, go));
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            go.countDown();
+            raceOutcomes =
+                    List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @When("I create three vehicles with the BR20 example batteries and gaps")
+    public void createBr20Example() {
+        start = clock.instant().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
+        UUID a = vehicleId;
+        UUID b = registerVehicle("br20-b");
+        UUID c = registerVehicle("br20-c");
+        br20NoHistoryVehicleId = a;
+        br20LongGapVehicleId = b;
+        br20ShortGapVehicleId = c;
+        setDepartmentQuota(3);
+        setBattery(a, 40);
+        setBattery(b, 80);
+        setBattery(c, 95);
+        insertPriorBooking(b, start.minus(Duration.ofMinutes(90)));
+        insertPriorBooking(c, start.minus(Duration.ofMinutes(30)));
+    }
+
+    private void insertPriorBooking(UUID vehicle, Instant end) {
+        Instant priorStart = end.minus(Duration.ofMinutes(30));
+        new OrganizationFixtures(jdbc, tx)
+                .system(() -> {
+                    jdbc.sql(
+                                    "INSERT INTO booking (id, organization_id, department_id, subject, hub_id, destination_hub_id, vehicle_id, vehicle_type, status, cancel_reason, start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version, max_duration_min, min_battery_pct, no_show_min, deposit_cents, deposit_currency, client_request_id, request_fingerprint, created_at, status_changed_at, version) "
+                                            + "VALUES (?, ?, ?, ?, ?, NULL, ?, ?, 'CONFIRMED', NULL, ?, ?, ?, ?, ?, 0, 90, 20, 5, 0, 'EUR', NULL, NULL, now(), NULL, 0)")
+                            .params(
+                                    UUID.randomUUID(),
+                                    organizationId,
+                                    departmentId,
+                                    employee,
+                                    hubId,
+                                    vehicle,
+                                    vehicleType,
+                                    java.sql.Timestamp.from(priorStart),
+                                    java.sql.Timestamp.from(end),
+                                    java.sql.Timestamp.from(end),
+                                    java.sql.Timestamp.from(end.plus(Duration.ofMinutes(10))),
+                                    java.sql.Timestamp.from(end))
+                            .update();
+                    return null;
+                });
     }
 
     @When("I request a booking starting 4 minutes from now")
     public void requestInsideMinimumLead() {
-        sendBooking(Instant.now().plusSeconds(240), 30);
+        sendBooking(clock.instant().plusSeconds(240), 30);
     }
 
     @Then("the validation response names field {string}")
@@ -148,7 +340,7 @@ public class BookingSteps {
             jdbc.sql("UPDATE department SET quota = 1 WHERE id = ?").param(departmentId).update();
             return null;
         });
-        start = Instant.now().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
+        start = clock.instant().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
         sendBooking(start, 30);
         assertThat(api.last().statusCode()).isEqualTo(201);
         sendBooking(start, 30);
@@ -178,7 +370,7 @@ public class BookingSteps {
                     .update();
             return null;
         });
-        start = Instant.now().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
+        start = clock.instant().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
         String body =
                 """
                 {"hubId":"%s","type":"ELECTRIC_BIKE","start":"%s","durationMinutes":30}
@@ -204,7 +396,7 @@ public class BookingSteps {
                     .update();
             return null;
         });
-        start = Instant.now().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
+        start = clock.instant().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
 
         var pool = Executors.newFixedThreadPool(2);
         try {
@@ -261,6 +453,60 @@ public class BookingSteps {
                                         .query(Integer.class)
                                         .single());
         assertThat(committed).isEqualTo(1);
+    }
+
+    @Then("exactly one race request is accepted and one is refused for the quota")
+    public void raceHasOneQuotaSlot() {
+        assertThat(raceOutcomes).containsExactlyInAnyOrder("accepted", "QUOTA_EXCEEDED");
+        int committed =
+                new OrganizationFixtures(jdbc, tx)
+                        .system(() ->
+                                jdbc.sql(
+                                                "SELECT count(*) FROM booking WHERE organization_id = ? AND start_at = ?")
+                                        .params(organizationId, java.sql.Timestamp.from(start))
+                                        .query(Integer.class)
+                                        .single());
+        assertThat(committed).isEqualTo(1);
+    }
+
+    @Then("the selected vehicle is the BR20 90 minute gap candidate")
+    public void selectedBr20Vehicle() {
+        assertThat(UUID.fromString((String) JsonPath.read(api.last().body(), "$.vehicle.id")))
+                .isEqualTo(br20LongGapVehicleId);
+    }
+
+    @Then("the selected vehicle is the BR20 no-history candidate")
+    public void selectedBr20NoHistoryVehicle() {
+        assertThat(UUID.fromString((String) JsonPath.read(api.last().body(), "$.vehicle.id")))
+                .isEqualTo(br20NoHistoryVehicleId);
+    }
+
+    @Then("the selected vehicle is the BR20 30 minute gap candidate")
+    public void selectedBr20ShortGapVehicle() {
+        assertThat(UUID.fromString((String) JsonPath.read(api.last().body(), "$.vehicle.id")))
+                .isEqualTo(br20ShortGapVehicleId);
+    }
+
+    @Then("no booking was created")
+    public void noBookingWasCreated() {
+        assertBookingCount(0);
+    }
+
+    @Then("exactly {int} bookings were created")
+    public void exactlyBookingsWereCreated(int expected) {
+        assertBookingCount(expected);
+    }
+
+    private void assertBookingCount(int expected) {
+        int count =
+                new OrganizationFixtures(jdbc, tx)
+                        .system(() ->
+                                jdbc.sql(
+                                                "SELECT count(*) FROM booking WHERE organization_id = ? AND subject = ?")
+                                        .params(organizationId, employee)
+                                        .query(Integer.class)
+                                        .single());
+        assertThat(count).isEqualTo(expected);
     }
 
     @Then("the booking response is {int} and has status {string}")

@@ -3,6 +3,7 @@ package pt.ua.workwheels.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,7 @@ class ReviewProbe2IT {
     @Autowired private VehicleBookingsQuery vehicleBookings;
     @Autowired private QuotaUsageQuery quotaUsage;
     @Autowired private ReassignmentSweep sweep;
+    @Autowired private MeterRegistry meters;
 
     @Autowired private pt.ua.workwheels.fleet.application.VehicleService vehicleService;
     @Autowired private pt.ua.workwheels.booking.application.CreateBooking createBooking;
@@ -128,6 +130,7 @@ class ReviewProbe2IT {
 
     @Test
     void lockTimeoutOverHttpIs503() throws Exception {
+        long lockSamplesBefore = meters.timer("workwheels.booking.lock_wait").count();
         String start = Instant.now().plusSeconds(86_400).toString();
         var held = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
@@ -159,6 +162,8 @@ class ReviewProbe2IT {
                                                     bookingJson(hubId, "ELECTRIC_BIKE", start, 30)))
                             .andReturn();
             assertThat(r.getResponse().getStatus()).isEqualTo(503);
+            assertThat(meters.timer("workwheels.booking.lock_wait").count())
+                    .isGreaterThan(lockSamplesBefore);
             assertThat(r.getResponse().getHeader(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
             assertThat(
                             (String)
@@ -190,6 +195,26 @@ class ReviewProbe2IT {
             holder.get();
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void quotaRefusalIsIncludedInLockWaitMetric() throws Exception {
+        long lockSamplesBefore = meters.timer("workwheels.booking.lock_wait").count();
+        system("UPDATE department SET quota = 0 WHERE id = ?", org.defaultDepartment());
+
+        var response = book(Instant.now().plusSeconds(86_400).toString(), 30);
+
+        assertThat(response.getResponse().getStatus()).isEqualTo(409);
+        assertThat(read(response, "$.code")).isEqualTo("QUOTA_EXCEEDED");
+        assertThat(meters.timer("workwheels.booking.lock_wait").count())
+                .isGreaterThan(lockSamplesBefore);
+        assertThat(
+                        db.system(() ->
+                                jdbc.sql("SELECT count(*) FROM booking WHERE subject = ?")
+                                        .param(employee)
+                                        .query(Long.class)
+                                        .single()))
+                .isZero();
     }
 
     @Test
