@@ -3,10 +3,10 @@ package pt.ua.workwheels.acceptance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
+import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -34,7 +34,7 @@ public class BookingSteps {
     private final TransactionTemplate tx;
     private final FleetApi fleet;
     private final CreateBooking createBooking;
-    private final Clock clock;
+    private final AcceptanceClock clock;
     private UUID hubId;
     private UUID organizationId;
     private UUID departmentId;
@@ -54,7 +54,7 @@ public class BookingSteps {
             TransactionTemplate tx,
             FleetApi fleet,
             CreateBooking createBooking,
-            Clock clock) {
+            AcceptanceClock clock) {
         this.api = api;
         this.jdbc = jdbc;
         this.tx = tx;
@@ -63,8 +63,13 @@ public class BookingSteps {
         this.clock = clock;
     }
 
+    /**
+     * Booking scenarios run against one pinned instant so lead-time and horizon boundaries are
+     * exact.
+     */
     @Given("a client employee has a hub with an available {string} vehicle")
     public void employeeHasAvailableVehicle(String type) {
+        clock.pin();
         OrganizationFixtures fixtures = new OrganizationFixtures(jdbc, tx);
         OrganizationFixtures.Org organization =
                 fixtures.client("WW-30 Cucumber " + UUID.randomUUID());
@@ -216,6 +221,31 @@ public class BookingSteps {
     @When("the available vehicle is inactive")
     public void deactivateVehicle() {
         systemUpdate("UPDATE vehicle SET active = false WHERE id = ?", vehicleId);
+    }
+
+    @After
+    public void releaseClock() {
+        clock.release();
+    }
+
+    @When("the available vehicle is allocated to another organization")
+    public void allocateVehicleToAnotherOrganization() {
+        OrganizationFixtures.Org foreign =
+                new OrganizationFixtures(jdbc, tx).client("WW-30 foreign " + UUID.randomUUID());
+        systemUpdate(
+                "UPDATE vehicle SET organization_id = ? WHERE id = ?", foreign.id(), vehicleId);
+    }
+
+    @Then("the available vehicle has no booking")
+    public void availableVehicleHasNoBooking() {
+        int count =
+                new OrganizationFixtures(jdbc, tx)
+                        .system(() ->
+                                jdbc.sql("SELECT count(*) FROM booking WHERE vehicle_id = ?")
+                                        .param(vehicleId)
+                                        .query(Integer.class)
+                                        .single());
+        assertThat(count).isZero();
     }
 
     @When("the available vehicle is under maintenance")

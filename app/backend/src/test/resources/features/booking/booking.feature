@@ -94,11 +94,13 @@ Feature: Book a vehicle (WW-30)
     And no booking was created
 
   @TEST_WW-113 @AC6
-  Scenario: A hub owned by another organization cannot be booked
+  Scenario: A vehicle at my hub that is allocated to another organization is never assigned
     Given a client employee has a hub with an available "ELECTRIC_BIKE" vehicle
-    When I request a booking at a hub owned by another organization
-    Then the booking response is 404 with code "HUB_NOT_FOUND"
+    When the available vehicle is allocated to another organization
+    And I request a 30 minute booking at that hub
+    Then the booking response is 409 with code "VEHICLE_UNAVAILABLE"
     And no booking was created
+    And the available vehicle has no booking
 
   @TEST_WW-113 @AC6
   Scenario: Immediate use refuses battery below 20 percent and accepts the threshold
