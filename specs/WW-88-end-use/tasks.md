@@ -34,7 +34,7 @@
 ## Phase 4: billing hand-off (US3, US6)
 
 - [x] T040 `Settlement.onTripEnded` queues the WW-87 release intent in the caller transaction, counts `NOTHING_HELD`, and performs no provider call. `DepositsContractIT.tripEndSettlementQueuesOneDatabaseIntentWithoutCallingStripe` calls settlement twice against a succeeded hold and verifies `QUEUED` then `ALREADY_QUEUED`, one `PENDING` release intent and zero Stripe stub requests; focused `DepositsContractIT` passed 7/7.
-- [~] T041 Partial: provider-stub release failure (HTTP 500) leaves the release `PENDING`; the real `Reconciler` retries with the same key and settles it. Provider refusal/timeout/slow-response timing and process restart between commit/call remain pending.
+- [~] T041 Partial: provider-stub release failure (HTTP 500) leaves the release `PENDING`; the real `Reconciler` retries with the same key and settles it. `DepositsContractIT` also verifies an expired pending hold with no provider intent closes the hold and release rows without calling Stripe. Provider refusal/timeout/slow-response timing and process restart between commit/call remain pending.
 - [~] T042 Lifecycle and overdue/read ports plus recovered/overdue transitions are implemented; race/idempotency and history contract tests remain pending.
 - [~] T043 Partial: completed-trip query and reporting adapter exist; `EndTripConcurrencyIT.endRouteReturnsCompletedTripFacts` verifies HTTP completion returns `COMPLETED`, `actualEnd`, `endHubId`, and parks the vehicle. `completedTripFactsStayScopedToTheRequestedOrganizationInSystemScope` also verifies the `CompletedTrips` organization argument remains enforced in all-organizations scope (class passed 7/7). Time-window/reporting boundary tests remain pending because the predicate in `completed-trip-facts.md` conflicts with its planned boundary oracle; see the story spec for the recorded contradiction.
 
@@ -72,6 +72,12 @@
 - `EndTripServiceTest.completedReturnIsIdempotentAtTheSameHubAndRefusesAnotherHub` passed; `fullHubCommitsOneExtensionAndReturnsAlternativesOnEveryRetry` verifies a repeated `HUB_FULL` response does not grant another extension. Concurrent request coverage remains open.
 - `DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` now exercises the real `Reconciler` for failed and successful retry attempts; the integration class passed all four tests.
 - `EndTripConcurrencyIT.simultaneousEndRequestsCompleteAndReturnTheTripExactlyOnce` passed on Testcontainers PostgreSQL: two synchronized end calls returned the completed trip, produced exactly one `TRIP_ENDED` lifecycle row, and left the vehicle available at a hub with capacity 1.
+
+## Continuation checkpoint — 2026-12-17
+
+- Resumed from `cd41d6c` with 16 local commits ahead of origin. `DepositsContractIT` passed 11/11; its additional recovery case proves that an expired pending hold without a provider reference closes without an outbound Stripe request.
+- The focused billing and booking suites were run only; the already known global integration failures were not rerun. No WW-88 production changes were needed for this continuation.
+- Stripe test-mode execution, QA oracle approval, Xray split/import, independent human review and PO/QA acceptance remain external and do not prevent review preparation.
 - `EndTripConcurrencyIT` now passes 3/3: the concurrent end oracle plus the two cross-organization service/RLS boundaries in T035. The isolation assertions verify no fleet state change on refusal; HTTP route-level tenant contracts remain pending.
 - Route-level follow-up: `EndTripConcurrencyIT` now passes 5/5, including HTTP 404 responses `TRIP_NOT_FOUND`/`HUB_NOT_FOUND` for the two cross-organization cases. The HTTP contract exposed an RLS bug: the initial end-trip reads ran outside a transaction and were hidden from even the owner. `EndTripService` now performs trip/hub validation reads in read-only tenant transactions before the write transaction. Explicit non-BYPASSRLS role verification remains open.
 - Completed-return route follow-up: `EndTripConcurrencyIT` passes 6/6. The success route returns persisted `COMPLETED` trip facts (`actualEnd` and `endHubId`) and leaves the vehicle `AVAILABLE`; completed-read time-window/reporting boundary cases remain pending.
