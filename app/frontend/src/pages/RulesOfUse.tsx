@@ -98,7 +98,11 @@ function Message({ result }: { result: Result | null }) {
   );
 }
 
-const num = (v: string) => (v.trim() === "" ? undefined : Number(v));
+function parseOptionalNumber(v: string): { valid: true; value: number | undefined } | { valid: false } {
+  if (v.trim() === "") return { valid: true, value: undefined };
+  const n = Number(v);
+  return Number.isFinite(n) ? { valid: true, value: n } : { valid: false };
+}
 
 function RulesForm({ rules, onSaved }: { rules: Rules; onSaved: () => void }) {
   const initial = {
@@ -127,14 +131,27 @@ function RulesForm({ rules, onSaved }: { rules: Rules; onSaved: () => void }) {
 
   async function save() {
     setResult(null);
+    const parsed = {
+      maxDurationMinutes: parseOptionalNumber(form.maxDurationMinutes),
+      minBatteryPercent: parseOptionalNumber(form.minBatteryPercent),
+      turnaroundMinutes: parseOptionalNumber(form.turnaroundMinutes),
+      noShowMinutes: parseOptionalNumber(form.noShowMinutes),
+    };
+    const invalidFields: FieldError[] = (Object.keys(parsed) as (keyof typeof parsed)[])
+      .filter((k) => !parsed[k].valid)
+      .map((field) => ({ field, message: "Enter a number." }));
+    if (invalidFields.length > 0) {
+      setResult({ ok: false, text: "Check the highlighted fields.", fields: invalidFields });
+      return;
+    }
     try {
       const saved = await api<Rules>(`/api/v1/organizations/${rules.organizationId}/rules`, {
         method: "PUT",
         body: {
-          maxDurationMinutes: num(form.maxDurationMinutes),
-          minBatteryPercent: num(form.minBatteryPercent),
-          turnaroundMinutes: num(form.turnaroundMinutes),
-          noShowMinutes: num(form.noShowMinutes),
+          maxDurationMinutes: parsed.maxDurationMinutes.valid ? parsed.maxDurationMinutes.value : undefined,
+          minBatteryPercent: parsed.minBatteryPercent.valid ? parsed.minBatteryPercent.value : undefined,
+          turnaroundMinutes: parsed.turnaroundMinutes.valid ? parsed.turnaroundMinutes.value : undefined,
+          noShowMinutes: parsed.noShowMinutes.valid ? parsed.noShowMinutes.value : undefined,
           version,
         },
       });
@@ -180,10 +197,19 @@ function QuotaForm({ department, onSaved }: { department: Department; onSaved: (
   }
   async function save() {
     setResult(null);
+    const parsed = parseOptionalNumber(value);
+    if (!parsed.valid) {
+      setResult({
+        ok: false,
+        text: "Check the highlighted fields.",
+        fields: [{ field: "quota", message: "Enter a number." }],
+      });
+      return;
+    }
     try {
       const saved = await api<Quota>(`/api/v1/departments/${department.id}/quota`, {
         method: "PUT",
-        body: { quota: num(value) },
+        body: { quota: parsed.value },
       });
       setResult({ ok: true, text: `Quota of ${department.name} is now ${saved.configuredQuota}.` });
       onSaved();
@@ -286,7 +312,16 @@ function RuleCapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void send(value.trim() === "" ? undefined : Number(value));
+        const parsed = parseOptionalNumber(value);
+        if (!parsed.valid) {
+          setResult({
+            ok: false,
+            text: "Check the highlighted fields.",
+            fields: [{ field: "ruleCapacity", message: "Enter a number." }],
+          });
+          return;
+        }
+        void send(parsed.value);
       }}
       aria-label={`Rule capacity of ${hub.name}`}
       className="inline"
@@ -294,7 +329,12 @@ function RuleCapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
     >
       <label>
         Rule capacity for {hub.name} (physical {hub.physicalCapacity})
-        <input inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} />
+        <input
+          inputMode="numeric"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          aria-invalid={result?.fields?.some((f) => f.field === "ruleCapacity") || undefined}
+        />
       </label>
       <button aria-disabled={busy}>Save rule capacity</button>
       <button type="button" aria-disabled={busy} onClick={() => void send(null)}>
