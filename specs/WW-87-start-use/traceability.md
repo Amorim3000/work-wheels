@@ -75,7 +75,7 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 
 ## T041 focused no-show evidence — 2026-12-17
 
-`BookingClockIT` passed 1/1 against PostgreSQL with an injected fixed clock. An expired `STARTING` trip was failed as `BOOKING_RELEASED`; its booking became `RELEASED`, its reserved vehicle became `AVAILABLE`, exactly one deposit release was queued, and hub occupancy returned to zero. This exercises the no-show outcome path, but does not cover C-01/C-02's 200-iteration start/no-show latch race or the explicit two-organization clock candidate-listing oracle; T041 remains partial.
+`BookingClockIT` passed 2/2 against PostgreSQL with an injected fixed clock. An expired `STARTING` trip was failed as `BOOKING_RELEASED`; its booking became `RELEASED`, its reserved vehicle became `AVAILABLE`, exactly one deposit release was queued, and hub occupancy returned to zero. A second organization with an expired confirmed booking was also processed by the same clock sweep, leaving booking `RELEASED` and vehicle `AVAILABLE`. This covers the two-organization candidate listing; C-01/C-02's 200-iteration start/no-show latch race remains pending, so T041 is partial.
 
 ## T011 ledger event-sequence property — 2026-12-17
 

@@ -65,8 +65,8 @@ Product decisions are the PO's direct authorization in this session and the link
 
 ## T041 no-show clock follow-up — 2026-12-17
 
-- Added `BookingClockIT` with a fixed test clock and synthetic PostgreSQL tenant/hub/booking/trip fixtures. The focused Failsafe report passed 1/1 and observed release of the expired booking, `START_FAILED:BOOKING_RELEASED` trip, available vehicle, one queued deposit release, and zero hub occupancy.
-- Updated T041 and traceability to partial: the 200-iteration latch race and explicit two-organization query-scope oracle have not been implemented or run.
+- Added `BookingClockIT` with a fixed test clock and synthetic PostgreSQL tenant/hub/booking/trip fixtures. Focused Failsafe passed 2/2: expiry release outcome and one sweep processing due bookings in two organizations.
+- T041 remains partial only for its 200-iteration start/no-show latch race; two-organization listing is covered.
 - This test was added after the red global `make verify`; it does not change or resolve that global result.
 - Added jqwik `LedgerEntryPropertiesTest.eventSequencesNeverLoseTheFrozenIdentityOrSucceedWithoutAProviderIntent`; 250 generated event sequences passed. The property checks frozen row identity/key/amount and forbids success without a provider reference. Together with `DepositsContractIT` duplicate/concurrent preparation evidence and the V23 unique constraint, T011 is marked complete.
 - Extended Stripe response validation to require a positive amount and compare every create/retrieve/confirm/cancel reply to the frozen ledger amount. PostgreSQL/WireMock contracts confirm a mismatching retrieve does not issue confirm and a mismatching confirm leaves the hold pending. `StripeClientTest` passed 8/8 and `DepositsContractIT` passed 10/10; T014 remains partial for the broader fault and redaction matrix.

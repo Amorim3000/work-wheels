@@ -149,4 +149,51 @@ class BookingClockIT {
                 .containsExactly("RELEASED", "START_FAILED:BOOKING_RELEASED", "AVAILABLE", "1");
         assertThat(fixtures.occupancy(hubId)).isEqualTo(0);
     }
+
+    @Test
+    void noShowCandidateSweepListsAndProcessesMoreThanOneOrganization() {
+        Org secondOrg = organizations.client("WW-87 second no-show organization");
+        UUID secondHub = fixtures.hub(secondOrg.id(), "Second no-show hub", 2);
+        UUID secondVehicle = fixtures.vehicle(secondOrg.id(), "RESERVED", true, null);
+        UUID secondBooking = UUID.randomUUID();
+        Instant start = NOW.minusSeconds(3600);
+        organizations.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO booking (id, organization_id, department_id, subject, hub_id, vehicle_id, vehicle_type,"
+                                    + " status, start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version,"
+                                    + " max_duration_min, min_battery_pct, no_show_min, deposit_cents, deposit_currency, status_changed_at)"
+                                    + " VALUES (?, ?, ?, ?, ?, ?, 'ELECTRIC_BIKE', 'CONFIRMED', ?, ?, ?, ?, ?, 0,"
+                                    + " 120, 20, 15, 2500, 'EUR', NULL)")
+                    .params(
+                            secondBooking,
+                            secondOrg.id(),
+                            secondOrg.defaultDepartment(),
+                            "ww87-noshow-second-" + UUID.randomUUID(),
+                            secondHub,
+                            secondVehicle,
+                            Timestamp.from(start),
+                            Timestamp.from(start.plusSeconds(2 * 3600L)),
+                            Timestamp.from(start.plusSeconds(2 * 3600L)),
+                            Timestamp.from(start.plusSeconds(2 * 3600L)),
+                            Timestamp.from(start.plusSeconds(15 * 60L)))
+                    .update();
+            return null;
+        });
+
+        clock.runOnce();
+
+        String[] result =
+                organizations.system(() ->
+                        new String[] {
+                            jdbc.sql("SELECT status FROM booking WHERE id=?")
+                                    .param(secondBooking)
+                                    .query(String.class)
+                                    .single(),
+                            jdbc.sql("SELECT state FROM vehicle WHERE id=?")
+                                    .param(secondVehicle)
+                                    .query(String.class)
+                                    .single()
+                        });
+        assertThat(result).containsExactly("RELEASED", "AVAILABLE");
+    }
 }
