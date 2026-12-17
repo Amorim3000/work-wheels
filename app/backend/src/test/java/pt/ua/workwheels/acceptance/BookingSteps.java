@@ -232,8 +232,14 @@ public class BookingSteps {
     public void allocateVehicleToAnotherOrganization() {
         OrganizationFixtures.Org foreign =
                 new OrganizationFixtures(jdbc, tx).client("WW-30 foreign " + UUID.randomUUID());
+        // V12 (fk_vehicle_current_hub): a vehicle leaves its hub before its allocation changes, so
+        // a vehicle of another organization can never have this hub as its current hub. Its latest
+        // telemetry still places it here with a fresh, sufficient battery.
         systemUpdate(
-                "UPDATE vehicle SET organization_id = ? WHERE id = ?", foreign.id(), vehicleId);
+                "UPDATE vehicle SET current_hub_id = NULL, organization_id = ? WHERE id = ?",
+                foreign.id(),
+                vehicleId);
+        setBattery(vehicleId, 80);
     }
 
     @Then("the available vehicle has no booking")
