@@ -128,6 +128,8 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 
 `BookingArchitectureTest.bookingDelegatesReturnCapacityAdmissionThroughFleet` forbids booking code from depending directly on `organization.api.HubCapacity`; end-trip acceptance must travel through Fleet's locked vehicle placement path and the shared capacity decision. `BookingArchitectureTest` passed 5/5. This supplements the existing module boundary rule; meter contract tests remain pending.
 
+`SettlementServiceTest.nothingHeldIsCountedAsASettlementAnomaly` passed 1/1 and verifies the `workwheels.billing.release.nothing_held` counter increments once when WW-88 hands off a return without a hold. Outcome and maintenance counters still lack direct contract tests.
+
 ## Latest global validation — 2026-12-16
 
 - `make verify` lint passed and 928 unit tests passed. Failsafe ran 1046 tests and reported 2 failures plus 393 Cucumber context errors. One failure was `VehicleReturnConcurrencyIT`'s assertion omitting the valid `ACCEPTED_WITH_MARGIN_WARNING`; that assertion was corrected, then both return concurrency tests passed focused (2/2). The other failure was the synthetic inventory expectation recorded in the existing validation log. The Cucumber root cause was PostgreSQL `FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute`.
