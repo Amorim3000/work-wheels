@@ -196,4 +196,58 @@ class BookingClockIT {
                         });
         assertThat(result).containsExactly("RELEASED", "AVAILABLE");
     }
+
+    @Test
+    void startRequestedBeforeNoShowDeadlineGetsTheApprovedFortyFiveSecondGrace() {
+        Instant deadline = NOW.minusSeconds(30);
+        organizations.system(() -> {
+            jdbc.sql("UPDATE booking SET no_show_deadline=? WHERE id=?")
+                    .params(Timestamp.from(deadline), bookingId)
+                    .update();
+            jdbc.sql("UPDATE trip SET start_requested_at=? WHERE id=?")
+                    .params(Timestamp.from(deadline.minusSeconds(1)), tripId)
+                    .update();
+            return null;
+        });
+
+        clock.runOnce();
+        assertThat(
+                        organizations.system(() ->
+                                jdbc.sql("SELECT status FROM booking WHERE id=?")
+                                        .param(bookingId)
+                                        .query(String.class)
+                                        .single()))
+                .isEqualTo("CONFIRMED");
+        assertThat(
+                        organizations.system(() ->
+                                jdbc.sql("SELECT status FROM trip WHERE id=?")
+                                        .param(tripId)
+                                        .query(String.class)
+                                        .single()))
+                .isEqualTo("STARTING");
+
+        organizations.system(() -> {
+            jdbc.sql("UPDATE booking SET no_show_deadline=? WHERE id=?")
+                    .params(Timestamp.from(NOW.minusSeconds(46)), bookingId)
+                    .update();
+            return null;
+        });
+        clock.runOnce();
+
+        assertThat(
+                        organizations.system(() ->
+                                jdbc.sql("SELECT status FROM booking WHERE id=?")
+                                        .param(bookingId)
+                                        .query(String.class)
+                                        .single()))
+                .isEqualTo("RELEASED");
+        assertThat(
+                        organizations.system(() ->
+                                jdbc.sql(
+                                                "SELECT status || ':' || failure_reason FROM trip WHERE id=?")
+                                        .param(tripId)
+                                        .query(String.class)
+                                        .single()))
+                .isEqualTo("START_FAILED:BOOKING_RELEASED");
+    }
 }

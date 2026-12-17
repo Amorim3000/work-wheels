@@ -65,7 +65,7 @@ Product decisions are the PO's direct authorization in this session and the link
 
 ## T041 no-show clock follow-up — 2026-12-17
 
-- Added `BookingClockIT` with a fixed test clock and synthetic PostgreSQL tenant/hub/booking/trip fixtures. Focused Failsafe passed 2/2: expiry release outcome and one sweep processing due bookings in two organizations.
+- Added `BookingClockIT` with a fixed test clock and synthetic PostgreSQL tenant/hub/booking/trip fixtures. Focused Failsafe now passes 3/3: expiry release outcome, one sweep processing due bookings in two organizations, and the approved 45-second in-flight grace.
 - T041 remains partial only for its 200-iteration start/no-show latch race; two-organization listing is covered.
 - This test was added after the red global `make verify`; it does not change or resolve that global result.
 - Added jqwik `LedgerEntryPropertiesTest.eventSequencesNeverLoseTheFrozenIdentityOrSucceedWithoutAProviderIntent`; 250 generated event sequences passed. The property checks frozen row identity/key/amount and forbids success without a provider reference. Together with `DepositsContractIT` duplicate/concurrent preparation evidence and the V23 unique constraint, T011 is marked complete.
