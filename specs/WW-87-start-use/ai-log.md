@@ -95,3 +95,8 @@ Codex (GPT-6) added the focused PostgreSQL/MockMvc contract `EndTripConcurrencyI
 ### Lost confirm response recovery — 2026-12-17
 
 Added a PostgreSQL/WireMock contract showing that a retry after HTTP 500 on confirm retrieves the existing PaymentIntent, reuses the confirm key and settles one hold. Billing IT passed 14/14; grouped Failsafe passed 37/37. Full SLO7 process-restart/fault schedule remains open.
+
+
+### Payment soak and concurrent reconciliation — 2026-12-17
+
+Added a 50-booking deterministic failure soak (100 observed HTTP 500s and 100 retries) and a two-worker release-reconciliation race (one provider cancellation). Billing IT passed 16/16; final grouped Failsafe passed 39/39. SLO7 remains partial: no full F1–F8 schedule, restart windows or control clients are claimed.

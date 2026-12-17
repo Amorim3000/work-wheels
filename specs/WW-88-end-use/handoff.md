@@ -129,3 +129,8 @@ No implementation, no `/speckit-implement`, no tests written or run, no Xray Tes
 ### Billing recovery follow-up — 2026-12-17
 
 `DepositsContractIT` now also covers lost confirm response recovery. The focused class passed 14/14 and the grouped Failsafe suite passed 37/37. No WW-88 production behavior changed.
+
+
+### Concurrent reconciliation and payment soak — 2026-12-17
+
+The shared billing suite now proves two concurrent reconciler workers settle one release with one provider cancellation. A 50-booking soak observed 100 HTTP 500 faults and 100 retries, with one successful hold per trip. `DepositsContractIT` passed 16/16; final grouped Failsafe passed 39/39. Full process-restart recovery remains technical follow-up.

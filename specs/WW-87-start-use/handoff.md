@@ -91,3 +91,8 @@
 ### Recovery confirmation follow-up — 2026-12-17
 
 `DepositsContractIT.lostConfirmResponseRetrievesAndRetriesTheSamePaymentIntent` passed. A lost HTTP 500 response during confirm leaves the persisted hold pending; retry retrieves the recorded PaymentIntent, reuses the confirm idempotency key and settles one hold. Final grouped Failsafe report after this addition: 37/37. Full SLO7 crash/restart harness remains implementation work.
+
+
+### SLO7 and reconciler concurrency follow-up — 2026-12-17
+
+Added a deterministic 50-booking provider-failure soak: create and confirm each fail once with HTTP 500, then retry with the same keys. The observed stub log contains 100 failures and 100 retries; all 50 ledger holds are unique and `SUCCEEDED`. Added a two-worker reconciler race; only one provider cancellation is executed. `DepositsContractIT` passed 16/16 and final grouped Failsafe passed 39/39. This is partial SLO7 evidence: full F1–F8 distribution, parallel-request/control cases and actual context restart remain technical work.

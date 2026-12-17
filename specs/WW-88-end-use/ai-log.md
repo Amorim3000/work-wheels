@@ -92,3 +92,8 @@ Codex (GPT-6) added an assertion in `TripRlsIT` that `current_user` is neither P
 ### Lost confirm response recovery — 2026-12-17
 
 Codex (GPT-6) added the billing contract covering retry of the same PaymentIntent after a lost confirm response. `DepositsContractIT` passed 14/14; grouped Failsafe passed 37/37. No WW-88 production change.
+
+
+### Payment soak and concurrent reconciliation — 2026-12-17
+
+Added the shared billing tests for 50 payment recovery cycles and concurrent reconciler workers. `DepositsContractIT` passed 16/16; grouped Failsafe passed 39/39. Full restart/fault schedule remains open; no WW-88 production code changed.
