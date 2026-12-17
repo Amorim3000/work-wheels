@@ -34,7 +34,7 @@ class StripeClientTest {
                 post(urlEqualTo("/v1/payment_intents"))
                         .willReturn(
                                 okJson(
-                                        "{\"id\":\"pi_123\",\"status\":\"requires_payment_method\"}")));
+                                        "{\"id\":\"pi_123\",\"status\":\"requires_payment_method\",\"amount\":2500}")));
 
         StripeClient.Intent result =
                 client.create(2500, "EUR", "trip-1", "ledger-1", "trip:trip-1:DEPOSIT_HOLD");
@@ -115,7 +115,21 @@ class StripeClientTest {
         server.stubFor(
                 post(urlEqualTo("/v1/payment_intents"))
                         .willReturn(
-                                okJson("{\"id\":\"pi_123\",\"status\":\"not_a_stripe_state\"}")));
+                                okJson(
+                                        "{\"id\":\"pi_123\",\"status\":\"not_a_stripe_state\",\"amount\":2500}")));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> client.create(2500, "EUR", "trip-1", "ledger-1", "trip:trip-1:DEPOSIT_HOLD"));
+    }
+
+    @Test
+    void rejectsCreateResponseWhoseAmountDoesNotMatchTheFrozenLedgerAmount() {
+        server.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_123\",\"status\":\"requires_payment_method\",\"amount\":2499}")));
 
         assertThrows(
                 IllegalStateException.class,

@@ -67,7 +67,7 @@ public class StripeClient {
         form.add("metadata[trip_id]", tripId);
         form.add("metadata[kind]", "DEPOSIT_HOLD");
         form.add("metadata[ledger_entry_id]", ledgerEntryId);
-        return post("/v1/payment_intents", form, key + "/create");
+        return post("/v1/payment_intents", form, key + "/create", amountCents);
     }
 
     public Intent confirm(String id, String paymentMethod, String key) {
@@ -95,6 +95,11 @@ public class StripeClient {
 
     @SuppressWarnings("unchecked")
     private Intent post(String path, MultiValueMap<String, String> form, String key) {
+        return post(path, form, key, null);
+    }
+
+    private Intent post(
+            String path, MultiValueMap<String, String> form, String key, Long expectedAmountCents) {
         Map<String, Object> response =
                 rest.post()
                         .uri(path)
@@ -105,6 +110,13 @@ public class StripeClient {
                         .body(form)
                         .retrieve()
                         .body(Map.class);
+        if (expectedAmountCents != null) {
+            Object amount = response == null ? null : response.get("amount");
+            if (!(amount instanceof Number number)
+                    || number.longValue() != expectedAmountCents.longValue()) {
+                throw new IllegalStateException("Stripe response amount did not match ledger");
+            }
+        }
         return intent(response);
     }
 

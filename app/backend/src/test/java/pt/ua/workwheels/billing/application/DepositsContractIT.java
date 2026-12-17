@@ -245,7 +245,7 @@ class DepositsContractIT {
                         .whenScenarioStateIs("provider recovered")
                         .willReturn(
                                 okJson(
-                                        "{\"id\":\"pi_create_retry\",\"status\":\"requires_payment_method\"}")));
+                                        "{\"id\":\"pi_create_retry\",\"status\":\"requires_payment_method\",\"amount\":2500}")));
         STRIPE_STUB.stubFor(
                 post(urlEqualTo("/v1/payment_intents/pi_create_retry/confirm"))
                         .willReturn(
@@ -292,7 +292,7 @@ class DepositsContractIT {
                 post(urlEqualTo("/v1/payment_intents"))
                         .willReturn(
                                 okJson(
-                                        "{\"id\":\"pi_contract\",\"status\":\"requires_payment_method\"}")));
+                                        "{\"id\":\"pi_contract\",\"status\":\"requires_payment_method\",\"amount\":2500}")));
         STRIPE_STUB.stubFor(
                 post(urlEqualTo("/v1/payment_intents/pi_contract/confirm"))
                         .willReturn(
@@ -359,7 +359,7 @@ class DepositsContractIT {
                 post(urlEqualTo("/v1/payment_intents"))
                         .willReturn(
                                 okJson(
-                                        "{\"id\":\"pi_retry\",\"status\":\"requires_payment_method\"}")));
+                                        "{\"id\":\"pi_retry\",\"status\":\"requires_payment_method\",\"amount\":2500}")));
         STRIPE_STUB.stubFor(
                 post(urlEqualTo("/v1/payment_intents/pi_retry/confirm"))
                         .willReturn(

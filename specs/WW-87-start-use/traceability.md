@@ -97,3 +97,7 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 ## T011/T012 concurrent hold preparation — 2026-12-17
 
 `DepositsContractIT.simultaneousHoldPreparationCreatesOneLedgerRowAndOneLease` synchronized two callers at a barrier and ran them against real Testcontainers PostgreSQL. The class passed 7/7; the new oracle observed one hold ledger row, exactly one lease claim, and only `NEW`/`BUSY` preparation outcomes. This does not cover provider-call races, stale lease takeover or the full event transition matrix.
+
+## T014 create amount consistency — 2026-12-17
+
+`StripeClientTest.rejectsCreateResponseWhoseAmountDoesNotMatchTheFrozenLedgerAmount` failed first because `StripeClient.create` accepted a mismatching provider response. The client now rejects create responses whose `amount` is absent or differs from the frozen request amount. `StripeClientTest` passed 7/7 and `DepositsContractIT` passed 7/7 after updating synthetic provider responses. Confirm/retrieve amount comparisons and the broader failure/redaction matrix remain open.
