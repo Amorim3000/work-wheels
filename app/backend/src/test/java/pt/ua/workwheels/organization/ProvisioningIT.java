@@ -649,6 +649,33 @@ class ProvisioningIT {
                 .hasMessageContaining("fk_membership_account");
     }
 
+    /**
+     * The technician picker ({@code GET /api/v1/technicians}) and the assignment check call this
+     * outside any transaction. Since V16 the membership table has row-level security, so a read
+     * without a tenant scope sees no rows: every technician was refused with NOT_A_TECHNICIAN (e2e
+     * run 50033845003 on #110).
+     */
+    @Test
+    void operatorMembersByRoleAreFoundWhenCalledOutsideATransaction() {
+        String operatorTech = "op-tech-notx-" + suffix;
+        UUID operator =
+                jdbc.sql("SELECT id FROM organization WHERE kind = 'OPERATOR'")
+                        .query(UUID.class)
+                        .single();
+        account(operatorTech);
+        jdbc.sql(
+                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
+                .params(operatorTech, operator)
+                .update();
+
+        assertThat(memberships.findOperatorMembersByRole(Role.TECHNICIAN))
+                .extracting(m -> m.subject())
+                .contains(operatorTech);
+        assertThat(memberships.findOperatorMembersByRole(Role.CLIENT_MANAGER))
+                .extracting(m -> m.subject())
+                .doesNotContain(managerA);
+    }
+
     @Test
     void operatorMembersByRoleExcludeTheSameRoleInAClientOrganization() {
         String operatorTech = "op-tech-" + suffix;
