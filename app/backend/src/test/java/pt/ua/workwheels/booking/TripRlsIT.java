@@ -108,6 +108,10 @@ class TripRlsIT {
 
     @Test
     void tripRowsAreTenantIsolatedAndCrossOrganizationWritesAreRejected() {
+        boolean applicationRoleBypassesRls =
+                jdbc.sql("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user")
+                        .query(Boolean.class)
+                        .single();
         long visibleToOwner = inOrganization(orgA, () -> countTrip(tripId));
         long visibleToOther = inOrganization(orgB, () -> countTrip(tripId));
         UUID secondBooking =
@@ -130,6 +134,7 @@ class TripRlsIT {
                                         .booking()
                                         .id());
 
+        assertThat(applicationRoleBypassesRls).isFalse();
         assertThat(visibleToOwner).isEqualTo(1);
         assertThat(visibleToOther).isZero();
         assertThatThrownBy(() ->

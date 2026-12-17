@@ -146,3 +146,7 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 ## Shared trip-read contract regression — 2026-12-17
 
 After adding `tripReadsHideAttemptsAndOtherEmployeesActiveTrips` to the shared `EndTripConcurrencyIT`, the focused Failsafe class passed 12/12 (zero failures/errors). This rerun retained all previous WW-88 API, refusal, tenant, return-capacity, maintenance, settlement and after-commit reassignment cases while adding WW-87 active-trip privacy/failed-attempt coverage. The global validation was not repeated.
+
+## T035 application-role RLS evidence — 2026-12-17
+
+`TripRlsIT.tripRowsAreTenantIsolatedAndCrossOrganizationWritesAreRejected` passed 1/1 with an explicit query of `pg_roles` confirming `current_user` has `rolsuper=false` and `rolbypassrls=false`. This supplements the HTTP/service cross-tenant read/write refusal checks in `EndTripConcurrencyIT` and closes T035.

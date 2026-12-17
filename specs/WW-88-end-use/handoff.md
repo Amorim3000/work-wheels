@@ -108,3 +108,4 @@ No implementation, no `/speckit-implement`, no tests written or run, no Xray Tes
 - No WW-88 production code changed in this continuation. `EndTripConcurrencyIT` is shared with the WW-87 read contract; after adding that case, the full class passed 12/12 against Testcontainers PostgreSQL, including all previous end-trip scenarios.
 - The prior global `make verify` result remains red for the unrelated synthetic inventory assertion and Cucumber JDBC metadata startup errors; it was not repeated, per the user's instruction. Working-tree changes are local and no push or merge was performed.
 - Remaining story scope and external review/Xray/acceptance gates remain as listed in `tasks.md`; this focused class result does not imply story acceptance.
+- Closed T035's last test gap: `TripRlsIT` now verifies the datasource's application role is neither superuser nor `BYPASSRLS`; focused Failsafe passed 1/1.

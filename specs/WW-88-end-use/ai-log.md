@@ -67,4 +67,8 @@ Product decisions are sourced to the linked PO comments in `decisions.md` and th
 ## Shared trip-read integration rerun — 2026-12-17
 
 Codex (GPT-6) added the WW-87 read-privacy scenario to the shared `EndTripConcurrencyIT`; the complete focused Failsafe class then passed 12/12 with zero failures/errors. No WW-88 production behavior changed. The prior global validation result was reused and not rerun.
+
+## T035 explicit RLS role check — 2026-12-17
+
+Codex (GPT-6) added an assertion in `TripRlsIT` that `current_user` is neither PostgreSQL superuser nor `BYPASSRLS`, alongside the existing tenant read/write oracle. Focused Failsafe passed 1/1; T035 is complete. No global suite was rerun.
 - Extended the maintenance return case in `EndTripConcurrencyIT` with a future booking assigned to the withdrawn vehicle. The after-commit Fleet event triggers reassignment; a second booking created after the event is then recovered by `ReassignmentSweep.runOnce()`. Focused `EndTripConcurrencyIT` passed 11/11; T037 is complete.
