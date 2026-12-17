@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { DepartmentsPanel } from "./Departments";
 import { useNav } from "../nav";
 import { SectionedArea } from "./Sections";
 import { VehicleInventory, type Vehicle } from "./Vehicles";
@@ -378,6 +379,7 @@ export function FleetArea() {
 }
 export function ClientArea() {
   const { orgs, error } = useOrgs();
+  const [departmentChanges, setDepartmentChanges] = useState(0);
   return (
     <>
       <h1>Client organization</h1>
@@ -385,7 +387,8 @@ export function ClientArea() {
       <VehicleInventory orgs={orgs} />
       <TechnicalMetricsPanel />
       <Orgs orgs={orgs} error={error} />
-      <RulesOfUsePanel />
+      <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
+      <RulesOfUsePanel reloadKey={departmentChanges} />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
   );

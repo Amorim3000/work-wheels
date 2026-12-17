@@ -29,6 +29,10 @@ class OpenApiConfiguration {
     private static final String RULES_CONFLICTS =
             "Refused: the rules changed since they were read (code USE_RULES_VERSION_CONFLICT)";
 
+    private static final String MEMBERSHIP_CONFLICTS =
+            "Refused by an organization rule (code LAST_CLIENT_MANAGER, LAST_ROLE,"
+                    + " ACCOUNT_DEACTIVATED, ACTIVE_TRIP)";
+
     @Bean
     OpenAPI workWheelsOpenApi() {
         return new OpenAPI()
@@ -158,6 +162,38 @@ class OpenApiConfiguration {
                                                                     "Validation failed (code VALIDATION_FAILED, `fields`)"));
                                         }
                                     }));
+            // WW-22: the department and membership routes name their refusal codes
+            // (contracts/departments-api.md). After the shared responses, which they refine.
+            openApi.getPaths()
+                    .forEach((route, path) -> {
+                        if (route.equals("/api/v1/departments") && path.getPost() != null) {
+                            path.getPost()
+                                    .getResponses()
+                                    .addApiResponse(
+                                            "409",
+                                            problem(
+                                                    "A department with this name exists (code DEPARTMENT_EXISTS)"));
+                        }
+                        if (route.equals("/api/v1/memberships/{subject}")) {
+                            path.readOperations()
+                                    .forEach(operation ->
+                                            operation
+                                                    .getResponses()
+                                                    .addApiResponse(
+                                                            "404",
+                                                            problem(
+                                                                    "Not found or not in the caller's organization (code MEMBER_NOT_FOUND, DEPARTMENT_NOT_FOUND)")));
+                            if (path.getPut() != null) {
+                                path.getPut()
+                                        .getResponses()
+                                        .addApiResponse(
+                                                "403",
+                                                problem(
+                                                        "Not allowed (code ACCESS_DENIED, TARGET_NOT_ALLOWED)"))
+                                        .addApiResponse("409", problem(MEMBERSHIP_CONFLICTS));
+                            }
+                        }
+                    });
         };
     }
 
