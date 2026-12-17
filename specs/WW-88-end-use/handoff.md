@@ -102,3 +102,9 @@ No implementation, no `/speckit-implement`, no tests written or run, no Xray Tes
 - T061 is complete: `BookingArchitectureTest` passed 5/5 with the guard against direct booking dependency on `HubCapacity`; `EndTripServiceTest` passed 3/3 with exact full/completed counters; the maintenance return integration test verifies completion/maintenance counters; `SettlementServiceTest` passed 1/1 for the no-hold anomaly counter.
 - T037 is complete: `EndTripConcurrencyIT` passes 11/11. Its maintenance-return integration verifies after-commit event-driven reassignment of a future booking; a second booking created after the event is reassigned by `ReassignmentSweep.runOnce()`, covering lost-event recovery.
 - Latest global `make verify` ran lint and all 928 unit tests successfully, then failed in Failsafe: 1046 tests, 2 failures and 393 Cucumber context errors. One failure was this work's return/capacity test not allowing `ACCEPTED_WITH_MARGIN_WARNING`; that oracle was corrected and the focused `VehicleReturnConcurrencyIT` now passes 2/2. The remaining failure is `SyntheticDataLoaderIT`'s existing inventory assertion; Cucumber's Spring context exhausted PostgreSQL connection slots. No final global green run is claimed.
+
+## Current continuation — 2026-12-17
+
+- No WW-88 production code changed in this continuation. `EndTripConcurrencyIT` is shared with the WW-87 read contract; after adding that case, the full class passed 12/12 against Testcontainers PostgreSQL, including all previous end-trip scenarios.
+- The prior global `make verify` result remains red for the unrelated synthetic inventory assertion and Cucumber JDBC metadata startup errors; it was not repeated, per the user's instruction. Working-tree changes are local and no push or merge was performed.
+- Remaining story scope and external review/Xray/acceptance gates remain as listed in `tasks.md`; this focused class result does not imply story acceptance.

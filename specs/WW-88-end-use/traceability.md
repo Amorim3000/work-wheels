@@ -142,3 +142,7 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 
 - `make verify` lint passed and 928 unit tests passed. Failsafe ran 1046 tests and reported 2 failures plus 393 Cucumber context errors. One failure was `VehicleReturnConcurrencyIT`'s assertion omitting the valid `ACCEPTED_WITH_MARGIN_WARNING`; that assertion was corrected, then both return concurrency tests passed focused (2/2). The other failure was the synthetic inventory expectation recorded in the existing validation log. The Cucumber root cause was PostgreSQL `FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute`.
 - After that run, focused Testcontainers PostgreSQL `EndTripConcurrencyIT` passed 1/1; `EndTripServiceTest` passed, `DepositsContractIT` passed 4/4, and current `make lint` passed. These focused results do not turn the global run green.
+
+## Shared trip-read contract regression — 2026-12-17
+
+After adding `tripReadsHideAttemptsAndOtherEmployeesActiveTrips` to the shared `EndTripConcurrencyIT`, the focused Failsafe class passed 12/12 (zero failures/errors). This rerun retained all previous WW-88 API, refusal, tenant, return-capacity, maintenance, settlement and after-commit reassignment cases while adding WW-87 active-trip privacy/failed-attempt coverage. The global validation was not repeated.
