@@ -116,6 +116,10 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 
 `EndTripConcurrencyIT.completedTripFactsStayScopedToTheRequestedOrganizationInSystemScope` passed in the focused 7/7 class. Under all-organizations RLS scope, `CompletedTrips.between` returns the completed trip only for its owning organization id and returns no facts for another organization. This confirms the explicit organization filter. The time-window endpoint oracle is paused and recorded in `spec.md`: the table predicate omits `actual_end < to`, while the planned test says `actual_end = to` is excluded. Product Owner semantics, coordinated with WW-24's contract owner, are needed before changing this query.
 
+## T062 exploratory API session — 2026-12-17
+
+`EndTripConcurrencyIT.returnRouteExplorationRejectsOtherPersonasAndMalformedHubPayloads` passed as part of the focused 8/8 class. The Client Manager and Platform Admin personas received 403; the Employee persona received 422 `VALIDATION_FAILED` for missing, empty and malformed `hubId`; vehicle state stayed `IN_USE` for all refused attempts. The initial 400 expectation was corrected to the specified 422. Charter and limitations are recorded in `test-design/exploratory-charter.md`; screen-reader and human usability exploration remain external QA work.
+
 ## Latest global validation — 2026-12-16
 
 - `make verify` lint passed and 928 unit tests passed. Failsafe ran 1046 tests and reported 2 failures plus 393 Cucumber context errors. One failure was `VehicleReturnConcurrencyIT`'s assertion omitting the valid `ACCEPTED_WITH_MARGIN_WARNING`; that assertion was corrected, then both return concurrency tests passed focused (2/2). The other failure was the synthetic inventory expectation recorded in the existing validation log. The Cucumber root cause was PostgreSQL `FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute`.

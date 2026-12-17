@@ -292,6 +292,41 @@ class EndTripConcurrencyIT {
         assertThat(foreignFacts).isEmpty();
     }
 
+    @Test
+    void returnRouteExplorationRejectsOtherPersonasAndMalformedHubPayloads() throws Exception {
+        for (String token : java.util.List.of(TestTokens.clientManager(), TestTokens.admin())) {
+            var denied =
+                    mvc.perform(
+                                    post("/api/v1/trips/{tripId}/end", tripId)
+                                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                            .contentType(MediaType.APPLICATION_JSON)
+                                            .content("{\"hubId\":\"" + hubId + "\"}"))
+                            .andReturn()
+                            .getResponse();
+            assertThat(denied.getStatus()).isEqualTo(403);
+        }
+
+        for (String body :
+                java.util.List.of("{}", "{\"hubId\":\"\"}", "{\"hubId\":\"bad-uuid\"}")) {
+            var invalid =
+                    mvc.perform(
+                                    post("/api/v1/trips/{tripId}/end", tripId)
+                                            .header(
+                                                    HttpHeaders.AUTHORIZATION,
+                                                    "Bearer "
+                                                            + TestTokens.token(
+                                                                    subject,
+                                                                    "work-wheels-employee"))
+                                            .contentType(MediaType.APPLICATION_JSON)
+                                            .content(body))
+                            .andReturn()
+                            .getResponse();
+            assertThat(invalid.getStatus()).isEqualTo(422);
+        }
+
+        assertThat(state()).isEqualTo("IN_USE");
+    }
+
     private EndTripService.Result endAfter(CyclicBarrier barrier) throws Exception {
         barrier.await(10, TimeUnit.SECONDS);
         return TenantContext.call(
