@@ -220,7 +220,10 @@ public record Vehicle(
      * column.
      */
     public boolean placeableFromOperatorLocation() {
-        return organizationId != null && currentHubId == null && state != VehicleState.IN_USE;
+        return organizationId != null
+                && currentHubId == null
+                && state != VehicleState.IN_USE
+                && state != VehicleState.RETIRED;
     }
 
     /**
