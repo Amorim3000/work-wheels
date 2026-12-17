@@ -1,108 +1,206 @@
-import { act, createElement, type ComponentType } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SessionProvider } from "../auth/session";
-import { AdminArea, ClientArea, FleetArea } from "./Areas";
+import { NavContext } from "../nav";
+import { FleetArea } from "./Areas";
+
+vi.mock("../auth/session", () => ({
+  useSession: () => ({
+    me: { subject: "fm-test", roles: ["ROLE_FLEET_MANAGER"] },
+    hasRole: (r: string) => r === "ROLE_FLEET_MANAGER",
+  }),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// WW-85 AC1: the form offers what "Who may invite whom" allows (existing-access-surface.md), for every role the person holds.
-// ADMIN: fleet and client managers. Fleet manager: client managers and technicians. Client manager: employees. Others: nobody.
-const areas = { admin: AdminArea, fleet: FleetArea, client: ClientArea };
-const cases: [string[], keyof typeof areas, string[]][] = [
-  [["ADMIN"], "admin", ["FLEET_MANAGER", "CLIENT_MANAGER"]],
-  [["FLEET_MANAGER"], "fleet", ["CLIENT_MANAGER", "TECHNICIAN"]],
-  [["FLEET_MANAGER", "TECHNICIAN"], "fleet", ["CLIENT_MANAGER", "TECHNICIAN"]],
-  [["FLEET_MANAGER", "ADMIN"], "fleet", ["FLEET_MANAGER", "CLIENT_MANAGER", "TECHNICIAN"]],
-  [["FLEET_MANAGER", "ADMIN"], "admin", ["FLEET_MANAGER", "CLIENT_MANAGER", "TECHNICIAN"]],
-  [["TECHNICIAN", "ADMIN"], "admin", ["FLEET_MANAGER", "CLIENT_MANAGER"]],
-  [["CLIENT_MANAGER"], "client", ["EMPLOYEE"]],
-  [["CLIENT_MANAGER", "EMPLOYEE"], "client", ["EMPLOYEE"]],
-];
-
-const clinic = { id: "o1", name: "Clinic", kind: "CLIENT", defaultDepartmentId: "d1" };
-
-/** Answers the session and the organization list; every other panel of the area gets a refusal, which it shows as text. */
-function server(roles: string[]) {
-  const invited: Record<string, unknown>[] = [];
+/** Answers GET calls by path; an organizations reply of `null` makes that request fail at the network level. */
+function server(organizations: { status: number; body?: unknown } | null) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string, init: RequestInit = {}) => {
-      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-      if (url === "/api/v1/csrf") return json({ headerName: "X-XSRF-TOKEN", token: "t" });
-      if (url === "/api/v1/me")
-        return json({ subject: "s", name: "Ana", email: "a@example.test", roles, organization: {} });
-      if (url === "/api/v1/organizations") return json([clinic]);
-      if (url === "/api/v1/invitations") {
-        invited.push(JSON.parse(String(init.body)));
-        return json({}, 201);
+    vi.fn(async (url: string) => {
+      if (url === "/api/v1/vehicles")
+        return new Response(
+          JSON.stringify([
+            { id: "v1", state: "AVAILABLE", active: false },
+            { id: "v2", state: "AVAILABLE", active: true },
+            { id: "v3", state: "MAINTENANCE", active: true },
+          ]),
+          { status: 200 },
+        );
+      if (url === "/api/v1/organizations") {
+        if (!organizations) throw new TypeError("Failed to fetch");
+        return new Response(JSON.stringify(organizations.body ?? {}), { status: organizations.status });
       }
-      return json({ code: "NOT_STUBBED" }, 404);
+      return new Response("{}", { status: 404 });
     }),
   );
-  return invited;
 }
 
-const roots: Root[] = [];
-async function render(area: ComponentType) {
-  const host = document.createElement("div");
+let root: Root | null = null;
+let host: HTMLElement;
+async function render(path: string, go: (to: string) => void = () => {}) {
+  host = document.createElement("div");
   document.body.appendChild(host);
-  const root = createRoot(host);
-  roots.push(root);
-  await act(async () => root.render(createElement(SessionProvider, null, createElement(area))));
-  return host;
+  root = createRoot(host);
+  await act(async () =>
+    root!.render(createElement(NavContext.Provider, { value: { path, go } }, createElement(FleetArea))),
+  );
+  await act(async () => new Promise((r) => setTimeout(r, 0)));
 }
-
-const form = (host: HTMLElement) => host.querySelector<HTMLFormElement>('form[aria-label="Invite a user"]');
-const field = (host: HTMLElement, label: string) =>
-  [...form(host)!.querySelectorAll("label")]
-    .find((l) => l.textContent!.trim().startsWith(label))
-    ?.querySelector<HTMLInputElement | HTMLSelectElement>("input, select");
-
-async function set(element: HTMLInputElement | HTMLSelectElement, value: string) {
-  const type = element instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(type.prototype, "value")!.set!.call(element, value);
-    element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
-  });
-}
-
-/** Invites once with every role the form lets the person pick and returns what was sent. */
-async function inviteWithEveryOfferedRole(host: HTMLElement, invited: Record<string, unknown>[]) {
-  const choice = field(host, "Role") as HTMLSelectElement | undefined;
-  const offered = choice ? [...choice.options].map((o) => o.value) : [null];
-  for (const role of offered) {
-    if (role) await set(field(host, "Role")!, role);
-    await set(field(host, "Full name")!, "Synthetic Person");
-    await set(field(host, "Email")!, "new@example.test");
-    const organization = field(host, "Organization");
-    if (organization) await set(organization, clinic.id);
-    await act(async () => form(host)!.requestSubmit());
-  }
-  return invited.map((body) => body.role);
-}
+/** The fleet summary as label → value. */
+const tiles = () =>
+  Object.fromEntries(
+    [...host.querySelectorAll('[aria-label="Fleet summary"] dl > div')].map((d) => [
+      d.querySelector("dt")!.textContent,
+      d.querySelector("dd")!.textContent,
+    ]),
+  );
 
 afterEach(() => {
-  act(() => roots.splice(0).forEach((root) => root.unmount()));
-  vi.unstubAllGlobals();
+  act(() => root?.unmount());
+  root = null;
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
 });
 
-describe("the roles a person can invite", () => {
-  it.each(cases)("%j in the %s area: %j", async (roles, area, expected) => {
-    const invited = server(roles.map((r) => `ROLE_${r}`));
-    const host = await render(areas[area]);
-    expect(await inviteWithEveryOfferedRole(host, invited)).toEqual(expected);
-    // Only the fields of the contract: the backend refuses anything else (400).
-    for (const body of invited)
-      for (const name of Object.keys(body)) expect(["email", "name", "role", "organizationId"]).toContain(name);
+describe("fleet area: organizations that cannot be read are unavailable, never zero (ADR 0013)", () => {
+  it("counts the client organizations only, and counts Inactive by the activation flag, not by the state", async () => {
+    server({
+      status: 200,
+      body: [
+        { id: "o1", name: "Hospital Norte", kind: "CLIENT", defaultDepartmentId: "d1" },
+        { id: "o2", name: "Work Wheels", kind: "OPERATOR", defaultDepartmentId: "d2" },
+      ],
+    });
+    await render("/app/fleet");
+    expect(tiles()).toEqual({
+      Vehicles: "3",
+      Available: "2",
+      Inactive: "1",
+      "In maintenance": "1",
+      "Client organizations": "1",
+    });
   });
 
-  it.each([[["EMPLOYEE"]], [["TECHNICIAN"]], [["EMPLOYEE", "TECHNICIAN"]], [[]]])(
-    "%j gets no form at all, whatever the area",
-    async (roles) => {
-      server(roles.map((r) => `ROLE_${r}`));
-      for (const area of Object.values(areas)) expect(form(await render(area))).toBeNull();
-    },
-  );
+  it.each([
+    ["a refused request", { status: 500, body: { code: "INTERNAL_ERROR" } }],
+    ["a network failure", null],
+  ])("shows the client organization count as unavailable after %s", async (_, reply) => {
+    server(reply);
+    await render("/app/fleet");
+    expect(tiles()["Client organizations"]).toBe("Unavailable");
+    expect(tiles().Vehicles).toBe("3");
+  });
+
+  it("explains an unavailable organization list instead of saying there are none", async () => {
+    server(null);
+    await render("/app/fleet/organizations");
+    const list = host.querySelector('[aria-label="Organizations"]')!;
+    expect(list.querySelector('[role="alert"]')!.textContent).toBe("Unavailable (NETWORK_ERROR)");
+    expect(list.textContent).not.toContain("No organizations yet.");
+  });
+
+  it("holds the side menu while a vehicle save is in flight, so its answer is not lost", async () => {
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const vehicle = {
+      id: "v1",
+      identifier: "EB-001",
+      type: "ELECTRIC_BIKE",
+      state: "AVAILABLE",
+      active: false,
+      attributes: { model: "Urban 500" },
+      organizationId: null,
+      version: 3,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        if (url === "/api/v1/csrf")
+          return new Response(JSON.stringify({ headerName: "X-XSRF-TOKEN", token: "t" }), { status: 200 });
+        if (init.method === "PUT") {
+          await answered;
+          return new Response(JSON.stringify({ code: "VEHICLE_VERSION_CONFLICT" }), { status: 409 });
+        }
+        if (url === "/api/v1/vehicles") return new Response(JSON.stringify([vehicle]), { status: 200 });
+        return new Response("[]", { status: 200 });
+      }),
+    );
+    const go = vi.fn();
+    await render("/app/fleet/vehicles", go);
+    const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Edit EB-001"]')!.click());
+    await act(async () => host.querySelector<HTMLFormElement>('form[aria-label="Edit EB-001"]')!.requestSubmit());
+    await settle();
+    const overview = host.querySelector<HTMLAnchorElement>('nav a[href="/app/fleet"]')!;
+    await act(async () => overview.click());
+    expect(go).not.toHaveBeenCalled();
+
+    await act(async () => answer());
+    await settle();
+    expect(host.querySelector('[role="alert"]')!.textContent).toMatch(/^EB-001: Someone else changed/);
+    await act(async () => overview.click());
+    expect(go).toHaveBeenCalledWith("/app/fleet");
+  });
+});
+
+describe("fleet area layout: one place per task, the Overview only reads", () => {
+  const SECTIONS: [string, string][] = [
+    ["/app/fleet", "Overview"],
+    ["/app/fleet/vehicles", "Vehicles"],
+    ["/app/fleet/tickets", "Maintenance"],
+    ["/app/fleet/organizations", "Organizations"],
+    ["/app/fleet/people", "People"],
+  ];
+  const ok = () =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/v1/dashboard/") || url.startsWith("/api/v1/reporting/"))
+          return new Response(JSON.stringify({ code: "UNAVAILABLE" }), { status: 503 });
+        return new Response("[]", { status: 200 });
+      }),
+    );
+  const forms = () => [...host.querySelectorAll("form")].map((f) => f.getAttribute("aria-label"));
+
+  it("lists the sections in the side menu named Fleet sections, Maintenance at /app/fleet/tickets", async () => {
+    ok();
+    await render("/app/fleet");
+    const menu = host.querySelector('nav[aria-label="Fleet sections"]')!;
+    expect([...menu.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent])).toEqual(SECTIONS);
+  });
+
+  it("puts no form on the Overview, and each form in exactly one section", async () => {
+    ok();
+    const seen: Record<string, string[]> = {};
+    for (const [path, label] of SECTIONS) {
+      await render(path);
+      expect(host.querySelector("h1")!.textContent).toBe(label);
+      for (const f of forms()) (seen[f ?? "?"] ??= []).push(label);
+      act(() => root?.unmount());
+      document.body.innerHTML = "";
+    }
+    root = null;
+    // The registration form stays mounted (hidden) in Vehicles, so a half-filled one survives an edit.
+    expect(seen).toEqual({
+      "Dashboard filters": ["Overview"],
+      "Register a vehicle": ["Vehicles"],
+      "Open a ticket": ["Maintenance"],
+      "Create organization": ["Organizations"],
+      "Register a hub": ["Organizations"],
+      "Invite a user": ["People"],
+      "Find a person": ["People"],
+    });
+  });
+
+  it("reaches the maintenance tickets from a quick action of the Overview", async () => {
+    ok();
+    const go = vi.fn();
+    await render("/app/fleet", go);
+    const action = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Quick actions"] button')].find(
+      (b) => b.textContent === "Maintenance tickets",
+    )!;
+    await act(async () => action.click());
+    expect(go).toHaveBeenCalledWith("/app/fleet/tickets");
+  });
 });

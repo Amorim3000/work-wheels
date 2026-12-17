@@ -130,4 +130,39 @@ describe("client manager departments and members (WW-22)", () => {
     expect(refusalText("SOMETHING_ELSE")).toBe("The change could not be saved.");
     expect(placementBody("d9", false)).toEqual({ departmentId: "d9", roles: [] });
   });
+
+  it("blocks saving placement when the member has no department yet", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        calls.push({ url, init });
+        const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+        if (url === "/api/v1/departments") return json([{ id: "d1", name: "General", isDefault: true }]);
+        if (url === "/api/v1/memberships")
+          return json([
+            {
+              subject: "s1",
+              name: "Ana",
+              email: "ana@example.com",
+              departmentId: null,
+              departmentName: null,
+              roles: ["EMPLOYEE"],
+              status: "ACTIVE",
+            },
+          ]);
+        return json({});
+      }),
+    );
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    await act(async () => createRoot(host).render(createElement(DepartmentsPanel)));
+    const form = host.querySelector('form[aria-label="Placement of Ana"]') as HTMLFormElement;
+    expect((form.querySelector("select") as HTMLSelectElement).value).toBe("");
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(form.querySelector('[role="alert"]')!.textContent).toBe("Select a department.");
+    expect(calls.filter((c) => c.init.method === "PUT")).toHaveLength(0);
+  });
 });

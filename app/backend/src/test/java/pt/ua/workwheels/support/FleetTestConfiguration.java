@@ -9,6 +9,7 @@ import pt.ua.workwheels.fleet.adapter.persistence.VehicleEntity;
 import pt.ua.workwheels.fleet.adapter.persistence.VehicleJpaRepository;
 import pt.ua.workwheels.organization.api.Membership;
 import pt.ua.workwheels.organization.api.MembershipService;
+import pt.ua.workwheels.organization.api.PersonDirectory;
 import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.organization.api.TenantContext;
 
@@ -102,6 +103,23 @@ public class FleetTestConfiguration {
                 return local.findBySubject(subject);
             }
 
+            /** As the JDBC service does from Authentik's admin group (WW-117 admin view). */
+            @Override
+            public java.util.Optional<Membership> provisionAdmin(String subject) {
+                return java.util.Optional.of(
+                        new Membership(subject, Role.ADMIN, null, null, null, null));
+            }
+
+            @Override
+            public List<Membership> findByRole(Role role) {
+                return local.findByRole(role);
+            }
+
+            @Override
+            public List<Membership> findOperatorMembersByRole(Role role) {
+                return local.findOperatorMembersByRole(role);
+            }
+
             @Override
             public Membership requireMembership(String subject, UUID organizationId) {
                 if (subject.startsWith(DATABASE_SUBJECT_PREFIX)) {
@@ -126,6 +144,16 @@ public class FleetTestConfiguration {
                 return MembershipService.super.bindInvitation(subject, invitationId, role, email);
             }
         };
+    }
+
+    /** Names for the demonstration technicians; Authentik is not part of the integration tests. */
+    @Bean
+    @Primary
+    PersonDirectory personDirectory() {
+        return subjects ->
+                subjects.stream()
+                        .filter("carlos.mendes"::equals)
+                        .collect(java.util.stream.Collectors.toMap(s -> s, s -> "Carlos Mendes"));
     }
 
     @Bean

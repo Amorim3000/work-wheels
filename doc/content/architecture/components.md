@@ -18,11 +18,11 @@ This page expands the [system architecture](index.md) approved in [WW-21](https:
 | Spring Boot input layer | REST API and Spring Security JWT verification | API integration tests, Cucumber |
 | Business modules | Rules and workflows within eight modules | Unit tests, Cucumber |
 | Telemetry adapter | MQTT validation, state updates and history writes | Mosquitto container tests, scripted fake source |
-| Persistence adapters | JPA, `TelemetryHistory`, `PaymentGateway` | Testcontainers (production-compatible image) |
+| Persistence adapters | JPA, `TelemetryHistory` | Testcontainers (production-compatible image) |
 | PostgreSQL | Tenants, bookings, tickets, charges and latest state | Repository/integration tests |
 | TimescaleDB (extension of the PostgreSQL instance) | Historical telemetry and analytics | Integration tests on the same image |
 | Mosquitto + simulator | Replaceable telemetry producer and broker | Fake `TelemetrySource` for domain tests |
-| Payment gateway | Simulated charges, later Stripe test mode | Fake success, failure and timeout |
+| Payment integration (deferred, [ADR 0019](decisions/0019-defer-payment-integration.md)) | Stripe test mode, called directly by `billing` when the payment story is developed | Stripe HTTP stub or test mode: success, failure and timeout |
 | Prometheus (planned) | Technical metrics (API latency, error rate, telemetry lag) | Deployed smoke checks |
 | Grafana (optional) | Dashboards over Prometheus; no database access | Deployed smoke checks |
 
