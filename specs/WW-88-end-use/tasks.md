@@ -36,7 +36,7 @@
 - [~] T040 `Settlement.onTripEnded` writes the release intent through WW-87 and counts `NOTHING_HELD`; test of DB-only/once/no-provider contract remains pending.
 - [~] T041 Partial: provider-stub release failure (HTTP 500) leaves the release `PENDING`; the real `Reconciler` retries with the same key and settles it. Provider refusal/timeout/slow-response timing and process restart between commit/call remain pending.
 - [~] T042 Lifecycle and overdue/read ports plus recovered/overdue transitions are implemented; race/idempotency and history contract tests remain pending.
-- [~] T043 Completed-trip query and reporting adapter exist; boundary/contract tests remain pending.
+- [~] T043 Partial: completed-trip query and reporting adapter exist; `EndTripConcurrencyIT.endRouteReturnsCompletedTripFacts` verifies HTTP completion returns `COMPLETED`, `actualEnd`, `endHubId`, and parks the vehicle. Window-boundary and reporting contract tests remain pending.
 
 ## Phase 5: trip read and UI (US5)
 
@@ -74,6 +74,7 @@
 - `EndTripConcurrencyIT.simultaneousEndRequestsCompleteAndReturnTheTripExactlyOnce` passed on Testcontainers PostgreSQL: two synchronized end calls returned the completed trip, produced exactly one `TRIP_ENDED` lifecycle row, and left the vehicle available at a hub with capacity 1.
 - `EndTripConcurrencyIT` now passes 3/3: the concurrent end oracle plus the two cross-organization service/RLS boundaries in T035. The isolation assertions verify no fleet state change on refusal; HTTP route-level tenant contracts remain pending.
 - Route-level follow-up: `EndTripConcurrencyIT` now passes 5/5, including HTTP 404 responses `TRIP_NOT_FOUND`/`HUB_NOT_FOUND` for the two cross-organization cases. The HTTP contract exposed an RLS bug: the initial end-trip reads ran outside a transaction and were hidden from even the owner. `EndTripService` now performs trip/hub validation reads in read-only tenant transactions before the write transaction. Explicit non-BYPASSRLS role verification remains open.
+- Completed-return route follow-up: `EndTripConcurrencyIT` passes 6/6. The success route returns persisted `COMPLETED` trip facts (`actualEnd` and `endHubId`) and leaves the vehicle `AVAILABLE`; completed-read time-window/reporting boundary cases remain pending.
 
 ## Dependencies
 

@@ -96,6 +96,10 @@ Focused Failsafe `EndTripConcurrencyIT` passed 3/3 including the existing simult
 
 HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organization boundaries. Initial execution failed for the owner/foreign-hub case (`TRIP_NOT_FOUND`); diagnosis showed service preflight reads ran outside a tenant transaction. After moving those reads into read-only tenant transactions, focused Failsafe passed 5/5. HTTP now returns `TRIP_NOT_FOUND` for another organization's trip and `HUB_NOT_FOUND` for a foreign return hub; fleet state remains `IN_USE`. The test role's explicit non-BYPASSRLS property and broader refusal matrix remain unverified.
 
+## T043 completed-return HTTP contract — 2026-12-17
+
+`EndTripConcurrencyIT.endRouteReturnsCompletedTripFacts` exercises successful POST `/api/v1/trips/{tripId}/end` against PostgreSQL and the real fleet adapter. The focused class passed 6/6; the response is `COMPLETED` and carries `actualEnd` and `endHubId`, while fleet state is `AVAILABLE`. Read-window boundaries and reporting adapter contracts remain open.
+
 ## T041 release reconciliation evidence — 2026-12-16
 
 `DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` injects provider HTTP 500 for the release call, observes `PENDING`, then invokes the real `Reconciler` and verifies the next attempt succeeds with the same idempotency key and ledger state `SUCCEEDED`. The focused class passed 4/4. The test does not restart the application process and does not cover slow/refused provider timing.

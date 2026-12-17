@@ -234,6 +234,31 @@ class EndTripConcurrencyIT {
         assertThat(state()).isEqualTo("IN_USE");
     }
 
+    @Test
+    void endRouteReturnsCompletedTripFacts() throws Exception {
+        var response =
+                mvc.perform(
+                                post("/api/v1/trips/{tripId}/end", tripId)
+                                        .header(
+                                                HttpHeaders.AUTHORIZATION,
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                subject, "work-wheels-employee"))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"hubId\":\"" + hubId + "\"}"))
+                        .andReturn()
+                        .getResponse();
+        String body = response.getContentAsString();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat((String) com.jayway.jsonpath.JsonPath.read(body, "$.status"))
+                .isEqualTo("COMPLETED");
+        assertThat((String) com.jayway.jsonpath.JsonPath.read(body, "$.actualEnd")).isNotBlank();
+        assertThat((String) com.jayway.jsonpath.JsonPath.read(body, "$.endHubId"))
+                .isEqualTo(hubId.toString());
+        assertThat(state()).isEqualTo("AVAILABLE");
+    }
+
     private EndTripService.Result endAfter(CyclicBarrier barrier) throws Exception {
         barrier.await(10, TimeUnit.SECONDS);
         return TenantContext.call(
