@@ -250,6 +250,43 @@ class DepositsContractIT {
     }
 
     @Test
+    void reconcilerClosesExpiredHoldWithNoProviderIntentWithoutCallingStripe() {
+        initialize();
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        inTenant(() -> deposits.prepareHold(request));
+        inTenant(() -> {
+            jdbc.sql(
+                            "UPDATE ledger_entry SET created_at=now() - interval '25 hours', lease_owner=NULL, lease_until=NULL"
+                                    + " WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                    .param(tripId)
+                    .update();
+            return null;
+        });
+        inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.BOOKING_RELEASED));
+
+        reconciler.runOnce();
+
+        String[] statuses =
+                inTenant(() ->
+                        new String[] {
+                            jdbc.sql(
+                                            "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                                    .param(tripId)
+                                    .query(String.class)
+                                    .single(),
+                            jdbc.sql(
+                                            "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                                    .param(tripId)
+                                    .query(String.class)
+                                    .single()
+                        });
+
+        assertArrayEquals(new String[] {"CLOSED", "CLOSED"}, statuses);
+        STRIPE_STUB.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
     void confirmAmountMismatchLeavesHoldPending() {
         initialize();
         STRIPE_STUB.stubFor(

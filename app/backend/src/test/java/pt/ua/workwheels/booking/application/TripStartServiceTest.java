@@ -36,6 +36,72 @@ import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 
 class TripStartServiceTest {
     @Test
+    void refusesStartAfterThreeFailedPaymentAttemptsWithoutPreparingAnotherHold() {
+        Instant now = Instant.parse("2026-10-01T10:00:00Z");
+        UUID bookingId = UUID.randomUUID();
+        Booking booking =
+                new Booking(
+                        bookingId,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "subject-1",
+                        UUID.randomUUID(),
+                        null,
+                        UUID.randomUUID(),
+                        "WW-1",
+                        "ELECTRIC_BIKE",
+                        BookingStatus.CONFIRMED,
+                        null,
+                        now.minusSeconds(1),
+                        now.plusSeconds(1800),
+                        now.plusSeconds(1800),
+                        now.plusSeconds(1860),
+                        now.plusSeconds(900),
+                        1,
+                        120,
+                        20,
+                        15,
+                        2500,
+                        "EUR",
+                        null,
+                        null,
+                        now.minusSeconds(300),
+                        now.minusSeconds(300),
+                        1);
+        BookingStore bookings = mock(BookingStore.class);
+        TripStore trips = mock(TripStore.class);
+        Deposits deposits = mock(Deposits.class);
+        AccountGuard accounts = mock(AccountGuard.class);
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(bookings.lockByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+        when(trips.findByBooking(bookingId)).thenReturn(Optional.empty());
+        when(trips.failedAttempts(bookingId)).thenReturn(3);
+
+        TripStartService service =
+                new TripStartService(
+                        bookings,
+                        trips,
+                        mock(VehicleHubs.class),
+                        deposits,
+                        accounts,
+                        mock(MaintenanceApi.class),
+                        mock(LatestTelemetryQuery.class),
+                        new FreshnessPolicy(Duration.ofMinutes(2)),
+                        mock(HubVehicles.class),
+                        mock(JdbcClient.class),
+                        Clock.fixed(now, ZoneOffset.UTC),
+                        transactions);
+
+        TripStartException error =
+                assertThrows(TripStartException.class, () -> service.start(bookingId, "subject-1"));
+
+        assertEquals("START_ATTEMPTS_EXHAUSTED", error.code());
+        verify(deposits, never()).prepareHold(any());
+        verify(deposits, never()).executeHold(any());
+    }
+
+    @Test
     void activatesOnlyAfterConfirmedHoldAndRechecksHardSafety() {
         Instant now = Instant.parse("2026-10-01T10:00:00Z");
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);

@@ -1,21 +1,33 @@
 package pt.ua.workwheels.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.billing.api.DepositRequest;
 import pt.ua.workwheels.billing.api.Deposits;
@@ -26,8 +38,10 @@ import pt.ua.workwheels.support.OrganizationFixtures;
 import pt.ua.workwheels.support.OrganizationFixtures.Org;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
+import pt.ua.workwheels.support.TestTokens;
 
 @SpringBootTest(properties = "workwheels.booking.clock.interval-ms=3600000")
+@AutoConfigureMockMvc
 @Import({
     PostgresTestConfiguration.class,
     TestJwtConfiguration.class,
@@ -46,6 +60,7 @@ class BookingClockIT {
     }
 
     @Autowired private BookingClock clock;
+    @Autowired private MockMvc mvc;
     @Autowired private Deposits deposits;
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
@@ -59,6 +74,7 @@ class BookingClockIT {
     private UUID tripId;
     private UUID departmentId;
     private String subject;
+    private String employeeToken;
 
     @BeforeEach
     void setUp() {
@@ -71,6 +87,9 @@ class BookingClockIT {
         bookingId = UUID.randomUUID();
         tripId = UUID.randomUUID();
         subject = "ww87-noshow-" + UUID.randomUUID();
+        organizations.member(
+                subject, org.id(), departmentId, pt.ua.workwheels.organization.api.Role.EMPLOYEE);
+        employeeToken = TestTokens.token(subject, "work-wheels-employee");
 
         Instant start = NOW.minusSeconds(3600);
         Instant deadline = start.plusSeconds(15 * 60L);
@@ -117,6 +136,15 @@ class BookingClockIT {
                                 deposits.prepareHold(
                                         new DepositRequest(
                                                 tripId, org.id(), departmentId, 2500, "EUR"))));
+    }
+
+    @AfterEach
+    void cleanLedgerFixtures() {
+        if (org == null) return;
+        organizations.system(() -> {
+            jdbc.sql("DELETE FROM ledger_entry WHERE organization_id=?").param(org.id()).update();
+            return null;
+        });
     }
 
     @Test
@@ -249,5 +277,132 @@ class BookingClockIT {
                                         .query(String.class)
                                         .single()))
                 .isEqualTo("START_FAILED:BOOKING_RELEASED");
+    }
+
+    @Test
+    void startRequestRacingNoShowAtDeadlineNeverActivatesAReleasedBooking() throws Exception {
+        ExecutorService callers = Executors.newFixedThreadPool(2);
+        try {
+            organizations.system(() -> {
+                jdbc.sql("DELETE FROM ledger_entry WHERE trip_id=?").param(tripId).update();
+                jdbc.sql("DELETE FROM trip WHERE id=?").param(tripId).update();
+                jdbc.sql("DELETE FROM booking WHERE id=?").param(bookingId).update();
+                return null;
+            });
+            for (int iteration = 0; iteration < 200; iteration++) {
+                UUID racingBooking = UUID.randomUUID();
+                UUID racingTrip = UUID.randomUUID();
+                organizations.system(() -> {
+                    jdbc.sql("UPDATE vehicle SET state='RESERVED', current_hub_id=NULL WHERE id=?")
+                            .param(vehicleId)
+                            .update();
+                    Instant bookingStart = NOW.minusSeconds(3600);
+                    jdbc.sql(
+                                    "INSERT INTO booking (id, organization_id, department_id, subject, hub_id, vehicle_id, vehicle_type,"
+                                            + " status, start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version,"
+                                            + " max_duration_min, min_battery_pct, no_show_min, deposit_cents, deposit_currency, status_changed_at)"
+                                            + " VALUES (?, ?, ?, ?, ?, ?, 'ELECTRIC_BIKE', 'CONFIRMED', ?, ?, ?, ?, ?, 0, 120, 20, 15, 2500, 'EUR', NULL)")
+                            .params(
+                                    racingBooking,
+                                    org.id(),
+                                    departmentId,
+                                    subject,
+                                    hubId,
+                                    vehicleId,
+                                    Timestamp.from(bookingStart),
+                                    Timestamp.from(bookingStart.plusSeconds(7200)),
+                                    Timestamp.from(bookingStart.plusSeconds(7200)),
+                                    Timestamp.from(bookingStart.plusSeconds(7200)),
+                                    Timestamp.from(NOW))
+                            .update();
+                    jdbc.sql(
+                                    "INSERT INTO trip (id, organization_id, booking_id, subject, department_id, vehicle_id,"
+                                            + " status, start_requested_at, version)"
+                                            + " VALUES (?, ?, ?, ?, ?, ?, 'STARTING', ?, 0)")
+                            .params(
+                                    racingTrip,
+                                    org.id(),
+                                    racingBooking,
+                                    subject,
+                                    departmentId,
+                                    vehicleId,
+                                    Timestamp.from(NOW))
+                            .update();
+                    return null;
+                });
+                TenantContext.call(
+                        TenantContext.Scope.of(org.id()),
+                        () ->
+                                tx.execute(status ->
+                                        deposits.prepareHold(
+                                                new DepositRequest(
+                                                        racingTrip,
+                                                        org.id(),
+                                                        departmentId,
+                                                        2500,
+                                                        "EUR"))));
+
+                CyclicBarrier start = new CyclicBarrier(2);
+                Future<String> request =
+                        callers.submit(() -> {
+                            start.await(5, TimeUnit.SECONDS);
+                            mvc.perform(
+                                            post("/api/v1/bookings/{id}/trip", racingBooking)
+                                                    .header(
+                                                            HttpHeaders.AUTHORIZATION,
+                                                            "Bearer " + employeeToken))
+                                    .andExpect(status().isConflict())
+                                    .andExpect(jsonPath("$.code").value("BOOKING_RELEASED"));
+                            return "BOOKING_RELEASED";
+                        });
+                Future<?> noShow =
+                        callers.submit(() -> {
+                            start.await(5, TimeUnit.SECONDS);
+                            clock.runOnce();
+                            return null;
+                        });
+                String startOutcome = request.get(10, TimeUnit.SECONDS);
+                noShow.get(10, TimeUnit.SECONDS);
+
+                String[] persisted =
+                        organizations.system(() ->
+                                new String[] {
+                                    jdbc.sql("SELECT status FROM booking WHERE id=?")
+                                            .param(racingBooking)
+                                            .query(String.class)
+                                            .single(),
+                                    jdbc.sql(
+                                                    "SELECT status || ':' || coalesce(failure_reason, '') FROM trip WHERE id=?")
+                                            .param(racingTrip)
+                                            .query(String.class)
+                                            .single(),
+                                    jdbc.sql("SELECT state FROM vehicle WHERE id=?")
+                                            .param(vehicleId)
+                                            .query(String.class)
+                                            .single(),
+                                    jdbc.sql(
+                                                    "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                                            .param(racingTrip)
+                                            .query(String.class)
+                                            .single()
+                                });
+                assertThat(startOutcome).isEqualTo("BOOKING_RELEASED");
+                assertThat(persisted)
+                        .as("race iteration %s", iteration)
+                        .containsExactly(
+                                "RELEASED",
+                                "START_FAILED:BOOKING_RELEASED",
+                                "AVAILABLE",
+                                "PENDING");
+                organizations.system(() -> {
+                    jdbc.sql("DELETE FROM ledger_entry WHERE trip_id=?").param(racingTrip).update();
+                    jdbc.sql("DELETE FROM trip WHERE id=?").param(racingTrip).update();
+                    jdbc.sql("DELETE FROM booking WHERE id=?").param(racingBooking).update();
+                    return null;
+                });
+            }
+        } finally {
+            callers.shutdownNow();
+        }
     }
 }
