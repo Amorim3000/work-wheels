@@ -47,4 +47,10 @@ public interface TicketRepository {
     List<Ticket> findUnresolvedAssignedTo(String subject);
 
     boolean existsUnresolvedBlocking(UUID vehicleId);
+
+    /**
+     * Every ticket of the vehicle that blocks now, with its resolution time from the history and
+     * whether telemetry opened or raised it (W35-D6). A few rows per vehicle.
+     */
+    List<BlockingSpan> blockingSpans(UUID vehicleId);
 }

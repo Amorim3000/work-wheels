@@ -54,7 +54,8 @@ class MaintenanceConfiguration {
             LatestTelemetryQuery telemetry,
             Clock clock,
             MaintenanceProperties properties) {
-        return new TicketWorkService(tickets, fleet, telemetry, clock);
+        return new TicketWorkService(
+                tickets, fleet, telemetry, clock, properties.telemetryStaleAfter());
     }
 
     @Bean

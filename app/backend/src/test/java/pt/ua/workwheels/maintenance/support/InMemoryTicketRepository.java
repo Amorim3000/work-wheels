@@ -7,9 +7,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
+import pt.ua.workwheels.maintenance.domain.BlockingSpan;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketChange;
 import pt.ua.workwheels.maintenance.domain.TicketEvent;
+import pt.ua.workwheels.maintenance.domain.TicketEventType;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
 import pt.ua.workwheels.maintenance.domain.TicketStatus;
 import pt.ua.workwheels.maintenance.domain.TicketVersionConflictException;
@@ -178,5 +180,28 @@ public class InMemoryTicketRepository implements TicketRepository {
     public synchronized boolean existsUnresolvedBlocking(UUID vehicleId) {
         return rows.stream()
                 .anyMatch(t -> t.vehicleId().equals(vehicleId) && t.isUnresolvedBlocking());
+    }
+
+    @Override
+    public synchronized List<BlockingSpan> blockingSpans(UUID vehicleId) {
+        return rows.stream()
+                .filter(t -> t.vehicleId().equals(vehicleId) && t.blocking())
+                .map(t ->
+                        new BlockingSpan(
+                                t.createdAt(),
+                                events.stream()
+                                        .filter(e ->
+                                                e.ticketId().equals(t.id())
+                                                        && e.type() == TicketEventType.RESOLVED)
+                                        .map(TicketEvent::occurredAt)
+                                        .max(Comparator.naturalOrder())
+                                        .orElse(null),
+                                BlockingSpan.TELEMETRY_ACTOR.equals(t.createdBy())
+                                        || events.stream()
+                                                .anyMatch(e ->
+                                                        e.ticketId().equals(t.id())
+                                                                && BlockingSpan.TELEMETRY_ACTOR
+                                                                        .equals(e.actor()))))
+                .toList();
     }
 }
