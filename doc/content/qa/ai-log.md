@@ -278,3 +278,24 @@ Results: see `specs/WW-26-operator-dashboard/evidence.md` (numbers are kept ther
 ## 12. WW-117 implementation (2026-12-12)
 
 Claude Code (Opus 5.5, then Sonnet 5.5) implemented WW-117 before the §2.3 approval of its spec and plan, on the implementation owner's explicit authorization; the deviation is recorded in `specs/WW-117-technical-metrics/handoff.md` and PR #113 stays a draft. Two read-only subagents and one Codex review checked the result; their findings, the fixes and the limits are in that handoff. No human review has happened and nothing is approved.
+
+## 15. QA session: CI failures, Xray keys and the WW-28 GPS slice (2026-12-16/17)
+
+Claude Code (Opus 5.5, one session, Nuno's worktrees) worked as the QA engineer's agent: reviews of open PRs, Xray Tests and `@TEST_` keys, CI failures, and the WW-28 GPS slice (PR #154). PRs opened: #141 (extended), #144 to #153, #154. The agent posted review comments and Jira Tests/comments; it approved and merged nothing (the merges of #98 and #138 were run by Nuno), and recorded no Xray result. The table is the **author part only**: every disposition stays **pending** until Nuno writes the human decision (WW-83).
+
+| ID | Finding | Check and evidence | Class | Disposition |
+|---|---|---|---|---|
+| QS-F-01 | E2E priority locators matched by substring, so a random plate such as `E2E-TKT-MXQQ3I2PP31U` (contains "P3") broke them | CI run 49922924908 (#147); the strict-mode error lists the plate cell. Fixed in #141 with exact names | true, fixed | pending |
+| QS-F-02 | **Agent error:** after the first #141 fix the agent reported "48/48 locally"; those tests had passed only on Playwright's automatic retry, and the agent cut the summary line that said so | Caught by CI run 49932366335 (2 failed). Corrected on #141 the same night; re-checked with `--retries=0` (54/54) | AI error, rework | pending |
+| QS-F-03 | The exact "P1" locator found nothing: a blocking ticket's priority cell is named "P1 Blocking" (priority plus badge) | Playwright error context of run 49932366335; fixed in #141 | true, fixed | pending |
+| QS-F-04 | Two MQTT integration tests published before the consumer had subscribed, losing the QoS 1 message | CI log of run 49844073907 (context started 16:19:11.580, subscribed 16:19:11.903). Fixed in #153 with the guard `TelemetryMqttIT` already used | true, fixed | pending |
+| QS-F-05 | **Agent error, caught before posting:** the draft review of #127 said its CI had "0 checks" | Run 49908758537 was green, against the branch's old base; the posted review says so | AI error, no impact | pending |
+| QS-F-06 | **Agent error, caught before posting:** a draft commit message (WW-117 keys) and the WW-230 description claimed coverage that did not exist | Commit amended before push; WW-230 description edited | AI error, no impact | pending |
+| QS-F-07 | Earlier review findings on Francisco's PRs were partly false positives | Re-checked in the code: confirmed in #110, #111, #114, #117, #120; false in #112, #115, #116 (corrections posted on each PR) | review quality | pending |
+| QS-F-08 | Scenarios mapped to WW-109..WW-113 in #123 check less than their Test titles promise (boundaries missing) | Review of #123; table posted on the PR. WW-113 title aligned, WW-238 created for BR20 | true, open with the author | pending |
+| QS-F-09 | WW-28 GPS slice: "same position" is implemented as equal coordinates at 6 decimals; real receivers jitter by metres | Recorded as W28-D4 in `specs/WW-28-telemetry-faults/spec.md`, asked on WW-28 | design question, PO | pending |
+| QS-F-10 | V23 for the GPS migration skips V13..V22 of the open stacks; dev databases that apply V23 first need a reset when they merge | Number chosen by Nuno; stated in #154 and its commit | accepted risk (proposed) | pending |
+| QS-F-11 | `FlywayUpgradeIT` failed after V23 because it counts the migrations applied | The five counts now include V23; the data checks are unchanged (no test weakened) | true, fixed | pending |
+| QS-F-12 | The GPS persistence tests could pass with a wrong `position_since` rule | Negative control: making the upsert always take the new value fails two `JdbcLatestTelemetryStoreIT` tests | check of the tests | pending |
+
+**Measures for §6.6 (this session):** 4 agent errors (QS-F-02, -05, -06 ×2); 1 reached a PR (QS-F-02, one extra commit), the others were caught before posting. Tests created in Jira: WW-194 to WW-239 (46). Human decisions: the V23 number, re-running CI, the merges of #98 and #138.
