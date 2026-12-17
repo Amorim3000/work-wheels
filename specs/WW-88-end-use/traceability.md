@@ -120,6 +120,10 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 
 `EndTripConcurrencyIT.returnRouteExplorationRejectsOtherPersonasAndMalformedHubPayloads` passed as part of the focused 8/8 class. The Client Manager and Platform Admin personas received 403; the Employee persona received 422 `VALIDATION_FAILED` for missing, empty and malformed `hubId`; vehicle state stayed `IN_USE` for all refused attempts. The initial 400 expectation was corrected to the specified 422. Charter and limitations are recorded in `test-design/exploratory-charter.md`; screen-reader and human usability exploration remain external QA work.
 
+## T036 refusal mapping follow-up — 2026-12-17
+
+`EndTripConcurrencyIT.returnRouteMapsUnknownAndFullHubsWithoutCompletingTheTrip` adds HTTP assertions for unknown hub (404 `HUB_NOT_FOUND`) and full hub (409 `HUB_FULL` with extension facts); trip and vehicle remain active. Together with the foreign trip/hub and malformed-payload cases above, the focused `EndTripConcurrencyIT` passed 9/9. This closes T036's AC4 and 422/404 ordering cases; broader refusal matrix cases remain T031 partial.
+
 ## Latest global validation — 2026-12-16
 
 - `make verify` lint passed and 928 unit tests passed. Failsafe ran 1046 tests and reported 2 failures plus 393 Cucumber context errors. One failure was `VehicleReturnConcurrencyIT`'s assertion omitting the valid `ACCEPTED_WITH_MARGIN_WARNING`; that assertion was corrected, then both return concurrency tests passed focused (2/2). The other failure was the synthetic inventory expectation recorded in the existing validation log. The Cucumber root cause was PostgreSQL `FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute`.

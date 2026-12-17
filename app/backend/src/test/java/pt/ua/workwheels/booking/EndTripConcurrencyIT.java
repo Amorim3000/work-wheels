@@ -327,6 +327,36 @@ class EndTripConcurrencyIT {
         assertThat(state()).isEqualTo("IN_USE");
     }
 
+    @Test
+    void returnRouteMapsUnknownAndFullHubsWithoutCompletingTheTrip() throws Exception {
+        String employee = "Bearer " + TestTokens.token(subject, "work-wheels-employee");
+        UUID unknownHub = UUID.randomUUID();
+        var unknown =
+                mvc.perform(
+                                post("/api/v1/trips/{tripId}/end", tripId)
+                                        .header(HttpHeaders.AUTHORIZATION, employee)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"hubId\":\"" + unknownHub + "\"}"))
+                        .andReturn()
+                        .getResponse();
+        assertThat(unknown.getStatus()).isEqualTo(404);
+        assertThat(unknown.getContentAsString()).contains("HUB_NOT_FOUND");
+
+        fixtures.vehicles(1, org.id(), hubId);
+        var full =
+                mvc.perform(
+                                post("/api/v1/trips/{tripId}/end", tripId)
+                                        .header(HttpHeaders.AUTHORIZATION, employee)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"hubId\":\"" + hubId + "\"}"))
+                        .andReturn()
+                        .getResponse();
+
+        assertThat(full.getStatus()).isEqualTo(409);
+        assertThat(full.getContentAsString()).contains("HUB_FULL", "extensionGrantedNow");
+        assertThat(state()).isEqualTo("IN_USE");
+    }
+
     private EndTripService.Result endAfter(CyclicBarrier barrier) throws Exception {
         barrier.await(10, TimeUnit.SECONDS);
         return TenantContext.call(
