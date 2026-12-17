@@ -132,6 +132,10 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 
 `EndTripConcurrencyIT.returnWithBlockingMaintenanceTicketCompletesTripAndParksVehicleInMaintenance` passed within the focused 10/10 class. With a real unresolved blocking ticket row, the end route returns a completed trip and the vehicle is placed at the chosen hub in `MAINTENANCE`, preserving occupancy. This covers the maintenance return state branch; post-commit reassignment of future bookings and the lost-event recovery sweep are still pending.
 
+## T037 after-commit reassignment and sweep recovery — 2026-12-17
+
+`EndTripConcurrencyIT.maintenanceReturnPublishesAfterCommitWithdrawalAndReassignsFutureBooking` passed as part of the 11/11 focused class. A maintenance return emits Fleet's withdrawal event after commit; the booking listener's sweep reassigns the future booking off the withdrawn vehicle. The same test inserts another future booking after the event and explicitly runs `ReassignmentSweep.runOnce()`, which also reassigns it, covering the missed-event recovery path.
+
 `EndTripServiceTest` passed 3/3 with exact `HUB_FULL` and `COMPLETED` counter checks. The blocking-maintenance `EndTripConcurrencyIT` case verifies `COMPLETED` and `to_maintenance` counters each increment once. `SettlementServiceTest.nothingHeldIsCountedAsASettlementAnomaly` passed 1/1 and verifies the `workwheels.billing.release.nothing_held` counter. Together with the 5/5 ArchUnit run, T061 is complete.
 
 ## Latest global validation — 2026-12-16

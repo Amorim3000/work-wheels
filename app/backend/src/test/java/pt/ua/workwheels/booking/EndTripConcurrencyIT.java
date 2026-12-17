@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.api.CompletedTrips;
 import pt.ua.workwheels.booking.application.EndTripService;
+import pt.ua.workwheels.booking.application.ReassignmentSweep;
 import pt.ua.workwheels.booking.application.TripStartException;
 import pt.ua.workwheels.booking.domain.TripStatus;
 import pt.ua.workwheels.organization.api.TenantContext;
@@ -49,6 +50,7 @@ class EndTripConcurrencyIT {
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
     @Autowired private MeterRegistry meters;
+    @Autowired private ReassignmentSweep reassignmentSweep;
 
     private OrganizationFixtures organizations;
     private HubFixtures fixtures;
@@ -410,6 +412,116 @@ class EndTripConcurrencyIT {
                 .isEqualTo(maintenanceCountBefore + 1);
         assertThat(meters.counter("workwheels.trip.end", "outcome", "COMPLETED").count())
                 .isEqualTo(completedCountBefore + 1);
+    }
+
+    @Test
+    void maintenanceReturnPublishesAfterCommitWithdrawalAndReassignsFutureBooking()
+            throws Exception {
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        UUID replacementVehicle = fixtures.vehicle(org.id(), "AVAILABLE", true, hubId);
+        UUID futureBooking = UUID.randomUUID();
+        Instant start = now.plusSeconds(24 * 3600L);
+        organizations.system(() -> {
+            jdbc.sql("UPDATE hub SET physical_capacity=2 WHERE id=?").param(hubId).update();
+            jdbc.sql(
+                            "INSERT INTO vehicle_telemetry_state (vehicle_id, battery_percent, hub_id, locked, fault_codes, observed_at, received_at)"
+                                    + " VALUES (?, 90, ?, false, '{}', ?, ?)")
+                    .params(
+                            replacementVehicle,
+                            hubId.toString(),
+                            Timestamp.from(now.minusSeconds(5)),
+                            Timestamp.from(now.minusSeconds(5)))
+                    .update();
+            jdbc.sql(
+                            "INSERT INTO booking (id, organization_id, department_id, subject, hub_id, vehicle_id, vehicle_type,"
+                                    + " status, start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version,"
+                                    + " max_duration_min, min_battery_pct, no_show_min, deposit_cents, deposit_currency, status_changed_at)"
+                                    + " VALUES (?, ?, ?, ?, ?, ?, 'ELECTRIC_BIKE', 'CONFIRMED', ?, ?, ?, ?, ?, 0,"
+                                    + " 120, 20, 15, 2500, 'EUR', NULL)")
+                    .params(
+                            futureBooking,
+                            org.id(),
+                            org.defaultDepartment(),
+                            "ww88-future-maintenance-" + UUID.randomUUID(),
+                            hubId,
+                            vehicleId,
+                            Timestamp.from(start),
+                            Timestamp.from(start.plusSeconds(3600)),
+                            Timestamp.from(start.plusSeconds(3600)),
+                            Timestamp.from(start.plusSeconds(3600)),
+                            Timestamp.from(start.plusSeconds(15 * 60L)))
+                    .update();
+            jdbc.sql(
+                            "INSERT INTO maintenance_ticket (id, vehicle_id, organization_id, kind, priority, blocking,"
+                                    + " fault_category, description, status, assignee_subject, created_at, deadline, created_by)"
+                                    + " VALUES (?, ?, ?, 'REPAIR', 'P2', true, 'BRAKE', 'Synthetic blocking return fixture',"
+                                    + " 'OPEN', NULL, ?, ?, ?)")
+                    .params(
+                            UUID.randomUUID(),
+                            vehicleId,
+                            org.id(),
+                            Timestamp.from(now.minusSeconds(60)),
+                            Timestamp.from(now.plusSeconds(3600)),
+                            subject)
+                    .update();
+            return null;
+        });
+
+        var response =
+                mvc.perform(
+                                post("/api/v1/trips/{tripId}/end", tripId)
+                                        .header(
+                                                HttpHeaders.AUTHORIZATION,
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                subject, "work-wheels-employee"))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"hubId\":\"" + hubId + "\"}"))
+                        .andReturn()
+                        .getResponse();
+        UUID reassignedVehicle =
+                organizations.system(() ->
+                        jdbc.sql("SELECT vehicle_id FROM booking WHERE id=?")
+                                .param(futureBooking)
+                                .query(UUID.class)
+                                .single());
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(state()).isEqualTo("MAINTENANCE");
+        assertThat(reassignedVehicle).isEqualTo(replacementVehicle);
+
+        UUID missedEventBooking = UUID.randomUUID();
+        Instant laterStart = start.plusSeconds(24 * 3600L);
+        organizations.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO booking (id, organization_id, department_id, subject, hub_id, vehicle_id, vehicle_type,"
+                                    + " status, start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version,"
+                                    + " max_duration_min, min_battery_pct, no_show_min, deposit_cents, deposit_currency, status_changed_at)"
+                                    + " VALUES (?, ?, ?, ?, ?, ?, 'ELECTRIC_BIKE', 'CONFIRMED', ?, ?, ?, ?, ?, 0,"
+                                    + " 120, 20, 15, 2500, 'EUR', NULL)")
+                    .params(
+                            missedEventBooking,
+                            org.id(),
+                            org.defaultDepartment(),
+                            "ww88-lost-event-" + UUID.randomUUID(),
+                            hubId,
+                            vehicleId,
+                            Timestamp.from(laterStart),
+                            Timestamp.from(laterStart.plusSeconds(3600)),
+                            Timestamp.from(laterStart.plusSeconds(3600)),
+                            Timestamp.from(laterStart.plusSeconds(3600)),
+                            Timestamp.from(laterStart.plusSeconds(15 * 60L)))
+                    .update();
+            return null;
+        });
+        reassignmentSweep.runOnce();
+        UUID sweptVehicle =
+                organizations.system(() ->
+                        jdbc.sql("SELECT vehicle_id FROM booking WHERE id=?")
+                                .param(missedEventBooking)
+                                .query(UUID.class)
+                                .single());
+        assertThat(sweptVehicle).isNotEqualTo(vehicleId);
     }
 
     private EndTripService.Result endAfter(CyclicBarrier barrier) throws Exception {
