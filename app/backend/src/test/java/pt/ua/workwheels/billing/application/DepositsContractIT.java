@@ -8,6 +8,8 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -65,6 +67,7 @@ class DepositsContractIT {
 
     private UUID tripId;
     private UUID secondTripId;
+    private final List<UUID> recoveryTripIds = new ArrayList<>();
     private UUID organizationId;
     private UUID departmentId;
     private TransactionTemplate tx;
@@ -624,6 +627,100 @@ class DepositsContractIT {
     }
 
     @Test
+    void fiftyHoldsRecoverCreateAndConfirmFailuresWithoutDuplicateLedgerRows() {
+        initialize();
+        List<UUID> tripIds = new ArrayList<>();
+
+        for (int attempt = 0; attempt < 50; attempt++) {
+            UUID currentTrip = UUID.randomUUID();
+            recoveryTripIds.add(currentTrip);
+            tripIds.add(currentTrip);
+            String intentId = "pi_soak_" + attempt;
+            STRIPE_STUB.resetAll();
+            STRIPE_STUB.stubFor(
+                    post(urlEqualTo("/v1/payment_intents"))
+                            .inScenario("create retry " + attempt)
+                            .whenScenarioStateIs(Scenario.STARTED)
+                            .willReturn(serverError())
+                            .willSetStateTo("created"));
+            STRIPE_STUB.stubFor(
+                    post(urlEqualTo("/v1/payment_intents"))
+                            .inScenario("create retry " + attempt)
+                            .whenScenarioStateIs("created")
+                            .willReturn(
+                                    okJson(
+                                            "{\"id\":\""
+                                                    + intentId
+                                                    + "\",\"status\":\"requires_payment_method\",\"amount\":2500}")));
+            STRIPE_STUB.stubFor(
+                    get(urlEqualTo("/v1/payment_intents/" + intentId))
+                            .willReturn(
+                                    okJson(
+                                            "{\"id\":\""
+                                                    + intentId
+                                                    + "\",\"status\":\"requires_payment_method\",\"amount\":2500}")));
+            STRIPE_STUB.stubFor(
+                    post(urlEqualTo("/v1/payment_intents/" + intentId + "/confirm"))
+                            .inScenario("confirm retry " + attempt)
+                            .whenScenarioStateIs(Scenario.STARTED)
+                            .willReturn(serverError())
+                            .willSetStateTo("confirmed"));
+            STRIPE_STUB.stubFor(
+                    post(urlEqualTo("/v1/payment_intents/" + intentId + "/confirm"))
+                            .inScenario("confirm retry " + attempt)
+                            .whenScenarioStateIs("confirmed")
+                            .willReturn(
+                                    okJson(
+                                            "{\"id\":\""
+                                                    + intentId
+                                                    + "\",\"status\":\"requires_capture\",\"amount\":2500}")));
+
+            DepositRequest request =
+                    new DepositRequest(currentTrip, organizationId, departmentId, 2500, "EUR");
+            HoldPreparation initial = inTenant(() -> deposits.prepareHold(request));
+            HoldExecutionOutcome createFailed =
+                    TenantContext.call(
+                            TenantContext.Scope.of(organizationId),
+                            () -> deposits.executeHold(initial.claim()));
+            HoldPreparation createRetry = inTenant(() -> deposits.prepareHold(request));
+            HoldExecutionOutcome confirmFailed =
+                    TenantContext.call(
+                            TenantContext.Scope.of(organizationId),
+                            () -> deposits.executeHold(createRetry.claim()));
+            HoldPreparation confirmRetry = inTenant(() -> deposits.prepareHold(request));
+            HoldExecutionOutcome confirmed =
+                    TenantContext.call(
+                            TenantContext.Scope.of(organizationId),
+                            () -> deposits.executeHold(confirmRetry.claim()));
+
+            assertEquals(HoldExecutionOutcome.PENDING, createFailed, "create attempt " + attempt);
+            assertEquals(HoldExecutionOutcome.PENDING, confirmFailed, "confirm attempt " + attempt);
+            assertEquals(HoldExecutionOutcome.SUCCEEDED, confirmed, "retry " + attempt);
+            STRIPE_STUB.verify(
+                    2,
+                    postRequestedFor(urlEqualTo("/v1/payment_intents"))
+                            .withHeader(
+                                    "Idempotency-Key",
+                                    equalTo("trip:" + currentTrip + ":DEPOSIT_HOLD/create")));
+            STRIPE_STUB.verify(
+                    2,
+                    postRequestedFor(urlEqualTo("/v1/payment_intents/" + intentId + "/confirm"))
+                            .withHeader(
+                                    "Idempotency-Key",
+                                    equalTo("trip:" + currentTrip + ":DEPOSIT_HOLD/confirm")));
+        }
+
+        long[] ledgerCounts =
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT count(*)::text, count(*) FILTER (WHERE status='SUCCEEDED')::text FROM ledger_entry WHERE kind='DEPOSIT_HOLD' AND trip_id IN (:tripIds)")
+                                .param("tripIds", tripIds)
+                                .query((rs, row) -> new long[] {rs.getLong(1), rs.getLong(2)})
+                                .single());
+        assertArrayEquals(new long[] {50L, 50L}, ledgerCounts);
+    }
+
+    @Test
     void acceptedHoldAndReleaseReconciliationUseStableProviderKeysAndClearFunds() {
         initialize();
         STRIPE_STUB.stubFor(
@@ -766,6 +863,65 @@ class DepositsContractIT {
         assertEquals("SUCCEEDED", settled);
     }
 
+    @Test
+    void simultaneousReconcilerWorkersExecuteOneProviderCancellation() throws Exception {
+        initialize();
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_worker_race\",\"status\":\"requires_payment_method\",\"amount\":2500}")));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_worker_race/confirm"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_worker_race\",\"status\":\"requires_capture\",\"amount\":2500}")));
+        STRIPE_STUB.stubFor(
+                get(urlEqualTo("/v1/payment_intents/pi_worker_race"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_worker_race\",\"status\":\"requires_capture\",\"amount\":2500}")));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_worker_race/cancel"))
+                        .willReturn(
+                                okJson(
+                                                "{\"id\":\"pi_worker_race\",\"status\":\"canceled\",\"amount\":2500}")
+                                        .withFixedDelay(500)));
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        HoldPreparation preparation = inTenant(() -> deposits.prepareHold(request));
+        HoldExecutionOutcome held =
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(preparation.claim()));
+        inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED));
+        CyclicBarrier start = new CyclicBarrier(2);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = workers.submit(() -> runReconcilerAt(start));
+            Future<?> second = workers.submit(() -> runReconcilerAt(start));
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
+        } finally {
+            workers.shutdownNow();
+        }
+        String releaseStatus =
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                                .param(tripId)
+                                .query(String.class)
+                                .single());
+
+        assertEquals(HoldExecutionOutcome.SUCCEEDED, held);
+        assertEquals("SUCCEEDED", releaseStatus);
+        STRIPE_STUB.verify(
+                1,
+                postRequestedFor(urlEqualTo("/v1/payment_intents/pi_worker_race/cancel"))
+                        .withHeader(
+                                "Idempotency-Key", equalTo("trip:" + tripId + ":DEPOSIT_RELEASE")));
+    }
+
     @AfterEach
     void cleanup() {
         if (tripId == null) return;
@@ -779,9 +935,16 @@ class DepositsContractIT {
                                 .param(secondTripId)
                                 .update());
             }
+            if (!recoveryTripIds.isEmpty()) {
+                transaction.executeWithoutResult(status ->
+                        jdbc.sql("DELETE FROM ledger_entry WHERE trip_id IN (:tripIds)")
+                                .param("tripIds", recoveryTripIds)
+                                .update());
+            }
             return null;
         });
         secondTripId = null;
+        recoveryTripIds.clear();
     }
 
     private void initialize() {
@@ -809,5 +972,14 @@ class DepositsContractIT {
         barrier.await(5, TimeUnit.SECONDS);
         return TenantContext.call(
                 TenantContext.Scope.of(tenantId), () -> deposits.executeHold(preparation.claim()));
+    }
+
+    private void runReconcilerAt(CyclicBarrier barrier) {
+        try {
+            barrier.await(5, TimeUnit.SECONDS);
+            reconciler.runOnce();
+        } catch (Exception e) {
+            throw new IllegalStateException("reconciler race failed", e);
+        }
     }
 }
