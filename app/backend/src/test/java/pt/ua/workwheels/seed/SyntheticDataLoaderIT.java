@@ -464,11 +464,12 @@ class SyntheticDataLoaderIT {
     @Test
     void vehiclesAddedLaterBelowTheMarginDoNotStopTheLoad() {
         // CI 2026-12-11: other tests allocate vehicles to the seeded Hospital. 70 places for 48 + 6
-        // is under the 0.75 margin (a warning), not under BR23, so the seed must still load.
+        // is under the 0.75 margin (a warning), not under BR23, so the seed must still load. The
+        // database is shared: vehicles left by other tests count towards those 54.
         loader.load();
         java.util.List<UUID> extra = new java.util.ArrayList<>();
         try {
-            for (int i = 0; i < 6; i++) {
+            for (long i = hospitalVehicles(); i < 54; i++) {
                 UUID id = UUID.randomUUID();
                 extra.add(id);
                 system(() ->
@@ -478,11 +479,20 @@ class SyntheticDataLoaderIT {
                                 .params(id, "extra-" + id, SyntheticDataset.HOSPITAL)
                                 .update());
             }
+            assertThat(hospitalVehicles()).isBetween(54L, 70L);
             assertThatCode(loader::load).doesNotThrowAnyException();
         } finally {
             extra.forEach(id ->
                     system(() -> jdbc.sql("DELETE FROM vehicle WHERE id = ?").param(id).update()));
         }
+    }
+
+    private long hospitalVehicles() {
+        return system(() ->
+                jdbc.sql("SELECT count(*) FROM vehicle WHERE organization_id = ?")
+                        .param(SyntheticDataset.HOSPITAL)
+                        .query(Long.class)
+                        .single());
     }
 
     @Test

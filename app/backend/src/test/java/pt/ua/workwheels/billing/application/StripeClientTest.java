@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,14 @@ class StripeClientTest {
         server = new WireMockServer(WireMockConfiguration.options().dynamicPort());
         server.start();
         WireMock.configureFor("localhost", server.port());
-        client = new StripeClient("sk_test_unit", server.baseUrl(), "2026-11-18.endive", true);
+        client =
+                new StripeClient(
+                        "sk_test_unit",
+                        server.baseUrl(),
+                        "2026-11-18.endive",
+                        true,
+                        Duration.ofSeconds(3),
+                        Duration.ofSeconds(10));
     }
 
     @AfterEach
@@ -39,7 +47,8 @@ class StripeClientTest {
         StripeClient.Intent result =
                 client.create(2500, "EUR", "trip-1", "ledger-1", "trip:trip-1:DEPOSIT_HOLD");
 
-        assertEquals(new StripeClient.Intent("pi_123", "requires_payment_method", 2500), result);
+        assertEquals(
+                new StripeClient.Intent("pi_123", "requires_payment_method", 2500, false), result);
         server.verify(
                 postRequestedFor(urlEqualTo("/v1/payment_intents"))
                         .withHeader("Authorization", equalTo("Bearer sk_test_unit"))
@@ -97,8 +106,22 @@ class StripeClientTest {
     void refusesLiveKeysAndDoesNotEnableArbitraryHostsWithoutExplicitStubMode() {
         assertThrows(
                 IllegalStateException.class,
-                () -> new StripeClient("sk_live_secret", "https://api.stripe.com", "v", false));
-        StripeClient disabled = new StripeClient("sk_test_unit", server.baseUrl(), "v", false);
+                () ->
+                        new StripeClient(
+                                "sk_live_secret",
+                                "https://api.stripe.com",
+                                "v",
+                                false,
+                                Duration.ofSeconds(3),
+                                Duration.ofSeconds(10)));
+        StripeClient disabled =
+                new StripeClient(
+                        "sk_test_unit",
+                        server.baseUrl(),
+                        "v",
+                        false,
+                        Duration.ofSeconds(3),
+                        Duration.ofSeconds(10));
         assertFalse(disabled.configured());
     }
 

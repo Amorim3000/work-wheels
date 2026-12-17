@@ -1,7 +1,10 @@
 package pt.ua.workwheels.booking.application;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import pt.ua.workwheels.booking.domain.Trip;
@@ -29,7 +32,11 @@ public interface TripStore {
 
     List<Trip> completedBetween(UUID organizationId, Instant from, Instant to);
 
-    int failedAttempts(UUID bookingId);
+    /** Attempts the provider refused: the only ones that count towards the cap of three (Q-21). */
+    int refusedPayments(UUID bookingId);
+
+    /** Planned length of each booking; a late start shortens the trip, not the booking (BR13). */
+    Map<UUID, Duration> bookedDurations(Collection<UUID> bookingIds);
 
     boolean hasOtherActiveBySubject(String subject, UUID excludedBookingId);
 }

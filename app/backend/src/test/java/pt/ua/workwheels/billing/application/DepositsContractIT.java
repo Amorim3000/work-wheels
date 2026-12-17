@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -52,10 +53,10 @@ class DepositsContractIT {
 
     @DynamicPropertySource
     static void stripeProperties(DynamicPropertyRegistry registry) {
-        registry.add("workwheels.billing.stripe.secret-key", () -> "sk_test_contract");
-        registry.add("workwheels.billing.stripe.base-url", STRIPE_STUB::baseUrl);
-        registry.add("workwheels.billing.stub", () -> "true");
-        registry.add("workwheels.billing.bulkhead", () -> "1");
+        registry.add("work-wheels.billing.stripe.secret-key", () -> "sk_test_contract");
+        registry.add("work-wheels.billing.stripe.base-url", STRIPE_STUB::baseUrl);
+        registry.add("work-wheels.billing.stub", () -> "true");
+        registry.add("work-wheels.billing.stripe.max-concurrent-calls", () -> "1");
     }
 
     @Autowired private DepositsService deposits;
@@ -513,7 +514,7 @@ class DepositsContractIT {
                 post(urlEqualTo("/v1/payment_intents"))
                         .inScenario("create retry")
                         .whenScenarioStateIs(Scenario.STARTED)
-                        .willReturn(serverError())
+                        .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
                         .willSetStateTo("provider recovered"));
         STRIPE_STUB.stubFor(
                 post(urlEqualTo("/v1/payment_intents"))
@@ -578,7 +579,7 @@ class DepositsContractIT {
                 post(urlEqualTo("/v1/payment_intents/pi_confirm_retry/confirm"))
                         .inScenario("confirm response lost")
                         .whenScenarioStateIs(Scenario.STARTED)
-                        .willReturn(serverError().withBody("provider-confirm-detail"))
+                        .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
                         .willSetStateTo("provider recovered"));
         STRIPE_STUB.stubFor(
                 post(urlEqualTo("/v1/payment_intents/pi_confirm_retry/confirm"))
@@ -641,7 +642,7 @@ class DepositsContractIT {
                     post(urlEqualTo("/v1/payment_intents"))
                             .inScenario("create retry " + attempt)
                             .whenScenarioStateIs(Scenario.STARTED)
-                            .willReturn(serverError())
+                            .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
                             .willSetStateTo("created"));
             STRIPE_STUB.stubFor(
                     post(urlEqualTo("/v1/payment_intents"))
@@ -663,7 +664,7 @@ class DepositsContractIT {
                     post(urlEqualTo("/v1/payment_intents/" + intentId + "/confirm"))
                             .inScenario("confirm retry " + attempt)
                             .whenScenarioStateIs(Scenario.STARTED)
-                            .willReturn(serverError())
+                            .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
                             .willSetStateTo("confirmed"));
             STRIPE_STUB.stubFor(
                     post(urlEqualTo("/v1/payment_intents/" + intentId + "/confirm"))

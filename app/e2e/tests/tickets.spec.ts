@@ -416,7 +416,7 @@ test("the Maintenance section is one click from the Fleet page and adds no prima
   await signInAs(page, "FLEET_MANAGER");
   const primary = page.getByRole("navigation", { name: "Primary" });
   const sections = page.getByRole("navigation", {
-    name: "Fleet operations sections",
+    name: "Fleet sections",
   });
   await expect(primary.getByRole("link")).toHaveCount(1);
   await expect(

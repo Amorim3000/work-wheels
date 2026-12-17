@@ -139,7 +139,7 @@ public record Trip(
                 version + 1);
     }
 
-    public Trip replaceVehicleBeforeHold(UUID replacementVehicleId) {
+    public Trip replaceVehicleBeforeActivation(UUID replacementVehicleId) {
         if (status != TripStatus.STARTING)
             throw new IllegalStateException("only a starting attempt can swap vehicles");
         Objects.requireNonNull(replacementVehicleId);

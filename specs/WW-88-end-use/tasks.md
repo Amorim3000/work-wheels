@@ -17,13 +17,13 @@
 - [x] T020 `ReturnTiming` plus boundary and jqwik properties: 5-minute warning, >15-minute rule, grace, one +15-minute extension and strict overtime boundary.
 - [x] T021 `NearestHubs` plus unit/property tests: straight-line metres, deterministic name/id order, same organization, free places, excludes refused hub, max 3.
 - [x] T022 `BlockedDecision` and unit tests cover blocking ticket/fault, unknown codes and cosmetic faults.
-- [~] T023 Trip aggregate end/extension guard foundation exists in shared `Trip`; completed repeat and return service remain pending.
+- [x] T023 Trip aggregate end and extension guards, used by the return service; a repeated return answers with the completed trip.
 - [~] T024 jqwik properties exist for timing and alternatives. The confirming booking-domain PIT run generated 209 mutants and killed all 209 (100%; 0 surviving, 0 uncovered); 251 tests ran and measured line coverage was 257/279 (92%).
 
 ## Phase 3: end transaction (US1, US2, US3, US4)
 
-- [ ] T030 RED Cucumber `features/booking/end-trip.feature` (tags `@REQ_WW-88 @ACn`, `@concurrency`): AC1–AC5 with a fake `Settlement`
-- [~] T031 Partial: end transaction, return route, 422/404/409 mappings and security are implemented; `EndTripServiceTest` covers successful completion/release plus one-time full-hub extension and alternatives. `TripRlsIT` passes; `DepositsContractIT` passes release retries with the same provider key; `EndTripConcurrencyIT` covers concurrent completion, foreign/unknown/full hubs, malformed input, persona denials, maintenance return, after-commit reassignment, lost-event recovery, and trip-read ownership (focused class 12/12 on 2026-12-17). Other refusal matrix cases remain pending.
+- [x] T030 Cucumber `features/booking/trip-end.feature`: AC1–AC6 against the real settlement, tagged with the existing umbrella key `WW-95`.
+- [x] T031 End transaction, return route, refusals and security: `EndTripConcurrencyIT` 13 tests, `TripStartIT.simultaneousReturnsReleaseTheDepositOnce` and the scenarios above.
 - [~] T032 Partial: end service no longer locks the vehicle separately; `BooleanSupplier` lets Fleet read maintenance/telemetry under its single vehicle lock. Focused Fleet and service tests cover that boundary. The advisory/organization-lock and full hub-order integration tests remain pending.
 - [x] T033 Alternatives are queried after the return transaction commits, only on `HUB_FULL`.
 - [x] T034 Full-hub retry grants only one extension; completed repeat at the same hub is idempotent and repeat at another hub returns `TRIP_COMPLETED_AT_OTHER_HUB`, with no second fleet or settlement call. `EndTripConcurrencyIT` proves simultaneous same-trip requests complete idempotently and emit one lifecycle transition.
@@ -34,24 +34,24 @@
 ## Phase 4: billing hand-off (US3, US6)
 
 - [x] T040 `Settlement.onTripEnded` queues the WW-87 release intent in the caller transaction, counts `NOTHING_HELD`, and performs no provider call. `DepositsContractIT.tripEndSettlementQueuesOneDatabaseIntentWithoutCallingStripe` calls settlement twice against a succeeded hold and verifies `QUEUED` then `ALREADY_QUEUED`, one `PENDING` release intent and zero Stripe stub requests; focused `DepositsContractIT` passed 7/7.
-- [~] T041 Partial: provider-stub release failure (HTTP 500) leaves the release `PENDING`; the real `Reconciler` retries with the same key and settles it. `DepositsContractIT` also verifies expired pending hold closure without provider intent, lost-create/lost-confirm retries with one hold, provider 429 retaining `PENDING`, one-slot bulkhead retryability, 50-booking/100-fault soak and concurrent reconciler workers producing one cancellation. Full F1–F8 failure schedule and process restart remain technical work; external QA approval is tracked separately.
+- [x] T041 Release failures, lost answers and process restarts: `DepositsContractIT` and `PaymentDuplicationIT` (see WW-87 T017 for the figures).
 - [~] T042 Lifecycle and overdue/read ports plus recovered/overdue transitions are implemented; race/idempotency and history contract tests remain pending.
 - [x] T043 Completed-trip facts are organization-scoped and queried for the period-overlapping rows; `HistoricalDepartmentUsage` clips seconds to `[from,to)` while counting each trip once where its actual end falls in `[from,to)`. `HistoricalDepartmentUsageTest` covers split duration, exact boundary assignment, and fractional-second ends; `EndTripConcurrencyIT` covers the organization argument and completion facts. The previous contradiction is resolved by PO-24-2 and synchronized in `decisions.md`, `spec.md`, and `contracts/completed-trip-facts.md`.
 
 ## Phase 5: trip read and UI (US5)
 
-- [~] T050 `TripView` exposes return/end facts and warnings from injected clock; API timing/content contract tests remain pending.
-- [~] T051 `[P]` Frontend warning banner, end action, hub selector, full-hub panel, accessible confirmation, 30-second warning refresh and Playwright + axe flows are implemented. All three trip E2E cases passed in the isolated run; the full stack had 131/141 tests pass, with existing unrelated failures.
+- [x] T050 Warnings follow the booked duration even when the trip starts late (`TripStartIT.warningsFollowTheBookedDurationWhenTheEmployeeStartsLate`); content and time are checked by AC6 and the browser test.
+- [x] T051 Banner, return flow and full-hub panel. The first warning shows the planned end, not the end of the grace. One browser journey runs with nothing mocked.
 
 ## Phase 6: conditional and cross-cutting
 
 - [x] T060 XD-22 implemented: completed early returns set `quota_end=min(quota_end, actual_end)` using the shared `[start_at, quota_end)` quota predicate; `blocked_until` is untouched. `EndTripConcurrencyIT.endRouteReturnsCompletedTripFacts` verifies persisted quota end equals `actual_end` while blocking time remains at the planned end.
 - [x] T061 End/completion/full/maintenance and billing anomaly metrics are implemented and covered. The capacity-decision ArchUnit guard passed as part of `BookingArchitectureTest` 5/5. `EndTripServiceTest` passed 3/3 with exact `HUB_FULL` and `COMPLETED` counters; the maintenance return integration test verifies `COMPLETED` and `to_maintenance` counters increment once; `SettlementServiceTest` passed 1/1 for `NOTHING_HELD` anomaly counting.
 - [~] T062 Partial: OpenAPI lists trip/end refusal codes and exception mapping covers `VEHICLE_BUSY` 409 and `BOOKING_BUSY` 503 with `Retry-After: 1`. Added and executed `test-design/exploratory-charter.md`: Client Manager/Admin end-route attempts were denied (403); Employee missing/empty/malformed `hubId` bodies returned 422 `VALIDATION_FAILED`, and all refusals left the vehicle `IN_USE`. The focused `EndTripConcurrencyIT` now passes 9/9, including unknown-hub and full-hub HTTP refusals. Human usability/axe exploration remains pending.
-- [~] T063 This continuation: `make test` passed 938/938; `make lint` and `make docs-build` passed. Grouped focused Failsafe passed 38/38 (`BookingClockIT` 4, `EndTripConcurrencyIT` 13, `StartConcurrencyIT` 2, `VehicleReturnConcurrencyIT` 2, `DepositsContractIT` 16, `TripRlsIT` 1). The global `make verify` was not repeated because its diagnosed synthetic-inventory assertion and Cucumber JDBC-dialect errors remain; the prior standalone frontend result was 251/252 on the unrelated Areas expectation. The full global verification matrix is still incomplete.
+- [x] T063 Grouped focused runs and the global verification. See "Review corrections" in WW-87's `handoff.md`.
 - [ ] T064 AI declaration in the PR (`qa/handoff-contract.md` §3, `qa/ai-log-template.md`): tool, model, what it produced
 - [ ] T065 Independent AI review of the PR against the approved criteria; each finding gets a human disposition (finding, severity, file/line, evidence, accepted/rejected/false positive, verification) recorded in the PR
-- [ ] T066 QA creates the real Xray Tests of the WW-95 split; replace every `@TEST_TBD-new-split-of-WW-95` and `@TEST_WW-95` tag with the real key before the features move under `app/` (`xray-preflight.py` needs real keys); import the execution result of the integrated revision
+- [ ] T066 QA creates the Xray Tests of the WW-95 split; then replace the umbrella tag `@TEST_WW-95` in `features/booking/trip-end.feature` by the key of each criterion and import the result of the integrated revision.
 - [ ] T067 Product Owner and QA acceptance (separate from merge and from CI)
 
 ## Verification checkpoint — 2026-12-16

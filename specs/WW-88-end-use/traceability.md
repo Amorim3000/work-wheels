@@ -150,3 +150,16 @@ After adding `tripReadsHideAttemptsAndOtherEmployeesActiveTrips` to the shared `
 ## T035 application-role RLS evidence — 2026-12-17
 
 `TripRlsIT.tripRowsAreTenantIsolatedAndCrossOrganizationWritesAreRejected` passed 1/1 with an explicit query of `pg_roles` confirming `current_user` has `rolsuper=false` and `rolbypassrls=false`. This supplements the HTTP/service cross-tenant read/write refusal checks in `EndTripConcurrencyIT` and closes T035.
+
+## Executable evidence (2026-12-17)
+
+Every criterion has at least one scenario in `features/booking/trip-end.feature`, run by `AcceptanceIT` against PostgreSQL and the provider stub. This is not an Xray result.
+
+| AC | Other tests |
+|---|---|
+| AC1 | `EndTripConcurrencyIT`, browser journey in `app/e2e/tests/trips.spec.ts` |
+| AC2 | `EndTripServiceTest`, `EndTripConcurrencyIT.returnRouteMapsUnknownAndFullHubsWithoutCompletingTheTrip` |
+| AC3 | `VehicleReturnConcurrencyIT` |
+| AC4 | `EndTripConcurrencyIT`, `TripRlsIT` |
+| AC5 | `TripStartIT.simultaneousReturnsReleaseTheDepositOnce`, `DepositsContractIT`, `PaymentDuplicationIT` |
+| AC6 | `TripStartIT.warningsFollowTheBookedDurationWhenTheEmployeeStartsLate`, browser test with the planned end |

@@ -145,3 +145,9 @@ The shared billing suite now proves two concurrent reconciler workers settle one
 - Evidence: `HistoricalDepartmentUsageTest` passed 4/4; `TripStartRateLimiterTest` passed 2/2; grouped focused PostgreSQL Failsafe passed 38/38, including `EndTripConcurrencyIT` 13/13 and `DepositsContractIT` 16/16; `make test` passed 938/938; `make lint` and `make docs-build` passed.
 - The grouped run closed end-return quota persistence and exercised simultaneous starts/ends, return capacity, no-show deadline races, payment recovery and RLS. The global `make verify` was not repeated because the recorded synthetic seed and Cucumber JDBC-dialect failures remain; the prior frontend build has its documented unrelated Areas failure.
 - Stripe test mode, independent QA oracle approval, Xray creation/import, independent review, human review and PO/QA acceptance remain external gates. This handoff does not claim them complete.
+
+## Review corrections — 2026-12-17
+
+The shared corrections, evidence and pending items of WW-87 and WW-88 are in [WW-87's handoff](../WW-87-start-use/handoff.md), section "Review corrections". It supersedes the earlier status in this file.
+
+Specific to WW-88: warnings and reporting use the booked duration, the first warning shows the planned end, the return follows the vehicle of the trip, and completed trips now feed the historical section of the department usage (its scenario and browser test were updated to say so; the current section still has no source).

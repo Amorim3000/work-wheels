@@ -12,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.billing.api.Settlement;
 import pt.ua.workwheels.billing.api.TripEndFacts;
 import pt.ua.workwheels.booking.domain.BlockedDecision;
+import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.NearestHubs;
 import pt.ua.workwheels.booking.domain.Trip;
 import pt.ua.workwheels.booking.domain.TripStatus;
@@ -111,8 +112,9 @@ public class EndTripService {
     }
 
     private Result finish(Trip visible, HubView destination, String subject) {
-        bookings.lockByIdForUpdate(visible.bookingId())
-                .orElseThrow(() -> new TripStartException("TRIP_NOT_FOUND"));
+        Booking booking =
+                bookings.lockByIdForUpdate(visible.bookingId())
+                        .orElseThrow(() -> new TripStartException("TRIP_NOT_FOUND"));
         Trip trip =
                 trips.lockByIdForUpdate(visible.id())
                         .orElseThrow(() -> new TripStartException("TRIP_NOT_FOUND"));
@@ -161,8 +163,7 @@ public class EndTripService {
                         trip.plannedEnd(),
                         completed.actualEnd(),
                         Math.toIntExact(
-                                Duration.between(trip.actualStart(), trip.plannedEnd())
-                                        .toMinutes()),
+                                Duration.between(booking.startAt(), booking.endAt()).toMinutes()),
                         trip.fullHubExtensionAt() != null,
                         trip.status() == TripStatus.OVERDUE));
         trips.update(completed);

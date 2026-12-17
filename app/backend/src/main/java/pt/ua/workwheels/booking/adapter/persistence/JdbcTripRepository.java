@@ -1,8 +1,12 @@
 package pt.ua.workwheels.booking.adapter.persistence;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.RowMapper;
@@ -99,7 +103,8 @@ public class JdbcTripRepository implements TripStore {
     public void update(Trip t) {
         int changed =
                 jdbc.sql(
-                                "UPDATE trip SET vehicle_swapped=:swapped, status=:status, actual_start=:start, planned_end=:end, start_hub_id=:startHub, actual_end=:actualEnd, end_hub_id=:endHub, full_hub_extension_at=:extension, failure_reason=:failure, version=:version WHERE id=:id")
+                                "UPDATE trip SET vehicle_id=:vehicle, vehicle_swapped=:swapped, status=:status, actual_start=:start, planned_end=:end, start_hub_id=:startHub, actual_end=:actualEnd, end_hub_id=:endHub, full_hub_extension_at=:extension, failure_reason=:failure, version=:version WHERE id=:id")
+                        .param("vehicle", t.vehicleId())
                         .param("swapped", t.vehicleSwapped())
                         .param("status", t.status().name())
                         .param("start", timestamp(t.actualStart()))
@@ -170,9 +175,9 @@ public class JdbcTripRepository implements TripStore {
     }
 
     @Override
-    public int failedAttempts(UUID bookingId) {
+    public int refusedPayments(UUID bookingId) {
         return jdbc.sql(
-                        "SELECT count(*)::int FROM trip WHERE booking_id=? AND status='START_FAILED'")
+                        "SELECT count(*)::int FROM trip WHERE booking_id=? AND status='START_FAILED' AND failure_reason='PAYMENT_REFUSED'")
                 .param(bookingId)
                 .query(Integer.class)
                 .single();
@@ -186,6 +191,22 @@ public class JdbcTripRepository implements TripStore {
                         .params(subject, excludedBookingId)
                         .query(Boolean.class)
                         .single());
+    }
+
+    @Override
+    public Map<UUID, Duration> bookedDurations(Collection<UUID> bookingIds) {
+        if (bookingIds.isEmpty()) return Map.of();
+        Map<UUID, Duration> durations = new HashMap<>();
+        jdbc.sql("SELECT id, start_at, end_at FROM booking WHERE id IN (:ids)")
+                .param("ids", bookingIds)
+                .query(rs -> {
+                    durations.put(
+                            rs.getObject("id", UUID.class),
+                            Duration.between(
+                                    rs.getTimestamp("start_at").toInstant(),
+                                    rs.getTimestamp("end_at").toInstant()));
+                });
+        return durations;
     }
 
     private static Timestamp timestamp(java.time.Instant value) {

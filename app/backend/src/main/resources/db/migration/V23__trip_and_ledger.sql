@@ -13,7 +13,7 @@ CREATE TABLE trip (
     start_hub_id uuid,
     end_hub_id uuid,
     full_hub_extension_at timestamptz,
-    failure_reason text CHECK (failure_reason IS NULL OR failure_reason IN ('PAYMENT_REFUSED','BOOKING_CANCELLED','BOOKING_RELEASED','ACCOUNT_DEACTIVATED','NO_VEHICLE','PAYMENT_UNRESOLVED')),
+    failure_reason text CHECK (failure_reason IS NULL OR failure_reason IN ('PAYMENT_REFUSED','BOOKING_CANCELLED','BOOKING_RELEASED','ACCOUNT_DEACTIVATED','NO_VEHICLE','PAYMENT_UNRESOLVED','ACTIVE_TRIP_EXISTS')),
     version bigint NOT NULL DEFAULT 0,
     CONSTRAINT trip_start_facts CHECK (status <> 'IN_PROGRESS' OR (actual_start IS NOT NULL AND planned_end IS NOT NULL AND start_hub_id IS NOT NULL)),
     CONSTRAINT trip_failure_reason CHECK ((status = 'START_FAILED') = (failure_reason IS NOT NULL)),

@@ -2,6 +2,7 @@ package pt.ua.workwheels.booking.application;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,12 +15,15 @@ import pt.ua.workwheels.billing.api.Deposits;
 import pt.ua.workwheels.billing.api.HoldClaim;
 import pt.ua.workwheels.billing.api.HoldExecutionOutcome;
 import pt.ua.workwheels.billing.api.HoldPreparation;
+import pt.ua.workwheels.billing.api.HoldStatus;
+import pt.ua.workwheels.billing.api.ReleaseReason;
 import pt.ua.workwheels.booking.domain.BlockedDecision;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingStatus;
 import pt.ua.workwheels.booking.domain.Trip;
 import pt.ua.workwheels.booking.domain.TripStartPolicy;
+import pt.ua.workwheels.booking.domain.TripStatus;
 import pt.ua.workwheels.booking.domain.VehicleSelector;
 import pt.ua.workwheels.fleet.api.CandidateVehicle;
 import pt.ua.workwheels.fleet.api.HubVehicles;
@@ -34,6 +38,19 @@ import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 @Service
 public class TripStartService {
     public record Result(Trip trip, boolean created) {}
+
+    /**
+     * Refusals after which the attempt cannot become a trip: it ends and its deposit is released in
+     * one transaction, so funds are never held without a release path.
+     */
+    private static final Set<String> ENDS_ATTEMPT =
+            Set.of("VEHICLE_UNAVAILABLE", "ACTIVE_TRIP_EXISTS", "BOOKING_RELEASED");
+
+    /**
+     * Q-06: these also cancel the booking an immediate use created; no-show belongs to the clock.
+     */
+    private static final Set<String> CANCELS_IMMEDIATE =
+            Set.of("VEHICLE_UNAVAILABLE", "ACTIVE_TRIP_EXISTS");
 
     private final BookingStore bookings;
     private final TripStore trips;
@@ -83,43 +100,70 @@ public class TripStartService {
     public Result start(UUID bookingId, String subject, boolean immediate) {
         StartState state;
         try {
-            state = tx.execute(status -> prepare(bookingId, subject));
+            state = tx.execute(status -> prepare(bookingId, subject, immediate));
         } catch (TripStartException e) {
-            if (immediate && "VEHICLE_UNAVAILABLE".equals(e.code()))
-                cancelImmediate(bookingId, subject);
+            // Q-06: a refused immediate use leaves no booking, quota or reserved vehicle behind.
+            if (immediate && CANCELS_IMMEDIATE.contains(e.code()))
+                endAttempt(bookingId, null, subject, e.code(), true);
             throw e;
         }
         if (state == null) throw new IllegalStateException("start preparation returned no state");
-        if (state.existingTrip() != null && state.existingTrip().isProductTrip())
-            return new Result(state.existingTrip(), false);
-        if (state.paymentAlreadyFailed()) {
-            failAttempt(state.trip().id(), "PAYMENT_REFUSED", immediate);
-            throw new TripStartException("PAYMENT_REFUSED");
-        }
+        if (state.existingTrip() != null) return new Result(state.existingTrip(), false);
+        if (state.paymentAlreadyFailed()) throw refused(state, immediate);
         if (state.claim() == null && !state.paymentAlreadySucceeded())
             throw new TripStartException("PAYMENT_PENDING");
         HoldExecutionOutcome payment =
                 state.paymentAlreadySucceeded()
                         ? HoldExecutionOutcome.SUCCEEDED
                         : deposits.executeHold(state.claim());
-        if (payment == HoldExecutionOutcome.REFUSED) {
-            failAttempt(state.trip().id(), "PAYMENT_REFUSED", immediate);
-            throw new TripStartException("PAYMENT_REFUSED");
-        }
+        if (payment == HoldExecutionOutcome.REFUSED) throw refused(state, immediate);
         if (payment == HoldExecutionOutcome.NOT_CONFIGURED)
             throw new TripStartException("PAYMENT_NOT_CONFIGURED");
+        if (payment == HoldExecutionOutcome.UNRESOLVED)
+            endAttempt(
+                    state.booking().id(), state.trip().id(), subject, "PAYMENT_UNRESOLVED", false);
         if (payment != HoldExecutionOutcome.SUCCEEDED)
             throw new TripStartException("PAYMENT_PENDING");
-        ActivationOutcome activated;
         try {
-            activated = tx.execute(status -> activate(state, subject));
+            ActivationOutcome activated = tx.execute(status -> activate(state, subject));
+            if (activated == null)
+                throw new IllegalStateException("trip activation returned no state");
+            return new Result(activated.trip(), activated.created());
         } catch (DataIntegrityViolationException e) {
-            if (trips.hasOtherActiveBySubject(subject, state.booking().id()))
-                throw new TripStartException("ACTIVE_TRIP_EXISTS");
+            // The unique index decided a race with the employee's other booking. Row-level security
+            // hides every row outside a transaction, so the check needs its own.
+            boolean lostToOtherTrip =
+                    Boolean.TRUE.equals(
+                            tx.execute(status ->
+                                    trips.hasOtherActiveBySubject(subject, state.booking().id())));
+            if (!lostToOtherTrip) throw e;
+            endAttempt(
+                    state.booking().id(),
+                    state.trip().id(),
+                    subject,
+                    "ACTIVE_TRIP_EXISTS",
+                    immediate);
+            throw new TripStartException("ACTIVE_TRIP_EXISTS");
+        } catch (TripStartException e) {
+            if (ENDS_ATTEMPT.contains(e.code()))
+                endAttempt(
+                        state.booking().id(),
+                        state.trip().id(),
+                        subject,
+                        e.code(),
+                        immediate && CANCELS_IMMEDIATE.contains(e.code()));
             throw e;
         }
-        if (activated == null) throw new IllegalStateException("trip activation returned no state");
-        return new Result(activated.trip(), activated.created());
+    }
+
+    private TripStartException refused(StartState state, boolean immediate) {
+        endAttempt(
+                state.booking().id(),
+                state.trip().id(),
+                state.booking().subject(),
+                "PAYMENT_REFUSED",
+                immediate);
+        return new TripStartException("PAYMENT_REFUSED");
     }
 
     private record ActivationOutcome(Trip trip, boolean created) {}
@@ -132,33 +176,57 @@ public class TripStartService {
             boolean paymentAlreadySucceeded,
             boolean paymentAlreadyFailed) {}
 
-    private StartState prepare(UUID bookingId, String subject) {
+    private StartState prepare(UUID bookingId, String subject, boolean immediate) {
         accounts.requireActiveShared(subject);
         Booking booking =
                 bookings.lockByIdForUpdate(bookingId)
                         .filter(b -> b.subject().equals(subject))
                         .orElseThrow(() -> new TripStartException("BOOKING_NOT_FOUND"));
         Trip prior = trips.findByBooking(bookingId).orElse(null);
-        if (prior != null && prior.isProductTrip())
-            return new StartState(booking, prior, null, prior, true, false);
+        if (prior != null && prior.isProductTrip()) {
+            // An immediate use is repeated under its Idempotency-Key: the same result, even ended.
+            if (prior.isActive() || immediate)
+                return new StartState(booking, prior, null, prior, true, false);
+            throw new TripStartException("BOOKING_ALREADY_USED");
+        }
         if (booking.status() == BookingStatus.CANCELLED)
             throw new TripStartException("BOOKING_CANCELLED");
         if (booking.status() == BookingStatus.RELEASED)
             throw new TripStartException("BOOKING_RELEASED");
         if (trips.hasOtherActiveBySubject(subject, bookingId))
             throw new TripStartException("ACTIVE_TRIP_EXISTS");
-        if (trips.failedAttempts(bookingId) >= 3)
+        if (trips.refusedPayments(bookingId) >= 3)
             throw new TripStartException("START_ATTEMPTS_EXHAUSTED");
-        if (!TripStartPolicy.mayRequest(
-                booking.startAt(), booking.noShowDeadline(), clock.instant())) {
+        boolean resumesWithinGrace =
+                prior != null
+                        && prior.status() == TripStatus.STARTING
+                        && TripStartPolicy.mayActivate(
+                                prior.startRequestedAt(),
+                                booking.noShowDeadline(),
+                                clock.instant());
+        if (!resumesWithinGrace
+                && !TripStartPolicy.mayRequest(
+                        booking.startAt(), booking.noShowDeadline(), clock.instant())) {
             throw new TripStartException(
                     clock.instant().isBefore(booking.startAt())
                             ? "START_WINDOW_NOT_OPEN"
                             : "BOOKING_RELEASED");
         }
-        Trip attempt = prior;
-        if (attempt == null
-                || attempt.status() != pt.ua.workwheels.booking.domain.TripStatus.STARTING) {
+        Trip attempt = prior != null && prior.status() == TripStatus.STARTING ? prior : null;
+        HoldStatus held = attempt == null ? HoldStatus.NONE : deposits.holdStatus(attempt.id());
+        if (held == HoldStatus.FAILED || held == HoldStatus.CLOSED) {
+            // The process stopped after the deposit was decided and before the attempt was: end it
+            // now, so the employee gets a new attempt in the same request (plan §2, step 5).
+            trips.update(
+                    attempt.failStart(
+                            held == HoldStatus.FAILED ? "PAYMENT_REFUSED" : "PAYMENT_UNRESOLVED"));
+            attempt = null;
+            if (trips.refusedPayments(bookingId) >= 3)
+                throw new TripStartException("START_ATTEMPTS_EXHAUSTED");
+        }
+        if (attempt == null && !clock.instant().isBefore(booking.noShowDeadline()))
+            throw new TripStartException("BOOKING_RELEASED");
+        if (attempt == null) {
             attempt =
                     Trip.starting(
                             UUID.randomUUID(),
@@ -170,29 +238,14 @@ public class TripStartService {
                             clock.instant());
             trips.insert(attempt);
         }
-        UUID selectedVehicle = selectVehicle(booking, attempt.vehicleId(), prior != null);
-        if (selectedVehicle == null) throw new TripStartException("VEHICLE_UNAVAILABLE");
-        if (!selectedVehicle.equals(booking.vehicleId())) {
-            fleet.releaseReservation(booking.vehicleId());
-            if (!bookings.updateVehicleWithSavepoint(booking.id(), selectedVehicle)) {
-                throw new TripStartException("VEHICLE_UNAVAILABLE");
-            }
-            booking =
-                    booking.swapVehicle(
-                            selectedVehicle,
-                            hubVehicles
-                                    .candidate(selectedVehicle)
-                                    .map(CandidateVehicle::identifier)
-                                    .orElseThrow(),
-                            booking.vehicleType());
-            attempt = attempt.replaceVehicleBeforeHold(selectedVehicle);
-            trips.update(attempt);
+        if (held == HoldStatus.SUCCEEDED) {
+            // The deposit is already held: only the activation is missing, and it picks the
+            // vehicle.
+            return new StartState(booking, attempt, null, null, true, false);
         }
-        ReservationOutcome reserved = fleet.reserve(booking.vehicleId());
-        if (reserved == ReservationOutcome.NOT_APPLICABLE
-                || reserved == ReservationOutcome.VEHICLE_NOT_FOUND) {
-            throw new TripStartException("VEHICLE_UNAVAILABLE");
-        }
+        Assignment assigned = assignUsableVehicle(booking, attempt);
+        booking = assigned.booking();
+        attempt = assigned.attempt();
         HoldPreparation hold =
                 deposits.prepareHold(
                         new DepositRequest(
@@ -220,32 +273,23 @@ public class TripStartService {
                 trips.lockByIdForUpdate(state.trip().id())
                         .orElseThrow(() -> new IllegalStateException("trip attempt disappeared"));
         if (trip.isProductTrip()) return new ActivationOutcome(trip, false);
-        if (booking.status() == BookingStatus.CANCELLED
-                || trip.status() != pt.ua.workwheels.booking.domain.TripStatus.STARTING) {
+        if (booking.status() == BookingStatus.CANCELLED)
             throw new TripStartException("BOOKING_CANCELLED");
-        }
+        if (booking.status() == BookingStatus.RELEASED)
+            throw new TripStartException("BOOKING_RELEASED");
+        // Another request ended this attempt; the next start opens a new one.
+        if (trip.status() != TripStatus.STARTING) throw new TripStartException("PAYMENT_PENDING");
         if (trips.hasOtherActiveBySubject(subject, booking.id()))
             throw new TripStartException("ACTIVE_TRIP_EXISTS");
         if (!TripStartPolicy.mayActivate(
                 trip.startRequestedAt(), booking.noShowDeadline(), clock.instant())) {
             throw new TripStartException("BOOKING_RELEASED");
         }
-        CandidateVehicle vehicle = hubVehicles.lockById(booking.vehicleId()).orElse(null);
-        if (vehicle == null
-                || !booking.organizationId().equals(vehicle.organizationId())
-                || !booking.hubId().equals(vehicle.currentHubId())
-                || vehicle.relocating()
-                || !vehicle.active()
-                || !("RESERVED".equals(vehicle.state()) || "AVAILABLE".equals(vehicle.state()))) {
-            throw new TripStartException("VEHICLE_UNAVAILABLE");
-        }
-        if (maintenance.hasUnresolvedBlockingTicket(booking.vehicleId())
-                || telemetry
-                        .findByVehicleId(booking.vehicleId())
-                        .map(reading -> BlockedDecision.blocks(false, reading.faultCodes()))
-                        .orElse(false)) {
-            throw new TripStartException("VEHICLE_UNAVAILABLE");
-        }
+        if (deposits.holdStatus(trip.id()) != HoldStatus.SUCCEEDED)
+            throw new TripStartException("PAYMENT_PENDING");
+        Assignment assigned = assignUsableVehicle(booking, trip);
+        booking = assigned.booking();
+        trip = assigned.attempt();
         ReservationOutcome left = fleet.leaveHubForTrip(booking.vehicleId());
         if (left != ReservationOutcome.APPLIED) throw new TripStartException("VEHICLE_UNAVAILABLE");
         Trip active = trip.activate(clock.instant(), booking.endAt(), booking.hubId(), true);
@@ -259,21 +303,45 @@ public class TripStartService {
         return new ActivationOutcome(active, true);
     }
 
-    private UUID selectVehicle(Booking booking, UUID attemptedVehicle, boolean fixedAttempt) {
+    private record Assignment(Booking booking, Trip attempt) {}
+
+    /**
+     * Keeps the booked vehicle while it is usable, otherwise moves booking and attempt to the best
+     * equivalent (BR20). The booking is the authority: it may have been reassigned since the
+     * attempt was recorded, and the trip must name the vehicle that leaves the hub.
+     */
+    private Assignment assignUsableVehicle(Booking booking, Trip attempt) {
+        UUID selected = selectVehicle(booking);
+        if (selected == null) throw new TripStartException("VEHICLE_UNAVAILABLE");
+        if (!selected.equals(booking.vehicleId())) {
+            fleet.releaseReservation(booking.vehicleId());
+            if (!bookings.updateVehicleWithSavepoint(booking.id(), selected))
+                throw new TripStartException("VEHICLE_UNAVAILABLE");
+            booking =
+                    booking.swapVehicle(
+                            selected,
+                            hubVehicles
+                                    .candidate(selected)
+                                    .map(CandidateVehicle::identifier)
+                                    .orElseThrow(),
+                            booking.vehicleType());
+        }
+        if (!selected.equals(attempt.vehicleId())) {
+            attempt = attempt.replaceVehicleBeforeActivation(selected);
+            trips.update(attempt);
+        }
+        ReservationOutcome reserved = fleet.reserve(selected);
+        if (reserved == ReservationOutcome.NOT_APPLICABLE
+                || reserved == ReservationOutcome.VEHICLE_NOT_FOUND)
+            throw new TripStartException("VEHICLE_UNAVAILABLE");
+        return new Assignment(booking, attempt);
+    }
+
+    private UUID selectVehicle(Booking booking) {
         List<CandidateVehicle> locked =
                 hubVehicles.lockByIds(
-                        booking.hubId(),
-                        booking.vehicleType(),
-                        List.of(booking.vehicleId(), attemptedVehicle));
+                        booking.hubId(), booking.vehicleType(), List.of(booking.vehicleId()));
         BookingInterval interval = BookingInterval.of(booking.startAt(), booking.blockedUntil());
-        if (fixedAttempt) {
-            return locked.stream()
-                    .filter(v -> v.id().equals(attemptedVehicle))
-                    .filter(v -> eligible(v, booking, interval, true))
-                    .map(CandidateVehicle::id)
-                    .findFirst()
-                    .orElse(null);
-        }
         CandidateVehicle assigned =
                 locked.stream()
                         .filter(v -> v.id().equals(booking.vehicleId()))
@@ -326,36 +394,40 @@ public class TripStartService {
                         || (allowReserved && "RESERVED".equals(v.state())))
                 || bookings.hasVisibleOverlapExcept(v.id(), interval, booking.id())) return false;
         var reading = telemetry.findByVehicleId(v.id()).orElse(null);
+        if (BlockedDecision.blocks(
+                maintenance.hasUnresolvedBlockingTicket(v.id()),
+                reading == null ? List.of() : reading.faultCodes())) return false;
         return TripStartPolicy.usableBattery(
                 reading, booking.minBatteryPercent(), freshness, clock.instant());
     }
 
-    private void failAttempt(UUID tripId, String reason, boolean immediate) {
-        Trip visible = trips.findById(tripId).orElse(null);
-        if (visible == null) return;
-        tx.executeWithoutResult(status -> {
-            accounts.requireActiveShared(visible.subject());
-            bookings.lockByIdForUpdate(visible.bookingId());
-            trips.lockByIdForUpdate(tripId)
-                    .ifPresent(trip -> {
-                        if (trip.status() == pt.ua.workwheels.booking.domain.TripStatus.STARTING) {
-                            trips.update(trip.failStart(reason));
-                            if (immediate)
-                                cancelLockedBooking(visible.bookingId(), trip.vehicleId());
-                            deposits.requestRelease(
-                                    trip.id(),
-                                    pt.ua.workwheels.billing.api.ReleaseReason.START_FAILED);
-                        }
-                    });
-        });
-    }
-
-    private void cancelImmediate(UUID bookingId, String subject) {
+    /**
+     * Ends the booking's open attempt, if any, and requests the release of whatever it holds. Every
+     * read is inside the transaction: row-level security shows no row outside one.
+     */
+    private void endAttempt(
+            UUID bookingId, UUID attemptId, String subject, String reason, boolean cancelBooking) {
         tx.executeWithoutResult(status -> {
             accounts.requireActiveShared(subject);
-            Booking booking = bookings.lockByIdForUpdate(bookingId).orElse(null);
-            if (booking != null && booking.status() == BookingStatus.CONFIRMED)
+            Booking booking =
+                    bookings.lockByIdForUpdate(bookingId)
+                            .filter(b -> b.subject().equals(subject))
+                            .orElse(null);
+            if (booking == null) return;
+            Trip attempt =
+                    trips.findByBooking(bookingId)
+                            .flatMap(t -> trips.lockByIdForUpdate(t.id()))
+                            .orElse(null);
+            // A concurrent start may have replaced this attempt: the newer one is not ours to end.
+            if (attemptId != null && (attempt == null || !attemptId.equals(attempt.id()))) return;
+            if (attempt != null && attempt.status() != TripStatus.STARTING) attempt = null;
+            if (attempt != null)
+                trips.update(
+                        attempt.failStart(
+                                "VEHICLE_UNAVAILABLE".equals(reason) ? "NO_VEHICLE" : reason));
+            if (cancelBooking && booking.status() == BookingStatus.CONFIRMED)
                 cancelLockedBooking(bookingId, booking.vehicleId());
+            if (attempt != null) deposits.requestRelease(attempt.id(), ReleaseReason.START_FAILED);
         });
     }
 

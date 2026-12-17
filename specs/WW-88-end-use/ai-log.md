@@ -101,3 +101,7 @@ Added the shared billing tests for 50 payment recovery cycles and concurrent rec
 ### Final implementation continuation — 2026-12-17
 
 Codex (GPT-6) implemented XD-22 quota release (`quota_end` only) and PO-24-2 reporting boundaries (`[from,to)`, clipped duration, trip count by `actual_end`) with regression tests, then synchronized stale decision/spec/traceability/handoff entries. `make test` 938/938, `make lint`, `make docs-build`, and grouped focused Failsafe 38/38 passed. Independent QA, Xray, review and acceptance remain pending.
+
+### Review corrections — 2026-12-17
+
+Claude Code (Claude Opus 5.5) reviewed the branch at `bd26388` and, at the assignee's request, corrected the findings and wrote the regression, race, SLO7, acceptance and browser tests. The reviewer and the author of these corrections are the same tool, so this is not an independent review. Evidence and pending items: [handoff](../WW-87-start-use/handoff.md), "Review corrections".

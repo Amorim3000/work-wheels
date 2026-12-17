@@ -21,7 +21,7 @@ Both tables: `organization_id uuid NOT NULL`, `ENABLE` + `FORCE ROW LEVEL SECURI
 | `planned_end` | timestamptz null | = booking `end_at` at activation |
 | `actual_end`, `end_hub_id`, `full_hub_extension_at` | null | WW-88 (columns, FK and CHECKs created here: WW-88 adds no migration) |
 | `start_hub_id` | uuid null | booking hub at activation |
-| `failure_reason` | text null CHECK in (`PAYMENT_REFUSED`,`BOOKING_CANCELLED`,`BOOKING_RELEASED`,`ACCOUNT_DEACTIVATED`,`NO_VEHICLE`,`PAYMENT_UNRESOLVED`) | only with `START_FAILED` |
+| `failure_reason` | text null CHECK in (`PAYMENT_REFUSED`,`BOOKING_CANCELLED`,`BOOKING_RELEASED`,`ACCOUNT_DEACTIVATED`,`NO_VEHICLE`,`PAYMENT_UNRESOLVED`,`ACTIVE_TRIP_EXISTS`) | only with `START_FAILED` |
 | `created_at`, `version` | | optimistic version |
 
 Constraints and indexes

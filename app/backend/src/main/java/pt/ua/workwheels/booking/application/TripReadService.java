@@ -14,6 +14,7 @@ import pt.ua.workwheels.booking.domain.ReturnTiming;
 import pt.ua.workwheels.booking.domain.Trip;
 import pt.ua.workwheels.booking.domain.TripStatus;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.organization.api.RuleDefaults;
 
 @Service
 public class TripReadService {
@@ -45,11 +46,16 @@ public class TripReadService {
         Instant returnBy =
                 active
                         ? ReturnTiming.returnBy(
-                                trip.plannedEnd(), 10, trip.fullHubExtensionAt() != null)
+                                trip.plannedEnd(),
+                                RuleDefaults.OVERTIME_GRACE.toMinutes(),
+                                trip.fullHubExtensionAt() != null)
                         : null;
         List<TripView.Warning> warnings = new ArrayList<>();
         if (trip.status() == TripStatus.IN_PROGRESS) {
-            long minutes = Duration.between(trip.actualStart(), trip.plannedEnd()).toMinutes();
+            long minutes =
+                    trips.bookedDurations(List.of(trip.bookingId()))
+                            .get(trip.bookingId())
+                            .toMinutes();
             if (ReturnTiming.endApproaching(now, trip.plannedEnd(), minutes))
                 warnings.add(
                         new TripView.Warning(

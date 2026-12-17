@@ -24,6 +24,7 @@ import pt.ua.workwheels.booking.application.TripStartException;
 import pt.ua.workwheels.booking.application.TripStartService;
 import pt.ua.workwheels.booking.domain.ReturnTiming;
 import pt.ua.workwheels.iam.Identity;
+import pt.ua.workwheels.organization.api.RuleDefaults;
 import pt.ua.workwheels.organization.api.TenantContext;
 
 @RestController
@@ -83,10 +84,11 @@ public class TripController {
                                 TenantContext.current().organizationId(),
                                 request.hubId(),
                                 request.type(),
-                                clock.instant().toString(),
+                                "now",
                                 request.durationMinutes(),
                                 null,
-                                key));
+                                key),
+                        "POST /api/v1/trips");
         TripStartService.Result result = starts.start(booking.booking().id(), subject, true);
         TripView view = reads.findMine(result.trip().id(), subject).orElseThrow();
         return booking.replayed() || !result.created()
@@ -119,7 +121,7 @@ public class TripController {
             Instant returnBy =
                     ReturnTiming.returnBy(
                             result.trip().plannedEnd(),
-                            10,
+                            RuleDefaults.OVERTIME_GRACE.toMinutes(),
                             result.trip().fullHubExtensionAt() != null);
             ProblemDetail problem =
                     Problems.of(

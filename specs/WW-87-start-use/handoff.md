@@ -107,3 +107,41 @@ Added a deterministic 50-booking provider-failure soak: create and confirm each 
 - PO-24-2 resolves T043: report intervals are `[from,to)`, duration is clipped and a trip is counted in the period containing its `actual_end`. Boundary unit coverage includes an end exactly at the boundary and fractional seconds.
 - The full SLO7 matrix is still partial: current evidence is 50 recovery cycles, 100 observed HTTP 500 failures plus 100 retries, stable keys, one succeeded ledger hold per booking, lost create/confirm recovery and a two-worker reconciler race. Full F1–F8 distribution, negative controls and process restart are still technical work. The known global integration/Cucumber and unrelated frontend failures were not repeated.
 - External Stripe test-mode execution, QA oracle approval, Xray keys/import, independent review, human review and PO/QA acceptance remain pending and are not represented as implementation approvals.
+
+## Review corrections — 2026-12-17
+
+Supersedes every earlier status in this file. Applies to WW-87 and WW-88.
+
+**Base.** `origin/main` is merged (`13a99f6`). Code that earlier sibling merges (`9231b95`, `cd1155c`) had dropped is restored.
+
+**Behaviour corrected**
+
+- The trip records the vehicle that really starts and returns, also after a swap or a reassignment.
+- A start ends only its own attempt. Before this, an answer 500 let a second request resume an attempt that was being closed, which could hold two deposits for a moment.
+- A lost provider answer is resolved by looking the PaymentIntent up first. An explicit 5xx opens a new attempt, because Stripe replays it for 24 h.
+- Only refused payments count towards the limit of three.
+- Bookings used the bearer token to find the caller, so `/api/v1/bookings` failed for every browser session. Found by the unmocked browser test; regression: `TripStartIT.aBrowserSessionBooksListsAndStarts`.
+- The web app keeps one `Idempotency-Key` until the outcome of an immediate use is known.
+- Configuration names now match the contract (`work-wheels.billing.*`).
+
+**Why the global suite was red.** Cached test contexts kept their connection pools open until PostgreSQL had no free slots; that also caused the Cucumber "JDBC metadata" error. The pools of the tests now close when idle. The hidden failures behind it were a lost step and outdated expectations after composition; they are corrected.
+
+**Evidence**
+
+| Check | Result |
+|---|---|
+| Backend unit tests | 968 passed |
+| Backend integration and Cucumber (`make verify`) | 1178 of 1179 passed. The failure was `SyntheticDataLoaderIT.vehiclesAddedLaterBelowTheMarginDoNotStopTheLoad`: the test did not count vehicles that other classes leave in the shared database. The test was corrected and passes together with those classes (107 of 107). The whole suite was not repeated after that test-only change. |
+| Frontend | 265 passed; type check and build pass |
+| Lint, simulator, scripts, monitoring, documentation | pass |
+| Browser tests, isolated stack | Full run: 140 of 146. The six failures were the bookings error above and five specs that no longer matched the composed pages. After the corrections those files, with the trip and booking specs, pass: 50 of 50. The full run was not repeated. |
+| SLO7 | Three seeds, 146 delivered faults each, 0 duplicates; controls NC-1 and NC-2 detected |
+
+Mutation check of the race tests (by hand, in a copy): removing the booking lock of the clock, the grace check or the cancelled/released guards makes `TripDeadlineRaceIT` fail. Removing the "hold recorded" check survived the integration tests and is now killed by `TripStartServiceTest`.
+
+**Pending outside the implementation**
+
+- QA: split WW-94 and WW-95 and import results. Scenarios use the umbrella keys until then.
+- QA: approve the oracles, including O-4. After a lost confirm or cancel the product looks the intent up instead of sending the same key again, so "retry with the same key" holds literally only for create.
+- One recorded run against Stripe test mode (T053), by a person with a test key.
+- Human review, and PO and QA acceptance.

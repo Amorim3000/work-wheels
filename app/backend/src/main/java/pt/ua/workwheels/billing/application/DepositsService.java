@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.Timer;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
@@ -16,6 +17,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import pt.ua.workwheels.billing.api.DepositRequest;
@@ -23,6 +25,7 @@ import pt.ua.workwheels.billing.api.Deposits;
 import pt.ua.workwheels.billing.api.HoldClaim;
 import pt.ua.workwheels.billing.api.HoldExecutionOutcome;
 import pt.ua.workwheels.billing.api.HoldPreparation;
+import pt.ua.workwheels.billing.api.HoldStatus;
 import pt.ua.workwheels.billing.api.ReleaseOutcome;
 import pt.ua.workwheels.billing.api.ReleaseReason;
 import pt.ua.workwheels.billing.domain.ReleaseSettlement;
@@ -42,7 +45,24 @@ public class DepositsService implements Deposits {
             String key,
             UUID leaseOwner,
             Timestamp leaseUntil,
-            Timestamp createdAt) {}
+            Timestamp createdAt) {
+        Hold withProviderRef(String ref) {
+            return new Hold(
+                    id,
+                    tripId,
+                    organizationId,
+                    departmentId,
+                    amount,
+                    currency,
+                    paymentMethod,
+                    status,
+                    ref,
+                    key,
+                    leaseOwner,
+                    leaseUntil,
+                    createdAt);
+        }
+    }
 
     private record ReleaseWork(Hold hold, UUID releaseId, String releaseKey) {}
 
@@ -60,10 +80,10 @@ public class DepositsService implements Deposits {
             Clock clock,
             StripeClient stripe,
             PlatformTransactionManager transactions,
-            @Value("${workwheels.billing.stripe.payment-method-id:pm_card_visa}")
+            @Value("${work-wheels.billing.stripe.deposit-payment-method:pm_card_visa}")
                     String paymentMethod,
-            @Value("${workwheels.billing.lease:PT30S}") Duration leaseDuration,
-            @Value("${workwheels.billing.bulkhead:4}") int bulkheadSize,
+            @Value("${work-wheels.billing.lease:PT45S}") Duration leaseDuration,
+            @Value("${work-wheels.billing.stripe.max-concurrent-calls:4}") int bulkheadSize,
             MeterRegistry meters) {
         this.jdbc = jdbc;
         this.clock = clock;
@@ -150,69 +170,160 @@ public class DepositsService implements Deposits {
             return HoldExecutionOutcome.PENDING;
         }
         try {
-            StripeClient.Intent intent =
-                    hold.providerRef() == null
-                            ? providerCall(
-                                    "create",
-                                    () ->
-                                            stripe.create(
-                                                    hold.amount(),
-                                                    hold.currency(),
-                                                    hold.tripId().toString(),
-                                                    hold.id().toString(),
-                                                    hold.key()))
-                            : providerCall("retrieve", () -> stripe.retrieve(hold.providerRef()));
-            requireMatchingAmount(intent, hold.amount());
-            if (hold.providerRef() == null && !saveProviderRef(claim, intent))
-                return HoldExecutionOutcome.PENDING;
-            String providerStatusBeforeConfirm = intent.status();
-            int marked =
-                    tx.execute(status ->
-                            jdbc.sql(
-                                            "UPDATE ledger_entry SET confirm_requested_at=:now, provider_status=:providerStatus WHERE id=:id AND status='PENDING' AND lease_owner=:owner AND lease_until > :now AND NOT EXISTS (SELECT 1 FROM ledger_entry r WHERE r.trip_id=:trip AND r.kind='DEPOSIT_RELEASE')")
-                                    .param("now", Timestamp.from(clock.instant()))
-                                    .param("providerStatus", providerStatusBeforeConfirm)
-                                    .param("id", claim.entryId())
-                                    .param("owner", claim.leaseOwner())
-                                    .param("trip", hold.tripId())
-                                    .update());
-            if (marked == 0) {
-                releaseLease(claim);
-                return HoldExecutionOutcome.RELEASE_REQUESTED;
-            }
-            String intentId = intent.id();
-            intent =
-                    providerCall(
-                            "confirm",
-                            () -> stripe.confirm(intentId, hold.paymentMethod(), hold.key()));
-            requireMatchingAmount(intent, hold.amount());
-            String status = intent.status();
-            if ("requires_capture".equals(status) || "succeeded".equals(status)) {
-                settle(claim, "SUCCEEDED", status);
-                return HoldExecutionOutcome.SUCCEEDED;
-            }
-            if ("requires_payment_method".equals(status)
-                    || "requires_action".equals(status)
-                    || "canceled".equals(status)) {
-                settle(claim, "FAILED", status);
-                return HoldExecutionOutcome.REFUSED;
-            }
-            releaseLease(claim);
-            return HoldExecutionOutcome.PENDING;
+            return callProvider(claim, hold);
         } catch (RestClientResponseException e) {
             if (e.getStatusCode().value() == 429) {
                 meters.counter("workwheels.billing.provider.calls", "outcome", "RATE_LIMITED")
                         .increment();
             }
             if (e.getStatusCode().value() == 402) {
-                settle(claim, "FAILED", "refused");
-                return HoldExecutionOutcome.REFUSED;
+                return settled(claim, "FAILED", "refused", HoldExecutionOutcome.REFUSED);
             }
             releaseLease(claim);
             return HoldExecutionOutcome.PENDING;
         } catch (RestClientException | IllegalStateException e) {
             releaseLease(claim);
             return HoldExecutionOutcome.PENDING;
+        } finally {
+            bulkhead.release();
+        }
+    }
+
+    /** Classification of every provider answer: contract stripe-usage-and-test-layers.md §4. */
+    private HoldExecutionOutcome callProvider(HoldClaim claim, Hold hold) {
+        StripeClient.Intent intent;
+        if (hold.providerRef() == null) {
+            try {
+                intent =
+                        providerCall(
+                                "create",
+                                () ->
+                                        stripe.create(
+                                                hold.amount(),
+                                                hold.currency(),
+                                                hold.tripId().toString(),
+                                                hold.id().toString(),
+                                                hold.key()));
+            } catch (HttpServerErrorException e) {
+                return HoldExecutionOutcome.UNRESOLVED;
+            }
+            requireMatchingAmount(intent, hold.amount());
+            if (!saveProviderRef(claim, intent)) return HoldExecutionOutcome.PENDING;
+        } else {
+            // A lost or failed answer may hide an executed confirmation, and the provider replays a
+            // saved 5xx for the same key: its current state decides, not another confirmation.
+            intent = retrieve(hold);
+            Optional<HoldExecutionOutcome> known = settleKnown(claim, intent);
+            if (known.isPresent()) return known.get();
+        }
+        String providerStatusBeforeConfirm = intent.status();
+        int marked =
+                tx.execute(status ->
+                        jdbc.sql(
+                                        "UPDATE ledger_entry SET confirm_requested_at=:now, provider_status=:providerStatus WHERE id=:id AND status='PENDING' AND lease_owner=:owner AND lease_until > :now AND NOT EXISTS (SELECT 1 FROM ledger_entry r WHERE r.trip_id=:trip AND r.kind='DEPOSIT_RELEASE')")
+                                .param("now", Timestamp.from(clock.instant()))
+                                .param("providerStatus", providerStatusBeforeConfirm)
+                                .param("id", claim.entryId())
+                                .param("owner", claim.leaseOwner())
+                                .param("trip", hold.tripId())
+                                .update());
+        if (marked == 0) {
+            releaseLease(claim);
+            return releaseExists(hold.tripId())
+                    ? HoldExecutionOutcome.RELEASE_REQUESTED
+                    : HoldExecutionOutcome.PENDING;
+        }
+        String intentId = intent.id();
+        try {
+            intent =
+                    providerCall(
+                            "confirm",
+                            () -> stripe.confirm(intentId, hold.paymentMethod(), hold.key()));
+        } catch (HttpServerErrorException e) {
+            StripeClient.Intent current = retrieve(hold.withProviderRef(intentId));
+            Optional<HoldExecutionOutcome> known = settleKnown(claim, current);
+            if (known.isPresent()) return known.get();
+            if (current.unconfirmed()) return HoldExecutionOutcome.UNRESOLVED;
+            releaseLease(claim);
+            return HoldExecutionOutcome.PENDING;
+        }
+        requireMatchingAmount(intent, hold.amount());
+        Optional<HoldExecutionOutcome> known = settleKnown(claim, intent);
+        if (known.isPresent()) return known.get();
+        if ("requires_payment_method".equals(intent.status()))
+            return settled(claim, "FAILED", intent.status(), HoldExecutionOutcome.REFUSED);
+        releaseLease(claim);
+        return HoldExecutionOutcome.PENDING;
+    }
+
+    private StripeClient.Intent retrieve(Hold hold) {
+        StripeClient.Intent intent =
+                providerCall("retrieve", () -> stripe.retrieve(hold.providerRef()));
+        requireMatchingAmount(intent, hold.amount());
+        return intent;
+    }
+
+    private Optional<HoldExecutionOutcome> settleKnown(
+            HoldClaim claim, StripeClient.Intent intent) {
+        if (intent.held())
+            return Optional.of(
+                    settled(claim, "SUCCEEDED", intent.status(), HoldExecutionOutcome.SUCCEEDED));
+        if (intent.refused())
+            return Optional.of(
+                    settled(claim, "FAILED", intent.status(), HoldExecutionOutcome.REFUSED));
+        return Optional.empty();
+    }
+
+    /** The outcome counts only when this flow still owned the lease and recorded it. */
+    private HoldExecutionOutcome settled(
+            HoldClaim claim,
+            String finalStatus,
+            String providerStatus,
+            HoldExecutionOutcome outcome) {
+        return settle(claim, finalStatus, providerStatus) ? outcome : HoldExecutionOutcome.PENDING;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public HoldStatus holdStatus(UUID tripId) {
+        Hold hold = hold(tripId);
+        return hold == null ? HoldStatus.NONE : HoldStatus.valueOf(hold.status());
+    }
+
+    /**
+     * Records the outcome of a confirmation whose answer was lost (plan §7), so a user who never
+     * comes back does not leave it unknown. It reads only: it never confirms and never activates.
+     */
+    public void reconcileLostConfirmation(UUID tripId) {
+        if (!stripe.configured()) return;
+        HoldClaim claim =
+                tx.execute(status -> {
+                    Hold hold = hold(tripId);
+                    if (hold == null || hold.providerRef() == null) return null;
+                    UUID owner = UUID.randomUUID();
+                    int claimed =
+                            jdbc.sql(
+                                            "UPDATE ledger_entry SET lease_owner=:owner, lease_until=:until WHERE id=:id AND status='PENDING' AND confirm_requested_at IS NOT NULL AND (lease_until IS NULL OR lease_until <= :now) AND NOT EXISTS (SELECT 1 FROM ledger_entry r WHERE r.trip_id=:trip AND r.kind='DEPOSIT_RELEASE')")
+                                    .param("owner", owner)
+                                    .param(
+                                            "until",
+                                            Timestamp.from(clock.instant().plus(leaseDuration)))
+                                    .param("now", Timestamp.from(clock.instant()))
+                                    .param("id", hold.id())
+                                    .param("trip", tripId)
+                                    .update();
+                    return claimed == 1 ? new HoldClaim(hold.id(), owner) : null;
+                });
+        if (claim == null) return;
+        if (!bulkhead.tryAcquire()) {
+            releaseLease(claim);
+            return;
+        }
+        try {
+            Hold hold = tx.execute(status -> holdById(claim.entryId()));
+            if (hold == null || settleKnown(claim, retrieve(hold)).isEmpty()) releaseLease(claim);
+        } catch (RestClientException | IllegalStateException e) {
+            releaseLease(claim);
         } finally {
             bulkhead.release();
         }
@@ -270,9 +381,13 @@ public class DepositsService implements Deposits {
                                     .query((rs, row) -> rs.getObject("id", UUID.class))
                                     .optional()
                                     .orElse(null);
-                    if (releaseId == null
-                            && ("PENDING".equals(hold.status())
-                                    || "SUCCEEDED".equals(hold.status()))) {
+                    // The 24-hour sweep only: a hold settled since the listing belongs to its trip.
+                    boolean unresolvedForADay =
+                            "PENDING".equals(hold.status())
+                                    && !hold.createdAt()
+                                            .toInstant()
+                                            .isAfter(clock.instant().minus(Duration.ofHours(24)));
+                    if (releaseId == null && unresolvedForADay) {
                         jdbc.sql(
                                         "INSERT INTO ledger_entry (id, organization_id, department_id, trip_id, kind, idempotency_key, amount_cents, currency, payment_method_ref, status) VALUES (:id,:org,:dept,:trip,'DEPOSIT_RELEASE',:key,:amount,:currency,:method,'PENDING') ON CONFLICT (trip_id, kind) DO NOTHING")
                                 .param("id", UUID.randomUUID())
@@ -459,16 +574,18 @@ public class DepositsService implements Deposits {
         }
     }
 
-    private void settle(HoldClaim claim, String finalStatus, String providerStatus) {
-        tx.executeWithoutResult(status ->
-                jdbc.sql(
-                                "UPDATE ledger_entry SET status=:status, provider_status=:providerStatus, settled_at=:now, lease_owner=NULL, lease_until=NULL WHERE id=:id AND status='PENDING' AND lease_owner=:owner AND lease_until > :now")
-                        .param("status", finalStatus)
-                        .param("providerStatus", providerStatus)
-                        .param("now", Timestamp.from(clock.instant()))
-                        .param("id", claim.entryId())
-                        .param("owner", claim.leaseOwner())
-                        .update());
+    private boolean settle(HoldClaim claim, String finalStatus, String providerStatus) {
+        Integer changed =
+                tx.execute(status ->
+                        jdbc.sql(
+                                        "UPDATE ledger_entry SET status=:status, provider_status=:providerStatus, settled_at=:now, lease_owner=NULL, lease_until=NULL WHERE id=:id AND status='PENDING' AND lease_owner=:owner AND lease_until > :now")
+                                .param("status", finalStatus)
+                                .param("providerStatus", providerStatus)
+                                .param("now", Timestamp.from(clock.instant()))
+                                .param("id", claim.entryId())
+                                .param("owner", claim.leaseOwner())
+                                .update());
+        return changed != null && changed == 1;
     }
 
     private void releaseLease(HoldClaim claim) {

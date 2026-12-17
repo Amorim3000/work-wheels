@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 
 interface Hub {
@@ -47,6 +47,8 @@ export function Trips() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // One key per request the employee means: repeating it resumes the same booking and deposit.
+  const immediateKey = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -101,11 +103,13 @@ export function Trips() {
     try {
       const result = await api<Trip>("/api/v1/trips", {
         method: "POST",
-        headers: { "Idempotency-Key": crypto.randomUUID() },
+        headers: { "Idempotency-Key": (immediateKey.current ??= crypto.randomUUID()) },
         body: { hubId, type: form.get("type"), durationMinutes: Number(form.get("duration")) },
       });
+      immediateKey.current = null;
       setTrip(result);
     } catch (err) {
+      if (!outcomeUnknown(err)) immediateKey.current = null;
       setError(err instanceof ApiError ? startMessage(err.code) : "Could not start immediate use.");
     } finally {
       setBusy(false);
@@ -160,7 +164,7 @@ export function Trips() {
           {trip.warnings.map((warning) => (
             <p key={warning.code} className="trip-warning" role="status" aria-live="polite">
               {warning.code === "END_APPROACHING"
-                ? `Your trip ends soon. Return by ${warning.returnBy ? localTime(warning.returnBy) : localTime(trip.plannedEnd)}.`
+                ? `Your trip ends soon, at ${localTime(trip.plannedEnd)}.`
                 : warning.code === "RETURN_BY"
                   ? `Return by ${warning.returnBy ? localTime(warning.returnBy) : localTime(trip.plannedEnd)}.`
                   : "Your return is overdue. Please return the vehicle now."}
@@ -232,7 +236,13 @@ export function Trips() {
             </ul>
           )}
           <h3>Use a vehicle now</h3>
-          <form className="stack" onSubmit={(e) => void immediate(e)}>
+          <form
+            className="stack"
+            onSubmit={(e) => void immediate(e)}
+            onChange={() => {
+              immediateKey.current = null;
+            }}
+          >
             <label>
               Hub
               <select value={hubId} onChange={(e) => setHubId(e.target.value)}>
@@ -261,6 +271,13 @@ export function Trips() {
         </>
       )}
     </section>
+  );
+}
+
+/** The server may have booked or charged: only a repeat with the same key is safe. */
+export function outcomeUnknown(error: unknown) {
+  return (
+    !(error instanceof ApiError) || error.code === "PAYMENT_PENDING" || error.status === 429 || error.status >= 500
   );
 }
 

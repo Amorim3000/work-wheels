@@ -20,6 +20,7 @@ import pt.ua.workwheels.billing.api.Deposits;
 import pt.ua.workwheels.billing.api.HoldClaim;
 import pt.ua.workwheels.billing.api.HoldExecutionOutcome;
 import pt.ua.workwheels.billing.api.HoldPreparation;
+import pt.ua.workwheels.billing.api.HoldStatus;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingStatus;
 import pt.ua.workwheels.booking.domain.Trip;
@@ -76,7 +77,7 @@ class TripStartServiceTest {
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(bookings.lockByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
         when(trips.findByBooking(bookingId)).thenReturn(Optional.empty());
-        when(trips.failedAttempts(bookingId)).thenReturn(3);
+        when(trips.refusedPayments(bookingId)).thenReturn(3);
 
         TripStartService service =
                 new TripStartService(
@@ -173,7 +174,7 @@ class TripStartServiceTest {
                 .thenReturn(false);
         when(trips.findByBooking(bookingId))
                 .thenAnswer(call -> Optional.ofNullable(saved.get() == null ? null : saved.get()));
-        when(trips.failedAttempts(bookingId)).thenReturn(0);
+        when(trips.refusedPayments(bookingId)).thenReturn(0);
         when(trips.hasOtherActiveBySubject("subject-1", bookingId)).thenReturn(false);
         when(trips.lockByIdForUpdate(any()))
                 .thenAnswer(call -> Optional.ofNullable(starting.get()));
@@ -201,6 +202,8 @@ class TripStartServiceTest {
         when(deposits.prepareHold(any(DepositRequest.class)))
                 .thenReturn(new HoldPreparation(HoldPreparation.Outcome.NEW, claim));
         when(deposits.executeHold(claim)).thenReturn(HoldExecutionOutcome.SUCCEEDED);
+        // Nothing is activated on the word of the call alone: the recorded hold decides.
+        when(deposits.holdStatus(any())).thenReturn(HoldStatus.PENDING);
 
         TripStartService service =
                 new TripStartService(
@@ -217,6 +220,12 @@ class TripStartServiceTest {
                         clock,
                         transactions);
 
+        TripStartException unrecorded =
+                assertThrows(TripStartException.class, () -> service.start(bookingId, "subject-1"));
+        assertEquals("PAYMENT_PENDING", unrecorded.code());
+        assertEquals("RESERVED", fleet.state(vehicleId).status());
+        when(deposits.holdStatus(any())).thenReturn(HoldStatus.SUCCEEDED);
+
         TripStartService.Result result = service.start(bookingId, "subject-1");
         TripStartService.Result retry = service.start(bookingId, "subject-1");
 
@@ -226,9 +235,10 @@ class TripStartServiceTest {
         assertEquals(TripStatus.IN_PROGRESS, result.trip().status());
         assertEquals(hubId, result.trip().startHubId());
         assertEquals(now, result.trip().actualStart());
-        verify(deposits).executeHold(claim);
-        verify(deposits, times(1)).prepareHold(any(DepositRequest.class));
-        verify(maintenance).hasUnresolvedBlockingTicket(vehicleId);
+        verify(deposits, times(2)).executeHold(claim);
+        verify(deposits, times(2)).prepareHold(any(DepositRequest.class));
+        // Once for the unrecorded start; before the deposit and again at activation for the next.
+        verify(maintenance, times(3)).hasUnresolvedBlockingTicket(vehicleId);
         assertEquals("IN_USE", fleet.state(vehicleId).status());
         assertNull(fleet.state(vehicleId).hubId());
         assertEquals(TripStatus.IN_PROGRESS, saved.get().status());

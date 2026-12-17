@@ -110,8 +110,9 @@ class TripTest {
     @Test
     void startingAttemptCanRecordAnEquivalentVehicleBeforeTheHoldExists() {
         UUID replacement = UUID.randomUUID();
-        assertThat(starting.replaceVehicleBeforeHold(starting.vehicleId())).isSameAs(starting);
-        Trip swapped = starting.replaceVehicleBeforeHold(replacement);
+        assertThat(starting.replaceVehicleBeforeActivation(starting.vehicleId()))
+                .isSameAs(starting);
+        Trip swapped = starting.replaceVehicleBeforeActivation(replacement);
         assertThat(swapped.vehicleId()).isEqualTo(replacement);
         assertThat(swapped.vehicleSwapped()).isTrue();
         assertThat(swapped.status()).isEqualTo(TripStatus.STARTING);

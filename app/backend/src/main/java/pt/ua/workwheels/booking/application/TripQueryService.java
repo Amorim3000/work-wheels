@@ -1,7 +1,6 @@
 package pt.ua.workwheels.booking.application;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -46,15 +45,15 @@ public class TripQueryService implements TripReads, TripLifecycle, CompletedTrip
     @Override
     @Transactional(readOnly = true)
     public List<OverdueCandidate> overdueCandidates() {
-        return trips.findOverdue(clock.instant()).stream()
+        List<Trip> overdue = trips.findOverdue(clock.instant());
+        var booked = trips.bookedDurations(overdue.stream().map(Trip::bookingId).toList());
+        return overdue.stream()
                 .map(t ->
                         new OverdueCandidate(
                                 t.id(),
                                 t.organizationId(),
                                 t.plannedEnd(),
-                                Math.toIntExact(
-                                        Duration.between(t.actualStart(), t.plannedEnd())
-                                                .toMinutes()),
+                                Math.toIntExact(booked.get(t.bookingId()).toMinutes()),
                                 t.fullHubExtensionAt()))
                 .toList();
     }

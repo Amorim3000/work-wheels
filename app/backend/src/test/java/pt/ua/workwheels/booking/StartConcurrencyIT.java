@@ -1,16 +1,17 @@
 package pt.ua.workwheels.booking;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
-import static com.github.tomakehurst.wiremock.client.WireMock.serverError;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.jayway.jsonpath.JsonPath;
 import java.sql.Timestamp;
@@ -58,9 +59,9 @@ class StartConcurrencyIT {
 
     @DynamicPropertySource
     static void stripeProperties(DynamicPropertyRegistry registry) {
-        registry.add("workwheels.billing.stripe.secret-key", () -> "sk_test_start_race");
-        registry.add("workwheels.billing.stripe.base-url", STRIPE_STUB::baseUrl);
-        registry.add("workwheels.billing.stub", () -> "true");
+        registry.add("work-wheels.billing.stripe.secret-key", () -> "sk_test_start_race");
+        registry.add("work-wheels.billing.stripe.base-url", STRIPE_STUB::baseUrl);
+        registry.add("work-wheels.billing.stub", () -> "true");
     }
 
     private record Response(int status, String body) {}
@@ -192,7 +193,7 @@ class StartConcurrencyIT {
                 post(urlEqualTo("/v1/payment_intents"))
                         .inScenario("lost start create response")
                         .whenScenarioStateIs(Scenario.STARTED)
-                        .willReturn(serverError().withBody("provider-internal-detail"))
+                        .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
                         .willSetStateTo("provider recovered"));
         STRIPE_STUB.stubFor(
                 post(urlEqualTo("/v1/payment_intents"))

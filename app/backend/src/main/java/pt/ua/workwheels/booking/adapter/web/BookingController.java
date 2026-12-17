@@ -6,8 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -82,14 +81,14 @@ public class BookingController {
 
     @PostMapping
     public ResponseEntity<BookingResponse> create(
-            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody CreateBookingRequest body) {
         UUID orgId = TenantContext.current().organizationId();
         CreateBooking.Result result =
                 createBooking.create(
                         new CreateBooking.Command(
-                                jwt.getSubject(),
+                                authentication.getName(),
                                 orgId,
                                 body.hubId(),
                                 body.type(),
@@ -109,7 +108,7 @@ public class BookingController {
 
     @GetMapping
     public BookingListResponse listMine(
-            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication,
             @RequestParam(defaultValue = "true") boolean mine,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "50") int limit,
@@ -144,17 +143,19 @@ public class BookingController {
         }
         UUID orgId = TenantContext.current().organizationId();
         List<BookingResponse> items =
-                repository.listMine(orgId, jwt.getSubject(), parsedStatus, limit, offset).stream()
+                repository
+                        .listMine(orgId, authentication.getName(), parsedStatus, limit, offset)
+                        .stream()
                         .map(BookingResponse::from)
                         .toList();
-        long total = repository.countMine(orgId, jwt.getSubject(), parsedStatus);
+        long total = repository.countMine(orgId, authentication.getName(), parsedStatus);
         return new BookingListResponse(items, total);
     }
 
     @GetMapping("/{id}")
-    public BookingResponse getOne(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    public BookingResponse getOne(Authentication authentication, @PathVariable UUID id) {
         return repository
-                .findByIdForOwner(id, jwt.getSubject())
+                .findByIdForOwner(id, authentication.getName())
                 .map(BookingResponse::from)
                 .orElseThrow(() ->
                         new BookingNotFoundException("BOOKING_NOT_FOUND", "Booking not found"));

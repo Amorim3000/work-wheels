@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -21,6 +24,8 @@ class TripReadServiceTest {
         TripStore trips = mock(TripStore.class);
         FleetApi fleet = mock(FleetApi.class);
         when(trips.findByIdForOwner(trip.id(), trip.subject())).thenReturn(Optional.of(trip));
+        when(trips.bookedDurations(List.of(trip.bookingId())))
+                .thenReturn(Map.of(trip.bookingId(), Duration.ofMinutes(30)));
         when(fleet.findById(trip.vehicleId())).thenReturn(Optional.empty());
         TripReadService service =
                 new TripReadService(trips, fleet, Clock.fixed(now, ZoneOffset.UTC));
@@ -41,6 +46,8 @@ class TripReadServiceTest {
         TripStore trips = mock(TripStore.class);
         FleetApi fleet = mock(FleetApi.class);
         when(trips.findByIdForOwner(trip.id(), trip.subject())).thenReturn(Optional.of(trip));
+        when(trips.bookedDurations(List.of(trip.bookingId())))
+                .thenReturn(Map.of(trip.bookingId(), Duration.ofMinutes(30)));
         when(fleet.findById(trip.vehicleId())).thenReturn(Optional.empty());
         TripReadService atBoundary =
                 new TripReadService(trips, fleet, Clock.fixed(returnBy, ZoneOffset.UTC));

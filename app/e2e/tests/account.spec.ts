@@ -8,10 +8,10 @@ import { openAccount, signIn, signInAs } from './support/app';
 for (const role of Object.keys(PERSONAS) as RoleName[]) {
   test(`${role}: the account details are on their own page, not on the area page`, async ({ page }) => {
     await signInAs(page, role);
-    await expect(page.getByRole('region', { name: 'Account' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Account', exact: true })).toHaveCount(0);
 
     await openAccount(page);
-    const account = page.getByRole('region', { name: 'Account' });
+    const account = page.getByRole('region', { name: 'Account', exact: true });
     await expect(account).toBeVisible();
     await expect(account.getByTestId('roles')).toHaveText(role);
     await expect(page.getByRole('heading', { name: 'Account', level: 1 })).toBeVisible();
@@ -26,7 +26,7 @@ test('the primary navigation takes the person back from the account page to thei
   await openAccount(page);
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Fleet' }).click();
   await expect(page).toHaveURL(/\/app\/fleet$/);
-  await expect(page.getByRole('region', { name: 'Account' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Account', exact: true })).toHaveCount(0);
 });
 
 test('the user menu is the one control for account and sign out, and closes with Escape or a click elsewhere', async ({ page }) => {

@@ -129,3 +129,18 @@ The latest focused `DepositsContractIT` passed 10/10. Across its contracts it ve
 ## T034 trip-read ownership evidence — 2026-12-17
 
 `EndTripConcurrencyIT.tripReadsHideAttemptsAndOtherEmployeesActiveTrips` passed 1/1 against Testcontainers PostgreSQL and MockMvc. A different employee in the same organization receives 204 from `GET /api/v1/trips/active`; after the attempt is changed to a valid `START_FAILED:BOOKING_RELEASED` row, the owner receives 404 `TRIP_NOT_FOUND` for `GET /api/v1/trips/{tripId}` and 204 from the active-trip endpoint. History pagination and WW-30 cross-story status contracts remain open.
+
+## 7. Executable evidence (2026-12-17)
+
+Every criterion has at least one scenario in `features/booking/trip-start.feature`, run by `AcceptanceIT` against PostgreSQL and the provider stub. This is not an Xray result.
+
+| AC | Other tests |
+|---|---|
+| AC1 | `TripStartIT`, browser journey in `app/e2e/tests/trips.spec.ts` |
+| AC2 | `TripStartIT.theTripNamesTheReplacementVehicleAndReturnsIt`, `withoutAnEquivalentVehicleNothingIsRecordedOrCharged` |
+| AC3 | `TripStartIT.immediateUseBooksAndStartsInOneRequest`, browser journey |
+| AC4, SLO7 | `PaymentDuplicationIT`, `StartConcurrencyIT`, `Trips.test.ts` |
+| AC5 | The scenario only for the start; trip reads of other employees in `EndTripConcurrencyIT`, tenant rows in `TripRlsIT` |
+| AC6 | `TripDeadlineRaceIT`, `BookingClockIT` |
+| AC7 | `TripDeadlineRaceIT.theOpeningWindow…` |
+| AC8 | `TripStartIT`, `DepositsContractIT`, `PaymentDuplicationIT` |

@@ -11,12 +11,39 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import pt.ua.workwheels.api.Problems;
+import pt.ua.workwheels.booking.application.BookingNotFoundException;
+import pt.ua.workwheels.booking.application.BookingRefusalException;
+import pt.ua.workwheels.booking.application.BookingValidationException;
+import pt.ua.workwheels.booking.application.IdempotencyKeyReusedException;
 import pt.ua.workwheels.booking.application.TripStartException;
 import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.organization.api.AccountDeactivatedException;
 
 @RestControllerAdvice(assignableTypes = TripController.class)
 public class TripExceptionHandler {
+    /** Immediate use books first: its refusals have the same shape on both routes. */
+    private final BookingExceptionHandler bookings = new BookingExceptionHandler();
+
+    @ExceptionHandler(BookingValidationException.class)
+    public ResponseEntity<ProblemDetail> bookingValidation(BookingValidationException ex) {
+        return bookings.validation(ex);
+    }
+
+    @ExceptionHandler(BookingNotFoundException.class)
+    public ResponseEntity<ProblemDetail> bookingNotFound(BookingNotFoundException ex) {
+        return bookings.notFound(ex);
+    }
+
+    @ExceptionHandler(BookingRefusalException.class)
+    public ResponseEntity<ProblemDetail> bookingRefused(BookingRefusalException ex) {
+        return bookings.refusal(ex);
+    }
+
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    public ResponseEntity<ProblemDetail> keyReused(IdempotencyKeyReusedException ex) {
+        return bookings.idempotencyReused(ex);
+    }
+
     @ExceptionHandler(TripStartException.class)
     public ResponseEntity<ProblemDetail> trip(TripStartException ex) {
         if ("VALIDATION_FAILED".equals(ex.code())) {

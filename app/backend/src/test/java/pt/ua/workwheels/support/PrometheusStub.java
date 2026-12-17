@@ -7,6 +7,11 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.List;
 
 /**
@@ -18,6 +23,25 @@ public final class PrometheusStub {
 
     static {
         SERVER.start();
+        warmUp();
+    }
+
+    /**
+     * The first exchange of a cold WireMock can take longer than the product's source timeout,
+     * which would be read as an unavailable source.
+     */
+    private static void warmUp() {
+        healthy();
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            client.send(
+                    HttpRequest.newBuilder(URI.create(SERVER.baseUrl() + "/api/v1/query?query=up"))
+                            .build(),
+                    HttpResponse.BodyHandlers.discarding());
+        } catch (IOException e) {
+            throw new IllegalStateException("The Prometheus stub does not answer", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private PrometheusStub() {}

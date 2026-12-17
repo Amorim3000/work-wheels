@@ -177,9 +177,9 @@ public class DepartmentSteps {
 
     @Given("{string} has no bookings")
     public void noBookings(String person) {
-        // No booking module exists (WW-30): nobody has bookings. Asserted, not assumed.
         assertThat(
-                        verify.sql("SELECT count(*) FROM pg_tables WHERE tablename = 'booking'")
+                        verify.sql("SELECT count(*) FROM booking WHERE subject = ?")
+                                .param(subject(person))
                                 .query(Long.class)
                                 .single())
                 .isZero();

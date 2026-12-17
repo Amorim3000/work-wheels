@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -56,7 +57,7 @@ public class Reconciler {
         runOnce();
     }
 
-    @Scheduled(fixedDelayString = "${workwheels.billing.reconcile-interval-ms:60000}")
+    @Scheduled(fixedDelayString = "${work-wheels.billing.reconcile-interval-ms:60000}")
     public void runOnce() {
         Long age =
                 TenantContext.system(() ->
@@ -84,13 +85,31 @@ public class Reconciler {
                                                         rs.getObject(
                                                                 "organization_id", UUID.class)))
                                         .list()));
+        process(rows, deposits::reconcileRelease);
+        process(lostConfirmations(), deposits::reconcileLostConfirmation);
+    }
+
+    private List<Candidate> lostConfirmations() {
+        return TenantContext.system(() ->
+                read.execute(status ->
+                        jdbc.sql(
+                                        "SELECT h.trip_id, h.organization_id FROM ledger_entry h WHERE h.kind='DEPOSIT_HOLD' AND h.status='PENDING' AND h.confirm_requested_at IS NOT NULL AND (h.lease_until IS NULL OR h.lease_until<=?) AND NOT EXISTS (SELECT 1 FROM ledger_entry r WHERE r.trip_id=h.trip_id AND r.kind='DEPOSIT_RELEASE') ORDER BY h.organization_id,h.trip_id LIMIT 500")
+                                .param(Timestamp.from(clock.instant()))
+                                .query((rs, row) ->
+                                        new Candidate(
+                                                rs.getObject("trip_id", UUID.class),
+                                                rs.getObject("organization_id", UUID.class)))
+                                .list()));
+    }
+
+    private void process(List<Candidate> rows, Consumer<UUID> operation) {
         if (rows == null) return;
         for (Candidate row : rows) {
             try {
                 TenantContext.call(
                         TenantContext.Scope.of(row.organizationId()),
                         () -> {
-                            deposits.reconcileRelease(row.tripId());
+                            operation.accept(row.tripId());
                             return null;
                         });
             } catch (RuntimeException e) {

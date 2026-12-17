@@ -104,3 +104,7 @@ Added a 50-booking deterministic failure soak (100 observed HTTP 500s and 100 re
 ### Final implementation continuation — 2026-12-17
 
 Codex (GPT-6) added the Q-21 shared per-subject request limiter (configurable 10 per 60 seconds across both start routes), concurrency and HTTP contract tests, plus the final evidence updates. `make test` 938/938, `make lint`, `make docs-build`, and grouped focused Failsafe 38/38 passed. Full SLO7 fault distribution, negative controls and process restart remain incomplete; external Stripe/QA/Xray/review/acceptance evidence is not claimed.
+
+### Review corrections — 2026-12-17
+
+Claude Code (Claude Opus 5.5) reviewed the branch at `bd26388` and, at the assignee's request, corrected the findings and wrote the regression, race, SLO7, acceptance and browser tests. The reviewer and the author of these corrections are the same tool, so this is not an independent review. Evidence and pending items: [handoff](../WW-87-start-use/handoff.md), "Review corrections".

@@ -25,7 +25,24 @@ public class StripeClient {
                     "canceled",
                     "succeeded");
 
-    public record Intent(String id, String status, long amountCents) {}
+    public record Intent(String id, String status, long amountCents, boolean declined) {
+        /** Funds are authorised: the hold exists whatever happened to the answer that said so. */
+        boolean held() {
+            return "requires_capture".equals(status) || "succeeded".equals(status);
+        }
+
+        /** The intent can no longer hold funds under this attempt's keys. */
+        boolean refused() {
+            return declined || "requires_action".equals(status) || "canceled".equals(status);
+        }
+
+        /** Nothing was authorised and nothing is running: the confirmation had no effect. */
+        boolean unconfirmed() {
+            return !declined
+                    && ("requires_payment_method".equals(status)
+                            || "requires_confirmation".equals(status));
+        }
+    }
 
     private final String secretKey;
     private final RestClient rest;
@@ -33,10 +50,12 @@ public class StripeClient {
     private final boolean configured;
 
     public StripeClient(
-            @Value("${workwheels.billing.stripe.secret-key:}") String secretKey,
-            @Value("${workwheels.billing.stripe.base-url:https://api.stripe.com}") String baseUrl,
-            @Value("${workwheels.billing.stripe.api-version:2026-11-18.endive}") String apiVersion,
-            @Value("${workwheels.billing.stub:false}") boolean stubMode) {
+            @Value("${work-wheels.billing.stripe.secret-key:}") String secretKey,
+            @Value("${work-wheels.billing.stripe.base-url:https://api.stripe.com}") String baseUrl,
+            @Value("${work-wheels.billing.stripe.api-version:2026-11-18.endive}") String apiVersion,
+            @Value("${work-wheels.billing.stub:false}") boolean stubMode,
+            @Value("${work-wheels.billing.stripe.connect-timeout:PT3S}") Duration connectTimeout,
+            @Value("${work-wheels.billing.stripe.read-timeout:PT10S}") Duration readTimeout) {
         this.secretKey = secretKey == null ? "" : secretKey.trim();
         if (!this.secretKey.isEmpty()
                 && !(this.secretKey.startsWith("sk_test_")
@@ -48,8 +67,8 @@ public class StripeClient {
         this.apiVersion = apiVersion;
         JdkClientHttpRequestFactory requests =
                 new JdkClientHttpRequestFactory(
-                        HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
-        requests.setReadTimeout(Duration.ofSeconds(10));
+                        HttpClient.newBuilder().connectTimeout(connectTimeout).build());
+        requests.setReadTimeout(readTimeout);
         this.rest = RestClient.builder().requestFactory(requests).baseUrl(baseUrl).build();
     }
 
@@ -131,6 +150,8 @@ public class StripeClient {
         if (!(body.get("amount") instanceof Number amount) || amount.longValue() <= 0) {
             throw new IllegalStateException("Stripe response amount was incomplete");
         }
-        return new Intent(id, status, amount.longValue());
+        boolean declined =
+                "requires_payment_method".equals(status) && body.get("last_payment_error") != null;
+        return new Intent(id, status, amount.longValue(), declined);
     }
 }

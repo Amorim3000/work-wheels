@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import java.util.List;
 import java.util.Map;
 
 /** WW-24 steps; sign-in and status steps are shared. */
@@ -20,11 +21,16 @@ public class DepartmentUsageSteps {
         api.send("GET", "/api/v1/department-usage", null);
     }
 
-    @Then("both usage sections are unavailable without numbers")
-    public void unavailable() {
-        for (String section : new String[] {"$.current", "$.historical"}) {
-            Map<String, Object> body = JsonPath.read(api.last().body(), section);
-            assertThat(body).containsExactly(Map.entry("available", false));
-        }
+    @Then("the current usage is unavailable without numbers")
+    public void currentUnavailable() {
+        Map<String, Object> current = JsonPath.read(api.last().body(), "$.current");
+        assertThat(current).containsExactly(Map.entry("available", false));
+    }
+
+    @Then("the historical usage is available and lists no department")
+    public void historicalEmpty() {
+        assertThat((Boolean) JsonPath.read(api.last().body(), "$.historical.available")).isTrue();
+        assertThat((List<?>) JsonPath.read(api.last().body(), "$.historical.departments"))
+                .isEmpty();
     }
 }

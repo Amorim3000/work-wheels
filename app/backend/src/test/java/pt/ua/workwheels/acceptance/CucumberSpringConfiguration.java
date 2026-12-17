@@ -9,6 +9,7 @@ import pt.ua.workwheels.organization.IdentityProviderDoubles;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.PrometheusStub;
+import pt.ua.workwheels.support.StripeStub;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 
@@ -20,6 +21,17 @@ import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
 public class CucumberSpringConfiguration implements IdentityProviderDoubles {
+    /** WW-87/WW-88: the payment provider; the booking and billing jobs run when a step asks. */
+    static final StripeStub STRIPE = new StripeStub();
+
+    @DynamicPropertySource
+    static void stripe(DynamicPropertyRegistry registry) {
+        registry.add("work-wheels.billing.stripe.secret-key", () -> "sk_test_acceptance");
+        registry.add("work-wheels.billing.stripe.base-url", STRIPE::baseUrl);
+        registry.add("work-wheels.billing.stub", () -> "true");
+        registry.add("workwheels.booking.clock.interval-ms", () -> "3600000");
+    }
+
     /** WW-117: the stand-in for the Prometheus API. */
     @DynamicPropertySource
     static void prometheus(DynamicPropertyRegistry registry) {

@@ -18,7 +18,9 @@ ENV_FILE := app/.env
 endif
 COMPOSE_FILE := app/compose.yml
 # Infrastructure = every service without a profile; `app` adds the containerized backend and frontend.
-DC  := docker compose -p $(PROJECT) -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
+# The E2E stack adds a stand-in for the payment provider (no real payment call is ever made by a test).
+E2E_OVERLAY := $(if $(filter e2e,$(ENV)),-f app/compose.e2e.yml)
+DC  := docker compose -p $(PROJECT) -f $(COMPOSE_FILE) $(E2E_OVERLAY) --env-file $(ENV_FILE)
 DCA := $(DC) --profile app
 
 # Precedence: environment > env file > default.

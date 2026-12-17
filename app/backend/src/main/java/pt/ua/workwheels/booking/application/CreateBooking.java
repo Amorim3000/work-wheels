@@ -110,9 +110,14 @@ public class CreateBooking {
     }
 
     public Result create(Command cmd) {
+        return create(cmd, "POST /api/v1/bookings");
+    }
+
+    /** The idempotency fingerprint covers the route, so one key cannot serve two operations. */
+    public Result create(Command cmd, String route) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         BookingRequestPolicy.Request parsed = parseAndValidateSyntax(cmd, now);
-        String fingerprint = fingerprint(cmd, parsed);
+        String fingerprint = fingerprint(cmd, parsed, route);
 
         // Fast read-only idempotency lookup BEFORE MAX_DURATION, start-in-past, and lockQuota.
         if (cmd.idempotencyKey() != null) {
@@ -429,9 +434,11 @@ public class CreateBooking {
         return parsed;
     }
 
-    private static String fingerprint(Command cmd, BookingRequestPolicy.Request parsed) {
+    private static String fingerprint(
+            Command cmd, BookingRequestPolicy.Request parsed, String route) {
         String canonical =
-                "POST /api/v1/bookings|"
+                route
+                        + "|"
                         + cmd.hubId()
                         + "|"
                         + cmd.type()
