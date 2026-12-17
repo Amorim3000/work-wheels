@@ -72,6 +72,13 @@ Codex (GPT-6) added the focused PostgreSQL/MockMvc contract `EndTripConcurrencyI
 - Added `BookingClockIT` with a fixed test clock and synthetic PostgreSQL tenant/hub/booking/trip fixtures. Focused Failsafe now passes 3/3: expiry release outcome, one sweep processing due bookings in two organizations, and the approved 45-second in-flight grace.
 - T041 remains partial only for its 200-iteration start/no-show latch race; two-organization listing is covered.
 - This test was added after the red global `make verify`; it does not change or resolve that global result.
+
+## Final focused continuation — 2026-12-17
+
+- Tool/model: Codex agent (GPT-6). Resumed from the user's checkpoint request; preserved the existing 20 local commits and did not update the remote during this work.
+- Grouped unit suites passed: `TripStartServiceTest` 2/2, `StripeClientTest` 8/8, `SettlementServiceTest` 1/1, `EndTripServiceTest` 3/3. Grouped PostgreSQL integration suites passed: `StartConcurrencyIT` 1/1, `BookingClockIT` 4/4, `DepositsContractIT` 11/11, `EndTripConcurrencyIT` 12/12, `VehicleReturnConcurrencyIT` 2/2.
+- No production changes were needed in this resumed pass. Current tests verify the 200-iteration deadline race, same-booking concurrent start, and provider create/release recovery. Q-21 threshold/window and deployment scope remain undecided; test-mode Stripe, QA/Xray and human acceptance are not claimed.
+- The stale output collected from an earlier pre-checkpoint session showed two failures. The resumed combined run and current reports pass; `make verify` was not repeated, per instruction, because the known unrelated integration failures remain recorded.
 - Added jqwik `LedgerEntryPropertiesTest.eventSequencesNeverLoseTheFrozenIdentityOrSucceedWithoutAProviderIntent`; 250 generated event sequences passed. The property checks frozen row identity/key/amount and forbids success without a provider reference. Together with `DepositsContractIT` duplicate/concurrent preparation evidence and the V23 unique constraint, T011 is marked complete.
 - Extended Stripe response validation to require a positive amount and compare every create/retrieve/confirm/cancel reply to the frozen ledger amount. PostgreSQL/WireMock contracts confirm a mismatching retrieve does not issue confirm and a mismatching confirm leaves the hold pending. `StripeClientTest` passed 8/8 and `DepositsContractIT` passed 10/10; T014 remains partial for the broader fault and redaction matrix.
 - Updated T012 to complete using the latest 10/10 `DepositsContractIT` report, which now covers all hold states, repeated operations, settlement idempotency, lease contention, unique-row behavior and concurrent preparation.

@@ -56,6 +56,14 @@
 - Current global result is the 2026-12-17 `make verify` described below: lint and 930 unit tests passed; Failsafe had one existing synthetic inventory assertion and 393 Cucumber context errors after JDBC metadata was unavailable. Frontend and later targets were not reached. Focused unrelated-to-global failures must not be presented as green global verification.
 - Remaining work continues in `tasks.md`; external approvals/credentials and any pending product decisions remain gates. No Xray execution, Stripe test-mode result, independent review, PO/QA acceptance, push or merge is claimed after the checkpoint.
 
+## Final focused continuation — 2026-12-17
+
+- Resumed from the local checkpoint with branch `WW-87-88-implementation` 20 commits ahead of origin. The original 16 local commits and four subsequent continuation commits remain intact; no remote update was made during the resume.
+- Grouped unit suites passed: `TripStartServiceTest` 2/2, `StripeClientTest` 8/8, `SettlementServiceTest` 1/1 and `EndTripServiceTest` 3/3. Grouped PostgreSQL integration suites passed: `StartConcurrencyIT` 1/1, `BookingClockIT` 4/4, `DepositsContractIT` 11/11, `EndTripConcurrencyIT` 12/12 and `VehicleReturnConcurrencyIT` 2/2 (30 integration tests total).
+- The run covered two concurrent starts on one booking, the 200-iteration start/no-show deadline race, provider create/release recovery and return-capacity races. The resumed combined start/billing run passed; older collected output from a pre-checkpoint execution had two failures and was not the result of the resumed run.
+- `make verify` was intentionally not repeated: its 2026-12-17 result remains one existing `SyntheticDataLoaderIT` inventory assertion and 393 Cucumber JDBC-dialect context errors. Stripe test-mode execution, QA approval of critical test oracles, Xray creation/import, human review and PO/QA acceptance remain external gates and do not prevent review preparation.
+- Q-21 quota/window and limiter deployment scope still require owner decisions. Restart/SLO7 and additional critical race matrices require independent QA approval of their oracle before execution. No merge or PR was created.
+
 ## Current continuation — 2026-12-17
 
 - Branch `WW-87-88-implementation` is 13 commits ahead of `origin/WW-87-88-implementation`; no push or merge was performed. The earlier global `make verify` remains red as detailed above and was not repeated, per the user's instruction to avoid redundant global validation.

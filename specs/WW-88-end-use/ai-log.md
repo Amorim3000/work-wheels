@@ -71,4 +71,11 @@ Codex (GPT-6) added the WW-87 read-privacy scenario to the shared `EndTripConcur
 ## T035 explicit RLS role check — 2026-12-17
 
 Codex (GPT-6) added an assertion in `TripRlsIT` that `current_user` is neither PostgreSQL superuser nor `BYPASSRLS`, alongside the existing tenant read/write oracle. Focused Failsafe passed 1/1; T035 is complete. No global suite was rerun.
+
+## Final focused continuation — 2026-12-17
+
+- Tool/model: Codex agent (GPT-6). Resumed from the user's checkpoint request; preserved the existing 20 local commits and did not update the remote during this work.
+- Grouped unit suites passed: `TripStartServiceTest` 2/2, `StripeClientTest` 8/8, `SettlementServiceTest` 1/1, `EndTripServiceTest` 3/3. Grouped PostgreSQL integration suites passed: `StartConcurrencyIT` 1/1, `BookingClockIT` 4/4, `DepositsContractIT` 11/11, `EndTripConcurrencyIT` 12/12, `VehicleReturnConcurrencyIT` 2/2.
+- No WW-88 production changes were needed in this resumed pass. Current integration evidence includes the real billing reconciler retry, end-trip and return-capacity concurrency. The recorded reporting-boundary contradiction and XD-22 decision remain open.
+- `make verify` was not repeated because the known unrelated global failures remain recorded; no Stripe test-mode execution, Xray import or external approval is claimed.
 - Extended the maintenance return case in `EndTripConcurrencyIT` with a future booking assigned to the withdrawn vehicle. The after-commit Fleet event triggers reassignment; a second booking created after the event is then recovered by `ReassignmentSweep.runOnce()`. Focused `EndTripConcurrencyIT` passed 11/11; T037 is complete.

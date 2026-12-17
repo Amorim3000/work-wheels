@@ -34,7 +34,7 @@
 ## Phase 4: billing hand-off (US3, US6)
 
 - [x] T040 `Settlement.onTripEnded` queues the WW-87 release intent in the caller transaction, counts `NOTHING_HELD`, and performs no provider call. `DepositsContractIT.tripEndSettlementQueuesOneDatabaseIntentWithoutCallingStripe` calls settlement twice against a succeeded hold and verifies `QUEUED` then `ALREADY_QUEUED`, one `PENDING` release intent and zero Stripe stub requests; focused `DepositsContractIT` passed 7/7.
-- [~] T041 Partial: provider-stub release failure (HTTP 500) leaves the release `PENDING`; the real `Reconciler` retries with the same key and settles it. `DepositsContractIT` also verifies an expired pending hold with no provider intent closes the hold and release rows without calling Stripe. Provider refusal/timeout/slow-response timing and process restart between commit/call remain pending.
+- [~] T041 Partial: provider-stub release failure (HTTP 500) leaves the release `PENDING`; the real `Reconciler` retries with the same key and settles it. `DepositsContractIT` verifies an expired pending hold without a provider intent closes the hold and release rows without calling Stripe, and a lost create response retry keeps one hold. Provider refusal/timeout/slow-response timing and process restart between commit/call remain blocked pending QA approval of the critical recovery oracle.
 - [~] T042 Lifecycle and overdue/read ports plus recovered/overdue transitions are implemented; race/idempotency and history contract tests remain pending.
 - [~] T043 Partial: completed-trip query and reporting adapter exist; `EndTripConcurrencyIT.endRouteReturnsCompletedTripFacts` verifies HTTP completion returns `COMPLETED`, `actualEnd`, `endHubId`, and parks the vehicle. `completedTripFactsStayScopedToTheRequestedOrganizationInSystemScope` also verifies the `CompletedTrips` organization argument remains enforced in all-organizations scope (class passed 7/7). Time-window/reporting boundary tests remain pending because the predicate in `completed-trip-facts.md` conflicts with its planned boundary oracle; see the story spec for the recorded contradiction.
 
@@ -86,3 +86,10 @@
 ## Dependencies
 
 Phase 0 → everything. Phase 1 and 2 in parallel. Phase 3 needs 1 and 2. Phase 4 needs 3 and WW-87's ledger. Phase 5 needs 2 and 3. Phase 6 last.
+
+## Final focused continuation — 2026-12-17
+
+- Resumed from the local checkpoint with branch `WW-87-88-implementation` 20 commits ahead of origin. The original 16 local commits and four subsequent continuation commits remain intact; no remote update was made during the resume.
+- Grouped unit suites passed: `TripStartServiceTest` 2/2, `StripeClientTest` 8/8, `SettlementServiceTest` 1/1 and `EndTripServiceTest` 3/3. Grouped PostgreSQL integration suites passed: `StartConcurrencyIT` 1/1, `BookingClockIT` 4/4, `DepositsContractIT` 11/11, `EndTripConcurrencyIT` 12/12 and `VehicleReturnConcurrencyIT` 2/2 (30 integration tests total).
+- The run covered same-booking concurrent start, 200 start/no-show deadline races, provider create/release recovery and return-capacity races. `make verify` was intentionally not repeated: its 2026-12-17 result remains one existing `SyntheticDataLoaderIT` inventory assertion and 393 Cucumber JDBC-dialect context errors.
+- Stripe test-mode execution, QA approval of independent critical test oracles, Xray creation/import, human review and PO/QA acceptance remain external gates and do not prevent review preparation. WW-88 T043 reporting boundary remains paused on the contradiction recorded in `spec.md`; XD-22 quota shrink remains conditional on its owner decision. No merge or PR was created.

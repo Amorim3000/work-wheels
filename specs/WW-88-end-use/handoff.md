@@ -109,3 +109,10 @@ No implementation, no `/speckit-implement`, no tests written or run, no Xray Tes
 - The prior global `make verify` result remains red for the unrelated synthetic inventory assertion and Cucumber JDBC metadata startup errors; it was not repeated, per the user's instruction. Working-tree changes are local and no push or merge was performed.
 - Remaining story scope and external review/Xray/acceptance gates remain as listed in `tasks.md`; this focused class result does not imply story acceptance.
 - Closed T035's last test gap: `TripRlsIT` now verifies the datasource's application role is neither superuser nor `BYPASSRLS`; focused Failsafe passed 1/1.
+
+## Final focused continuation — 2026-12-17
+
+- Resumed from the local checkpoint with branch `WW-87-88-implementation` 20 commits ahead of origin. The original 16 local commits and four subsequent continuation commits remain intact; no remote update was made during the resume.
+- Grouped unit suites passed: `TripStartServiceTest` 2/2, `StripeClientTest` 8/8, `SettlementServiceTest` 1/1 and `EndTripServiceTest` 3/3. Grouped PostgreSQL integration suites passed: `StartConcurrencyIT` 1/1, `BookingClockIT` 4/4, `DepositsContractIT` 11/11, `EndTripConcurrencyIT` 12/12 and `VehicleReturnConcurrencyIT` 2/2 (30 integration tests total).
+- `make verify` was intentionally not repeated: its 2026-12-17 result remains one existing `SyntheticDataLoaderIT` inventory assertion and 393 Cucumber JDBC-dialect context errors. Stripe test-mode execution, QA approval of independent critical test oracles, Xray creation/import, human review and PO/QA acceptance remain external gates and do not prevent review preparation.
+- WW-88 T043 reporting boundary remains paused on the contradiction recorded in `spec.md`; XD-22 quota shrink remains conditional on its owner decision. No merge or PR was created.
