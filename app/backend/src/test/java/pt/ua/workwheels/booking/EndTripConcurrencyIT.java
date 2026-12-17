@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
@@ -47,6 +48,7 @@ class EndTripConcurrencyIT {
     @Autowired private CompletedTrips completedTrips;
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
+    @Autowired private MeterRegistry meters;
 
     private OrganizationFixtures organizations;
     private HubFixtures fixtures;
@@ -360,6 +362,10 @@ class EndTripConcurrencyIT {
     @Test
     void returnWithBlockingMaintenanceTicketCompletesTripAndParksVehicleInMaintenance()
             throws Exception {
+        double maintenanceCountBefore =
+                meters.counter("workwheels.trip.end.to_maintenance").count();
+        double completedCountBefore =
+                meters.counter("workwheels.trip.end", "outcome", "COMPLETED").count();
         Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         UUID ticketId = UUID.randomUUID();
         organizations.system(() -> {
@@ -400,6 +406,10 @@ class EndTripConcurrencyIT {
                 .isEqualTo("COMPLETED");
         assertThat(state()).isEqualTo("MAINTENANCE");
         assertThat(fixtures.occupancy(hubId)).isEqualTo(1);
+        assertThat(meters.counter("workwheels.trip.end.to_maintenance").count())
+                .isEqualTo(maintenanceCountBefore + 1);
+        assertThat(meters.counter("workwheels.trip.end", "outcome", "COMPLETED").count())
+                .isEqualTo(completedCountBefore + 1);
     }
 
     private EndTripService.Result endAfter(CyclicBarrier barrier) throws Exception {

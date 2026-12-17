@@ -132,7 +132,7 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 
 `EndTripConcurrencyIT.returnWithBlockingMaintenanceTicketCompletesTripAndParksVehicleInMaintenance` passed within the focused 10/10 class. With a real unresolved blocking ticket row, the end route returns a completed trip and the vehicle is placed at the chosen hub in `MAINTENANCE`, preserving occupancy. This covers the maintenance return state branch; post-commit reassignment of future bookings and the lost-event recovery sweep are still pending.
 
-`SettlementServiceTest.nothingHeldIsCountedAsASettlementAnomaly` passed 1/1 and verifies the `workwheels.billing.release.nothing_held` counter increments once when WW-88 hands off a return without a hold. Outcome and maintenance counters still lack direct contract tests.
+`EndTripServiceTest` passed 3/3 with exact `HUB_FULL` and `COMPLETED` counter checks. The blocking-maintenance `EndTripConcurrencyIT` case verifies `COMPLETED` and `to_maintenance` counters each increment once. `SettlementServiceTest.nothingHeldIsCountedAsASettlementAnomaly` passed 1/1 and verifies the `workwheels.billing.release.nothing_held` counter. Together with the 5/5 ArchUnit run, T061 is complete.
 
 ## Latest global validation — 2026-12-16
 

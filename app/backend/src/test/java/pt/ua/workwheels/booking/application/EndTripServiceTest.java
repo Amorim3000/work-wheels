@@ -175,6 +175,7 @@ class EndTripServiceTest {
         when(hubs.list(org)).thenReturn(java.util.List.of(full, alternative));
         when(fleet.parkAtReturn(eq(vehicleId), eq(hubId), any()))
                 .thenReturn(ReturnResult.of(ReturnResult.Outcome.HUB_FULL));
+        SimpleMeterRegistry meters = new SimpleMeterRegistry();
         EndTripService service =
                 new EndTripService(
                         bookings,
@@ -184,7 +185,7 @@ class EndTripServiceTest {
                         maintenance,
                         telemetry,
                         settlement,
-                        new SimpleMeterRegistry(),
+                        meters,
                         clock,
                         transactions);
 
@@ -201,6 +202,7 @@ class EndTripServiceTest {
         assertEquals(now, retry.trip().fullHubExtensionAt());
         verify(trips, times(1)).update(first.trip());
         verifyNoInteractions(settlement);
+        assertEquals(2, meters.counter("workwheels.trip.end", "outcome", "HUB_FULL").count());
     }
 
     @Test
@@ -274,6 +276,7 @@ class EndTripServiceTest {
                 });
         when(settlement.onTripEnded(any())).thenReturn(ReleaseOutcome.QUEUED);
 
+        SimpleMeterRegistry meters = new SimpleMeterRegistry();
         EndTripService service =
                 new EndTripService(
                         bookings,
@@ -283,7 +286,7 @@ class EndTripServiceTest {
                         maintenance,
                         telemetry,
                         settlement,
-                        new SimpleMeterRegistry(),
+                        meters,
                         clock,
                         transactions);
 
@@ -300,5 +303,7 @@ class EndTripServiceTest {
         locks.verify(settlement).onTripEnded(any());
         verify(maintenance).hasUnresolvedBlockingTicket(vehicleId);
         verify(telemetry).findByVehicleId(vehicleId);
+        assertEquals(1, meters.counter("workwheels.trip.end", "outcome", "COMPLETED").count());
+        assertEquals(0, meters.counter("workwheels.trip.end.to_maintenance").count());
     }
 }
