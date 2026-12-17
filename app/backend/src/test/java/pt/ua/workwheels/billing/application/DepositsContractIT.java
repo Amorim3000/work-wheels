@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
@@ -52,6 +53,7 @@ class DepositsContractIT {
         registry.add("workwheels.billing.stripe.secret-key", () -> "sk_test_contract");
         registry.add("workwheels.billing.stripe.base-url", STRIPE_STUB::baseUrl);
         registry.add("workwheels.billing.stub", () -> "true");
+        registry.add("workwheels.billing.bulkhead", () -> "1");
     }
 
     @Autowired private DepositsService deposits;
@@ -59,8 +61,10 @@ class DepositsContractIT {
     @Autowired private Settlement settlement;
     @Autowired private JdbcClient jdbc;
     @Autowired private PlatformTransactionManager transactions;
+    @Autowired private MeterRegistry meters;
 
     private UUID tripId;
+    private UUID secondTripId;
     private UUID organizationId;
     private UUID departmentId;
     private TransactionTemplate tx;
@@ -284,6 +288,122 @@ class DepositsContractIT {
 
         assertArrayEquals(new String[] {"CLOSED", "CLOSED"}, statuses);
         STRIPE_STUB.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void providerRateLimitKeepsTheHoldPendingAndRecordsOnlyTheRateLimitOutcome() {
+        initialize();
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .willReturn(
+                                aResponse()
+                                        .withStatus(429)
+                                        .withBody("provider-private-rate-limit-detail")));
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        HoldPreparation preparation = inTenant(() -> deposits.prepareHold(request));
+        double rateLimitedBefore =
+                meters.counter("workwheels.billing.provider.calls", "outcome", "RATE_LIMITED")
+                        .count();
+        long http429Before =
+                meters.timer(
+                                "workwheels.billing.stripe.calls",
+                                "operation",
+                                "create",
+                                "outcome",
+                                "HTTP_429")
+                        .count();
+
+        HoldExecutionOutcome outcome =
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(preparation.claim()));
+        String[] persisted =
+                inTenant(() ->
+                        new String[] {
+                            jdbc.sql(
+                                            "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                                    .param(tripId)
+                                    .query(String.class)
+                                    .single(),
+                            jdbc.sql(
+                                            "SELECT count(*)::text FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                                    .param(tripId)
+                                    .query(String.class)
+                                    .single()
+                        });
+
+        assertEquals(HoldExecutionOutcome.PENDING, outcome);
+        assertArrayEquals(new String[] {"PENDING", "0"}, persisted);
+        assertEquals(
+                rateLimitedBefore + 1.0,
+                meters.counter("workwheels.billing.provider.calls", "outcome", "RATE_LIMITED")
+                        .count());
+        assertEquals(
+                http429Before + 1,
+                meters.timer(
+                                "workwheels.billing.stripe.calls",
+                                "operation",
+                                "create",
+                                "outcome",
+                                "HTTP_429")
+                        .count());
+        STRIPE_STUB.verify(1, postRequestedFor(urlEqualTo("/v1/payment_intents")));
+    }
+
+    @Test
+    void stripeBulkheadBoundsConcurrentCallsAndLeavesTheContendingHoldRetryable() throws Exception {
+        initialize();
+        secondTripId = UUID.randomUUID();
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .willReturn(
+                                okJson(
+                                                "{\"id\":\"pi_bulkhead\",\"status\":\"requires_payment_method\",\"amount\":2500}")
+                                        .withFixedDelay(500)));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_bulkhead/confirm"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_bulkhead\",\"status\":\"requires_capture\",\"amount\":2500}")));
+        HoldPreparation first =
+                inTenant(() ->
+                        deposits.prepareHold(
+                                new DepositRequest(
+                                        tripId, organizationId, departmentId, 2500, "EUR")));
+        HoldPreparation second =
+                inTenant(() ->
+                        deposits.prepareHold(
+                                new DepositRequest(
+                                        secondTripId, organizationId, departmentId, 2500, "EUR")));
+        double rateLimitedBefore =
+                meters.counter("workwheels.billing.provider.calls", "outcome", "RATE_LIMITED")
+                        .count();
+        CyclicBarrier start = new CyclicBarrier(2);
+        ExecutorService callers = Executors.newFixedThreadPool(2);
+        try {
+            Future<HoldExecutionOutcome> firstExecution =
+                    callers.submit(() -> executeAt(start, organizationId, first));
+            Future<HoldExecutionOutcome> secondExecution =
+                    callers.submit(() -> executeAt(start, organizationId, second));
+            String[] outcomes = {
+                firstExecution.get(10, TimeUnit.SECONDS).name(),
+                secondExecution.get(10, TimeUnit.SECONDS).name()
+            };
+
+            assertArrayEquals(
+                    new String[] {"PENDING", "SUCCEEDED"},
+                    java.util.Arrays.stream(outcomes).sorted().toArray(String[]::new));
+            assertEquals(
+                    rateLimitedBefore + 1,
+                    meters.counter("workwheels.billing.provider.calls", "outcome", "RATE_LIMITED")
+                            .count());
+            STRIPE_STUB.verify(1, postRequestedFor(urlEqualTo("/v1/payment_intents")));
+            STRIPE_STUB.verify(
+                    1, postRequestedFor(urlEqualTo("/v1/payment_intents/pi_bulkhead/confirm")));
+        } finally {
+            callers.shutdownNow();
+        }
     }
 
     @Test
@@ -588,8 +708,15 @@ class DepositsContractIT {
         TenantContext.system(() -> {
             transaction.executeWithoutResult(status ->
                     jdbc.sql("DELETE FROM ledger_entry WHERE trip_id=?").param(tripId).update());
+            if (secondTripId != null) {
+                transaction.executeWithoutResult(status ->
+                        jdbc.sql("DELETE FROM ledger_entry WHERE trip_id=?")
+                                .param(secondTripId)
+                                .update());
+            }
             return null;
         });
+        secondTripId = null;
     }
 
     private void initialize() {
@@ -610,5 +737,12 @@ class DepositsContractIT {
             throws Exception {
         barrier.await(5, TimeUnit.SECONDS);
         return inTenant(() -> deposits.prepareHold(request));
+    }
+
+    private HoldExecutionOutcome executeAt(
+            CyclicBarrier barrier, UUID tenantId, HoldPreparation preparation) throws Exception {
+        barrier.await(5, TimeUnit.SECONDS);
+        return TenantContext.call(
+                TenantContext.Scope.of(tenantId), () -> deposits.executeHold(preparation.claim()));
     }
 }

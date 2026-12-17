@@ -110,7 +110,7 @@ public class TripStartService {
             throw new TripStartException("PAYMENT_NOT_CONFIGURED");
         if (payment != HoldExecutionOutcome.SUCCEEDED)
             throw new TripStartException("PAYMENT_PENDING");
-        Trip activated;
+        ActivationOutcome activated;
         try {
             activated = tx.execute(status -> activate(state, subject));
         } catch (DataIntegrityViolationException e) {
@@ -119,8 +119,10 @@ public class TripStartService {
             throw e;
         }
         if (activated == null) throw new IllegalStateException("trip activation returned no state");
-        return new Result(activated, true);
+        return new Result(activated.trip(), activated.created());
     }
+
+    private record ActivationOutcome(Trip trip, boolean created) {}
 
     private record StartState(
             Booking booking,
@@ -208,7 +210,7 @@ public class TripStartService {
                 hold.outcome() == HoldPreparation.Outcome.ALREADY_FAILED);
     }
 
-    private Trip activate(StartState state, String subject) {
+    private ActivationOutcome activate(StartState state, String subject) {
         accounts.requireActiveShared(subject);
         Booking booking =
                 bookings.lockByIdForUpdate(state.booking().id())
@@ -217,6 +219,7 @@ public class TripStartService {
         Trip trip =
                 trips.lockByIdForUpdate(state.trip().id())
                         .orElseThrow(() -> new IllegalStateException("trip attempt disappeared"));
+        if (trip.isProductTrip()) return new ActivationOutcome(trip, false);
         if (booking.status() == BookingStatus.CANCELLED
                 || trip.status() != pt.ua.workwheels.booking.domain.TripStatus.STARTING) {
             throw new TripStartException("BOOKING_CANCELLED");
@@ -253,7 +256,7 @@ public class TripStartService {
                     .params(java.sql.Timestamp.from(clock.instant()), booking.id())
                     .update();
         }
-        return active;
+        return new ActivationOutcome(active, true);
     }
 
     private UUID selectVehicle(Booking booking, UUID attemptedVehicle, boolean fixedAttempt) {

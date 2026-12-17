@@ -1,13 +1,17 @@
 package pt.ua.workwheels.booking;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.serverError;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.jayway.jsonpath.JsonPath;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -182,6 +186,73 @@ class StartConcurrencyIT {
         }
     }
 
+    @Test
+    void startRetryAfterLostProviderCreateResponseUsesTheSameKeyAndOneHold() throws Exception {
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .inScenario("lost start create response")
+                        .whenScenarioStateIs(Scenario.STARTED)
+                        .willReturn(serverError().withBody("provider-internal-detail"))
+                        .willSetStateTo("provider recovered"));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .inScenario("lost start create response")
+                        .whenScenarioStateIs("provider recovered")
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_start_recovery\",\"status\":\"requires_payment_method\",\"amount\":2500}")));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_start_recovery/confirm"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_start_recovery\",\"status\":\"requires_capture\",\"amount\":2500}")));
+
+        Response first = requestStart();
+        Response retry = requestStart();
+
+        assertThat(first.status()).isEqualTo(409);
+        assertThat((String) JsonPath.read(first.body(), "$.code")).isEqualTo("PAYMENT_PENDING");
+        assertThat(first.body()).doesNotContain("provider-internal-detail");
+        assertThat(retry.status()).isEqualTo(201);
+        String tripId =
+                organizations.system(() ->
+                        jdbc.sql("SELECT id::text FROM trip WHERE booking_id=?")
+                                .param(bookingId)
+                                .query(String.class)
+                                .single());
+        String[] committed =
+                organizations.system(() ->
+                        new String[] {
+                            jdbc.sql("SELECT status FROM booking WHERE id=?")
+                                    .param(bookingId)
+                                    .query(String.class)
+                                    .single(),
+                            jdbc.sql(
+                                            "SELECT status FROM trip WHERE booking_id=? AND status='IN_PROGRESS'")
+                                    .param(bookingId)
+                                    .query(String.class)
+                                    .single(),
+                            jdbc.sql(
+                                            "SELECT count(*)::text FROM ledger_entry l JOIN trip t ON t.id=l.trip_id WHERE t.booking_id=? AND l.kind='DEPOSIT_HOLD'")
+                                    .param(bookingId)
+                                    .query(String.class)
+                                    .single()
+                        });
+        assertThat(committed).containsExactly("STARTED", "IN_PROGRESS", "1");
+        STRIPE_STUB.verify(
+                2,
+                postRequestedFor(urlEqualTo("/v1/payment_intents"))
+                        .withHeader(
+                                "Idempotency-Key",
+                                equalTo("trip:" + tripId + ":DEPOSIT_HOLD/create")));
+        STRIPE_STUB.verify(
+                1,
+                postRequestedFor(urlEqualTo("/v1/payment_intents/pi_start_recovery/confirm"))
+                        .withHeader(
+                                "Idempotency-Key",
+                                equalTo("trip:" + tripId + ":DEPOSIT_HOLD/confirm")));
+    }
+
     @AfterEach
     void cleanup() {
         if (bookingId == null) return;
@@ -199,6 +270,16 @@ class StartConcurrencyIT {
 
     private Response requestStart(CyclicBarrier barrier) throws Exception {
         barrier.await(5, TimeUnit.SECONDS);
+        MvcResult result =
+                mvc.perform(
+                                post("/api/v1/bookings/{id}/trip", bookingId)
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        .andReturn();
+        return new Response(
+                result.getResponse().getStatus(), result.getResponse().getContentAsString());
+    }
+
+    private Response requestStart() throws Exception {
         MvcResult result =
                 mvc.perform(
                                 post("/api/v1/bookings/{id}/trip", bookingId)

@@ -24,9 +24,9 @@ import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingStatus;
 import pt.ua.workwheels.booking.domain.Trip;
 import pt.ua.workwheels.booking.domain.TripStatus;
+import pt.ua.workwheels.booking.support.InMemoryVehicleHubs;
 import pt.ua.workwheels.fleet.api.CandidateVehicle;
 import pt.ua.workwheels.fleet.api.HubVehicles;
-import pt.ua.workwheels.fleet.api.ReservationOutcome;
 import pt.ua.workwheels.fleet.api.VehicleHubs;
 import pt.ua.workwheels.maintenance.api.MaintenanceApi;
 import pt.ua.workwheels.organization.api.AccountGuard;
@@ -153,7 +153,9 @@ class TripStartServiceTest {
 
         BookingStore bookings = mock(BookingStore.class);
         TripStore trips = mock(TripStore.class);
-        VehicleHubs fleet = mock(VehicleHubs.class);
+        InMemoryVehicleHubs fleet = new InMemoryVehicleHubs();
+        fleet.addHub(hubId, org);
+        fleet.add(vehicleId, org, hubId, "WW-1", "RESERVED", true);
         Deposits deposits = mock(Deposits.class);
         AccountGuard accounts = mock(AccountGuard.class);
         MaintenanceApi maintenance = mock(MaintenanceApi.class);
@@ -195,8 +197,6 @@ class TripStartServiceTest {
         when(hubVehicles.lockById(vehicleId)).thenReturn(Optional.of(vehicle));
         when(telemetry.findByVehicleId(vehicleId)).thenReturn(Optional.of(reading));
         when(maintenance.hasUnresolvedBlockingTicket(vehicleId)).thenReturn(false);
-        when(fleet.reserve(vehicleId)).thenReturn(ReservationOutcome.UNCHANGED);
-        when(fleet.leaveHubForTrip(vehicleId)).thenReturn(ReservationOutcome.APPLIED);
         HoldClaim claim = new HoldClaim(UUID.randomUUID(), UUID.randomUUID());
         when(deposits.prepareHold(any(DepositRequest.class)))
                 .thenReturn(new HoldPreparation(HoldPreparation.Outcome.NEW, claim));
@@ -229,7 +229,8 @@ class TripStartServiceTest {
         verify(deposits).executeHold(claim);
         verify(deposits, times(1)).prepareHold(any(DepositRequest.class));
         verify(maintenance).hasUnresolvedBlockingTicket(vehicleId);
-        verify(fleet).leaveHubForTrip(vehicleId);
+        assertEquals("IN_USE", fleet.state(vehicleId).status());
+        assertNull(fleet.state(vehicleId).hubId());
         assertEquals(TripStatus.IN_PROGRESS, saved.get().status());
     }
 }
