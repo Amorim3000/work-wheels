@@ -81,7 +81,14 @@ public class HubSteps {
         // here from the real beans, so an observation goes through the production code path.
         this.telemetry =
                 new TelemetryService(
-                        fleet, store, outbox, metrics, Clock.systemUTC(), Duration.ofMinutes(5));
+                        fleet,
+                        store,
+                        outbox,
+                        metrics,
+                        Clock.systemUTC(),
+                        Duration.ofMinutes(5),
+                        // The lag metric is not asserted here, so it is recorded at once (WW-117).
+                        Runnable::run);
     }
 
     @After

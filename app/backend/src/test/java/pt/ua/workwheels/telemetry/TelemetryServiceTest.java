@@ -89,7 +89,8 @@ class TelemetryServiceTest {
                     faults,
                     new TelemetryMetrics(registry),
                     Clock.fixed(NOW, ZoneOffset.UTC),
-                    Duration.ofMinutes(5));
+                    Duration.ofMinutes(5),
+                    Runnable::run);
 
     private record Recorded(
             UUID vehicleId,

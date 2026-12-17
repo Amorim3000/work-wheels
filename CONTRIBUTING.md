@@ -30,7 +30,7 @@ Format and lint are blocking: a violation fails `make lint`. Never reformat in t
 
 ### Working in parallel worktrees
 
-One git worktree per task. A second copy of the stack needs its own Compose project and ports: `make setup BASE_PROJECT=ww-<task> PORT_OFFSET=10` (the values are remembered in that worktree's `app/.env`), then `make up` / `make reset` act only on that project. `make reset` refuses names that look like a deployment.
+One git worktree per task or review, created from `origin/main` under `worktrees/`, next to a `main/` checkout that stays on `main`. A second copy of the stack needs its own Compose project and ports: `make setup BASE_PROJECT=ww-<task> PORT_OFFSET=10` (the values are remembered in that worktree's `app/.env`), then `make up` / `make reset` act only on that project. `make reset` refuses names that look like a deployment. Layout, migration, cleanup and local-file protection: [local workspace and worktrees](doc/content/development/workspace.md).
 
 ## Definition of Done
 
