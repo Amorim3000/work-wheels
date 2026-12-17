@@ -76,6 +76,10 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 ## T041 focused no-show evidence — 2026-12-17
 
 `BookingClockIT` passed 1/1 against PostgreSQL with an injected fixed clock. An expired `STARTING` trip was failed as `BOOKING_RELEASED`; its booking became `RELEASED`, its reserved vehicle became `AVAILABLE`, exactly one deposit release was queued, and hub occupancy returned to zero. This exercises the no-show outcome path, but does not cover C-01/C-02's 200-iteration start/no-show latch race or the explicit two-organization clock candidate-listing oracle; T041 remains partial.
+
+## T011 ledger event-sequence property — 2026-12-17
+
+`LedgerEntryPropertiesTest.eventSequencesNeverLoseTheFrozenIdentityOrSucceedWithoutAProviderIntent` passed 250 randomized event sequences. After each accepted or rejected event, the ledger id, trip, kind, idempotency key and frozen amount remained unchanged; every `SUCCEEDED` state had a provider reference. One-row behavior is independently verified by the real-PostgreSQL repeated/concurrent hold-preparation contracts in `DepositsContractIT` (7/7) and the V23 `(trip_id, kind)` unique constraint.
 - Final `make verify` passed lint and the 927-test unit suite but Failsafe ended when Cucumber's Spring context exhausted PostgreSQL connections (393 scenario errors). Simulator (6 tests), scripts (setup and 10 Python tests), monitoring rules/overlay and strict docs build passed independently.
 
 ## T016 reconciliation retry evidence — 2026-12-16
