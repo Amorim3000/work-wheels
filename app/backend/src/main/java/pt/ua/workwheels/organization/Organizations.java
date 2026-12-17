@@ -5,7 +5,6 @@ import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,16 +22,11 @@ public class Organizations implements ClientDirectory {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
-    private final TransactionTemplate requiresNewReadOnly;
     private final UseRulesProvisioning useRules;
 
     Organizations(JdbcClient jdbc, TransactionTemplate tx, UseRulesProvisioning useRules) {
         this.jdbc = jdbc;
         this.tx = tx;
-        this.requiresNewReadOnly = new TransactionTemplate(tx.getTransactionManager());
-        this.requiresNewReadOnly.setPropagationBehavior(
-                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        this.requiresNewReadOnly.setReadOnly(true);
         this.useRules = useRules;
     }
 
@@ -85,13 +79,21 @@ public class Organizations implements ClientDirectory {
         return TenantContext.system(() -> tx.execute(status -> query(null, true)));
     }
 
-    /** {@link ClientDirectory}: the same list as {@link #listClients}, without the department. */
+    /**
+     * {@link ClientDirectory}: the same list as {@link #listClients}, without the department.
+     *
+     * <p>Inside a transaction it reads in the caller's transaction and tenant scope, as on {@code
+     * main}: the fleet dashboard (WW-26) reads the clients and the vehicles in one REPEATABLE READ
+     * transaction (W26-F-12), and a separate transaction would read the client list from a second
+     * snapshot. Row-level security still applies: an operator-scoped caller sees every client, an
+     * organization-scoped caller only its own. Outside a transaction it is the ADMIN system-scope
+     * read of {@link #listClients}.
+     */
     @Override
     public List<ClientOrganization> clients() {
         List<OrganizationView> rows =
                 TransactionSynchronizationManager.isActualTransactionActive()
-                        ? TenantContext.system(
-                                () -> requiresNewReadOnly.execute(status -> query(null, true)))
+                        ? query(null, true)
                         : listClients();
         return rows.stream().map(o -> new ClientOrganization(o.id(), o.name())).toList();
     }
