@@ -29,11 +29,11 @@
 
 ## Questions (no outcome predicted)
 
-- **Q-01 (WW-116 spec, owner Nuno):** the edge case "optimistic-lock conflict on assignment → 409" does not mention that a repeat of the same assignment with a stale version returns 200 unchanged. `TicketService.assign` does this on purpose (a retry, not a conflict). Should the spec state this exception?
+- **Q-01 (WW-116 spec, owner Nuno):** the edge case "optimistic-lock conflict on assignment → 409" does not mention that a repeat of the same assignment with a stale version returns 200 unchanged. `TicketService.assign` does this on purpose (a retry, not a conflict). Should the spec state this exception? Proposed in #158 (spec text only).
 
 ## Not covered
 
-UI in two tabs (stale screens), reassignment between two technicians, another organization's vehicle by id, accessibility by hand, and phone layout. A follow-up session should cover them.
+Another organization's vehicle by id. The rest (stale screens in two tabs, reassignment between two technicians, keyboard, phone layout) was covered by the follow-up session [EXP-I5-MAINT-02](../EXP-I5-MAINT-02/SESSION.md).
 
 ## Signature
 
