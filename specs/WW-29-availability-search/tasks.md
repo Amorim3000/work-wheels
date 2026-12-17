@@ -7,7 +7,7 @@ Evidence: [handoff.md](handoff.md) section 2, [test results](test-design/results
 ## Phase 1: Approval and agreements
 - [ ] T001 Independent approval of spec and plan; QA splits WW-44 (traceability.md). **PO and QA**
 - [x] T002 RQ-01 to RQ-05 answered by the PO on PR #122; order with WW-30 agreed (WW-30 first)
-- [~] T003 Fleet read A1 and route gate implemented as proposed; approval of RQ-09 and RQ-10 pending. **Francisco**
+- [~] T003 Fleet read A1 and route gate implemented as proposed; PO accepted both policies; technical approval of RQ-09 and RQ-10 pending. **Francisco**
 - [~] T004 `booking` columns and `assign` contract used as WW-30 wrote them; the Jira link direction is unchanged. **Team**
 - [~] T005 WW-30 (`12ddb51`) is merged into this branch locally; a rebase on its merged pull request is only possible after that merge. "No migration in this story" no longer holds: V23, see AD-29-05
 
@@ -29,7 +29,7 @@ Evidence: [handoff.md](handoff.md) section 2, [test results](test-design/results
 - [x] T030 [AC5] executable Cucumber `features/booking/availability.feature` for AC1 to AC6 and the agreement; limits and order of checks in `AvailabilityApiIT`. Not written before the code
 - [x] T031, T032 [AC5, AC6] controller, Problem Details, role gate; also browser sessions and 500 `INTERNAL_ERROR`
 - [x] T033 inventory unchanged: `InventoryGoldenMasterIT`, recorded on `20e7711`
-- [~] T034 OpenAPI documents the route; the options read was not built (AD-29-01, RQ-11). **PO**
+- [x] T034 OpenAPI documents the route; the options read was intentionally omitted for MVP, accepted by the PO (AD-29-01, RQ-11, 2026-12-16).
 
 ## Phase 5: Alternatives (AC4)
 - [x] T040 [AC4] `NextFreeStartTest`, `NearestHubsTest`, `AlternativesCompletionTest`, P10: next free start with both limits, 20 probes, 10 hubs, 3 suggestions, 30 days, quota without other hubs, nothing anywhere
@@ -47,7 +47,7 @@ Evidence: [handoff.md](handoff.md) section 2, [test results](test-design/results
 
 ## Phase 8: Closing
 - [x] T070 checks on the composed tree, with their limits, in the handoff
-- [~] T071 AI log up to date; the declaration in the pull request is prepared in the handoff, not posted
+- [~] T071 AI log up to date; the AI declaration is posted in PR #122
 - [~] T072 independent AI review and audit recorded ([independent-ai-review.md](independent-ai-review.md)); the disposition by a person is pending. **Reviewer**
 - [ ] T073 QA creates the Xray Tests of the WW-44 split and replaces the `@TEST_TBD-...` tags. The executable feature carries no test key until then. **QA**
 - [ ] T074 Product Owner and QA acceptance
