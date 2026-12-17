@@ -82,3 +82,11 @@ Codex (GPT-6) added the focused PostgreSQL/MockMvc contract `EndTripConcurrencyI
 - Added jqwik `LedgerEntryPropertiesTest.eventSequencesNeverLoseTheFrozenIdentityOrSucceedWithoutAProviderIntent`; 250 generated event sequences passed. The property checks frozen row identity/key/amount and forbids success without a provider reference. Together with `DepositsContractIT` duplicate/concurrent preparation evidence and the V23 unique constraint, T011 is marked complete.
 - Extended Stripe response validation to require a positive amount and compare every create/retrieve/confirm/cancel reply to the frozen ledger amount. PostgreSQL/WireMock contracts confirm a mismatching retrieve does not issue confirm and a mismatching confirm leaves the hold pending. `StripeClientTest` passed 8/8 and `DepositsContractIT` passed 10/10; T014 remains partial for the broader fault and redaction matrix.
 - Updated T012 to complete using the latest 10/10 `DepositsContractIT` report, which now covers all hold states, repeated operations, settlement idempotency, lease contention, unique-row behavior and concurrent preparation.
+
+
+## Continuação focada — 2026-12-17
+
+- Ferramenta/modelo: Codex agent (GPT-6). Preservados os commits existentes e o transcript local não rastreado.
+- Alteração técnica: correção da resposta do start concorrente idempotente; cobertura de lost-create retry com mesmas chaves, provider 429, bulkhead, fake stateful de Fleet e corridas de efeitos da frota.
+- Evidência: suites unitárias agrupadas 14/14; Failsafe focado 36/36. Primeiro run encontrou apenas a hipótese errada de contador absoluto num registry partilhado; o teste passou a comparar delta por chamada e o run final ficou verde.
+- QA independente, test mode Stripe, Xray, revisão humana e aceitação não foram executados nem são alegados. `make verify` não foi repetido devido às falhas globais conhecidas e documentadas.

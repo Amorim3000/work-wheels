@@ -79,3 +79,11 @@ Codex (GPT-6) added an assertion in `TripRlsIT` that `current_user` is neither P
 - No WW-88 production changes were needed in this resumed pass. Current integration evidence includes the real billing reconciler retry, end-trip and return-capacity concurrency. The recorded reporting-boundary contradiction and XD-22 decision remain open.
 - `make verify` was not repeated because the known unrelated global failures remain recorded; no Stripe test-mode execution, Xray import or external approval is claimed.
 - Extended the maintenance return case in `EndTripConcurrencyIT` with a future booking assigned to the withdrawn vehicle. The after-commit Fleet event triggers reassignment; a second booking created after the event is then recovered by `ReassignmentSweep.runOnce()`. Focused `EndTripConcurrencyIT` passed 11/11; T037 is complete.
+
+
+## Continuação focada — 2026-12-17
+
+- Ferramenta/modelo: Codex agent (GPT-6). Mantida a composição de branch; sem merge/PR.
+- Sem alteração de produção WW-88. A suite de billing ganhou verificação de HTTP 429, métrica por delta e concorrência de bulkhead, além do recovery de create perdido no start.
+- Evidência final: 14 testes unitários e 36 integrações PostgreSQL passaram. Uma primeira execução revelou somente uma asserção de métrica absoluta afetada pelo registry partilhado; corrigida para delta por teste.
+- Decisões e recomendações ainda abertas foram atualizadas no handoff. Recovery crash/restart continua sendo trabalho técnico. Stripe test mode, Xray, QA independente, review humana e aceitação são gates externos e não foram executados.
