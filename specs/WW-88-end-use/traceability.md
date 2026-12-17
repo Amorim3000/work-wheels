@@ -100,6 +100,10 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 
 `EndTripConcurrencyIT.endRouteReturnsCompletedTripFacts` exercises successful POST `/api/v1/trips/{tripId}/end` against PostgreSQL and the real fleet adapter. The focused class passed 6/6; the response is `COMPLETED` and carries `actualEnd` and `endHubId`, while fleet state is `AVAILABLE`. Read-window boundaries and reporting adapter contracts remain open.
 
+## T063 final global validation — 2026-12-17
+
+`make verify` passed lint and 930 backend unit tests. Failsafe completed 1055 tests and reported one existing synthetic-inventory assertion plus 393 `AcceptanceIT` Spring-context errors; Hibernate could not determine the PostgreSQL dialect because JDBC metadata was unavailable during context startup. `EndTripConcurrencyIT` passed 6/6 within the run; `VehicleReturnConcurrencyIT` also passed. The integration failure stopped frontend and later verify targets. Prior separate `make frontend-build` was 251/252 on the unrelated Areas relocation expectation.
+
 ## T041 release reconciliation evidence — 2026-12-16
 
 `DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` injects provider HTTP 500 for the release call, observes `PENDING`, then invokes the real `Reconciler` and verifies the next attempt succeeds with the same idempotency key and ledger state `SUCCEEDED`. The focused class passed 4/4. The test does not restart the application process and does not cover slow/refused provider timing.
