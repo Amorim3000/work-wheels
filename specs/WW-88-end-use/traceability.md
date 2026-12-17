@@ -112,6 +112,10 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 
 `DepositsContractIT.tripEndSettlementQueuesOneDatabaseIntentWithoutCallingStripe` calls the real `Settlement.onTripEnded` twice within tenant transactions against a succeeded hold. Focused `DepositsContractIT` passed 7/7. The calls return `QUEUED` then `ALREADY_QUEUED`, leave one release row `PENDING`, and produce zero Stripe stub requests. This verifies database-only/idempotent handoff; provider reconciliation is separately covered by T041.
 
+## T043 organization-scope evidence and boundary contradiction — 2026-12-17
+
+`EndTripConcurrencyIT.completedTripFactsStayScopedToTheRequestedOrganizationInSystemScope` passed in the focused 7/7 class. Under all-organizations RLS scope, `CompletedTrips.between` returns the completed trip only for its owning organization id and returns no facts for another organization. This confirms the explicit organization filter. The time-window endpoint oracle is paused and recorded in `spec.md`: the table predicate omits `actual_end < to`, while the planned test says `actual_end = to` is excluded. Product Owner semantics, coordinated with WW-24's contract owner, are needed before changing this query.
+
 ## Latest global validation — 2026-12-16
 
 - `make verify` lint passed and 928 unit tests passed. Failsafe ran 1046 tests and reported 2 failures plus 393 Cucumber context errors. One failure was `VehicleReturnConcurrencyIT`'s assertion omitting the valid `ACCEPTED_WITH_MARGIN_WARNING`; that assertion was corrected, then both return concurrency tests passed focused (2/2). The other failure was the synthetic inventory expectation recorded in the existing validation log. The Cucumber root cause was PostgreSQL `FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute`.

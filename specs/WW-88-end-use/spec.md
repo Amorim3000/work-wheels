@@ -206,6 +206,8 @@ Other organization's hub, trip or vehicle: 404 with identical bodies. Trip owner
 
 Full text, options and owners in `review-questions.md`.
 
+**Recorded implementation contradiction — completed-trip period end:** `contracts/completed-trip-facts.md` states the predicate `actual_start < to AND actual_end >= from` (and describes an inclusive lower end bound), while its planned contract tests say a trip with `actual_end = to` is excluded and counted in the next period. The current query has no `actual_end < to` condition, so these oracles disagree. The affected reporting-window boundary implementation and test are paused pending the Product Owner's period semantics, coordinated with the WW-24 owner; organization scoping and completed-trip read facts can continue independently.
+
 | Id | Question | Owner | Status |
 | --- | --- | --- | --- |
 | XD-05 | Exceptional hub capacity for returns | PO | Pending PO. This spec keeps the hard limit (recommendation of PR #102: reject for I4). **No exceptional capacity without PO approval.** |

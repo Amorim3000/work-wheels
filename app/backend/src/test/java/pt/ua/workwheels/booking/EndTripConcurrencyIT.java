@@ -25,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.booking.api.CompletedTrips;
 import pt.ua.workwheels.booking.application.EndTripService;
 import pt.ua.workwheels.booking.application.TripStartException;
 import pt.ua.workwheels.booking.domain.TripStatus;
@@ -43,6 +44,7 @@ import pt.ua.workwheels.support.TestTokens;
 class EndTripConcurrencyIT {
     @Autowired private MockMvc mvc;
     @Autowired private EndTripService endTrip;
+    @Autowired private CompletedTrips completedTrips;
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
 
@@ -257,6 +259,37 @@ class EndTripConcurrencyIT {
         assertThat((String) com.jayway.jsonpath.JsonPath.read(body, "$.endHubId"))
                 .isEqualTo(hubId.toString());
         assertThat(state()).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void completedTripFactsStayScopedToTheRequestedOrganizationInSystemScope() {
+        Instant actualEnd = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        organizations.system(() -> {
+            jdbc.sql("UPDATE trip SET status='COMPLETED', actual_end=?, end_hub_id=? WHERE id=?")
+                    .params(Timestamp.from(actualEnd), hubId, tripId)
+                    .update();
+            return null;
+        });
+
+        var ownerFacts =
+                TenantContext.system(() ->
+                        tx.execute(status ->
+                                completedTrips.between(
+                                        org.id(),
+                                        actualEnd.minusSeconds(1),
+                                        actualEnd.plusSeconds(1))));
+        var foreignFacts =
+                TenantContext.system(() ->
+                        tx.execute(status ->
+                                completedTrips.between(
+                                        otherOrg.id(),
+                                        actualEnd.minusSeconds(1),
+                                        actualEnd.plusSeconds(1))));
+
+        assertThat(ownerFacts).hasSize(1);
+        assertThat(ownerFacts.getFirst().tripId()).isEqualTo(tripId);
+        assertThat(ownerFacts.getFirst().departmentId()).isEqualTo(org.defaultDepartment());
+        assertThat(foreignFacts).isEmpty();
     }
 
     private EndTripService.Result endAfter(CyclicBarrier barrier) throws Exception {
