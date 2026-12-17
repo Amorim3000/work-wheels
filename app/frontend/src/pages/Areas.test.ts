@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavContext } from "../nav";
 import { FleetArea } from "./Areas";
 
+// The People section also carries a panel that asks the session for the caller's roles.
+vi.mock("../auth/session", () => ({ useSession: () => ({ hasRole: () => false, me: null }) }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** Answers GET calls by path; an organizations reply of `null` makes that request fail at the network level. */
@@ -179,9 +182,12 @@ describe("fleet area layout: one place per task, the Overview only reads", () =>
       "Dashboard filters": ["Overview"],
       "Register a vehicle": ["Vehicles"],
       "Open a ticket": ["Maintenance"],
+      "Relocate a vehicle": ["Maintenance"],
       "Create organization": ["Organizations"],
+      "Allocate vehicles to an organization": ["Organizations"],
       "Register a hub": ["Organizations"],
       "Invite a user": ["People"],
+      "Find a person": ["People"],
     });
   });
 

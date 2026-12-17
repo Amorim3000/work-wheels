@@ -22,14 +22,20 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.MaintenanceChange;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventEntity;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventJpaRepository;
 import pt.ua.workwheels.maintenance.application.TicketKindEffects;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
+import pt.ua.workwheels.maintenance.domain.BlockingSpan;
+import pt.ua.workwheels.maintenance.domain.SlaPolicy;
+import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.FleetTestConfiguration;
@@ -62,6 +68,8 @@ class TicketResolutionApiIT {
     @Autowired private TicketRepository ticketRepository;
     @Autowired private FleetApi fleetApi;
     @Autowired private LatestTelemetryQuery latestTelemetry;
+    @Autowired private TransactionTemplate transaction;
+    @Autowired private JdbcTemplate jdbc;
 
     private final String fleet = TestTokens.fleetManager(); // ines.duarte
     private final String carlos = TestTokens.technician(); // carlos.mendes
@@ -437,6 +445,7 @@ class TicketResolutionApiIT {
                         releasesThenFails,
                         latestTelemetry,
                         java.time.Clock.systemUTC(),
+                        java.time.Duration.ofSeconds(50),
                         TicketKindEffects.NONE);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
@@ -550,6 +559,162 @@ class TicketResolutionApiIT {
                     .isEqualTo("MAINTENANCE");
         }
         pool.shutdown();
+    }
+
+    // --- W35-D8 (PO, 2026-12-14): a blocking fault reported while the last blocker is resolved ---
+
+    /**
+     * Forces the interleaving the PO ruled out: telemetry has stored a blocking fault and called
+     * the fleet block, but not committed, when the technician resolves the last blocker. The
+     * release must wait for the vehicle row and then see the fault. Before the fix the release read
+     * the uncommitted state (no fault), and telemetry's block found the vehicle still in
+     * maintenance and did nothing, so the vehicle ended AVAILABLE with a blocking fault.
+     */
+    @Test
+    void w35D8AFaultCommittedDuringTheReleaseKeepsTheVehicleInMaintenance() throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "MOTOR", true, "carlos.mendes");
+        long version = started(id);
+        UUID vehicleId = UUID.fromString(bike.id());
+        Long vehicleVersion = vehicles.stored(bike.identifier()).getVersion();
+        CountDownLatch telemetryHoldsTheFault = new CountDownLatch(1);
+        CountDownLatch commitTelemetry = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> ingestion =
+                    pool.submit(() ->
+                            TenantContext.system(() ->
+                                    transaction.execute(status -> {
+                                        telemetry.upsertIfNewer(
+                                                vehicleId,
+                                                new VehicleObservation(
+                                                        bike.identifier(),
+                                                        Instant.now().minusSeconds(1),
+                                                        70,
+                                                        "HUB-AVEIRO",
+                                                        false,
+                                                        List.of("E10")),
+                                                Instant.now());
+                                        fleetApi.markUnderMaintenanceUnlessInUse(
+                                                vehicleId, new MaintenanceChange(null, null));
+                                        telemetryHoldsTheFault.countDown();
+                                        await(commitTelemetry);
+                                        return null;
+                                    })));
+            assertThat(telemetryHoldsTheFault.await(30, TimeUnit.SECONDS)).isTrue();
+            Future<MockHttpServletResponse> resolving =
+                    pool.submit(() -> status(id, carlos, "RESOLVED", version));
+            waitUntilBlockedOrDone(resolving);
+            commitTelemetry.countDown();
+            ingestion.get(30, TimeUnit.SECONDS);
+            MockHttpServletResponse resolved = resolving.get(30, TimeUnit.SECONDS);
+
+            assertThat(resolved.getStatus()).as(resolved.getContentAsString()).isEqualTo(200);
+            assertThat(stateOf(bike))
+                    .as("a blocking fault is reported, so the vehicle must not be available")
+                    .isEqualTo("MAINTENANCE");
+            assertThat(vehicles.stored(bike.identifier()).getVersion())
+                    .as("never released, even for a moment (a post-commit re-check would hide it)")
+                    .isEqualTo(vehicleVersion);
+            assertThat((String) JsonPath.read(resolved.getContentAsString(), "$.vehicleRelease"))
+                    .isEqualTo("KEPT_BY_FAULT");
+        } finally {
+            commitTelemetry.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(30, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("timed out");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Until another backend waits on a lock, or the request has finished (then the test fails). */
+    private void waitUntilBlockedOrDone(Future<?> request) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!request.isDone() && System.nanoTime() < deadline) {
+            Integer waiting =
+                    jdbc.queryForObject(
+                            "select count(*) from pg_stat_activity where wait_event_type = 'Lock'"
+                                    + " and datname = current_database()",
+                            Integer.class);
+            if (waiting != null && waiting > 0) {
+                return;
+            }
+            Thread.sleep(20);
+        }
+    }
+
+    // --- W35-D6 (PO, 2026-12-14): a telemetry fault needs a fresh, clean reading to release ---
+
+    private record Started(String id, long version) {}
+
+    /**
+     * A blocking ticket opened by telemetry, the vehicle blocked, assigned to and started by
+     * carlos.
+     */
+    private Started telemetryTicketStarted(Vehicle bike) throws Exception {
+        UUID vehicleId = UUID.fromString(bike.id());
+        Ticket ticket =
+                TenantContext.system(() -> {
+                    Ticket stored =
+                            ticketRepository.insert(
+                                    Ticket.open(
+                                            vehicleId,
+                                            null,
+                                            "REPAIR",
+                                            "P1",
+                                            true,
+                                            "BRAKES",
+                                            "Telemetry reported E10",
+                                            BlockingSpan.TELEMETRY_ACTOR,
+                                            Instant.now(),
+                                            SlaPolicy.defaults()));
+                    fleetApi.markUnderMaintenance(vehicleId);
+                    return stored;
+                });
+        String id = ticket.id().toString();
+        MockHttpServletResponse done =
+                send(
+                        put("/api/v1/tickets/" + id + "/assignee"),
+                        fleet,
+                        "{\"technician\":\"carlos.mendes\",\"version\":0}");
+        assertThat(done.getStatus()).as(done.getContentAsString()).isEqualTo(200);
+        return new Started(id, started(id));
+    }
+
+    @Test
+    void w35D6ATelemetryTicketWithoutAReadingIsResolvedButTheVehicleAwaitsOne() throws Exception {
+        Vehicle bike = vehicle();
+        Started ticket = telemetryTicketStarted(bike);
+
+        MockHttpServletResponse resolved =
+                status(ticket.id(), carlos, "RESOLVED", ticket.version());
+
+        assertThat(resolved.getStatus()).as(resolved.getContentAsString()).isEqualTo(200);
+        assertThat((String) JsonPath.read(resolved.getContentAsString(), "$.vehicleRelease"))
+                .isEqualTo("KEPT_AWAITING_READING");
+        assertThat(stateOf(bike)).isEqualTo("MAINTENANCE");
+    }
+
+    @Test
+    void w35D6ATelemetryTicketWithAFreshCleanReadingReleasesTheVehicle() throws Exception {
+        Vehicle bike = vehicle();
+        Started ticket = telemetryTicketStarted(bike);
+        reports(bike); // fresh, no fault codes
+
+        MockHttpServletResponse resolved =
+                status(ticket.id(), carlos, "RESOLVED", ticket.version());
+
+        assertThat((String) JsonPath.read(resolved.getContentAsString(), "$.vehicleRelease"))
+                .isEqualTo("RELEASED");
+        assertThat(stateOf(bike)).isEqualTo("AVAILABLE");
     }
 
     // --- AC5: history ---

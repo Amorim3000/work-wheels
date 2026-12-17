@@ -4,6 +4,9 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -21,6 +24,7 @@ import pt.ua.workwheels.organization.api.TenantContext;
  */
 @Service
 public class JdbcMembershipService implements MembershipService {
+    private static final Logger log = LoggerFactory.getLogger(JdbcMembershipService.class);
     private static final String SELECT =
             """
             SELECT m.subject, m.role, m.organization_id, m.department_id, o.name AS organization_name, d.name AS department_name
@@ -123,10 +127,21 @@ public class JdbcMembershipService implements MembershipService {
                 .list();
     }
 
-    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
+    /**
+     * Like {@link #findBySubject}: inside a transaction it reads in the caller's scope, otherwise
+     * in its own system-scope transaction. Since V16 the membership table has row-level security,
+     * so a read with no scope at all would see no rows (the technician picker and the assignment
+     * check call this outside a transaction).
+     */
     @Override
-    @Transactional(readOnly = true)
     public List<Membership> findOperatorMembersByRole(Role role) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return selectOperatorMembersByRole(role);
+        }
+        return inSystemScope(() -> selectOperatorMembersByRole(role));
+    }
+
+    private List<Membership> selectOperatorMembersByRole(Role role) {
         return jdbc.sql(SELECT_OPERATOR_BY_ROLE)
                 .param(role.name())
                 .query((rs, n) ->
@@ -164,7 +179,16 @@ public class JdbcMembershipService implements MembershipService {
     @Override
     public Optional<Membership> bindInvitation(
             String subject, String invitationId, String role, String email) {
-        return inSystemScope(() -> bind(subject, invitationId, role, email));
+        try {
+            return inSystemScope(() -> bind(subject, invitationId, role, email));
+        } catch (DataIntegrityViolationException e) {
+            log.warn(
+                    "Rejected invitation {} binding for subject {}: {}",
+                    invitationId,
+                    subject,
+                    e.getMessage());
+            return Optional.empty();
+        }
     }
 
     private Optional<Membership> bind(

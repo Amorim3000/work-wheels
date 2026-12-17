@@ -45,6 +45,10 @@ export function placementBody(departmentId: string, employee: boolean) {
 
 type Result = { ok: boolean; text: string };
 const failure = (e: unknown): Result => ({ ok: false, text: refusalText(e instanceof ApiError ? e.code : "ERROR") });
+const placementFailure = (e: unknown): Result =>
+  e instanceof ApiError && e.code === "VALIDATION_FAILED"
+    ? { ok: false, text: "Select a valid department." }
+    : failure(e);
 
 function Message({ result }: { result: Result | null }) {
   if (!result) return null;
@@ -96,33 +100,36 @@ export function DepartmentsPanel({ onChanged }: { onChanged?: () => void }) {
         </ul>
         <CreateDepartment onCreated={saved} />
       </section>
-      <section className="panel" aria-label="Members">
+      <section className="panel members" aria-label="Members">
         <h2>Members</h2>
         {!members && !error && <p className="muted">Loading members…</p>}
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">E-mail</th>
-              <th scope="col">Roles</th>
-              <th scope="col">Status</th>
-              <th scope="col">Department and employee role</th>
-            </tr>
-          </thead>
-          <tbody>
-            {members?.map((m) => (
-              <tr key={m.subject}>
-                <th scope="row">{label(m)}</th>
-                <td>{m.email ?? ""}</td>
-                <td>{m.roles.join(", ")}</td>
-                <td>{m.status.toLowerCase()}</td>
-                <td>
-                  <Placement member={m} departments={departments ?? []} onSaved={saved} />
-                </td>
+        {/* Five columns with a form in each row are wider than a phone; scroll inside the panel like the other tables. */}
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">E-mail</th>
+                <th scope="col">Roles</th>
+                <th scope="col">Status</th>
+                <th scope="col">Department and employee role</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {members?.map((m) => (
+                <tr key={m.subject}>
+                  <th scope="row">{label(m)}</th>
+                  <td>{m.email ?? ""}</td>
+                  <td>{m.roles.join(", ")}</td>
+                  <td>{m.status.toLowerCase()}</td>
+                  <td>
+                    <Placement member={m} departments={departments ?? []} onSaved={saved} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </>
   );
@@ -179,6 +186,10 @@ function Placement({
   }
   async function save() {
     setResult(null);
+    if (!departmentId) {
+      setResult({ ok: false, text: "Select a department." });
+      return;
+    }
     try {
       await api(`/api/v1/memberships/${encodeURIComponent(member.subject)}`, {
         method: "PUT",
@@ -187,7 +198,7 @@ function Placement({
       setResult({ ok: true, text: "Saved." });
       onSaved();
     } catch (e) {
-      setResult(failure(e));
+      setResult(placementFailure(e));
     }
   }
   return (
@@ -195,6 +206,7 @@ function Placement({
       <label>
         Department
         <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} disabled={deactivated}>
+          <option value="">Select a department…</option>
           {departments.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}

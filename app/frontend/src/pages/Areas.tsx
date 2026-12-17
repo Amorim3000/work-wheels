@@ -3,17 +3,22 @@ import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { Bookings } from "./Bookings";
 import { Trips } from "./Trips";
+import { DepartmentsPanel } from "./Departments";
+import { DepartmentUsagePanel } from "./DepartmentUsage";
 import { useNav } from "../nav";
 import { SectionedArea } from "./Sections";
 import { VehicleInventory, type Vehicle } from "./Vehicles";
 import { HubsPanel } from "./Hubs";
+import { RulesOfUsePanel } from "./RulesOfUse";
 import { FleetDashboard } from "./Dashboard";
 import { isPlainClick } from "../links";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
 import { useBusy } from "../useBusy";
-import { AccountsPanel } from "./Accounts";
+import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
+import { AllocationPanel } from "./Allocation";
+import { FaultReportForm } from "./FaultReport";
 
 interface Org {
   id: string;
@@ -332,6 +337,8 @@ function FleetOverview({ orgs, orgsError }: { orgs: Org[]; orgsError: string | n
 
 export function FleetArea() {
   const { orgs, error: orgsError, reload } = useOrgs();
+  const { go } = useNav();
+  const { hasRole } = useSession();
   // While a vehicle save is in flight the side menu is held: leaving the section would drop its answer.
   const [saving, setSaving] = useState(false);
   // The organization being set up (created, allocated to): kept across the sections that act on it.
@@ -385,9 +392,20 @@ export function FleetArea() {
             <>
               <div className="split">
                 <Orgs orgs={orgs} error={orgsError} />
-                <CreateOrg onCreated={reload} />
+                <CreateOrg onCreated={created} />
               </div>
-              <HubsPanel orgs={orgs} />
+              <AllocationPanel
+                orgs={orgs}
+                selected={chosen}
+                onSelect={setChosen}
+                onInvite={(id) => {
+                  setChosen(id);
+                  go("/app/fleet/people");
+                }}
+                onHubs={setChosen}
+                onSavingChange={setSaving}
+              />
+              <HubsPanel key={`hubs-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
             </>
           ),
         },
@@ -395,7 +413,13 @@ export function FleetArea() {
           slug: "people",
           label: "People",
           summary: "Invite Client Managers and Technicians. They receive an email to create their account.",
-          element: <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} initialOrganizationId={chosen} />,
+          element: (
+            <>
+              <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} initialOrganizationId={chosen} />
+              {/* An administrator who is also a fleet manager does this from the account list. */}
+              {!hasRole("ROLE_ADMIN") && <RoleTargetsPanel />}
+            </>
+          ),
         },
       ]}
     />
@@ -404,6 +428,7 @@ export function FleetArea() {
 
 export function ClientArea() {
   const { orgs, error } = useOrgs();
+  const [departmentChanges, setDepartmentChanges] = useState(0);
   return (
     <>
       <h1>Client organization</h1>
@@ -411,6 +436,9 @@ export function ClientArea() {
       <VehicleInventory orgs={orgs} />
       <TechnicalMetricsPanel />
       <Orgs orgs={orgs} error={error} />
+      <DepartmentUsagePanel reloadKey={departmentChanges} />
+      <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
+      <RulesOfUsePanel reloadKey={departmentChanges} />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
   );
@@ -421,6 +449,7 @@ export const EmployeeArea = () => (
     <Stats path="/api/v1/demo/employee" title="Available vehicles" />
     <Bookings />
     <Trips />
+    <FaultReportForm />
   </>
 );
 export const TechnicianArea = () => (

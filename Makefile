@@ -147,9 +147,10 @@ monitoring-test: ## promtool: alert rules and the technical-metrics PromQL on de
 	  test rules alerts.test.yml technical-metrics.test.yml
 	app/scripts/monitoring-overlay.test.sh
 
-scripts-test: ## setup-env.sh (Docker stubbed) and product-baseline generator tests
+scripts-test: ## setup-env.sh (Docker stubbed), product-baseline generator and load-evidence (server_p95.py) tests
 	app/scripts/setup-env.test.sh
 	cd doc/tools && python3 -m unittest -q
+	cd app/load && python3 -m unittest -q
 
 format: ## apply mechanical formatting: Java (Spotless), TypeScript (Prettier), Python (Ruff); never changes behaviour
 	$(MVN) spotless:apply

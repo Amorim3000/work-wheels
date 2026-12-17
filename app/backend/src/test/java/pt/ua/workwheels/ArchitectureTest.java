@@ -206,4 +206,39 @@ class ArchitectureTest {
                             "pt.ua.workwheels.telemetry.application..",
                             "pt.ua.workwheels.telemetry.adapter..",
                             "pt.ua.workwheels.telemetry.config..");
+
+    /**
+     * WW-22/WW-86: removing EMPLOYEE and deactivating call {@code PersonBookingsPort} only when an
+     * implementation exists (there is no production no-op). As soon as booking classes exist, an
+     * implementation must exist too, or bookings would silently survive those operations.
+     */
+    @ArchTest
+    static void bookingImplementsPersonBookingsPortOnceItExists(
+            com.tngtech.archunit.core.domain.JavaClasses classes) {
+        boolean bookingExists =
+                classes.stream()
+                        .anyMatch(c -> c.getPackageName().startsWith("pt.ua.workwheels.booking"));
+        boolean implemented =
+                classes.stream()
+                        .anyMatch(c ->
+                                !c.isInterface()
+                                        && c.isAssignableTo(
+                                                pt.ua.workwheels.organization.api.PersonBookingsPort
+                                                        .class));
+        org.assertj.core.api.Assertions.assertThat(!bookingExists || implemented)
+                .as("the booking module must implement PersonBookingsPort (DEC-10, D-10)")
+                .isTrue();
+    }
+
+    // WW-91, decision E1: fleet asks about tickets through its own VehicleTicketGuard port, and
+    // tells booking through an event: neither arrow ever points out of fleet.
+    @ArchTest
+    static final ArchRule fleetDoesNotDependOnMaintenanceOrBooking =
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels.fleet..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "pt.ua.workwheels.maintenance..", "pt.ua.workwheels.booking..");
 }

@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleHubs;
 import pt.ua.workwheels.maintenance.api.VehicleBookingsQuery;
+import pt.ua.workwheels.maintenance.application.FaultReportService;
 import pt.ua.workwheels.maintenance.application.RelocationService;
 import pt.ua.workwheels.maintenance.application.TechnicianTicketService;
 import pt.ua.workwheels.maintenance.application.TelemetryFaultTickets;
@@ -60,8 +61,10 @@ class MaintenanceConfiguration {
             FleetApi fleet,
             LatestTelemetryQuery telemetry,
             Clock clock,
+            MaintenanceProperties properties,
             RelocationService relocations) {
-        return new TicketWorkService(tickets, fleet, telemetry, clock, relocations);
+        return new TicketWorkService(
+                tickets, fleet, telemetry, clock, properties.telemetryStaleAfter(), relocations);
     }
 
     @Bean
@@ -83,6 +86,11 @@ class MaintenanceConfiguration {
                 Optional.ofNullable(bookings.getIfAvailable()),
                 clock,
                 sla);
+    }
+
+    @Bean
+    FaultReportService faultReportService(FleetApi fleet, TicketService tickets) {
+        return new FaultReportService(fleet, tickets);
     }
 
     @Bean

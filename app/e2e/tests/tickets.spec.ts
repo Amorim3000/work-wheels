@@ -69,7 +69,9 @@ test("a fleet manager opens a ticket, sees it in the list with its deadline, and
     .getByRole("row")
     .filter({ hasText: identifier });
   await expect(row).toHaveCount(1);
-  await expect(row.getByRole("cell", { name: "P1" })).toBeVisible();
+  await expect(
+    row.getByRole("cell", { name: "P1 Blocking", exact: true }),
+  ).toBeVisible();
   await expect(
     row.getByRole("cell", { name: "Open", exact: true }),
   ).toBeVisible();
@@ -169,7 +171,9 @@ test("a stricter second request raises the existing ticket instead of adding one
     .getByRole("table", { name: "Open tickets" })
     .getByRole("row")
     .filter({ hasText: identifier });
-  await expect(row.getByRole("cell", { name: "P3" })).toBeVisible();
+  await expect(
+    row.getByRole("cell", { name: "P3", exact: true }),
+  ).toBeVisible();
 
   await openTicket(page, vehicleId, {
     priority: "P1",
@@ -182,7 +186,9 @@ test("a stricter second request raises the existing ticket instead of adding one
     panel(page).getByRole("status").filter({ hasText: "raised" }),
   ).toBeVisible();
   await expect(row).toHaveCount(1);
-  await expect(row.getByRole("cell", { name: "P1" })).toBeVisible();
+  await expect(
+    row.getByRole("cell", { name: "P1 Blocking", exact: true }),
+  ).toBeVisible();
   await expect(row.getByText("Blocking")).toBeVisible();
   const vehicles = await (
     await request.get("/api/v1/vehicles", asBearer(manager.token))

@@ -146,7 +146,7 @@ class FlywayUpgradeIT {
      */
     @Test
     void ww35TheBackFillAlsoWorksWhenTheMigrationRoleIsNotASuperuser() throws Exception {
-        String owner = "ww_backfill_owner";
+        String owner = "ww_owner_hist";
         String password = "ww-owner-test-only";
         sql(
                 "public",
