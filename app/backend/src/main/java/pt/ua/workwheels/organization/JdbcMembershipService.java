@@ -4,6 +4,9 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -20,6 +23,7 @@ import pt.ua.workwheels.organization.api.TenantContext;
  */
 @Service
 public class JdbcMembershipService implements MembershipService {
+    private static final Logger log = LoggerFactory.getLogger(JdbcMembershipService.class);
     private static final String SELECT =
             """
             SELECT m.subject, m.role, m.organization_id, m.department_id, o.name AS organization_name, d.name AS department_name
@@ -151,7 +155,16 @@ public class JdbcMembershipService implements MembershipService {
     @Override
     public Optional<Membership> bindInvitation(
             String subject, String invitationId, String role, String email) {
-        return inSystemScope(() -> bind(subject, invitationId, role, email));
+        try {
+            return inSystemScope(() -> bind(subject, invitationId, role, email));
+        } catch (DataIntegrityViolationException e) {
+            log.warn(
+                    "Rejected invitation {} binding for subject {}: {}",
+                    invitationId,
+                    subject,
+                    e.getMessage());
+            return Optional.empty();
+        }
     }
 
     private Optional<Membership> bind(
@@ -216,7 +229,12 @@ public class JdbcMembershipService implements MembershipService {
      */
     @Override
     public Optional<Membership> provisionAdmin(String subject) {
-        return inSystemScope(() -> provisionAdminRow(subject));
+        try {
+            return inSystemScope(() -> provisionAdminRow(subject));
+        } catch (DataIntegrityViolationException e) {
+            log.warn("Rejected ADMIN provisioning for subject {}: {}", subject, e.getMessage());
+            return Optional.empty();
+        }
     }
 
     private Optional<Membership> provisionAdminRow(String subject) {

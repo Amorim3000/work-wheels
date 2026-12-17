@@ -663,17 +663,32 @@ class ProvisioningIT {
                 .params(operatorTech, operator)
                 .update();
         account(clientTech);
-        jdbc.sql(
-                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
-                .params(clientTech, clientA)
-                .update();
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
+                                .params(clientTech, clientA)
+                                .update())
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
 
-        assertThat(memberships.findOperatorMembersByRole(Role.TECHNICIAN))
-                .extracting(m -> m.subject())
-                .contains(operatorTech)
-                .doesNotContain(clientTech);
-        assertThat(memberships.findByRole(Role.TECHNICIAN))
-                .extracting(m -> m.subject())
-                .contains(operatorTech, clientTech);
+        system(() -> {
+            assertThat(memberships.findOperatorMembersByRole(Role.TECHNICIAN))
+                    .extracting(m -> m.subject())
+                    .contains(operatorTech);
+            assertThat(memberships.findOperatorMembersByRole(Role.CLIENT_MANAGER))
+                    .extracting(m -> m.subject())
+                    .doesNotContain(managerA);
+            assertThat(memberships.findByRole(Role.CLIENT_MANAGER))
+                    .extracting(m -> m.subject())
+                    .contains(managerA);
+            return null;
+        });
+    }
+
+    @Test
+    void provisionAdminForClientMemberReturnsEmptyAndKeepsExistingMemberships() {
+        assertThat(memberships.provisionAdmin(managerA)).isEmpty();
+        assertThat(memberships.findBySubject(managerA))
+                .extracting(m -> m.role())
+                .containsExactly(Role.CLIENT_MANAGER);
     }
 }
