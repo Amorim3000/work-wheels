@@ -98,7 +98,7 @@ Round trips for a non-empty search: constant `O(1)` (~8–9 statements total, ze
 
 ## Data model and migrations
 
-No table, no column, no index, no migration (WW-30's `booking` migration, named by purpose, carries all of them; its number is taken at rebase). See [data-model.md](data-model.md). If `EXPLAIN` on the SLO2 dataset asks for an index beyond WW-30's list, it is requested from that migration.
+No new table or column. The original no-migration plan was superseded by AD-29-05: V23 adds a quota index and the query compares interval endpoints. Accepted by the PO on 2026-12-16; author-run query-plan and regression [evidence](test-design/performance/README.md) supports the change. Coordinate with WW-30 and renumber in dependency order (XD-20). See [data-model.md](data-model.md).
 
 ## Security
 
