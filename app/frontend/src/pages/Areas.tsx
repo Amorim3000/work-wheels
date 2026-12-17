@@ -5,6 +5,7 @@ import { useNav } from "../nav";
 import { SectionedArea } from "./Sections";
 import { VehicleInventory, type Vehicle } from "./Vehicles";
 import { HubsPanel } from "./Hubs";
+import { RulesOfUsePanel } from "./RulesOfUse";
 import { FleetDashboard } from "./Dashboard";
 import { isPlainClick } from "../links";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
@@ -384,6 +385,7 @@ export function ClientArea() {
       <VehicleInventory orgs={orgs} />
       <TechnicalMetricsPanel />
       <Orgs orgs={orgs} error={error} />
+      <RulesOfUsePanel />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
   );

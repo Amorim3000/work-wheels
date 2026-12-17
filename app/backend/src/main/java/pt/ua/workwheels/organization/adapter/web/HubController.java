@@ -47,8 +47,6 @@ class HubController {
 
     record CapacityRequest(BigDecimal physicalCapacity, Long version) {}
 
-    record Warning(String code, String detail, long sumEffectiveCapacity, int allocatedVehicles) {}
-
     record HubResponse(
             UUID id,
             UUID organizationId,
@@ -64,19 +62,7 @@ class HubController {
             List<Warning> warnings) {
         static HubResponse of(HubDetails details, CapacityDecision decision) {
             Hub h = details.hub();
-            List<Warning> warnings =
-                    decision != null && decision.marginWarning()
-                            ? List.of(
-                                    new Warning(
-                                            "HUB_MARGIN_LOW",
-                                            "Fewer than the margin of places would stay free: "
-                                                    + decision.sumEffectiveCapacity()
-                                                    + " effective places for "
-                                                    + decision.allocatedVehicles()
-                                                    + " allocated vehicles",
-                                            decision.sumEffectiveCapacity(),
-                                            decision.allocatedVehicles()))
-                            : List.of();
+            List<Warning> warnings = Warning.of(decision);
             return new HubResponse(
                     h.id(),
                     h.organizationId(),

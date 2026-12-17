@@ -706,6 +706,7 @@ label.check input {
 /* A grid item keeps its content's minimum width (a long client name, the table), which overflowed a phone screen. */
 .panel.dashboard,
 .panel.dashboard select,
+.panel.rules,
 .panel.hubs {
   min-width: 0;
 }

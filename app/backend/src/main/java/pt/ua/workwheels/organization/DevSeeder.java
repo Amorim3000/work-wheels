@@ -9,6 +9,11 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.organization.api.DepartmentQuotaRule;
+import pt.ua.workwheels.organization.api.HubOccupancy;
+import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.organization.api.UseRulesProvisioning;
 
 /**
  * The operator organization is required configuration (migration V4); this seed adds only synthetic
@@ -44,10 +49,21 @@ class DevSeeder implements ApplicationRunner {
 
     private final JdbcClient jdbc;
     private final AuthentikClient authentik;
+    private final HubOccupancy occupancy;
+    private final TransactionTemplate tx;
+    private final UseRulesProvisioning useRules;
 
-    DevSeeder(JdbcClient jdbc, AuthentikClient authentik) {
+    DevSeeder(
+            JdbcClient jdbc,
+            AuthentikClient authentik,
+            HubOccupancy occupancy,
+            TransactionTemplate tx,
+            UseRulesProvisioning useRules) {
         this.jdbc = jdbc;
         this.authentik = authentik;
+        this.occupancy = occupancy;
+        this.tx = tx;
+        this.useRules = useRules;
     }
 
     @Override
@@ -85,20 +101,39 @@ class DevSeeder implements ApplicationRunner {
         LOG.info("Development seed applied ({} personas)", PERSONAS.size());
     }
 
-    private void org(UUID id, String name, String kind) {
-        jdbc.sql(
-                        "INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
-                .params(id, name, kind)
-                .update();
+    void org(UUID id, String name, String kind) {
+        // One system-scope transaction: the organization and, for a client, its WW-23 default
+        // rules; a row a client manager already changed is kept.
+        TenantContext.system(() ->
+                tx.execute(status -> {
+                    jdbc.sql(
+                                    "INSERT INTO organization (id, name, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+                            .params(id, name, kind)
+                            .update();
+                    if ("CLIENT".equals(kind)) {
+                        useRules.ensureDefaultRules(id);
+                    }
+                    return null;
+                }));
     }
 
     /**
      * The default department is where an invited client manager lands; one per organization (V8).
      */
     private void dept(UUID id, UUID org, String name, boolean isDefault) {
-        jdbc.sql(
-                        "INSERT INTO department (id, organization_id, name, is_default) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
-                .params(id, org, name, isDefault)
-                .update();
+        // WW-23 initial-quota rule: quota = F of the organization now. F is read across
+        // organizations (vehicle has row-level security), in the explicit system scope of a seed.
+        TenantContext.system(() ->
+                tx.execute(status ->
+                        jdbc.sql(
+                                        "INSERT INTO department (id, organization_id, name, is_default, quota) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                                .params(
+                                        id,
+                                        org,
+                                        name,
+                                        isDefault,
+                                        DepartmentQuotaRule.initialQuota(
+                                                occupancy.vehiclesAllocatedTo(org)))
+                                .update()));
     }
 }
