@@ -124,3 +124,8 @@ No implementation, no `/speckit-implement`, no tests written or run, no Xray Tes
 - Suites agrupadas: unidade 14/14 e Failsafe 36/36; `DepositsContractIT` passou 13/13. Cobertura adicional inclui provider 429/bulkhead, recovery de create perdido e corridas de início/no-show/frota. Nenhuma alteração de produção WW-88 foi necessária neste bloco.
 - Decisões que bloqueiam escopo WW-88: XD-05 (recomendação: rejeitar exceção ao limite físico); XD-22 (encurtar só `quota_end`); XD-19 (excluir `RECOVERED` do uso departamental); Q88-1 (fim da grace no aviso final, com timezone do utilizador); Q88-3 (aceitar retorno `OVERDUE` e libertar depósito conforme BR12); Q88-4 (veículo recuperado vai para `MAINTENANCE` na localização do operador); Q88-5 (ticket/código bloqueante mais recente, incluindo código desconhecido, com política de frescura explícita); Q88-7 (API Fleet única e atómica sob lock); Q88-8 (corrigir Tabela 4.4 para refletir ports API); Q88-11 (PO decide limite para extensão grátis); Q88-12 (confirmar ocupação durante relocation); T043 (recomendação de intervalo `[from,to)` por `actual_end`).
 - Testes de falha/restart de billing e crash points permanecem trabalho técnico; aprovação QA não os bloqueia. Stripe test mode, Xray, QA independente, review humana e aceitação permanecem atividades externas.
+
+
+### Billing recovery follow-up — 2026-12-17
+
+`DepositsContractIT` now also covers lost confirm response recovery. The focused class passed 14/14 and the grouped Failsafe suite passed 37/37. No WW-88 production behavior changed.

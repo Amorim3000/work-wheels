@@ -90,3 +90,8 @@ Codex (GPT-6) added the focused PostgreSQL/MockMvc contract `EndTripConcurrencyI
 - Alteração técnica: correção da resposta do start concorrente idempotente; cobertura de lost-create retry com mesmas chaves, provider 429, bulkhead, fake stateful de Fleet e corridas de efeitos da frota.
 - Evidência: suites unitárias agrupadas 14/14; Failsafe focado 36/36. Primeiro run encontrou apenas a hipótese errada de contador absoluto num registry partilhado; o teste passou a comparar delta por chamada e o run final ficou verde.
 - QA independente, test mode Stripe, Xray, revisão humana e aceitação não foram executados nem são alegados. `make verify` não foi repetido devido às falhas globais conhecidas e documentadas.
+
+
+### Lost confirm response recovery — 2026-12-17
+
+Added a PostgreSQL/WireMock contract showing that a retry after HTTP 500 on confirm retrieves the existing PaymentIntent, reuses the confirm key and settles one hold. Billing IT passed 14/14; grouped Failsafe passed 37/37. Full SLO7 process-restart/fault schedule remains open.
