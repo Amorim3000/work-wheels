@@ -64,6 +64,7 @@ class EndTripConcurrencyIT {
     private UUID tripId;
     private String subject;
     private String otherSubject;
+    private String secondSubject;
 
     @BeforeEach
     void setUp() {
@@ -81,6 +82,11 @@ class EndTripConcurrencyIT {
                 org.id(),
                 org.defaultDepartment(),
                 pt.ua.workwheels.organization.api.Role.EMPLOYEE);
+        secondSubject =
+                organizations.member(
+                        org.id(),
+                        org.defaultDepartment(),
+                        pt.ua.workwheels.organization.api.Role.EMPLOYEE);
         otherSubject =
                 organizations.member(
                         otherOrg.id(),
@@ -237,6 +243,55 @@ class EndTripConcurrencyIT {
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getContentAsString()).contains("TRIP_NOT_FOUND");
+        assertThat(state()).isEqualTo("IN_USE");
+    }
+
+    @Test
+    void tripReadsHideAttemptsAndOtherEmployeesActiveTrips() throws Exception {
+        var foreignEmployeeActive =
+                mvc.perform(
+                                get("/api/v1/trips/active")
+                                        .header(
+                                                HttpHeaders.AUTHORIZATION,
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                secondSubject,
+                                                                "work-wheels-employee")))
+                        .andReturn()
+                        .getResponse();
+        assertThat(foreignEmployeeActive.getStatus()).isEqualTo(204);
+
+        organizations.system(() -> {
+            jdbc.sql(
+                            "UPDATE trip SET status='START_FAILED', failure_reason='BOOKING_RELEASED' WHERE id=?")
+                    .param(tripId)
+                    .update();
+            return null;
+        });
+        var failedAttempt =
+                mvc.perform(
+                                get("/api/v1/trips/{tripId}", tripId)
+                                        .header(
+                                                HttpHeaders.AUTHORIZATION,
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                subject, "work-wheels-employee")))
+                        .andReturn()
+                        .getResponse();
+        var noActiveTrip =
+                mvc.perform(
+                                get("/api/v1/trips/active")
+                                        .header(
+                                                HttpHeaders.AUTHORIZATION,
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                subject, "work-wheels-employee")))
+                        .andReturn()
+                        .getResponse();
+
+        assertThat(failedAttempt.getStatus()).isEqualTo(404);
+        assertThat(failedAttempt.getContentAsString()).contains("TRIP_NOT_FOUND");
+        assertThat(noActiveTrip.getStatus()).isEqualTo(204);
         assertThat(state()).isEqualTo("IN_USE");
     }
 

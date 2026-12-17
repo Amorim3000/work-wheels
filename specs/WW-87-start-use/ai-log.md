@@ -63,6 +63,10 @@ Product decisions are the PO's direct authorization in this session and the link
 - Ran final `make verify` on 2026-12-17: lint and 930 unit tests passed; Failsafe completed 1055 tests with one pre-existing synthetic inventory failure and 393 AcceptanceIT context errors (`Unable to determine Dialect without JDBC metadata`). The integration phase ended before remaining verify stages. Focused Stripe/billing suites passed 7/7.
 - Inspected composed WW-30 code/test commits `12ddb51`, `02856c8`, and `6de993f` for shared booking API effects; the compatibility tests `BookingConcurrencyIT` (3), `BookingRelocationReassignmentIT` (4), and `CreateBookingIT` (12) passed in the global run. No other worktree or branch was changed.
 
+## T034 trip-read ownership — 2026-12-17
+
+Codex (GPT-6) added the focused PostgreSQL/MockMvc contract `EndTripConcurrencyIT.tripReadsHideAttemptsAndOtherEmployeesActiveTrips`. It passed 1/1 after correcting a fixture to satisfy the database's required failure reason. It verifies active-trip privacy between employees, hides a failed start attempt as 404, and returns 204 when the authenticated employee has no active trip. History pagination and cross-story status contracts remain pending; no global suite was rerun.
+
 ## T041 no-show clock follow-up — 2026-12-17
 
 - Added `BookingClockIT` with a fixed test clock and synthetic PostgreSQL tenant/hub/booking/trip fixtures. Focused Failsafe now passes 3/3: expiry release outcome, one sweep processing due bookings in two organizations, and the approved 45-second in-flight grace.

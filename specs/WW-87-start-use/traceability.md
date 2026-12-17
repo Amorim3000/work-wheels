@@ -88,6 +88,10 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 ## T012 ledger contract matrix — 2026-12-17
 
 The latest focused `DepositsContractIT` passed 10/10. Across its contracts it verifies repeat preparation, lease `BUSY`, idempotent release, `NOTHING_HELD` for absent/FAILED/CLOSED holds, release from PENDING/SUCCEEDED, database-only `Settlement.onTripEnded`, one row per trip/kind and concurrent preparation with one hold/lease. T012 is complete; broader provider and restart faults stay in T013–T016.
+
+## T034 trip-read ownership evidence — 2026-12-17
+
+`EndTripConcurrencyIT.tripReadsHideAttemptsAndOtherEmployeesActiveTrips` passed 1/1 against Testcontainers PostgreSQL and MockMvc. A different employee in the same organization receives 204 from `GET /api/v1/trips/active`; after the attempt is changed to a valid `START_FAILED:BOOKING_RELEASED` row, the owner receives 404 `TRIP_NOT_FOUND` for `GET /api/v1/trips/{tripId}` and 204 from the active-trip endpoint. History pagination and WW-30 cross-story status contracts remain open.
 - Final `make verify` passed lint and the 927-test unit suite but Failsafe ended when Cucumber's Spring context exhausted PostgreSQL connections (393 scenario errors). Simulator (6 tests), scripts (setup and 10 Python tests), monitoring rules/overlay and strict docs build passed independently.
 
 ## T016 reconciliation retry evidence — 2026-12-16
@@ -121,3 +125,7 @@ The latest focused `DepositsContractIT` passed 10/10. Across its contracts it ve
 ## T055 final global validation — 2026-12-17
 
 `make verify` passed lint and 930 backend unit tests. Failsafe completed 1055 tests and reported one existing `SyntheticDataLoaderIT` assertion (`expected 0L but was 1L`) plus 393 `AcceptanceIT` context errors; Hibernate failed to determine its PostgreSQL dialect because JDBC metadata was unavailable during Spring context startup. No WW-87 focused billing failures appeared: `DepositsContractIT` passed 7/7 and `StripeClientTest` passed 7/7. The integration failure stopped frontend and later verify targets. Prior separate `make frontend-build` was 251/252 on the unrelated Areas relocation expectation.
+
+## T034 trip-read ownership evidence — 2026-12-17
+
+`EndTripConcurrencyIT.tripReadsHideAttemptsAndOtherEmployeesActiveTrips` passed 1/1 against Testcontainers PostgreSQL and MockMvc. A different employee in the same organization receives 204 from `GET /api/v1/trips/active`; after the attempt is changed to a valid `START_FAILED:BOOKING_RELEASED` row, the owner receives 404 `TRIP_NOT_FOUND` for `GET /api/v1/trips/{tripId}` and 204 from the active-trip endpoint. History pagination and WW-30 cross-story status contracts remain open.
