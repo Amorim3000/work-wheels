@@ -80,6 +80,10 @@ Stub-based green runs are logged as such. Acceptance evidence for the payment be
 ## T011 ledger event-sequence property — 2026-12-17
 
 `LedgerEntryPropertiesTest.eventSequencesNeverLoseTheFrozenIdentityOrSucceedWithoutAProviderIntent` passed 250 randomized event sequences. After each accepted or rejected event, the ledger id, trip, kind, idempotency key and frozen amount remained unchanged; every `SUCCEEDED` state had a provider reference. One-row behavior is independently verified by the real-PostgreSQL repeated/concurrent hold-preparation contracts in `DepositsContractIT` (7/7) and the V23 `(trip_id, kind)` unique constraint.
+
+## T014 confirm/retrieve amount verification — 2026-12-17
+
+`StripeClient` now requires a positive amount in provider PaymentIntent responses, and `DepositsService` compares it with the frozen ledger amount after create, retrieve, confirm and cancel. `StripeClientTest` passed 8/8, including missing/mismatching provider amount. `DepositsContractIT` passed 10/10; mismatching confirm stays pending, and mismatching retrieve prevents confirmation. The remaining T014 provider-state/fault/redaction matrix remains open.
 - Final `make verify` passed lint and the 927-test unit suite but Failsafe ended when Cucumber's Spring context exhausted PostgreSQL connections (393 scenario errors). Simulator (6 tests), scripts (setup and 10 Python tests), monitoring rules/overlay and strict docs build passed independently.
 
 ## T016 reconciliation retry evidence — 2026-12-16

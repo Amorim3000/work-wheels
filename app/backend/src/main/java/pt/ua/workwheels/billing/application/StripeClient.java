@@ -25,7 +25,7 @@ public class StripeClient {
                     "canceled",
                     "succeeded");
 
-    public record Intent(String id, String status) {}
+    public record Intent(String id, String status, long amountCents) {}
 
     private final String secretKey;
     private final RestClient rest;
@@ -128,6 +128,9 @@ public class StripeClient {
                 || !INTENT_STATUSES.contains(status)) {
             throw new IllegalStateException("Stripe response was incomplete");
         }
-        return new Intent(id, status);
+        if (!(body.get("amount") instanceof Number amount) || amount.longValue() <= 0) {
+            throw new IllegalStateException("Stripe response amount was incomplete");
+        }
+        return new Intent(id, status, amount.longValue());
     }
 }

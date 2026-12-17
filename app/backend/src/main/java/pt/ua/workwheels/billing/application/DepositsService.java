@@ -162,6 +162,7 @@ public class DepositsService implements Deposits {
                                                     hold.id().toString(),
                                                     hold.key()))
                             : providerCall("retrieve", () -> stripe.retrieve(hold.providerRef()));
+            requireMatchingAmount(intent, hold.amount());
             if (hold.providerRef() == null && !saveProviderRef(claim, intent))
                 return HoldExecutionOutcome.PENDING;
             String providerStatusBeforeConfirm = intent.status();
@@ -184,6 +185,7 @@ public class DepositsService implements Deposits {
                     providerCall(
                             "confirm",
                             () -> stripe.confirm(intentId, hold.paymentMethod(), hold.key()));
+            requireMatchingAmount(intent, hold.amount());
             String status = intent.status();
             if ("requires_capture".equals(status) || "succeeded".equals(status)) {
                 settle(claim, "SUCCEEDED", status);
@@ -366,6 +368,7 @@ public class DepositsService implements Deposits {
                                                     hold.id().toString(),
                                                     hold.key()))
                             : providerCall("retrieve", () -> stripe.retrieve(hold.providerRef()));
+            requireMatchingAmount(intent, hold.amount());
             if (hold.providerRef() == null
                     && !saveProviderRef(new HoldClaim(hold.id(), hold.leaseOwner()), intent))
                 return;
@@ -373,6 +376,7 @@ public class DepositsService implements Deposits {
             if (!"canceled".equals(statusBeforeCancel)) {
                 String intentId = intent.id();
                 intent = providerCall("cancel", () -> stripe.cancel(intentId, work.releaseKey()));
+                requireMatchingAmount(intent, hold.amount());
             }
             ReleaseSettlement outcome =
                     ReleaseSettlement.fromProviderStatusBeforeCancel(statusBeforeCancel);
@@ -425,6 +429,12 @@ public class DepositsService implements Deposits {
                                 .param("now", Timestamp.from(clock.instant()))
                                 .update());
         return changed != null && changed == 1;
+    }
+
+    private static void requireMatchingAmount(StripeClient.Intent intent, long expectedAmount) {
+        if (intent.amountCents() != expectedAmount) {
+            throw new IllegalStateException("Stripe response amount did not match ledger");
+        }
     }
 
     private <T> T providerCall(String operation, Supplier<T> call) {

@@ -250,6 +250,69 @@ class DepositsContractIT {
     }
 
     @Test
+    void confirmAmountMismatchLeavesHoldPending() {
+        initialize();
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_amount\",\"status\":\"requires_payment_method\",\"amount\":2500}")));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_amount/confirm"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_amount\",\"status\":\"requires_capture\",\"amount\":2400}")));
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        HoldPreparation preparation = inTenant(() -> deposits.prepareHold(request));
+
+        HoldExecutionOutcome outcome =
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(preparation.claim()));
+        String holdStatus =
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                                .param(tripId)
+                                .query(String.class)
+                                .single());
+
+        assertEquals(HoldExecutionOutcome.PENDING, outcome);
+        assertEquals("PENDING", holdStatus);
+    }
+
+    @Test
+    void retrieveAmountMismatchDoesNotConfirmTheHold() {
+        initialize();
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        HoldPreparation preparation = inTenant(() -> deposits.prepareHold(request));
+        inTenant(() -> {
+            jdbc.sql(
+                            "UPDATE ledger_entry SET provider_ref='pi_retrieve_amount', provider_status='requires_payment_method'"
+                                    + " WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                    .param(tripId)
+                    .update();
+            return null;
+        });
+        STRIPE_STUB.stubFor(
+                get(urlEqualTo("/v1/payment_intents/pi_retrieve_amount"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_retrieve_amount\",\"status\":\"requires_payment_method\",\"amount\":2400}")));
+
+        HoldExecutionOutcome outcome =
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(preparation.claim()));
+
+        assertEquals(HoldExecutionOutcome.PENDING, outcome);
+        STRIPE_STUB.verify(
+                0, postRequestedFor(urlEqualTo("/v1/payment_intents/pi_retrieve_amount/confirm")));
+    }
+
+    @Test
     void simultaneousHoldPreparationCreatesOneLedgerRowAndOneLease() throws Exception {
         initialize();
         DepositRequest request =
@@ -303,7 +366,7 @@ class DepositsContractIT {
                 post(urlEqualTo("/v1/payment_intents/pi_create_retry/confirm"))
                         .willReturn(
                                 okJson(
-                                        "{\"id\":\"pi_create_retry\",\"status\":\"requires_capture\"}")));
+                                        "{\"id\":\"pi_create_retry\",\"status\":\"requires_capture\",\"amount\":2500}")));
         DepositRequest request =
                 new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
 
@@ -350,15 +413,17 @@ class DepositsContractIT {
                 post(urlEqualTo("/v1/payment_intents/pi_contract/confirm"))
                         .willReturn(
                                 okJson(
-                                        "{\"id\":\"pi_contract\",\"status\":\"requires_capture\"}")));
+                                        "{\"id\":\"pi_contract\",\"status\":\"requires_capture\",\"amount\":2500}")));
         STRIPE_STUB.stubFor(
                 get(urlEqualTo("/v1/payment_intents/pi_contract"))
                         .willReturn(
                                 okJson(
-                                        "{\"id\":\"pi_contract\",\"status\":\"requires_capture\"}")));
+                                        "{\"id\":\"pi_contract\",\"status\":\"requires_capture\",\"amount\":2500}")));
         STRIPE_STUB.stubFor(
                 post(urlEqualTo("/v1/payment_intents/pi_contract/cancel"))
-                        .willReturn(okJson("{\"id\":\"pi_contract\",\"status\":\"canceled\"}")));
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_contract\",\"status\":\"canceled\",\"amount\":2500}")));
         DepositRequest request =
                 new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
 
@@ -416,11 +481,13 @@ class DepositsContractIT {
         STRIPE_STUB.stubFor(
                 post(urlEqualTo("/v1/payment_intents/pi_retry/confirm"))
                         .willReturn(
-                                okJson("{\"id\":\"pi_retry\",\"status\":\"requires_capture\"}")));
+                                okJson(
+                                        "{\"id\":\"pi_retry\",\"status\":\"requires_capture\",\"amount\":2500}")));
         STRIPE_STUB.stubFor(
                 get(urlEqualTo("/v1/payment_intents/pi_retry"))
                         .willReturn(
-                                okJson("{\"id\":\"pi_retry\",\"status\":\"requires_capture\"}")));
+                                okJson(
+                                        "{\"id\":\"pi_retry\",\"status\":\"requires_capture\",\"amount\":2500}")));
         STRIPE_STUB.stubFor(
                 post(urlEqualTo("/v1/payment_intents/pi_retry/cancel"))
                         .inScenario("release retry")
@@ -431,7 +498,9 @@ class DepositsContractIT {
                 post(urlEqualTo("/v1/payment_intents/pi_retry/cancel"))
                         .inScenario("release retry")
                         .whenScenarioStateIs("provider recovered")
-                        .willReturn(okJson("{\"id\":\"pi_retry\",\"status\":\"canceled\"}")));
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_retry\",\"status\":\"canceled\",\"amount\":2500}")));
         DepositRequest request =
                 new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
 

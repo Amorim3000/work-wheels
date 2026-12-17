@@ -39,7 +39,7 @@ class StripeClientTest {
         StripeClient.Intent result =
                 client.create(2500, "EUR", "trip-1", "ledger-1", "trip:trip-1:DEPOSIT_HOLD");
 
-        assertEquals(new StripeClient.Intent("pi_123", "requires_payment_method"), result);
+        assertEquals(new StripeClient.Intent("pi_123", "requires_payment_method", 2500), result);
         server.verify(
                 postRequestedFor(urlEqualTo("/v1/payment_intents"))
                         .withHeader("Authorization", equalTo("Bearer sk_test_unit"))
@@ -56,7 +56,9 @@ class StripeClientTest {
     void confirmUsesStoredMethodAndRequiresActionAsAnError() {
         server.stubFor(
                 post(urlEqualTo("/v1/payment_intents/pi_123/confirm"))
-                        .willReturn(okJson("{\"id\":\"pi_123\",\"status\":\"requires_capture\"}")));
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_123\",\"status\":\"requires_capture\",\"amount\":2500}")));
 
         client.confirm("pi_123", "pm_card_visa", "trip:trip-1:DEPOSIT_HOLD");
 
@@ -71,10 +73,14 @@ class StripeClientTest {
     void retrieveAndCancelUseProviderIntentAndReleaseKey() {
         server.stubFor(
                 get(urlEqualTo("/v1/payment_intents/pi_123"))
-                        .willReturn(okJson("{\"id\":\"pi_123\",\"status\":\"requires_capture\"}")));
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_123\",\"status\":\"requires_capture\",\"amount\":2500}")));
         server.stubFor(
                 post(urlEqualTo("/v1/payment_intents/pi_123/cancel"))
-                        .willReturn(okJson("{\"id\":\"pi_123\",\"status\":\"canceled\"}")));
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_123\",\"status\":\"canceled\",\"amount\":2500}")));
 
         assertEquals("requires_capture", client.retrieve("pi_123").status());
         assertEquals("canceled", client.cancel("pi_123", "trip:trip-1:DEPOSIT_RELEASE").status());
@@ -134,5 +140,14 @@ class StripeClientTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> client.create(2500, "EUR", "trip-1", "ledger-1", "trip:trip-1:DEPOSIT_HOLD"));
+    }
+
+    @Test
+    void rejectsProviderIntentResponseWithoutAnAmount() {
+        server.stubFor(
+                get(urlEqualTo("/v1/payment_intents/pi_123"))
+                        .willReturn(okJson("{\"id\":\"pi_123\",\"status\":\"requires_capture\"}")));
+
+        assertThrows(IllegalStateException.class, () -> client.retrieve("pi_123"));
     }
 }
