@@ -100,7 +100,7 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(14);
+        assertThat(result.migrationsExecuted).isEqualTo(15);
     }
 
     @Test
@@ -156,7 +156,7 @@ class FlywayUpgradeIT {
         var result = flywayAs(user, password, schema, "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(5); // V10 to V14
+        assertThat(result.migrationsExecuted).isEqualTo(6); // V10 to V15
         assertThat(
                         scalar(
                                 schema,
@@ -168,7 +168,7 @@ class FlywayUpgradeIT {
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV14() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV15() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -191,7 +191,7 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(10); // V5 to V14
+        assertThat(result.migrationsExecuted).isEqualTo(11); // V5 to V15
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -342,6 +342,7 @@ class FlywayUpgradeIT {
         }
 
         var result = flywayAsOwner("quota_upgrade", "13").migrate();
+        // (V14 and V15 are checked on their own below.)
 
         assertThat(result.success).isTrue();
         assertThat(
@@ -433,5 +434,41 @@ class FlywayUpgradeIT {
                                 "rules_upgrade",
                                 "UPDATE use_rules SET min_battery_percent = 101 WHERE organization_id = '00000000-0000-0000-0000-0000000000a1'"))
                 .hasMessageContaining("ck_use_rules_min_battery");
+    }
+
+    @Test
+    void upgradeToV15GivesEverySubjectWithAMembershipOneActiveAccount() throws Exception {
+        // WW-86 foundation: backfill from the distinct membership subjects, as the owner (RLS
+        // applies to it, XD-20), and from then on no membership without its account.
+        flywayAsOwner("account_upgrade", "14").migrate();
+        try (Connection c =
+                        DriverManager.getConnection(POSTGRES.getJdbcUrl(), "ww_owner", "owner");
+                Statement st = c.createStatement()) {
+            st.execute("SET search_path TO account_upgrade");
+            st.execute(
+                    """
+                    INSERT INTO membership (subject, role) VALUES ('sub-admin', 'ADMIN'), ('sub-admin', 'FLEET_MANAGER'),
+                      ('sub-cm', 'CLIENT_MANAGER')\
+                    """);
+        }
+
+        var result = flywayAsOwner("account_upgrade", "15").migrate();
+
+        assertThat(result.success).isTrue();
+        assertThat(
+                        scalar(
+                                "account_upgrade",
+                                "SELECT string_agg(subject || ':' || status || ':' || idp_sync, ',' ORDER BY subject) FROM account"))
+                .isEqualTo("sub-admin:ACTIVE:NONE,sub-cm:ACTIVE:NONE");
+        assertThatThrownBy(() ->
+                        sql(
+                                "account_upgrade",
+                                "INSERT INTO membership (subject, role) VALUES ('no-account', 'ADMIN')"))
+                .hasMessageContaining("fk_membership_account");
+        assertThatThrownBy(() ->
+                        sql(
+                                "account_upgrade",
+                                "UPDATE account SET status = 'DEACTIVATED' WHERE subject = 'sub-cm'"))
+                .hasMessageContaining("ck_account_deactivation");
     }
 }
