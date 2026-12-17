@@ -1,4 +1,4 @@
-> Status: Historical decision register. PO decisions for RQ-01/02/03/04/05/12/19/20/22/23 and no per-department type eligibility were approved in PR #122 on 2026-12-14. Headings identify closed questions; remaining questions are still open. Jira and product-owned source documents were not changed.
+> Status: Historical decision register. PO decisions for RQ-01/02/03/04/05/12/19/20/22/23 and no per-department type eligibility were approved in PR #122 on 2026-12-14. Headings identify closed questions; remaining questions are still open. On 2026-12-16 the PO also accepted AD-29-01/02/04/05, the scoped read-only fleet port in principle, and the two-transaction design without a special alternatives timeout (recorded 2026-12-17). Product-owned source documents still need synchronization.
 
 # Review questions: WW-29
 
@@ -40,11 +40,11 @@ Questions below are retained for traceability. The PO-closed entries are marked;
 - **Recommendation:** yes for I4; returns are not predicted (BR20 lets the booking swap at start).
 - **Consequence:** otherwise a return forecast or a home-hub concept is needed.
 
-## RQ-06 AC5 "end before start"
+## RQ-06 AC5 "end before start" — closed by PO 2026-12-16
 - **Owner:** Afonso (Jira wording).
 - **Question:** the request has start and duration, so "end before start" can only mean a duration of zero or less. Confirm, or add an optional `end` input.
 - **Recommendation:** confirm; edit the AC text.
-- **Implementation-session decision (AD-29-02, pending PO validation):** keep `start` plus `durationMinutes`; interpret this invalid case as duration ≤ 0. No second `end` parameter was added.
+- **Implementation-session decision (AD-29-02, PO accepted 2026-12-16):** keep `start` plus `durationMinutes`; interpret this invalid case as duration ≤ 0. No second `end` parameter was added.
 
 ## RQ-07 XD-14 amendment for `MAX_DURATION`
 - **Owner:** XD-14 editors (PR #102), with QA. Related: BR3.
@@ -62,14 +62,15 @@ Questions below are retained for traceability. The PO-closed entries are marked;
 - **Owner:** Francisco (fleet). Related: no existing read has hub, type and the in-transit marker.
 - **Question:** approve `fleet.api.HubVehicles.candidates(hubId, type)` with the fields in [contracts/availability-query.md](contracts/availability-query.md) §4.
 - **Recommendation:** approve; read-only, caller scope.
+- **PO decision (2026-12-16):** accepted in principle; Francisco's technical approval remains pending.
 
 ## RQ-10 Role gate
 - **Owner:** Francisco (iam). **Question:** add `GET /api/v1/availability(/options)` for `EMPLOYEE` in `SecurityConfiguration`. **Recommendation:** yes.
-- **Implementation-session decision (AD-29-04, pending PO validation):** allow only an active `EMPLOYEE` with a booking department; unauthenticated callers get 401 and all other callers get 403.
+- **Implementation-session decision (AD-29-04, PO accepted 2026-12-16; IAM technical approval remains pending):** allow only an active `EMPLOYEE` with a booking department; unauthenticated callers get 401 and all other callers get 403.
 
-## RQ-11 Options read
+## RQ-11 Options read — closed by PO 2026-12-16
 - **Owner:** Afonso. **Question:** add `GET /api/v1/availability/options` so the page can offer only allowed types? **Recommendation:** yes; otherwise the type list is hard-coded in the frontend.
-- **Implementation-session decision (AD-29-01, pending PO validation):** reuse the three catalogue values shown by the existing booking page and validate them against the server catalogue; no options endpoint in this MVP implementation.
+- **Implementation-session decision (AD-29-01, PO accepted 2026-12-16):** reuse the three catalogue values shown by the existing booking page and validate them against the server catalogue; no options endpoint in this MVP implementation; the fixed catalogue is sufficient.
 
 ## RQ-12 Alternatives limits and order — closed by PO in PR #122 (2026-12-14)
 - **Owner:** Product Owner. UC1 says "next free start or another hub".
@@ -82,7 +83,7 @@ Questions below are retained for traceability. The PO-closed entries are marked;
 - **Owner:** QA. One Test per criterion plus UI and performance; fix scenario 2; add AC3 and AC4 ([traceability.md](traceability.md)).
 
 ## RQ-15 Further index
-- **Owner:** Afonso after `EXPLAIN` on the dataset. `booking_vehicle_previous` is already in WW-30's index list; WW-29 adds no migration. Ask WW-30's migration for anything else the plan shows is needed.
+- **Owner:** Afonso after `EXPLAIN` on the dataset. `booking_vehicle_previous` is already in WW-30's index list. **PO accepted AD-29-05 on 2026-12-16:** the additional V23 index and query change are justified by the local 10,000-booking comparison (911 → 158 pages) and regression suites. See [performance evidence](test-design/performance/README.md). Coordinate the shared change and migration number with WW-30; official SLO2 and independent QA remain pending.
 
 ## RQ-16 Start slightly in the past
 - **Owner:** Afonso. **Proposal:** any instant earlier than now is refused; the page sends `now`. **Alternative:** a tolerance of a few seconds.
@@ -102,7 +103,7 @@ Assumptions, not claims about other branches (branch + path): (a) the `booking` 
 - **Evidence:** PO decision recorded on PR #122 and the cross-department acceptance case in `AvailabilitySearchIT` and the corrected AC1 test design.
 
 ## RQ-21 Alternatives: time limit (closed by PO 2026-12-16), failure rule, rate limit
-- **Decision (Afonso, PO, 2026-12-16):** the alternatives have no time limit of their own. The internal limit of 150 ms, which WW-30 introduced and both routes shared, is removed. They follow the same timeouts as every other request. The limits of 20 start times, 10 hubs examined and 3 hubs suggested stay, and so does the separate read-only transaction that starts after the first one has returned its connection.
+- **Decision (Afonso, PO, 2026-12-16):** the alternatives have no time limit of their own. The internal limit of 150 ms, which WW-30 introduced and both routes shared, is removed. They follow the same timeouts as every other request. The limits of 20 start times, 10 hubs examined and 3 hubs suggested stay, and so does the separate read-only transaction that starts after the first one has returned its connection. The PO accepts this advisory design: booking revalidates its own inputs and concurrent changes can affect alternatives.
 - **What the normal timeouts are:** the application sets none for a request. What applies are the defaults of the platform: 30 s waiting for a database connection (HikariCP) and 60 s for an answer through the proxy (nginx).
 - **Consequence:** a missing `nextFreeStart` now means that none was found within the limits, or that the calculation failed; never that time ran out. The metric `workwheels.availability.alternatives` no longer has the outcome `budget_spent`. The effect on response times is in [performance](test-design/performance/no-time-limit-2026-12-16/README.md).
 - **Failure rule, as implemented on both routes:** a failure of the alternatives does not fail the answer; it returns them empty and counts `outcome=error`.
