@@ -128,6 +128,10 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 
 `BookingArchitectureTest.bookingDelegatesReturnCapacityAdmissionThroughFleet` forbids booking code from depending directly on `organization.api.HubCapacity`; end-trip acceptance must travel through Fleet's locked vehicle placement path and the shared capacity decision. `BookingArchitectureTest` passed 5/5. This supplements the existing module boundary rule; meter contract tests remain pending.
 
+## T037 maintenance return behavior — 2026-12-17
+
+`EndTripConcurrencyIT.returnWithBlockingMaintenanceTicketCompletesTripAndParksVehicleInMaintenance` passed within the focused 10/10 class. With a real unresolved blocking ticket row, the end route returns a completed trip and the vehicle is placed at the chosen hub in `MAINTENANCE`, preserving occupancy. This covers the maintenance return state branch; post-commit reassignment of future bookings and the lost-event recovery sweep are still pending.
+
 `SettlementServiceTest.nothingHeldIsCountedAsASettlementAnomaly` passed 1/1 and verifies the `workwheels.billing.release.nothing_held` counter increments once when WW-88 hands off a return without a hold. Outcome and maintenance counters still lack direct contract tests.
 
 ## Latest global validation — 2026-12-16

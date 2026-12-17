@@ -357,6 +357,51 @@ class EndTripConcurrencyIT {
         assertThat(state()).isEqualTo("IN_USE");
     }
 
+    @Test
+    void returnWithBlockingMaintenanceTicketCompletesTripAndParksVehicleInMaintenance()
+            throws Exception {
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        UUID ticketId = UUID.randomUUID();
+        organizations.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO maintenance_ticket (id, vehicle_id, organization_id, kind, priority, blocking,"
+                                    + " fault_category, description, status, assignee_subject, created_at, deadline, created_by)"
+                                    + " VALUES (?, ?, ?, 'REPAIR', 'P2', true, 'BRAKE', 'Synthetic blocking return fixture',"
+                                    + " 'OPEN', NULL, ?, ?, ?)")
+                    .params(
+                            ticketId,
+                            vehicleId,
+                            org.id(),
+                            Timestamp.from(now.minusSeconds(60)),
+                            Timestamp.from(now.plusSeconds(3600)),
+                            subject)
+                    .update();
+            return null;
+        });
+
+        var response =
+                mvc.perform(
+                                post("/api/v1/trips/{tripId}/end", tripId)
+                                        .header(
+                                                HttpHeaders.AUTHORIZATION,
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                subject, "work-wheels-employee"))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"hubId\":\"" + hubId + "\"}"))
+                        .andReturn()
+                        .getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(
+                        (String)
+                                com.jayway.jsonpath.JsonPath.read(
+                                        response.getContentAsString(), "$.status"))
+                .isEqualTo("COMPLETED");
+        assertThat(state()).isEqualTo("MAINTENANCE");
+        assertThat(fixtures.occupancy(hubId)).isEqualTo(1);
+    }
+
     private EndTripService.Result endAfter(CyclicBarrier barrier) throws Exception {
         barrier.await(10, TimeUnit.SECONDS);
         return TenantContext.call(
