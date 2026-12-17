@@ -12,6 +12,7 @@ import { isPlainClick } from "../links";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
+import { FaultReportForm } from "./FaultReport";
 
 interface Org {
   id: string;
@@ -397,6 +398,7 @@ export const EmployeeArea = () => (
   <>
     <h1>My mobility</h1>
     <Stats path="/api/v1/demo/employee" title="Available vehicles" />
+    <FaultReportForm />
   </>
 );
 export const TechnicianArea = () => (

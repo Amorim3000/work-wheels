@@ -86,17 +86,9 @@ public class TelemetryFaultTickets {
                 CREATED_BY);
     }
 
-    /**
-     * Priority of a telemetry ticket by category (WW-28, proposal of the owner on 2026-12-11,
-     * pending the Product Owner): brakes, safety and unknown faults are P1 (4 h); battery and motor
-     * P2 (24 h); cosmetic P3 (72 h). A category this table does not know is treated as P1.
-     */
+    /** Priority by category: the rule shared with employee reports, {@link FaultPriority}. */
     static String priority(String category) {
-        return switch (category) {
-            case "BATTERY", "MOTOR" -> "P2";
-            case "COSMETIC_BODY", "COSMETIC_SADDLE" -> "P3";
-            default -> "P1";
-        };
+        return FaultPriority.forCategory(category);
     }
 
     /**
