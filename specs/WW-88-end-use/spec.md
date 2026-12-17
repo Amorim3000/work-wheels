@@ -14,11 +14,11 @@ An employee ends a trip by choosing a hub of their organization. If the hub has 
 
 This story does **not** invent a second capacity rule. The "is there a place" decision stays in the hub capacity service that WW-105 already built (`organization.api.HubCapacity.admitVehicle`). WW-88 adds the missing return operation on the fleet side (`parkAtReturn`), the trip completion, the full-hub extension, the alternative-hub list, the time warnings and the hand-off to Nuno's overtime story (WW-118).
 
-Open for the product owner: no exceptional capacity is added (XD-05 stays pending, the hard limit of BR11 applies); the exact wording of the "return by" warning (Q88-1); what happens when an overdue trip is returned by the user (Q88-3); whether the early-return quota shrink (XD-22) is accepted. Only the counted quota range can shrink; the vehicle block never does.
+Published PO decisions in PRs #126 and #115 resolve XD-05, XD-19, XD-22, Q88-1, Q88-3, Q88-5, Q88-11, PO-24-2, and PR #80 Q2/Q3. They are recorded in `decisions.md`; independent QA approval remains pending. Other open questions are listed below.
 
 ## Provenance labels
 
-**Official** = Product Specification or ADR on `main`. **PO decision** = recorded in WW-107 / PR #80 (not merged; recorded by Afonso Amorim, no independent approval). **Pending PO** = PR #102 register (XD-xx) or a question in `review-questions.md`. **Engineering decision** = proposed here, needs developer agreement. **Developer contract** = needs the named developer's "yes" on the PR.
+**Official** = Product Specification or ADR on `main`. **PO decision** = recorded in published PR #126/#115 comments or WW-107 / PR #80 (recorded by Afonso Amorim, no independent QA approval). **Pending PO** = an unresolved question in `review-questions.md`. **Engineering decision** = proposed here, needs developer agreement. **Developer contract** = needs the named developer's "yes" on the PR.
 
 ## Actors and permissions
 
@@ -65,7 +65,7 @@ Each Jira acceptance criterion is kept as written (AC1–AC6). "Added" scenarios
 
 ### User Story 5 — Warnings before and at the end (Priority: P2)
 
-1. *(AC6)* **Given** a trip of more than 15 minutes, **When** the time is 5 minutes before the planned end, **Then** the app shows a warning with the time to return by; **and when** the planned end is reached, the app shows a second warning "return by HH:MM" (exact meaning of HH:MM: Q88-1).
+1. *(AC6)* **Given** a trip of more than 15 minutes, **When** the time is 5 minutes before the planned end, **Then** the app shows a warning with the planned end; **and when** the planned end is reached, the app shows a second warning "return by HH:MM" with the end of grace (Q88-1, PR #126; display time-zone oracle pending QA).
 2. *(added, BR13)* **Given** a booking of 15 minutes or less, **Then** there is no 5-minute warning (BR13 says "longer than 15 minutes"); the warning at the end still appears.
 
 ### User Story 6 — Hand-off to overtime and reports (Priority: P2)
@@ -82,11 +82,11 @@ Each Jira acceptance criterion is kept as written (AC1–AC6). "Added" scenarios
 | Capacity is the **current effective** value | Rule capacity if set, else physical; read under the hub lock; nothing is copied into the trip or the booking. |
 | Vehicle already in MAINTENANCE when I return (moved by another path) | Trip completes, vehicle stays in MAINTENANCE, never promoted to available. |
 | Blocking ticket opened while I ride | Vehicle stays in use (D-04); the ticket is read after the vehicle lock at return, so it is never missed. |
-| Blocking fault reading arrived but the ticket is not yet opened (outbox lag, E2) | Treated as blocked (Engineering decision, Q88-5). |
+| Blocking fault reading arrived but the ticket is not yet opened (outbox lag, E2) | Treated as blocked (PO decision Q88-5, PR #126). |
 | Relocation and return together | Impossible by state: an in-use vehicle cannot be relocated (`VEHICLE_IN_TRIP`), a vehicle in transit cannot start a trip. Defensive refusal if the vehicle has a transit marker at return (`VEHICLE_NOT_PLACEABLE`, metric). |
 | Stale relocation ticket for the vehicle | Not touched by the return; relocation start re-assesses and refuses a wrong origin (existing behaviour). |
 | Next booking of the same vehicle already has its window open | The return does not reserve it; the booking clock (WW-87) reserves it on the next tick. One mechanism only. |
-| Trip is OVERDUE | The user may still return (Engineering decision, Q88-3). |
+| Trip is OVERDUE | The user may still return and the deposit is released (PO decision Q88-3, PR #126). |
 | Trip is RECOVERED | `409 TRIP_NOT_ACTIVE`. |
 | Trip is `STARTING` or `START_FAILED` | `404` (not a trip yet, Spec §3.1). |
 | Same end request with a different hub after completion | `409 TRIP_COMPLETED_AT_OTHER_HUB` (Q88-2). |
@@ -116,7 +116,7 @@ Each Jira acceptance criterion is kept as written (AC1–AC6). "Added" scenarios
 | FR-013 | Hand-off to WW-118: booking calls `billing.api.Settlement.onTripEnded(TripEndFacts)` once in the end transaction; booking implements `TripLifecycle.markOverdue` / `closeAfterRecovery` and `TripReads.overdueCandidates` / `historyOf` (text in WW-87's `trip-lifecycle.md`); WW-88 implements none of the overtime or overdue rules (Jira WW-88 and WW-118 scope). |
 | FR-014 | Completed trips are exposed to reports (WW-24, WW-89, WW-90) as final, immutable facts (see Contracts). |
 | FR-015 | Tenant isolation: every trip, ledger and hub read or write runs in the caller's scope; the new trip columns inherit the trip table's `ENABLE`+`FORCE` row-level security (XD-16). |
-| FR-016 | **Proposed (pending XD-22):** an early return shrinks the booking's counted quota range: `quota_end := least(quota_end, actual_end)`. The vehicle block (`blocked_until`) never shrinks. Without a PO answer nothing shrinks. |
+| FR-016 | On an early return, shrink the booking's counted quota range: `quota_end := least(quota_end, actual_end)`. The vehicle block (`blocked_until`) never shrinks (XD-22, PO decision 2026-12-17). |
 | FR-017 | **Out of scope, recorded:** extending a trip in progress (BR26; Jira WW-31 and WW-88 scope: no story owns it), exceptional capacity (XD-05), overtime amounts and overdue detection (WW-118), the dashboard (WW-89), KPIs (WW-90), the charge amounts and Stripe calls (WW-87's billing contracts, referenced only). |
 
 ### Key entities
@@ -125,7 +125,7 @@ Each Jira acceptance criterion is kept as written (AC1–AC6). "Added" scenarios
 - **Vehicle** (fleet): `currentHub`, `state`; written only through `fleet.api.VehicleHubs.parkAtReturn`.
 - **Hub** (organization): capacity decided by `HubCapacity`; read through `Hubs` for names, coordinates and the stale free-place count.
 - **Ledger entry** `DEPOSIT_RELEASE` (billing, WW-87): one per trip.
-- **Booking**: only `quota_end` changes, and only if XD-22 is accepted. `blocked_until` never changes.
+- **Booking**: early return may shrink only `quota_end`; `blocked_until` never changes.
 
 ### State and transitions (end side)
 
@@ -135,7 +135,7 @@ stateDiagram-v2
     IN_PROGRESS --> IN_PROGRESS: full hub, extension once [BR24, D-06]
     IN_PROGRESS --> COMPLETED: valid return, hub has room [BR10, BR11]
     IN_PROGRESS --> OVERDUE: WW-118 job via TripLifecycle.markOverdue [BR25]
-    OVERDUE --> COMPLETED: user returns late [Engineering decision, Q88-3]
+    OVERDUE --> COMPLETED: user returns late [PO decision, Q88-3, PR #126]
     OVERDUE --> RECOVERED: operator closes after recovery (WW-118)
     COMPLETED --> [*]
     RECOVERED --> [*]
@@ -206,23 +206,23 @@ Other organization's hub, trip or vehicle: 404 with identical bodies. Trip owner
 
 Full text, options and owners in `review-questions.md`.
 
-**Recorded implementation contradiction — completed-trip period end:** `contracts/completed-trip-facts.md` states the predicate `actual_start < to AND actual_end >= from` (and describes an inclusive lower end bound), while its planned contract tests say a trip with `actual_end = to` is excluded and counted in the next period. The current query has no `actual_end < to` condition, so these oracles disagree. The affected reporting-window boundary implementation and test are paused pending the Product Owner's period semantics, coordinated with the WW-24 owner; organization scoping and completed-trip read facts can continue independently.
+**Resolved reporting-period decision — T043 / PO-24-2 (2026-12-17):** reporting periods are `[from,to)`. The read source returns completed trips overlapping the requested interval (`actual_start < to AND actual_end >= from`) so duration can be clipped across periods. Reporting clips utilization duration to each interval and counts each trip only where `from <= actual_end < to`. A trip ending at `to` is therefore counted in the next period. Implementation and boundary tests follow this rule.
 
 | Id | Question | Owner | Status |
 | --- | --- | --- | --- |
-| XD-05 | Exceptional hub capacity for returns | PO | Pending PO. This spec keeps the hard limit (recommendation of PR #102: reject for I4). **No exceptional capacity without PO approval.** |
-| XD-22 | Early return frees the counted quota at the actual end (`quota_end` only); late or overdue never extends it; the vehicle block (`blocked_until`) never shrinks | PO | Pending PO. FR-016 is conditional. |
-| XD-19 | Recovered trips excluded from department usage | PO | Pending PO. |
-| PR #80 review questions Q2, Q3 (BR25 vs Jira WW-118 AC3) | Overdue cap with a full-hub extension; second full hub | PO, Nuno | Open. |
+| XD-05 | Exceptional hub capacity for returns | PO | Decided: rejected; physical capacity stays hard (PR #126, citing PR #109). |
+| XD-22 | Early return frees the counted quota at the actual end (`quota_end` only); late or overdue never extends it; the vehicle block (`blocked_until`) never shrinks | PO | Decided in PR #115; see `decisions.md`. |
+| XD-19 | Recovered trips excluded from department usage | PO | Decided in PR #115: recovered trips are excluded. |
+| PR #80 review questions Q2, Q3 (BR25 vs Jira WW-118 AC3) | Overdue cap with a full-hub extension; second full hub | PO, Nuno | Decided in PR #126: preserve the cap, allow one extension per trip; a later full hub does not grant another. |
 | D-04 gaps (D-04 vs ADR 0013, BR6, BR18; PR #80 Q4) | Unsafe vehicle that cannot reach a hub; fault-caused overtime | PO | Open. |
 | XD-15b/c, D-10 | If deactivation and role removal are not refused during a trip, who ends or recovers the trip of a deactivated account (WW-118 recovery)? | PO | Pending PO. |
 | Product Specification App. B | Behaviour if no alternative return hub has space (FR-008, D-07) | PO | Open. |
-| Q88-11 | Free 15 minutes obtained on purpose at a known-full hub (abuse) and `returnBy` when the grace has already elapsed (P-2b) | PO | New. |
-| Q88-1 | Meaning and time zone of "return by HH:MM" at the end | PO / QA | New. |
+| Q88-11 | Free 15 minutes obtained on purpose at a known-full hub (abuse) and `returnBy` when the grace has already elapsed (P-2b) | PO | Decided in PR #126: accept the one-time extension risk and retain P-2b. |
+| Q88-1 | Time zone for "return by HH:MM" | QA | Value decided in PR #126: first warning says planned end; final warning says end of grace. Time-zone oracle remains to be confirmed independently. |
 | Q88-2 | Repeat end with another hub | Afonso | New, engineering. |
-| Q88-3 | User returns an OVERDUE trip: allowed, deposit, recovery ticket | PO, Nuno | New. |
+| Q88-3 | User returns an OVERDUE trip: allowed, deposit, recovery ticket | PO, Nuno | Decided in PR #126: allow; release deposit; WW-118 closes recovery. |
 | Q88-4 | State of the vehicle after recovery | Nuno, Francisco | New. |
-| Q88-5 | Telemetry fault codes count as blocked at return | Nuno, Francisco | New. |
+| Q88-5 | Telemetry fault codes count as blocked at return | Nuno, Francisco | Decided in PR #126: any blocking code blocks even before a ticket exists. |
 | Q88-6 | Return when no hold exists; release failure policy | Afonso, WW-87 | New. |
 | Q88-7 | `parkAtReturn` shape (A3b) and the state change inside fleet; change of WW-105 `vehicle-current-hub.md:41-42` | Francisco | Developer contract. |
 | Q88-8 | Table 4.4 does not list booking → maintenance/telemetry | Francisco, team | Contradiction. |
@@ -248,7 +248,7 @@ Full text, options and owners in `review-questions.md`.
 | FR-013 | Jira WW-88 ("Overtime is in WW-118"), Jira WW-118 scope; P-1 (PR #80) |
 | FR-014 | Jira WW-88 "WW-24 uses the completed trips", WW-89, WW-90; XD-19 |
 | FR-015 | ADR 0016, XD-16 |
-| FR-016 | XD-22 (PR #102, Pending PO) |
+| FR-016 | XD-22 (PO decision recorded in `decisions.md`) |
 
 ## Verification strategy (summary)
 

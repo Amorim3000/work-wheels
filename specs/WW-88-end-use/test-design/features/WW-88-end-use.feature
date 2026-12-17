@@ -15,7 +15,7 @@ Feature: End a trip at a hub (US19)
   #   @concurrency   run by the race harness of concurrency-and-isolation.md, asserts on COMMITTED data
   #   @isolation     two organizations, non-BYPASSRLS connection
   #   @contract      checks a module boundary, not behaviour a user sees
-  #   @pending_po    oracle depends on a decision still open (XD-05, XD-22, Q88-1, Q88-3, Q88-9, PR #80 Q2). Executable steps state only
+  #   @pending_po    oracle depends on a decision still open (Q88-9; see the current decisions register). XD-05, XD-22, Q88-1, Q88-3, Q88-5, Q88-11 and PR #80 Q2/Q3 were resolved by published PO decisions. Executable steps state only
   #                  what the official rule fixes; the proposal is in "# PROPOSAL:" lines
   #   @pending_afonso engineering/developer-contract detail (Q88-2, Q88-6, Q88-10); same convention
   #   @needs_WW-nn   cannot run before that story exists
@@ -139,19 +139,17 @@ Feature: End a trip at a hub (US19)
     Then the response status is 200
     And hub "South" holds 4 of 4
 
-  @TEST_TBD-new-split-of-WW-95 @AC1 @pending_po @wip
+  @TEST_TBD-new-split-of-WW-95 @AC1
   Scenario: A blocking fault reported in an old telemetry reading still blocks (Q88-5)
-    # PROPOSAL (Q88-5): any age counts, unknown codes block. Official: stale data is never presented as fresh (§3.2.5), final fault-code mapping open.
-    # Marked @wip until Q88-5 is answered so it never runs as a tautological 200-only check.
+    # PO decision: a blocking fault code blocks return even before a maintenance ticket exists.
     Given vehicle "WW-TEST-8801" has an active blocking fault in a telemetry reading older than 5 publish intervals
     When I end trip "T1" at hub "Far"
     Then the response status is 200
-    And vehicle "WW-TEST-8801" has operational state "MAINTENANCE" (or "AVAILABLE" if Q88-5 rejects stale telemetry)
+    And vehicle "WW-TEST-8801" has operational state "MAINTENANCE"
 
-  @TEST_TBD-new-split-of-WW-95 @AC1 @pending_po
+  @TEST_TBD-new-split-of-WW-95 @AC1
   Scenario: An early return frees quota at the actual end while keeping the vehicle blocked until planned end + turnaround (XD-22)
-    # PROPOSAL (XD-22): counted quota range (quota_end) ends at the actual end; blocked_until NEVER shrinks.
-    # Official reading: no rule. Steps below assert only what holds in both readings.
+    # PO decision: quota_end shrinks to actual_end; blocked_until NEVER shrinks.
     When I end trip "T1" at hub "Far"
     Then trip "T1" has status "COMPLETED"
     And the booking of trip "T1" keeps its planned interval 09:00-10:00 and its blocked_until unchanged
@@ -190,14 +188,12 @@ Feature: End a trip at a hub (US19)
     And the response says the extension was granted now
     And trip "T1" has status "IN_PROGRESS"
 
-  @TEST_WW-95 @AC2 @pending_po
+  @TEST_WW-95 @AC2
   Scenario: Meaning of the return-by instant when the grace has already elapsed (P-2)
-    # PROPOSAL (spec): return-by = planned end + grace + 15 min = 10:25, which is already in the past at 10:30.
-    # Alternative reading: the 15 minutes run from the refusal (10:45). Jira text: "15 minutes added to the normal overtime grace".
+    # PO decision (PR #126): retain P-2b, planned end + grace + 15 min, even when already in the past.
     Given the clock is fixed at "2026-12-14T10:30:00Z"
     When I end trip "T1" at hub "North"
-    Then the response return-by is a defined instant
-    # exact instant = PO answer
+    Then the response return-by is "2026-12-14T10:25:00Z"
 
   @TEST_WW-95 @AC2
   Scenario: A refused return at the first full hub leaves the full-hub extension unused by the other trips
@@ -258,18 +254,17 @@ Feature: End a trip at a hub (US19)
     Then the response status is 409 with code "HUB_FULL"
     And hub "South" holds 3 of 3
 
-  @TEST_WW-95 @AC2 @pending_po
+  @TEST_WW-95 @AC2
   Scenario: No exceptional capacity: a full hub stays full even for a return that cannot go elsewhere (XD-05)
-    # Official: ADR 0011 rejected a soft limit; BR11 is a hard limit. XD-05 (exceptional capacity for returns) is pending PO,
-    # recommendation: reject. If the PO accepts XD-05, this scenario is replaced, not edited.
+    # PO decision (PR #126): reject exceptional capacity; the physical limit remains hard.
     Given every hub of "Org-A" is full except "Far", which is unreachable for "alice"
     When I end trip "T1" at hub "North"
     Then the response status is 409 with code "HUB_FULL"
     And hub "North" holds 5 of 5
 
-  @TEST_WW-95 @AC2 @pending_po
+  @TEST_WW-95 @AC2
   Scenario: A full hub met by an OVERDUE trip (PR #80 Q2)
-    # Open: whether the overdue cap and the extension interact, and whether the extension is granted to an overdue trip.
+    # PO decision (PR #126): retain the overdue cap; at most one extension per trip and a later full hub grants none.
     Given trip "T1" is overdue
     When I end trip "T1" at hub "North"
     Then the response status is 409 with code "HUB_FULL"
@@ -507,12 +502,14 @@ Feature: End a trip at a hub (US19)
     Then the response status is 409 with code "TRIP_NOT_ACTIVE"
     And hub "South" holds 3 of 4
 
-  @TEST_WW-95 @AC5 @pending_po
+  @TEST_WW-95 @AC5
   Scenario: A user ends an OVERDUE trip (Q88-3)
-    # PROPOSAL (spec): accepted, vehicle returned, release requested. Open: deposit capture vs release (BR12/BR25), recovery ticket.
+    # PO decision: accept return and release the deposit; WW-118 owns recovery closure/capture.
     Given trip "T1" is overdue
     When I end trip "T1" at hub "South"
-    Then the response is one of 200 or 409 with a stable code, and the trip state and the vehicle state agree with it
+    Then the response status is 200
+    And trip "T1" has status "COMPLETED"
+    And the deposit release is requested once
 
   # --- Deposit release and the provider (BR12, BR14, UC4, SLO7) ---
 
@@ -603,12 +600,12 @@ Feature: End a trip at a hub (US19)
       | 2026-12-14T10:00:00Z   | yes    |
       | 2026-12-14T10:05:00Z   | yes    |
 
-  @TEST_TBD-new-split-of-WW-95 @AC6 @pending_po
+  @TEST_TBD-new-split-of-WW-95 @AC6
   Scenario: Which time "return by HH:MM" shows (Q88-1)
-    # PROPOSAL (spec): planned end + grace (10:10), ADR 0012 "the end of the grace". Jira AC6 can be read as the planned end 10:00.
+    # PO decision (PR #126): show the end of the grace (10:10); first warning shows planned end (10:00).
     Given the clock is fixed at "2026-12-14T10:00:00Z"
     When I read trip "T1"
-    Then the "RETURN_BY" warning shows a time that is exactly one of "10:00" or "10:10", formatted HH:MM in the organization's time zone
+    Then the "RETURN_BY" warning shows "10:10", formatted HH:MM in the organization's time zone
 
   @TEST_TBD-new-split-of-WW-95 @AC6
   Scenario Outline: The 5-minute warning only exists for bookings longer than 15 minutes (BR13)
@@ -630,8 +627,8 @@ Feature: End a trip at a hub (US19)
     When I read trip "T7"
     Then the warnings contain "RETURN_BY": yes
 
-  # Planned end + 10 grace + 15 extension (D-06); which time "return by" shows is Q88-1 (pending PO).
-  @TEST_TBD-new-split-of-WW-95 @AC6 @pending_po
+  # Planned end + 10 grace + 15 extension (D-06, P-2b); PO decision confirmed in PR #126.
+  @TEST_TBD-new-split-of-WW-95 @AC6
   Scenario: After a full-hub extension the return-by time includes the extra 15 minutes
     Given I ended trip "T1" at hub "North" and met a full hub at "2026-12-14T10:02:00Z"
     And the clock is fixed at "2026-12-14T10:03:00Z"
@@ -728,11 +725,12 @@ Feature: End a trip at a hub (US19)
     And it does not contain trip "T3"
     And it contains trip "T1" once even after the end request was repeated
 
-  @TEST_TBD-new-split-of-WW-95 @AC1 @pending_po @needs_WW-24
+  @TEST_TBD-new-split-of-WW-95 @AC1 @needs_WW-24
   Scenario: Recovered trips in department usage (XD-19)
-    # Open: recovered trips may be excluded. Executable part: a recovered trip is not a completed trip.
+    # PO decision (PR #115): recovered trips are excluded from department usage.
     Given trip "T1" has been recovered by an operator
-    Then trip "T1" is not "COMPLETED"
+    When the department usage history for "Research" is read for "2026-12-14"
+    Then it does not contain trip "T1"
 
   # ---------------------------------------------------------------------------------------------------------------------------
   # Isolation across organizations and users (XD-16)

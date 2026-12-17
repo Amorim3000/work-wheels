@@ -20,4 +20,11 @@ Source: [PO comment on PR #125, Q-23](https://github.com/Amorim3000/work-wheels/
 
 Other applicable published WW-87 decisions incorporated from [PR #125](https://github.com/Amorim3000/work-wheels/pull/125): XD-09 stores `min(start + noShow, end)`; Q-02/Q-08 use a two-step PaymentIntent hold whose id is stored before confirmation, and the reconciler retrieves by that id but never confirms or activates; Q-04 allows the 45-second in-flight grace for a start initiated before the no-show deadline; Q-06 refusal of immediate use cancels the just-created booking and frees vehicle/quota, while a future booking remains until its deadline; Q-07 uses `pm_card_visa` in Stripe test mode; Q-12 keeps the planned end on a late start; Q-13 requires start at/after `start_at` and equivalent vehicles to match organization, hub and type while active and not in maintenance (no department vehicle-type restriction); Q-14 keeps overtime separate from the deposit hold, with overdue hold expiry an acknowledged MVP limitation; Q-19 relocation first attempts all-or-nothing reassignment of future bookings; Q-21 uses the shared per-subject limiter, a Stripe-call bulkhead and at most three refused attempts per booking; Q-22 aligns Table 4.4. These remain product input, not independent review evidence.
 
+## Decisions confirmed for this implementation continuation
+
+- **Q-21:** at most 10 start requests per employee subject in a rolling 60-second window, shared by `POST /bookings/{id}/trip` and `POST /trips`. Configure the request count and window. The MVP limiter is in backend memory for one application instance. Retain the separate maximum of three refused payment attempts per booking.
+- **XD-22:** an early completed return releases counted quota by shrinking `quota_end` to `min(quota_end, actual_end)`. Do not change `blocked_until`.
+
+These are PO decisions from the user for the 2026-12-17 continuation. They replace the obsolete “pending” notes in earlier checkpoints; they do not imply independent QA approval.
+
 The published decision also requests reconciliation of both Spec Kits and their affected oracles. It explicitly implies no independent QA sign-off or test execution.

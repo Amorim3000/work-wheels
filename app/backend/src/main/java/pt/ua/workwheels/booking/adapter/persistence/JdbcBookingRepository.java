@@ -409,6 +409,15 @@ public class JdbcBookingRepository implements BookingStore {
     }
 
     @Override
+    public int releaseQuotaAtReturn(UUID bookingId, Instant actualEnd) {
+        return jdbc.sql(
+                        "UPDATE booking SET quota_end=LEAST(quota_end, ?), version=version+1 "
+                                + "WHERE id=? AND status='STARTED' AND quota_end>? ")
+                .params(Timestamp.from(actualEnd), bookingId, Timestamp.from(actualEnd))
+                .update();
+    }
+
+    @Override
     public List<Booking> lockConfirmedForVehicle(
             UUID organizationId, UUID vehicleId, Instant after) {
         return jdbc.sql(

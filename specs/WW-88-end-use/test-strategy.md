@@ -10,7 +10,7 @@
 | Contract | `parkAtReturn` against the real fleet implementation and an in-memory fake with the same table of cases; `Settlement.onTripEnded` idempotency; `TripLifecycle` hooks | JUnit + Testcontainers; one shared test class run against both fake and real |
 | Integration | the end transaction on PostgreSQL: lock order, rollback, restart, tenant isolation (non-BYPASSRLS role), provider stub | Testcontainers `postgres:18-alpine`, Stripe stub of WW-87 (WireMock is test-scoped and exists only on the composed tree of WW-117; a dev/CI stub needs a separate process or image) |
 | Concurrency | independent transactions with a synchronised start; forced lock orders by waiting on a blocked backend in `pg_stat_activity` (the technique of WW-105's `HubConcurrencyIT`) | Testcontainers |
-| Acceptance | Gherkin at API level, tags `@REQ_WW-88 @AC1..@AC6 @RULE_BR10 …`, `@concurrency`, `@pending_po` for XD-22, `@TEST_TBD-new-split-of-WW-95` placeholders (QA appends `-<n>` per new Test, TD-20) until QA creates the Xray Tests (`xray-preflight.py` needs real keys before merge to `main`: every placeholder is renamed before the files move under `app/`) | Cucumber 8 |
+| Acceptance | Gherkin at API level, tags `@REQ_WW-88 @AC1..@AC6 @RULE_BR10 …`, `@concurrency`, and `@TEST_TBD-new-split-of-WW-95` placeholders (QA appends `-<n>` per new Test, TD-20) until QA creates the Xray Tests (`xray-preflight.py` needs real keys before merge to `main`: every placeholder is renamed before the files move under `app/`) | Cucumber 8 |
 | UI | end-of-trip journey with axe | Playwright |
 | Exploratory | one charter at the checkpoint (QA Manual §5.6) | manual, independent tester |
 | Load | not an SLO for the return; the hub-lock hold time is measured in the WW-84 run | k6 |

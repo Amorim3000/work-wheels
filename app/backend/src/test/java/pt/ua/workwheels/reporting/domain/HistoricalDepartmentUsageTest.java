@@ -68,6 +68,20 @@ class HistoricalDepartmentUsageTest {
     }
 
     @Test
+    void tripEndingJustBeforeExclusiveUpperBoundIsCountedByItsActualEnd() {
+        Instant from = Instant.parse("2026-12-01T00:00:00Z");
+        Instant to = Instant.parse("2027-01-01T00:00:00Z");
+        List<CompletedTrip> trips =
+                List.of(trip(RADIOLOGY, "2026-12-31T23:59:58Z", "2026-12-31T23:59:59.500Z"));
+
+        HistoricalDepartmentUsage result =
+                HistoricalDepartmentUsage.of(RADIOLOGY, "R", trips, from, to);
+
+        assertThat(result.completedTrips()).isOne();
+        assertThat(result.vehicleSeconds()).isOne();
+    }
+
+    @Test
     void aDepartmentWithoutTripsIsZeroAndNeverGetsAnotherDepartmentsTrips() {
         HistoricalDepartmentUsage pharmacy =
                 of(PHARMACY, "2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z");

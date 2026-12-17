@@ -15,11 +15,11 @@ Oracle sources: JIRA = WW-88 text; PS = Product Specification (live copy 2026-12
 | ADR 0013 | AC1 | Active flag untouched | TBD-new | A | active vehicle | ADR 0013 (active independent of state) | still active |
 | BR11, XD-03 | AC1 | Effective capacity outline (5 rows) | TBD-new (AC1 capacity) | A, U, P | physical/rule/held | PS BR11, DD XD-03 | accepted iff held < min(rule, physical) |
 | XD-03 | AC1 | Capacity changed since booking | TBD-new | A | rule 8 at booking, 4 now | DD XD-03 ("never a value stored in a booking") | decided on current value |
-| BR18, Q88-5 | AC1 | Old blocking fault | TBD-new | A | stale reading | PS §3.2.5 open | `@pending_po`, state pending |
-| XD-22 | AC1 | Early return and quota | TBD-new | I | 09:50 vs 10:00 | DD XD-22 pending | only "completed, release once" asserted |
+| BR18, Q88-5 | AC1 | Old blocking fault | TBD-new | A | stale reading | Published PO decision: any blocking fault code blocks return without waiting for a ticket | return completes into maintenance |
+| XD-22 | AC1 | Early return and quota | TBD-new | I | 09:50 vs 10:00 | PO decision: shrink `quota_end`, preserve `blocked_until` | counted quota frees at actual end; vehicle blocking time is unchanged |
 | BR10, BR24, Table 3.8 "Full hub" | AC2 | Full hub refuses, trip active, extension | WW-95 item 1 | A | North 5/5 | JIRA AC2, PS BR24, Table 3.8 | 409 HUB_FULL; trip IN_PROGRESS; vehicle IN_USE; no release; booking STARTED; return-by 10:25 (Spec) |
 | D-06, P-2 | AC2 | Extension once | WW-95 item 1 | A | North then West | DD D-06 | second refusal, no second grant, return-by unchanged |
-| D-06, P-2b | AC2 | After grace elapsed | WW-95 item 1 | A | clock 10:30 | JIRA AC2 | extension granted; instant `@pending_po` |
+| D-06, P-2b | AC2 | After grace elapsed | WW-95 item 1 | A | clock 10:30 | PO decision PR #126 | extension granted; return-by `plannedEnd + grace + 15 min` (10:25) |
 | D-06 | AC2 | Other trips unaffected | WW-95 item 1 | A | T2 | per-trip rule | T2 no extension |
 | BR24 | AC2 | Alternatives nearest first, own org, with space, max 3 | WW-95 item 1 | A, P | fixture distances | JIRA AC2 ("nearest hub with space"), Spec FR-008 (metric, 3) | South, Central, East; no North/West/B-Central/Far |
 | BR24 | AC2 | Deterministic tie order | WW-95 item 1 | A | Central = East 1200 m | JIRA ("deterministic") | identical twice; order `@pending_afonso` |
@@ -27,8 +27,8 @@ Oracle sources: JIRA = WW-88 text; PS = Product Specification (live copy 2026-12
 | BR24 | AC2 | Retry succeeds | WW-95 item 1 | A | South | JIRA AC2 | 200; extension kept; 1 release |
 | BR11 | AC2 | Alternative filled before retry | WW-95 item 1 | A | South taken | BR11 | 409 again; not granted again |
 | BR11, XD-03 | AC2 | Capacity lowered to occupancy | TBD-new | A | South 4->3 | BR11 | 409; 3/3 |
-| XD-05 | AC2 | No exceptional capacity | WW-95 item 1 | A | all full | ADR 0011 (soft limit rejected); XD-05 pending | 409; 5/5 `@pending_po` |
-| PR #80 Q2 | AC2 | Overdue trip meets full hub | TBD-new | A | OVERDUE | PR #80 Q2 open | 409, not completed `@pending_po` |
+| XD-05 | AC2 | No exceptional capacity | WW-95 item 1 | A | all full | Published PO decision: physical capacity remains hard | 409; 5/5 |
+| PR #80 Q2/Q3 | AC2 | Overdue trip meets full hub | TBD-new | A | OVERDUE | PO decision PR #126: preserve cap, one extension per trip | 409, active trip; no second extension or movement of frozen threshold |
 | BR11 | AC3 | Two races for last place | WW-95 item 4 | I | South 3/4, T1 T2 | PS BR11 ("at most one accepted"), JIRA AC3 | one 200, one 409 HUB_FULL; South 4/4; 1 release; loser unchanged |
 | BR11, SLO7 | AC3 | N races, k places | WW-95 item 4 | I | N in {10,10,6,5}, k in {1,3,6,0} | BR11 | exactly k completed; occupancy = capacity; releases = k |
 | BR11, BR23 | AC3 | Return vs capacity decrease | TBD-new | I | South 3/4 -> 3 | BR11/BR23 | only two coherent outcomes; never over capacity |
@@ -45,10 +45,10 @@ Oracle sources: JIRA = WW-88 text; PS = Product Specification (live copy 2026-12
 | BR14 | AC5 | Concurrent duplicates (2 and 10) | WW-95 item 5 | I | T1 | BR14 | 1 completion; 1 release; 50 rounds |
 | BR14, D-08 | AC5 | Provider failure outline | TBD-new (AC5 failures) | I | 4 failure modes | BR14, UC4, SLO7 | one idempotency key; net 1 release; PENDING until success |
 | UC4, SLO7 | AC5 | Down / slow / restart / crash | TBD-new | I | provider stub | UC4 "ledger pending"; SC-005 (Spec) | 200 return; release PENDING then RELEASED once |
-| Q88-2, Q88-3, Q88-6 | AC5 | Other hub / overdue / no hold | TBD-new | A | variants | pending | invariants only |
+| Q88-2, Q88-3, Q88-6 | AC5 | Other hub / overdue / no hold | TBD-new | A | variants | Q88-3: published PO decision permits return and releases deposit; Q88-2/Q88-6 per decisions register | Q88-3 completes once and queues one release; others assert their recorded outcome |
 | BR13 | AC6 | 5-minute warning boundaries (4 rows) | TBD-new (AC6) | U, A | 09:54:59..10:00:00 | PS BR13 | shows in [-5 min, planned end) |
 | BR13 | AC6 | Bookings 15/16/30 min | TBD-new | U, A | durations | PS BR13 ("longer than 15 minutes") | 15: no; 16, 30: yes |
-| BR13, Q88-1 | AC6 | End warning "return by HH:MM" | TBD-new | U, A | 10:00 | PS BR13 | shown from planned end; HH:MM `@pending_po` |
+| BR13, Q88-1 | AC6 | End warning "return by HH:MM" | TBD-new | U, A | 10:00 | PO decision PR #126; ADR 0012 | final warning shows grace end; display time-zone oracle awaits QA |
 | BR13 | AC6 | Overtime flag boundary | TBD-new | U | 10:10:00 / 10:10:01 | PS BR13 ("exactly planned end plus grace: no charge") | none at 10:10:00, flag after |
 | Q88-9 | AC6 | 15-minute reminders | TBD-new | A | 10:25 | PS BR13 | `@pending_po` |
 | ADR 0012 | AC6 | Restart, completed, others | TBD-new | A | restart | computed from clock | no hidden state; empty after completion; 404 for others |

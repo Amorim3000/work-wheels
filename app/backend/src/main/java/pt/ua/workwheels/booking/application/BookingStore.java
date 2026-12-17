@@ -59,6 +59,9 @@ public interface BookingStore {
 
     Optional<Booking> lockByIdForUpdate(UUID bookingId);
 
+    /** Frees counted quota on an early completed return without changing vehicle blocking time. */
+    int releaseQuotaAtReturn(UUID bookingId, Instant actualEnd);
+
     /** Locks current confirmed bookings of one vehicle in ascending booking id order. */
     List<Booking> lockConfirmedForVehicle(UUID organizationId, UUID vehicleId, Instant after);
 

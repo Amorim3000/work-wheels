@@ -32,6 +32,10 @@ work-wheels:
   public-url: ${WW_PUBLIC_URL:http://localhost:3000}
   mail:
     from: ${WW_MAIL_FROM:Work Wheels <no-reply@workwheels.test>}
+  booking:
+    start-rate-limit:
+      requests: ${WW_TRIP_START_REQUEST_LIMIT:10}
+      window: ${WW_TRIP_START_REQUEST_WINDOW:PT60S}
   authentik:
     url: ${WW_AK_URL:http://localhost:9000}
     token: ${WW_AK_TOKEN:unset}

@@ -98,7 +98,7 @@ Position: build order WW-30 (first PR) → WW-29, WW-31, WW-87 → WW-88 → WW-
 | `parkAtReturn` shape not agreed (Q88-7) | contract first, fake in tests |
 | Return held up by a long lock on the hub row | locks are short; measure hold time; no provider call inside |
 | Hidden second capacity rule | contract test and ArchUnit rule: booking never reads `effectiveCapacity` or `currentCount` for a decision (only for alternatives) |
-| XD-22, XD-05, XD-19 answers change the data | conditional FR-016 (`quota_end` only); no exceptional tier; reads parametrised |
+| XD-22, XD-05, XD-19 answers change the data | apply the published decisions: early-return `quota_end` only; no exceptional tier; exclude recovered trips from usage |
 
 ## Complexity tracking
 

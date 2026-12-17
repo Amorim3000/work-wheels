@@ -2,6 +2,10 @@
 
 # WW-88 — Independent test design
 
+## Current decision reconciliation — 2026-12-17
+
+Published PO decisions in PRs #126 and #115 resolve several pending labels retained in this original independent design: XD-05 keeps physical capacity hard; XD-19 excludes recovered trips; XD-22 shortens only `quota_end`; Q88-1 selects the grace end for the final warning; Q88-3 accepts an overdue return and releases the deposit; Q88-5 treats any blocking fault code as blocking even without a ticket; Q88-11 retains P-2b; PR #80 Q2/Q3 preserve the overdue cap and one-extension rule; T043 follows PO-24-2. The corresponding feature and oracle expectations have been synchronized. Remaining `@pending_po` tags refer to unresolved questions only. These updates do not constitute independent QA approval or Xray execution.
+
 Designed before any implementation, from requirements and public contracts only. Expected values come from the Jira criteria, the Product Specification rules and the approved or pending decisions, never from an algorithm.
 
 | File | What |
@@ -26,13 +30,13 @@ Scenario per Jira criterion with boundary and negative cases; one fixed fixture 
 
 | AC | Scenarios | `@pending_po` | `@pending_afonso` | Notes |
 | --- | ---: | ---: | ---: | --- |
-| AC1 completes, places, releases (incl. maintenance, effective capacity, hand-off, reports) | 16 | 3 | 0 | pending: Q88-5 stale fault, XD-22, XD-19 |
-| AC2 full hub, extension once, alternatives | 14 | 3 | 2 | pending: P-2 return-by value, XD-05, PR #80 Q2; tie order, empty list |
+| AC1 completes, places, releases (incl. maintenance, effective capacity, hand-off, reports) | 16 | 0 | 0 | PO decisions Q88-5, XD-22 and XD-19 incorporated; independent oracle approval remains pending |
+| AC2 full hub, extension once, alternatives | 14 | 0 | 2 | PO decisions P-2b, XD-05, PR #80 Q2 incorporated; tie order, empty list |
 | AC3 last-slot concurrency | 11 | 0 | 0 | 4 `@concurrency` (+1 in AC5), 3 `@contract` |
 | AC4 unknown / other-org hub, access | 9 | 0 | 0 | 4 `@isolation` |
-| AC5 twice, deposit, provider, restart | 17 | 1 | 2 | pending: Q88-3; Q88-2, Q88-6 |
-| AC6 warnings | 11 | 2 | 0 | pending: Q88-1, Q88-9; 1 `@e2e` |
-| Total | 78 | 9 | 4 | |
+| AC5 twice, deposit, provider, restart | 17 | 0 | 2 | Q88-3 decision incorporated; Q88-2, Q88-6 |
+| AC6 warnings | 11 | 1 | 0 | Q88-9; 1 `@e2e` |
+| Total | 78 | 1 | 4 | |
 
 Requested topics -> where: hub of own organization only AC4; effective capacity AC1 outline; last slot AC3; return during capacity change AC3 (two); return vs relocation AC3 (two); blocking vs cosmetic AC1 outline (BR18); maintenance preserved AC1; currentHub AC1; completion once AC5; release once and provider failure AC5; full hub AC2; extension once AC2; alternative AC2; warnings AC6; overdue hand-off hand-off block; double return, restart, isolation, provider failure AC5/isolation.
 
@@ -43,12 +47,12 @@ Findings that change or question the SPEC are marked **[SPEC]**.
 1. **Umbrella WW-95 must be split.** It covers 5 items; AC4 (unknown or other-organization hub), AC6 (warnings) and the maintenance branch of AC1 have no Test. Item 3 ("no hub with space is prevented by BR23") is a rationale, not a scenario: it is covered only as the guard scenario "every other hub is full" (`@pending_afonso`). Proposed new Tests, all `TBD-new-split-of-WW-95`: AC1 maintenance/BR18; AC1 effective capacity and hand-off; AC4; AC6; AC5 provider failure and restart (item 5 only covers idempotency). Title still says "overtime charge", which belongs to WW-122.
 2. **[SPEC] AC4 has no error code in any official source.** "Refused" is the requirement. The `404 HUB_NOT_FOUND` identical for unknown and other-organization hubs follows ADR 0016 and XD-14 (a proposal), plus the WW-105 precedent. Scenarios assert 404 + `HUB_NOT_FOUND` + identical bodies; a conforming alternative (409, 422) would fail them. Needs approval. The malformed-id 404 (rather than 422) comes only from the contract.
 3. **[SPEC] AC2 vs BR23.** AC2 shows "the nearest hub with space", BR23/D-07 guarantee a free place exists. The empty `alternatives` list is therefore a state the system should never reach; its representation is unspecified. Scenario `@pending_afonso`.
-4. **[SPEC] Return-by arithmetic when the grace has already elapsed (P-2, AC2).** "15 minutes added to the normal grace, also after the grace elapsed" gives `planned end + 25 min` (already in the past if the user is late), which makes the extension worthless in that case; the other reading runs 15 minutes from the refusal. Spec contracts take the first. The extension-recorded part is tested without pending; the instant is `@pending_po`.
-5. **[SPEC] "return by HH:MM" (AC6) is ambiguous**: planned end (AC6 text) or end of grace (ADR 0012). Q88-1. Scenario accepts exactly one of two values.
+4. **Return-by arithmetic when the grace has already elapsed (P-2, AC2).** PO decision PR #126 retains P-2b: `planned end + grace + 15 min`, even if already in the past. This is now the executable oracle; independent QA approval remains separate.
+5. **"return by HH:MM" (AC6):** PO decision PR #126 selects the end of grace (ADR 0012); first warning reports the planned end. The scenario now asserts that value. Display time zone still needs an independent QA oracle.
 6. **Reminders every 15 minutes in overtime** are in BR13 but not in AC6 (Q88-9): `@pending_po`. WW-118 owns overtime itself.
-7. **Deposit release vs capture.** AC1/BR12 release at return; BR25/BR12 capture when the operator closes after recovery; WW-118 AC4 keeps the deposit. A user return of an OVERDUE trip is undefined (Q88-3) and so is PR #80 Q2 (full hub for an overdue trip). Both `@pending_po`; asserted only: consistent state.
-8. **XD-05 (exceptional capacity)** contradicts ADR 0011 ("soft limit rejected") and is pending. The scenario asserts the hard limit and will be replaced, not edited, if XD-05 is accepted. XD-22 (early return frees quota): only the invariant holding in both readings is asserted.
-9. **Stale or old blocking fault at return (BR18, §3.2.5).** Staleness policy and final fault-code mapping are open; Q88-5 proposes "any age blocks". `@pending_po`.
+7. **Deposit release vs capture.** AC1/BR12 release at return; BR25/BR12 capture when the operator closes after recovery; WW-118 AC4 keeps the deposit. PO decision PR #126 permits an OVERDUE return and releases the deposit. PR #80 Q2/Q3 retain the overdue cap and allow at most one full-hub extension per trip.
+8. **XD-05 (exceptional capacity)** is resolved by the published PO decision; the hard physical limit remains. XD-22 is resolved: `quota_end` shrinks at early return while `blocked_until` remains unchanged.
+9. **Stale or old blocking fault at return (BR18, §3.2.5).** PO decision PR #126: a blocking code without a ticket still blocks return; the test expects parking in maintenance.
 10. **Provider failure net single release.** The Product Spec says release must never duplicate (BR14, SLO7) and a gateway failure leaves the ledger pending (UC4); tests assert "one idempotency key, net one release at the provider" which holds for any retry design. The idempotency key shape `trip + kind` (D-08) is used only to state the expectation, not to inspect storage.
 11. **Repeat with another hub (Q88-2)** and **no hold found (Q88-6)** are engineering gaps: only invariants asserted (`@pending_afonso`).
 12. **Last-slot concurrency also crosses stories**: a return and a relocation (WW-33) or a capacity change (WW-105) race on the same place. BR11 is global, so these are in this design even though two of the three actors are other stories' code. They need WW-33 and WW-105 present.
@@ -67,8 +71,8 @@ Citations and pending tags only; no oracle or expected outcome was edited. Revie
 - Local-only sources removed from the "Read" list and from `features/WW-88-end-use.feature:10`; replaced by the original sources above.
 - Local digest ids replaced by the original sources: the overdue-at-full-hub id by "PR #80 review question Q2" (feature header and scenario title, oracle matrix, PICT model), the hand-off id by "Jira WW-88/WW-118 scope, P-1".
 - Contract identifiers: none renamed (the feature file names no code, method or enum that the rulings changed). The contracts now say 409 `VEHICLE_BUSY`, 503 `BOOKING_BUSY`, `requestRelease` through `onTripEnded`, `TransitionOutcome {TRANSITIONED, UNCHANGED, NOT_ACTIVE}`, `quota_end`-only shrink.
-- **Oracle needs re-approval:** `features/WW-88-end-use.feature` XD-22 scenario, comment line "vehicle block ends at actual end + turnaround". Under the cross-story ruling on XD-22 only `quota_end` shrinks and `blocked_until` never does. The executable steps assert only what holds in both readings and are unchanged.
-- Findings mapped to the spec: 2 (AC4 code) and 14 (time zone of HH:MM) stay proposals (review-questions Q88-1; code table in `rest-trip-end.md`); 3 (empty alternatives) FR-008 and App. B pending row; 4 (`returnBy` after the grace) and the abuse of the free extension: Q88-11; 5, 6, 7, 9, 11: Q88-1, Q88-9, Q88-3, Q88-5, Q88-2/Q88-6; 8: XD-05 and XD-22 pending rows; 10, 15: no spec change; 12, 13: Q88-12; 1: `traceability.md` (WW-95 split).
+- **Oracle needs independent QA approval:** `features/WW-88-end-use.feature` XD-22 scenario. Its executable steps verify the PO decision that only `quota_end` shrinks; `blocked_until` stays unchanged.
+- Findings mapped to the spec: 2 (AC4 code) and 14 (time zone of HH:MM) remain oracle approval topics; 3 (empty alternatives) remains an implementation fallback; 4 (`returnBy` after the grace) and the free extension rule follow PR #126; 5 is decided except for timezone, 7, 9, 11 map to published decisions; 6 (reminders) remains open; 8 maps to XD-05 and XD-22 decisions; 10, 15 need no spec change; 12, 13 map to Q88-12; 1 maps to `traceability.md` (WW-95 split).
 
 ## Status
 

@@ -40,7 +40,11 @@ import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.support.TestTokens;
 
-@SpringBootTest(properties = "workwheels.booking.clock.interval-ms=3600000")
+@SpringBootTest(
+        properties = {
+            "workwheels.booking.clock.interval-ms=3600000",
+            "work-wheels.booking.start-rate-limit.requests=1000"
+        })
 @AutoConfigureMockMvc
 @Import({
     PostgresTestConfiguration.class,

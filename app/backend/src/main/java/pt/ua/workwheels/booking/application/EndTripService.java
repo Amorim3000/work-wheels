@@ -166,6 +166,9 @@ public class EndTripService {
                         trip.fullHubExtensionAt() != null,
                         trip.status() == TripStatus.OVERDUE));
         trips.update(completed);
+        // PO decision XD-22: free only the counted quota interval on early return. The booking's
+        // blocked_until remains unchanged so vehicle availability still follows the planned buffer.
+        bookings.releaseQuotaAtReturn(trip.bookingId(), completed.actualEnd());
         meters.counter("workwheels.trip.end", "outcome", "COMPLETED").increment();
         if (parked.outcome() == ReturnResult.Outcome.PARKED_IN_MAINTENANCE)
             meters.counter("workwheels.trip.end.to_maintenance").increment();

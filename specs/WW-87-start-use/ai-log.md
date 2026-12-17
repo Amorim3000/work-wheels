@@ -100,3 +100,7 @@ Added a PostgreSQL/WireMock contract showing that a retry after HTTP 500 on conf
 ### Payment soak and concurrent reconciliation — 2026-12-17
 
 Added a 50-booking deterministic failure soak (100 observed HTTP 500s and 100 retries) and a two-worker release-reconciliation race (one provider cancellation). Billing IT passed 16/16; final grouped Failsafe passed 39/39. SLO7 remains partial: no full F1–F8 schedule, restart windows or control clients are claimed.
+
+### Final implementation continuation — 2026-12-17
+
+Codex (GPT-6) added the Q-21 shared per-subject request limiter (configurable 10 per 60 seconds across both start routes), concurrency and HTTP contract tests, plus the final evidence updates. `make test` 938/938, `make lint`, `make docs-build`, and grouped focused Failsafe 38/38 passed. Full SLO7 fault distribution, negative controls and process restart remain incomplete; external Stripe/QA/Xray/review/acceptance evidence is not claimed.

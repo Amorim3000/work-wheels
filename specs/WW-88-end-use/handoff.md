@@ -2,6 +2,8 @@
 
 # Handoff: WW-88 — End a trip at a hub
 
+> **Current implementation status (2026-12-17):** the continuation at the end of this file supersedes earlier checkpoint snapshots. Their pending decision lists and test counts are historical. The current working branch is `WW-87-88-implementation`.
+
 ## Where
 
 - Worktree `worktrees/WW-88-end-use`, branch `WW-88-end-use`, base `origin/main` 20e7711. Feature folder `specs/WW-88-end-use/`, selected with `SPECIFY_FEATURE_DIRECTORY=specs/WW-88-end-use` (never commit a feature pointer).
@@ -120,6 +122,8 @@ No implementation, no `/speckit-implement`, no tests written or run, no Xray Tes
 
 ## Retoma focada — 2026-12-17
 
+> Snapshot histórico; decisões e evidência atualizadas no continuation final abaixo e em `decisions.md` / `tasks.md`.
+
 - O branch mantém o checkpoint anterior e os commits locais. A continuação adicionou `18c3b8f`, sem merge nem PR. O ficheiro de sessão preexistente não foi alterado.
 - Suites agrupadas: unidade 14/14 e Failsafe 36/36; `DepositsContractIT` passou 13/13. Cobertura adicional inclui provider 429/bulkhead, recovery de create perdido e corridas de início/no-show/frota. Nenhuma alteração de produção WW-88 foi necessária neste bloco.
 - Decisões que bloqueiam escopo WW-88: XD-05 (recomendação: rejeitar exceção ao limite físico); XD-22 (encurtar só `quota_end`); XD-19 (excluir `RECOVERED` do uso departamental); Q88-1 (fim da grace no aviso final, com timezone do utilizador); Q88-3 (aceitar retorno `OVERDUE` e libertar depósito conforme BR12); Q88-4 (veículo recuperado vai para `MAINTENANCE` na localização do operador); Q88-5 (ticket/código bloqueante mais recente, incluindo código desconhecido, com política de frescura explícita); Q88-7 (API Fleet única e atómica sob lock); Q88-8 (corrigir Tabela 4.4 para refletir ports API); Q88-11 (PO decide limite para extensão grátis); Q88-12 (confirmar ocupação durante relocation); T043 (recomendação de intervalo `[from,to)` por `actual_end`).
@@ -134,3 +138,10 @@ No implementation, no `/speckit-implement`, no tests written or run, no Xray Tes
 ### Concurrent reconciliation and payment soak — 2026-12-17
 
 The shared billing suite now proves two concurrent reconciler workers settle one release with one provider cancellation. A 50-booking soak observed 100 HTTP 500 faults and 100 retries, with one successful hold per trip. `DepositsContractIT` passed 16/16; final grouped Failsafe passed 39/39. Full process-restart recovery remains technical follow-up.
+
+### Final implementation continuation — 2026-12-17
+
+- Applied the current PO decisions XD-22 and PO-24-2. T060 now shortens only the counted `quota_end` on an early completed return and preserves `blocked_until`; T043 clips usage duration per `[from,to)` period and counts each completed trip in the period containing `actual_end`.
+- Evidence: `HistoricalDepartmentUsageTest` passed 4/4; `TripStartRateLimiterTest` passed 2/2; grouped focused PostgreSQL Failsafe passed 38/38, including `EndTripConcurrencyIT` 13/13 and `DepositsContractIT` 16/16; `make test` passed 938/938; `make lint` and `make docs-build` passed.
+- The grouped run closed end-return quota persistence and exercised simultaneous starts/ends, return capacity, no-show deadline races, payment recovery and RLS. The global `make verify` was not repeated because the recorded synthetic seed and Cucumber JDBC-dialect failures remain; the prior frontend build has its documented unrelated Areas failure.
+- Stripe test mode, independent QA oracle approval, Xray creation/import, independent review, human review and PO/QA acceptance remain external gates. This handoff does not claim them complete.

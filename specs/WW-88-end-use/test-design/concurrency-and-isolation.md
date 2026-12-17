@@ -22,7 +22,7 @@
 | C5 (AC3) | South 3/4, relocation ticket IN_PROGRESS to South | return + relocation completion | I1, relocated vehicle consistent with WW-33 rules | one accepted; South 4/4 |
 | C6 (AC5) | South 3/4, T1 | 2 and 10 identical requests | I2, I3 | one completion; all answers 200 (or a retryable busy); South 4/4 |
 | C7 (AC3) | South and East each with 1 free place | 1 return each, barrier | liveness | both 200 (no cross-hub blocking; watch for deadlock: run with a 10 s lock timeout and fail on it) |
-| C8 | T1 and the overdue job | return + `markOverdue`, both orders, barrier | trip never lost; I2 | return first -> `markOverdue` not applicable; overdue first -> return still completes (Q88-3 pending for the deposit) |
+| C8 | T1 and the overdue job | return + `markOverdue`, both orders, barrier | trip never lost; I2 | return first -> `markOverdue` not applicable; overdue first -> return still completes and releases deposit (Q88-3, PR #126) |
 | C9 | 20 trips, 20 distinct hubs, same org | all return | no deadlock, all 200 | 20 completions |
 | C10 | Two returns to the same hub plus a relocation start and a capacity change | random mix, 100 rounds, seeded | I1-I6 | model-based check (section G) |
 

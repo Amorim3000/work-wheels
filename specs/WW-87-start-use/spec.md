@@ -106,7 +106,7 @@ Numbering is the Jira numbering (AC1–AC8). Planned scenarios are in `traceabil
 | FR-87-14 | Billing refuses to operate with a key that is not a test-mode key, and a missing configuration fails closed (`503 PAYMENT_NOT_CONFIGURED`): a trip is never started without a hold, in any profile. | ADR 0019; ENG |
 | FR-87-15 | History and metrics for every transition (vehicle lifecycle causes `BOOKING_WINDOW_OPENED`, `BOOKING_RELEASED`, `TRIP_STARTED`, `TRIP_ENDED`; counters in `plan.md` §9). | ENG |
 | FR-87-16 | `GET /trips/{id}` for the caller's own product trip; 404 `TRIP_NOT_FOUND` for anything else, including `STARTING` and `START_FAILED`. | AC1; ADR 0016 [ENG] |
-| FR-87-17 | Both start routes are limited per subject (429); at most N concurrent Stripe calls process-wide; a booking has at most a capped number of refused attempts (`START_ATTEMPTS_EXHAUSTED`, Proposed 3, PO). | SEC (platform Stripe key shared by every organization) [ENG] |
+| FR-87-17 | Both start routes share a configurable per-subject quota of 10 requests per 60 seconds (429 `TOO_MANY_REQUESTS`); at most N concurrent Stripe calls process-wide; a booking has at most three refused payment attempts (`START_ATTEMPTS_EXHAUSTED`). Q-21 decisions: `decisions.md`. | SEC (platform Stripe key shared by every organization) [PO + ENG] |
 
 ## Business rules used (not redefined)
 

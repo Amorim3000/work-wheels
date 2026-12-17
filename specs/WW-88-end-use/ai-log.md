@@ -97,3 +97,7 @@ Codex (GPT-6) added the billing contract covering retry of the same PaymentInten
 ### Payment soak and concurrent reconciliation — 2026-12-17
 
 Added the shared billing tests for 50 payment recovery cycles and concurrent reconciler workers. `DepositsContractIT` passed 16/16; grouped Failsafe passed 39/39. Full restart/fault schedule remains open; no WW-88 production code changed.
+
+### Final implementation continuation — 2026-12-17
+
+Codex (GPT-6) implemented XD-22 quota release (`quota_end` only) and PO-24-2 reporting boundaries (`[from,to)`, clipped duration, trip count by `actual_end`) with regression tests, then synchronized stale decision/spec/traceability/handoff entries. `make test` 938/938, `make lint`, `make docs-build`, and grouped focused Failsafe 38/38 passed. Independent QA, Xray, review and acceptance remain pending.

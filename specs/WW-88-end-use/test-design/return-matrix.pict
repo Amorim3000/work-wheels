@@ -23,7 +23,7 @@ IF [Trip] IN {"starting","ofAnotherUser","recovered"} THEN [Extension] = "notYet
 # 5 Trip = recovered -> 409 TRIP_NOT_ACTIVE
 # 6 Trip = completed, Attempt = repeatSameHub -> 200 same body; no second completion, no second release
 # 7 Trip = completed, Attempt = repeatOtherHub -> no change; the code is pending (Q88-2)
-# 8 Trip = overdue -> pending (Q88-3, PR #80 Q2): asserted only as a consistent state
+# 8 Trip = overdue -> return accepted and deposit released (Q88-3, PR #126); PR #80 Q2/Q3 preserve the overdue cap and one-extension rule
 # 9 Trip = inProgress, Hub = full -> 409 HUB_FULL; trip active; extension recorded once (Extension alreadyGranted => not granted again, returnBy unchanged); no release
 # 10 Trip = inProgress, Hub in {free, lastSlot} -> 200; trip COMPLETED once; hub occupancy +1;
 #      vehicle state: MAINTENANCE if Vehicle in {blockingTicket, blockingFault, alreadyMaintenance} else AVAILABLE (cosmetic never blocks);

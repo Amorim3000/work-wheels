@@ -318,6 +318,58 @@ class EndTripConcurrencyIT {
         assertThat((String) com.jayway.jsonpath.JsonPath.read(body, "$.endHubId"))
                 .isEqualTo(hubId.toString());
         assertThat(state()).isEqualTo("AVAILABLE");
+        Instant actualEnd =
+                Instant.parse((String) com.jayway.jsonpath.JsonPath.read(body, "$.actualEnd"));
+        var quota =
+                organizations.system(() ->
+                        jdbc.sql("SELECT quota_end, blocked_until FROM booking WHERE id=?")
+                                .param(bookingId)
+                                .query((rs, row) ->
+                                        java.util.Map.entry(
+                                                rs.getTimestamp("quota_end").toInstant(),
+                                                rs.getTimestamp("blocked_until").toInstant()))
+                                .single());
+        assertThat(quota.getKey()).isEqualTo(actualEnd);
+        assertThat(quota.getValue()).isEqualTo(quotaEndOfFixture());
+    }
+
+    @Test
+    void startRoutesSharePerSubjectRequestQuota() throws Exception {
+        String token = TestTokens.token(subject, "work-wheels-employee");
+        for (int attempt = 0; attempt < 10; attempt++) {
+            var response =
+                    mvc.perform(
+                                    post("/api/v1/bookings/{bookingId}/trip", UUID.randomUUID())
+                                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                            .andReturn()
+                            .getResponse();
+            assertThat(response.getStatus()).isEqualTo(404);
+        }
+
+        var limited =
+                mvc.perform(
+                                post("/api/v1/trips")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .header("Idempotency-Key", "rate-limit-test")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"hubId\":\""
+                                                        + hubId
+                                                        + "\",\"type\":\"ELECTRIC_BIKE\",\"durationMinutes\":30}"))
+                        .andReturn()
+                        .getResponse();
+
+        assertThat(limited.getStatus()).isEqualTo(429);
+        assertThat(limited.getHeader("Retry-After")).isNotBlank();
+        assertThat(limited.getContentAsString()).contains("TOO_MANY_REQUESTS");
+    }
+
+    private Instant quotaEndOfFixture() {
+        return organizations.system(() ->
+                jdbc.sql("SELECT end_at FROM booking WHERE id=?")
+                        .param(bookingId)
+                        .query((rs, row) -> rs.getTimestamp("end_at").toInstant())
+                        .single());
     }
 
     @Test

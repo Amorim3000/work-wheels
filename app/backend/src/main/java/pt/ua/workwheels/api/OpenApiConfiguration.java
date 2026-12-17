@@ -141,6 +141,15 @@ class OpenApiConfiguration {
                                                         "422",
                                                         problem(
                                                                 "Invalid request (code VALIDATION_FAILED)"));
+                                        if (route.equals("/api/v1/trips")
+                                                || route.matches("/api/v1/bookings/[^/]+/trip")) {
+                                            operation
+                                                    .getResponses()
+                                                    .addApiResponse(
+                                                            "429",
+                                                            problem(
+                                                                    "Per-employee start request quota exceeded (code TOO_MANY_REQUESTS)"));
+                                        }
                                         operation
                                                 .getResponses()
                                                 .addApiResponse(

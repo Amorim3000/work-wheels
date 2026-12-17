@@ -45,7 +45,7 @@ The body never exposes ledger or provider data (the release outcome of `requestR
   "alternativesAsOf": "2026-12-14T10:09:30Z" }
 ```
 
-- `returnBy` = `plannedEnd + grace + 15 min` (grace 10 min by default): the instant after which overtime blocks start, also when that instant is already in the past (P-2b; whether that is the right reading: Q88-11). `extensionGrantedNow` is `false` on a later refusal; `returnBy` does not move.
+- `returnBy` = `plannedEnd + grace + 15 min` (grace 10 min by default): the instant after which overtime blocks start, also when that instant is already in the past (P-2b, confirmed in PR #126/Q88-11). `extensionGrantedNow` is `false` on a later refusal; `returnBy` does not move.
 - `alternatives`: FR-008 ordering, at most 3, `freePlaces > 0`. A stale read, not a reservation; the next end call decides again.
 - The `409` is produced **after** the transaction committed the extension (the refusal is a value, not an exception).
 
@@ -54,9 +54,9 @@ The body never exposes ledger or provider data (the release outcome of `requestR
 1. Read the trip (unlocked) for `booking_id` and `vehicle_id` (immutable; 404 `TRIP_NOT_FOUND` if missing, other owner, other org, `STARTING`, or `START_FAILED`).
 2. Hub in scope (`Hubs.find`, 404 `HUB_NOT_FOUND` if missing/other org — before status checks per Check order line 26).
 3. Lock booking, then trip (`FOR UPDATE`); re-check status: `COMPLETED` → same hub: 200 stored result; other hub: 409. `RECOVERED` → 409. `IN_PROGRESS`/`OVERDUE` → continue.
-4. Call `parkAtReturn(vehicleId, hubId, blockedSupplier)` ([contract](fleet-park-at-return.md)): locks the vehicle once (`HubVehicles.lockById` / `lockVehicle`), then under that vehicle lock evaluates `blocked = MaintenanceApi.hasUnresolvedBlockingTicket(vehicleId) OR latest telemetry has a blocking fault code` (`FaultCategories.forCode(code).blocking()`, unknown codes block; any age of reading; Q88-5). No double vehicle lock.
+4. Call `parkAtReturn(vehicleId, hubId, blockedSupplier)` ([contract](fleet-park-at-return.md)): locks the vehicle once (`HubVehicles.lockById` / `lockVehicle`), then under that vehicle lock evaluates `blocked = MaintenanceApi.hasUnresolvedBlockingTicket(vehicleId) OR latest telemetry has a blocking fault code` (`FaultCategories.forCode(code).blocking()`, unknown codes block; any age of reading; Q88-5 PO decision). No double vehicle lock.
 6. `HUB_FULL`: set `full_hub_extension_at = now` only if null; commit; answer 409 (alternatives read after commit in a read-only transaction).
-7. `PARKED` / `PARKED_IN_MAINTENANCE`: trip `COMPLETED`, `actual_end = now` (injected `Clock`), `end_hub_id`; `Settlement.onTripEnded` ([hand-off](ww118-handoff.md)) calls `Deposits.requestRelease(tripId, TRIP_ENDED)`, which inserts `DEPOSIT_RELEASE PENDING` when a hold exists (`NOTHING_HELD` is an anomaly: metric and alert, the return is not blocked); XD-22 shrink (`quota_end` only) only if accepted; commit; answer 200. After commit billing sends the release (not part of this contract) and the `VehicleWithdrawn(BLOCKED)` event, if any, triggers reassignment (WW-30).
+7. `PARKED` / `PARKED_IN_MAINTENANCE`: trip `COMPLETED`, `actual_end = now` (injected `Clock`), `end_hub_id`; `Settlement.onTripEnded` ([hand-off](ww118-handoff.md)) calls `Deposits.requestRelease(tripId, TRIP_ENDED)`, which inserts `DEPOSIT_RELEASE PENDING` when a hold exists (`NOTHING_HELD` is an anomaly: metric and alert, the return is not blocked); XD-22 shrinks only `quota_end` to `min(quota_end, actual_end)` while preserving `blocked_until`; commit; answer 200. After commit billing sends the release (not part of this contract) and the `VehicleWithdrawn(BLOCKED)` event, if any, triggers reassignment (WW-30).
 
 ## GET /api/v1/trips/{id}: fields added by WW-88
 
@@ -73,7 +73,7 @@ Warning rules (pure function of `now`, `plannedEnd`, booked minutes, grace, exte
 | Code | Shown when | Notes |
 | --- | --- | --- |
 | `END_APPROACHING` | `plannedEnd − 5 min ≤ now < plannedEnd` and booked duration `> 15 min` | exactly 15 min: not shown (BR13 "longer than 15 minutes") |
-| `RETURN_BY` | `now ≥ plannedEnd` | "return by HH:MM", `returnBy` = `plannedEnd + grace (+15 min when the extension was granted)` per ADR 0012 ("the end of the grace"); Jira AC6 can be read as `plannedEnd` itself: Q88-1 |
+| `RETURN_BY` | `now ≥ plannedEnd` | "return by HH:MM", `returnBy` = `plannedEnd + grace (+15 min when the extension was granted)` per ADR 0012 and PO decision Q88-1 in PR #126; independent QA must confirm the display time zone |
 | `OVERTIME_RUNNING` | `now > returnBy` | informational; the amount is WW-118's; repeat every 15 min is a UI interval (Q88-9) |
 
 Boundaries: exactly `plannedEnd − 5 min` shows the first warning; exactly `plannedEnd` shows the second; exactly `returnBy` shows no overtime warning (BR13 "end at exactly planned end plus grace: no charge").
@@ -86,4 +86,4 @@ On the active-trip view created by WW-87: warning banner (`aria-live="polite"`, 
 
 ## Approval
 
-None. Needs: WW-87 developer (shared route), Francisco (error codes, role entry in `SecurityConfiguration`), PO/QA (Q88-1, Q88-9).
+Independent QA oracle approval remains pending. Q88-9 and the Q88-1 time-zone oracle remain open; the published decisions for Q88-1's warning value, Q88-5, and XD-22 are recorded above and in `decisions.md`.

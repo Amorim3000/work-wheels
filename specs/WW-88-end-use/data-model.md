@@ -27,7 +27,7 @@ CHECK (full_hub_extension_at IS NULL OR status IN ('IN_PROGRESS','OVERDUE','COMP
 
 `actual_end` stays null for `RECOVERED` (the trip never ended by a return); its closing instant belongs to WW-118's column, not to `actual_end`.
 
-## Booking: only if XD-22 is accepted (Pending PO)
+## Booking: early return quota release (XD-22 decided)
 
 One write, `quota_end := least(quota_end, actual_end)`: a late or overdue trip never extends it. `actual_end >= actual_start >= start_at` (a trip starts when its window is open, WW-87), so WW-30's `quota_end >= start_at` CHECK holds. **`blocked_until` is never touched** (it never shrinks): `blocked_until >= end_at` keeps holding and an early return cannot fail a booking CHECK. Freeing the vehicle early is not part of XD-22 or any official text and is not in I4; if the PO wants it, WW-30's CHECK would have to relax to `blocked_until >= quota_end` (new PO question). Booking `status` stays `STARTED`. Writer: WW-88; columns and predicate: WW-30.
 

@@ -22,8 +22,8 @@ Start the booking. No body. No `Idempotency-Key`: the booking status is the idem
 | 409 | `VEHICLE_UNAVAILABLE` | assigned vehicle unusable, no equivalent after the allowed swap restarts (AC2); **no trip row, no ledger row, no Stripe call**. Starting an existing booking is not a request for a range, so `OVERLAP` never applies here |
 | 409 | `PAYMENT_REFUSED` | Stripe refused (AC8a); booking kept; body `{bookingId, canRetryUntil}`; a new tap makes a new attempt |
 | 409 | `PAYMENT_PENDING` | outcome unknown, another request holds the lease, or the Stripe bulkhead is full (AC8b); body `{bookingId, retryAfterSeconds}`; repeat the same request (Proposed) |
-| 409 | `START_ATTEMPTS_EXHAUSTED` | the booking already had the maximum number of refused attempts (Proposed cap 3; PO, Q-21, because D-03 and AC8 allow retries) |
-| 429 | `TOO_MANY_REQUESTS` | per-subject limit on the two start routes; `Retry-After`. Same code and limiter component as WW-85's registration route (the first story to merge builds it in `api`) |
+| 409 | `START_ATTEMPTS_EXHAUSTED` | the booking already had the maximum of three refused payment attempts (Q-21) |
+| 429 | `TOO_MANY_REQUESTS` | more than the configurable 10 start requests per subject in 60 seconds; one in-memory limiter is shared by both start routes in the single-instance MVP; includes `Retry-After` |
 | 503 | `BOOKING_BUSY` | lock wait timeout or deadlock (SQLSTATE 55P03 / 40P01); `Retry-After: 1`. New code and new mapping: nothing handles `lock_timeout` today |
 | 503 | `PAYMENT_NOT_CONFIGURED` | no valid test-mode key or Stripe client disabled (fail closed). Also used when Stripe is unreachable and no attempt could be recorded (nothing started). |
 

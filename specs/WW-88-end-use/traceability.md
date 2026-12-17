@@ -18,23 +18,23 @@ Existing Test: **WW-95** "AT-US19 — End a use: hub capacity, overtime charge, 
 
 ## Requirement → AC → scenarios → Xray → level
 
-Source of truth for scenarios: [test-design/oracle-matrix.md](test-design/oracle-matrix.md) (78 scenarios in [features/WW-88-end-use.feature](test-design/features/WW-88-end-use.feature), 59 outline example rows). Status of every scenario: **designed**; none implemented, executed, approved or imported to Xray. `TBD-new (split of WW-95)` = a Test QA must create; no key is invented.
+Source of truth for designed scenarios: [test-design/oracle-matrix.md](test-design/oracle-matrix.md) (78 scenarios in [features/WW-88-end-use.feature](test-design/features/WW-88-end-use.feature), 59 outline example rows). Focused HTTP, PostgreSQL, unit/property and browser evidence is recorded in `tasks.md` and `handoff.md`; the feature-file scenarios have not been imported or executed as Xray tests. `TBD-new (split of WW-95)` = a Test QA must create; no key is invented.
 
 | Requirement | AC | Scenarios (oracle-matrix rows) | Count | Xray Test | Level |
 | --- | --- | --- | ---: | --- | --- |
 | FR-001, FR-004, FR-005, BR10, BR12, BR18, D-04, D-05, XD-03, FR-013, FR-014 | AC1 | valid return; no hub in use, end hub on return; BR18 condition outline; blocking ticket opened during trip; maintenance reassigns future booking; already in maintenance stays; active flag untouched; effective capacity outline; capacity changed since booking; settlement facts once and hook failure rollback; late return; completed trips to reports | 16 | WW-95 item 5 (release), item 2 (location); TBD-new (split of WW-95): AC1 maintenance/BR18; TBD-new (split of WW-95): AC1 effective capacity and hand-off | A, I, U, P, C |
-| FR-016, Q88-5, XD-19 | AC1 | early return and quota (XD-22); old blocking fault (Q88-5); recovered trips in usage (XD-19) | (3 of the 16, `@pending_po`) | TBD-new (as above) | I, A |
+| FR-016, Q88-5, XD-19 | AC1 | early-return quota (XD-22); blocking telemetry code (Q88-5); exclude recovered trips (XD-19) | (3 of the 16; PO decisions incorporated, QA oracle approval remains pending) | TBD-new (as above) | I, A |
 | FR-007, FR-008, BR24, D-06, P-2b | AC2 | full hub refuses and extends; extension once; after grace elapsed; other trips unaffected; alternatives nearest first; deterministic tie order; all other hubs full; retry succeeds; alternative filled before retry; capacity lowered to occupancy; no exceptional capacity (XD-05); overdue trip meets full hub | 14 | WW-95 item 1; (item 3 is a rationale, covered only as the "all other hubs full" guard) | A, U, P |
 | FR-003, FR-009, BR11 | AC3 | two races for the last place; N races with k places; return vs capacity decrease and increase; return vs relocation; relocation of an in-use vehicle refused; different hubs independent; stub admits / refuses; architecture rule | 11 | WW-95 item 4 (the other AC3 scenarios have no Test yet; QA decides) | I, C, A |
 | FR-002, FR-001, FR-015, BR10, ADR 0016, XD-14, XD-16 | AC4 | unknown / other-organization hub, non-leak; not my trip, other organization, `STARTING`; roles; cross-organization parallel and RLS | 9 | TBD-new (split of WW-95): AC4 | A, I |
 | FR-010, FR-011, BR14, D-08, UC4, SLO7 | AC5 | end twice; concurrent duplicates; provider failure outline; down, slow, restart, crash; other hub, overdue, no hold (Q88-2, Q88-3, Q88-6); return vs overdue job | 17 | WW-95 item 5 (idempotency); TBD-new (split of WW-95): AC5 provider failure and restart | A, I |
 | FR-012, BR13, ADR 0012 | AC6 | 5-minute boundaries; 15, 16, 30-minute bookings; "return by HH:MM" (Q88-1); overtime flag boundary; 15-minute reminders (Q88-9); restart, completed, other users; e2e with axe | 11 | TBD-new (split of WW-95): AC6 | U, A, E |
 
-Pending (`@pending_po`, `@pending_afonso`; the AC4 rows for `STARTING`/`START_FAILED` are `@pending_afonso`: the 404 and those trip states are not in any requirement; the extended return-by instant is `@pending_po`): XD-22, XD-19, XD-05, Q88-1, Q88-3, Q88-5, Q88-9, PR #80 Q2; Q88-2, Q88-6, Q88-10 and the empty alternatives list.
+Independent oracle approval and QA's WW-95 split remain pending. PO decisions for XD-22, XD-19, XD-05, Q88-1, Q88-3, Q88-5, Q88-11, PR #80 Q2/Q3 and T043 are recorded in `decisions.md`; do not treat old checkpoint labels as current. AC4's additional 404 cases and the extended return-by response are contract coverage pending independent oracle approval.
 
 **Umbrella to split:** WW-95. Items 1, 2, 4, 5 map as above; item 3 is not a Test. New Tests to create (all `TBD-new (split of WW-95)`): AC1 maintenance/BR18; AC1 effective capacity and hand-off; AC4; AC5 provider failure and restart; AC6. The title "overtime charge" belongs to WW-122.
 
-**Oracles that need approval** (listed in `test-design/README.md`): error codes for AC2/AC4/AC5, the `returnBy` formula and the "nearest = straight-line distance, at most 3" rule, warning offsets, the 5 s reassignment and 2 s provider bounds, round counts. **Oracle correction pending:** none from the cross-story review (the 409 `VEHICLE_BUSY` and `quota_end`-only shrink do not flip an oracle; one XD-22 comment line in the feature file needs re-approval, see the README note).
+**Oracles that need approval** (listed in `test-design/README.md`): error codes for AC2/AC4/AC5, the `returnBy` formula and the "nearest = straight-line distance, at most 3" rule, warning offsets, the 5 s reassignment and 2 s provider bounds, round counts. The XD-22 scenario verifies that only `quota_end` shrinks and `blocked_until` is preserved; independent QA approval remains pending.
 
 Overtime amounts, the overdue transition and the recovery ticket are covered by **WW-122** (WW-118), not duplicated here.
 
@@ -55,7 +55,7 @@ Every FR in `spec.md` has an origin row there. Jira keys used exist in the Jira 
 
 - Code in this worktree covers atomic fleet return/capacity admission, return timing and alternatives, blocking decisions, end-trip completion/release, lifecycle/completed-trip read ports, REST mappings and the employee trip page. `EndTripServiceTest` verifies the successful path and booking→trip→vehicle/read order. `ReturnTimingTest`/jqwik properties, `NearestHubsTest`/jqwik properties, `BlockedDecisionTest`, and `ReleaseSettlementTest` cover selected pure rules and ledger settlement classification.
 - The focused backend run including `EndTripServiceTest` passed (1 test); focused domain/service run evidence and migration/context result are in [WW-87's handoff](../WW-87-start-use/handoff.md). `ApplicationContextIT` passed with migrations V1–V24. These results do not cover the designed Cucumber, multi-tenant, concurrency, restart/provider, PIT or Playwright/axe scenarios.
-- PO decision provenance remains in `decisions.md`; unresolved XD-22 is not implemented. QA oracle approval, Xray split/keys/import and acceptance remain pending and are not represented as green evidence.
+- PO decision provenance remains in `decisions.md`; XD-22 is implemented. QA oracle approval, Xray split/keys/import and acceptance remain pending and are not represented as green evidence.
 
 ## Final implementation evidence checkpoint — 2026-12-16
 
@@ -112,9 +112,9 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 
 `DepositsContractIT.tripEndSettlementQueuesOneDatabaseIntentWithoutCallingStripe` calls the real `Settlement.onTripEnded` twice within tenant transactions against a succeeded hold. Focused `DepositsContractIT` passed 7/7. The calls return `QUEUED` then `ALREADY_QUEUED`, leave one release row `PENDING`, and produce zero Stripe stub requests. This verifies database-only/idempotent handoff; provider reconciliation is separately covered by T041.
 
-## T043 organization-scope evidence and boundary contradiction — 2026-12-17
+## T043 organization-scope evidence and period semantics — 2026-12-17
 
-`EndTripConcurrencyIT.completedTripFactsStayScopedToTheRequestedOrganizationInSystemScope` passed in the focused 7/7 class. Under all-organizations RLS scope, `CompletedTrips.between` returns the completed trip only for its owning organization id and returns no facts for another organization. This confirms the explicit organization filter. The time-window endpoint oracle is paused and recorded in `spec.md`: the table predicate omits `actual_end < to`, while the planned test says `actual_end = to` is excluded. Product Owner semantics, coordinated with WW-24's contract owner, are needed before changing this query.
+`EndTripConcurrencyIT.completedTripFactsStayScopedToTheRequestedOrganizationInSystemScope` passed in the focused class. Under all-organizations RLS scope, `CompletedTrips.between` returns the completed trip only for its owning organization id and returns no facts for another organization. PO-24-2 now defines `[from,to)` periods: the source fetches trips overlapping the interval, usage seconds are clipped to each period, and each trip is counted in the period containing `actual_end`. Boundary behavior is covered in `HistoricalDepartmentUsageTest`; see the updated `completed-trip-facts.md` contract.
 
 ## T062 exploratory API session — 2026-12-17
 

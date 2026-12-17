@@ -9,7 +9,7 @@ State `STARTING → IN_PROGRESS | START_FAILED`; `IN_PROGRESS → COMPLETED | OV
 |---|---|---|
 | `STARTING → IN_PROGRESS` (`activate`) | **WW-87 only** | Tx2 of the start |
 | `STARTING → START_FAILED` (`fail`) | **WW-87 only** | Tx1/Tx2 failures, the shared cancel step, the clock's no-show release |
-| `IN_PROGRESS → COMPLETED`, `OVERDUE → COMPLETED` | WW-88 (the return; `OVERDUE → COMPLETED` pending Nuno, Q88-3 of branch `WW-88-end-use`) | the user's return |
+| `IN_PROGRESS → COMPLETED`, `OVERDUE → COMPLETED` | WW-88 (the return; PO decision Q88-3 in PR #126 permits an overdue return and releases the deposit) | the user's return |
 | `IN_PROGRESS → OVERDUE`, `OVERDUE → RECOVERED` | `TripLifecycle` (below), implemented by WW-88 with the return | WW-118's jobs |
 
 `activate(now, hub)` needs hold `SUCCEEDED`, the attempt requested before the booking's `no_show_deadline` (grace proposal, spec FR-87-10) and a usable vehicle; it sets `actual_start`, `planned_end = booking.end_at`, `start_hub_id`. `Trip.startAttempt(booking, vehicle, now)` sets `start_requested_at`.
@@ -18,7 +18,7 @@ State `STARTING → IN_PROGRESS | START_FAILED`; `IN_PROGRESS → COMPLETED | OV
 - `TransitionOutcome markOverdue(UUID tripId, Instant at)` and `TransitionOutcome closeAfterRecovery(UUID tripId, Instant at)`.
 - `TransitionOutcome` = `TRANSITIONED`, `UNCHANGED` (already in the target state), `NOT_ACTIVE` (the trip is not in a state the move starts from).
 - `Propagation.MANDATORY`, caller bound to the trip's organization scope, **trip row lock only**, refusal as a returned outcome, never an unchecked exception for an expected state. A second call yields `UNCHANGED`.
-- Pending Nuno: the outcome enum, the `overdueCandidates` shape, Q88-3 and the recovery gap Q88-4 (nobody owns the vehicle effect of `closeAfterRecovery`, so `RECOVERED` has no vehicle change today).
+- Pending Nuno: the outcome enum and `overdueCandidates` shape; recovery gap Q88-4 (nobody owns the vehicle effect of `closeAfterRecovery`, so `RECOVERED` has no vehicle change today). Q88-3 is resolved by the PO decision in PR #126.
 
 ## Port: `booking.api.TripReads`
 Every read applies the single predicate "product trip" = status in (`IN_PROGRESS`, `OVERDUE`, `COMPLETED`, `RECOVERED`). `STARTING` and `START_FAILED` never leave `TripReads`. Contract test shared with WW-24 and WW-89.
