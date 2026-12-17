@@ -320,9 +320,13 @@ function FleetOverview({ orgs, orgsError }: { orgs: Org[]; orgsError: string | n
   );
 }
 
+function FleetRoleTargets() {
+  const { hasRole } = useSession();
+  return hasRole("ROLE_ADMIN") ? null : <RoleTargetsPanel />;
+}
+
 export function FleetArea() {
   const { orgs, error: orgsError, reload } = useOrgs();
-  const { hasRole } = useSession();
   // While a vehicle save is in flight the side menu is held: leaving the section would drop its answer.
   const [saving, setSaving] = useState(false);
   return (
@@ -384,7 +388,7 @@ export function FleetArea() {
             <>
               <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
               {/* An administrator who is also a fleet manager does this from the account list. */}
-              {!hasRole("ROLE_ADMIN") && <RoleTargetsPanel />}
+              <FleetRoleTargets />
             </>
           ),
         },
