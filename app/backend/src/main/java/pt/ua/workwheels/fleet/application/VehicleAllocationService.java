@@ -70,6 +70,9 @@ public class VehicleAllocationService {
         }
         // Before any vehicle lock; also serializes changes of this organization's F and C.
         CapacityDecision decision = capacity.admitAllocation(organizationId, count);
+        if (decision.outcome() == CapacityDecision.Outcome.HUB_NOT_FOUND) {
+            throw new AllocationRefusedException.UnknownOrganization();
+        }
         if (!decision.accepted()) {
             throw new AllocationRefusedException.BeyondCapacity(
                     decision.sumEffectiveCapacity(), decision.allocatedVehicles(), count);
