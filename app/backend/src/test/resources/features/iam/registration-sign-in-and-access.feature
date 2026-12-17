@@ -27,14 +27,14 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
 
   # ---- AC1a: registration by invitation only
 
-  @TEST_pending @AC1 @AC1a
+  @TEST_WW-194 @AC1 @AC1a
   Scenario: A valid invitation creates exactly the invited role in the invited organization
     Given "carla.a" invited "ana.new@a.example" as "EMPLOYEE" into "Org-A"
     When the person behind "ana.new@a.example" signs in for the first time with that invitation
     Then the new person holds exactly the role "EMPLOYEE" in "Org-A"
     And the invitation for "ana.new@a.example" is "ACCEPTED"
 
-  @TEST_pending @AC1 @AC1a
+  @TEST_WW-194 @AC1 @AC1a
   Scenario Outline: Without a valid invitation nobody is registered
     Given "carla.a" invited "ana.new@a.example" as "EMPLOYEE" into "Org-A"
     When somebody signs in with <claim>
@@ -50,7 +50,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | the invitation after it expired                    |
       | the invitation after somebody else accepted it     |
 
-  @TEST_pending @AC1 @AC1a
+  @TEST_WW-194 @AC1 @AC1a
   Scenario Outline: Who may invite which role
     When "<inviter>" invites "new.person@a.example" as "<role>" into "<organization>"
     Then the response status is 201
@@ -64,7 +64,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | felipe.fleet | TECHNICIAN     | WW-Operator  |
       | carla.a      | EMPLOYEE       | Org-A        |
 
-  @TEST_pending @AC1 @AC1a
+  @TEST_WW-194 @AC1 @AC1a
   Scenario Outline: Inviting a role outside the inviter's authority is 403 and leaves no trace
     When "<inviter>" invites "new.person@a.example" as "<role>" into "<organization>"
     Then the response status is 403
@@ -87,7 +87,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | ana.a        | EMPLOYEE       | Org-A        |
       | tiago.tech   | TECHNICIAN     | WW-Operator  |
 
-  @TEST_pending @AC1 @AC1a
+  @TEST_WW-194 @AC1 @AC1a
   Scenario Outline: Someone with several roles may invite the union of their rows and nothing more
     Given "<person>" also holds the role "<second role>"
     When "<person>" invites "new.person@a.example" as "<role>" into "<organization>"
@@ -107,7 +107,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | carla.a      | EMPLOYEE    | EMPLOYEE       | Org-A        | 201    | 1       |
       | carla.a      | EMPLOYEE    | CLIENT_MANAGER | Org-A        | 403    | 0       |
 
-  @TEST_pending @AC1 @AC1a
+  @TEST_WW-194 @AC1 @AC1a
   Scenario Outline: An invitation with a field outside the contract is refused and leaves no trace
     # PO decision of 2026-12-16 (decisions.md): 400, where such a field used to be ignored.
     When "carla.a" invites "new.person@a.example" into "Org-A" with the extra field "<field>"
@@ -121,7 +121,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | status  |
       | inviter |
 
-  @TEST_pending @AC1 @AC1a
+  @TEST_WW-194 @AC1 @AC1a
   Scenario: An address with a live invitation is a conflict that does not name the other organization
     Given "carla.a" invited "ana.new@a.example" as "EMPLOYEE" into "Org-A"
     When "bruno.b" invites "ana.new@a.example" as "EMPLOYEE" into "Org-B"
@@ -131,7 +131,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
 
   # ---- AC2a: browser sign-in, tokens stay on the server
 
-  @TEST_pending @AC2 @AC2a
+  @TEST_WW-195 @AC2 @AC2a
   Scenario Outline: After sign-in the session carries exactly the role of the person
     When "<person>" signs in through the browser
     Then the browser is sent to "/app"
@@ -146,20 +146,20 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | tiago.tech   | TECHNICIAN     |
       | root.admin   | ADMIN          |
 
-  @TEST_pending @AC2 @AC2a
+  @TEST_WW-195 @AC2 @AC2a
   Scenario: The session id changes at sign-in
     When "carla.a" signs in through the browser
     Then the cookie the browser held before the sign-in is anonymous
 
   # ---- AC2b: machine clients
 
-  @TEST_pending @AC2 @AC2b
+  @TEST_WW-196 @AC2 @AC2b
   Scenario: A machine client needs no cookie and no CSRF token and creates no session
     When a machine client of "felipe.fleet" posts a vehicle
     Then the response status is 201
     And the response sets no cookie
 
-  @TEST_pending @AC2 @AC2b
+  @TEST_WW-196 @AC2 @AC2b
   Scenario Outline: A bearer token that breaks a validation rule is refused
     When a machine client calls "GET /api/v1/me" with <token>
     Then the response status is 401
@@ -177,7 +177,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | an empty bearer value                    |
       | a malformed bearer value                 |
 
-  @TEST_pending @AC2 @AC2b
+  @TEST_WW-196 @AC2 @AC2b
   Scenario: A valid cookie never rescues an invalid bearer token
     Given "carla.a" is signed in through the browser
     When that browser also sends a malformed bearer value to "GET /api/v1/me"
@@ -185,7 +185,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
 
   # ---- AC3a, AC3b, AC3c: 401, 403 and CSRF
 
-  @TEST_pending @AC3 @AC3a
+  @TEST_WW-197 @AC3 @AC3a
   Scenario Outline: Without a session or a token every protected operation is 401
     When nobody signed in sends "<request>"
     Then the response status is 401
@@ -202,7 +202,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | GET /api/v1/admin/accounts   |
       | GET /api/v1/does-not-exist   |
 
-  @TEST_pending @AC3 @AC3b
+  @TEST_WW-198 @AC3 @AC3b
   Scenario Outline: An insufficient role is 403, with a session and with a token
     When "<person>" sends "<request>" with a session and with a token
     Then both answers are 403 with code "ACCESS_DENIED"
@@ -218,7 +218,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | root.admin   | GET /api/v1/vehicles           |
       | root.admin   | GET /api/v1/does-not-exist     |
 
-  @TEST_pending @AC3 @AC3c
+  @TEST_WW-199 @AC3 @AC3c
   Scenario Outline: A cookie mutation without a valid CSRF token is refused and changes nothing
     Given "felipe.fleet" is signed in through the browser
     When that browser posts a vehicle with <token>
@@ -232,7 +232,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | a random CSRF token             |
       | the CSRF token of another person |
 
-  @TEST_pending @AC3 @AC3c
+  @TEST_WW-199 @AC3 @AC3c
   Scenario: The same mutation with the token of the session succeeds
     Given "felipe.fleet" is signed in through the browser
     When that browser posts a vehicle with its own CSRF token
@@ -240,13 +240,13 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
 
   # ---- AC4: isolation between organizations
 
-  @TEST_pending @AC4
+  @TEST_WW-200 @AC4
   Scenario: A vehicle of another organization looks like one that does not exist
     Given a vehicle allocated to "Org-B"
     When "carla.a" asks for that vehicle and for one that exists nowhere
     Then both answers are 404 with code "VEHICLE_NOT_FOUND" and the same body
 
-  @TEST_pending @AC4
+  @TEST_WW-200 @AC4
   Scenario: Inviting into another organization looks like inviting into one that does not exist
     # PO decision W85-Q11 (2026-12-14): 403, the documented exception to "404 for a foreign id".
     When "carla.a" invites into "Org-B" and into an organization that exists nowhere
@@ -254,7 +254,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
 
   # ---- AC5: a deactivated account cannot sign in
 
-  @TEST_pending @AC5
+  @TEST_WW-201 @AC5
   Scenario: A deactivated person is refused although the identity provider still accepts the password
     # PO decision W85-Q9, option B (2026-12-14).
     Given the person "ana.a" is deactivated and the identity provider does not know it yet
@@ -262,14 +262,14 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
     Then the browser is signed out of the identity provider and returns to "/login?error"
     And that browser holds no session
 
-  @TEST_pending @AC5
+  @TEST_WW-201 @AC5
   Scenario: An open session and an earlier token lose all authority
     Given "ana.a" is signed in through the browser
     When the person "ana.a" is deactivated and the identity provider does not know it yet
     And "ana.a" sends "GET /api/v1/demo/employee" with a session and with a token
     Then both answers are 403 with code "ACCESS_DENIED"
 
-  @TEST_pending @AC5
+  @TEST_WW-201 @AC5
   Scenario Outline: Nothing registers a deactivated person again
     Given "carla.a" invited "ana.new@a.example" as "EMPLOYEE" into "Org-A"
     And the person "ana.a" is deactivated and the identity provider does not know it yet
@@ -284,7 +284,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
 
   # ---- AC6: the session ends
 
-  @TEST_pending @AC6
+  @TEST_WW-202 @AC6
   Scenario Outline: An idle session ends after 30 minutes
     # The container's own session is made idle; no cookie is removed. PO decision W85-Q10 (2026-12-14).
     Given "carla.a" is signed in through the browser
@@ -298,7 +298,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | 30 minutes 1 seconds  | 401    |
       | 300 minutes 0 seconds | 401    |
 
-  @TEST_pending @AC6
+  @TEST_WW-202 @AC6
   Scenario Outline: A session ends 8 hours after its sign-in, however active
     Given "carla.a" signed in through the browser <age> ago
     When that browser sends "GET /api/v1/vehicles"
@@ -309,7 +309,7 @@ Feature: Registration by invitation, sign-in and role-based access (US16)
       | 479 minutes 0 seconds | 200    |
       | 481 minutes 0 seconds | 401    |
 
-  @TEST_pending @AC6
+  @TEST_WW-202 @AC6
   Scenario: After expiry the person must sign in again
     Given "carla.a" is signed in through the browser
     When that browser makes no request for 31 minutes 0 seconds
