@@ -108,6 +108,10 @@ HTTP follow-up: expanded `EndTripConcurrencyIT` through MockMvc for both organiz
 
 `DepositsContractIT.failedReleaseIsRetriedWithTheSameKeyUntilTheLedgerIsSettled` injects provider HTTP 500 for the release call, observes `PENDING`, then invokes the real `Reconciler` and verifies the next attempt succeeds with the same idempotency key and ledger state `SUCCEEDED`. The focused class passed 4/4. The test does not restart the application process and does not cover slow/refused provider timing.
 
+## T040 settlement handoff contract — 2026-12-17
+
+`DepositsContractIT.tripEndSettlementQueuesOneDatabaseIntentWithoutCallingStripe` calls the real `Settlement.onTripEnded` twice within tenant transactions against a succeeded hold. Focused `DepositsContractIT` passed 7/7. The calls return `QUEUED` then `ALREADY_QUEUED`, leave one release row `PENDING`, and produce zero Stripe stub requests. This verifies database-only/idempotent handoff; provider reconciliation is separately covered by T041.
+
 ## Latest global validation — 2026-12-16
 
 - `make verify` lint passed and 928 unit tests passed. Failsafe ran 1046 tests and reported 2 failures plus 393 Cucumber context errors. One failure was `VehicleReturnConcurrencyIT`'s assertion omitting the valid `ACCEPTED_WITH_MARGIN_WARNING`; that assertion was corrected, then both return concurrency tests passed focused (2/2). The other failure was the synthetic inventory expectation recorded in the existing validation log. The Cucumber root cause was PostgreSQL `FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute`.

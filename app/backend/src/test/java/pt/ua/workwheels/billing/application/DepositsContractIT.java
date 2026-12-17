@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -30,6 +31,8 @@ import pt.ua.workwheels.billing.api.HoldExecutionOutcome;
 import pt.ua.workwheels.billing.api.HoldPreparation;
 import pt.ua.workwheels.billing.api.ReleaseOutcome;
 import pt.ua.workwheels.billing.api.ReleaseReason;
+import pt.ua.workwheels.billing.api.Settlement;
+import pt.ua.workwheels.billing.api.TripEndFacts;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
@@ -53,6 +56,7 @@ class DepositsContractIT {
 
     @Autowired private DepositsService deposits;
     @Autowired private Reconciler reconciler;
+    @Autowired private Settlement settlement;
     @Autowired private JdbcClient jdbc;
     @Autowired private PlatformTransactionManager transactions;
 
@@ -163,6 +167,55 @@ class DepositsContractIT {
 
         assertEquals(ReleaseOutcome.NOTHING_HELD, outcome);
         assertEquals(0, count);
+    }
+
+    @Test
+    void tripEndSettlementQueuesOneDatabaseIntentWithoutCallingStripe() {
+        initialize();
+        inTenant(() -> {
+            jdbc.sql(
+                            "INSERT INTO ledger_entry (id, organization_id, department_id, trip_id, kind, idempotency_key,"
+                                    + " amount_cents, currency, payment_method_ref, status, provider_ref, provider_status)"
+                                    + " VALUES (?, ?, ?, ?, 'DEPOSIT_HOLD', ?, 2500, 'EUR', 'pm_test', 'SUCCEEDED', 'pi_settlement', 'requires_capture')")
+                    .params(
+                            UUID.randomUUID(),
+                            organizationId,
+                            departmentId,
+                            tripId,
+                            "trip:" + tripId + ":DEPOSIT_HOLD")
+                    .update();
+            return null;
+        });
+
+        ReleaseOutcome[] outcomes =
+                inTenant(() -> {
+                    TripEndFacts facts =
+                            new TripEndFacts(
+                                    tripId,
+                                    organizationId,
+                                    departmentId,
+                                    Instant.now(),
+                                    Instant.now(),
+                                    60,
+                                    false,
+                                    false);
+                    return new ReleaseOutcome[] {
+                        settlement.onTripEnded(facts), settlement.onTripEnded(facts)
+                    };
+                });
+        String releaseStatus =
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                                .param(tripId)
+                                .query(String.class)
+                                .single());
+
+        assertArrayEquals(
+                new ReleaseOutcome[] {ReleaseOutcome.QUEUED, ReleaseOutcome.ALREADY_QUEUED},
+                outcomes);
+        assertEquals("PENDING", releaseStatus);
+        STRIPE_STUB.verify(0, anyRequestedFor(anyUrl()));
     }
 
     @Test

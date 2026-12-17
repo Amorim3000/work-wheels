@@ -33,7 +33,7 @@
 
 ## Phase 4: billing hand-off (US3, US6)
 
-- [~] T040 `Settlement.onTripEnded` writes the release intent through WW-87 and counts `NOTHING_HELD`; test of DB-only/once/no-provider contract remains pending.
+- [x] T040 `Settlement.onTripEnded` queues the WW-87 release intent in the caller transaction, counts `NOTHING_HELD`, and performs no provider call. `DepositsContractIT.tripEndSettlementQueuesOneDatabaseIntentWithoutCallingStripe` calls settlement twice against a succeeded hold and verifies `QUEUED` then `ALREADY_QUEUED`, one `PENDING` release intent and zero Stripe stub requests; focused `DepositsContractIT` passed 7/7.
 - [~] T041 Partial: provider-stub release failure (HTTP 500) leaves the release `PENDING`; the real `Reconciler` retries with the same key and settles it. Provider refusal/timeout/slow-response timing and process restart between commit/call remain pending.
 - [~] T042 Lifecycle and overdue/read ports plus recovered/overdue transitions are implemented; race/idempotency and history contract tests remain pending.
 - [~] T043 Partial: completed-trip query and reporting adapter exist; `EndTripConcurrencyIT.endRouteReturnsCompletedTripFacts` verifies HTTP completion returns `COMPLETED`, `actualEnd`, `endHubId`, and parks the vehicle. Window-boundary and reporting contract tests remain pending.
