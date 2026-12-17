@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -22,11 +23,16 @@ public class Organizations implements ClientDirectory {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
+    private final TransactionTemplate requiresNewReadOnly;
     private final UseRulesProvisioning useRules;
 
     Organizations(JdbcClient jdbc, TransactionTemplate tx, UseRulesProvisioning useRules) {
         this.jdbc = jdbc;
         this.tx = tx;
+        this.requiresNewReadOnly = new TransactionTemplate(tx.getTransactionManager());
+        this.requiresNewReadOnly.setPropagationBehavior(
+                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.requiresNewReadOnly.setReadOnly(true);
         this.useRules = useRules;
     }
 
@@ -82,7 +88,12 @@ public class Organizations implements ClientDirectory {
     /** {@link ClientDirectory}: the same list as {@link #listClients}, without the department. */
     @Override
     public List<ClientOrganization> clients() {
-        return listClients().stream().map(o -> new ClientOrganization(o.id(), o.name())).toList();
+        List<OrganizationView> rows =
+                TransactionSynchronizationManager.isActualTransactionActive()
+                        ? TenantContext.system(
+                                () -> requiresNewReadOnly.execute(status -> query(null, true)))
+                        : listClients();
+        return rows.stream().map(o -> new ClientOrganization(o.id(), o.name())).toList();
     }
 
     private List<OrganizationView> query(UUID only, boolean clientsOnly) {
