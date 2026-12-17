@@ -59,6 +59,11 @@ class TelemetryFaultTicketsTest {
                     public Membership requireMembership(String subject, UUID organizationId) {
                         throw new UnsupportedOperationException();
                     }
+
+                    @Override
+                    public boolean isDeactivated(String subject) {
+                        return false;
+                    }
                 };
         return new TicketService(
                 tickets,

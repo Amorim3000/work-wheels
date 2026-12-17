@@ -2,6 +2,7 @@ import { act, createElement, type ComponentType } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "../auth/session";
+import { NavContext } from "../nav";
 import { AdminArea, ClientArea, FleetArea } from "./Areas";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,7 +50,15 @@ async function render(area: ComponentType) {
   document.body.appendChild(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(createElement(SessionProvider, null, createElement(area))));
+  await act(async () =>
+    root.render(
+      createElement(
+        NavContext.Provider,
+        { value: { path: "/app/fleet/people", go: () => {} } },
+        createElement(SessionProvider, null, createElement(area)),
+      ),
+    ),
+  );
   return host;
 }
 
