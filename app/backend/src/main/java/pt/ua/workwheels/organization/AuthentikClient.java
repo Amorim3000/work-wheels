@@ -147,4 +147,29 @@ public class AuthentikClient {
         return ((List<Map<String, Object>>) page.get("results"))
                 .stream().findFirst().map(user -> (String) user.get("uuid"));
     }
+
+    /**
+     * The display name of the user with this immutable UUID (the token `sub`), or the username when
+     * the name is blank; empty when no such user exists.
+     */
+    @SuppressWarnings("unchecked")
+    public Optional<String> displayName(String uuid) {
+        Map<String, Object> page =
+                http.get()
+                        .uri(b -> b.path("/api/v3/core/users/").queryParam("uuid", uuid).build())
+                        .retrieve()
+                        .body(Map.class);
+        return ((List<Map<String, Object>>) page.get("results"))
+                .stream()
+                        // Only the user that was asked for: an answer for anyone else (for example
+                        // a filter that the server ignored) must never give another person's name.
+                        .filter(user -> uuid.equals(user.get("uuid")))
+                        .findFirst()
+                        .map(user -> {
+                            Object name = user.get("name");
+                            return name instanceof String n && !n.isBlank()
+                                    ? n.strip()
+                                    : (String) user.get("username");
+                        });
+    }
 }
