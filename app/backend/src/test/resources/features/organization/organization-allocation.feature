@@ -7,7 +7,7 @@ Feature: Create client organizations and allocate vehicles
   Background:
     Given I am signed in as the operator
 
-  @REQ_WW-13 @TEST_pending
+  @REQ_WW-13 @TEST_WW-227
   Scenario: The operator sets up a new client organization in stages
     Given the operator creates a new client organization "Nova"
     When I allocate 1 vehicles to "Nova"
@@ -20,7 +20,7 @@ Feature: Create client organizations and allocate vehicles
     When I invite a Client Manager of "Nova"
     Then the invitation is accepted by the system
 
-  @REQ_WW-13 @BR23 @TEST_pending
+  @REQ_WW-13 @BR23 @TEST_WW-232
   Scenario Outline: Allocation against hubs of 80 places with 50 allocated vehicles
     Given the client organization "Acme" has 80 hub places and 50 allocated vehicles
     And there are 40 more pool vehicles
@@ -35,7 +35,7 @@ Feature: Create client organizations and allocate vehicles
       | 30 | 200    | (none)                   | HUB_MARGIN_LOW | 80    |
       | 31 | 409    | HUB_CAPACITY_BELOW_FLEET | (none)         | 50    |
 
-  @REQ_WW-13 @TEST_pending
+  @REQ_WW-13 @TEST_WW-15
   Scenario: A short pool allocates nothing and says how many are available
     Given the client organization "Acme" has 80 hub places and 0 allocated vehicles
     And there are 2 more pool vehicles
@@ -44,7 +44,7 @@ Feature: Create client organizations and allocate vehicles
     And the response reports 2 available vehicles
     And "Acme" now counts 0 allocated vehicles
 
-  @REQ_WW-13 @TEST_pending
+  @REQ_WW-13 @TEST_WW-231
   Scenario: A Client Manager cannot allocate vehicles
     Given the client organization "Acme" has 80 hub places and 0 allocated vehicles
     And there are 2 more pool vehicles

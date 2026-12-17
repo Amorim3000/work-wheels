@@ -10,7 +10,7 @@ Feature: Activate, deactivate and retire vehicles (US22)
   Background:
     Given I am signed in as a fleet manager
 
-  @TEST_pending @AC1-partial
+  @TEST_WW-214 @AC1-partial
   Scenario: Activating a newly registered vehicle leaves it available
     Given a registered vehicle with identifier "WW-LC-1", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     When I activate vehicle "WW-LC-1"
@@ -18,7 +18,7 @@ Feature: Activate, deactivate and retire vehicles (US22)
     And the vehicle "WW-LC-1" is active
     And the vehicle "WW-LC-1" has state "AVAILABLE"
 
-  @TEST_pending @AC2
+  @TEST_WW-215 @AC2
   Scenario: Activating a vehicle in maintenance keeps it in maintenance
     Given a vehicle "WW-LC-2" in state "MAINTENANCE"
     When I activate vehicle "WW-LC-2"
@@ -26,7 +26,7 @@ Feature: Activate, deactivate and retire vehicles (US22)
     And the vehicle "WW-LC-2" is active
     And the vehicle "WW-LC-2" has state "MAINTENANCE"
 
-  @TEST_pending @AC3-partial
+  @TEST_WW-216 @AC3-partial
   Scenario: Deactivating clears the flag and keeps the state
     Given a vehicle "WW-LC-3" in state "RESERVED"
     And I activate vehicle "WW-LC-3"
@@ -35,7 +35,7 @@ Feature: Activate, deactivate and retire vehicles (US22)
     And the vehicle "WW-LC-3" is inactive
     And the vehicle "WW-LC-3" has state "RESERVED"
 
-  @TEST_pending @AC4
+  @TEST_WW-217 @AC4
   Scenario: A vehicle in use cannot be retired and the error says what it is
     Given a vehicle "WW-LC-4" in state "IN_USE"
     When I retire vehicle "WW-LC-4"
@@ -44,7 +44,7 @@ Feature: Activate, deactivate and retire vehicles (US22)
     And the error says the current state is "IN_USE"
     And the vehicle "WW-LC-4" has state "IN_USE"
 
-  @TEST_pending @AC4
+  @TEST_WW-217 @AC4
   Scenario: A retired vehicle accepts no later change
     Given a registered vehicle with identifier "WW-LC-5", type "CARGO_BIKE" and attributes "model=Test-C1"
     And I retire vehicle "WW-LC-5"
@@ -52,7 +52,7 @@ Feature: Activate, deactivate and retire vehicles (US22)
     Then the response status is 409
     And the error says the current state is "RETIRED"
 
-  @TEST_pending @AC5
+  @TEST_WW-218 @AC5
   Scenario: Every change of state or flag is recorded with who made it
     Given a registered vehicle with identifier "WW-LC-6", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     And I activate vehicle "WW-LC-6"
@@ -62,7 +62,7 @@ Feature: Activate, deactivate and retire vehicles (US22)
     Then the lifecycle history of vehicle "WW-LC-6" is "REGISTER,ACTIVATE,DEACTIVATE,RETIRE"
     And every entry of vehicle "WW-LC-6" names the signed-in user
 
-  @TEST_pending @AC6
+  @TEST_WW-219 @AC6
   Scenario: A client manager cannot operate a vehicle
     Given a registered vehicle with identifier "WW-LC-7", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
     And I am signed in as a client manager of an unrelated organization

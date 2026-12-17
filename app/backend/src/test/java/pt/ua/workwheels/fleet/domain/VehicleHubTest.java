@@ -37,7 +37,7 @@ class VehicleHubTest {
     @ParameterizedTest
     @EnumSource(
             value = VehicleState.class,
-            names = {"AVAILABLE", "RESERVED", "MAINTENANCE", "RETIRED"})
+            names = {"AVAILABLE", "RESERVED", "MAINTENANCE"})
     void anAllocatedVehicleAtNoHubAndNotInATripIsPlaceable(VehicleState state) {
         Vehicle v = vehicle(state, ORG, null);
 
@@ -52,6 +52,8 @@ class VehicleHubTest {
         assertThat(vehicle(VehicleState.AVAILABLE, null, null).placeableFromOperatorLocation())
                 .isFalse();
         assertThat(vehicle(VehicleState.IN_USE, ORG, null).placeableFromOperatorLocation())
+                .isFalse();
+        assertThat(vehicle(VehicleState.RETIRED, ORG, null).placeableFromOperatorLocation())
                 .isFalse();
         assertThat(vehicle(VehicleState.AVAILABLE, ORG, HUB).placeableFromOperatorLocation())
                 .isFalse();
