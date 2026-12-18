@@ -79,6 +79,7 @@ test('a person who is fleet manager and administrator sees both areas', async ({
 
 test('a fleet manager finds a person and is offered only the roles their organization can hold', async ({ page }) => {
   await signInAs(page, 'FLEET_MANAGER');
+  // The role change sits in the People section of the sectioned fleet area.
   await page.goto('/app/fleet/people');
   const panel = page.getByRole('region', { name: 'Change roles' });
   await panel.getByLabel('Name or e-mail of the person').fill('Rui Tavares');

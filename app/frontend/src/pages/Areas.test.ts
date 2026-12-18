@@ -4,8 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavContext } from "../nav";
 import { FleetArea } from "./Areas";
 
-// The People section also carries a panel that asks the session for the caller's roles.
-vi.mock("../auth/session", () => ({ useSession: () => ({ hasRole: () => false, me: null }) }));
+vi.mock("../auth/session", () => ({
+  useSession: () => ({
+    me: { subject: "fm-test", roles: ["ROLE_FLEET_MANAGER"] },
+    hasRole: (r: string) => r === "ROLE_FLEET_MANAGER",
+  }),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -275,11 +275,66 @@ Claude Code (Sonnet 5.5, one agent in its own worktree) wrote WW-26 (fleet opera
 
 Results: see `specs/WW-26-operator-dashboard/evidence.md` (numbers are kept there so they are written once).
 
-## 15. WW-117 implementation (2026-12-12)
+## 12. WW-117 implementation (2026-12-12)
 
 Claude Code (Opus 5.5, then Sonnet 5.5) implemented WW-117 before the §2.3 approval of its spec and plan, on the implementation owner's explicit authorization; the deviation is recorded in `specs/WW-117-technical-metrics/handoff.md` and PR #113 stays a draft. Two read-only subagents and one Codex review checked the result; their findings, the fixes and the limits are in that handoff. No human review has happened and nothing is approved.
 
-## 16. WW-91 implementation (2026-12-12)
+## 15. QA session: CI failures, Xray keys and the WW-28 GPS slice (2026-12-16/17)
+
+Claude Code (Opus 5.5, one session, Nuno's worktrees) worked as the QA engineer's agent: reviews of open PRs, Xray Tests and `@TEST_` keys, CI failures, and the WW-28 GPS slice (PR #154). PRs opened: #141 (extended), #144 to #153, #154. The agent posted review comments and Jira Tests/comments; it approved and merged nothing (the merges of #98 and #138 were run by Nuno), and recorded no Xray result. The findings and checks were written by the agent; the dispositions are Nuno's decisions of 2026-12-17, chosen by him from drafted options and written in on his instruction (WW-83).
+
+| ID | Finding | Check and evidence | Class | Disposition |
+|---|---|---|---|---|
+| QS-F-01 | E2E priority locators matched by substring, so a random plate such as `E2E-TKT-MXQQ3I2PP31U` (contains "P3") broke them | CI run 49922924908 (#147); the strict-mode error lists the plate cell. Fixed in #141 with exact names | true, fixed | accepted (Nuno, 2026-12-17): real test defect; exact accessible names fixed it in #141 |
+| QS-F-02 | **Agent error:** after the first #141 fix the agent reported "48/48 locally"; those tests had passed only on Playwright's automatic retry, and the agent cut the summary line that said so | Caught by CI run 49932366335 (2 failed). Corrected on #141 the same night; re-checked with `--retries=0` (54/54) | AI error, rework | accepted (Nuno, 2026-12-17): agent error that reached the PR; caught by CI the same night; local checks now always use `--retries=0` |
+| QS-F-03 | The exact "P1" locator found nothing: a blocking ticket's priority cell is named "P1 Blocking" (priority plus badge) | Playwright error context of run 49932366335; fixed in #141 | true, fixed | accepted (Nuno, 2026-12-17): correct; the tests now name the cell in full |
+| QS-F-04 | Two MQTT integration tests published before the consumer had subscribed, losing the QoS 1 message | CI log of run 49844073907 (context started 16:19:11.580, subscribed 16:19:11.903). Fixed in #153 with the guard `TelemetryMqttIT` already used | true, fixed | accepted (Nuno, 2026-12-17): root cause confirmed in the CI log; fixed in #153 |
+| QS-F-05 | **Agent error, caught before posting:** the draft review of #127 said its CI had "0 checks" | Run 49908758537 was green, against the branch's old base; the posted review says so | AI error, no impact | accepted (Nuno, 2026-12-17): agent error caught before posting; no impact |
+| QS-F-06 | **Agent error, caught before posting:** a draft commit message (WW-117 keys) and the WW-230 description claimed coverage that did not exist | Commit amended before push; WW-230 description edited | AI error, no impact | accepted (Nuno, 2026-12-17): agent error caught before posting; no impact |
+| QS-F-07 | Earlier review findings on Francisco's PRs were partly false positives | Re-checked in the code: confirmed in #110, #111, #114, #117, #120; false in #112, #115, #116 (corrections posted on each PR) | review quality | accepted (Nuno, 2026-12-17): re-checked in the code; false positives retracted on each PR |
+| QS-F-08 | Scenarios mapped to WW-109..WW-113 in #123 check less than their Test titles promise (boundaries missing) | Review of #123; table posted on the PR. WW-113 title aligned, WW-238 created for BR20 | true, open with the author | accepted (Nuno, 2026-12-17): real coverage gap; open with Afonso on #123 |
+| QS-F-09 | WW-28 GPS slice: "same position" is implemented as equal coordinates at 6 decimals; real receivers jitter by metres | Recorded as W28-D4 in `specs/WW-28-telemetry-faults/spec.md`, asked on WW-28 | design question, PO | deferred to the PO (Nuno, 2026-12-17): W28-D4 |
+| QS-F-10 | V23 for the GPS migration skips V13..V22 of the open stacks; dev databases that apply V23 first need a reset when they merge | Number chosen by Nuno; stated in #154 and its commit | accepted risk (proposed) | accepted risk (Nuno, 2026-12-17): my decision; dev databases are reset when the stacks merge |
+| QS-F-11 | `FlywayUpgradeIT` failed after V23 because it counts the migrations applied | The five counts now include V23; the data checks are unchanged (no test weakened) | true, fixed | accepted (Nuno, 2026-12-17): counts only; data checks unchanged, no test weakened |
+| QS-F-12 | The GPS persistence tests could pass with a wrong `position_since` rule | Negative control: making the upsert always take the new value fails two `JdbcLatestTelemetryStoreIT` tests | check of the tests | accepted (Nuno, 2026-12-17): the negative control shows the tests catch a wrong rule |
+
+**Measures for §6.6 (this session):** 4 agent errors (QS-F-02, -05, -06 ×2); 1 reached a PR (QS-F-02, one extra commit), the others were caught before posting. Tests created in Jira: WW-194 to WW-239 (46). Human decisions: the V23 number, re-running CI, the merges of #98 and #138.
+
+## 16. QA session, afternoon: the WW-22 stack, exploratory sessions and the WW-118/WW-89 specs (2026-12-17)
+
+Claude Code (Opus 5.5, the same session as §15) continued as the QA engineer's agent. Its work:
+- fixes into teammates' branches, through PRs of Nuno's (#157 into `WW-22-departments`, #161 into `WW-86-account-admin`);
+- the exploratory sessions EXP-I5-MAINT-01 and -02 (#156);
+- a spec clarification (#158);
+- the draft specs of WW-118 (#159) and WW-89 (#160);
+- a re-review of #123, posted by Nuno's choice.
+
+The agent approved and merged nothing. Nuno ran every approval and merge himself: #111, #120 and #110 into `main`, and #157 into `WW-22-departments`. The agent recorded no Xray result. The findings and checks are the agent's; **every disposition is pending Nuno** (WW-83).
+
+| ID | Finding | Check and evidence | Class | Disposition |
+|---|---|---|---|---|
+| QS-F-13 | `NOT_A_TECHNICIAN` on every assignment in the WW-22 stack: `findOperatorMembersByRole` read `membership` outside a transaction, so under the V16 row-level security it saw no rows. **Agent error:** an earlier comment on #110 had guessed a different cause | Reproduced on a local e2e stack: `/api/v1/technicians` returned `[]`. A new `ProvisioningIT` test failed before the fix and passed after. Fixed in #157 (`60791a9`); the wrong guess was corrected on #110 | true, fixed; AI error in a PR comment | pending |
+| QS-F-14 | **Agent error:** the agent told Nuno that Francisco's `REQUIRES_NEW` version "breaks the guarantee". A negative control showed `DashboardSnapshotIT` cannot tell the two versions apart | Negative control run locally; the claim was corrected to Nuno and in #157, and the javadoc reworded | AI error, caught before merge | pending |
+| QS-F-15 | The new Members table (WW-22) made the client area 227 px wider than a 360 px phone. The first fix, a scroll wrapper only, left 186 px | Measured element by element at 360 px; the fix needs both `table-wrap` and `min-width: 0`. e2e 121/121 with `--retries=0`; #157 (`e6d0158`) | true, fixed | pending |
+| QS-F-16 | `DashboardSnapshotIT` created its client with a plain insert, which V16's row-level security refuses | Fixed with `OrganizationFixtures` in the system scope (#157, `9257a2c`) | true, fixed | pending |
+| QS-F-17 | Three e2e tests of #112 had failed since before the update. They were tests that didn't follow the sectioned fleet area and the new "Accounts" list (substring name match), not product defects | CI run 50087557432 compared with the earlier runs 50033853334 and 50030939863; fixed in #161; local e2e 127/127 with `--retries=0` | true, fixed (proposed in #161) | pending |
+| QS-F-18 | After a PR's base was changed to `main`, GitHub dismissed Nuno's approval ("The merge-base changed after approval") and kept a stale base, so the merge stayed blocked | Timeline of #120 and #110. Resolved with "Update branch" (content unchanged, `git diff` empty), a new CI run and a new approval | process finding | pending |
+| QS-F-19 | The MQTT flake (`TelemetryFaultTicketIT`, broker disconnect) recurred on #110 and needed a re-run | Run 50081496390, re-run green. #153 (open) addresses the publish-before-subscribe cause; this disconnect may be a second cause | possible flake, open | pending |
+| QS-F-20 | EXP-I5-MAINT-01 F-01: mutation responses of tickets return `vehicleIdentifier`, `timeLeftSeconds` and `nearDeadline` as `null` | `qa/exploratory/EXP-I5-MAINT-01/evidence/observations.txt` | candidate defect; human reproduction pending (D18) | pending |
+| QS-F-21 | EXP-I5-MAINT-02 F-02: Fleet → Vehicles and Fleet → Maintenance are wider than a 360 px phone (+393 px, +498 px) | `qa/exploratory/EXP-I5-MAINT-02/evidence/observations.txt`; whether this is a defect depends on Q-03 (does the fleet area need to work on a phone?) | candidate defect; human reproduction pending (D18) | pending |
+| QS-F-22 | The WW-116 spec said every version conflict on assignment gives 409. The code answers 200 to a repeat of the same assignment, on purpose | `TicketService.assign`; `TicketApiIT` covers it; spec text proposed in #158 | spec gap | pending |
+| QS-F-23 | #123 re-review: the code points of review 6381123604 are closed. Left are 6 conflicts, `AccountGuard` from #112, and V22, which must follow the WW-91 stack's V19–V21 | Code read at `20191f7`; `git merge-tree` against `00183cf`; the symbols of CI run 50055264028 checked against `main`; posted on #123 | true, open with the author | pending |
+| QS-F-24 | The WW-91 stack conflicts with `main` in 28 files (about 70 hunks). The agent tried the merge locally, judged it needed the author's decisions, aborted it and pushed nothing | Local `git merge --no-commit origin/main`, then `--abort`; analysis posted on #121 | open, Francisco | pending |
+| QS-F-25 | The Xray checklist in the session scratchpad was lost when the scratchpad was cleared, and was rebuilt from Jira (143 Tests) and the code's tags | Rebuilt checklist: 43 Tests with scenarios on `main`, 55 only in PRs, 15 with no scenario | process finding | pending |
+| QS-F-26 | WW-118 spec: `TripEndFacts` carries the full-hub extension as a boolean, but R-2 needs the moment it was granted | Spec #159, Q-01; 10 oracle examples checked against the formula with a script | design question, Afonso | pending |
+
+**Measures for §6.6 (this part):**
+- 2 agent errors (QS-F-13, QS-F-14). One reached a PR comment and was corrected there; the other was caught before merge.
+- e2e always run with `--retries=0`.
+- Specs drafted: 2, both not approved.
+- Exploratory sessions: 2, with 2 candidate findings left for a human to reproduce.
+
+## 17. WW-91 implementation (2026-12-12)
 
 Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #114, asked by the implementer, on a specification that was still not approved (§2.3). Four read-only subagents (concurrency, security, architecture, test quality) and one Codex review checked it. Nothing here is a human approval; every disposition stays **pending**.
 
@@ -294,7 +349,7 @@ Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #114, asked b
 | W91-F-07 | A retired, still allocated vehicle can be placed at a hub | not changed: WW-105 behaviour, open question | pending |
 | W91-F-08 | A telemetry fault reading can fail and be redelivered when a lifecycle operation overlaps it | not changed, documented in the handoff | pending |
 
-## 17. WW-13 implementation (2026-12-12)
+## 18. WW-13 implementation (2026-12-12)
 
 Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #116, asked by the implementer, on a specification and plan that were still not approved (§2.3). Four read-only subagents (architecture, concurrency, security, test quality) and one Codex review checked it. Nothing here is a human approval; every disposition stays **pending**.
 
@@ -307,7 +362,7 @@ Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #116, asked b
 | W13-F-05 | A vehicle returning to the pool during a waiting request is not counted; a request of thousands of vehicles would exhaust the lock table | not changed, documented | pending |
 | W13-F-06 | Design cases not executed: allocation against initial placement, mixed-load lock watch | not done, listed in traceability | pending |
 
-## 18. Cross-story audit of the I4 work (2026-12-13)
+## 19. Cross-story audit of the I4 work (2026-12-13)
 
 Claude Code (Sonnet 5.5) audited the nine I4 pull requests together, asked by the implementer, and changed code, tests and documents on the branch that owns each problem. Read-only subagents (architecture, frontend, performance and database, test quality, security, concurrency, then two reviewers of the changes) and one Codex review checked it. Nothing here is a human approval and the §2.3 deviation still stands; every disposition is **pending**.
 

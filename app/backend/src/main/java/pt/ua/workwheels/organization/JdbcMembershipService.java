@@ -289,7 +289,8 @@ public class JdbcMembershipService implements MembershipService {
             boolean eligible =
                     jdbc.sql(
                                     """
-                                    SELECT a.status = 'ACTIVE' AND coalesce(o.kind, 'OPERATOR') = 'OPERATOR'
+                                    SELECT a.status = 'ACTIVE' AND NOT a.admin_ever_granted
+                                        AND coalesce(o.kind, 'OPERATOR') = 'OPERATOR'
                                     FROM account a LEFT JOIN organization o ON o.id = a.organization_id
                                     WHERE a.subject = ? FOR UPDATE OF a\
                                     """)
