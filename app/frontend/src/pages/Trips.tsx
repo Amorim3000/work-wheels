@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
+import {
+  dismiss,
+  loadReminderState,
+  msUntilNextReminder,
+  observeTrip,
+  overtimeMinutes,
+  saveReminderState,
+  visibleReminder,
+} from "./overtimeReminder";
 
 interface Hub {
   id: string;
@@ -34,6 +43,8 @@ interface Alternative {
   distanceMeters: number;
 }
 
+const sessionStore = () => (typeof window === "undefined" ? undefined : window.sessionStorage);
+
 const localTime = (instant: string) =>
   new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(instant));
 
@@ -47,8 +58,21 @@ export function Trips() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reminder, setReminder] = useState(() => loadReminderState(sessionStore()));
   // One key per request the employee means: repeating it resumes the same booking and deposit.
   const immediateKey = useRef<string | null>(null);
+
+  /** Every server read of the active trip goes through here, so reminders follow the same data. */
+  const applyTrip = useCallback((next: Trip | null) => {
+    setTrip(next);
+    setReminder((state) => observeTrip(state, next));
+  }, []);
+
+  const refreshTrip = useCallback(() => {
+    void api<Trip | null>("/api/v1/trips/active")
+      .then(applyTrip)
+      .catch(() => undefined);
+  }, [applyTrip]);
 
   const load = useCallback(async () => {
     try {
@@ -59,25 +83,30 @@ export function Trips() {
       ]);
       setHubs(hubRows);
       setBookings(bookingRows.items.filter((b) => b.status === "CONFIRMED"));
-      setTrip(active);
+      applyTrip(active);
       if (hubRows.length && !hubId) setHubId(hubRows[0].id);
     } catch {
       setError("Could not load trips and hubs.");
     }
-  }, [hubId]);
+  }, [hubId, applyTrip]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      void api<Trip | null>("/api/v1/trips/active")
-        .then(setTrip)
-        .catch(() => undefined);
-    }, 30_000);
+    const timer = window.setInterval(refreshTrip, 30_000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [refreshTrip]);
+
+  // Re-read when the next 15-minute reminder is due rather than up to 30 seconds later.
+  useEffect(() => {
+    if (reminder.current === null) return;
+    const timer = window.setTimeout(refreshTrip, msUntilNextReminder(reminder.current, Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [reminder.current, refreshTrip]);
+
+  useEffect(() => saveReminderState(sessionStore(), reminder), [reminder]);
 
   async function start(bookingId: string) {
     setBusy(true);
@@ -85,7 +114,7 @@ export function Trips() {
     setMessage(null);
     try {
       const started = await api<Trip>(`/api/v1/bookings/${bookingId}/trip`, { method: "POST" });
-      setTrip(started);
+      applyTrip(started);
     } catch (e) {
       setError(e instanceof ApiError ? startMessage(e.code) : "Could not start the trip.");
     } finally {
@@ -107,7 +136,7 @@ export function Trips() {
         body: { hubId, type: form.get("type"), durationMinutes: Number(form.get("duration")) },
       });
       immediateKey.current = null;
-      setTrip(result);
+      applyTrip(result);
     } catch (err) {
       if (!outcomeUnknown(err)) immediateKey.current = null;
       setError(err instanceof ApiError ? startMessage(err.code) : "Could not start immediate use.");
@@ -125,7 +154,7 @@ export function Trips() {
     try {
       await api<Trip>(`/api/v1/trips/${trip.id}/end`, { method: "POST", body: { hubId } });
       setConfirmingEnd(false);
-      setTrip(null);
+      applyTrip(null);
       setMessage("Trip completed. Your deposit release is being processed.");
       await load();
     } catch (e) {
@@ -141,6 +170,8 @@ export function Trips() {
       setBusy(false);
     }
   }
+
+  const shownReminder = trip ? visibleReminder(reminder) : null;
 
   return (
     <section className="panel" aria-label="Trips">
@@ -161,6 +192,19 @@ export function Trips() {
           <p>
             Vehicle {trip.vehicleIdentifier}. Planned end {localTime(trip.plannedEnd)}.
           </p>
+          {shownReminder && (
+            <div className="trip-warning overtime-reminder" role="alert">
+              <p>
+                {overtimeMinutes(shownReminder, trip.returnBy) === 0
+                  ? `Overtime has started: your return was due at ${trip.returnBy ? localTime(trip.returnBy) : localTime(trip.plannedEnd)}.`
+                  : `Overtime reminder: your return was due at ${trip.returnBy ? localTime(trip.returnBy) : localTime(trip.plannedEnd)}, ${overtimeMinutes(shownReminder, trip.returnBy)} minutes ago.`}{" "}
+                Please return the vehicle as soon as possible.
+              </p>
+              <button type="button" className="secondary" onClick={() => setReminder(dismiss)}>
+                Dismiss reminder
+              </button>
+            </div>
+          )}
           {trip.warnings.map((warning) => (
             <p key={warning.code} className="trip-warning" role="status" aria-live="polite">
               {warning.code === "END_APPROACHING"

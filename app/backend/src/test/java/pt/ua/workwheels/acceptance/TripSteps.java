@@ -250,6 +250,17 @@ public class TripSteps {
         remember(api.send("GET", "/api/v1/trips/" + tripId, null));
     }
 
+    /** The default 10-minute grace (BR13) separates the planned end from the return-by time. */
+    @When("the trip has been in overtime for {int} minutes and {int} seconds")
+    public void inOvertime(int minutes, int seconds) {
+        organizations.system(() ->
+                jdbc.sql(
+                                "UPDATE trip SET planned_end=now() - make_interval(mins => ?, secs => ?) WHERE id=?::uuid")
+                        .params(minutes + 10, seconds, tripId)
+                        .update());
+        remember(api.send("GET", "/api/v1/trips/" + tripId, null));
+    }
+
     // ---- results -------------------------------------------------------------------------------
 
     @Then("the trip answer is {int} with trip status {string}")
@@ -389,6 +400,20 @@ public class TripSteps {
         Instant planned = Instant.parse(JsonPath.read(api.last().body(), "$.plannedEnd"));
         assertThat(Instant.parse(JsonPath.read(api.last().body(), "$.warnings[0].returnBy")))
                 .isEqualTo(planned.plus(Duration.ofMinutes(grace)));
+    }
+
+    @Then("the trip reminds about overtime {int} minutes after the return-by time")
+    public void remindsAboutOvertime(int minutes) {
+        String body = api.last().body();
+        assertThat(JsonPath.<List<String>>read(body, "$.warnings[*].code"))
+                .containsExactly("RETURN_BY", "OVERTIME_RUNNING");
+        Instant returnBy = Instant.parse(JsonPath.read(body, "$.returnBy"));
+        assertThat(returnBy)
+                .isEqualTo(
+                        Instant.parse(JsonPath.read(body, "$.plannedEnd"))
+                                .plus(Duration.ofMinutes(10)));
+        assertThat(Instant.parse(JsonPath.read(body, "$.warnings[1].at")))
+                .isEqualTo(returnBy.plus(Duration.ofMinutes(minutes)));
     }
 
     // ---- helpers -------------------------------------------------------------------------------

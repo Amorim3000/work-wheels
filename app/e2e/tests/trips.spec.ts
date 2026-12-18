@@ -345,3 +345,63 @@ const ledger = (vehicle: string) =>
   )
     .trim()
     .split("\n");
+
+// BR13, PO decision Q88-9 (PR #126, 2026-12-17): in-app reminders every 15 minutes while overtime runs.
+test("employee in overtime gets one accessible reminder every 15 minutes", async ({
+  page,
+}) => {
+  const start = Date.now();
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const returnBy = start - 60_000;
+  let reminderAt = returnBy;
+  const overtimeTrip = () => ({
+    ...activeTrip,
+    plannedEnd: iso(returnBy - 10 * 60_000),
+    returnBy: iso(returnBy),
+    warnings: [
+      {
+        code: "RETURN_BY",
+        at: iso(returnBy - 10 * 60_000),
+        returnBy: iso(returnBy),
+      },
+      {
+        code: "OVERTIME_RUNNING",
+        at: iso(reminderAt),
+        returnBy: iso(returnBy),
+      },
+    ],
+  });
+  await page.clock.install({ time: start });
+  await page.route("**/api/v1/hubs", (route) =>
+    route.fulfill({ json: [{ id: hubId, name: "Campus Hub" }] }),
+  );
+  await page.route("**/api/v1/bookings", (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await page.route("**/api/v1/trips/active", (route) =>
+    route.fulfill({ json: overtimeTrip() }),
+  );
+
+  await signInAs(page, "EMPLOYEE");
+  await page.goto("/app/employee");
+  const reminder = panel(page).getByRole("alert");
+  await expect(reminder).toContainText("Overtime has started");
+  await accessible(page);
+
+  await reminder.getByRole("button", { name: "Dismiss reminder" }).click();
+  await expect(reminder).toHaveCount(0);
+  // The 30-second re-reads return the same reminder: it is not shown again.
+  await page.clock.fastForward(60_000);
+  await expect(reminder).toHaveCount(0);
+
+  reminderAt = returnBy + 15 * 60_000;
+  await page.clock.fastForward(14 * 60_000);
+  await expect(reminder).toContainText("15 minutes ago");
+  await expect(reminder).toHaveCount(1);
+  await accessible(page);
+
+  await reminder.getByRole("button", { name: "Dismiss reminder" }).click();
+  await page.reload();
+  await expect(panel(page).getByText("Your return is overdue.")).toBeVisible();
+  await expect(reminder).toHaveCount(0);
+});

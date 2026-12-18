@@ -72,3 +72,15 @@ Feature: End a trip at a hub (WW-88)
     Then the trip warns "END_APPROACHING"
     When 0 minutes are left until the planned end
     Then the trip warns "RETURN_BY" with the end of the 10 minute grace
+
+  # BR13 and PO decision Q88-9 (PR #126, 2026-12-17): in-app reminders every 15 minutes while overtime runs.
+  @TEST_WW-95 @BR13 @Q88-9
+  Scenario: While overtime runs the employee is reminded every 15 minutes
+    When the trip has been in overtime for 0 minutes and 30 seconds
+    Then the trip reminds about overtime 0 minutes after the return-by time
+    When the trip has been in overtime for 14 minutes and 30 seconds
+    Then the trip reminds about overtime 0 minutes after the return-by time
+    When the trip has been in overtime for 15 minutes and 30 seconds
+    Then the trip reminds about overtime 15 minutes after the return-by time
+    When the trip has been in overtime for 31 minutes and 0 seconds
+    Then the trip reminds about overtime 30 minutes after the return-by time

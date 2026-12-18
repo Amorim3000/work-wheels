@@ -30,4 +30,33 @@ class ReturnTimingTest {
         assertFalse(ReturnTiming.overtimeRunning(returnBy, returnBy));
         assertTrue(ReturnTiming.overtimeRunning(returnBy.plusMillis(1), returnBy));
     }
+
+    @Test
+    void overtimeRemindersStartWithOvertimeAndRepeatEveryFifteenMinutes() {
+        Instant returnBy = END.plus(Duration.ofMinutes(10));
+
+        assertTrue(ReturnTiming.currentOvertimeReminder(returnBy, returnBy).isEmpty());
+        assertTrue(
+                ReturnTiming.currentOvertimeReminder(returnBy.minusSeconds(1), returnBy).isEmpty());
+        assertTrue(ReturnTiming.currentOvertimeReminder(returnBy, null).isEmpty());
+        assertEquals(
+                returnBy,
+                ReturnTiming.currentOvertimeReminder(returnBy.plusNanos(1), returnBy)
+                        .orElseThrow());
+        assertEquals(
+                returnBy,
+                ReturnTiming.currentOvertimeReminder(
+                                returnBy.plus(Duration.ofMinutes(15)).minusNanos(1), returnBy)
+                        .orElseThrow());
+        assertEquals(
+                returnBy.plus(Duration.ofMinutes(15)),
+                ReturnTiming.currentOvertimeReminder(
+                                returnBy.plus(Duration.ofMinutes(15)), returnBy)
+                        .orElseThrow());
+        assertEquals(
+                returnBy.plus(Duration.ofMinutes(30)),
+                ReturnTiming.currentOvertimeReminder(
+                                returnBy.plus(Duration.ofMinutes(44)).plusSeconds(59), returnBy)
+                        .orElseThrow());
+    }
 }

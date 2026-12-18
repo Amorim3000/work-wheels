@@ -68,6 +68,51 @@ class TripReadServiceTest {
                         .anyMatch(warning -> warning.code().equals("OVERTIME_RUNNING")));
     }
 
+    @Test
+    void overtimeWarningCarriesTheReminderInForceSoItRepeatsEveryFifteenMinutes() {
+        Instant plannedEnd = Instant.parse("2026-10-01T10:00:00Z");
+        Trip trip = activeTrip(plannedEnd);
+        Instant returnBy = plannedEnd.plusSeconds(600);
+
+        assertEquals(returnBy, overtimeAt(trip, returnBy.plusNanos(1)));
+        assertEquals(returnBy, overtimeAt(trip, returnBy.plusSeconds(15 * 60 - 1)));
+        assertEquals(
+                returnBy.plusSeconds(15 * 60), overtimeAt(trip, returnBy.plusSeconds(15 * 60)));
+        assertEquals(
+                returnBy.plusSeconds(45 * 60), overtimeAt(trip, returnBy.plusSeconds(50 * 60)));
+        assertNull(overtimeAt(trip, returnBy));
+    }
+
+    @Test
+    void overtimeRemindersFollowTheFullHubExtensionAndStopOnceTheTripIsOverdue() {
+        Instant plannedEnd = Instant.parse("2026-10-01T10:00:00Z");
+        Trip extended = activeTrip(plannedEnd).extendAtFullHub(plannedEnd.plusSeconds(300));
+        Instant extendedReturnBy = plannedEnd.plusSeconds(25 * 60);
+
+        assertNull(overtimeAt(extended, plannedEnd.plusSeconds(20 * 60)));
+        assertEquals(extendedReturnBy, overtimeAt(extended, extendedReturnBy.plusSeconds(1)));
+        assertNull(overtimeAt(extended.markOverdue(), extendedReturnBy.plusSeconds(3600)));
+    }
+
+    private static Instant overtimeAt(Trip trip, Instant now) {
+        TripStore trips = mock(TripStore.class);
+        FleetApi fleet = mock(FleetApi.class);
+        when(trips.findByIdForOwner(trip.id(), trip.subject())).thenReturn(Optional.of(trip));
+        when(trips.bookedDurations(List.of(trip.bookingId())))
+                .thenReturn(Map.of(trip.bookingId(), Duration.ofMinutes(30)));
+        when(fleet.findById(trip.vehicleId())).thenReturn(Optional.empty());
+        var view =
+                new TripReadService(trips, fleet, Clock.fixed(now, ZoneOffset.UTC))
+                        .findMine(trip.id(), trip.subject())
+                        .orElseThrow();
+        var overtime =
+                view.warnings().stream().filter(w -> w.code().equals("OVERTIME_RUNNING")).toList();
+        assertTrue(overtime.size() <= 1, "one overtime reminder at a time");
+        if (overtime.isEmpty()) return null;
+        assertEquals(view.returnBy(), overtime.getFirst().returnBy());
+        return overtime.getFirst().at();
+    }
+
     private static Trip activeTrip(Instant plannedEnd) {
         Instant start = plannedEnd.minusSeconds(1800);
         return Trip.starting(

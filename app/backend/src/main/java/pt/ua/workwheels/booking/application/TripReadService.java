@@ -64,8 +64,11 @@ public class TripReadService {
                                 returnBy));
             if (!now.isBefore(trip.plannedEnd()))
                 warnings.add(new TripView.Warning("RETURN_BY", trip.plannedEnd(), returnBy));
-            if (ReturnTiming.overtimeRunning(now, returnBy))
-                warnings.add(new TripView.Warning("OVERTIME_RUNNING", returnBy, returnBy));
+            // Q88-9: `at` is the reminder in force, so it changes every 15 minutes of overtime.
+            ReturnTiming.currentOvertimeReminder(now, returnBy)
+                    .ifPresent(reminder ->
+                            warnings.add(
+                                    new TripView.Warning("OVERTIME_RUNNING", reminder, returnBy)));
         }
         return new TripView(
                 trip.id(),
