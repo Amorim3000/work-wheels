@@ -72,8 +72,6 @@ public class ApiClient {
             request.header("Authorization", "Bearer " + token);
         } else if (persona != null) {
             request.header("Authorization", "Bearer " + persona.token());
-        } else if (token != null) {
-            request.header("Authorization", "Bearer " + token);
         }
         if (jsonBody == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
