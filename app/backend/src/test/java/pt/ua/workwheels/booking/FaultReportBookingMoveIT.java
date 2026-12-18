@@ -32,9 +32,9 @@ import pt.ua.workwheels.support.TestTokens;
 
 /**
  * WW-32 AC2 and AC4 (T009): a blocking fault report moves the vehicle's future bookings to an
- * equivalent vehicle before the report is answered; without one the booking stays and its owner is
- * told in the app. The periodic sweep is pushed out of the test's reach, so a move seen here comes
- * from the fault itself, not from the sweep.
+ * equivalent vehicle right after it is stored (on a background thread, so the request never holds
+ * two connections); without one the booking stays and its owner is told in the app. The periodic
+ * sweep is pushed out of the test's reach, so a move seen here comes from the fault itself.
  */
 @SpringBootTest(properties = "work-wheels.booking.reassignment-sweep-ms=86400000")
 @AutoConfigureMockMvc
@@ -119,6 +119,19 @@ class FaultReportBookingMoveIT {
                 .getContentAsString();
     }
 
+    /**
+     * The booking's vehicle once it differs from {@code from}, waiting up to 10 s; else the last.
+     */
+    private String vehicleOnceMovedFrom(String id, String from) throws Exception {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        String identifier = JsonPath.read(booking(id), "$.vehicle.identifier");
+        while (identifier.equals(from) && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+            identifier = JsonPath.read(booking(id), "$.vehicle.identifier");
+        }
+        return identifier;
+    }
+
     private void report(String identifier, String category, int expected) throws Exception {
         mvc.perform(
                         post("/api/v1/fault-reports")
@@ -131,8 +144,7 @@ class FaultReportBookingMoveIT {
     }
 
     @Test
-    void ac2ABlockingFaultMovesTheFutureBookingToAnEquivalentVehicleBeforeTheAnswer()
-            throws Exception {
+    void ac2ABlockingFaultMovesTheFutureBookingToAnEquivalentVehicle() throws Exception {
         String first = bike();
         String second = bike();
         String id = book();
@@ -140,8 +152,9 @@ class FaultReportBookingMoveIT {
 
         report(booked, "BRAKES", 201);
 
+        String movedTo = vehicleOnceMovedFrom(id, booked);
         String after = booking(id);
-        assertThat((String) JsonPath.read(after, "$.vehicle.identifier"))
+        assertThat(movedTo)
                 .as("moved to the other bike of the same hub and type")
                 .isEqualTo(booked.equals(first) ? second : first);
         assertThat((String) JsonPath.read(after, "$.status")).isEqualTo("CONFIRMED");
@@ -191,7 +204,8 @@ class FaultReportBookingMoveIT {
         String id = book();
         String booked = JsonPath.read(booking(id), "$.vehicle.identifier");
         report(booked, "BRAKES", 201);
-        String movedTo = JsonPath.read(booking(id), "$.vehicle.identifier");
+        String movedTo = vehicleOnceMovedFrom(id, booked);
+        assertThat(movedTo).isNotEqualTo(booked);
 
         report(booked, "BRAKES", 200);
 

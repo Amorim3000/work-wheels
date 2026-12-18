@@ -50,9 +50,20 @@ Local runs on the branch `WW-32-fault-booking-move`, based on `main` at `39f738e
 | `VehicleLifecycleApiIT` (withdrawal published once, after commit) | 15/15 |
 | Fleet, maintenance, booking and telemetry ITs plus the backend unit suite | 1689 tests, 0 failures |
 
+### Correction after CI (same day): the move runs on its own thread
+
+CI run 50356734007 failed `DashboardConcurrencyIT.ac5…`: many simultaneous blocking tickets each ran the reassignment sweep in their own request thread, after commit but while still holding their connection; the sweep needs another one, and the pool (10) starved ("Connection is not available… active=10, waiting=15"). `VehicleWithdrawnListener` now hands a `BLOCKED` withdrawal to one background thread; requests that arrive while a run is queued share it. Deactivation and retirement (WW-91) keep their synchronous call, unchanged.
+
+| Check (after the correction) | Result |
+|---|---|
+| `DashboardConcurrencyIT` (the CI failure) | 3/3 |
+| `FaultReportBookingMoveIT` (now waits up to 10 s for the move) | 4/4 |
+| Fleet, maintenance, booking, telemetry and reporting ITs, `AcceptanceIT`, backend unit suite | 1746 tests, 0 failures |
+| Negative control repeated: publication removed | `FaultReportBookingMoveIT` fails 2 of 4 (the move and the repeated-report test), each after the 10 s wait |
+
 ### Negative control (code restored afterwards)
 
-- The `VehicleWithdrawn(BLOCKED)` publication commented out of `VehicleService.markUnderMaintenanceUnlessInUse`: `FaultReportBookingMoveIT` fails 1 of 4, `ac2ABlockingFaultMovesTheFutureBookingToAnEquivalentVehicleBeforeTheAnswer` (the booking stays on the faulty vehicle until the next sweep). The other three pass either way: AC4's warning, the cosmetic case and the repeated report do not depend on the new publication.
+- The `VehicleWithdrawn(BLOCKED)` publication commented out of `VehicleService.markUnderMaintenanceUnlessInUse`: `FaultReportBookingMoveIT` fails 1 of 4, `ac2ABlockingFaultMovesTheFutureBookingToAnEquivalentVehicleBeforeTheAnswer` (the booking stays on the faulty vehicle until the next sweep). The other three (in that first version) pass either way: AC4's warning, the cosmetic case and the repeated report do not depend on the new publication.
 
 ### Not done
 

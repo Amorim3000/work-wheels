@@ -237,8 +237,16 @@ public class BookingSteps {
     }
 
     @Then("my booking is now on another vehicle and shows no warning")
-    public void bookingMovedWithoutWarning() {
+    public void bookingMovedWithoutWarning() throws InterruptedException {
+        // The move runs on a background thread right after the fault is stored (WW-32).
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
         api.send("GET", "/api/v1/bookings/" + faultBookingId, null);
+        while (faultBookedIdentifier.equals(
+                        JsonPath.read(api.last().body(), "$.vehicle.identifier"))
+                && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+            api.send("GET", "/api/v1/bookings/" + faultBookingId, null);
+        }
         assertThat(api.last().statusCode()).isEqualTo(200);
         assertThat((String) JsonPath.read(api.last().body(), "$.vehicle.identifier"))
                 .isNotEqualTo(faultBookedIdentifier);

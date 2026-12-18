@@ -365,7 +365,8 @@ public class VehicleService {
                         cause.actorSubject(),
                         cause.ticketId());
         // WW-32 AC2/AC4 (and WW-28 AC2/AC3): a blocking fault tells booking after commit, like a
-        // deactivation, so the vehicle's future bookings move now instead of at the next sweep.
+        // deactivation, so the vehicle's future bookings move now instead of at the next sweep
+        // (booking runs that move on its own thread, see VehicleWithdrawnListener).
         if (next != current) {
             withdrawn(saved, VehicleWithdrawn.Reason.BLOCKED);
         }
