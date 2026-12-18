@@ -1,9 +1,21 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
 import { Bookings } from "./Bookings";
+import { useBusy } from "../useBusy";
+import { DepartmentsPanel } from "./Departments";
+import { useNav } from "../nav";
+import { SectionedArea } from "./Sections";
+import { VehicleInventory, type Vehicle } from "./Vehicles";
+import { HubsPanel } from "./Hubs";
+import { RulesOfUsePanel } from "./RulesOfUse";
+import { FleetDashboard } from "./Dashboard";
+import { isPlainClick } from "../links";
+import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
+import { FaultReportForm } from "./FaultReport";
 
 interface Org {
   id: string;
@@ -19,7 +31,7 @@ function useDemo(path: string) {
   useEffect(() => {
     api<Demo>(path)
       .then(setData)
-      .catch((e: ApiError) => setError(e.code));
+      .catch((e) => setError(e instanceof ApiError ? e.code : "NETWORK_ERROR"));
   }, [path]);
   return { data, error };
 }
@@ -55,7 +67,8 @@ function Stats({ path, title }: { path: string; title: string }) {
   );
 }
 
-function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
+function InviteForm({ roles, orgs, onInvited }: { roles: string[]; orgs?: Org[]; onInvited?: () => void }) {
+  const [busy, run] = useBusy();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState(roles[0]);
@@ -65,6 +78,10 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await run(invite);
+  }
+
+  async function invite() {
     setResult(null);
     try {
       await api("/api/v1/invitations", {
@@ -74,6 +91,7 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
       setResult({ ok: true, text: `Invitation sent to ${email}.` });
       setEmail("");
       setName("");
+      onInvited?.();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "ERROR";
       setResult({
@@ -134,7 +152,7 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
           {result.text}
         </p>
       )}
-      <button>Send invitation</button>
+      <button aria-disabled={busy}>Send invitation</button>
     </form>
   );
 }
@@ -171,30 +189,59 @@ function CreateOrg({ onCreated }: { onCreated: () => void }) {
   );
 }
 
-function Orgs({ orgs }: { orgs: Org[] }) {
+function Orgs({ orgs, error }: { orgs: Org[]; error: string | null }) {
   return (
     <section className="panel" aria-label="Organizations">
       <h2>Organizations</h2>
-      <ul>
-        {orgs.map((o) => (
-          <li key={o.id}>
-            {o.name} <span className="muted">({o.kind.toLowerCase()})</span>
-          </li>
-        ))}
-      </ul>
+      {error ? (
+        <p role="alert" className="error">
+          Unavailable ({error})
+        </p>
+      ) : orgs.length === 0 ? (
+        <p className="muted">No organizations yet.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Kind</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orgs.map((o) => (
+                <tr key={o.id}>
+                  <td>{o.name}</td>
+                  <td>
+                    <span className="badge">{o.kind.charAt(0) + o.kind.slice(1).toLowerCase()}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
 
+/** The organizations, and the error code when they could not be read: a failed read is never an empty list (ADR 0013). */
 function useOrgs() {
   const [orgs, setOrgs] = useState<Org[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const reload = () => {
     api<Org[]>("/api/v1/organizations")
-      .then(setOrgs)
-      .catch(() => setOrgs([]));
+      .then((list) => {
+        setOrgs(list);
+        setError(null);
+      })
+      .catch((e) => {
+        setOrgs([]);
+        setError(e instanceof ApiError ? e.code : "NETWORK_ERROR");
+      });
   };
   useEffect(reload, []);
-  return { orgs, reload };
+  return { orgs, error, reload };
 }
 
 /** A link inside an area: client-side like the primary navigation, but a plain link when opened in a new tab. */
@@ -204,8 +251,7 @@ function SectionLink({ to, current, children }: { to: string; current: boolean; 
       href={to}
       aria-current={current ? "page" : undefined}
       onClick={(e) => {
-        // Ctrl/Cmd/Shift/Alt-click and middle-click keep the browser's own behaviour (new tab or window).
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (!isPlainClick(e)) return;
         e.preventDefault();
         window.history.pushState({}, "", to);
         window.dispatchEvent(new PopStateEvent("popstate"));
@@ -216,51 +262,154 @@ function SectionLink({ to, current, children }: { to: string; current: boolean; 
   );
 }
 
-/** Title and section navigation of the Fleet area; the primary navigation keeps its single Fleet link. */
-function FleetHeader({ current }: { current: "overview" | "tickets" }) {
+/**
+ * Real counts of the fleet (vehicles and client organizations) and shortcuts to the other sections. The Overview only
+ * reads: every form lives in its own section, so nothing is entered in two places.
+ */
+function FleetOverview({ orgs, orgsError }: { orgs: Org[]; orgsError: string | null }) {
+  const { go } = useNav();
+  const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<Vehicle[]>("/api/v1/vehicles")
+      .then(setVehicles)
+      .catch((e) => setError(e instanceof ApiError ? e.code : "NETWORK_ERROR"));
+  }, []);
+  const count = (state: string) => vehicles?.filter((v) => v.state === state).length ?? 0;
+  const tiles = vehicles && [
+    ["Vehicles", vehicles.length],
+    ["Available", count("AVAILABLE")],
+    ["Inactive", vehicles.filter((v) => !v.active).length],
+    ["In maintenance", count("MAINTENANCE")],
+    ["Client organizations", orgsError ? "Unavailable" : orgs.filter((o) => o.kind === "CLIENT").length],
+  ];
   return (
     <>
-      <h1>Fleet operations</h1>
-      <nav aria-label="Fleet sections" className="subnav">
-        <SectionLink to="/app/fleet" current={current === "overview"}>
-          Overview
-        </SectionLink>
-        <SectionLink to="/app/fleet/tickets" current={current === "tickets"}>
-          Maintenance
-        </SectionLink>
-      </nav>
+      <section className="panel" aria-label="Fleet summary">
+        <h2>Summary</h2>
+        {error && (
+          <p role="alert" className="error">
+            Unavailable ({error})
+          </p>
+        )}
+        {tiles && (
+          <dl className="stats">
+            {tiles.map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
+      <section className="panel" aria-label="Quick actions">
+        <h2>Quick actions</h2>
+        <div className="actions">
+          <button onClick={() => go("/app/fleet/vehicles")}>Manage vehicles</button>
+          <button className="secondary" onClick={() => go("/app/fleet/tickets")}>
+            Maintenance tickets
+          </button>
+          <button className="secondary" onClick={() => go("/app/fleet/organizations")}>
+            Add an organization
+          </button>
+          <button className="secondary" onClick={() => go("/app/fleet/people")}>
+            Invite a user
+          </button>
+        </div>
+      </section>
     </>
   );
 }
 
-export function FleetTicketsPage() {
-  return (
-    <>
-      <FleetHeader current="tickets" />
-      <MaintenanceTickets />
-    </>
-  );
+function FleetRoleTargets() {
+  const { hasRole } = useSession();
+  return hasRole("ROLE_ADMIN") ? null : <RoleTargetsPanel />;
 }
 
 export function FleetArea() {
-  const { orgs, reload } = useOrgs();
+  const { orgs, error: orgsError, reload } = useOrgs();
+  // While a vehicle save is in flight the side menu is held: leaving the section would drop its answer.
+  const [saving, setSaving] = useState(false);
   return (
-    <>
-      <FleetHeader current="overview" />
-      <Stats path="/api/v1/demo/fleet" title="Fleet overview" />
-      <CreateOrg onCreated={reload} />
-      <Orgs orgs={orgs} />
-      <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
-    </>
+    <SectionedArea
+      locked={saving}
+      base="/app/fleet"
+      title="Fleet operations"
+      navLabel="Fleet sections"
+      sections={[
+        {
+          slug: "",
+          label: "Overview",
+          summary: "The state of the fleet at a glance.",
+          element: (
+            <>
+              <FleetDashboard
+                ticketsLink={
+                  <SectionLink to="/app/fleet/tickets" current={false}>
+                    View the ticket list
+                  </SectionLink>
+                }
+              />
+              <TechnicalMetricsPanel />
+              <FleetOverview orgs={orgs} orgsError={orgsError} />
+            </>
+          ),
+        },
+        {
+          slug: "vehicles",
+          label: "Vehicles",
+          summary: "Register, edit and list the vehicles of the fleet.",
+          element: <VehicleInventory canManage orgs={orgs} orgsError={orgsError} onSavingChange={setSaving} />,
+        },
+        {
+          slug: "tickets",
+          label: "Maintenance",
+          summary: "Open maintenance tickets and assign them to technicians.",
+          element: <MaintenanceTickets />,
+        },
+        {
+          slug: "organizations",
+          label: "Organizations",
+          summary: "The client organizations and hubs the fleet serves.",
+          element: (
+            <>
+              <div className="split">
+                <Orgs orgs={orgs} error={orgsError} />
+                <CreateOrg onCreated={reload} />
+              </div>
+              <HubsPanel orgs={orgs} />
+            </>
+          ),
+        },
+        {
+          slug: "people",
+          label: "People",
+          summary: "Invite Client Managers and Technicians. They receive an email to create their account.",
+          element: (
+            <>
+              <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
+              {/* An administrator who is also a fleet manager does this from the account list. */}
+              <FleetRoleTargets />
+            </>
+          ),
+        },
+      ]}
+    />
   );
 }
 export function ClientArea() {
-  const { orgs } = useOrgs();
+  const { orgs, error } = useOrgs();
+  const [departmentChanges, setDepartmentChanges] = useState(0);
   return (
     <>
       <h1>Client organization</h1>
       <Stats path="/api/v1/demo/client" title="Organization overview" />
-      <Orgs orgs={orgs} />
+      <VehicleInventory orgs={orgs} />
+      <TechnicalMetricsPanel />
+      <Orgs orgs={orgs} error={error} />
+      <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
+      <RulesOfUsePanel reloadKey={departmentChanges} />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
   );
@@ -270,6 +419,7 @@ export const EmployeeArea = () => (
     <h1>My mobility</h1>
     <Stats path="/api/v1/demo/employee" title="Available vehicles" />
     <Bookings />
+    <FaultReportForm />
   </>
 );
 export const TechnicianArea = () => (
@@ -280,6 +430,7 @@ export const TechnicianArea = () => (
 );
 export function AdminArea() {
   const { me } = useSession();
+  const [invitations, setInvitations] = useState(0);
   return (
     <>
       <h1>Platform administration</h1>
@@ -290,13 +441,14 @@ export function AdminArea() {
           platform; business data stays with the business roles.
         </p>
       </section>
-      <AdminInvite />
+      <AccountsPanel reloadKey={invitations} />
+      <AdminInvite onInvited={() => setInvitations((n) => n + 1)} />
     </>
   );
 }
 
 // The administrator invites Fleet Managers directly and Client Managers into an organization chosen from the list.
-function AdminInvite() {
+function AdminInvite({ onInvited }: { onInvited: () => void }) {
   const { orgs } = useOrgs();
-  return <InviteForm roles={["FLEET_MANAGER", "CLIENT_MANAGER"]} orgs={orgs} />;
+  return <InviteForm roles={["FLEET_MANAGER", "CLIENT_MANAGER"]} orgs={orgs} onInvited={onInvited} />;
 }

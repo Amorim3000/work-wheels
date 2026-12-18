@@ -43,9 +43,25 @@ public interface FleetApi {
     }
 
     /**
-     * Idempotent by identifier (synthetic data loading): returns the existing vehicle untouched,
-     * else registers it allocated to {@code organizationId} (may be null).
+     * WW-35 (BR18): moves a vehicle in MAINTENANCE to AVAILABLE and leaves every other state alone
+     * (a retired vehicle stays retired, a vehicle in use is not touched). The active flag is never
+     * changed: an inactive vehicle becomes available but stays inactive (ADR 0013). The caller
+     * decides that nothing blocks the vehicle any more; this operation only makes the move, with
+     * the vehicle row locked, and joins the caller's transaction when there is one. Returns true
+     * when the vehicle was moved. Unknown ids fail like {@link #markUnderMaintenance}.
+     */
+    boolean releaseFromMaintenance(UUID vehicleId);
+
+    /**
+     * Idempotent by identifier (synthetic data loading only): returns the existing vehicle
+     * untouched, else registers it allocated to {@code organizationId} (may be null) and, when
+     * {@code hubId} is given, places it there under BR11 and activates it. An existing vehicle
+     * whose organization, type, attributes, hub or active flag differ fails the load.
      */
     VehicleRef registerIfAbsent(
-            String identifier, String type, Map<String, String> attributes, UUID organizationId);
+            String identifier,
+            String type,
+            Map<String, String> attributes,
+            UUID organizationId,
+            UUID hubId);
 }

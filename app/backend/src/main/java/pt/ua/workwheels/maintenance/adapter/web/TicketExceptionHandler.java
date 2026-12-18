@@ -13,6 +13,7 @@ import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.maintenance.domain.NotATechnicianException;
 import pt.ua.workwheels.maintenance.domain.TicketNotAssignableException;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
+import pt.ua.workwheels.maintenance.domain.TicketTransitionException;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
 import pt.ua.workwheels.maintenance.domain.TicketVehicleNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketVersionConflictException;
@@ -20,7 +21,12 @@ import pt.ua.workwheels.maintenance.domain.UnresolvedTicketExistsException;
 import pt.ua.workwheels.maintenance.domain.VehicleRetiredException;
 
 /** RFC 9457 Problem Details with a stable {@code code} (see {@link Problems}). */
-@RestControllerAdvice(assignableTypes = {TicketController.class, TechnicianTicketController.class})
+@RestControllerAdvice(
+        assignableTypes = {
+            TicketController.class,
+            TechnicianTicketController.class,
+            FaultReportController.class
+        })
 class TicketExceptionHandler {
     @ExceptionHandler(TicketValidationException.class)
     ResponseEntity<ProblemDetail> validation(TicketValidationException e) {
@@ -58,6 +64,15 @@ class TicketExceptionHandler {
     @ExceptionHandler(TicketNotAssignableException.class)
     ResponseEntity<ProblemDetail> notAssignable(TicketNotAssignableException e) {
         return Problems.response(HttpStatus.CONFLICT, "TICKET_NOT_ASSIGNABLE", e.getMessage());
+    }
+
+    /** WW-35 AC3: the current status is returned, so the client can show what happened. */
+    @ExceptionHandler(TicketTransitionException.class)
+    ResponseEntity<ProblemDetail> invalidTransition(TicketTransitionException e) {
+        ResponseEntity<ProblemDetail> response =
+                Problems.response(HttpStatus.CONFLICT, "TICKET_TRANSITION_INVALID", e.getMessage());
+        response.getBody().setProperty("currentStatus", e.currentStatus().name());
+        return response;
     }
 
     /** The stored version is returned when known, so the client can reload and retry. */

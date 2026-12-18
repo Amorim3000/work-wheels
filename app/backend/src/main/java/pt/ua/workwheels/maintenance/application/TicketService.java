@@ -11,10 +11,14 @@ import java.util.Optional;
 import java.util.UUID;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
+import pt.ua.workwheels.maintenance.api.TicketSummary;
+import pt.ua.workwheels.maintenance.api.TicketSummaryQuery;
 import pt.ua.workwheels.maintenance.domain.FieldError;
 import pt.ua.workwheels.maintenance.domain.NotATechnicianException;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
 import pt.ua.workwheels.maintenance.domain.Ticket;
+import pt.ua.workwheels.maintenance.domain.TicketChange;
+import pt.ua.workwheels.maintenance.domain.TicketEventType;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketOrder;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
@@ -41,7 +45,7 @@ import pt.ua.workwheels.telemetry.api.FaultCategories;
  * index (BR6) stays as the backstop: if it ever refuses the insert, that transaction is gone, and
  * the request is answered from the winner's ticket in a new one, never with an error.
  */
-public class TicketService {
+public class TicketService implements TicketSummaryQuery {
     private static final int ESCALATION_ATTEMPTS = 3;
 
     private final TicketRepository tickets;
@@ -115,9 +119,9 @@ public class TicketService {
      * The technician must hold the TECHNICIAN role in the operator organization. The version makes
      * concurrent edits visible; a retry of an assignment that already took effect (same technician)
      * is answered with the current ticket instead of a conflict, so a lost response can be repeated
-     * safely.
+     * safely. {@code actor} (the operator) is recorded in the ticket's history (WW-35).
      */
-    public Ticket assign(UUID ticketId, String technician, long expectedVersion) {
+    public Ticket assign(UUID ticketId, String technician, long expectedVersion, String actor) {
         if (technician == null || technician.isBlank()) {
             throw new TicketValidationException(
                     List.of(new FieldError("technician", "must not be blank")));
@@ -139,7 +143,10 @@ public class TicketService {
             return current;
         }
         try {
-            return tickets.update(assigned);
+            return tickets.update(
+                    assigned,
+                    new TicketChange(
+                            TicketEventType.ASSIGNED, current.status(), actor, clock.instant()));
         } catch (TicketVersionConflictException lostRace) {
             // An identical request that committed first makes this one a repeat, not a conflict.
             Ticket now = tickets.findById(ticketId).orElseThrow(TicketNotFoundException::new);
@@ -166,18 +173,45 @@ public class TicketService {
                                                     .map(VehicleSnapshot::identifier)
                                                     .orElse(null));
                     Duration timeLeft = Duration.between(now, t.deadline());
-                    // The window of the current priority, so a raised ticket is measured by its new
-                    // window.
-                    boolean near =
-                            t.status() == TicketStatus.OPEN
-                                    && SlaPolicy.isNearDeadline(
-                                            t.deadline().minus(sla.window(t.priority())),
-                                            t.deadline(),
-                                            now,
-                                            nearDeadlineFraction);
-                    return new TicketView(t, identifier, timeLeft, near);
+                    return new TicketView(t, identifier, timeLeft, isNearDeadline(t, now));
                 })
                 .toList();
+    }
+
+    /**
+     * WW-26 ticket panel (W26-D1, W26-D2): every unresolved ticket, the unassigned ones, and every
+     * unresolved ticket (Open, Assigned or In progress) within the SLA time threshold. Read with
+     * one query; vehicles are not looked up.
+     */
+    @Override
+    public TicketSummary summary() {
+        Instant now = clock.instant();
+        List<Ticket> unresolved = tickets.findAllUnresolved();
+        return new TicketSummary(
+                unresolved.size(),
+                unresolved.stream().filter(t -> t.status() == TicketStatus.OPEN).count(),
+                unresolved.stream().filter(t -> isWithinDeadlineThreshold(t, now)).count());
+    }
+
+    /**
+     * The ticket list highlights (WW-116 D1, US3): an unassigned ticket within the SLA time
+     * threshold.
+     */
+    private boolean isNearDeadline(Ticket t, Instant now) {
+        return t.status() == TicketStatus.OPEN && isWithinDeadlineThreshold(t, now);
+    }
+
+    /**
+     * The one time rule shared by the list and the dashboard (WW-116 D1, W26-D1): time left at most
+     * {@code nearDeadlineFraction} of the SLA window of the ticket's current priority, overdue
+     * included, so a raised ticket is measured by its new window. Says nothing about assignment.
+     */
+    private boolean isWithinDeadlineThreshold(Ticket t, Instant now) {
+        return SlaPolicy.isNearDeadline(
+                t.deadline().minus(sla.window(t.priority())),
+                t.deadline(),
+                now,
+                nearDeadlineFraction);
     }
 
     /**
@@ -242,14 +276,21 @@ public class TicketService {
     private OpenResult existing(Ticket stored, Ticket asked, VehicleSnapshot vehicle) {
         Ticket current = stored;
         for (int attempt = 0; attempt < ESCALATION_ATTEMPTS; attempt++) {
-            Ticket raised =
-                    current.escalate(asked.priority(), asked.blocking(), clock.instant(), sla);
+            Instant now = clock.instant();
+            Ticket raised = current.escalate(asked.priority(), asked.blocking(), now, sla);
             if (raised == current) {
                 applyBlock(current, vehicle);
                 return new OpenResult(current, false, false);
             }
             try {
-                Ticket saved = tickets.update(raised);
+                Ticket saved =
+                        tickets.update(
+                                raised,
+                                new TicketChange(
+                                        TicketEventType.ESCALATED,
+                                        current.status(),
+                                        asked.createdBy(),
+                                        now));
                 applyBlock(saved, vehicle);
                 return new OpenResult(saved, false, true);
             } catch (TicketVersionConflictException conflict) {

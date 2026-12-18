@@ -163,7 +163,7 @@ Work Wheels uses a **modular monolith** with explicit domain boundaries, a React
 
 ## Quality & contributing
 
-Each change starts with a Jira issue and clear acceptance criteria. Work in a dedicated branch or worktree, keep the scope focused, and open a pull request against `main`.
+Each change starts with a Jira issue and clear acceptance criteria. Work in a dedicated branch and [worktree](doc/content/development/workspace.md), keep the scope focused, and open a pull request against `main`.
 
 Automated verification covers unit and integration tests, Cucumber, frontend tests, E2E, Sonar quality gates, dependency and image scans, workflow lint and documentation builds. Xray records acceptance-test executions. Human review and actual evidence remain required; neither a green build nor AI review replaces product acceptance.
 

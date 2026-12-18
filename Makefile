@@ -36,13 +36,14 @@ else
 # Docker socket mounted for Testcontainers-based integration tests.
 MVN = docker run --rm -u $$(id -u):$$(id -g) --group-add $$(stat -c %g /var/run/docker.sock) \
   --network host -v /var/run/docker.sock:/var/run/docker.sock -v $(CURDIR)/app/backend:/w -w /w \
+  -v $(CURDIR)/app/monitoring:/monitoring:ro \
   -v $$HOME/.m2:/m2 -e HOME=/tmp $(MVN_IMAGE) mvn -B -Dmaven.repo.local=/m2/repository
 endif
 
 # ex.employee is a deactivated account: signing in as it must fail.
-DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin sofia.lima tiago.reis
+DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin ops.admin sofia.lima tiago.reis
 
-.PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build simulator-test scripts-test format lint verify
+.PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build simulator-test scripts-test monitoring-test format lint verify
 
 help: ## list targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s $$'\t'
@@ -141,9 +142,15 @@ frontend-build: ## locked install, tests, typecheck and production build of the 
 simulator-test: ## telemetry simulator unit tests
 	cd app/simulator && python3 -m unittest
 
-scripts-test: ## setup-env.sh (Docker stubbed) and product-baseline generator tests
+monitoring-test: ## promtool: alert rules and the technical-metrics PromQL on deterministic series (needs Docker)
+	docker run --rm --entrypoint promtool -v $(CURDIR)/app/monitoring:/m:ro -w /m prom/prometheus:v3.16.0 \
+	  test rules alerts.test.yml technical-metrics.test.yml
+	app/scripts/monitoring-overlay.test.sh
+
+scripts-test: ## setup-env.sh (Docker stubbed), product-baseline generator and load-evidence (server_p95.py) tests
 	app/scripts/setup-env.test.sh
 	cd doc/tools && python3 -m unittest -q
+	cd app/load && python3 -m unittest -q
 
 format: ## apply mechanical formatting: Java (Spotless), TypeScript (Prettier), Python (Ruff); never changes behaviour
 	$(MVN) spotless:apply
@@ -155,7 +162,7 @@ lint: ## check formatting and static rules without modifying anything (Spotless,
 	$(NPM_FRONTEND) && npm run lint
 	$(RUFF_CMD) check && $(RUFF_CMD) format --check
 
-verify: lint integration frontend-build simulator-test scripts-test docs-build ## lint + one backend verify (unit + integration) + frontend + simulator + scripts + strict docs
+verify: lint integration frontend-build simulator-test scripts-test monitoring-test docs-build ## lint + one backend verify (unit + integration) + frontend + simulator + scripts + promtool + strict docs
 
 check: verify ## alias of verify
 

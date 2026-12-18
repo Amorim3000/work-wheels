@@ -46,9 +46,13 @@ class SystemFleetApi implements FleetApi {
 
     @Override
     public VehicleRef registerIfAbsent(
-            String identifier, String type, Map<String, String> attributes, UUID organizationId) {
-        return TenantContext.system(
-                () -> vehicles.registerIfAbsent(identifier, type, attributes, organizationId));
+            String identifier,
+            String type,
+            Map<String, String> attributes,
+            UUID organizationId,
+            UUID hubId) {
+        return TenantContext.system(() ->
+                vehicles.registerIfAbsent(identifier, type, attributes, organizationId, hubId));
     }
 
     /**
@@ -68,6 +72,20 @@ class SystemFleetApi implements FleetApi {
     @Override
     public void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
         retrying(() -> vehicles.markUnderMaintenanceUnlessInUse(vehicleId));
+    }
+
+    /**
+     * One attempt, no retry loop: the vehicle row is locked for the move, so it cannot lose an
+     * optimistic race. When the caller (maintenance) has a transaction open, this joins it, so the
+     * caller's check and this move commit together (WW-35, W35-D8).
+     */
+    @Override
+    public boolean releaseFromMaintenance(UUID vehicleId) {
+        try {
+            return TenantContext.system(() -> vehicles.releaseFromMaintenance(vehicleId));
+        } catch (VehicleVersionConflictException conflict) {
+            throw new VehicleBusyException();
+        }
     }
 
     private static void retrying(Runnable attempt) {

@@ -7,7 +7,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/** Also enables scheduling for the WW-86 identity synchronization retry (AccountIdentitySync). */
 @Configuration(proxyBeanMethods = false)
+@org.springframework.scheduling.annotation.EnableScheduling
 class OrganizationConfiguration {
     @Bean
     @ConditionalOnMissingBean
