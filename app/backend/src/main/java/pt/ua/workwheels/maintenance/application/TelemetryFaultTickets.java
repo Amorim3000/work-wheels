@@ -3,6 +3,7 @@ package pt.ua.workwheels.maintenance.application;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import pt.ua.workwheels.maintenance.domain.BlockingSpan;
 import pt.ua.workwheels.maintenance.domain.TicketVehicleNotFoundException;
 import pt.ua.workwheels.maintenance.domain.VehicleRetiredException;
 import pt.ua.workwheels.organization.api.TenantContext;
@@ -21,7 +22,7 @@ import pt.ua.workwheels.telemetry.api.PendingFaults;
  */
 public class TelemetryFaultTickets {
     /** The creator recorded on these tickets: not a person, so no membership is checked. */
-    public static final String CREATED_BY = "telemetry";
+    public static final String CREATED_BY = BlockingSpan.TELEMETRY_ACTOR;
 
     private static final Logger log = LoggerFactory.getLogger(TelemetryFaultTickets.class);
 
@@ -85,17 +86,9 @@ public class TelemetryFaultTickets {
                 CREATED_BY);
     }
 
-    /**
-     * Priority of a telemetry ticket by category (WW-28, proposal of the owner on 2026-12-11,
-     * pending the Product Owner): brakes, safety and unknown faults are P1 (4 h); battery and motor
-     * P2 (24 h); cosmetic P3 (72 h). A category this table does not know is treated as P1.
-     */
+    /** Priority by category: the rule shared with employee reports, {@link FaultPriority}. */
     static String priority(String category) {
-        return switch (category) {
-            case "BATTERY", "MOTOR" -> "P2";
-            case "COSMETIC_BODY", "COSMETIC_SADDLE" -> "P3";
-            default -> "P1";
-        };
+        return FaultPriority.forCategory(category);
     }
 
     /**

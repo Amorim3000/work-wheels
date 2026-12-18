@@ -428,6 +428,43 @@ class AccountAdminApiIT {
     }
 
     @Test
+    void aFormerAdminCanBeDeactivatedAndAStaleGroupClaimCannotRegrantAdmin() throws Exception {
+        String formerAdmin = adminAccount();
+
+        // A current ADMIN is protected before any revocation.
+        assertThat(deactivate(adminToken(admin), formerAdmin).getStatus()).isEqualTo(403);
+
+        // Revocation removes the current membership and clears V17's current-admin flag.
+        // The separate V18 grant-history flag must remain set across this deletion.
+        db.system(() ->
+                jdbc.sql("DELETE FROM membership WHERE subject = ? AND role = 'ADMIN'")
+                        .param(formerAdmin)
+                        .update());
+        assertThat(
+                        jdbc.sql("SELECT holds_admin FROM account WHERE subject = ?")
+                                .param(formerAdmin)
+                                .query(Boolean.class)
+                                .single())
+                .isFalse();
+        assertThat(
+                        jdbc.sql("SELECT admin_ever_granted FROM account WHERE subject = ?")
+                                .param(formerAdmin)
+                                .query(Boolean.class)
+                                .single())
+                .isTrue();
+
+        // A token issued before the Authentik group was revoked must not silently restore ADMIN.
+        assertThat(send(get("/api/v1/admin/accounts"), adminToken(formerAdmin), null).getStatus())
+                .isEqualTo(403);
+        assertThat(db.rows(formerAdmin)).doesNotContain("ADMIN:-");
+
+        // Once the live ADMIN membership is removed, a different ADMIN can deactivate the account.
+        assertThat(deactivate(adminToken(admin), formerAdmin).getStatus()).isEqualTo(200);
+        assertThat(status(formerAdmin)).isEqualTo("DEACTIVATED:DONE");
+        verify(authentik).disableUser(formerAdmin);
+    }
+
+    @Test
     void theLastActiveClientManagerIsNotDeactivated() throws Exception {
         assertThat(deactivate(adminToken(admin), otherManagerA).getStatus()).isEqualTo(200);
 

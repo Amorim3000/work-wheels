@@ -240,7 +240,7 @@ export function HubsPanel({ orgs, initialOrganizationId = "" }: { orgs: Org[]; i
 
   return (
     <>
-      <section className="panel" aria-labelledby="hubs-title">
+      <section className="panel hubs" aria-labelledby="hubs-title">
         <h2 id="hubs-title">Hubs</h2>
         {error && (
           <p role="alert" className="error">
@@ -249,33 +249,35 @@ export function HubsPanel({ orgs, initialOrganizationId = "" }: { orgs: Org[]; i
         )}
         {hubs && hubs.length === 0 && <p className="muted">No hubs registered yet.</p>}
         {hubs && hubs.length > 0 && (
-          <table>
-            <caption className="muted">Places in use against the effective capacity of each hub</caption>
-            <thead>
-              <tr>
-                <th scope="col">Hub</th>
-                <th scope="col">Organization</th>
-                <th scope="col">Location</th>
-                <th scope="col">Vehicles / effective</th>
-                <th scope="col">Physical</th>
-                <th scope="col">Client rule</th>
-              </tr>
-            </thead>
-            <tbody>
-              {hubs.map((h) => (
-                <tr key={h.id}>
-                  <th scope="row">{h.name}</th>
-                  <td>{orgName(h.organizationId)}</td>
-                  <td>{h.location}</td>
-                  <td>
-                    {h.currentCount} / {h.effectiveCapacity}
-                  </td>
-                  <td>{h.physicalCapacity}</td>
-                  <td>{h.ruleCapacity ?? "none"}</td>
+          <div className="table-wrap">
+            <table>
+              <caption className="muted">Places in use against the effective capacity of each hub</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Hub</th>
+                  <th scope="col">Organization</th>
+                  <th scope="col">Location</th>
+                  <th scope="col">Vehicles / effective</th>
+                  <th scope="col">Physical</th>
+                  <th scope="col">Client rule</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {hubs.map((h) => (
+                  <tr key={h.id}>
+                    <th scope="row">{h.name}</th>
+                    <td>{orgName(h.organizationId)}</td>
+                    <td>{h.location}</td>
+                    <td>
+                      {h.currentCount} / {h.effectiveCapacity}
+                    </td>
+                    <td>{h.physicalCapacity}</td>
+                    <td>{h.ruleCapacity ?? "none"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         {hubs?.map((h) => (
           <CapacityForm key={h.id} hub={h} onSaved={load} />

@@ -3,17 +3,19 @@ import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
 import { AllocationPanel } from "./Allocation";
-import { FleetDashboard } from "./Dashboard";
 import { useBusy } from "../useBusy";
 import { DepartmentsPanel } from "./Departments";
-import { HubsPanel } from "./Hubs";
-import { RulesOfUsePanel } from "./RulesOfUse";
-import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
-import { MaintenanceTickets } from "./Tickets";
-import { MyTickets } from "./MyTickets";
 import { useNav } from "../nav";
 import { SectionedArea } from "./Sections";
 import { VehicleInventory, type Vehicle } from "./Vehicles";
+import { HubsPanel } from "./Hubs";
+import { RulesOfUsePanel } from "./RulesOfUse";
+import { FleetDashboard } from "./Dashboard";
+import { isPlainClick } from "../links";
+import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
+import { MaintenanceTickets } from "./Tickets";
+import { MyTickets } from "./MyTickets";
+import { FaultReportForm } from "./FaultReport";
 
 interface Org {
   id: string;
@@ -252,7 +254,28 @@ function useOrgs() {
   return { orgs, error, reload };
 }
 
-/** Real counts of the fleet (vehicles and client organizations) and shortcuts to the other sections. */
+/** A link inside an area: client-side like the primary navigation, but a plain link when opened in a new tab. */
+function SectionLink({ to, current, children }: { to: string; current: boolean; children: string }) {
+  return (
+    <a
+      href={to}
+      aria-current={current ? "page" : undefined}
+      onClick={(e) => {
+        if (!isPlainClick(e)) return;
+        e.preventDefault();
+        window.history.pushState({}, "", to);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/**
+ * Real counts of the fleet (vehicles and client organizations) and shortcuts to the other sections. The Overview only
+ * reads: every form lives in its own section, so nothing is entered in two places.
+ */
 function FleetOverview({ orgs, orgsError }: { orgs: Org[]; orgsError: string | null }) {
   const { go } = useNav();
   const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
@@ -294,6 +317,9 @@ function FleetOverview({ orgs, orgsError }: { orgs: Org[]; orgsError: string | n
         <h2>Quick actions</h2>
         <div className="actions">
           <button onClick={() => go("/app/fleet/vehicles")}>Manage vehicles</button>
+          <button className="secondary" onClick={() => go("/app/fleet/tickets")}>
+            Maintenance tickets
+          </button>
           <button className="secondary" onClick={() => go("/app/fleet/organizations")}>
             Add an organization
           </button>
@@ -306,10 +332,13 @@ function FleetOverview({ orgs, orgsError }: { orgs: Org[]; orgsError: string | n
   );
 }
 
+function FleetRoleTargets() {
+  const { hasRole } = useSession();
+  return hasRole("ROLE_ADMIN") ? null : <RoleTargetsPanel />;
+}
+
 export function FleetArea() {
   const { orgs, error: orgsError, reload } = useOrgs();
-  const { go } = useNav();
-  const { hasRole } = useSession();
   // While a vehicle save is in flight the side menu is held: leaving the section would drop its answer.
   const [saving, setSaving] = useState(false);
   // The organization being set up (created, allocated to): kept across the sections that act on it.
@@ -323,6 +352,7 @@ export function FleetArea() {
       locked={saving}
       base="/app/fleet"
       title="Fleet operations"
+      navLabel="Fleet sections"
       sections={[
         {
           slug: "",
@@ -332,15 +362,9 @@ export function FleetArea() {
             <>
               <FleetDashboard
                 ticketsLink={
-                  <a
-                    href="/app/fleet/tickets"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      go("/app/fleet/tickets");
-                    }}
-                  >
+                  <SectionLink to="/app/fleet/tickets" current={false}>
                     View the ticket list
-                  </a>
+                  </SectionLink>
                 }
               />
               <TechnicalMetricsPanel />
@@ -348,14 +372,6 @@ export function FleetArea() {
               <CreateOrg onCreated={created} />
               <Orgs orgs={orgs} error={orgsError} />
               <HubsPanel key={`hubs-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
-              <InviteForm
-                key={`invite-${chosen}`}
-                roles={["CLIENT_MANAGER", "TECHNICIAN"]}
-                orgs={orgs}
-                initialOrganizationId={chosen}
-              />
-              {/* An administrator who is also a fleet manager does this from the account list. */}
-              {!hasRole("ROLE_ADMIN") && <RoleTargetsPanel />}
             </>
           ),
         },
@@ -368,13 +384,13 @@ export function FleetArea() {
         {
           slug: "tickets",
           label: "Maintenance",
-          summary: "Open and assign maintenance tickets.",
+          summary: "Open maintenance tickets and assign them to technicians.",
           element: <MaintenanceTickets />,
         },
         {
           slug: "organizations",
           label: "Organizations",
-          summary: "The client organizations the fleet serves.",
+          summary: "The client organizations and hubs the fleet serves.",
           element: (
             <>
               <div className="split">
@@ -402,13 +418,23 @@ export function FleetArea() {
           slug: "people",
           label: "People",
           summary: "Invite Client Managers and Technicians. They receive an email to create their account.",
-          element: <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} initialOrganizationId={chosen} />,
+          element: (
+            <>
+              <InviteForm
+                key={`invite-${chosen}`}
+                roles={["CLIENT_MANAGER", "TECHNICIAN"]}
+                orgs={orgs}
+                initialOrganizationId={chosen}
+              />
+              {/* An administrator who is also a fleet manager does this from the account list. */}
+              <FleetRoleTargets />
+            </>
+          ),
         },
       ]}
     />
   );
 }
-
 export function ClientArea() {
   const { orgs, error } = useOrgs();
   const [departmentChanges, setDepartmentChanges] = useState(0);
@@ -429,6 +455,7 @@ export const EmployeeArea = () => (
   <>
     <h1>My mobility</h1>
     <Stats path="/api/v1/demo/employee" title="Available vehicles" />
+    <FaultReportForm />
   </>
 );
 export const TechnicianArea = () => (
@@ -450,8 +477,6 @@ export function AdminArea() {
           platform; business data stays with the business roles.
         </p>
       </section>
-      {/* WW-86 AC6 / WW-117: platform health (and the technical metrics) without a route to /actuator. */}
-      <TechnicalMetricsPanel />
       <AccountsPanel reloadKey={invitations} />
       <AdminInvite onInvited={() => setInvitations((n) => n + 1)} />
     </>

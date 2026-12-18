@@ -310,6 +310,7 @@ describe("releaseMessage", () => {
   it("says why the vehicle stays in maintenance", () => {
     expect(releaseMessage("KEPT_BY_TICKET", true)).toContain("another blocking ticket");
     expect(releaseMessage("KEPT_BY_FAULT", true)).toContain("blocking fault");
+    expect(releaseMessage("KEPT_AWAITING_READING", true)).toContain("fresh reading");
     expect(releaseMessage("NOT_IN_MAINTENANCE", true)).toContain("state is unchanged");
   });
 

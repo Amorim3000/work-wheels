@@ -28,7 +28,8 @@ import pt.ua.workwheels.maintenance.domain.VehicleRetiredException;
         assignableTypes = {
             TicketController.class,
             TechnicianTicketController.class,
-            RelocationController.class
+            RelocationController.class,
+            FaultReportController.class
         })
 class TicketExceptionHandler {
     @ExceptionHandler(TicketValidationException.class)

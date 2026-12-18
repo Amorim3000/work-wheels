@@ -32,7 +32,7 @@ test.afterEach(() => {
 });
 
 async function openVehicles(page: Page) {
-  await page.getByRole('navigation', { name: 'Fleet operations sections' }).getByRole('link', { name: 'Vehicles' }).click();
+  await page.getByRole('navigation', { name: 'Fleet sections' }).getByRole('link', { name: 'Vehicles' }).click();
   await expect(page).toHaveURL(/\/app\/fleet\/vehicles$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Vehicles' })).toBeVisible();
 }
@@ -80,7 +80,8 @@ test('a Fleet Manager edits a vehicle and the changes come back from the server'
   await form.getByLabel('Value').fill('100');
   await form.getByRole('button', { name: 'Save changes' }).click();
   // A wrong or missing version would be refused here (409 / 422), so this also proves the version round trip.
-  // Inside the inventory: the section menu has its own transient "Saving…" status (#79).
+  // Scoped to the inventory: while the save is in flight the section menu shows its own "Saving…" status, so a page-wide
+  // status locator could match two elements.
   await expect(page.getByRole('region', { name: 'Vehicles' }).getByRole('status')).toHaveText(`Vehicle ${id} updated.`);
 
   await page.reload();
