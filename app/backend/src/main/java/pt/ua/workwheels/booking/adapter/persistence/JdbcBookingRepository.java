@@ -367,6 +367,16 @@ public class JdbcBookingRepository implements BookingStore {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public boolean hasOpenConfirmedBooking(UUID vehicleId, Instant now) {
+        return jdbc.sql(
+                        "SELECT EXISTS (SELECT 1 FROM booking WHERE vehicle_id = ? AND status = 'CONFIRMED' AND start_at <= ?)")
+                .params(vehicleId, Timestamp.from(now))
+                .query(Boolean.class)
+                .single();
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int cancelConfirmed(UUID bookingId, Instant now) {
         return jdbc.sql(

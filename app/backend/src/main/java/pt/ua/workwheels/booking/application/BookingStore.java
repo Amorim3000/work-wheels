@@ -55,6 +55,9 @@ public interface BookingStore {
 
     int cancelConfirmed(UUID bookingId, Instant now);
 
+    /** True while some CONFIRMED booking of the vehicle has reached its start. */
+    boolean hasOpenConfirmedBooking(UUID vehicleId, Instant now);
+
     boolean hasUnfinishedBooking(UUID vehicleId, Instant now);
 
     Map<UUID, Integer> usageAt(UUID organizationId, Instant asOf);

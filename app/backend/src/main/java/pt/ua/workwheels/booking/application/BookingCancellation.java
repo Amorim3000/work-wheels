@@ -2,7 +2,9 @@ package pt.ua.workwheels.booking.application;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,6 +12,7 @@ import pt.ua.workwheels.billing.api.Deposits;
 import pt.ua.workwheels.billing.api.ReleaseReason;
 import pt.ua.workwheels.booking.domain.Trip;
 import pt.ua.workwheels.booking.domain.TripStatus;
+import pt.ua.workwheels.fleet.api.HubVehicles;
 import pt.ua.workwheels.fleet.api.VehicleHubs;
 
 @Service
@@ -17,6 +20,7 @@ public class BookingCancellation {
     private final BookingStore repository;
     private final TripStore trips;
     private final VehicleHubs fleet;
+    private final HubVehicles vehicles;
     private final Deposits deposits;
     private final Clock clock;
 
@@ -24,11 +28,13 @@ public class BookingCancellation {
             BookingStore repository,
             TripStore trips,
             VehicleHubs fleet,
+            HubVehicles vehicles,
             Deposits deposits,
             Clock clock) {
         this.repository = repository;
         this.trips = trips;
         this.fleet = fleet;
+        this.vehicles = vehicles;
         this.deposits = deposits;
         this.clock = clock;
     }
@@ -43,20 +49,30 @@ public class BookingCancellation {
         var bookings = repository.lockConfirmedForSubject(subject);
         List<Trip> attempts = new ArrayList<>();
         for (var booking : bookings) {
-            Trip attempt =
-                    trips.findByBooking(booking.id())
-                            .flatMap(existing -> trips.lockByIdForUpdate(existing.id()))
-                            .filter(trip -> trip.status() == TripStatus.STARTING)
-                            .orElse(null);
-            if (attempt != null) {
-                trips.update(attempt.failStart("ACCOUNT_DEACTIVATED"));
-                attempts.add(attempt);
-            }
+            trips.findByBooking(booking.id())
+                    .flatMap(existing -> trips.lockByIdForUpdate(existing.id()))
+                    .filter(trip -> trip.status() == TripStatus.STARTING)
+                    .ifPresent(attempts::add);
         }
+        // Every vehicle before any booking write, in the order PostgreSQL sorts uuids: create
+        // locks its candidates in that order and then waits for booking rows.
+        List<UUID> vehicleIds =
+                bookings.stream()
+                        .map(booking -> booking.vehicleId())
+                        .distinct()
+                        .sorted(Comparator.comparing(UUID::toString))
+                        .toList();
+        vehicleIds.forEach(vehicles::lockById);
+        attempts.forEach(attempt -> trips.update(attempt.failStart("ACCOUNT_DEACTIVATED")));
         int cancelled = 0;
         for (var booking : bookings) {
             cancelled += repository.cancelConfirmed(booking.id(), clock.instant());
-            fleet.releaseReservation(booking.vehicleId());
+        }
+        // A RESERVED belongs to whichever booking has its window open, which may be someone else's.
+        for (UUID vehicleId : vehicleIds) {
+            if (!repository.hasOpenConfirmedBooking(vehicleId, clock.instant())) {
+                fleet.releaseReservation(vehicleId);
+            }
         }
         for (Trip attempt : attempts) {
             deposits.requestRelease(attempt.id(), ReleaseReason.START_FAILED);
