@@ -177,6 +177,8 @@ public class DepartmentSteps {
 
     @Given("{string} has no bookings")
     public void noBookings(String person) {
+        // Asserted on the booking table, which exists since WW-30 (the old "no module" premise is
+        // gone).
         assertThat(
                         verify.sql("SELECT count(*) FROM booking WHERE subject = ?")
                                 .param(subject(person))

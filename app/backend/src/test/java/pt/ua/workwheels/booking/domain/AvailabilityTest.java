@@ -285,7 +285,7 @@ class AvailabilityTest {
 
         assertThat(result.ranked())
                 .extracting(VehicleSelector.Candidate::id)
-                .containsExactly(highBattery, threshold);
+                .containsExactly(threshold, highBattery);
         assertThat(result.excluded())
                 .containsEntry(ineligibleLongGap, Availability.ExclusionReason.STATE);
     }

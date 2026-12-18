@@ -69,6 +69,8 @@ class AccountConcurrencyIT {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Fakes {
+        // The real booking adapter now exists; this IT drives the fake on purpose (two test-only
+        // tables).
         @Bean
         @Primary
         FakeBookings fakeBookings(JdbcClient jdbc) {

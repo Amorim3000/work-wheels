@@ -27,6 +27,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.booking.api.QuotaUsageQuery;
 import pt.ua.workwheels.booking.application.BookingRefusalException;
 import pt.ua.workwheels.booking.application.CreateBooking;
 import pt.ua.workwheels.booking.domain.BookingRefusalCode;
@@ -48,6 +49,7 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class BookingConcurrencyIT {
     @Autowired private CreateBooking createBooking;
+    @Autowired private QuotaUsageQuery quotaUsage;
     @Autowired private MembershipAdministration membershipAdmin;
     @Autowired private FleetApi fleet;
     @Autowired private JdbcClient jdbc;
@@ -66,7 +68,7 @@ class BookingConcurrencyIT {
         db.system(() -> {
             jdbc.sql(
                             "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version)"
-                                    + " VALUES (?, ?, 'SLO4 Hub', 'Aveiro Campus', 40.6300, -8.6500, 10, 0)")
+                                    + " VALUES (?, ?, 'SLO4 Hub', 'Aveiro Campus', 40.6300, -8.6500, 30, 0)")
                     .params(hubId, org.id())
                     .update();
             jdbc.sql(
@@ -105,8 +107,21 @@ class BookingConcurrencyIT {
 
         int threads = 200;
         List<String> subjects = new ArrayList<>(threads);
+        List<UUID> departments = new ArrayList<>();
+        departments.add(org.defaultDepartment());
+        for (int d = 1; d < 10; d++) {
+            UUID department = db.department(org.id(), "Vehicle race department " + d);
+            db.system(() -> {
+                jdbc.sql("UPDATE department SET quota = 50 WHERE id = ?")
+                        .param(department)
+                        .update();
+                return null;
+            });
+            departments.add(department);
+        }
         for (int i = 0; i < threads; i++) {
-            subjects.add(db.member(org.id(), org.defaultDepartment(), Role.EMPLOYEE));
+            subjects.add(
+                    db.member(org.id(), departments.get(i % departments.size()), Role.EMPLOYEE));
         }
 
         Instant firstStart = Instant.now().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
@@ -131,6 +146,100 @@ class BookingConcurrencyIT {
                     .isEqualTo(threads - 1);
             assertCommittedInvariants(round + 1);
         }
+    }
+
+    @Test
+    void sameIdempotencyKeySixteenConcurrentAttemptsCreatesOneBookingAndEveryCallReplays()
+            throws Exception {
+        // effectiveQuota = min(configured, allocated vehicles): give every thread a slot so the
+        // race
+        // reaches the unique index instead of stopping at the quota check.
+        for (int i = 0; i < 17; i++) {
+            fleet.registerIfAbsent(
+                    "SLO4-IDEM" + i + "-" + UUID.randomUUID().toString().substring(0, 8),
+                    "ELECTRIC_BIKE",
+                    Map.of("model", "Model X"),
+                    org.id(),
+                    hubId);
+        }
+        db.system(() -> {
+            jdbc.sql("UPDATE department SET quota = 20 WHERE id = ?")
+                    .param(org.defaultDepartment())
+                    .update();
+            return null;
+        });
+
+        String subject = db.member(org.id(), org.defaultDepartment(), Role.EMPLOYEE);
+        Instant start = Instant.now().plusSeconds(7200).truncatedTo(ChronoUnit.MINUTES);
+        String key = "race-idem-" + UUID.randomUUID().toString().substring(0, 8);
+
+        int threads = 16;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+        java.util.Set<UUID> bookingIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        AtomicInteger accepted = new AtomicInteger();
+        AtomicInteger replays = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<String> firstError =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            for (int i = 0; i < threads; i++) {
+                futures.add(
+                        pool.submit(() -> {
+                            ready.countDown();
+                            try {
+                                go.await();
+                                CreateBooking.Result result =
+                                        TenantContext.call(
+                                                TenantContext.Scope.of(org.id()),
+                                                () ->
+                                                        createBooking.create(
+                                                                new CreateBooking.Command(
+                                                                        subject,
+                                                                        org.id(),
+                                                                        hubId,
+                                                                        "ELECTRIC_BIKE",
+                                                                        start.toString(),
+                                                                        60,
+                                                                        null,
+                                                                        key)));
+                                bookingIds.add(result.booking().id());
+                                if (result.replayed()) {
+                                    replays.incrementAndGet();
+                                }
+                                accepted.incrementAndGet();
+                            } catch (Throwable t) {
+                                firstError.compareAndSet(
+                                        null, t.getClass().getName() + ": " + t.getMessage());
+                            }
+                        }));
+            }
+            ready.await(20, TimeUnit.SECONDS);
+            go.countDown();
+            for (Future<?> f : futures) {
+                f.get(30, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(firstError.get())
+                .withFailMessage("Unexpected errors: %s", firstError.get())
+                .isNull();
+        assertThat(accepted.get()).isEqualTo(threads);
+        assertThat(replays.get()).isEqualTo(threads - 1);
+        assertThat(bookingIds).hasSize(1);
+        db.system(() -> {
+            Integer rows =
+                    jdbc.sql(
+                                    "SELECT COUNT(*) FROM booking WHERE organization_id = ? AND client_request_id = ?")
+                            .params(org.id(), key)
+                            .query(Integer.class)
+                            .single();
+            assertThat(rows).isEqualTo(1);
+            return null;
+        });
     }
 
     @Test
@@ -173,7 +282,7 @@ class BookingConcurrencyIT {
     }
 
     @Test
-    void concurrentBookingAndMembershipTransferPreservesBr19AndZeroDeadlocks() throws Exception {
+    void bookingWinsMembershipTransferInterleavingAndChargesOldDepartmentQuota() throws Exception {
         fleet.registerIfAbsent(
                 "BR19-V-" + UUID.randomUUID().toString().substring(0, 8),
                 "ELECTRIC_BIKE",
@@ -190,51 +299,156 @@ class BookingConcurrencyIT {
         String subject = db.member(org.id(), org.defaultDepartment(), Role.EMPLOYEE);
         Instant start = Instant.now().plusSeconds(14400).truncatedTo(ChronoUnit.MINUTES);
 
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
-            CountDownLatch ready = new CountDownLatch(2);
-            CountDownLatch go = new CountDownLatch(1);
-            Future<?> bookFuture =
-                    pool.submit(() -> {
-                        ready.countDown();
-                        go.await(10, TimeUnit.SECONDS);
-                        return TenantContext.call(
-                                TenantContext.Scope.of(org.id()),
-                                () ->
-                                        createBooking.create(
-                                                new CreateBooking.Command(
-                                                        subject,
-                                                        org.id(),
-                                                        hubId,
-                                                        "ELECTRIC_BIKE",
-                                                        start.toString(),
-                                                        60,
-                                                        null,
-                                                        "br19-key")));
-                    });
-            Future<?> moveFuture =
-                    pool.submit(() -> {
-                        ready.countDown();
-                        go.await(10, TimeUnit.SECONDS);
-                        return TenantContext.call(
-                                TenantContext.Scope.of(org.id()),
-                                () ->
-                                        membershipAdmin.apply(
-                                                "admin",
-                                                java.util.EnumSet.of(Role.CLIENT_MANAGER),
-                                                org.id(),
-                                                subject,
-                                                dept2,
-                                                java.util.Set.of(Role.EMPLOYEE)));
-                    });
-            ready.await(10, TimeUnit.SECONDS);
-            go.countDown();
-            CreateBooking.Result res = (CreateBooking.Result) bookFuture.get(15, TimeUnit.SECONDS);
-            moveFuture.get(15, TimeUnit.SECONDS);
-            assertThat(res.booking().departmentId()).isIn(org.defaultDepartment(), dept2);
+            CountDownLatch rowHeld = new CountDownLatch(1);
+            CountDownLatch releaseRow = new CountDownLatch(1);
+            Future<?> holder =
+                    holdDepartmentRow(pool, org.defaultDepartment(), rowHeld, releaseRow);
+            assertThat(rowHeld.await(10, TimeUnit.SECONDS)).isTrue();
+            Future<CreateBooking.Result> booking = pool.submit(() -> createFor(subject, start));
+            try (Connection observer = openObserverConnection()) {
+                assertThat(awaitDatabaseWaiter(observer, "FROM department")).isTrue();
+                Future<?> transfer = pool.submit(() -> moveTo(subject, dept2));
+                assertThat(awaitDatabaseWaiter(observer, "FROM account")).isTrue();
+                releaseRow.countDown();
+                CreateBooking.Result result = booking.get(15, TimeUnit.SECONDS);
+                transfer.get(15, TimeUnit.SECONDS);
+                assertThat(result.booking().departmentId()).isEqualTo(org.defaultDepartment());
+                assertThat(quotaAt(start))
+                        .containsEntry(org.defaultDepartment(), 1)
+                        .doesNotContainKey(dept2);
+            } finally {
+                releaseRow.countDown();
+                holder.get(15, TimeUnit.SECONDS);
+            }
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void membershipTransferWinsBookingInterleavingAndChargesNewDepartmentQuota() throws Exception {
+        fleet.registerIfAbsent(
+                "BR19-V2-" + UUID.randomUUID().toString().substring(0, 8),
+                "ELECTRIC_BIKE",
+                Map.of("model", "Model X"),
+                org.id(),
+                hubId);
+        UUID dept2 = db.department(org.id(), "Second Dept");
+        db.system(() -> {
+            jdbc.sql("UPDATE department SET quota = 10 WHERE id IN (?, ?)")
+                    .params(org.defaultDepartment(), dept2)
+                    .update();
+            return null;
+        });
+        String subject = db.member(org.id(), org.defaultDepartment(), Role.EMPLOYEE);
+        Instant start = Instant.now().plusSeconds(14400).truncatedTo(ChronoUnit.MINUTES);
+
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        try {
+            CountDownLatch rowHeld = new CountDownLatch(1);
+            CountDownLatch releaseRow = new CountDownLatch(1);
+            Future<?> holder = holdMembershipRow(pool, subject, rowHeld, releaseRow);
+            assertThat(rowHeld.await(10, TimeUnit.SECONDS)).isTrue();
+            Future<?> transfer = pool.submit(() -> moveTo(subject, dept2));
+            try (Connection observer = openObserverConnection()) {
+                assertThat(awaitDatabaseWaiter(observer, "FROM membership")).isTrue();
+                Future<CreateBooking.Result> booking = pool.submit(() -> createFor(subject, start));
+                assertThat(awaitDatabaseWaiter(observer, "FROM account")).isTrue();
+                releaseRow.countDown();
+                transfer.get(15, TimeUnit.SECONDS);
+                CreateBooking.Result result = booking.get(15, TimeUnit.SECONDS);
+                assertThat(result.booking().departmentId()).isEqualTo(dept2);
+                assertThat(quotaAt(start))
+                        .containsEntry(dept2, 1)
+                        .doesNotContainKey(org.defaultDepartment());
+            } finally {
+                releaseRow.countDown();
+                holder.get(15, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private Future<?> holdDepartmentRow(
+            ExecutorService pool, UUID department, CountDownLatch held, CountDownLatch release) {
+        return pool.submit(() ->
+                TenantContext.system(() -> {
+                    return tx.execute(status -> {
+                        jdbc.sql("SELECT id FROM department WHERE id = ? FOR UPDATE")
+                                .param(department)
+                                .query(UUID.class)
+                                .single();
+                        held.countDown();
+                        awaitRelease(release);
+                        return null;
+                    });
+                }));
+    }
+
+    private Map<UUID, Integer> quotaAt(Instant start) {
+        return TenantContext.call(
+                TenantContext.Scope.of(org.id()),
+                () -> tx.execute(status -> quotaUsage.usageAt(org.id(), start)));
+    }
+
+    private Future<?> holdMembershipRow(
+            ExecutorService pool, String subject, CountDownLatch held, CountDownLatch release) {
+        return pool.submit(() ->
+                TenantContext.system(() -> {
+                    return tx.execute(status -> {
+                        jdbc.sql(
+                                        "SELECT subject FROM membership WHERE subject = ? AND organization_id = ? AND role = 'EMPLOYEE' FOR UPDATE")
+                                .params(subject, org.id())
+                                .query(String.class)
+                                .single();
+                        held.countDown();
+                        awaitRelease(release);
+                        return null;
+                    });
+                }));
+    }
+
+    private static void awaitRelease(CountDownLatch release) {
+        try {
+            if (!release.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Interleaving lock was not released");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private CreateBooking.Result createFor(String subject, Instant start) {
+        return TenantContext.call(
+                TenantContext.Scope.of(org.id()),
+                () ->
+                        createBooking.create(
+                                new CreateBooking.Command(
+                                        subject,
+                                        org.id(),
+                                        hubId,
+                                        "ELECTRIC_BIKE",
+                                        start.toString(),
+                                        60,
+                                        null,
+                                        null)));
+    }
+
+    private Object moveTo(String subject, UUID department) {
+        return TenantContext.call(
+                TenantContext.Scope.of(org.id()),
+                () ->
+                        membershipAdmin.apply(
+                                "admin",
+                                java.util.EnumSet.of(Role.CLIENT_MANAGER),
+                                org.id(),
+                                subject,
+                                department,
+                                java.util.Set.of(Role.EMPLOYEE)));
     }
 
     private RaceCounts runRace(List<String> subjects, String startIso) throws Exception {
@@ -242,6 +456,7 @@ class BookingConcurrencyIT {
         // Every participant must reach the start gate. A smaller pool makes the ready latch
         // impossible to satisfy and used to let its timeout expire silently.
         ExecutorService pool = Executors.newFixedThreadPool(threads);
+        ExecutorService holderPool = Executors.newSingleThreadExecutor();
         CountDownLatch ready = new CountDownLatch(threads);
         CountDownLatch go = new CountDownLatch(1);
         RaceCounts counts = new RaceCounts();
@@ -294,18 +509,30 @@ class BookingConcurrencyIT {
             assertThat(ready.await(20, TimeUnit.SECONDS))
                     .as("all %s contenders reached the synchronized start gate", threads)
                     .isTrue();
+            // The default department row is held until a waiter is seen, so contention is guaranteed and
+            // observable. Sampling pg_stat_activity after an unheld start missed waiters when the first
+            // transaction committed before the next poll (run 50343064672, round-dependent).
+            CountDownLatch rowHeld = new CountDownLatch(1);
+            CountDownLatch releaseRow = new CountDownLatch(1);
+            Future<?> holder =
+                    holdDepartmentRow(holderPool, org.defaultDepartment(), rowHeld, releaseRow);
             try (Connection observer = openObserverConnection()) {
+                assertThat(rowHeld.await(10, TimeUnit.SECONDS)).isTrue();
                 go.countDown();
-                assertThat(awaitDatabaseWaiter(observer))
+                assertThat(awaitDatabaseWaiter(observer, "FROM department"))
                         .as("the synchronized race creates observable PostgreSQL lock contention")
                         .isTrue();
-                for (Future<?> f : futures) {
-                    f.get(30, TimeUnit.SECONDS);
-                }
+            } finally {
+                releaseRow.countDown();
+                holder.get(15, TimeUnit.SECONDS);
+            }
+            for (Future<?> f : futures) {
+                f.get(30, TimeUnit.SECONDS);
             }
             return counts;
         } finally {
             pool.shutdownNow();
+            holderPool.shutdownNow();
         }
     }
 
@@ -318,11 +545,20 @@ class BookingConcurrencyIT {
 
     private boolean awaitDatabaseWaiter(Connection observer)
             throws InterruptedException, SQLException {
+        return awaitDatabaseWaiter(observer, null);
+    }
+
+    private boolean awaitDatabaseWaiter(Connection observer, String queryFragment)
+            throws InterruptedException, SQLException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        try (PreparedStatement query =
-                observer.prepareStatement(
-                        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                                + " AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()")) {
+        String sql =
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                        + " AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()"
+                        + (queryFragment == null ? "" : " AND query ILIKE ?");
+        try (PreparedStatement query = observer.prepareStatement(sql)) {
+            if (queryFragment != null) {
+                query.setString(1, "%" + queryFragment + "%");
+            }
             while (System.nanoTime() < deadline) {
                 try (ResultSet result = query.executeQuery()) {
                     if (result.next() && result.getInt(1) > 0) {

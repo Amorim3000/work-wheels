@@ -204,7 +204,7 @@ Feature: Inactive, maintenance, other-organization and low-battery (now) vehicle
     Then the booking is refused with code "VALIDATION_FAILED"
 
   @TEST_TBD-new-split-of-WW-113-1 @AC6 @SCN_AC6_15 @pending_po
-  Scenario Outline: A start in the past is refused; a start equal to the clock is a valid immediate start
+  Scenario Outline: Past starts are refused and immediate or minimum-lead starts follow the clock reference
     # Official: "now or a date and time up to 30 days ahead" (UC2) implies no past start; no source gives a tolerance for a form submitted
     # a few seconds after the chosen minute (F-06). Expected values hold for a zero tolerance; ALT: a grace of n seconds.
     Given a vehicle "WW-TEST-3517" of type "ELECTRIC_BIKE" that is active and in state "AVAILABLE" and allocated to "Hospital da Ria" at hub "Outpatient Clinic" with battery 80
@@ -217,7 +217,34 @@ Feature: Inactive, maintenance, other-organization and low-battery (now) vehicle
       | 2026-12-14T08:59:59Z | the booking is refused with code "VALIDATION_FAILED" listing field "start"      |
       | 2026-12-13T09:00:00Z | the booking is refused with code "VALIDATION_FAILED" listing field "start"      |
       | 2026-12-14T09:00:00Z | the response status is 201                                                       |
-      | 2026-12-14T09:00:01Z | the response status is 201                                                       |
+      | 2026-12-14T09:00:01Z | the booking is refused with code "VALIDATION_FAILED" listing field "start"    |
+
+  @TEST_WW-113 @AC6 @SCN_AC6_19
+  Scenario: A request using now remains immediate
+    Given the request reference instant is fixed at "2026-12-14T09:00:00Z"
+    And an eligible vehicle has a fresh battery at the configured minimum
+    When I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "now" for 30 minutes
+    Then the response status is 201
+
+  @TEST_WW-113 @AC6 @SCN_AC6_20
+  Scenario: An explicit start equal to the request reference is immediate
+    Given the request reference instant is fixed at "2026-12-14T09:00:00Z"
+    And an eligible vehicle has a fresh battery below the configured minimum
+    When I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "2026-12-14T09:00:00Z" for 30 minutes
+    Then the booking is refused with code "VEHICLE_UNAVAILABLE"
+
+  @TEST_WW-113 @AC6 @SCN_AC6_21
+  Scenario Outline: Future starts need at least five minutes of lead
+    Given the request reference instant is fixed at "2026-12-14T09:00:00Z"
+    And an eligible vehicle has no battery reading
+    When I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "<start>" for 30 minutes
+    Then <outcome>
+    Examples:
+      | start                | outcome                                                                      |
+      | 2026-12-14T09:00:01Z | the booking is refused with code "VALIDATION_FAILED" listing field "start" |
+      | 2026-12-14T09:04:59Z | the booking is refused with code "VALIDATION_FAILED" listing field "start" |
+      | 2026-12-14T09:05:00Z | the response status is 201                                                    |
+      | 2026-12-14T09:05:01Z | the response status is 201                                                    |
 
   @TEST_TBD-new-split-of-WW-45-3 @AC6 @SCN_AC6_16 @critical
   Scenario Outline: An offset keeps the real instant; a request without an offset is refused

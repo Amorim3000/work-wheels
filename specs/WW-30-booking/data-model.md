@@ -13,7 +13,7 @@ Owner: the `booking` module (domain classes have no Spring or JPA). The model de
 | `BookingDeadlines` | One pure function, `noShowDeadline(start, end, noShow)`. | Owned here; WW-31 and WW-87 call it. |
 | `BookingStatus` (value) | `CONFIRMED`, `STARTED`, `CANCELLED`, `RELEASED`. | Names are **[PROP]**: the official Figure 3.4 was not readable as text when this was written (RQ-22). |
 | `AcceptedConditions` (value) | The values frozen at acceptance (§4). | XD-09 snapshot values approved by the PO (RQ-03). |
-| `VehicleSelector`, `QuotaPolicy`, `RefusalClassifier`, `BookingRequestPolicy` | Pure domain functions: BR20 ranking from the filtered candidate set (global gap/battery mode at fixed 60 min), BR2 peak, the single refusal choice for create, change and immediate use (rest-bookings.md), BR3/BR26 validation. | These are the targets of PIT and jqwik (test-strategy.md). |
+| `VehicleSelector`, `QuotaPolicy`, `RefusalClassifier`, `BookingRequestPolicy` | Pure domain functions: BR20 ranking after eligibility, with >=60 min/unlimited gaps in the first battery/gap group and shorter gaps in the second gap/battery group; BR2 peak; refusal choice; BR3/BR26 validation including the fixed five-minute future lead. | These are the targets of PIT and jqwik (test-strategy.md). |
 
 No `Trip`, `LedgerEntry` or deposit data lives here (WW-87, WW-88, billing).
 

@@ -64,7 +64,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
-      start_period: 30s
+      # On a fresh E2E database Authentik applies its full migration set before serving health.
+      start_period: 10m
   authentik-worker:
     image: ghcr.io/goauthentik/server:2026.11.0
     command: worker
@@ -162,6 +163,7 @@ services:
       WW_SEED_ENABLED: ${WW_SEED_ENABLED:-true}
       # Deposits (ADR 0020): a Stripe test-mode key; without one a start answers 503 PAYMENT_NOT_CONFIGURED.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      WW_SYNTHETIC_DATA_ENABLED: ${WW_SYNTHETIC_DATA_ENABLED:-false}
       SPRING_MAIL_HOST: mailpit
       SPRING_MAIL_PORT: "1025"
     depends_on:

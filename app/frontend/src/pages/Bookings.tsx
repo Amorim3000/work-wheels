@@ -16,9 +16,52 @@ export interface BookingView {
   start: string;
   end: string;
   version: number;
+  warnings?: string[];
+}
+
+export interface BookingAlternatives {
+  nextFreeStart: { start: string; end: string; vehicleCount: number } | null;
+  otherHubs: { hubId: string; name: string; distanceMeters: number; vehicleCount: number }[];
 }
 
 const VEHICLE_TYPES = ["ELECTRIC_BIKE", "CARGO_BIKE", "ELECTRIC_SCOOTER"] as const;
+
+/** The 409 extension member owned by WW-29, read defensively from the Problem Details body. */
+export function bookingAlternatives(err: unknown): BookingAlternatives | null {
+  if (!(err instanceof ApiError)) return null;
+  const raw = err.problem?.alternatives;
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw as {
+    nextFreeStart?: { start?: unknown; end?: unknown; vehicleCount?: unknown } | null;
+    otherHubs?: unknown;
+  };
+  const next =
+    candidate.nextFreeStart &&
+    typeof candidate.nextFreeStart.start === "string" &&
+    typeof candidate.nextFreeStart.end === "string"
+      ? {
+          start: candidate.nextFreeStart.start,
+          end: candidate.nextFreeStart.end,
+          vehicleCount:
+            typeof candidate.nextFreeStart.vehicleCount === "number" ? candidate.nextFreeStart.vehicleCount : 0,
+        }
+      : null;
+  const hubs = Array.isArray(candidate.otherHubs)
+    ? candidate.otherHubs.filter(
+        (h): h is BookingAlternatives["otherHubs"][number] =>
+          !!h &&
+          typeof h === "object" &&
+          typeof (h as { hubId?: unknown }).hubId === "string" &&
+          typeof (h as { name?: unknown }).name === "string",
+      )
+    : [];
+  return next || hubs.length > 0 ? { nextFreeStart: next, otherHubs: hubs } : null;
+}
+
+function formatInstant(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
 
 export function formatBookingError(err: unknown): string {
   if (!(err instanceof ApiError)) return "Could not complete the booking request.";
@@ -52,6 +95,7 @@ export function Bookings() {
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [alternatives, setAlternatives] = useState<BookingAlternatives | null>(null);
   const [confirmed, setConfirmed] = useState<BookingView | null>(null);
 
   const load = useCallback(async () => {
@@ -80,6 +124,7 @@ export function Bookings() {
     if (submitting || !hubId) return;
     setSubmitting(true);
     setError(null);
+    setAlternatives(null);
     setConfirmed(null);
     try {
       const key = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `bk-${Date.now()}`;
@@ -92,6 +137,7 @@ export function Bookings() {
       await load();
     } catch (err) {
       setError(formatBookingError(err));
+      setAlternatives(bookingAlternatives(err));
     } finally {
       setSubmitting(false);
     }
@@ -123,7 +169,10 @@ export function Bookings() {
         </label>
         <label>
           Start (now or ISO-8601)
-          <input value={start} onChange={(e) => setStart(e.target.value)} />
+          <input value={start} onChange={(e) => setStart(e.target.value)} aria-describedby="booking-start-help" />
+          <small id="booking-start-help">
+            Future starts must be at least 5 minutes away and no more than 30 days ahead.
+          </small>
         </label>
         <label>
           Duration (minutes)
@@ -139,9 +188,64 @@ export function Bookings() {
         </button>
       </form>
       {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
+        <div className="stack">
+          <p className="error" role="alert">
+            {error}
+          </p>
+          {alternatives && (
+            <div className="stack" aria-label="Booking alternatives">
+              {alternatives.nextFreeStart && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStart(alternatives.nextFreeStart!.start);
+                    setError(null);
+                    setAlternatives(null);
+                  }}
+                >
+                  Try {formatInstant(alternatives.nextFreeStart.start)} at this hub (
+                  {alternatives.nextFreeStart.vehicleCount} available)
+                </button>
+              )}
+              {alternatives.otherHubs.map((hub) => (
+                <button
+                  key={hub.hubId}
+                  type="button"
+                  onClick={() => {
+                    setHubId(hub.hubId);
+                    setError(null);
+                    setAlternatives(null);
+                  }}
+                >
+                  Try {hub.name} at the same time ({hub.vehicleCount} available)
+                </button>
+              ))}
+              {!alternatives.nextFreeStart && alternatives.otherHubs.length === 0 && (
+                <p className="muted">No alternative time or hub was found within 30 days.</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {alternatives && (
+        <div aria-label="Booking alternatives" className="stack">
+          {alternatives.nextFreeStart && (
+            <p>
+              Next available time: {alternatives.nextFreeStart.start}.
+              <button type="button" onClick={() => setStart(alternatives.nextFreeStart!.start)}>
+                Use this time
+              </button>
+            </p>
+          )}
+          {alternatives.otherHubs.map((hub) => (
+            <p key={hub.hubId}>
+              {hub.name} ({hub.vehicleCount} vehicle{hub.vehicleCount === 1 ? "" : "s"} available)
+              <button type="button" onClick={() => setHubId(hub.hubId)}>
+                Use this hub
+              </button>
+            </p>
+          ))}
+        </div>
       )}
       {confirmed && (
         <p role="status">
@@ -172,7 +276,12 @@ export function Bookings() {
                   <td>{b.type}</td>
                   <td>{b.start}</td>
                   <td>{b.end}</td>
-                  <td>{b.status}</td>
+                  <td>
+                    {b.status}
+                    {b.warnings?.includes("VEHICLE_WITHDRAWN") && (
+                      <span className="error"> — vehicle withdrawn, a replacement is being searched</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

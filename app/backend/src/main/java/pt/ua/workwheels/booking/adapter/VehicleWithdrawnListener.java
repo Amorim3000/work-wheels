@@ -13,7 +13,8 @@ public class VehicleWithdrawnListener {
         this.sweep = sweep;
     }
 
-    // Fleet publishes the event from its after-commit synchronization.
+    // Fleet publishes this event from its afterCommit synchronization. A transactional listener
+    // would register after the publishing transaction has already committed and never run.
     @EventListener
     public void onVehicleWithdrawn(VehicleWithdrawn event) {
         if (event.organizationId() == null) {

@@ -1,9 +1,11 @@
 package pt.ua.workwheels.booking.application;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.Booking;
@@ -72,6 +74,12 @@ public interface BookingStore {
 
     List<ReassignableBooking> findWithdrawnConfirmedBookings(
             Instant now, Instant afterStart, UUID afterId);
+
+    /**
+     * Read-time warning (XD-11/RQ-05): which of the caller's CONFIRMED bookings are still on a
+     * withdrawn vehicle. Never stored; one query, so a list read has no per-booking N+1.
+     */
+    Set<UUID> withdrawnBookingIds(UUID organizationId, String subject, Collection<UUID> bookingIds);
 
     List<Instant> distinctBlockedUntilCandidates(
             UUID organizationId, UUID hubId, String type, Instant after, Instant horizon);

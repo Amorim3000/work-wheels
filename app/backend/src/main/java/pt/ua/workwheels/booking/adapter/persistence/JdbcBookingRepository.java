@@ -6,11 +6,14 @@ import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -468,26 +471,34 @@ public class JdbcBookingRepository implements BookingStore {
                                 }));
     }
 
+    /** The one rule for "this vehicle can no longer serve the booking" (sweep and warning). */
+    private static final String VEHICLE_WITHDRAWN =
+            """
+            (v.id IS NULL
+             OR v.active = false
+             OR v.state IN ('MAINTENANCE', 'RETIRED')
+             OR v.organization_id IS DISTINCT FROM b.organization_id
+             OR v.current_hub_id IS DISTINCT FROM b.hub_id
+             OR v.relocating_to_hub_id IS NOT NULL)
+            """;
+
     public List<ReassignableBooking> findWithdrawnConfirmedBookings(
             Instant now, Instant afterStart, UUID afterId) {
         return jdbc.sql(
                         """
                         SELECT b.id, b.organization_id, b.start_at
                         FROM booking b
-                        JOIN vehicle v ON v.id = b.vehicle_id
+                        LEFT JOIN vehicle v ON v.id = b.vehicle_id
                         WHERE b.status = 'CONFIRMED'
                           AND b.no_show_deadline > ?
                           AND (?::timestamptz IS NULL OR (b.start_at, b.id) > (?, ?::uuid))
-                          AND (
-                              v.active = false
-                              OR v.state IN ('MAINTENANCE', 'RETIRED')
-                              OR v.organization_id IS DISTINCT FROM b.organization_id
-                              OR v.current_hub_id IS DISTINCT FROM b.hub_id
-                              OR v.relocating_to_hub_id IS NOT NULL
-                          )
-                        ORDER BY b.start_at ASC, b.id ASC
-                        LIMIT 200
-                        """)
+                          AND\
+                        """
+                                + VEHICLE_WITHDRAWN
+                                + """
+                                ORDER BY b.start_at ASC, b.id ASC
+                                LIMIT 200
+                                """)
                 .params(
                         Timestamp.from(now),
                         afterStart == null ? null : Timestamp.from(afterStart),
@@ -499,6 +510,33 @@ public class JdbcBookingRepository implements BookingStore {
                                 rs.getObject("organization_id", UUID.class),
                                 rs.getTimestamp("start_at").toInstant()))
                 .list();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> withdrawnBookingIds(
+            UUID organizationId, String subject, Collection<UUID> bookingIds) {
+        if (bookingIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(
+                jdbc.sql(
+                                """
+                                SELECT b.id
+                                FROM booking b
+                                LEFT JOIN vehicle v ON v.id = b.vehicle_id
+                                WHERE b.organization_id = :org
+                                  AND b.subject = :subject
+                                  AND b.status = 'CONFIRMED'
+                                  AND b.id IN (:ids)
+                                  AND\
+                                """
+                                        + VEHICLE_WITHDRAWN)
+                        .param("org", organizationId)
+                        .param("subject", subject)
+                        .param("ids", bookingIds)
+                        .query(UUID.class)
+                        .list());
     }
 
     public List<Instant> distinctBlockedUntilCandidates(

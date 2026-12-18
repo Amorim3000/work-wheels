@@ -4,6 +4,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -18,9 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.ua.workwheels.booking.application.BookingNotFoundException;
 import pt.ua.workwheels.booking.application.BookingStore;
 import pt.ua.workwheels.booking.application.BookingValidationException;
+import pt.ua.workwheels.booking.application.BookingWarnings;
 import pt.ua.workwheels.booking.application.CreateBooking;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingStatus;
+import pt.ua.workwheels.iam.Identity;
 import pt.ua.workwheels.organization.api.TenantContext;
 
 @RestController
@@ -49,6 +52,10 @@ public class BookingController {
             Instant cancelledAt,
             String cancelReason) {
         static BookingResponse from(Booking b) {
+            return from(b, List.of());
+        }
+
+        static BookingResponse from(Booking b, List<String> warnings) {
             Instant cancelledAt =
                     b.status() == BookingStatus.CANCELLED ? b.statusChangedAt() : null;
             String cancelReason =
@@ -65,7 +72,7 @@ public class BookingController {
                     b.startAt(),
                     b.endAt(),
                     b.version(),
-                    List.of(),
+                    warnings,
                     cancelledAt,
                     cancelReason);
         }
@@ -73,10 +80,13 @@ public class BookingController {
 
     private final CreateBooking createBooking;
     private final BookingStore repository;
+    private final BookingWarnings warnings;
 
-    public BookingController(CreateBooking createBooking, BookingStore repository) {
+    public BookingController(
+            CreateBooking createBooking, BookingStore repository, BookingWarnings warnings) {
         this.createBooking = createBooking;
         this.repository = repository;
+        this.warnings = warnings;
     }
 
     @PostMapping
@@ -88,7 +98,7 @@ public class BookingController {
         CreateBooking.Result result =
                 createBooking.create(
                         new CreateBooking.Command(
-                                authentication.getName(),
+                                Identity.subject(authentication),
                                 orgId,
                                 body.hubId(),
                                 body.type(),
@@ -142,22 +152,29 @@ public class BookingController {
             throw new BookingValidationException("VALIDATION_FAILED", "Validation failed", errors);
         }
         UUID orgId = TenantContext.current().organizationId();
+        String subject = Identity.subject(authentication);
+        List<Booking> rows = repository.listMine(orgId, subject, parsedStatus, limit, offset);
+        Map<UUID, List<String>> warned = warnings.forBookings(orgId, subject, rows);
         List<BookingResponse> items =
-                repository
-                        .listMine(orgId, authentication.getName(), parsedStatus, limit, offset)
-                        .stream()
-                        .map(BookingResponse::from)
+                rows.stream()
+                        .map(b -> BookingResponse.from(b, warned.getOrDefault(b.id(), List.of())))
                         .toList();
-        long total = repository.countMine(orgId, authentication.getName(), parsedStatus);
+        long total = repository.countMine(orgId, subject, parsedStatus);
         return new BookingListResponse(items, total);
     }
 
     @GetMapping("/{id}")
     public BookingResponse getOne(Authentication authentication, @PathVariable UUID id) {
-        return repository
-                .findByIdForOwner(id, authentication.getName())
-                .map(BookingResponse::from)
-                .orElseThrow(() ->
-                        new BookingNotFoundException("BOOKING_NOT_FOUND", "Booking not found"));
+        String subject = Identity.subject(authentication);
+        Booking booking =
+                repository
+                        .findByIdForOwner(id, subject)
+                        .orElseThrow(() ->
+                                new BookingNotFoundException(
+                                        "BOOKING_NOT_FOUND", "Booking not found"));
+        UUID orgId = TenantContext.current().organizationId();
+        List<String> warned =
+                warnings.forBookings(orgId, subject, List.of(booking)).getOrDefault(id, List.of());
+        return BookingResponse.from(booking, warned);
     }
 }
