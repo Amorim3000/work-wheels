@@ -153,8 +153,7 @@ public class BookingController {
         }
         UUID orgId = TenantContext.current().organizationId();
         String subject = Identity.subject(authentication);
-        List<Booking> rows =
-                repository.listMine(orgId, subject, parsedStatus, limit, offset);
+        List<Booking> rows = repository.listMine(orgId, subject, parsedStatus, limit, offset);
         Map<UUID, List<String>> warned = warnings.forBookings(orgId, subject, rows);
         List<BookingResponse> items =
                 rows.stream()
@@ -175,8 +174,7 @@ public class BookingController {
                                         "BOOKING_NOT_FOUND", "Booking not found"));
         UUID orgId = TenantContext.current().organizationId();
         List<String> warned =
-                warnings.forBookings(orgId, subject, List.of(booking))
-                        .getOrDefault(id, List.of());
+                warnings.forBookings(orgId, subject, List.of(booking)).getOrDefault(id, List.of());
         return BookingResponse.from(booking, warned);
     }
 }

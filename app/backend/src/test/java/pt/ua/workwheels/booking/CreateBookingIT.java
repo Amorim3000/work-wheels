@@ -724,15 +724,27 @@ class CreateBookingIT {
                         .getContentAsString();
         String id = com.jayway.jsonpath.JsonPath.read(response, "$.id");
 
-
-        db.system(() -> {
-            jdbc.sql("UPDATE vehicle SET organization_id = ?, current_hub_id = ? WHERE id = ?")
-                    .params(org.id(), hubId, vehicleId)
-                    .update();
-        });
         mvc.perform(
-                        get("/api/v1/bookings/" + bookingId)
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        get("/api/v1/bookings/" + id)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + peerToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("BOOKING_NOT_FOUND"));
+        mvc.perform(
+                        get("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + peerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void concurrentRequestsWithSameIdempotencyKeyCommitOnceAndReplay() throws Exception {
+        Instant start = ControlledClockConfiguration.REFERENCE.plusSeconds(10_800);
+        var ready = new CountDownLatch(2);
+        var go = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var one = pool.submit(() -> idempotentCreate(start, ready, go));
+            var two = pool.submit(() -> idempotentCreate(start, ready, go));
             assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
             go.countDown();
             List<CreateBooking.Result> results =
