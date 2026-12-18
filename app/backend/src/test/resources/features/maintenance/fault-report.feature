@@ -1,10 +1,10 @@
-# WW-32: an employee reports a vehicle fault (first slice).
-# Not here yet: moving future bookings off a vehicle that is taken out of service (AC2, second half)
-# and telling a booking's owner when no equivalent vehicle exists (AC4). Both need bookings (WW-30)
-# and their reassignment (WW-91). The trip ending normally at a hub (AC3) is WW-88; this feature
-# checks the part of AC3 that belongs here: the trip is not interrupted and the ticket exists.
+# WW-32: an employee reports a vehicle fault.
+# Since T009 (2026-12-18) a blocking fault also moves the vehicle's future bookings (AC2) and, when
+# no equivalent vehicle exists, the booking's owner sees a warning in the app (AC4). The trip ending
+# normally at a hub (AC3) is WW-88; this feature checks the part of AC3 that belongs here: the trip
+# is not interrupted and the ticket exists.
 # Xray (split on 2026-12-13): AC1 = WW-47 (the former umbrella Test), AC2 = WW-173, AC3 = WW-174,
-# AC4 = WW-175 (no scenario yet), AC5 = WW-176, AC6 = WW-177.
+# AC4 = WW-175, AC5 = WW-176, AC6 = WW-177.
 @REQ_WW-32
 Feature: Report a vehicle fault
 
@@ -38,6 +38,21 @@ Feature: Report a vehicle fault
       | WW-FLT-0013 | MOTOR         | true     | MAINTENANCE |
       | WW-FLT-0014 | SAFETY        | true     | MAINTENANCE |
       | WW-FLT-0015 | COSMETIC_BODY | false    | AVAILABLE   |
+
+  @TEST_WW-173 @AC2
+  Scenario: A blocking fault moves a future booking to an equivalent vehicle
+    Given a client employee has a hub with an available "ELECTRIC_BIKE" vehicle
+    And I create a second vehicle for this hub
+    When I request a 60 minute booking at that hub
+    And another employee of my organization reports a "BRAKES" fault on my booked vehicle
+    Then my booking is now on another vehicle and shows no warning
+
+  @TEST_WW-175 @AC4
+  Scenario: Without an equivalent vehicle the booking stays and its owner is told in the app
+    Given a client employee has a hub with an available "ELECTRIC_BIKE" vehicle
+    When I request a 60 minute booking at that hub
+    And another employee of my organization reports a "BRAKES" fault on my booked vehicle
+    Then my booking keeps its vehicle and shows "VEHICLE_WITHDRAWN"
 
   @TEST_WW-174 @AC3
   Scenario: A blocking fault reported during a trip does not interrupt it

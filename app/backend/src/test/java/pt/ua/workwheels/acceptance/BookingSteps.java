@@ -208,6 +208,64 @@ public class BookingSteps {
                 .id();
     }
 
+    private String faultBookingId;
+    private String faultBookedIdentifier;
+
+    /** WW-32 AC2/AC4: the last answer is my booking; a colleague then reports its vehicle. */
+    @When("another employee of my organization reports a {string} fault on my booked vehicle")
+    public void colleagueReportsFaultOnBookedVehicle(String category) {
+        assertThat(api.last().statusCode()).as(api.last().body()).isEqualTo(201);
+        faultBookingId = JsonPath.read(api.last().body(), "$.id");
+        faultBookedIdentifier = JsonPath.read(api.last().body(), "$.vehicle.identifier");
+        String colleague =
+                new OrganizationFixtures(jdbc, tx)
+                        .member(
+                                "db-ww32-" + UUID.randomUUID(),
+                                organizationId,
+                                departmentId,
+                                pt.ua.workwheels.organization.api.Role.EMPLOYEE);
+        api.signInWithToken(TestTokens.token(colleague, "work-wheels-employee"));
+        api.send(
+                "POST",
+                "/api/v1/fault-reports",
+                "{\"vehicleIdentifier\":\""
+                        + faultBookedIdentifier
+                        + "\",\"faultCategory\":\""
+                        + category
+                        + "\"}");
+        assertThat(api.last().statusCode()).as(api.last().body()).isEqualTo(201);
+        api.signInWithToken(TestTokens.token(employee, "work-wheels-employee"));
+    }
+
+    @Then("my booking is now on another vehicle and shows no warning")
+    public void bookingMovedWithoutWarning() throws InterruptedException {
+        // The move runs on a background thread right after the fault is stored (WW-32).
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        api.send("GET", "/api/v1/bookings/" + faultBookingId, null);
+        while (faultBookedIdentifier.equals(
+                        JsonPath.read(api.last().body(), "$.vehicle.identifier"))
+                && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+            api.send("GET", "/api/v1/bookings/" + faultBookingId, null);
+        }
+        assertThat(api.last().statusCode()).isEqualTo(200);
+        assertThat((String) JsonPath.read(api.last().body(), "$.vehicle.identifier"))
+                .isNotEqualTo(faultBookedIdentifier);
+        assertThat((String) JsonPath.read(api.last().body(), "$.status")).isEqualTo("CONFIRMED");
+        assertThat((List<String>) JsonPath.read(api.last().body(), "$.warnings")).isEmpty();
+    }
+
+    @Then("my booking keeps its vehicle and shows {string}")
+    public void bookingKeptWithWarning(String warning) {
+        api.send("GET", "/api/v1/bookings/" + faultBookingId, null);
+        assertThat(api.last().statusCode()).isEqualTo(200);
+        assertThat((String) JsonPath.read(api.last().body(), "$.vehicle.identifier"))
+                .isEqualTo(faultBookedIdentifier);
+        assertThat((String) JsonPath.read(api.last().body(), "$.status")).isEqualTo("CONFIRMED");
+        assertThat((List<String>) JsonPath.read(api.last().body(), "$.warnings"))
+                .containsExactly(warning);
+    }
+
     @When("I set the department quota to {int}")
     public void setDepartmentQuota(int quota) {
         new OrganizationFixtures(jdbc, tx)

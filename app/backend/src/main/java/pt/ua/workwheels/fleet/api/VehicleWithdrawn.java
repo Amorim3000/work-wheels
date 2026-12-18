@@ -20,7 +20,7 @@ public record VehicleWithdrawn(
         Reason reason,
         Instant occurredAt,
         long vehicleVersion) {
-    /** BLOCKED is reserved for WW-28/WW-32; nothing in WW-91 emits it. */
+    /** BLOCKED: a blocking fault put the vehicle in maintenance (WW-32, WW-28). */
     public enum Reason {
         DEACTIVATED,
         RETIRED,
