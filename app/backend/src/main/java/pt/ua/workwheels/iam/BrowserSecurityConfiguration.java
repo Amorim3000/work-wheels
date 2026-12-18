@@ -33,7 +33,6 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
@@ -156,12 +155,12 @@ public class BrowserSecurityConfiguration {
                                                 "ACCESS_DENIED");
                                     }
                                 }))
-                // Business roles for the session are resolved per request through the same
-                // membership gate as bearer tokens.
+                // Run before CsrfFilter so an expired (>8h) session is cleared and treated as
+                // unauthenticated (401) rather than failing CSRF (403 CSRF_TOKEN_REQUIRED).
                 .addFilterBefore(
                         new ProvisionedSessionFilter(
                                 new ProvisionedJwtConverter(memberships, authority), sessionMaxAge),
-                        AuthorizationFilter.class)
+                        org.springframework.security.web.csrf.CsrfFilter.class)
                 .build();
     }
 

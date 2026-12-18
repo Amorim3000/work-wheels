@@ -33,9 +33,16 @@ Second look on 2026-12-08 at http://localhost:3020: the stack was rebuilt from a
 
 ## Not done / for people
 - Xray: the five atomic Tests exist (AT-US06-AC1 to AC5 = WW-154 to WW-158) and the scenarios carry their keys; the umbrella WW-41 stays linked to the story. No Xray result exists and none is claimed. Their Gherkin definitions omit the feature's Background step ("I am signed in as a fleet manager").
-- Product Owner confirmation of decisions W26-D1 to W26-D12. Decided on 2026-12-09 (PR #107): W26-D4 (shortage is operational availability; the `available-requires-active` setting and `DashboardActiveRuleIT` were removed on 2026-12-10), W26-D9 (fleet-wide ticket panel, labelled) and XD-12 (retired vehicles). Still open: whether the near-deadline count should include assigned and in-progress tickets (W26-D1, asked on the PR).
+- Product Owner confirmation of decisions W26-D1 to W26-D12. Decided on 2026-12-09 (PR #107): W26-D4 (shortage is operational availability; the `available-requires-active` setting and `DashboardActiveRuleIT` were removed on 2026-12-10), W26-D9 (fleet-wide ticket panel, labelled) and XD-12 (retired vehicles). W26-D1 decided on 2026-12-10 (PR #107): the near-deadline count includes assigned and in-progress tickets; implemented on 2026-12-13 (see below).
 - 2026-12-10, local after merging WW-116 and removing the setting: backend unit tests (`mvn test`) 385 passed, 0 failures. Integration, Cucumber and e2e were **not run** locally (no Docker access in that session); they run in CI on the PR head.
 - SLO5 (dashboard p95 under 800 ms at 25 users) is not measured.
 - `/api/v1/demo/fleet` is still served though no longer shown (W26-D8); removal is a separate clean-up.
 - `doc/content/requirements/product-specification.md` (Appendix A, FR-O5 "partial") and `doc/content/architecture/components.md` were not changed; their owners decide.
 - Independent review (coordinator) and human dispositions of W26-F-01 to W26-F-10; push, PR, merge and Jira transitions are for people.
+
+## W26-D1 after the Product Owner decision (2026-12-13)
+
+- Change: `TicketService.summary()` counts every unresolved ticket within the WW-116 time threshold; the ticket list still highlights only unassigned ones. The time rule is one private method, `isWithinDeadlineThreshold`, used by both.
+- Local, on `40a86fd` plus this change: `TicketSummaryTest` 5/5, `TicketServiceTest` 44/44, `SlaPolicyTest` 15/15, `FleetDashboardServiceTest` 10/10; `DashboardApiIT` 19/19, `TicketApiIT` 35/35, `AcceptanceIT` 39/39 (feature AC4 now expects 2 more near-deadline tickets).
+- Negative control: with the summary back on the old "unassigned only" rule, `TicketSummaryTest` fails 1 of 5 (expected 3). Code restored.
+- Not run locally: the e2e suite (only the bound in `dashboard.spec.ts` changed: near deadline ≤ open, no longer ≤ unassigned); it runs in CI.

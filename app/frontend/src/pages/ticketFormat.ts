@@ -198,6 +198,8 @@ export function releaseMessage(release: string | null | undefined, vehicleActive
       return "Ticket resolved. The vehicle stays in maintenance: another blocking ticket is still open.";
     case "KEPT_BY_FAULT":
       return "Ticket resolved. The vehicle stays in maintenance: it still reports a blocking fault.";
+    case "KEPT_AWAITING_READING":
+      return "Ticket resolved. The vehicle stays in maintenance until it sends a fresh reading without faults; the fleet manager then releases it.";
     case "NOT_IN_MAINTENANCE":
       return "Ticket resolved. The vehicle was not in maintenance, so its state is unchanged.";
     case "RELEASE_UNCERTAIN":

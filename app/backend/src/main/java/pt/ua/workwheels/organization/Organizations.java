@@ -80,16 +80,22 @@ public class Organizations implements ClientDirectory {
     }
 
     /**
-     * {@link ClientDirectory}: the client organizations in the <em>caller's</em> scope, joining the
-     * caller's transaction, so a dashboard reads clients and vehicles from one snapshot. No system
-     * scope here: {@link #listClients} is the ADMIN's read.
+     * {@link ClientDirectory}: the same list as {@link #listClients}, without the department.
+     *
+     * <p>Inside a transaction it reads in the caller's transaction and tenant scope, as on {@code
+     * main}: the fleet dashboard (WW-26) reads the clients and the vehicles in one REPEATABLE READ
+     * transaction (W26-F-12), and a separate transaction would read the client list from a second
+     * snapshot. Row-level security still applies: an operator-scoped caller sees every client, an
+     * organization-scoped caller only its own. Outside a transaction it is the ADMIN system-scope
+     * read of {@link #listClients}.
      */
     @Override
-    @Transactional(readOnly = true)
     public List<ClientOrganization> clients() {
-        return query(null, true).stream()
-                .map(o -> new ClientOrganization(o.id(), o.name()))
-                .toList();
+        List<OrganizationView> rows =
+                TransactionSynchronizationManager.isActualTransactionActive()
+                        ? query(null, true)
+                        : listClients();
+        return rows.stream().map(o -> new ClientOrganization(o.id(), o.name())).toList();
     }
 
     private List<OrganizationView> query(UUID only, boolean clientsOnly) {

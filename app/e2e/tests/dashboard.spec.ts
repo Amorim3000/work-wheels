@@ -123,7 +123,7 @@ test('the real ticket counts are numbers that agree with each other', async ({ p
   const tickets = await numbers(page, 'Ticket counts');
   for (const value of Object.values(tickets)) expect(value).toMatch(/^\d+$/);
   expect(Number(tickets.Unassigned)).toBeLessThanOrEqual(Number(tickets.Open));
-  expect(Number(tickets['Near deadline'])).toBeLessThanOrEqual(Number(tickets.Unassigned));
+  expect(Number(tickets['Near deadline'])).toBeLessThanOrEqual(Number(tickets.Open));
 });
 
 test('when the fleet counts cannot be read they say Unavailable, never 0, and the ticket panel still loads', async ({ page }) => {

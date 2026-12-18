@@ -1,6 +1,7 @@
 package pt.ua.workwheels.maintenance.application;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -9,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
+import pt.ua.workwheels.maintenance.domain.BlockingSpan;
 import pt.ua.workwheels.maintenance.domain.FieldError;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketEvent;
@@ -43,14 +45,20 @@ public class TicketWorkService {
     private final TicketRepository tickets;
     private final FleetApi fleet;
     private final LatestTelemetryQuery telemetry;
+    private final Duration staleAfter;
     private final Clock clock;
 
     public TicketWorkService(
-            TicketRepository tickets, FleetApi fleet, LatestTelemetryQuery telemetry, Clock clock) {
+            TicketRepository tickets,
+            FleetApi fleet,
+            LatestTelemetryQuery telemetry,
+            Clock clock,
+            Duration staleAfter) {
         this.tickets = tickets;
         this.fleet = fleet;
         this.telemetry = telemetry;
         this.clock = clock;
+        this.staleAfter = staleAfter;
     }
 
     /**
@@ -128,6 +136,15 @@ public class TicketWorkService {
      * BR18 and W35-D5, inside the vehicle lock and after this ticket is stored as resolved: only a
      * blocking ticket releases, and only when no other unresolved blocking ticket and no active
      * blocking fault remain. The fleet moves only MAINTENANCE and never touches the active flag.
+     *
+     * <p>W35-D8 (PO, 2026-12-14): the vehicle row is locked before telemetry is read. Telemetry
+     * takes the same row lock when a blocking fault puts the vehicle in maintenance, so the two are
+     * serialized: a reading committed first is seen here, and one committed after finds the vehicle
+     * available and blocks it in its own transaction. Order: advisory lock, ticket, vehicle row
+     * (XD-17).
+     *
+     * <p>W35-D6 (PO, 2026-12-14): when telemetry reported a fault of the current maintenance, the
+     * release also needs a reading that is fresh under BR5 and has no blocking or unknown code.
      */
     private VehicleRelease release(Ticket resolved) {
         if (!resolved.blocking()) {
@@ -136,8 +153,13 @@ public class TicketWorkService {
         if (tickets.existsUnresolvedBlocking(resolved.vehicleId())) {
             return VehicleRelease.KEPT_BY_TICKET;
         }
-        if (hasActiveBlockingFault(resolved.vehicleId())) {
+        fleet.findByIdForUpdate(resolved.vehicleId());
+        Optional<LatestTelemetry> latest = telemetry.findByVehicleId(resolved.vehicleId());
+        if (hasBlockingCode(latest)) {
             return VehicleRelease.KEPT_BY_FAULT;
+        }
+        if (awaitsFreshReading(resolved.vehicleId(), latest)) {
+            return VehicleRelease.KEPT_AWAITING_READING;
         }
         return fleet.releaseFromMaintenance(resolved.vehicleId())
                 ? VehicleRelease.RELEASED
@@ -151,9 +173,26 @@ public class TicketWorkService {
      * keeps the vehicle in maintenance.
      */
     private boolean hasActiveBlockingFault(UUID vehicleId) {
-        Optional<LatestTelemetry> latest = telemetry.findByVehicleId(vehicleId);
+        return hasBlockingCode(telemetry.findByVehicleId(vehicleId));
+    }
+
+    private static boolean hasBlockingCode(Optional<LatestTelemetry> latest) {
         return latest.map(LatestTelemetry::faultCodes).orElse(List.of()).stream()
                 .anyMatch(code -> FaultCategories.forCode(code).blocking());
+    }
+
+    /**
+     * W35-D6: telemetry took part in the current maintenance, and the latest reading is missing or
+     * stale (BR5). A clean latest reading is always newer than the faulty one: the latest state
+     * only moves forward in {@code observed_at}, and every telemetry fault came from a reading that
+     * was the latest state when it was stored.
+     */
+    private boolean awaitsFreshReading(UUID vehicleId, Optional<LatestTelemetry> latest) {
+        if (!BlockingSpan.telemetryInCurrentMaintenance(tickets.blockingSpans(vehicleId))) {
+            return false;
+        }
+        return latest.isEmpty()
+                || ReadingAge.of(latest.get(), clock.instant()).compareTo(staleAfter) > 0;
     }
 
     private Ticket mine(UUID ticketId, String subject) {
@@ -191,8 +230,12 @@ public class TicketWorkService {
             if (tickets.existsUnresolvedBlocking(resolved.vehicleId())) {
                 return VehicleRelease.KEPT_BY_TICKET;
             }
-            if (hasActiveBlockingFault(resolved.vehicleId())) {
+            Optional<LatestTelemetry> latest = telemetry.findByVehicleId(resolved.vehicleId());
+            if (hasBlockingCode(latest)) {
                 return VehicleRelease.KEPT_BY_FAULT;
+            }
+            if (awaitsFreshReading(resolved.vehicleId(), latest)) {
+                return VehicleRelease.KEPT_AWAITING_READING;
             }
             // In maintenance with no recorded reason: say so rather than guess.
             return VehicleRelease.RELEASE_UNCERTAIN;

@@ -366,13 +366,13 @@ class DashboardApiIT {
 
         assertThat(number(after, "$.open") - number(before, "$.open")).isEqualTo(3);
         assertThat(number(after, "$.unassigned") - number(before, "$.unassigned")).isEqualTo(2);
-        // Only the unassigned ticket close to its deadline; the assigned one is not highlighted.
-        assertThat(number(after, "$.nearDeadline") - number(before, "$.nearDeadline")).isEqualTo(1);
+        // Both tickets close to their deadline, the assigned one included (W26-D1, PO 2026-12-10).
+        assertThat(number(after, "$.nearDeadline") - number(before, "$.nearDeadline")).isEqualTo(2);
         assertThat(fresh).isNotBlank();
     }
 
     @Test
-    void w26D1ThePanelAgreesWithTheHighlightedRowsOfTheTicketList() throws Exception {
+    void w26D1ThePanelCountsAtLeastTheHighlightedRowsOfTheTicketList() throws Exception {
         String a = vehicle("ELECTRIC_BIKE", "AVAILABLE", false, null);
         ageP1(openTicket(a, "P1", "COSMETIC_BODY"), Duration.ofMinutes(-5)); // overdue
 
@@ -381,8 +381,9 @@ class DashboardApiIT {
         List<Boolean> flags = JsonPath.read(list.getContentAsString(), "$[*].nearDeadline");
 
         assertThat(number(panel, "$.open")).isEqualTo(flags.size());
+        // Every highlighted (unassigned) row is counted; assigned tickets at risk add to it.
         assertThat(number(panel, "$.nearDeadline"))
-                .isEqualTo((int) flags.stream().filter(Boolean.TRUE::equals).count());
+                .isGreaterThanOrEqualTo((int) flags.stream().filter(Boolean.TRUE::equals).count());
     }
 
     // --- access (W26-D7) ---

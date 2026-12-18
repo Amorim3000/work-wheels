@@ -51,7 +51,7 @@ Feature: Manage departments and employees (US02)
   # AC1 — create a department and see it in the organization's list
   # ---------------------------------------------------------------------------------------------------------------
 
-  @TEST_pending @AC1
+  @TEST_WW-203 @AC1
   Scenario: A client manager creates a department and sees it in his organization's list
     Given I am signed in as "rui"
     When I create the department "Cardiology"
@@ -60,7 +60,7 @@ Feature: Manage departments and employees (US02)
     And the department list of "Org A" contains "Cardiology" exactly 1 time
     And the department list of "Org B" does not contain "Cardiology"
 
-  @TEST_pending @AC1
+  @TEST_WW-203 @AC1
   Scenario: A new department starts with quota equal to the organization's allocated vehicles (DEC-20)
     # Developer contract with WW-23 (initial-quota rule, XD-07). The quota is read through WW-23's endpoint.
     Given "Org A" has 12 allocated vehicles
@@ -69,7 +69,7 @@ Feature: Manage departments and employees (US02)
     Then the response status is 201
     And the quota of department "Oncology" is 12
 
-  @TEST_pending @AC1
+  @TEST_WW-203 @AC1
   Scenario: The list holds only the caller's departments, ordered by name, with one default
     Given "Org A" has the departments "Radiology" and "Cardiology"
     And "Org B" has the department "Oncology"
@@ -79,13 +79,13 @@ Feature: Manage departments and employees (US02)
     And the department names are, in this order, "Cardiology", "General", "Radiology"
     And exactly one department is marked default, and it is "General"
 
-  @TEST_pending @AC1
+  @TEST_WW-203 @AC1
   Scenario: An organization with only its default department lists one element
     Given I am signed in as "sofia"
     When I list the departments
     Then the department names are, in this order, "General"
 
-  @TEST_pending @AC1
+  @TEST_WW-203 @AC1
   Scenario Outline: A name already used in the organization, ignoring case and surrounding spaces, is refused
     Given "Org A" has the department "Cardiology"
     And I am signed in as "rui"
@@ -104,7 +104,7 @@ Feature: Manage departments and employees (US02)
       | Cardiology{sp}             |
       | {sp}{sp}cardiology{sp}{sp} |
 
-  @TEST_pending @AC1
+  @TEST_WW-203 @AC1
   Scenario: The same name in another organization is allowed
     Given "Org B" has the department "Cardiology"
     And I am signed in as "rui"
@@ -113,7 +113,7 @@ Feature: Manage departments and employees (US02)
     And the department list of "Org A" contains "Cardiology" exactly 1 time
     And the department list of "Org B" contains "Cardiology" exactly 1 time
 
-  @TEST_pending @AC1
+  @TEST_WW-203 @AC1
   Scenario Outline: Names of 1 and 120 characters after trimming are accepted, stored trimmed
     Given I am signed in as "rui"
     When I create the department "<name>"
@@ -129,7 +129,7 @@ Feature: Manage departments and employees (US02)
       | {sp}{120xb}{sp}   | {120xb}  |
       | {120xé}           | {120xé}  |
 
-  @TEST_pending @AC1
+  @TEST_WW-203 @AC1
   Scenario Outline: A blank name or a name over 120 characters after trimming is a validation failure
     Given I am signed in as "rui"
     When I create the department "<name>"
@@ -145,7 +145,7 @@ Feature: Manage departments and employees (US02)
       | {121xa}  |
       | {121xé}  |
 
-  @TEST_pending @AC1
+  @TEST_WW-203 @AC1
   Scenario: A request without a name is a validation failure
     Given I am signed in as "rui"
     When I send POST "/api/v1/departments" with body "{}"
@@ -153,7 +153,7 @@ Feature: Manage departments and employees (US02)
     And the error code is "VALIDATION_FAILED"
     And the error lists field "name"
 
-  @TEST_pending @AC1
+  @TEST_WW-203 @AC1
   Scenario: Creating a department never changes the default department
     Given I am signed in as "rui"
     When I create the department "Cardiology"
@@ -163,7 +163,7 @@ Feature: Manage departments and employees (US02)
   # AC2 — department and explicit roles give exactly those permissions (no implied hierarchy)
   # ---------------------------------------------------------------------------------------------------------------
 
-  @TEST_pending @AC2
+  @TEST_WW-204 @AC2
   Scenario: Placing an employee gives exactly the employee permissions and nothing else
     Given "Org A" has the department "Cardiology"
     And "marta" is a member of "Org A" in "General" with roles "EMPLOYEE"
@@ -182,7 +182,7 @@ Feature: Manage departments and employees (US02)
       | POST /api/v1/departments      |
       | GET /api/v1/memberships       |
 
-  @TEST_pending @AC2
+  @TEST_WW-204 @AC2
   Scenario: Removing EMPLOYEE from a person who keeps CLIENT_MANAGER takes effect from the next request
     # Paula keeps CLIENT_MANAGER, so the provisional LAST_ROLE rule (Q14) does not apply. No booking exists here;
     # the booking effects of removing EMPLOYEE are the separate @DEC-10 scenarios.
@@ -196,7 +196,7 @@ Feature: Manage departments and employees (US02)
     And on the next request with the bearer token "paula" is refused with 403 on "GET /api/v1/demo/employee"
     And on the next request through the browser session "paula" is allowed "GET /api/v1/demo/client"
 
-  @TEST_pending @AC2
+  @TEST_WW-204 @AC2
   Scenario: Roles outside the client manager's authority stay untouched and every row carries the same department
     Given "Org A" has the department "Radiology"
     And "paula" is a member of "Org A" in "General" with roles "CLIENT_MANAGER, EMPLOYEE"
@@ -207,7 +207,7 @@ Feature: Manage departments and employees (US02)
     And every membership row of "paula" in "Org A" has department "Radiology"
     And the CLIENT_MANAGER membership of "paula" keeps its organization "Org A" and its creation time
 
-  @TEST_pending @AC2
+  @TEST_WW-204 @AC2
   Scenario Outline: A client manager cannot set any role other than EMPLOYEE
     Given "marta" is a member of "Org A" in "General" with roles "EMPLOYEE"
     And I am signed in as "rui"
@@ -225,7 +225,7 @@ Feature: Manage departments and employees (US02)
       | EMPLOYEE, CLIENT_MANAGER  |
       | EMPLOYEE, ADMIN           |
 
-  @TEST_pending @AC2
+  @TEST_WW-204 @AC2
   Scenario: A client manager cannot change his own placement or roles
     # Contract: the caller's own subject is refused with 403 TARGET_NOT_ALLOWED. Whether a department-only change of
     # oneself is also refused is not stated explicitly (see README finding F-22-03); this scenario covers a role change.
@@ -236,7 +236,7 @@ Feature: Manage departments and employees (US02)
     And the error code is "TARGET_NOT_ALLOWED"
     And the membership rows of "rui" are unchanged
 
-  @TEST_pending @AC2
+  @TEST_WW-204 @AC2
   Scenario Outline: A malformed placement is a validation failure and changes nothing
     Given "marta" is a member of "Org A" in "General" with roles "EMPLOYEE"
     And I am signed in as "rui"
@@ -253,7 +253,7 @@ Feature: Manage departments and employees (US02)
       | {"departmentId": "not-a-uuid", "roles": ["EMPLOYEE"]}           |
       | not json                                                        |
 
-  @TEST_pending @AC2
+  @TEST_WW-204 @AC2
   Scenario: The member list shows name, e-mail, department, roles and status of the caller's members only
     Given "Org A" has the department "Cardiology"
     And "marta" is a member of "Org A" in "Cardiology" with roles "EMPLOYEE"
@@ -266,7 +266,7 @@ Feature: Manage departments and employees (US02)
     And the member "rui" is listed with roles "CLIENT_MANAGER"
     And no member of "Org B" is listed
 
-  @TEST_pending @AC2 @depends_WW-86
+  @TEST_WW-204 @AC2 @depends_WW-86
   Scenario: A deactivated member stays listed, read-only, and cannot be placed (DEC-19)
     Given "Org A" has the department "Cardiology"
     And "marta" is a member of "Org A" in "General" with roles "EMPLOYEE"
@@ -279,7 +279,7 @@ Feature: Manage departments and employees (US02)
     And the error code is "ACCOUNT_DEACTIVATED"
     And the membership rows of "marta" are unchanged
 
-  @TEST_pending @AC2
+  @TEST_WW-204 @AC2
   Scenario Outline: Only a client manager may use the department and member routes
     # FR-017. ADMIN implies no business authority (ADR 0014); fleet managers and admins change roles only through
     # WW-86's PUT /api/v1/admin/accounts/{subject}/roles. The id in the path exists, so a 403 here leaks nothing.
@@ -307,7 +307,7 @@ Feature: Manage departments and employees (US02)
       | ADMIN         | GET /api/v1/memberships                 |
       | ADMIN         | PUT /api/v1/memberships/{marta}         |
 
-  @TEST_pending @AC2
+  @TEST_WW-204 @AC2
   Scenario: Without credentials the routes answer 401
     When I send "GET /api/v1/departments" without credentials
     Then the response status is 401
@@ -317,7 +317,7 @@ Feature: Manage departments and employees (US02)
   # AC3 — a move keeps existing bookings on the old department; new bookings use the new one (BR19)
   # ---------------------------------------------------------------------------------------------------------------
 
-  @TEST_pending @AC3
+  @TEST_WW-205 @AC3
   Scenario: A move changes only the moved person's membership rows
     # Runnable before WW-30: a snapshot of every application table is compared before and after the placement.
     Given "Org A" has the departments "Cardiology" and "Radiology"
@@ -329,7 +329,7 @@ Feature: Manage departments and employees (US02)
     And no row of any table changed except the department of the membership rows of "joao"
     And the department attributed to a new booking of "joao" is "Radiology"
 
-  @TEST_pending @AC3
+  @TEST_WW-205 @AC3
   Scenario Outline: Moves with nothing to preserve are accepted
     Given "Org A" has the departments "Cardiology" and "Radiology"
     And "joao" is a member of "Org A" in "Cardiology" with roles "EMPLOYEE"
@@ -348,7 +348,7 @@ Feature: Manage departments and employees (US02)
   # AC4 — no duplicate active membership
   # ---------------------------------------------------------------------------------------------------------------
 
-  @TEST_pending @AC4
+  @TEST_WW-206 @AC4
   Scenario: Submitting the same placement twice creates no duplicate and answers with the current state
     Given "Org A" has the department "Cardiology"
     And "marta" is a member of "Org A" in "General" with roles "EMPLOYEE"
@@ -359,7 +359,7 @@ Feature: Manage departments and employees (US02)
     And "marta" has exactly 1 membership row with role "EMPLOYEE"
     And "marta" has exactly 1 membership row in total
 
-  @TEST_pending @AC4
+  @TEST_WW-206 @AC4
   Scenario: Granting EMPLOYEE twice to a person who also holds CLIENT_MANAGER creates one EMPLOYEE row
     Given "paula" is a member of "Org A" in "General" with roles "CLIENT_MANAGER"
     And I am signed in as "rui"
@@ -368,7 +368,7 @@ Feature: Manage departments and employees (US02)
     Then both responses have status 200 and the same body
     And "paula" has exactly 1 membership row with role "EMPLOYEE" and exactly 1 with role "CLIENT_MANAGER"
 
-  @TEST_pending @AC4
+  @TEST_WW-206 @AC4
   Scenario: The same placement submitted concurrently creates no duplicate
     # Technique and repetitions: concurrency-and-isolation.md, case C-22-01.
     Given "paula" is a member of "Org A" in "General" with roles "CLIENT_MANAGER"
@@ -377,7 +377,7 @@ Feature: Manage departments and employees (US02)
     Then every response has status 200
     And "paula" has exactly 1 membership row with role "EMPLOYEE"
 
-  @TEST_pending @AC4
+  @TEST_WW-206 @AC4
   Scenario: Two different placements submitted concurrently leave one consistent department
     # Technique: concurrency-and-isolation.md, case C-22-02.
     Given "Org A" has the departments "Cardiology" and "Radiology"
@@ -390,7 +390,7 @@ Feature: Manage departments and employees (US02)
   # AC5 — another organization cannot see or change departments or employees, even by id
   # ---------------------------------------------------------------------------------------------------------------
 
-  @TEST_pending @AC5
+  @TEST_WW-207 @AC5
   Scenario: Another organization's manager lists none of them
     Given "Org A" has the department "Cardiology"
     And "marta" is a member of "Org A" in "Cardiology" with roles "EMPLOYEE"
@@ -400,7 +400,7 @@ Feature: Manage departments and employees (US02)
     When I list the members
     Then the response does not mention "marta" nor any subject, name or e-mail of "Org A"
 
-  @TEST_pending @AC5
+  @TEST_WW-207 @AC5
   Scenario: Reading a member of another organization is indistinguishable from an unknown member
     Given "marta" is a member of "Org A" in "General" with roles "EMPLOYEE"
     And I am signed in as "sofia"
@@ -409,7 +409,7 @@ Feature: Manage departments and employees (US02)
     Then both responses have status 404 and error code "MEMBER_NOT_FOUND"
     And both bodies are equal except for "instance"
 
-  @TEST_pending @AC5
+  @TEST_WW-207 @AC5
   Scenario Outline: Changing a member of another organization is indistinguishable from an unknown member and changes nothing
     # The forbidden-role row checks that the policy refusal (403) does not reveal existence before the tenant lookup:
     # whatever the evaluation order, the answer for "marta" must equal the answer for a random subject.
@@ -429,7 +429,7 @@ Feature: Manage departments and employees (US02)
       | {"departmentId": "{General of Org A}", "roles": ["EMPLOYEE"]} |
       | {"departmentId": "{Oncology}", "roles": ["CLIENT_MANAGER"]} |
 
-  @TEST_pending @AC5
+  @TEST_WW-207 @AC5
   Scenario: Placing an own employee in another organization's department is indistinguishable from an unknown department
     Given "Org A" has the department "Cardiology"
     And "bruno" is a member of "Org B" in "General" with roles "EMPLOYEE"
@@ -440,7 +440,7 @@ Feature: Manage departments and employees (US02)
     And both bodies are equal except for "instance"
     And the membership rows of "bruno" are unchanged
 
-  @TEST_pending @AC5
+  @TEST_WW-207 @AC5
   Scenario: An organization id in the creation body is ignored; the department is created in the caller's organization
     Given I am signed in as "sofia"
     When I send POST "/api/v1/departments" with body "{"name": "Intrusion", "organizationId": "{Org A}"}"
@@ -448,7 +448,7 @@ Feature: Manage departments and employees (US02)
     And the department list of "Org B" contains "Intrusion"
     And the department list of "Org A" does not contain "Intrusion"
 
-  @TEST_pending @AC5
+  @TEST_WW-207 @AC5
   Scenario: A role refusal does not reveal whether another organization's member exists
     Given "marta" is a member of "Org A" in "General" with roles "EMPLOYEE"
     And I am signed in as "bruno", an employee of "Org B"
@@ -457,7 +457,7 @@ Feature: Manage departments and employees (US02)
     Then both responses have status 403 and error code "ACCESS_DENIED"
     And both bodies are equal except for "instance"
 
-  @TEST_pending @AC5
+  @TEST_WW-207 @AC5
   Scenario: Sign-in, /me and invitations keep working once organization tables have row-level security
     # FR-014 regression: RLS on organization, department, membership and invitation must not break identity flows
     # that run before a tenant scope exists (research R6 bounded system scope).
