@@ -25,7 +25,11 @@ public final class Availability {
         TIME_CONFLICT
     }
 
-    public record BatteryFacts(Integer percent, boolean fresh) {}
+    public record BatteryFacts(Integer percent, boolean fresh, Instant observedAt) {
+        public BatteryFacts(Integer percent, boolean fresh) {
+            this(percent, fresh, null);
+        }
+    }
 
     /** The preceding confirmed booking's unbuffered end and its buffered availability boundary. */
     public record PreviousBookingFacts(Instant bookingEnd, Instant blockedUntil) {}

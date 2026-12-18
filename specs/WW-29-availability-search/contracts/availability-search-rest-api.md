@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Approver: none. Proposed contract; nothing implemented.
+> Status: Draft / Pending independent approval. The contract is implemented in the local WW-29 branch; executable evidence is in [handoff.md](../handoff.md). Independent contract approval remains pending.
 
 # Contract: availability search REST API (owner WW-29)
 
@@ -18,8 +18,8 @@ Conventions: ADR 0016 (RFC 9457 `application/problem+json` with top-level `code`
 | Parameter | Required | Rule |
 |---|---|---|
 | `hubId` | yes | UUID. Malformed or missing: 422 `fields.hubId`. Well-formed but unknown or other organization: 404 |
-| `type` | yes | vehicle type name in `VehicleTypeCatalogue.vehicleTypes()`. Malformed or unknown type: 422 `VALIDATION_FAILED` (`fields.type`, aligned with `POST /api/v1/bookings`). Known catalogue type not allowed for the department: 200 empty (`NO_VEHICLE_AVAILABLE`), no alternatives |
-| `start` | yes | `now`, or an ISO-8601 instant with `Z` or an offset. Past instant, no offset, other text: 422. Later than now + 30 days: 422 (exactly +30 days accepted) |
+| `type` | yes | vehicle type name in `VehicleTypeCatalogue.vehicleTypes()`. Malformed or unknown type: 422 `VALIDATION_FAILED` (`fields.type`, aligned with `POST /api/v1/bookings`). Known catalogue type is eligible for every department in the MVP |
+| `start` | yes | `now`, or an ISO-8601 instant with `Z` or an offset. Past instant, no offset, other text: 422. After now but less than 5 minutes ahead: 422 (exactly 5 minutes accepted; an instant equal to the server clock counts as `now`). Later than now + 30 days: 422 (exactly +30 days accepted) |
 | `durationMinutes` | yes | integer ≥ 1 and ≤ the organization's maximum duration (120 default; 120 accepted, 121 refused). Over the maximum with every other parameter valid: 422 `MAX_DURATION`; any other invalid value: 422 `VALIDATION_FAILED` |
 
 Parameter names equal the body names of `POST /api/v1/bookings` so the page hands the same four values to the booking. Unknown extra parameters are ignored.
@@ -65,11 +65,11 @@ Parameter names equal the body names of `POST /api/v1/bookings` so the page hand
 | Field | Rule |
 |---|---|
 | `reason` | `null` when vehicles are listed; `QUOTA_EXCEEDED` when the department's quota blocks the interval (takes precedence); otherwise `NO_VEHICLE_AVAILABLE` |
-| `alternatives` | `null` when vehicles are listed or the type is not allowed for the department; otherwise an object with `nextFreeStart` (object or `null`) and `otherHubs` (list, at most 3, possibly empty) |
-| `nextFreeStart` | earliest start after the requested one, ≤ now + 30 days, with the same duration, passing the same rules at the same hub including quota; `vehicleCount` = vehicles bookable then |
+| `alternatives` | `null` when vehicles are listed; otherwise an object with `nextFreeStart` (object or `null`) and `otherHubs` (list, at most 3, possibly empty) |
+| `nextFreeStart` | earliest start after the requested one, ≥ now + 5 minutes and ≤ now + 30 days, with the same duration, passing the same rules at the same hub including quota; `vehicleCount` = vehicles bookable then |
 | `otherHubs` | other hubs of the caller's organization with at least one vehicle bookable for the requested interval; nearest first (great-circle distance from the requested hub, then hub id); empty for `QUOTA_EXCEEDED` |
 
-Alternatives are suggestions: the page repeats the search at that start or hub. They are not held. The `alternatives` object is the one WW-30 places in its 409 bodies. Their time budget and failure rule are open (RQ-21).
+Alternatives are suggestions: the page repeats the search at that start or hub. They are not held. The `alternatives` object is the one WW-30 places in its 409 bodies. They have no time limit of their own; if their calculation fails, the answer is still 200, with `nextFreeStart` null and `otherHubs` empty (RQ-21).
 
 ### Headers
 
@@ -84,8 +84,8 @@ Alternatives are suggestions: the page repeats the search at that start or hub. 
 | 404 | `HUB_NOT_FOUND` | hub unknown or of another organization | identical body for both, except `instance` |
 | 409 | none | the search has no state-dependent refusal: an empty answer is a 200 | stated so tests do not expect one |
 | 422 | `VALIDATION_FAILED` | any invalid parameter | `fields: [{field, message}]` listing **all** wrong fields (a too-long duration is listed too) |
-| 422 | `MAX_DURATION` | `durationMinutes` is a valid integer over the organization's maximum and every other syntax check passed | code named by BR3, same as `POST /api/v1/bookings`; `fields: [{field: "durationMinutes", message}]`. XD-14 says 422 carries only `VALIDATION_FAILED`: amendment requested (RQ-07) |
-| 500 | generic | technical failure (for example the telemetry read) | no partial result |
+| 422 | `MAX_DURATION` | `durationMinutes` is a valid integer over the organization's maximum and every other syntax check passed | code named by BR3, same as `POST /api/v1/bookings`; `fields: [{field: "durationMinutes", message}]`. allowed by XD-14 as amended on 2026-12-15 (RQ-07) |
+| 500 | `INTERNAL_ERROR` | technical failure (for example the telemetry read, unknown rules or the database) | no partial result and no internal detail; counted as outcome `error`. An empty answer never stands for a failure |
 
 Order when several apply: 401, 403, 422 (all field errors together), 404, 200. One status per response keeps tests deterministic.
 
@@ -97,7 +97,7 @@ EMPLOYEE only, same 401/403. Response 200:
 { "eligibleTypes": ["CARGO_BIKE", "ELECTRIC_BIKE"], "maxDurationMinutes": 120, "horizonDays": 30 }
 ```
 
-`eligibleTypes` is the department's allowed set (sorted). Hubs come from the existing `GET /api/v1/hubs` (readable by EMPLOYEE). The options are a convenience for the form; the search remains the authority.
+`eligibleTypes` is the full vehicle type catalogue (sorted) in the MVP. Hubs come from the existing `GET /api/v1/hubs` (readable by EMPLOYEE). The options are a convenience for the form; the search remains the authority.
 
 ## Existing route, unchanged
 

@@ -52,7 +52,7 @@ Next free start by **gap openings** (bookings' `blocked_until` and the departmen
 
 ## R6 — Eligible types for the form
 
-The page needs the department's types and no employee-readable rules route exists (rule and quota routes are `CLIENT_MANAGER` only). Options: a tiny `options` read (**recommended**); hard-coded catalogue in the frontend (a renamed type would break it); inferring from empty results (bad experience). Open as RQ-11.
+The page needs the vehicle type catalogue and no employee-readable rules route exists (rule and quota routes are `CLIENT_MANAGER` only). Options: a tiny `options` read (**recommended**); hard-coded catalogue in the frontend (a renamed type would break it); inferring from empty results (bad experience). Open as RQ-11.
 
 ## R7 — Ranking and listing a vehicle the user does not choose
 

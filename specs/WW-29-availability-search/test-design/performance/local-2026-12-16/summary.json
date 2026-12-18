@@ -1,0 +1,17 @@
+{
+  "datasetSha256": "5273712c27ce2b002c24065fcb77cb22a24b62cb34d34d21edb2158dbf269744",
+  "vehicles": 60,
+  "bookings": 10000,
+  "seed": 292026,
+  "k6ExitCodes": {
+    "mix": 0,
+    "empty-only": 99
+  },
+  "bookingRowsUnchanged": true,
+  "backendErrors": 0,
+  "images": [
+    "grafana/k6:2.3.0",
+    "postgres:18-alpine"
+  ],
+  "jarSha256": "ff0508203b9e30f73cb54589de669c9ff6234b7a6691d44d362a09b950e25e29"
+}

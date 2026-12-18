@@ -1,19 +1,20 @@
 package pt.ua.workwheels.booking.application;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import org.springframework.security.access.AccessDeniedException;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -21,11 +22,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingRefusalCode;
+import pt.ua.workwheels.booking.domain.BookingRequestPolicy;
 import pt.ua.workwheels.booking.domain.QuotaPolicy;
 import pt.ua.workwheels.fleet.api.CandidateVehicle;
 import pt.ua.workwheels.fleet.api.HubVehicles;
-import pt.ua.workwheels.organization.api.DepartmentNotFoundException;
-import pt.ua.workwheels.organization.api.DepartmentQuota;
 import pt.ua.workwheels.organization.api.DepartmentQuotaQuery;
 import pt.ua.workwheels.organization.api.HubView;
 import pt.ua.workwheels.organization.api.Hubs;
@@ -45,41 +45,11 @@ public class AvailabilityService {
         public static final Alternatives EMPTY = new Alternatives(null, List.of());
     }
 
-    /** Why an empty search listed nothing; {@code null} when vehicles were listed. */
-    public enum Reason {
-        QUOTA_EXCEEDED,
-        NO_VEHICLE_AVAILABLE
-    }
-
-    public record BatteryView(Integer percent, boolean unknown, Instant observedAt) {}
-
-    /** Internal view; the HTTP adapter never exposes {@code vehicleId} (BR20, FR-012). */
-    public record AvailableVehicle(
-            UUID vehicleId, String identifier, String type, BatteryView battery) {}
-
-    public record SearchRequest(
-            UUID organizationId,
-            UUID departmentId,
-            UUID hubId,
-            String type,
-            Instant start,
-            Duration duration,
-            boolean startsNow,
-            Instant now) {}
-
-    public record SearchResult(
-            Instant evaluatedAt,
-            Instant start,
-            Instant end,
-            List<AvailableVehicle> vehicles,
-            Reason reason,
-            Alternatives alternatives) {}
-
     private static final int MAX_PROBES = 20;
     private static final int MAX_OTHER_HUBS_EXAMINED = 10;
     private static final int MAX_OTHER_HUBS_RETURNED = 3;
-    private static final Duration ALTERNATIVES_BUDGET = Duration.ofMillis(150);
     private static final Duration HORIZON = Duration.ofDays(30);
+    private static final Duration MIN_FUTURE_LEAD = BookingRequestPolicy.MIN_FUTURE_LEAD;
 
     private final BookingStore repository;
     private final HubVehicles hubVehicles;
@@ -89,6 +59,7 @@ public class AvailabilityService {
     private final LatestTelemetryQuery telemetry;
     private final FreshnessPolicy freshnessPolicy;
     private final Clock clock;
+    private final MeterRegistry meters;
     private final TransactionTemplate readOnlyTx;
 
     public AvailabilityService(
@@ -100,6 +71,7 @@ public class AvailabilityService {
             LatestTelemetryQuery telemetry,
             FreshnessPolicy freshnessPolicy,
             Clock clock,
+            MeterRegistry meters,
             PlatformTransactionManager txManager) {
         this.repository = repository;
         this.hubVehicles = hubVehicles;
@@ -109,109 +81,10 @@ public class AvailabilityService {
         this.telemetry = telemetry;
         this.freshnessPolicy = freshnessPolicy;
         this.clock = clock;
+        this.meters = meters;
         this.readOnlyTx = new TransactionTemplate(txManager);
         this.readOnlyTx.setReadOnly(true);
         this.readOnlyTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-    }
-
-    /**
-     * WW-29 search: the same rules as {@code CreateBooking}, read-only and without any lock. It
-     * reserves nothing; the booking re-checks under its own transaction (FR-016, FR-017).
-     */
-    public SearchResult search(SearchRequest request) {
-        return Objects.requireNonNull(readOnlyTx.execute(status -> searchInTransaction(request)));
-    }
-
-    private SearchResult searchInTransaction(SearchRequest request) {
-        HubView hub =
-                hubs.find(request.hubId())
-                        .orElseThrow(() ->
-                                new BookingNotFoundException("HUB_NOT_FOUND", "Hub not found"));
-        UseRules rules =
-                useRules.rulesFor(request.organizationId())
-                        .orElseThrow(() ->
-                                new IllegalStateException("Missing use rules for organization"));
-        Set<String> eligibleTypes;
-        try {
-            eligibleTypes = useRules.eligibleTypes(request.departmentId());
-        } catch (DepartmentNotFoundException e) {
-            throw new AccessDeniedException("Caller has no active EMPLOYEE department");
-        }
-        int effectiveQuota =
-                quotaQuery
-                        .quotaOf(request.departmentId())
-                        .map(DepartmentQuota::effectiveQuota)
-                        .orElse(0);
-        boolean typeEligible = eligibleTypes.contains(request.type());
-
-        Instant evaluatedAt = clock.instant();
-        Instant end = request.start().plus(request.duration()).truncatedTo(ChronoUnit.MICROS);
-        BookingInterval usage = BookingInterval.of(request.start(), end);
-        BookingInterval blocked = BookingInterval.of(request.start(), end.plus(rules.turnaround()));
-
-        boolean quotaAdmits =
-                QuotaPolicy.admits(
-                        repository.overlappingQuotaIntervals(
-                                request.organizationId(), request.departmentId(), usage),
-                        usage,
-                        effectiveQuota);
-
-        List<CandidateVehicle> candidates = hubVehicles.candidates(request.hubId(), request.type());
-        Map<UUID, LatestTelemetry> telemetryByVehicle = loadTelemetry(candidates);
-        List<Availability.VehicleFacts> facts =
-                toVehicleFacts(
-                        request.organizationId(),
-                        candidates,
-                        blocked,
-                        request.start(),
-                        telemetryByVehicle);
-        Availability.AssignRequest assignRequest =
-                new Availability.AssignRequest(
-                        request.organizationId(),
-                        request.hubId(),
-                        request.type(),
-                        blocked,
-                        request.start(),
-                        request.startsNow(),
-                        rules.minBatteryPercent(),
-                        Availability.EligibilityMode.LIVE);
-        Availability.AssignResult assigned = Availability.assign(assignRequest, facts);
-
-        List<AvailableVehicle> vehicles = new ArrayList<>();
-        if (quotaAdmits) {
-            for (var candidate : assigned.ranked()) {
-                LatestTelemetry latest = telemetryByVehicle.get(candidate.id());
-                vehicles.add(
-                        new AvailableVehicle(
-                                candidate.id(),
-                                candidate.identifier(),
-                                request.type(),
-                                new BatteryView(
-                                        candidate.batteryPercent(),
-                                        candidate.batteryUnknown(),
-                                        latest == null ? null : latest.observedAt())));
-            }
-        }
-        Reason reason =
-                !quotaAdmits
-                        ? Reason.QUOTA_EXCEEDED
-                        : vehicles.isEmpty() ? Reason.NO_VEHICLE_AVAILABLE : null;
-        Alternatives alternatives = null;
-        if (reason != null && typeEligible) {
-            alternatives =
-                    computeAlternatives(
-                            request.organizationId(),
-                            request.departmentId(),
-                            hub,
-                            request.type(),
-                            request.start(),
-                            request.duration(),
-                            reason == Reason.QUOTA_EXCEEDED
-                                    ? BookingRefusalCode.QUOTA_EXCEEDED
-                                    : BookingRefusalCode.VEHICLE_UNAVAILABLE,
-                            request.startsNow());
-        }
-        return new SearchResult(evaluatedAt, request.start(), end, vehicles, reason, alternatives);
     }
 
     public List<Availability.VehicleFacts> toVehicleFacts(
@@ -220,27 +93,6 @@ public class AvailabilityService {
             BookingInterval blockedInterval,
             Instant start,
             boolean loadTelemetry) {
-        return toVehicleFacts(
-                organizationId,
-                candidates,
-                blockedInterval,
-                start,
-                loadTelemetry ? loadTelemetry(candidates) : Map.of());
-    }
-
-    private Map<UUID, LatestTelemetry> loadTelemetry(List<CandidateVehicle> candidates) {
-        if (candidates.isEmpty()) {
-            return Map.of();
-        }
-        return telemetry.findByVehicleIds(candidates.stream().map(CandidateVehicle::id).toList());
-    }
-
-    public List<Availability.VehicleFacts> toVehicleFacts(
-            UUID organizationId,
-            List<CandidateVehicle> candidates,
-            BookingInterval blockedInterval,
-            Instant start,
-            Map<UUID, LatestTelemetry> telemetryByVehicle) {
         if (candidates.isEmpty()) {
             return List.of();
         }
@@ -249,15 +101,17 @@ public class AvailabilityService {
                 repository.overlappingBlockedByVehicle(organizationId, ids, blockedInterval);
         Map<UUID, Availability.PreviousBookingFacts> previousBookings =
                 repository.previousBookingByVehicle(organizationId, ids, start);
+        Map<UUID, LatestTelemetry> telByVehicle =
+                loadTelemetry ? telemetry.findByVehicleIds(ids) : Map.of();
 
         Instant now = clock.instant();
         List<Availability.VehicleFacts> facts = new ArrayList<>(candidates.size());
         for (CandidateVehicle c : candidates) {
-            LatestTelemetry lt = telemetryByVehicle.get(c.id());
+            LatestTelemetry lt = telByVehicle.get(c.id());
             Availability.BatteryFacts bf = null;
             if (lt != null) {
                 boolean fresh = !freshnessPolicy.assess(lt, now).stale();
-                bf = new Availability.BatteryFacts(lt.batteryPercent(), fresh);
+                bf = new Availability.BatteryFacts(lt.batteryPercent(), fresh, lt.observedAt());
             }
             facts.add(
                     new Availability.VehicleFacts(
@@ -285,6 +139,8 @@ public class AvailabilityService {
             Duration duration,
             BookingRefusalCode refusalCode,
             boolean startsNow) {
+        Timer.Sample sample = Timer.start(meters);
+        String outcome = "ok";
         try {
             return readOnlyTx.execute(status ->
                     computeAlternatives(
@@ -297,7 +153,13 @@ public class AvailabilityService {
                             refusalCode,
                             startsNow));
         } catch (RuntimeException e) {
+            outcome = "error";
             return Alternatives.EMPTY;
+        } finally {
+            sample.stop(
+                    Timer.builder("workwheels.availability.alternatives")
+                            .tag("outcome", outcome)
+                            .register(meters));
         }
     }
 
@@ -310,7 +172,6 @@ public class AvailabilityService {
             Duration duration,
             BookingRefusalCode refusalCode,
             boolean startsNow) {
-        Instant deadline = clock.instant().plus(ALTERNATIVES_BUDGET);
         Optional<UseRules> rulesOpt = useRules.rulesFor(organizationId);
         if (rulesOpt.isEmpty()) {
             return Alternatives.EMPTY;
@@ -319,7 +180,7 @@ public class AvailabilityService {
         int effectiveQuota =
                 quotaQuery.quotaOf(departmentId).map(d -> d.effectiveQuota()).orElse(0);
         Instant now = clock.instant();
-        Instant earliestAlternativeStart = now.plus(Duration.ofMinutes(5));
+        Instant earliestAlternativeStart = wholeMinuteFrom(now.plus(MIN_FUTURE_LEAD));
         Instant horizon = now.plus(HORIZON);
 
         NextFreeStart nextFree =
@@ -334,8 +195,7 @@ public class AvailabilityService {
                         effectiveQuota,
                         refusalCode,
                         earliestAlternativeStart,
-                        horizon,
-                        deadline);
+                        horizon);
 
         List<OtherHub> otherHubs =
                 refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
@@ -347,8 +207,7 @@ public class AvailabilityService {
                                 start,
                                 duration,
                                 rules,
-                                startsNow,
-                                deadline);
+                                startsNow);
         return new Alternatives(nextFree, otherHubs);
     }
 
@@ -363,33 +222,34 @@ public class AvailabilityService {
             int effectiveQuota,
             BookingRefusalCode refusalCode,
             Instant earliestStart,
-            Instant horizon,
-            Instant deadline) {
-        LinkedHashSet<Instant> candidateStarts = new LinkedHashSet<>();
-        candidateStarts.addAll(
-                repository.distinctQuotaEndCandidates(
-                        organizationId, departmentId, start, horizon));
-        candidateStarts.addAll(
-                repository.distinctBlockedUntilCandidates(
-                        organizationId, hubId, type, start, horizon));
-        List<Instant> probes =
-                candidateStarts.stream()
-                        .filter(candidate -> !candidate.isBefore(earliestStart))
-                        .filter(candidate -> !candidate.isAfter(horizon))
-                        .sorted()
-                        .toList();
+            Instant horizon) {
+        Candidates quotaEnds =
+                new Candidates(after ->
+                        repository.distinctQuotaEndCandidates(
+                                organizationId, departmentId, after, horizon));
+        Candidates vehicleEnds =
+                new Candidates(after ->
+                        repository.distinctBlockedUntilCandidates(
+                                organizationId, hubId, type, after, horizon));
         List<CandidateVehicle> candidates = hubVehicles.candidates(hubId, type);
-        int tested = 0;
-        for (Instant probeStart : probes) {
-            if (tested >= MAX_PROBES || clock.instant().isAfter(deadline)) {
-                break;
-            }
-            tested++;
+        Instant probeStart =
+                refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
+                        ? quotaEnds.firstAfter(start)
+                        : vehicleEnds.firstAfter(start);
+        // What gets free before a future booking may start (5 minutes) is offered from then on.
+        if (probeStart != null && probeStart.isBefore(earliestStart)) {
+            probeStart = earliestStart;
+        }
+        // While the quota is full, nothing can start before the department's next booking ends;
+        // while no vehicle is free, nothing can start before the next vehicle is ready. Going to
+        // the next instant of whichever rule refused therefore never skips a possible start.
+        for (int tested = 0; probeStart != null && tested < MAX_PROBES; tested++) {
             Instant probeEnd = probeStart.plus(duration);
             BookingInterval usage = BookingInterval.of(probeStart, probeEnd);
             List<BookingInterval> deptIntervals =
                     repository.overlappingQuotaIntervals(organizationId, departmentId, usage);
             if (!QuotaPolicy.admits(deptIntervals, usage, effectiveQuota)) {
+                probeStart = quotaEnds.firstAfter(probeStart);
                 continue;
             }
             BookingInterval blocked =
@@ -413,29 +273,39 @@ public class AvailabilityService {
                         probeEnd.truncatedTo(ChronoUnit.MICROS),
                         res.ranked().size());
             }
+            probeStart = vehicleEnds.firstAfter(probeStart);
         }
         return null;
     }
 
-    private List<Instant> quotaProbes(
-            UUID organizationId,
-            UUID departmentId,
-            UUID hubId,
-            String type,
-            Instant start,
-            Instant horizon) {
-        // A quota end is only the first candidate: the same vehicle may still be inside its
-        // turnaround, so the earliest passing instant can be a blocked_until instead (contract
-        // §3.7, "advancing to blocked_until"). Merge both, sorted and distinct, and keep the
-        // bounded probe budget.
-        java.util.TreeSet<Instant> merged = new java.util.TreeSet<>();
-        merged.addAll(
-                repository.distinctQuotaEndCandidates(
-                        organizationId, departmentId, start, horizon));
-        merged.addAll(
-                repository.distinctBlockedUntilCandidates(
-                        organizationId, hubId, type, start, horizon));
-        return merged.stream().limit(MAX_PROBES).toList();
+    /** Rounded up, so that the suggestion is readable and usually still valid when it is chosen. */
+    private static Instant wholeMinuteFrom(Instant instant) {
+        Instant minute = instant.truncatedTo(ChronoUnit.MINUTES);
+        return minute.equals(instant) ? minute : minute.plus(1, ChronoUnit.MINUTES);
+    }
+
+    /** Ascending instants read one bounded page at a time, for an instant that only increases. */
+    private static final class Candidates {
+        private final Function<Instant, List<Instant>> pageAfter;
+        private Deque<Instant> page;
+
+        private Candidates(Function<Instant, List<Instant>> pageAfter) {
+            this.pageAfter = pageAfter;
+        }
+
+        private Instant firstAfter(Instant instant) {
+            if (page == null) {
+                page = new ArrayDeque<>(pageAfter.apply(instant));
+            }
+            Instant last = page.peekLast();
+            if (last != null && !last.isAfter(instant)) {
+                page = new ArrayDeque<>(pageAfter.apply(instant));
+            }
+            while (!page.isEmpty() && !page.peekFirst().isAfter(instant)) {
+                page.removeFirst();
+            }
+            return page.peekFirst();
+        }
     }
 
     private List<OtherHub> findOtherHubs(
@@ -445,16 +315,15 @@ public class AvailabilityService {
             Instant start,
             Duration duration,
             UseRules rules,
-            boolean startsNow,
-            Instant deadline) {
+            boolean startsNow) {
         List<HubView> orgHubs =
                 hubs.list(organizationId).stream()
                         .filter(h -> !h.id().equals(requestedHub.id()))
                         .sorted(
                                 Comparator.comparingInt(
                                                 (HubView h) -> distanceMeters(requestedHub, h))
-                                        .thenComparing(HubView::name)
-                                        .thenComparing(HubView::id))
+                                        // As text: UUID.compareTo is signed.
+                                        .thenComparing(h -> h.id().toString()))
                         .limit(MAX_OTHER_HUBS_EXAMINED)
                         .toList();
 
@@ -462,7 +331,7 @@ public class AvailabilityService {
                 BookingInterval.of(start, start.plus(duration).plus(rules.turnaround()));
         List<OtherHub> result = new ArrayList<>();
         for (HubView hub : orgHubs) {
-            if (result.size() >= MAX_OTHER_HUBS_RETURNED || clock.instant().isAfter(deadline)) {
+            if (result.size() >= MAX_OTHER_HUBS_RETURNED) {
                 break;
             }
             List<CandidateVehicle> candidates = hubVehicles.candidates(hub.id(), type);

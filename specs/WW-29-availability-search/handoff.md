@@ -1,48 +1,54 @@
-> Status: Draft / Pending independent approval. Approver: none. Author handoff in the shape of `qa/handoff-contract.md`; facts only, no approval implied.
+# WW-29 author handoff
 
-# Handoff: WW-29 — Search available vehicles
+Replaces the handoff of the implementation session (in the history up to `ffa0a4b`). Format: [handoff contract](../../qa/handoff-contract.md).
 
 ## 1. Input and scope
-- **Jira / branch / base:** WW-29 / `WW-29-availability-search` / `origin/main` 20e7711. Committed and pushed as documents only; Draft PR opened for review.
-- **Inputs:** Jira WW-29 (read 2026-12-13), Product Specification (Google Doc, live revision of 27 Nov 2026), ADRs 0002, 0003, 0010, 0011, 0013, 0016, 0017 on `main`, WW-107 decisions (PR #80, unmerged), cross-story register (PR #102, pending PO).
-- **Documents:** [spec.md](spec.md) (what), [plan.md](plan.md) (how), [research.md](research.md), [data-model.md](data-model.md), [contracts/availability-search-rest-api.md](contracts/availability-search-rest-api.md), [contracts/availability-query.md](contracts/availability-query.md), [quickstart.md](quickstart.md), [test-strategy.md](test-strategy.md), [traceability.md](traceability.md), [review-questions.md](review-questions.md), [tasks.md](tasks.md), [checklists/requirements.md](checklists/requirements.md). `test-design/` was written independently and is not edited by the author beyond citations and renames.
-- **Feature folder:** created by hand with `mkdir`, because the Spec Kit script would name the folder `029-availability-search` and a branch of that name.
-- **Test design:** [test-design/](test-design/) (independent designer; 74 scenarios, 15 findings). Its README lists the renames and the oracles that need re-approval after the cross-story review of 2026-12-13.
-- **Left out:** all code, migrations and executable tests; the WW-44 split; the k6 run.
 
-## 2. Dependencies (exact references)
-| Needs | Reference |
+- **Jira key / branch / PR:** WW-29 / `WW-29-availability-search` / [PR #122](https://github.com/Amorim3000/work-wheels/pull/122). Pushed on 2026-12-16; PO decisions recorded on 2026-12-17 and submitted for preliminary human review (section 2).
+- **Approved input:** this folder; PO decisions on PR #122 (RQ-01 to RQ-05, 12, 19, 20, 22, 23), `MAX_DURATION` (PR #102 and #123, 2026-12-15) and BR20 (2026-12-16). AD-29-01/02/04/05 and RQ-09/RQ-21 PO confirmations are recorded in [autonomous-decisions.md](autonomous-decisions.md). `spec.md`, `plan.md` and the oracles have no independent approval yet.
+- **Dependencies:** WW-30 `12ddb51` is merged in this branch. WW-13, 22, 23, 24, 33, 86 and 91 are in open pull requests and pinned in [compose.sh](composition/compose.sh). WW-105 and WW-117 are on main.
+- **Author / tools:** Afonso Amorim; first implementation with Codex (GPT-6), audit and corrections with Claude Code (Opus 5.5). See [ai-log.md](ai-log.md).
+- **Changed here:** search API, page, shared availability service, reads of `booking`, migration V23, tests, load scripts, this folder.
+- **Left out on purpose:** merge, Xray, deployment, the branches of other stories.
+
+## 2. Verification
+
+On the composed tree; results and revisions in [test results](test-design/results/README.md).
+
+- [x] Every check of WW-29 passes: unit, PostgreSQL, acceptance, page and browser tests
+- [ ] `make verify` as one command: stops at 2 tests of `BookingConcurrencyIT` that also fail without WW-29
+- [ ] `make e2e` without failures: 2 tests of `bookings.spec.ts` also fail without WW-29
+- [x] Negative controls (19 of 19 detected), mutation testing (188 of 190) and local load runs
+- [ ] CI: the backend does not compile, because the dependencies are not on main. Backend, E2E and quality gate fail
+
+**Why the pull request is not ready to merge (preliminary human review is requested):** it cannot compile or pass CI on main yet, the last composed verification had two inherited test defects, and the specification, plan and oracles have no independent approval.
+
+## 3. Risks and open decisions
+
+What the audit found and how each point was resolved: [independent-ai-review.md](independent-ai-review.md).
+
+| Open | Who |
 |---|---|
-| Hubs | PR #109, branch `WW-105-hubs` (head 88539de), `organization/api/Hubs.java`, `HubView.java` |
-| Rules, eligible types, quota read | PR #111, branch `WW-23-rules-of-use` (head bc63a08): `UseRulesApi`, `UseRules`, `DepartmentQuotaQuery` |
-| Booking department | PR #110, branch `WW-22-departments` (head 517a430): `MembershipService.bookingDepartmentOf` |
-| Freshness policy | PR #113, branch `WW-117-technical-metrics` (head 08f5eb5): `telemetry/api/FreshnessPolicy.java` |
-| Latest telemetry | `main`: `telemetry/api/LatestTelemetryQuery.java` |
-| `booking` table, ports, `Availability` service code | branch `WW-30-booking`, `specs/WW-30-booking/` (`data-model.md`, `contracts/required-api-additions.md`, `contracts/booking-ports.md`); proposed, no code |
-| Fleet candidate read A1 | WW-30 `contracts/required-api-additions.md`; owner fleet (Francisco), proposed, no code |
-| Siblings that consume the query | branches `WW-31-modify-cancel` (`specs/WW-31-modify-cancel/contracts/cancel-and-change-dependencies.md`), `WW-87-start-use` (`specs/WW-87-start-use/contracts/trip-lifecycle.md`) |
-| Migration number | first free on the composed integration tree was V22 on 2026-12-13; re-check at rebase |
+| Approval of spec and plan, review of the oracles (also those changed for BR20) | PO, QA |
+| The tests of WW-30 that fail without WW-29 too ([causes](test-design/results/README.md#failures-that-come-from-dependencies)) | WW-30 |
+| Empty searches are slow under load since RQ-21 ([numbers](test-design/performance/no-time-limit-2026-12-16/README.md)); limit per user | PO, Nuno |
+| Split of WW-44, Xray Tests and executions; the executable feature carries no test key | QA |
+| Technical approval of RQ-09 (fleet read) and RQ-10 (role gate), PO policy already accepted | Francisco |
+| AD-29-01/02/04/05 accepted by PO; coordinate shared V23 with WW-30 and verify evidence independently | WW-30, QA |
+| The fixes in shared code: [patch for WW-30](composition/README.md#fixes-in-code-that-ww-30-owns) | WW-30 |
+| `/error` is denied, so technical failures of the other controllers reach the client as 403 | owner of security |
+| Telemetry is read one vehicle at a time | owner of telemetry |
+| The official SLO2 measurement | WW-84, QA |
+| Product Specification (SLO2 route, BR20) and ADR 0010 are behind the decisions | their owners |
+| Migrations are renumbered before the merge (XD-20) | whoever merges second |
 
-## 3. Approvals required before implementation
-Checkpoint 1 (QA Manual §2.3): the Product Owner approves `spec.md` and `plan.md`; QA approves the test oracles. The AI author, the story assignee approving their own proposals, and the co-preparing developer do not count as approval. Who the independent PO is: pending. Product Owner also on RQ-01 to RQ-05 and RQ-12; Francisco on the fleet read, the route gate and the organization ports; WW-30 developer on the query contract and the order (RQ-08, RQ-18); QA on the split of WW-44 and the k6 change; test oracles by QA for the critical booking family. `specs/README.md` is not edited here: a row for this folder is added when the package is merged.
+Known limits (accepted by PO for the MVP): the list and its alternatives come from two transactions, so a change between them can appear in one only. Alternatives have no time limit of their own (RQ-21), so under saturation empty searches get slower and are never cut short.
 
-## 4. Position in the order
-Build order: WW-30, then WW-29, WW-31 and WW-87, then WW-88; WW-85 independent. WW-29 is second: after WW-105, WW-23, WW-22 and WW-117 are merged or composed and after WW-30's first pull request, which carries the `booking` table, both ports (ArchUnit forces them with the first `booking` class) and the `Availability` service. WW-29's own pull request adds the route, security entry, options read, page, SLO2 binding and k6 change, and comes before the WW-84 load run. Jira's link "WW-29 blocks WW-30" is the opposite direction and is a request to the team (RQ-08). WW-29 adds no migration.
+## 4. Text for the pull request
 
-## 5. Known risks and limits
-- SLO2 route and wording diverge across the Specification, the baseline, `slo-and-load.md` and k6 (RQ-01, RQ-13).
-- AC3 scope is contradicted by P-3 (RQ-02).
-- Telemetry freshness (50 s) makes seeded data unusable for a load run unless readings are refreshed.
-- Vehicles on a trip are not offered for future starts (RQ-05).
-- Contract assumptions about the other stories are in RQ-18 (branch and path cited, contents not claimed). Open questions from the cross-story review: RQ-19 to RQ-23. No code was run; no SLO, test or approval is claimed.
+The text is in [PR #122](https://github.com/Amorim3000/work-wheels/pull/122), updated for preliminary review on 2026-12-17.
 
-## 6. Checks to run when implemented
-`make test`, `make integration`, `make frontend-build`, `make verify`; `make docs-build` for documents (strict build run once on a preparation worktree: exit 0; the CI job MkDocs strict runs on the PR). Plus the k6 and `EXPLAIN` steps of [test-strategy.md](test-strategy.md).
+## 5. Sign-off
 
-## 7. Not done in this phase
-No implementation, no `/speckit-implement`, no migration, no test execution, no Xray import, no Jira change (the link direction is a request). The constitution was not touched. Not done: the `Availability` code (WW-30's first pull request), the split of WW-44 (QA), the k6 and `slo-and-load.md` change (RQ-13), the SLO2 run (WW-84).
-
-## 8. AI assistance and sign-off
-- **AI assistance:** the package was written by an AI agent (tool and model: to be filled in by the human who ran it, not guessed here); the test design by a second, independent agent session. Review of both: pending.
-- **Author handoff:** written 2026-12-13 against base 20e7711 (documents only).
-- **Independent review / QA verification:** pending; filled in by a human reviewer, never by the author or an agent.
+- **Author handoff:** prepared on 2026-12-16 by the agent; the author confirms it.
+- **Independent review / QA verification:** pending (a human reviewer decides; never filled in by the author or an agent)

@@ -68,9 +68,7 @@ public class ApiClient {
         HttpRequest.Builder request =
                 HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                         .header("Accept", "application/json");
-        if (token != null) {
-            request.header("Authorization", "Bearer " + token);
-        } else if (persona != null) {
+        if (persona != null) {
             request.header("Authorization", "Bearer " + persona.token());
         } else if (token != null) {
             request.header("Authorization", "Bearer " + token);

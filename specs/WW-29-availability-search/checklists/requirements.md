@@ -11,7 +11,7 @@
 - [x] Mandatory sections completed
 
 ## Requirement completeness
-- [ ] No open clarification markers — **not met by design**: RQ-01 to RQ-05, RQ-12, RQ-19 and RQ-22, RQ-23 are pending with a named owner and written as such, not as decisions.
+- [ ] No open clarification markers — PO decisions for RQ-01/02/03/04/05/12/19/20/22/23 and no per-department type eligibility are recorded in PR #122; RQ-06/07/10/11/13 and QA oracle/Xray approval remain external.
 - [x] Requirements testable (boundary values in the scenarios)
 - [x] Success criteria measurable
 - [ ] Success criteria technology-agnostic — partly: SC-004, SC-005 name SLO2 and axe (required by the sources)
@@ -25,7 +25,7 @@
 - [x] Requirements map to scenarios and planned Tests ([traceability.md](../traceability.md))
 - [ ] Approved by the Product Owner (spec, plan) and QA (oracles) — **not done**
 - [ ] Cross-story contracts agreed — **not done** (RQ-08, RQ-18); the owner and build order are ruled in the text, the agreement of Afonso and Francisco is pending
-- [x] Independent test design present ([test-design/](../test-design/README.md)); status designed only, oracles pending approval
+- [x] Independent test design present ([test-design/](../test-design/README.md)); selected executable checks now have local evidence, independent QA approval remains pending
 - [x] No local-only file is cited; ids are those of PR #80 and PR #102
 
 ## Notes

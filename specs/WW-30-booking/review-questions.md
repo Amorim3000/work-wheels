@@ -150,7 +150,7 @@ When relocation starts, Booking attempts to reassign every live `CONFIRMED` book
 
 ## RQ-30 — Hardening that needs another developer
 - **Composite foreign keys** `(hub_id, organization_id)` and so on, to make "a row references only its own organization's vehicle, hub and department" a database fact (needs `UNIQUE (id, organization_id)` on the parents; owners WW-105, WW-22, fleet). Alternative: application checks plus the planned test. Recommendation: ask for the keys. **Owner Francisco.**
-- **Per-subject rate limit** on `POST /bookings` refusals and `GET /availability` (a refusal triggers a search), and the same budget and "advice only" failure rule on WW-29's route. Recommendation: reuse the limiter that WW-85/WW-87 introduce (429 `TOO_MANY_REQUESTS`). **Owner Nuno** (proxy and limiter), Afonso.
+- **Per-subject rate limit** on `POST /bookings` refusals and `GET /availability` (a refusal triggers a search). WW-29's route already shares the "advice only" failure rule; the time limit of the alternatives was removed by the PO on 2026-12-16 (WW-29 RQ-21). Recommendation: reuse the limiter that WW-85/WW-87 introduce (429 `TOO_MANY_REQUESTS`). **Owner Nuno** (proxy and limiter), Afonso.
 
 ---
 

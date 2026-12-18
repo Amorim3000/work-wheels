@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Approver: none. Plan for [spec.md](spec.md); no code exists.
+> Status: Draft / Pending independent approval. The local implementation follows this plan where applicable; see [handoff.md](handoff.md) for executable results. The approval status is unchanged.
 
 # Implementation Plan: WW-29 — Search available vehicles
 
@@ -6,7 +6,7 @@
 
 ## Summary
 
-One read-only HTTP endpoint (`GET /api/v1/availability`) and one search page, both on top of a single availability query inside the `booking` module that WW-30 reuses under locks. The query combines existing reads (hubs, rules, quota, eligibility, telemetry, freshness) with one new fleet read (hub candidates) and the `booking` table that WW-30 creates. No new table, column, index or migration. Search takes no lock.
+One read-only HTTP endpoint (`GET /api/v1/availability`) and one search page, both on top of a single availability query inside the `booking` module that WW-30 reuses under locks. The query combines existing reads (hubs, rules, quota, telemetry, freshness) with one new fleet read (hub candidates) and the `booking` table that WW-30 creates. No new table or column. One index, in V23, was added later for the reads (AD-29-05). Search takes no lock.
 
 **Build order (ruling).** The `Availability` service, its reads and the alternatives are **code of WW-30's first pull request**; this plan owns only their text ([contracts/availability-query.md](contracts/availability-query.md)). WW-29's pull request adds the controller and validation, the security entry, the options read, the page, the counters, the SLO2 binding and the k6 change. Reason: any class under `pt.ua.workwheels.booking..` makes `ArchitectureTest` fail until `PersonBookingsPort` and `maintenance.api.VehicleBookingsQuery` are both implemented (`ArchitectureTest.java:116-150`), so WW-29 cannot merge before WW-30's first pull request; the Jira link "WW-29 blocks WW-30" is a request to the team (RQ-08).
 
@@ -60,7 +60,7 @@ sequenceDiagram
     S->>S: validate all fields (422 together)
     S->>X: Hubs.find (404 if empty)
     S->>A: search(request)
-    A->>X: eligibleTypes, fleet candidates (A1 of WW-30's required-api-additions)
+    A->>X: fleet candidates (A1 of WW-30's required-api-additions)
     A->>X: bookings overlap and previous booking (one statement each)
     A->>X: latest telemetry per surviving candidate
     A->>A: filter, battery rule, rank
@@ -77,11 +77,11 @@ sequenceDiagram
 | Step | Read | Rows touched (SLO2 population) | Index relied on |
 |---|---|---|---|
 | department of the caller | membership by subject | 1 | membership key |
-| rules, eligible types, quota | `rulesFor`, `eligibleTypes`, `quotaOf` | 1 each | primary keys |
+| rules and quota | `rulesFor`, `quotaOf` | 1 each | primary keys |
 | hub | `Hubs.find` | 1 | hub primary key |
 | candidates | fleet read by hub and type | at most about 15 vehicles of one hub (60 vehicles over 4 hubs), fewer per type | `ix_vehicle_current_hub` (V12); `ix_vehicle_organization` |
 | overlap | `booking WHERE organization_id = :org AND vehicle_id = ANY(:ids) AND status IN (…) AND tstzrange(start_at, blocked_until,'[)') && :rb` | only bookings near the interval, not the ~170 per vehicle of history | `booking_no_overlap` GiST `(vehicle_id, tstzrange(start_at, blocked_until,'[)'))` partial on status (WW-30; tenant-independent, the explicit `organization_id` predicate is a filter) |
-| previous booking (slack) | latest `blocked_until <= :start` per vehicle | one row per candidate | `booking_vehicle_previous (vehicle_id, blocked_until DESC)` partial, in WW-30's index list (RQ-15 only if `EXPLAIN` asks for more) |
+| previous booking (gap) | latest `blocked_until <= :start` per vehicle | one row per candidate | `booking_vehicle_previous (vehicle_id, blocked_until DESC)` partial, in WW-30's index list (RQ-15 only if `EXPLAIN` asks for more) |
 | quota maximum simultaneity | overlapping department bookings | a handful | `booking_quota` GiST `(department_id, tstzrange(start_at, quota_end,'[)'))` partial (WW-30) |
 | telemetry | `LatestTelemetryQuery.findByVehicleIds` (A7 batch read, single query) | at most about 15 | telemetry state primary key; required upfront for SLO2 (`performance-slo2-design.md:30` forbids N+1) |
 | alternatives (empty results only) | up to 20 probe evaluations, up to 10 hubs | bounded | same indexes |
@@ -93,12 +93,12 @@ Round trips for a non-empty search: constant `O(1)` (~8–9 statements total, ze
 - One read-only transaction per request under the caller's tenant scope (bound before the transaction, because the scope is read at transaction begin). Default isolation; the result is advisory and the booking re-checks under locks.
 - Locks taken: **none**. No position in the global order. Global order: `account (SHARE for the acting user, UPDATE for admin) -> membership -> organization (SHARE inside lockQuota, UPDATE for allocation or capacity) -> department (UPDATE) -> maintenance advisory lock -> ticket -> booking -> trip -> vehicle (FOR NO KEY UPDATE) -> hub (FOR UPDATE) -> ledger_entry`; rows of one type ascending by id; `lockQuota` never after a booking, trip, vehicle or hub lock. `lockQuota` is never called from search; `DepartmentQuotaQuery.quotaOf` is used instead.
 - `ASSIGN` (WW-30) runs the same rules inside its create transaction after `lockQuota` and the ascending vehicle locks; this plan does not change that order.
-- Failure: no partial results. Telemetry or database failure → 500, rollback of nothing (nothing written). Validation and 404 happen before any booking read. A failure of the alternatives step alone is open (RQ-21: proposal is the empty answer without `alternatives`, so both routes behave alike).
+- Failure: no partial results. Telemetry or database failure → 500, rollback of nothing (nothing written). Validation and 404 happen before any booking read. A failure of the alternatives step alone gives empty alternatives on both routes; the step has no time limit of its own (RQ-21).
 - Concurrency effect: two searches never block each other or a booking. A booking that commits during a search may or may not be seen; both are legal for an advisory answer.
 
 ## Data model and migrations
 
-No table, no column, no index, no migration (WW-30's `booking` migration, named by purpose, carries all of them; its number is taken at rebase). See [data-model.md](data-model.md). If `EXPLAIN` on the SLO2 dataset asks for an index beyond WW-30's list, it is requested from that migration.
+No new table or column. The original no-migration plan was superseded by AD-29-05: V23 adds a quota index and the query compares interval endpoints. Accepted by the PO on 2026-12-16; author-run query-plan and regression [evidence](test-design/performance/README.md) supports the change. Coordinate with WW-30 and renumber in dependency order (XD-20). See [data-model.md](data-model.md).
 
 ## Security
 
@@ -107,7 +107,7 @@ Role gate: one `SecurityConfiguration` entry for `GET /api/v1/availability` (and
 ## Observability
 
 - `http.server.requests{uri=/api/v1/availability}` measures SLO2 (histogram buckets must include 300 ms; `application.yml` has them). `workwheels.api.requests` has no `uri` tag and is only the aggregate.
-- New counter `workwheels.availability.searches{outcome=found|empty|quota|validation|hub_not_found}`; no subject, vehicle, hub or organization tag (XD-18).
+- New counter `workwheels.availability.searches{outcome=found|empty|quota|validation|hub_not_found|error}`; no subject, vehicle, hub or organization tag (XD-18).
 - Timer `workwheels.availability.alternatives` (only for empty results) so the p95 of the common path and of the expensive path can be told apart.
 
 ## Frontend
