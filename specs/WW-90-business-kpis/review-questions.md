@@ -1,0 +1,9 @@
+# Review questions: WW-90
+
+| Id | Question | Options | Recommendation | Owner | Status |
+|---|---|---|---|---|---|
+| Q-01 | Does "time available" mean only state `AVAILABLE`, or every serviceable state (`AVAILABLE`, `RESERVED`, `IN_USE`, i.e. not in maintenance)? With the literal reading, availability falls when utilization rises, which is odd for an SLA. | A: literal `AVAILABLE` (ADR 0013 text). B: serviceable = active and not `MAINTENANCE` | B, and record it in ADR 0013; the fixture computes both (83.3 % vs 91.7 %) | PO (Afonso) | open |
+| Q-02 | Before trips (WW-87/88) reach `main`, no vehicle is ever `IN_USE`. Show utilization and uses per day as 0, or as "unavailable (trips not recorded yet)"? And once trips exist, count from the lifecycle history (`IN_USE` intervals and entries) or from the trip records (`CompletedTripSource`, as WW-24)? | A: history for both, unavailable until trips ship. B: trips module | A: one source for every KPI keeps the denominators consistent; the trip module writes `IN_USE` through fleet, so the history sees every trip. A consistency test compares both once trips exist | PO for the "unavailable" rule; reviewer for the source | open |
+| Q-03 | Where is the "contract SLA target" for availability? Nothing in the repository stores one. | A: a per-organization rule next to `use_rules` (new column, default from the baseline). B: one global parameter in the baseline. C: no target in this slice | A with a default the PO sets (e.g. 95 %); B if contracts never differ | PO | open |
+| Q-04 | Longest period allowed? | 31 days, 366 days, unlimited | 366 days (one query over the history; SLO5 measured on it) | reviewer | open |
+| Q-05 | Mean time to repair: count tickets **resolved** in the period (proposed) or **opened** in it? | resolved / opened | resolved: a repair still open has no time yet, and a month's figure stops changing once the month is over | PO | open |
