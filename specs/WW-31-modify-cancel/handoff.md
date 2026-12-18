@@ -15,11 +15,11 @@ On 2026-12-18 Francisco authorized implementing WW-31 before the formal approval
 | Delivered | `PATCH /api/v1/bookings/{id}`, `POST /api/v1/bookings/{id}/cancel`, correction of two batch-cancel defects (`6afdd545`), tests |
 | Not delivered | frontend (Q17), trip extension (Q2), manager cancel (Q20) |
 | Open tasks | see the unticked lines of [tasks.md](tasks.md) |
-| Open decisions | [review-questions.md](review-questions.md): Q9–Q13, Q15(b), Q16, Q21, Q14, Q22 and four findings of the implementation |
+| Open decisions | [review-questions.md](review-questions.md): Q9–Q13, Q15(b), Q16, Q21, Q14, Q22 and five findings of the implementation |
 
 ## Checks
 
-`make verify` on `ec6e7fe5` (local, 2026-12-18): exit 0. Lint, 982 unit tests, 1303 integration and Cucumber tests (0 failures, 0 skipped), 266 frontend tests and build, simulator, scripts, promtool and strict docs build. Maven ran with `-Dmaven.repo.local` pointing outside `~/.m2`. Not run: PIT, PICT, k6, E2E browser tests. CI results are on the PR.
+`make verify` on `c8440a62`'s code (local, 2026-12-18): exit 0; after the fix `9eafe039`, the backend `mvnw verify` was run again: exit 0, 982 unit and 1304 integration tests. Lint, 982 unit tests, 1303 integration and Cucumber tests (0 failures, 0 skipped), 266 frontend tests and build, simulator, scripts, promtool and strict docs build. Maven ran with `-Dmaven.repo.local` pointing outside `~/.m2`. Not run: PIT, PICT, k6, E2E browser tests. CI results are on the PR.
 
 Negative controls: removing the reservation guard, the self-exclusion of the queries, or the batch lock order each made the corresponding tests fail; the code was restored afterwards.
 
