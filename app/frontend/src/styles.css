@@ -976,11 +976,33 @@ dl.facts dd {
     justify-content: flex-end;
   }
 }
-/* WW-243 review: from a 1280 px laptop up, the actions column is reserved for its buttons on one line (Edit, Activate,
-   Retire); on narrower screens they wrap inside the column instead of widening the table. */
+/* WW-246: from a 1280 px laptop up, a row's actions stay on one line whatever their labels (Edit, Deactivate, Retire is
+   longer than Edit, Activate, Retire); the column takes the width its buttons need. On narrower screens they wrap inside
+   the column instead of widening the table. */
 @media (min-width: 1280px) {
   .table td.stack-actions {
-    width: 14.5rem;
+    width: 1%;
+    white-space: nowrap;
+  }
+  .table .row-actions {
+    flex-wrap: nowrap;
+  }
+  /* A long identifier (or a long e2e code) yields its width first: it may wrap, after a hyphen where it can, so the
+     one-line actions never push the table past its panel. Found by the WW-246 negative-control runs. */
+  .table td.stack-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+/* WW-247: a note under a panel's actions keeps a normal gap (.hint pulls itself up under a form field). */
+.panel-note {
+  margin: 0.75rem 0 0;
+  font-size: 0.8rem;
+}
+/* WW-248 AC2: on a phone the counts sit two per row, so a dashboard is about half as long. */
+@media (max-width: 520px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 /* Between a phone and a 1280 px laptop, any cell may wrap (badges and buttons keep their own line), so a long

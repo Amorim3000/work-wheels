@@ -24,6 +24,25 @@ async function vehicleWithTicket(request: any, token: string) {
   return identifier;
 }
 
+
+// WW-247: the allocation panel's actions share one row (when the width allows) and the note never sits under them.
+async function allocationPanelIsTidy(page: Page, oneRow: boolean) {
+  await page.goto('/app/fleet/organizations');
+  const panel = page.getByRole('region', { name: 'Allocate vehicles' });
+  const picker = panel.getByLabel('Client organization');
+  await picker.selectOption({ index: 1 });
+  const invite = panel.getByRole('button', { name: 'Invite a Client Manager' });
+  await expect(invite).toBeVisible();
+  const boxes = await Promise.all(
+    ['Allocate', 'Register its hubs', 'Invite a Client Manager'].map(async (name) =>
+      (await panel.getByRole('button', { name, exact: true }).boundingBox())!),
+  );
+  if (oneRow) expect(new Set(boxes.map((b) => Math.round(b.y))).size, 'the three actions share one row').toBe(1);
+  const note = (await panel.getByText('Counted when the figures were read').boundingBox())!;
+  const lowest = Math.max(...boxes.map((b) => b.y + b.height));
+  expect(note.y, 'the note starts below the buttons, not under their borders').toBeGreaterThanOrEqual(lowest);
+}
+
 test.describe('on a 360 px phone', () => {
   test.use({ viewport: PHONE });
 
@@ -50,6 +69,19 @@ test.describe('on a 360 px phone', () => {
       const box = (await picker.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
     }
+  });
+
+
+  test('WW-248 AC2: the dashboard counts sit two per row, and WW-247 AC2: the allocation note clears its buttons', async ({ page }) => {
+    await signInAs(page, 'FLEET_MANAGER');
+    await page.goto('/app/fleet');
+    const states = page.getByRole('main').getByLabel('Vehicles by lifecycle state');
+    await expect(states.locator('dd').nth(1)).toBeVisible();
+    const [first, second] = [(await states.locator('dt').nth(0).boundingBox())!, (await states.locator('dt').nth(1).boundingBox())!];
+    expect(Math.round(second.y), 'the second count sits beside the first, not under it').toBe(Math.round(first.y));
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await allocationPanelIsTidy(page, false);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
 
   for (const role of ['CLIENT_MANAGER', 'EMPLOYEE', 'TECHNICIAN', 'ADMIN'] as RoleName[]) {
@@ -136,6 +168,20 @@ test.describe('on a desktop', () => {
       Number(await menu.getByRole('link', { name: 'Overview' }).evaluate((a) => getComputedStyle(a).fontWeight)),
     );
     expect((await new AxeBuilder({ page }).include('nav[aria-label="Fleet sections"]').withTags(TAGS).analyze()).violations).toEqual([]);
+  });
+  test('WW-246: a row whose actions are Edit, Deactivate and Retire keeps them on one line, and WW-247 AC1: the allocation actions share one row', async ({ page }) => {
+    await signInAs(page, 'FLEET_MANAGER');
+    await page.goto('/app/fleet/vehicles');
+    // The synthetic inventory has active vehicles, whose actions carry the longer "Deactivate" label.
+    const row = page.getByRole('main').getByRole('row').filter({ has: page.getByRole('button', { name: /^Deactivate / }) }).first();
+    await expect(row).toBeVisible();
+    const buttons = await row.getByRole('button').all();
+    expect(buttons.length, 'Edit, Deactivate and Retire').toBeGreaterThanOrEqual(3);
+    const tops = await Promise.all(buttons.map(async (b) => Math.round((await b.boundingBox())!.y)));
+    expect(new Set(tops).size, 'every action on the same line').toBe(1);
+    const wrap = page.getByRole('main').locator('.table-wrap').filter({ has: page.getByRole('button', { name: /^Deactivate / }) });
+    expect(await wrap.evaluate((d) => d.scrollWidth - d.clientWidth), 'the table does not scroll sideways').toBeLessThanOrEqual(0);
+    await allocationPanelIsTidy(page, true);
   });
 });
 
