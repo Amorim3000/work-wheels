@@ -14,6 +14,23 @@ Everything is read-only and lives in `reporting`, which reads other modules only
 6. **Target (Q-03):** if option A, a nullable `availability_target_percent` in `use_rules` with the PO's default, read through `organization.api.UseRulesApi`. The migration number is taken at implementation time, after the versions open PRs claim.
 7. **Frontend:** "Business KPIs" section in the client manager area (same sectioned layout as Department usage), four tiles, period picker, "unavailable" with its reason, target next to availability.
 
+## What each answer changes (prepared 2026-12-18, so the work starts as soon as the PO answers)
+
+The answers to the open questions change one place each, so they do not block the rest. The domain takes them as parameters, and tests for both readings are written first, with the chosen one kept.
+
+| Question | Option | Code change | Test change |
+|---|---|---|---|
+| Q-01 "time available" | A: literal `AVAILABLE` | `BusinessKpis.AvailabilityRule.LITERAL`: count only `AVAILABLE` intervals | the fixture expects 83.3 % |
+| | B: serviceable (active, not `MAINTENANCE`) | `AvailabilityRule.SERVICEABLE`, plus ADR 0013 amended (team) | the fixture expects 91.7 % |
+| Q-02 utilization before trips | A: history; "unavailable" until trips ship | `BusinessKpiQuery` marks utilization and uses per day unavailable when the period has no `IN_USE` interval and trips are not deployed (a feature flag removed when #162 merges) | a Cucumber row for "unavailable (trips not recorded yet)" |
+| | B: trips module | `reporting` reads `booking.api.TripReads` for those two KPIs | a consistency IT: trip count equals the `IN_USE` entries |
+| Q-03 target | A: per organization | migration: `use_rules.availability_target_percent` (nullable, default from the PO); `UseRulesApi` getter; WW-23 form field | an IT reads the default and an organization's value |
+| | B: global | `RuleDefaults.AVAILABILITY_TARGET_PERCENT`; no migration | a unit test reads the constant |
+| | C: none | the tile shows no target | none |
+| Q-05 MTTR | resolved / opened | the `RepairTimes` query filters on the `RESOLVED` or the `OPENED` event | the fixture row for a repair that crosses the period edge |
+
+#162 may merge before the PO answers Q-02. In that case, option A's "unavailable" branch is not needed, and only the history path is built.
+
 ## Module boundaries
 
 `reporting` → `fleet.api.VehicleLifecycleHistory`, `maintenance.api.RepairTimes` (new), `organization.api.UseRulesApi`. Nothing else reaches into `reporting`. ArchUnit (`ReportingArchitectureTest`) already enforces it.
