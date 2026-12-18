@@ -1,6 +1,6 @@
 # EXP-I5-MAINT-02 — Session sheet (draft for QA signature)
 
-- **Charter:** [charter.md](charter.md) (not yet approved; see its signature line).
+- **Charter:** [charter.md](charter.md), approved by Nuno Costa on 2026-12-18.
 - **Tester:** Claude Code (Opus 5.5), directed by Nuno Costa. D18: a person must reproduce every candidate defect before it goes to Jira.
 - **Commit tested:** `207b4f1` (`main`), on an isolated stack `ww-exp5` with fresh volumes and synthetic data.
 - **Time:** 12:05–12:20 UTC, about 15 of the 45 minutes.
@@ -37,8 +37,13 @@
 
 Screen-reader announcements (only the roles and names were checked); a technician who is deactivated while holding tickets; reassignment after a version conflict in the UI.
 
+## Observations by Nuno Costa during reproduction (2026-12-18)
+
+- O-01: the area menu (Overview, Vehicles, Maintenance, …) is a sideways-scrolling bar on a phone, so options are hidden and hard to reach. On a desktop the side menu works but looks unpolished. UX improvement, owner PO (depends on Q-03 for the phone part).
+- O-02: even without F-02, the vehicle table has too many columns for a 360 px phone. A card or reduced-column layout would be needed on narrow screens. Depends on Q-03.
+
 ## Signature
 
-- Approved charter: ______ (Nuno Costa, date)
-- Reviewed this sheet and the evidence: ______ (Nuno Costa, date)
-- F-02 reproduced by a person: ______ (name, date, result)
+- Approved charter: Nuno Costa, 2026-12-18
+- Reviewed this sheet and the evidence: Nuno Costa, 2026-12-18
+- F-02 reproduced by a person: Nuno Costa, 2026-12-18, reproduced on 207b4f1 at 360×740 (Fleet → Vehicles: the Inventory panel and its note are cut at the right edge, the page scrolls sideways)

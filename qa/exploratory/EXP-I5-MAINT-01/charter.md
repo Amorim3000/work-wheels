@@ -1,7 +1,7 @@
-# EXP-I5-MAINT-01 — Charter (draft for QA approval)
+# EXP-I5-MAINT-01 — Charter
 
 - **Session ID:** EXP-I5-MAINT-01 · **Jira:** WW-128 (stabilization and exploratory testing), stories WW-116, WW-34, WW-35, WW-26, WW-28; plan TP-I5 (WW-130)
-- **Status:** draft written by Claude Code (Opus 5.5) for Nuno Costa (QA). **Not approved, not executed.** Nothing below is a result.
+- **Status:** draft written by Claude Code (Opus 5.5) for Nuno Costa (QA). Approved by Nuno Costa on 2026-12-17 and executed on 2026-12-17 (see [SESSION.md](SESSION.md)). Nothing below is a result.
 - **Target:** `main` at `207b4f1fc4ac26533babb8f8ba2f68df2c1a54a3` (re-check with `git rev-parse HEAD` before starting; record the commit actually tested)
 - **Tester:** Nuno Costa, or Claude Code directed by him after he approves this charter. Any defect an agent finds is reproduced by a person before it becomes a Jira bug (QA Manual D18).
 - **Environment:** isolated local stack, `make up ENV=e2e BASE_PROJECT=ww-exp5`; synthetic seed only; removed with `make reset ENV=e2e BASE_PROJECT=ww-exp5` afterwards. No shared or deployed environment.

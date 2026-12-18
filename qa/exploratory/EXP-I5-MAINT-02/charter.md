@@ -11,4 +11,4 @@
 - **Budget:** 45 minutes. D18 applies: a person reproduces each candidate defect before it goes to Jira.
 - **Origin:** the "Not covered" list of EXP-I5-MAINT-01. Nuno Costa asked on 2026-12-17 for everything possible to be done ("Avança com tudo o que conseguires fazer"); he still has to approve this charter by signing below.
 
-Approved: ______ (Nuno Costa, date)
+Approved: Nuno Costa, 2026-12-18

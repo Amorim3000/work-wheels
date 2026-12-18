@@ -37,6 +37,6 @@ Another organization's vehicle by id. The rest (stale screens in two tabs, reass
 
 ## Signature
 
-- Approved charter: ______ (Nuno Costa, date)
-- Reviewed this sheet and the evidence: ______ (Nuno Costa, date)
-- F-01 reproduced by a person: ______ (name, date, result)
+- Approved charter: Nuno Costa, 2026-12-17 (chosen in session, "Executar a sessão exploratória")
+- Reviewed this sheet and the evidence: Nuno Costa, 2026-12-18
+- F-01 reproduced by a person: Nuno Costa, 2026-12-18, reproduced on 207b4f1 (POST /api/v1/tickets returned vehicleIdentifier, timeLeftSeconds and nearDeadline as null. GET /api/v1/tickets returned "REPRO-F01-1797604497", 86399 and false for the same ticket)
