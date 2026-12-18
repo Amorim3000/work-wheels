@@ -23,7 +23,7 @@
 | C2 | double cancel with a colleague booking the freed slot in between | colleague's booking and vehicle state untouched | colleague row `CONFIRMED`, vehicle state unchanged |
 | C3 | **cancel vs start** (WW-87, after it exists) | exactly one of: booking `CANCELLED` and start refused; or trip `IN_PROGRESS` and cancel 409 | never `CANCELLED` with trip `IN_PROGRESS`; no held deposit on a cancelled booking |
 | C4 | cancel vs no-show job at the deadline | one of `CANCELLED` / `RELEASED` | single terminal status |
-| C5 | **change vs create** on the same last vehicle and slot | one accepted, other `OVERLAP` (`@pending_po`)/`QUOTA_EXCEEDED` | 0 overlaps; department simultaneity ≤ quota |
+| C5 | **change vs create** on the same last vehicle and slot | one accepted, other `OVERLAP`/`QUOTA_EXCEEDED` | 0 overlaps; department simultaneity ≤ quota |
 | C6 | change vs create in the same department at the last quota slot | exactly one | simultaneity ≤ quota |
 | C7 | **change vs quota change** (WW-23 lowers the quota) | serialised; judged by the first committed quota; existing bookings kept | simultaneity respects the quota in force when each commit happened |
 | C8 | **cancel vs create deadlock hunt** (I1 regression) | no deadlock | no 40P01; counter `exclusion_violations` = 0 |

@@ -21,7 +21,7 @@
 
 ## Feature readiness
 - [x] Each FR has a scenario or contract test
-- [ ] Cross-story contracts agreed: **fails**, Q9–Q13, Q15, Q19, Q21 not answered
+- [ ] Cross-story contracts agreed: **fails**, Q9–Q13, Q15(b), Q21 not fully confirmed; Q15(a) and Q19 decided
 - [ ] Measurable outcomes met: not assessable before implementation
 
 ## Notes

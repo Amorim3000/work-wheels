@@ -10,7 +10,7 @@
 | 4 | Quota exceeded leaves original: TBD-new | AC2 | FR-007, BR2, Q6 | `@TEST_TBD-new-split-of-WW-46-4`; integration + property |
 | 5 | Maximum duration exceeded leaves original: TBD-new | AC2 | FR-007, BR3 | `@TEST_TBD-new-split-of-WW-46-5`; unit + API |
 | 6 | Horizon and invalid input rejected: TBD-new | AC2 | FR-006, BR26 first sentence | `@TEST_TBD-new-split-of-WW-46-6`; unit + API |
-| 7 | Extension of a trip in progress: TBD-new, no AC | none | BR26 second sentence (Q2) | `@TEST_TBD-new-split-of-WW-46-7`; not executable (`@pending_po`) |
+| 7 | Extension of a trip in progress: out of I4/MVP, no AC | none | BR26 second sentence (Q2) | `@TEST_TBD-new-split-of-WW-46-7`; historical, not executable (`@out_of_scope @wip`); no Xray Test |
 | 8 | In-progress booking refused, "end the trip": TBD-new, from sc4 | AC3 | FR-004, BR9 | `@TEST_TBD-new-split-of-WW-46-8`; integration + API |
 | 9 | Other user's or organization's booking denied: TBD-new, from sc5 | AC4 | FR-012, FR-013 | `@TEST_TBD-new-split-of-WW-46-9`; API security |
 | 10 | Cancel replay and 50-way race release once: TBD-new, from sc6 | AC5 | FR-002, FR-003, I-4, I-7 | `@TEST_TBD-new-split-of-WW-46-10`; integration + concurrency C1 |
@@ -19,11 +19,11 @@
 | 13 | Pending deposit reconciliation on cancel: TBD-new | AC1 | FR-015, P-4 | `@TEST_TBD-new-split-of-WW-46-13`; integration with Stripe stub (after WW-87) |
 | 14 | Deactivation / role removal cancel (port): TBD-new | AC1, AC3 | FR-014, D-10, XD-15b, XD-15c | `@TEST_TBD-new-split-of-WW-46-14`; contract + integration. WW-93 (WW-86's Test) covers the admin side |
 
-Requirements without a Jira AC: FR-005 (Q1, in Tests 1 and 14 as `@pending_po`), FR-016 and FR-018 (in Test 1: vehicle in maintenance, hub count), FR-013 (Test 9). Official-text corrections for the QA owner: WW-30's Xray WW-111/WW-112/WW-114 (`OVERLAP`, Q18) and WW-46's wording (Q14).
+Requirements without a Jira AC: FR-005 (Q1 approved, in Tests 1 and 14), FR-016 and FR-018 (in Test 1: vehicle in maintenance, hub count), FR-013 (Test 9). Official-text corrections for the QA owner: WW-30's Xray WW-111/WW-112/WW-114 (`OVERLAP`, Q18) and WW-46's wording (Q14).
 
 ## WW-46 (umbrella) split
 
-WW-46 has 6 scenarios for 5 Jira ACs (not labelled split-per-AC): sc1 to AC1, sc2 and sc3 to AC2, sc4 to AC3, sc5 to AC4, sc6 to AC5. It names no quota or maximum-duration refusal, no "end the trip instead", no same-organization case and no concurrency. The independent design needs 14 atomic Tests (table above); QA decides the split (Francisco as QA owner). Each Test: one AC, outline where values differ, tag `@REQ_WW-31 @TEST_<new key>`. No Xray Test is created or edited by this spec.
+WW-46 has 6 scenarios for 5 Jira ACs (not labelled split-per-AC): sc1 to AC1, sc2 and sc3 to AC2, sc4 to AC3, sc5 to AC4, sc6 to AC5. It names no quota or maximum-duration refusal, no "end the trip instead", no same-organization case and no concurrency. The historical independent design proposed 14 Tests; Q2 excludes slot 7, leaving 13 in-scope Tests (table above); QA decides the split (Francisco as QA owner). Each Test: one AC, outline where values differ, tag `@REQ_WW-31 @TEST_<new key>`. No Xray Test is created or edited by this spec.
 
 ## Repository story vs Jira
 

@@ -22,9 +22,9 @@
 | # | Pair | Setup | Attempts / sync | Allowed outcomes (oracle) | Not allowed |
 | ---: | --- | --- | --- | --- | --- |
 | C1 | cancel ‖ cancel (N = 50) | one CONFIRMED booking, quota 1 of 1 | 50 threads, one latch, 20 repetitions | all 200 with equal bodies; one transition; usage 0 | usage < 0; two `cancelledAt`; 2 release effects; 40P01 |
-| C2 | cancel ‖ create same vehicle and slot | single vehicle, quota 1 | 100 × both orders | cancel 200; create accepted, or refused OVERLAP (`@pending_po`; was VEHICLE_UNAVAILABLE) / QUOTA_EXCEEDED; a retry after both succeeds | I1/I2 broken; the creator accepted while the old booking still active |
+| C2 | cancel ‖ create same vehicle and slot | single vehicle, quota 1 | 100 × both orders | cancel 200; create accepted, or refused OVERLAP / QUOTA_EXCEEDED; a retry after both succeeds | I1/I2 broken; the creator accepted while the old booking still active |
 | C3 | cancel ‖ create, other vehicle, same department at quota | two vehicles, quota 1 | 100 | same as C2 | quota exceeded at any instant |
-| C4 | change ‖ create onto the same target slot | single vehicle | 100 × both orders | exactly one holds the vehicle at the target; the other 409 OVERLAP (`@pending_po`; was VEHICLE_UNAVAILABLE) | both hold; the booking lost both old and new |
+| C4 | change ‖ create onto the same target slot | single vehicle | 100 × both orders | exactly one holds the vehicle at the target; the other 409 OVERLAP | both hold; the booking lost both old and new |
 | C5 | change ‖ create onto the last quota slot | quota 1 at target, two vehicles | 100 | exactly one succeeds; other QUOTA_EXCEEDED | simultaneity 2 |
 | C6 | change ‖ quota lowered by the client manager | quota 2→1 | 100 × both orders | (change 200, quota 1, booking kept) or (change 409, original) | change accepted after the lowered quota was visible to it; existing bookings cancelled by the lowering |
 | C7 | change ‖ vehicle withdrawn (maintenance/deactivation) | vehicle of booking, an equivalent exists | 100 | change moves to equivalent or refuses; booking never ends on a withdrawn vehicle without a warning/reassignment mark | I1; silent loss |
@@ -47,7 +47,7 @@ Plus (not pairs): quota-lowering with N concurrent changes (C6 with 10 changers)
 | F3 | crash/exception after the status write but before vehicle release | inject exception in the vehicle-release step | cancel is all-or-nothing: either (CANCELLED and vehicle released) or (CONFIRMED and vehicle held); never CANCELLED with vehicle still blocked |
 | F4 | exception after quota/vehicle write during a change | inject after each persistence step in turn | booking identical to the pre-change snapshot (SC-002) |
 | F5 | process restart between cancel and deposit void | kill the app, restart | hold voided exactly once by the reconciliation; booking CANCELLED (P-4, `@pending_afonso`) |
-| F6 | deposit provider unreachable, then back | fake provider returns error twice | void once; no double release; duplicate provider callbacks ignored |
+| F6 | deposit provider unreachable, then back | fake provider returns error twice | 200 after durable release intent commit; void once after retry; no double release; duplicate provider callbacks ignored |
 | F7 | no external call inside the cancel transaction | spy on the provider client + transaction state | zero calls while the transaction is open (FR-017) |
 | F8 | deactivation transaction fails after the person cancel | inject exception | all bookings still CONFIRMED, account still active |
 | F9 | clock boundaries | fixed clock at start−1 s, start, start+1 s, deadline | cancel/change decisions per feature rows; one `now` per request |

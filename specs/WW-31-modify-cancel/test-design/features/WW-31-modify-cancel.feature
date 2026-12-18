@@ -14,6 +14,7 @@ Feature: Modify or cancel a booking (US11)
   #   @REQ_WW-31 (feature), @TEST_TBD-new-split-of-WW-46-<n> (proposed atomic Test, see oracle-matrix.md), @AC1..@AC5 (Jira AC),
   #   @critical (money-free but data-integrity critical), @concurrency (run by the race harness of concurrency-and-isolation.md),
   #   @isolation (cross-tenant or cross-user), @port (PersonBookingsPort, no HTTP), @noshow, @deposit,
+  #   @out_of_scope @wip: retained historical designs, not in MVP and not executable.
   #   @pending_po (rests on an open PO question or an unapproved proposal; the executable steps state only what the official text
   #   fixes, the alternative is in a "# PROPOSAL:" comment), @pending_afonso (rests on a cross-story contract Afonso must confirm),
   #   @contract_proposal (the response code is only in the Proposed contracts/ of this story, not in any official source; the step asserts the
@@ -82,20 +83,19 @@ Feature: Modify or cancel a booking (US11)
       | 2026-12-15T14:00:00Z | 2026-12-15T13:00:00Z | one hour before       |
       | 2026-12-15T14:00:00Z | 2026-12-15T13:59:00Z | one minute before     |
 
-  @AC1 @pending_po @TEST_TBD-new-split-of-WW-46-1
+  @AC1 @TEST_TBD-new-split-of-WW-46-1
   Scenario: AC1 - cancel exactly at the start instant (boundary of "before the start", Q1)
-    # PROPOSAL (Q1 option A): allowed until the trip starts. Option B: refused. Jira only says "before the start".
-    # Executable oracle shared by both options: the response is deterministic and the booking is never left half-cancelled.
+    # Approved Q1 option A: free cancellation until the trip starts.
     Given marta has a CONFIRMED booking from "2026-12-15T14:00:00Z" for 60 minutes and no trip
     When marta cancels the booking at "2026-12-15T14:00:00Z"
-    Then either the response is 200 and the status is "CANCELLED" and the vehicle and quota are released or the response is 409 and the status is "CONFIRMED" and the vehicle and quota are still held
+    Then the response is 200 and the status is "CANCELLED" and the vehicle and quota are released
 
-  @AC1 @pending_po @TEST_TBD-new-split-of-WW-46-1
+  @AC1 @TEST_TBD-new-split-of-WW-46-1
   Scenario: AC1 - cancel inside the open start window with no trip (Q1, D-03 immediate use whose deposit was refused)
-    # PROPOSAL (Q1 A, XD-15b): 200 CANCELLED, vehicle goes from RESERVED to AVAILABLE. Option B: 409 BOOKING_IN_PROGRESS.
+    # Approved Q1: 200 CANCELLED; release the reservation if applicable.
     Given marta has a CONFIRMED booking from "2026-12-14T08:55:00Z" for 60 minutes and no trip
     When marta cancels the booking
-    Then either the response is 200 and the status is "CANCELLED" and no charge exists or the response is 409 and the status is "CONFIRMED"
+    Then the response is 200 and the status is "CANCELLED" and no charge exists
 
   @AC1 @TEST_TBD-new-split-of-WW-46-1
   Scenario: AC1 - cancel works although the vehicle left service and never resurrects it
@@ -166,7 +166,7 @@ Feature: Modify or cancel a booking (US11)
 
   # ---- AC2 refusals: overlap with turnaround buffer (BR1, BR22)
 
-  @AC2 @critical @TEST_TBD-new-split-of-WW-46-3 @pending_po
+  @AC2 @critical @TEST_TBD-new-split-of-WW-46-3
   Scenario Outline: AC2 - a change that overlaps another booking of the only vehicle is refused and the original stays unchanged
     Given vehicle "WW-TEST-3101" is the only E-bike at "North" and "Sales" has quota 5
     And joao has a CONFIRMED booking of "WW-TEST-3101" from "2026-12-15T09:00:00Z" for 60 minutes
@@ -182,7 +182,7 @@ Feature: Modify or cancel a booking (US11)
       | 2026-12-15T09:30:00Z | 409 with code OVERLAP                | "B1" is unchanged at "2026-12-15T14:00:00Z"     |
       | 2026-12-15T08:00:00Z | 409 with code OVERLAP                | "B1" is unchanged at "2026-12-15T14:00:00Z"     |
 
-  @AC2 @TEST_TBD-new-split-of-WW-46-3 @pending_po @pending_po
+  @AC2 @TEST_TBD-new-split-of-WW-46-3
   Scenario Outline: AC2 - buffer boundary before a following booking
     Given vehicle "WW-TEST-3101" is the only E-bike at "North" and "Sales" has quota 5
     And joao has a CONFIRMED booking of "WW-TEST-3101" from "2026-12-15T12:00:00Z" for 60 minutes
@@ -195,7 +195,7 @@ Feature: Modify or cancel a booking (US11)
       | 110      | 200                               |
       | 111      | 409 with code OVERLAP |
 
-  @AC2 @TEST_TBD-new-split-of-WW-46-3 @pending_po @pending_po
+  @AC2 @TEST_TBD-new-split-of-WW-46-3
   Scenario: AC2 - refusal because of overlap changes nothing at all, including the version
     Given vehicle "WW-TEST-3101" is the only E-bike at "North" and "Sales" has quota 5
     And joao has a CONFIRMED booking of "WW-TEST-3101" from "2026-12-15T15:00:00Z" for 60 minutes
@@ -250,15 +250,13 @@ Feature: Modify or cancel a booking (US11)
     When marta changes "B1" with start "2026-12-15T10:30:00Z" and duration 60
     Then the response is 409 with code QUOTA_EXCEEDED
 
-  @AC2 @pending_po @TEST_TBD-new-split-of-WW-46-4
+  @AC2 @TEST_TBD-new-split-of-WW-46-4
   Scenario: AC2 - shortening a booking while the department is already above its lowered quota (Q6)
-    # PROPOSAL (Q6): accept a change whose new quota interval lies inside the old one. Strict re-validation would refuse it.
-    # Official text (BR2 + AC2 "re-validate") does not decide. Oracle common to both: the booking is never made longer or moved,
-    # and whatever the answer, it is all-or-nothing.
+    # Approved Q6: a contained interval skips quota re-validation; other admission conditions remain.
     Given "Sales" quota was lowered from 2 to 1 and two Sales bookings overlap at "2026-12-15T14:30:00Z"
     And marta owns one of them from "2026-12-15T14:00:00Z" for 60 minutes
     When marta changes it to duration 30
-    Then either the response is 200 and the booking lasts 30 minutes or the response is 409 with code QUOTA_EXCEEDED and the booking still lasts 60 minutes
+    Then the response is 200 and the booking lasts 30 minutes
 
   # ---- AC2 refusals: maximum duration (BR3)
 
@@ -351,7 +349,7 @@ Feature: Modify or cancel a booking (US11)
     When marta changes "B1" with start "2026-12-15T15:00:00Z"
     Then "B1" is on "WW-TEST-3101" and the response has no warning "VEHICLE_CHANGED"
 
-  @AC2 @TEST_TBD-new-split-of-WW-46-3 @pending_po
+  @AC2 @TEST_TBD-new-split-of-WW-46-3
   Scenario: AC2 - no vehicle fits: refusal, and the old vehicle and interval are still held
     Given "North" has E-bikes "WW-TEST-3101" and "WW-TEST-3102" and "Sales" has quota 5
     And joao has CONFIRMED bookings of "WW-TEST-3101" and of "WW-TEST-3102" from "2026-12-15T16:00:00Z" for 60 minutes
@@ -361,7 +359,7 @@ Feature: Modify or cancel a booking (US11)
     Then the response is 409 with code OVERLAP
     And "B1" is on "WW-TEST-3101" at "2026-12-15T14:00:00Z" and no other vehicle gained or lost a booking
 
-  @AC2 @TEST_TBD-new-split-of-WW-46-3 @pending_po @isolation @pending_po
+  @AC2 @TEST_TBD-new-split-of-WW-46-3 @isolation
   Scenario: AC2 - a swap never uses a vehicle of another organization, hub or type
     Given "North" has only E-bike "WW-TEST-3101" and "Org-B" hub "B-North" has an E-bike "WW-TEST-3190" free at every time
     And "Sales" of Org-A has another vehicle "WW-TEST-3105" of type "Scooter" at "North" free at every time
@@ -409,18 +407,18 @@ Feature: Modify or cancel a booking (US11)
 
   # ---- AC2 rules that depend on pending decisions
 
-  @AC2 @pending_po @TEST_TBD-new-split-of-WW-46-5
+  @AC2 @TEST_TBD-new-split-of-WW-46-5
   Scenario: AC2 - maximum duration lowered after booking (XD-09, Q5)
-    # PROPOSAL (Q5/XD-09): a change is checked against the CURRENT rules. Official BR3 only says the duration "may not exceed the maximum".
+    # D-09 current-rule admission; XD-09 accepted. Q16 status-code amendment remains pending.
     Given marta has a CONFIRMED booking "B1" of 120 minutes
     And the maximum duration of "Org-A" is then lowered to 60 minutes
     When marta changes "B1" to start one hour later with duration 90
     Then the response is 409 or 422 with code MAX_DURATION and "B1" is unchanged
     And cancelling "B1" is still accepted
 
-  @AC2 @pending_po @TEST_TBD-new-split-of-WW-46-3
-  Scenario: AC2 - vehicle type denied to the department after booking (XD-09)
-    # PROPOSAL (XD-09): the type stays eligible for this booking and a change keeps the type. Official text silent.
+  @AC2 @out_of_scope @wip @TEST_TBD-new-split-of-WW-46-3
+  Scenario: AC2 - historical per-department vehicle type deny-list (out of MVP)
+    # Historical design kept for traceability only; PO #111 excludes per-department eligibility from MVP. Do not execute.
     Given marta has a CONFIRMED booking of an "E-bike"
     And "Sales" is then denied the type "E-bike"
     When marta changes the booking to start one hour later
@@ -428,9 +426,9 @@ Feature: Modify or cancel a booking (US11)
 
   # ---- BR26 second sentence: extension of a trip in progress
 
-  @AC2 @pending_po @EXTENSION @TEST_TBD-new-split-of-WW-46-7
-  Scenario Outline: BR26 - extension of a trip in progress (no story, no endpoint, owner undecided: Q2, WW-46 "Q7")
-    # NOT executable until the PO assigns an owner story. Oracle derived from the BR26 sentence only:
+  @AC2 @out_of_scope @wip @EXTENSION @TEST_TBD-new-split-of-WW-46-7
+  Scenario Outline: BR26 - extension of a trip in progress (no story, no endpoint, out of I4 and MVP: Q2)
+    # NOT executable: PO excluded this endpoint from I4 and MVP; retained only as historical BR26 divergence. Oracle derived from the BR26 sentence only:
     # "may be extended if no conflicting booking or quota limit prevents it and the total stays within BR3".
     Given marta's trip is in progress with a booking that began 60 minutes ago for 60 minutes and the vehicle has <next>
     When the trip is extended by <extra> minutes
@@ -512,9 +510,9 @@ Feature: Modify or cancel a booking (US11)
       | changes duration to 30 of             |
       | changes start to "2026-12-15T16:00:00Z" of |
 
-  @AC4 @pending_po @isolation @TEST_TBD-new-split-of-WW-46-9
+  @AC4 @isolation @TEST_TBD-new-split-of-WW-46-9
   Scenario: AC4 - the denial of a colleague's booking is 404 BOOKING_NOT_FOUND, same as an unknown id (XD-14, Q7)
-    # PROPOSAL (Q7): 404 so a stranger learns nothing. The PO may prefer 403. Jira AC4 only says "can't change".
+    # Approved Q7: 404 for non-owner, 403 for role only.
     Given joao has a CONFIRMED booking "BJ"
     When marta cancels "BJ" and, separately, cancels an unknown booking id
     Then both responses are 404 with code BOOKING_NOT_FOUND and equal bodies apart from "instance"
@@ -622,7 +620,7 @@ Feature: Modify or cancel a booking (US11)
 
   # ===================================================================== Concurrency pairs (see concurrency-and-isolation.md)
 
-  @critical @concurrency @AC1 @AC2 @TEST_TBD-new-split-of-WW-46-11 @pending_po
+  @critical @concurrency @AC1 @AC2 @TEST_TBD-new-split-of-WW-46-11
   Scenario: Cancel versus create of the same vehicle and slot - never both active, never lost
     Given "WW-TEST-3101" is the only E-bike, "Sales" quota 1, and marta's CONFIRMED booking "B1" holds the slot "2026-12-15T14:00:00Z" for 60 minutes
     When marta cancels "B1" and joao books "WW-TEST-3101" for the same slot, at the same instant, both orders, 100 times
@@ -630,7 +628,7 @@ Feature: Modify or cancel a booking (US11)
     And never are two ACTIVE bookings overlapping on the vehicle, and never do "Sales" bookings exceed 1 at any instant
     And after both finished, if joao was refused, a retry of joao's booking succeeds
 
-  @critical @concurrency @AC2 @contract_proposal @TEST_TBD-new-split-of-WW-46-11 @pending_po
+  @critical @concurrency @AC2 @contract_proposal @TEST_TBD-new-split-of-WW-46-11
   Scenario: Change versus create - the target slot goes to exactly one of them
     Given "WW-TEST-3101" is the only E-bike, "Sales" quota 5, marta's "B1" at 14:00-15:00 and the slot 16:00-17:00 is free
     When marta changes "B1" to 16:00-17:00 and joao books 16:00-17:00 on "WW-TEST-3101" at the same instant, both orders, 100 times
@@ -733,12 +731,14 @@ Feature: Modify or cancel a booking (US11)
     When marta cancels "B1"
     Then no provider call is made inside the cancel transaction and no ledger entry of kind DEPOSIT_RELEASE is created
 
-  @AC1 @deposit @pending_afonso @TEST_TBD-new-split-of-WW-46-13
+  @AC1 @deposit @TEST_TBD-new-split-of-WW-46-13
   Scenario: The provider is unavailable when the void is attempted
-    Given the booking was cancelled while the hold was "PENDING" and the provider is unreachable
+    Given marta has a CONFIRMED booking with a STARTING trip and the hold is "PENDING" and the provider is unreachable
+    When marta cancels the booking
+    Then the response is 200 and the booking is CANCELLED and a durable DEPOSIT_RELEASE intent is committed once
     When the reconciliation runs, fails twice, and the provider returns
     Then the hold is voided exactly once and the booking stays CANCELLED
-    # Open: is the cancel itself answered 200 while the void is still owed? Not stated in any source. See README F-7.
+    # Approved Q19 (17 Dec): provider availability cannot prevent the cancellation; billing retries asynchronously.
 
   # ===================================================================== Account deactivation and role change (PersonBookingsPort)
 
@@ -781,27 +781,29 @@ Feature: Modify or cancel a booking (US11)
     When the deactivation fails after the person-level cancel but before it commits
     Then both bookings are still CONFIRMED, usage and vehicles are unchanged and the account is still active
 
-  @AC1 @port @pending_po @TEST_TBD-new-split-of-WW-46-14
+  @AC1 @port @TEST_TBD-new-split-of-WW-46-14
   Scenario: XD-15b - deactivation also cancels a booking whose start window is open with no trip
-    # PROPOSAL (XD-15b, Q3). D-10 text says "future" only; without XD-15b the open-window booking is left to the no-show job.
+    # Approved XD-15b, Q3: open-window bookings included.
     Given marta has a CONFIRMED booking from "2026-12-14T08:50:00Z" for 60 minutes with no trip
     When marta's account is deactivated
-    Then either the booking is "CANCELLED" (XD-15b) or it is still "CONFIRMED" and is released by the no-show job later with no charge
-    And in both cases no charge exists and the account is deactivated
+    Then the booking is "CANCELLED"
+    And no charge exists and the account is deactivated
 
-  @AC1 @port @pending_po @TEST_TBD-new-split-of-WW-46-14
+  @AC1 @port @TEST_TBD-new-split-of-WW-46-14
   Scenario: XD-15c - removing the EMPLOYEE role cancels the person's future bookings in the same transaction
-    # PROPOSAL (XD-15c, Q4). Official text silent on role removal.
+    # Approved XD-15c, Q4; cancellation occurs when role removal commits.
     Given marta has two future CONFIRMED bookings
     When marta loses the role "EMPLOYEE"
     Then the bookings are CANCELLED in the same transaction as the role removal and the quota is released
     And if the role removal is refused or rolled back the bookings are still CONFIRMED
 
-  @AC3 @port @pending_po @TEST_TBD-new-split-of-WW-46-14
-  Scenario: XD-15c - removing the role is refused while a trip is in progress
+  @AC3 @port @TEST_TBD-new-split-of-WW-46-14
+  Scenario: XD-15c - immediate role removal is refused while a trip is in progress
     Given marta has a trip IN_PROGRESS and a future CONFIRMED booking
     When marta loses the role "EMPLOYEE"
-    Then it is refused and the future booking is still CONFIRMED
+    Then immediate removal is refused and the future booking is still CONFIRMED
+    And the manager is offered scheduling for the end of the trip (WW-22)
+    And no booking changes until the scheduled role change commits
 
   @AC1 @port @concurrency @TEST_TBD-new-split-of-WW-46-14
   Scenario: Deactivation versus marta's own cancel and versus a new booking attempt
@@ -809,3 +811,13 @@ Feature: Modify or cancel a booking (US11)
     When her account is deactivated while she cancels "B1" and while she tries to book another vehicle, 100 times
     Then "B1" ends CANCELLED exactly once and usage is released once
     And no booking created by marta is CONFIRMED after the deactivation committed
+    And an own cancel admitted by the role gate either performs the cancellation or replays 200 without duplicate effects
+    And an own cancel admitted after deactivation is rejected by the role gate with 403
+
+  @AC2 @noshow @TEST_TBD-new-split-of-WW-46-12
+  Scenario: XD-09 - a changed short booking caps its no-show deadline at its end
+    Given marta has a future CONFIRMED booking and the no-show rule is 15 minutes
+    When marta changes it to a duration of 10 minutes
+    Then the response is 200 and the no-show deadline equals the new booking end
+    And the no-show job does not release it before that deadline
+    And if no trip starts it is RELEASED at the deadline

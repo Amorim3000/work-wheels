@@ -2,6 +2,8 @@
 
 # WW-31 — Independent test design (modify or cancel a booking)
 
+**PO alignment, 2026-12-18 (AI-assisted revision; independent QA review pending):** see [review-questions.md](../review-questions.md) for the approved decisions and [integration-notes.md](../integration-notes.md) for code reuse. Q1/Q6 now assert successful cancellation/contained shrink, Q7 asserts 404, Q18 asserts OVERLAP, Q3/Q4 assert open-window cancellation and scheduled role removal, Q19 asserts 200 after durable intent commit despite provider outage, and XD-09 adds the capped no-show oracle. Q2 and departmental deny-list designs are preserved as historical `@out_of_scope @wip`, not executable requirements. Coverage counts and original findings/review table below describe the **13 Dec historical design**, not a fresh parse or current approval. No tests have been executed or imported. QA must independently approve every revised oracle and re-count/parse the feature before execution.
+
 | File | What |
 | --- | --- |
 | [features/WW-31-modify-cancel.feature](features/WW-31-modify-cancel.feature) | 85 Gherkin scenarios (outlines counted once) |
@@ -19,7 +21,7 @@
 
 Per AC: official statement, then boundaries (BR parameter ±1 minute/unit), negatives, state matrix, interaction rules. Every refusal scenario asserts the same thing: all columns of the booking (including `version`), the vehicle's blocked intervals and the department usage are identical before and after. Concurrency and failure injection are designed in the second document; their oracles are read from committed data. A PICT model covers the change request combinatorially; jqwik properties and metamorphic relations are in the second document.
 
-## Coverage per AC (scenarios counted once; by primary AC tag)
+## Historical coverage per AC (13 Dec design, before PO alignment)
 
 | AC | Jira text (short) | Scenarios | `@pending_po` | `@pending_afonso` | Notes |
 | --- | --- | ---: | ---: | ---: | --- |
@@ -32,7 +34,7 @@ Per AC: official statement, then boundaries (BR parameter ±1 minute/unit), nega
 
 Categories (overlapping): `@critical` 18, `@concurrency` 12, `@isolation` 6, `@port` 10, `@noshow` 4, `@deposit` 5. Requirements outside the five ACs that the brief asks to cover are tagged with the closest AC and listed in the oracle matrix.
 
-## Umbrella WW-46 to split (14 atomic Tests)
+## Umbrella WW-46 proposed split (13 in-scope Tests; historical slot 7 excluded)
 
 WW-46 has six scenarios for five ACs, all `To Do`, no run evidence. Mapping: sc1 → AC1, sc2 → AC2 valid, sc3 → AC2 conflict, sc4 → AC3, sc5 → AC4, sc6 → AC5. It names no quota or maximum-duration refusal, no "end the trip instead", no tenant case, no concurrency. Proposed atomic Tests (`TBD-new-split-of-WW-46-n`; none exists in Jira, **no key invented**):
 
@@ -44,7 +46,7 @@ WW-46 has six scenarios for five ACs, all `To Do`, no run evidence. Mapping: sc1
 | 4 | Change that exceeds quota leaves original | AC2 | sc3 (new) |
 | 5 | Change that exceeds maximum duration leaves original | AC2 | sc3 (new) |
 | 6 | Change beyond horizon / invalid input rejected | AC2 | new (BR26 first sentence) |
-| 7 | Extension of a trip in progress (BR26 second sentence) | none | pending, no AC |
+| 7 | Extension of a trip in progress (BR26 second sentence) | none | out of I4/MVP; no Xray Test to create |
 | 8 | In-progress booking refused with "end the trip" | AC3 | sc4 |
 | 9 | Another user's / organization's booking denied | AC4 | sc5 |
 | 10 | Cancel replay and 50-way race release once | AC5 | sc6 |
@@ -53,7 +55,7 @@ WW-46 has six scenarios for five ACs, all `To Do`, no run evidence. Mapping: sc1
 | 13 | Pending deposit reconciliation on cancel | AC1 | new (P-4) |
 | 14 | Deactivation / role removal cancel (person port) | AC1, AC3 | new (D-10, XD-15b/c) |
 
-## Findings
+## Historical findings (13 Dec; PO dispositions above)
 
 | # | Finding | Effect on the spec / who decides |
 | --- | --- | --- |
@@ -73,7 +75,7 @@ WW-46 has six scenarios for five ACs, all `To Do`, no run evidence. Mapping: sc1
 | F-14 | Idempotent `PATCH` no-op (`version` unchanged) and stale `version` conflict are engineering/proposed; `@pending_afonso`. | Afonso |
 | F-15 | The contract refuses a cancel with trip ended as `BOOKING_ALREADY_USED` (Q13); oracle asserts only "409, nothing changes". | Afonso (WW-87/88) |
 
-## Oracles needing human approval
+## Historical oracle review list (QA still required; PO decisions above)
 
 1. Q1 boundary and open-window cancel; Q6 shortening; Q5/XD-09 re-snapshot after a rule change; Q7 404 vs 403 (all `@pending_po`).
 2. XD-15b/XD-15c semantics, and the "refused while trip in progress" rule for role removal.
@@ -85,8 +87,8 @@ WW-46 has six scenarios for five ACs, all `To Do`, no run evidence. Mapping: sc1
 
 | Artefact | designed | implemented | executed | approved | imported-to-Xray |
 | --- | --- | --- | --- | --- | --- |
-| Feature (85 scenarios), oracle matrix, concurrency design, PICT model | yes | no | no | no | no |
-| Proposed Tests 1–14 (split of WW-46) | yes | no | no | no | no |
+| Revised feature (historical 85 plus capped-deadline case), oracle matrix, concurrency design, PICT model | yes | no | no | no | no |
+| Proposed Tests 1–6, 8–14 (split of WW-46) | yes | no | no | no | no |
 
 ## Changes after the author's review fixes (2026-12-13)
 
