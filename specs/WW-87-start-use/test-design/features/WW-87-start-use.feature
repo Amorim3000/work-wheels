@@ -114,9 +114,11 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
       | 2026-12-14T14:00:00Z | 201    |                       | STARTED   | 1       |
       | 2026-12-14T14:14:59Z | 201    |                       | STARTED   | 1       |
 
-    Examples: the exact deadline instant (Jira says "15 minutes after its start time is released"; XD-09 proposes min(start + no-show, end))
-      | now                  | status | code            | booking  | entries |
-      | 2026-12-14T14:15:00Z | 409    | BOOKING_RELEASED | RELEASED | 0       |
+    # QA review 2026-12-18: the refused start does not change the booking; the clock job releases it (A6.01). Asserting
+    # "RELEASED" here made the oracle depend on whether the job had already run.
+    Examples: the exact deadline instant (Jira says "15 minutes after its start time is released"; PO-approved XD-09: min(start + no-show, end))
+      | now                  | status | code             | booking   | entries |
+      | 2026-12-14T14:15:00Z | 409    | BOOKING_RELEASED | CONFIRMED | 0       |
 
   @behaviour @TEST_TBD-new-split-of-WW-94-AC1 @AC1 @AC6 @XD-09
   Scenario: [A1.07] A booking shorter than the no-show limit cannot be started after it ended
@@ -261,6 +263,9 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
     Then booking "B1" has an active trip with vehicle "WW-TEST-8703"
 
   @behaviour @critical @TEST_TBD-new-split-of-WW-94-AC2 @AC2 @BR4 @BR5 @D-17
+  # QA review 2026-12-18: the row "is not allowed for department" was removed. PO decision Q-13 (decisions.md): an
+  # equivalent vehicle matches organization, hub and type, active and not in maintenance, with no department vehicle-type
+  # restriction (department restrictions are outside the MVP, WW-244).
   Scenario Outline: [A2.06] A vehicle that fails one eligibility condition is never swapped in
     Given the latest telemetry of vehicle "WW-TEST-8701" is 10 percent measured "10 seconds ago"
     And the only other vehicle is "WW-TEST-8702", which <defect>
@@ -285,7 +290,6 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
       | has battery 19 percent measured "10 seconds ago"                               |
       | has no telemetry                                                               |
       | has battery 80 percent measured "301 seconds ago"                              |
-      | is not allowed for department "Rehabilitation"                                 |
       | is reserved for another booking whose window is open                           |
       | has another confirmed booking overlapping "14:00" to "16:00"                   |
       | has another booking ending at "14:09" (turnaround buffer of 10 minutes)        |
@@ -342,7 +346,8 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
     Then the response status is 201
     And the ledger holds exactly 1 entry of kind "DEPOSIT_HOLD" for booking "B1"
 
-  @behaviour @pending_po @TEST_TBD-new-split-of-WW-94-AC2 @AC2 @AC8 @F-10
+  # QA review 2026-12-18: no longer @pending_po. PO Q-23 item 2: hard safety conditions (a blocking ticket) are rechecked at activation.
+  @behaviour @TEST_TBD-new-split-of-WW-94-AC2 @AC2 @AC8 @F-10
   Scenario: [A2.12] The vehicle becomes unusable after the hold was accepted and before activation
     Given the provider stub holds the answer to the deposit hold of booking "B1" until released
     And marta starts booking "B1" and the request is in flight
@@ -446,6 +451,8 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
     And the provider received 0 requests
 
   @behaviour @TEST_TBD-new-split-of-WW-94-AC3 @AC3 @isolation
+  # QA review 2026-12-18: the key format is [A-Za-z0-9_-]{1,64} (contracts/trip-start-api.md, FR-87-09), so "not-a-uuid"
+  # is a valid key. The malformed examples now break that format (a space and "!", and one character too many).
   Scenario Outline: [A3.06] Invalid hub or invalid request is refused without any side effect
     When marta starts an immediate use <request>
     Then the response status is <status>
@@ -458,7 +465,8 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
       | at an unknown hub of type "ELECTRIC_BIKE" for 30 minutes with idempotency key "00000000-0000-4000-8000-0000000000e2"  | 404    | HUB_NOT_FOUND       |
       | at hub "North" of type "SCOOTER" for 30 minutes with idempotency key "00000000-0000-4000-8000-0000000000e3"           | 422    | VALIDATION_FAILED   |
       | at hub "North" of type "ELECTRIC_BIKE" for 30 minutes without an idempotency key                                       | 422    | VALIDATION_FAILED   |
-      | at hub "North" of type "ELECTRIC_BIKE" for 30 minutes with idempotency key "not-a-uuid"                                | 422    | VALIDATION_FAILED   |
+      | at hub "North" of type "ELECTRIC_BIKE" for 30 minutes with idempotency key "not a key!"                                | 422    | VALIDATION_FAILED   |
+      | at hub "North" of type "ELECTRIC_BIKE" for 30 minutes with an idempotency key of 65 characters                         | 422    | VALIDATION_FAILED   |
 
   @behaviour @TEST_TBD-new-split-of-WW-94-AC3 @AC3 @AC4
   Scenario: [A3.07] Repeating an immediate use with the same key returns the same booking and the same trip
@@ -473,7 +481,8 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
   Scenario: [A3.08] The same key with a different body is refused and creates nothing
     Given marta started an immediate use for 30 minutes with idempotency key "00000000-0000-4000-8000-0000000000f2"
     When marta sends an immediate use for 60 minutes with the same idempotency key
-    Then the response status is 422
+    # QA review 2026-12-18: 409, as in contracts/trip-start-api.md and the WW-30 booking contract (was 422).
+    Then the response status is 409
     And the error code is "IDEMPOTENCY_KEY_REUSED"
     And marta still has exactly 1 booking of 30 minutes and 1 ledger entry
 
@@ -576,7 +585,8 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
     And booking "B1" still has exactly 1 trip and exactly 1 ledger entry of kind "DEPOSIT_HOLD"
     And the provider received 0 new requests
 
-  @behaviour @TEST_TBD-new-split-of-WW-94-AC4 @AC4 @AC8a @pending_po @F-12
+  # QA review 2026-12-18: no longer @pending_po. Q-21 (decisions.md) allows up to three refused attempts per booking, so a refusal ends the attempt and a new tap opens a new one.
+  @behaviour @TEST_TBD-new-split-of-WW-94-AC4 @AC4 @AC8a @F-12
   Scenario: [A4.07] After a refusal a new tap within the window can still succeed, and in total only one hold is ever active
     Given the payment provider refuses the first deposit hold of booking "B1" and accepts the next
     And marta starts booking "B1" and receives 409 "PAYMENT_REFUSED"
@@ -650,8 +660,10 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
   Scenario: [A5.04] A deactivated account cannot start its own booking
     Given the account of "marta" is deactivated
     When marta starts booking "B1"
+    # QA review 2026-12-18: spec.md actors table and FR-87-06: a deactivated account is refused at the role gate with
+    # 403 ACCESS_DENIED; 409 ACCOUNT_DEACTIVATED exists only in the race with the account lock (A8c.08).
     Then the response status is 403
-    And the error code is "ACCOUNT_DEACTIVATED"
+    And the error code is "ACCESS_DENIED"
     And the ledger is empty and the provider received 0 requests
 
   @behaviour @concurrency @isolation @TEST_TBD-new-split-of-WW-94-AC5 @AC5 @AC1
@@ -990,8 +1002,26 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
       | executes the hold and then delays the answer beyond the client timeout |
       | delays the answer beyond the client timeout without executing        |
       | executes the hold and then resets the connection                     |
-      | answers 500 before executing                                         |
-      | answers 500 after executing                                          |
+
+  # QA review 2026-12-18: a 5xx is replayed by the provider for the same idempotency key, so retrying the same attempt
+  # cannot resolve it. The application ends that attempt, requests the release of whatever it may hold and the next
+  # start opens a new attempt with new keys. The money oracle is therefore per booking, not per ledger entry.
+  @stub @critical @TEST_TBD-new-split-of-WW-94-AC8b @AC8 @D-03 @D-08 @P-4
+  Scenario Outline: [A8b.02b] After a provider 5xx the retry may open a new attempt but at most one deposit is ever held
+    Given the stub <failure> once on the deposit hold of booking "B1"
+    And marta starts booking "B1" and receives 409 "PAYMENT_PENDING"
+    When the stub behaves normally and marta starts booking "B1" again and the billing reconciler runs until it has nothing to do
+    Then the response status is 201
+    And booking "B1" has exactly 1 active trip
+    And exactly 1 ledger entry of kind "DEPOSIT_HOLD" for booking "B1" is recorded as accepted, and it belongs to the active trip
+    And every other ledger entry of kind "DEPOSIT_HOLD" for booking "B1" is final and holds no funds at the provider
+    And the provider reports funds held for exactly 1 deposit of booking "B1"
+    And within each attempt every provider request for the same operation carries the same idempotency key
+
+    Examples:
+      | failure                      |
+      | answers 500 before executing |
+      | answers 500 after executing  |
 
   @stub @TEST_TBD-new-split-of-WW-94-AC8b @AC8 @D-08
   Scenario: [A8b.03] The retry reuses the amount frozen at the first attempt
@@ -1039,8 +1069,17 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
     Examples:
       | config                                           |
       | missing                                          |
-      | a key that is not a test-mode key (a string with the live prefix, built at run time)    |
       | empty                                            |
+
+  # QA review 2026-12-18: a key that is not a test-mode key is refused earlier than A8b.07 assumed: the application does
+  # not start (app/.env.example, application.yml; T.07 expects the same refusal before any network call). Moved out of
+  # A8b.07 because a running application cannot answer 503 for it. Checkable without Stripe: no @testmode needed.
+  @behaviour @critical @TEST_TBD-new-split-of-WW-94-AC8b @AC8 @FR-P1
+  Scenario: [A8b.07b] A key that is not a test-mode key stops the application before any provider call
+    Given the configured payment key is a string with the live prefix, built at run time
+    When the application starts
+    Then the start-up fails with an error that does not contain the key
+    And no request was sent to the provider
 
   @stub @TEST_TBD-new-split-of-WW-94-AC8b @AC8 @D-03
   Scenario: [A8b.09] An unreadable or inconsistent provider answer never starts a trip
@@ -1186,12 +1225,12 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
     Then vehicle "WW-TEST-8701" is not "IN_USE"
     And booking "B1" has an active trip on "WW-TEST-8702" with exactly 1 deposit held
 
-  @behaviour @concurrency @TEST_TBD-new-split-of-WW-94-X @AC2 @needs_WW-28
+  @behaviour @concurrency @TEST_TBD-new-split-of-WW-94-X @AC2 @needs_WW-91
   Scenario: [X.05] A deactivation and a start of the same vehicle at the same instant: one wins
     When marta's start and the deactivation of "WW-TEST-8701" begin at the same instant, synchronised by a barrier, with no spare vehicle, repeated 100 times
     Then in every repetition either vehicle "WW-TEST-8701" is "IN_USE" with an active trip and was not deactivated, or it is inactive and not "IN_USE", and no trip is active and no deposit remains held after reconciliation
 
-  @behaviour @TEST_TBD-new-split-of-WW-94-X @AC2 @needs_WW-28
+  @behaviour @TEST_TBD-new-split-of-WW-94-X @AC2 @needs_WW-91
   Scenario: [X.06] A vehicle in use cannot be deactivated or retired
     Given marta started booking "B1" and got 201
     When a fleet manager deactivates vehicle "WW-TEST-8701" and then retires it

@@ -108,7 +108,7 @@ Generate random sequences from the alphabet `{S start, S retry, T timeout inject
 - O-1 ledger: `SELECT trip, kind, count(*) … HAVING count(*) > 1` returns no row.
 - O-2 provider (stub counters): for every trip exactly 1 PaymentIntent if the provider was ever reached; at most 1 executed confirmation and at most 1 executed cancellation per PaymentIntent.
 - O-3 final state consistency: trip active ⇔ one hold recorded accepted and one held at the provider; booking ended without a trip ⇔ 0 funds held.
-- O-4 harness validity: delivered faults ≥ 100, retries ≥ 100, trips reaching the provider ≥ 50, each fault type F1..F8 delivered at least 5 times, and for each operation kind at least 5 occurrences, observed in the real run, of "operation executed, answer lost, retry with the same key"; otherwise the run is **invalid**, not green.
+- O-4 harness validity: delivered faults ≥ 100, retries ≥ 100, trips reaching the provider ≥ 50, each fault type F1..F8 delivered at least 5 times, and for each operation kind at least 5 occurrences, observed in the real run, of "operation executed, answer lost, then resolved without a second execution". For `create` the resolution is a retry with the same key; for `confirm` and `cancel` it is a look-up of the intent followed by at most one further call (QA review 2026-12-18: a 5xx or a lost answer is not resolved by resending the same key, see handoff "Pending outside the implementation"). Otherwise the run is **invalid**, not green.
 
 **Negative control (required by the protocol; without it a green run proves nothing).**
 

@@ -393,6 +393,7 @@ Feature: End a trip at a hub (US19)
     Then the response status is 404 with code "HUB_NOT_FOUND"
     And the extension of trip "T1" is not recorded
 
+  # QA review 2026-12-18: a malformed (non-UUID) hubId is 422 VALIDATION_FAILED per contracts/rest-trip-end.md (was 404).
   @TEST_TBD-new-split-of-WW-95 @AC4
   Scenario Outline: A hub id that is missing or not a hub id
     When I end trip "T1" with hub id <value>
@@ -403,7 +404,7 @@ Feature: End a trip at a hub (US19)
       | value              | status |
       | (field missing)    | 422    |
       | ""                 | 422    |
-      | "not-a-uuid"       | 404    |
+      | "not-a-uuid"       | 422    |
 
   @TEST_TBD-new-split-of-WW-95 @AC4 @isolation
   Scenario Outline: A trip that is not mine, does not exist or is not a trip yet

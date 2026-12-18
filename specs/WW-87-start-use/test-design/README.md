@@ -123,7 +123,7 @@ Marked **SPEC** when the finding should change `spec.md` or a contract; **PO** w
 | F-07 | Undefined set | The ledger status set beyond `PENDING` is defined by no official source. | Steps say "recorded as accepted / refused / closed"; the implementation maps them. Tests check *final* versus *PENDING*, not names (**SPEC**) |
 | F-08 | Ambiguity | AC8 allows "retry with the same idempotency key" only for a timeout. After a refusal D-03 says the booking is "kept", which implies a new attempt, but no source says a refusal permits another start or whether it reuses the key. | A4.07, A8a.04 assert the outcome (one active hold in total) without asserting key reuse (**PO**) |
 | F-09 | Ambiguity | BR20: "most slack after the previous booking and highest battery": precedence between criteria not stated. | A2.05 tests only the equal-slack case; conflicting criteria not designed (**PO**) |
-| F-10 | Ambiguity | BR4 "checked at the start of use": is the instant the request or the activation? A battery change or a blocking ticket between the two. | A2.12 asserts the safety invariant; A2.13 accepts either outcome, each consistent (**PO**) |
+| F-10 | Ambiguity | BR4 "checked at the start of use": is the instant the request or the activation? A battery change or a blocking ticket between the two. | Decided by PO Q-23 item 2: battery and freshness are checked before the hold; hard safety conditions again at activation. A2.12 asserts the refusal for a blocking ticket; A2.13 asserts that the trip starts after a battery drop (QA review 2026-12-18) |
 | F-11 | Ambiguity | AC6 forbids "both"; it does not say which wins when the start request began before the deadline and the provider is slow. | C-01, C-02, A6.09 assert exclusion and hold consistency only (**PO**) |
 | F-12 | Terminology | "Trip" vs "start attempt": a refused or timed-out attempt is not a trip in the product sense but has a ledger entry. "One entry per (trip, kind)" is ambiguous if every attempt has its own trip id. | Oracles count **active trips** and **funds held per booking**, not attempt ids. SLO7 counts PaymentIntents per trip *and* funds held per booking (**SPEC**: define trip vs attempt in the glossary) |
 | F-13 | Missing rule | Can an employee hold two active trips? Nothing says. | A1.13 asserts only that funds held equal active trips (**PO**) |
@@ -174,6 +174,25 @@ Done by the specification fixer, after the designer finished (commit separately 
 - **TD-15, A6.08.** Not an oracle change: new scenario A6.08b forces both orders (start first, release first) so the race cannot pass because one side always wins; A6.08 keeps its text.
 - **TD-17.** Harness validity O-4 now also counts "operation executed, answer lost, retry with the same key" occurrences per operation kind. **TD-26.** The C-16 latency bound is marked informational.
 - **PO decisions now recorded:** Q-23 answers are in `decisions.md`; A7.03/A7.05 and A1.06 use the stored-deadline/re-reservation rules. Independent QA oracle approval is still pending.
+
+## QA oracle review (2026-12-18)
+
+QA (Nuno Carvalho Costa) reviewed every scenario of this file and of WW-88 against `contracts/`, `decisions.md` and the PO decisions. Drafted with AI assistance (Claude Code); each change cites the source that proves it. Oracle changes, each marked `# QA review 2026-12-18` in the feature file:
+
+1. **A2.06:** row "is not allowed for department" removed. PO Q-13: no department vehicle-type restriction in the MVP.
+2. **A3.06:** malformed key examples now break `[A-Za-z0-9_-]{1,64}`; "not-a-uuid" is a valid key under the contract.
+3. **A3.08:** 409 `IDEMPOTENCY_KEY_REUSED` (item 1 of "Oracle needs re-approval" above, resolved for the contract).
+4. **A5.04:** 403 `ACCESS_DENIED` (item 2 above, resolved for the spec).
+5. **A8b.07 / A8b.07b:** a non-test key stops the application at start-up, as T.07 already expected; A8b.07 keeps missing and empty keys (503).
+6. **A8b.02 / A8b.02b:** the two provider-5xx rows moved to A8b.02b, whose oracle is per booking (one accepted hold, every other attempt final with no funds), because the provider replays a 5xx for the same key.
+7. **O-4** (`concurrency-and-isolation.md`): "retry with the same key" holds for `create`; `confirm` and `cancel` resolve by intent look-up.
+8. **A1.06:** at the deadline the refused start leaves the booking `CONFIRMED`; the clock job releases it (A6.01).
+9. **F-10** (above): updated to the PO Q-23 decision.
+10. **WW-88 AC4 malformed `hubId`:** 422 `VALIDATION_FAILED` (`contracts/rest-trip-end.md`), not 404.
+
+Tag cleanup with no oracle change: `@pending_po` removed from A2.12 (Q-23) and A4.07 (Q-21); X.05 and X.06 need WW-91 (vehicle deactivation and retirement), not WW-28.
+
+Still open after this review: scenarios needing WW-31 (user cancellation: A7.06, A7.07, part of A8c) and WW-118 (overdue) cannot run yet; the Xray split of WW-94/WW-95 is pending. Approval of these oracles is a QA decision recorded on the PR, not in this file.
 
 ## Not done
 
