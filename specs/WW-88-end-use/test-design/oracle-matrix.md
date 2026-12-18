@@ -50,7 +50,7 @@ Oracle sources: JIRA = WW-88 text; PS = Product Specification (live copy 2026-12
 | BR13 | AC6 | Bookings 15/16/30 min | TBD-new | U, A | durations | PS BR13 ("longer than 15 minutes") | 15: no; 16, 30: yes |
 | BR13, Q88-1 | AC6 | End warning "return by HH:MM" | TBD-new | U, A | 10:00 | PO decision PR #126; ADR 0012 | final warning shows grace end; display time-zone oracle awaits QA |
 | BR13 | AC6 | Overtime flag boundary | TBD-new | U | 10:10:00 / 10:10:01 | PS BR13 ("exactly planned end plus grace: no charge") | none at 10:10:00, flag after |
-| Q88-9 | AC6 | 15-minute reminders | TBD-new | A | 10:25 | PS BR13 | `@pending_po` |
+| Q88-9 | BR13 | 15-minute reminders | TBD-new (QA split) | U, A, E | 10:10:30, 10:24:30, 10:25:30, 10:41 | PS BR13; PO decision PR #126 (2026-12-17) | reminder at `returnBy`, then every 15 min (`returnBy + n·15 min`), none at exactly `returnBy`; shown once per reminder in the app |
 | ADR 0012 | AC6 | Restart, completed, others | TBD-new | A | restart | computed from clock | no hidden state; empty after completion; 404 for others |
 | BR13, SLO8 | AC6 | E2E with axe | TBD-new | E | 3 screens | QA Manual (axe) | warning, alternatives, confirmation; no serious axe violation |
 | Jira WW-88/WW-118 scope, P-1 | AC1/AC5 | Settlement facts once; hook failure rollback; late return | TBD-new | C, I | hook stub | WW-118 split | facts once; rollback atomic; no overtime logic in WW-88 |

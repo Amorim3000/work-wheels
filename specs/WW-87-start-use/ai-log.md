@@ -108,3 +108,15 @@ Codex (GPT-6) added the Q-21 shared per-subject request limiter (configurable 10
 ### Review corrections — 2026-12-17
 
 Claude Code (Claude Opus 5.5) reviewed the branch at `bd26388` and, at the assignee's request, corrected the findings and wrote the regression, race, SLO7, acceptance and browser tests. The reviewer and the author of these corrections are the same tool, so this is not an independent review. Evidence and pending items: [handoff](../WW-87-start-use/handoff.md), "Review corrections".
+
+### Final technical closure — 2026-12-18
+
+Claude Code (Claude Opus 5.5), at the assignee's request, closed the executable technical items of both stories on PR #162. What it produced:
+
+- SonarCloud reliability findings on new code (6, Quality Gate C): dead `null` checks on `TransactionTemplate.execute` results (Spring 7 types them with the callback's nullness), callbacks that returned `null` against that contract (now `Optional`), and a single-pass loop in vehicle selection. No exclusion or suppression was added.
+- Merge of `origin/main` (WW-86 final, WW-83 AI log): conflicts resolved keeping both sides; the shared AI log keeps main's section numbers.
+- Tests with independent oracles and a negative control each (the control was applied in the working copy, shown to fail, and reverted): Stripe redaction matrix (T014/T051), six reconciler workers (T016), real withdrawal of the vehicle of an open attempt (T037), start-effects state table (T020), history pagination and the WW-31 status read (T034), pending-age gauge (T051).
+- One product-code fix found by those tests: `leaveHubForTrip` threw for a reservation deactivated during STARTING instead of refusing by value.
+- One oracle error of its own, caught by the first run: it compared UUIDs with `UUID.compareTo` (signed) while PostgreSQL orders them unsigned; corrected in the test, not in the product.
+
+The author and the reviewer of this work are the same tool: this is not an independent review. Human review, QA oracle approval, Xray, Stripe test mode and PO/QA acceptance were not done and are not claimed. Results: `handoff.md`, "Final technical closure".

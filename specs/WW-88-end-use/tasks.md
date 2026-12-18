@@ -8,7 +8,7 @@
 
 ## Phase 1: fleet `parkAtReturn` (US1, US3)
 
-- [~] T010/T011 Partial: `parkAtReturn` reuses `HubCapacity`, enforces tenant/hub and vehicle preconditions, handles repeat/full outcomes, changes lifecycle/history atomically; three focused tests cover lock-bound blocker reads, full hub no-write, and after-commit maintenance withdrawal. Full shared outcome/state/concurrency contract tests remain pending.
+- [x] T010/T011 `parkAtReturn` reuses `HubCapacity`, enforces tenant/hub and vehicle preconditions, handles repeat/full outcomes and changes lifecycle/history atomically. `VehicleReturnContractIT` (2026-12-18, 15 rows on PostgreSQL) covers every outcome of `contracts/fleet-park-at-return.md`: state table, repeats, full/unknown/foreign hub, unknown/foreign vehicle, other hub, RESERVED, RETIRED, relocation marker, history entry, active flag, and the blocker read once and only after the preconditions (reading it first fails 9 rows). Races: `VehicleReturnConcurrencyIT`.
 - [x] T012 `VehicleWithdrawn(BLOCKED)` with organization id is registered after commit on maintenance return.
 - [x] T013 RED/GREEN integration: `VehicleReturnConcurrencyIT` races two returns for the last place and return versus a capacity decrease against real PostgreSQL and `HubCapacity` (50 iterations per scenario); asserts each allowed serial outcome and occupancy ≤ capacity.
 
@@ -24,7 +24,7 @@
 
 - [x] T030 Cucumber `features/booking/trip-end.feature`: AC1–AC6 against the real settlement, tagged with the existing umbrella key `WW-95`.
 - [x] T031 End transaction, return route, refusals and security: `EndTripConcurrencyIT` 13 tests, `TripStartIT.simultaneousReturnsReleaseTheDepositOnce` and the scenarios above.
-- [~] T032 Partial: end service no longer locks the vehicle separately; `BooleanSupplier` lets Fleet read maintenance/telemetry under its single vehicle lock. Focused Fleet and service tests cover that boundary. The advisory/organization-lock and full hub-order integration tests remain pending.
+- [x] T032 The end service does not lock the vehicle separately; `BooleanSupplier` lets Fleet read maintenance/telemetry under its single vehicle lock. Lock-order integration: return vs capacity decrease (`VehicleReturnConcurrencyIT`) and, since 2026-12-18, return vs a blocking ticket on the same vehicle (advisory lock → vehicle → ticket; `TripLifecycleIT.aReturnRacingABlockingTicketNeverLeavesTheVehicleAvailable`, 8 races, no deadlock, BR18 holds; a return that ignores tickets fails it).
 - [x] T033 Alternatives are queried after the return transaction commits, only on `HUB_FULL`.
 - [x] T034 Full-hub retry grants only one extension; completed repeat at the same hub is idempotent and repeat at another hub returns `TRIP_COMPLETED_AT_OTHER_HUB`, with no second fleet or settlement call. `EndTripConcurrencyIT` proves simultaneous same-trip requests complete idempotently and emit one lifecycle transition.
 - [x] T035 `EndTripConcurrencyIT` runs with PostgreSQL RLS and verifies a trip owned by another organization is hidden as `TRIP_NOT_FOUND`, while an owner choosing a hub owned by another organization gets `HUB_NOT_FOUND`; service and HTTP requests leave the vehicle unchanged. `TripRlsIT` additionally asserts the application database role has neither `rolsuper` nor `rolbypassrls`; focused Failsafe passed 1/1 on 2026-12-17.
@@ -35,13 +35,14 @@
 
 - [x] T040 `Settlement.onTripEnded` queues the WW-87 release intent in the caller transaction, counts `NOTHING_HELD`, and performs no provider call. `DepositsContractIT.tripEndSettlementQueuesOneDatabaseIntentWithoutCallingStripe` calls settlement twice against a succeeded hold and verifies `QUEUED` then `ALREADY_QUEUED`, one `PENDING` release intent and zero Stripe stub requests; focused `DepositsContractIT` passed 7/7.
 - [x] T041 Release failures, lost answers and process restarts: `DepositsContractIT` and `PaymentDuplicationIT` (see WW-87 T017 for the figures).
-- [~] T042 Lifecycle and overdue/read ports plus recovered/overdue transitions are implemented; race/idempotency and history contract tests remain pending.
+- [x] T042 Lifecycle and overdue/read ports plus recovered/overdue transitions are implemented. `TripLifecycleIT` (2026-12-18): 8 races between a return and `markOverdue` end COMPLETED with one hold and one release; an OVERDUE trip is returned and cannot then be closed as recovered (Q88-3); both hooks are idempotent and see only their organization's trips.
 - [x] T043 Completed-trip facts are organization-scoped and queried for the period-overlapping rows; `HistoricalDepartmentUsage` clips seconds to `[from,to)` while counting each trip once where its actual end falls in `[from,to)`. `HistoricalDepartmentUsageTest` covers split duration, exact boundary assignment, and fractional-second ends; `EndTripConcurrencyIT` covers the organization argument and completion facts. The previous contradiction is resolved by PO-24-2 and synchronized in `decisions.md`, `spec.md`, and `contracts/completed-trip-facts.md`.
 
 ## Phase 5: trip read and UI (US5)
 
 - [x] T050 Warnings follow the booked duration even when the trip starts late (`TripStartIT.warningsFollowTheBookedDurationWhenTheEmployeeStartsLate`); content and time are checked by AC6 and the browser test.
 - [x] T051 Banner, return flow and full-hub panel. The first warning shows the planned end, not the end of the grace. One browser journey runs with nothing mocked.
+- [x] T052 Q88-9 (PO decision PR #126, 2026-12-17): in-app overtime reminder every 15 minutes, no push or e-mail. `ReturnTiming.currentOvertimeReminder` sets the `OVERTIME_RUNNING` warning's `at` to `returnBy + n·15 min`; the trips page shows each reminder once (dismissal kept across reload, older out-of-order reads ignored, cleared when the trip ends or overtime stops) and re-reads at the next mark. Tests: `ReturnTimingTest`, two jqwik properties, `TripReadServiceTest` (2), Cucumber `@Q88-9`, `overtimeReminder.test.ts` (23), Playwright `employee in overtime gets one accessible reminder every 15 minutes`.
 
 ## Phase 6: conditional and cross-cutting
 

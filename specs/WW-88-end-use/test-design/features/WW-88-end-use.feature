@@ -15,7 +15,7 @@ Feature: End a trip at a hub (US19)
   #   @concurrency   run by the race harness of concurrency-and-isolation.md, asserts on COMMITTED data
   #   @isolation     two organizations, non-BYPASSRLS connection
   #   @contract      checks a module boundary, not behaviour a user sees
-  #   @pending_po    oracle depends on a decision still open (Q88-9; see the current decisions register). XD-05, XD-22, Q88-1, Q88-3, Q88-5, Q88-11 and PR #80 Q2/Q3 were resolved by published PO decisions. Executable steps state only
+  #   @pending_po    oracle depends on a decision still open (none left; see the current decisions register). Q88-9, XD-05, XD-22, Q88-1, Q88-3, Q88-5, Q88-11 and PR #80 Q2/Q3 were resolved by published PO decisions. Executable steps state only
   #                  what the official rule fixes; the proposal is in "# PROPOSAL:" lines
   #   @pending_afonso engineering/developer-contract detail (Q88-2, Q88-6, Q88-10); same convention
   #   @needs_WW-nn   cannot run before that story exists
@@ -648,13 +648,14 @@ Feature: End a trip at a hub (US19)
       | 2026-12-14T10:10:00Z   | no      |
       | 2026-12-14T10:10:01Z   | yes     |
 
-  @TEST_TBD-new-split-of-WW-95 @AC6 @pending_po @wip
+  @TEST_TBD-new-split-of-WW-95 @BR13 @Q88-9
   Scenario: Reminders every 15 minutes while overtime runs (BR13, Q88-9)
-    # Product Spec BR13 lists them; Jira AC6 lists only two warnings. Marked @wip until Q88-9 is answered.
+    # PO decision PR #126 (2026-12-17): in-app reminders every 15 minutes, no push or e-mail in the MVP.
+    # Executable version: trip-end.feature, scenario tagged @Q88-9.
     Given the clock is fixed at "2026-12-14T10:25:00Z"
     When I read trip "T1"
     Then the response status is 200
-    And the warnings include the 15-minute overtime reminder if Q88-9 is in scope for WW-88
+    And the overtime reminder in force is the one of "2026-12-14T10:25:00Z"
 
   @TEST_TBD-new-split-of-WW-95 @AC6
   Scenario: Warnings are computed from the clock, with no hidden state

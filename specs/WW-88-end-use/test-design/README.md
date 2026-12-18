@@ -35,8 +35,8 @@ Scenario per Jira criterion with boundary and negative cases; one fixed fixture 
 | AC3 last-slot concurrency | 11 | 0 | 0 | 4 `@concurrency` (+1 in AC5), 3 `@contract` |
 | AC4 unknown / other-org hub, access | 9 | 0 | 0 | 4 `@isolation` |
 | AC5 twice, deposit, provider, restart | 17 | 0 | 2 | Q88-3 decision incorporated; Q88-2, Q88-6 |
-| AC6 warnings | 11 | 1 | 0 | Q88-9; 1 `@e2e` |
-| Total | 78 | 1 | 4 | |
+| AC6 warnings | 11 | 0 | 0 | Q88-9 decided (PR #126) and implemented; 1 `@e2e` |
+| Total | 78 | 0 | 4 | |
 
 Requested topics -> where: hub of own organization only AC4; effective capacity AC1 outline; last slot AC3; return during capacity change AC3 (two); return vs relocation AC3 (two); blocking vs cosmetic AC1 outline (BR18); maintenance preserved AC1; currentHub AC1; completion once AC5; release once and provider failure AC5; full hub AC2; extension once AC2; alternative AC2; warnings AC6; overdue hand-off hand-off block; double return, restart, isolation, provider failure AC5/isolation.
 
@@ -49,7 +49,7 @@ Findings that change or question the SPEC are marked **[SPEC]**.
 3. **[SPEC] AC2 vs BR23.** AC2 shows "the nearest hub with space", BR23/D-07 guarantee a free place exists. The empty `alternatives` list is therefore a state the system should never reach; its representation is unspecified. Scenario `@pending_afonso`.
 4. **Return-by arithmetic when the grace has already elapsed (P-2, AC2).** PO decision PR #126 retains P-2b: `planned end + grace + 15 min`, even if already in the past. This is now the executable oracle; independent QA approval remains separate.
 5. **"return by HH:MM" (AC6):** PO decision PR #126 selects the end of grace (ADR 0012); first warning reports the planned end. The scenario now asserts that value. Display time zone still needs an independent QA oracle.
-6. **Reminders every 15 minutes in overtime** are in BR13 but not in AC6 (Q88-9): `@pending_po`. WW-118 owns overtime itself.
+6. **Reminders every 15 minutes in overtime** are in BR13 but not in AC6 (Q88-9). PO decision PR #126 (2026-12-17): in-app reminders every 15 minutes, no push or e-mail; implemented and tested (`@Q88-9` scenario in `trip-end.feature`). WW-118 owns overtime charges.
 7. **Deposit release vs capture.** AC1/BR12 release at return; BR25/BR12 capture when the operator closes after recovery; WW-118 AC4 keeps the deposit. PO decision PR #126 permits an OVERDUE return and releases the deposit. PR #80 Q2/Q3 retain the overdue cap and allow at most one full-hub extension per trip.
 8. **XD-05 (exceptional capacity)** is resolved by the published PO decision; the hard physical limit remains. XD-22 is resolved: `quota_end` shrinks at early return while `blocked_until` remains unchanged.
 9. **Stale or old blocking fault at return (BR18, §3.2.5).** PO decision PR #126: a blocking code without a ticket still blocks return; the test expects parking in maintenance.

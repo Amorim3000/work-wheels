@@ -74,7 +74,7 @@ Warning rules (pure function of `now`, `plannedEnd`, booked minutes, grace, exte
 | --- | --- | --- |
 | `END_APPROACHING` | `plannedEnd − 5 min ≤ now < plannedEnd` and booked duration `> 15 min` | exactly 15 min: not shown (BR13 "longer than 15 minutes") |
 | `RETURN_BY` | `now ≥ plannedEnd` | "return by HH:MM", `returnBy` = `plannedEnd + grace (+15 min when the extension was granted)` per ADR 0012 and PO decision Q88-1 in PR #126; independent QA must confirm the display time zone |
-| `OVERTIME_RUNNING` | `now > returnBy` | informational; the amount is WW-118's; repeat every 15 min is a UI interval (Q88-9) |
+| `OVERTIME_RUNNING` | `now > returnBy` | informational; the amount is WW-118's. `at` is the reminder in force, `returnBy + ⌊(now − returnBy) / 15 min⌋ · 15 min`, so it changes every 15 minutes (Q88-9, PO decision PR #126); the client shows each `at` once |
 
 Boundaries: exactly `plannedEnd − 5 min` shows the first warning; exactly `plannedEnd` shows the second; exactly `returnBy` shows no overtime warning (BR13 "end at exactly planned end plus grace: no charge").
 
@@ -86,4 +86,4 @@ On the active-trip view created by WW-87: warning banner (`aria-live="polite"`, 
 
 ## Approval
 
-Independent QA oracle approval remains pending. Q88-9 and the Q88-1 time-zone oracle remain open; the published decisions for Q88-1's warning value, Q88-5, and XD-22 are recorded above and in `decisions.md`.
+Independent QA oracle approval remains pending. The Q88-1 time-zone oracle remains open; Q88-9 was decided in PR #126 (2026-12-17) and is implemented; the published decisions for Q88-1's warning value, Q88-5, and XD-22 are recorded above and in `decisions.md`.

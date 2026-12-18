@@ -105,3 +105,7 @@ Codex (GPT-6) implemented XD-22 quota release (`quota_end` only) and PO-24-2 rep
 ### Review corrections — 2026-12-17
 
 Claude Code (Claude Opus 5.5) reviewed the branch at `bd26388` and, at the assignee's request, corrected the findings and wrote the regression, race, SLO7, acceptance and browser tests. The reviewer and the author of these corrections are the same tool, so this is not an independent review. Evidence and pending items: [handoff](../WW-87-start-use/handoff.md), "Review corrections".
+
+### Final technical closure — 2026-12-18
+
+Claude Code (Claude Opus 5.5), at the assignee's request, implemented Q88-9 (PO decision PR #126, 2026-12-17: in-app overtime reminders every 15 minutes, no push or e-mail): `ReturnTiming.currentOvertimeReminder`, the `OVERTIME_RUNNING` warning's `at` as the reminder in force, and the trips page reminder (shown once, dismissal kept across reload, out-of-order reads ignored, cleared when the trip ends or overtime stops). Tests: boundaries, two jqwik properties, service, Cucumber, vitest and Playwright; reverting the service to `at = returnBy` fails the service test. It also wrote the `parkAtReturn` contract table (T010/T011), the return vs blocking-ticket race (T032) and the overdue-hook races and tenant checks (T042), each with a negative control. Same-tool authorship and review: not an independent review. Results: WW-87 `handoff.md`, "Final technical closure".

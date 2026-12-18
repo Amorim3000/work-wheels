@@ -42,6 +42,7 @@ Unsafe vehicle that cannot reach a hub; whether delay caused by the fault is cha
 Two questions for the PO. (1) The 15 free minutes are granted by merely calling `end` at a hub the employee can see is full: bounded to once per trip, but a free lever against overtime. Option: grant it only when the trip is inside the grace window or within N minutes of `plannedEnd`; metric: extensions per employee. (2) P-2b gives `returnBy = plannedEnd + grace + 15`, already in the past if the employee is late, so the extension is worthless then; the other reading runs 15 minutes from the refusal. Recommendation: keep the recorded P-2b reading and decide (1) with the PO. Owner: PO.
 
 ### Q88-9 — Are the 15-minute overtime reminders part of WW-88?
+**Resolved in PR #126 (2026-12-17), Option A:** in-app reminders every 15 minutes while overtime runs (BR13, ADR 0012); no push or e-mail in the MVP. Implemented on PR #162.
 BR13 lists them and the Jira requirements say "BR13 (warnings only)", but AC6 names two warnings. Recommendation: read-derived `OVERTIME_RUNNING` flag now, the 15-minute repetition is a UI interval; no AC added. Owner: QA / Afonso.
 
 ## For Nuno (WW-118, maintenance, telemetry)

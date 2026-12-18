@@ -226,7 +226,7 @@ Full text, options and owners in `review-questions.md`.
 | Q88-6 | Return when no hold exists; release failure policy | Afonso, WW-87 | New. |
 | Q88-7 | `parkAtReturn` shape (A3b) and the state change inside fleet; change of WW-105 `vehicle-current-hub.md:41-42` | Francisco | Developer contract. |
 | Q88-8 | Table 4.4 does not list booking → maintenance/telemetry | Francisco, team | Contradiction. |
-| Q88-9 | 15-minute overtime reminders in scope? | QA, Afonso | New. |
+| Q88-9 | 15-minute overtime reminders in scope? | PO | Decided in PR #126 (2026-12-17), Option A: in-app reminder every 15 minutes while overtime runs (BR13, ADR 0012), no push or e-mail in the MVP. Implemented: the `OVERTIME_RUNNING` warning's `at` is the reminder in force. |
 | Q88-10 | Alternatives tie-break: name then id (here) or id only | Afonso, Francisco | Minor. |
 | Q88-12 | Occupancy of a vehicle in relocation transit at the last place (D-05, WW-33) | Francisco | New. |
 

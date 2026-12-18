@@ -8,6 +8,8 @@ PR #126 also resolves: reject XD-05 exceptional capacity; exclude recovered trip
 
 ## Decisions confirmed for this implementation continuation
 
+- **Q88-9 ([PR #126, 2026-12-17](https://github.com/Amorim3000/work-wheels/pull/126#issuecomment-7816819515)):** Option A. While overtime runs the application shows a reminder every 15 minutes (BR13, ADR 0012); no push or e-mail notification in the MVP. Earlier warning and return-by decisions are unchanged. Implementation: `ReturnTiming.currentOvertimeReminder` sets the `OVERTIME_RUNNING` warning's `at` to `returnBy + n·15 min`; the trips page shows each reminder once as a dismissible alert and re-reads the trip when the next one is due.
+
 - **XD-22 (PR #115):** early return shrinks counted quota only: `quota_end := min(quota_end, actual_end)`. `blocked_until` is unchanged. The shared booking predicate continues to count `[start_at, quota_end)`.
 - **T043 / PO-24-2 (PR #115):** split each trip's utilization duration across every reporting period it overlaps. Count a completed trip exactly once, in the period where `from <= actual_end < to`; all reporting intervals are `[from,to)`.
 
