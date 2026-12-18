@@ -58,6 +58,11 @@ class TenantContextFilter extends OncePerRequestFilter {
             reportingAccessOf(authentication)
                     .ifPresent(access -> request.setAttribute(ReportingAccess.ATTRIBUTE, access));
         }
+        if (request.getRequestURI().contains("/api/v1/department-usage")) {
+            managedOrganizationOf(authentication)
+                    .ifPresent(
+                            id -> request.setAttribute(ReportingAccess.MANAGED_ORGANIZATION, id));
+        }
         if (scope.isEmpty()) {
             chain.doFilter(request, response);
             return;
@@ -85,13 +90,22 @@ class TenantContextFilter extends OncePerRequestFilter {
                 || authorities.contains(Role.ADMIN.authority())) {
             return Optional.of(new ReportingAccess(true, null));
         }
-        if (!authorities.contains(Role.CLIENT_MANAGER.authority())) {
+        return managedOrganizationOf(authentication)
+                .map(organizationId -> new ReportingAccess(false, organizationId));
+    }
+
+    /** The organization of the caller's Client Manager membership, only with that authority. */
+    private Optional<UUID> managedOrganizationOf(Authentication authentication) {
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof ClaimAccessor)
+                || authentication.getAuthorities().stream()
+                        .noneMatch(a -> Role.CLIENT_MANAGER.authority().equals(a.getAuthority()))) {
             return Optional.empty();
         }
         return memberships
                 .findBySubjectAndRole(Identity.subject(authentication), Role.CLIENT_MANAGER)
-                .map(Membership::organizationId)
-                .map(organizationId -> new ReportingAccess(false, organizationId));
+                .map(Membership::organizationId);
     }
 
     private Optional<Scope> scopeOf(Authentication authentication) {

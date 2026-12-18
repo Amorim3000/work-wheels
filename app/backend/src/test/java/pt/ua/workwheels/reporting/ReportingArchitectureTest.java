@@ -82,6 +82,9 @@ class ReportingArchitectureTest {
                     .orShould()
                     .dependOnClassesThat()
                     .haveFullyQualifiedName("pt.ua.workwheels.organization.api.MembershipService")
+                    .orShould()
+                    .dependOnClassesThat()
+                    .haveFullyQualifiedName("pt.ua.workwheels.organization.api.UseRulesApi")
                     .because("reporting is read-only and runs in the caller's tenant scope");
 
     @ArchTest
