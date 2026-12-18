@@ -303,19 +303,34 @@ function TicketList({
           The technicians could not be loaded, so tickets cannot be assigned. Reload the page to try again.
         </p>
       )}
-      <table aria-label="Open tickets">
-        <thead>
-          <tr>
-            <th scope="col">Vehicle</th>
-            <th scope="col">Priority</th>
-            <th scope="col">Kind</th>
-            <th scope="col">Status</th>
-            <th scope="col">Deadline</th>
-            <th scope="col">Time left</th>
-            <th scope="col">Assignee</th>
+      {/* WW-243: below 520 px each row is a card; the roles keep it a table for screen readers. */}
+      <table aria-label="Open tickets" className="stack-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">
+              Vehicle
+            </th>
+            <th scope="col" role="columnheader">
+              Priority
+            </th>
+            <th scope="col" role="columnheader">
+              Kind
+            </th>
+            <th scope="col" role="columnheader">
+              Status
+            </th>
+            <th scope="col" role="columnheader">
+              Deadline
+            </th>
+            <th scope="col" role="columnheader">
+              Time left
+            </th>
+            <th scope="col" role="columnheader">
+              Assignee
+            </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {tickets.map((t) => (
             <TicketRow key={t.id} ticket={t} technicians={technicians} onChanged={onChanged} />
           ))}
@@ -361,23 +376,27 @@ function TicketRow({
   }
 
   return (
-    <tr className={ticket.nearDeadline ? "near-deadline" : undefined}>
-      <td className="nowrap">{ticket.vehicleIdentifier ?? ticket.vehicleId}</td>
-      <td className="nowrap">
+    <tr className={ticket.nearDeadline ? "near-deadline" : undefined} role="row">
+      <td className="nowrap stack-title" role="cell">
+        {ticket.vehicleIdentifier ?? ticket.vehicleId}
+      </td>
+      <td className="nowrap" role="cell" data-label="Priority">
         <div className="badges">
           <span className={`badge priority-${ticket.priority.toLowerCase()}`}>{ticket.priority}</span>
           {ticket.blocking && <span className="badge blocking">Blocking</span>}
         </div>
       </td>
-      <td>
+      <td role="cell" data-label="Kind">
         {KIND_LABEL[ticket.kind] ?? ticket.kind}
         {ticket.kind === "REPAIR" && <div className="muted">{categoryLabel(ticket.faultCategory)}</div>}
       </td>
-      <td>{STATUS_LABEL[ticket.status] ?? ticket.status}</td>
-      <td className="nowrap">
+      <td role="cell" data-label="Status">
+        {STATUS_LABEL[ticket.status] ?? ticket.status}
+      </td>
+      <td className="nowrap" role="cell" data-label="Deadline">
         <time dateTime={ticket.deadline}>{formatDeadline(ticket.deadline)}</time>
       </td>
-      <td data-testid="time-left" className="nowrap">
+      <td data-testid="time-left" className="nowrap" role="cell" data-label="Time left">
         {ticket.timeLeftSeconds === null ? "n/a" : formatTimeLeft(ticket.timeLeftSeconds)}
         {ticket.nearDeadline && (
           <div className="badges">
@@ -385,7 +404,7 @@ function TicketRow({
           </div>
         )}
       </td>
-      <td>
+      <td role="cell" data-label="Assignee">
         {ticket.assignee && <p className="assignee">{assigneeLabel(ticket.assignee, technicians)}</p>}
         {assignable && (
           <div className="assign">
