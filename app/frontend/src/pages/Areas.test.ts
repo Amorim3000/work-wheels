@@ -187,6 +187,7 @@ describe("fleet area layout: one place per task, the Overview only reads", () =>
       "Register a vehicle": ["Vehicles"],
       "Open a ticket": ["Maintenance"],
       "Create organization": ["Organizations"],
+      "Allocate vehicles to an organization": ["Organizations"],
       "Register a hub": ["Organizations"],
       "Invite a user": ["People"],
       "Find a person": ["People"],
