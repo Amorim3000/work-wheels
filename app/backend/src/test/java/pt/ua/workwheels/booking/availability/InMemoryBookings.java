@@ -2,9 +2,11 @@ package pt.ua.workwheels.booking.availability;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -221,5 +223,11 @@ class InMemoryBookings implements BookingStore {
     public List<ReassignableBooking> findWithdrawnConfirmedBookings(
             Instant now, Instant afterStart, UUID afterId) {
         throw unused();
+    }
+
+    @Override
+    public Set<UUID> withdrawnBookingIds(
+            UUID organizationId, String subject, Collection<UUID> bookingIds) {
+        return Set.of();
     }
 }
