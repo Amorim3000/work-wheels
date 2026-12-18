@@ -370,9 +370,6 @@ export function FleetArea() {
               />
               <TechnicalMetricsPanel />
               <FleetOverview orgs={orgs} orgsError={orgsError} />
-              <CreateOrg onCreated={created} />
-              <Orgs orgs={orgs} error={orgsError} />
-              <HubsPanel key={`hubs-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
             </>
           ),
         },
@@ -408,10 +405,11 @@ export function FleetArea() {
                 }}
                 onHubs={(id) => {
                   setChosen(id);
-                  go("/app/fleet");
+                  go("/app/fleet/organizations");
                 }}
                 onSavingChange={setSaving}
               />
+              <HubsPanel key={`hubs-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
             </>
           ),
         },
