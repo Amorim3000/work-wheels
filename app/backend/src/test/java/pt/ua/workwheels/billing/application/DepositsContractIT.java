@@ -18,11 +18,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -43,7 +50,13 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 
 @SpringBootTest
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
+@ExtendWith(OutputCaptureExtension.class)
 class DepositsContractIT {
+    /** Stands for anything private in a provider answer: card details, messages, request ids. */
+    private static final String CANARY = "CANARY-4242424242424242-req_private";
+
+    private static final String SECRET_KEY = "sk_test_contract";
+
     private static final WireMockServer STRIPE_STUB;
 
     static {
@@ -53,7 +66,7 @@ class DepositsContractIT {
 
     @DynamicPropertySource
     static void stripeProperties(DynamicPropertyRegistry registry) {
-        registry.add("work-wheels.billing.stripe.secret-key", () -> "sk_test_contract");
+        registry.add("work-wheels.billing.stripe.secret-key", () -> SECRET_KEY);
         registry.add("work-wheels.billing.stripe.base-url", STRIPE_STUB::baseUrl);
         registry.add("work-wheels.billing.stub", () -> "true");
         registry.add("work-wheels.billing.stripe.max-concurrent-calls", () -> "1");
@@ -946,6 +959,215 @@ class DepositsContractIT {
         });
         secondTripId = null;
         recoveryTripIds.clear();
+    }
+
+    private static String stripeError(String type, String code) {
+        return "{\"error\":{\"type\":\""
+                + type
+                + "\",\"code\":\""
+                + code
+                + "\",\"message\":\"Card "
+                + CANARY
+                + " for key "
+                + SECRET_KEY
+                + "\",\"request_log_url\":\"https://dashboard.stripe.com/logs/"
+                + CANARY
+                + "\"}}";
+    }
+
+    private static final String CREATED =
+            "{\"id\":\"pi_redaction\",\"status\":\"requires_payment_method\",\"amount\":2500}";
+
+    /**
+     * Contract stripe-usage-and-test-layers.md (security): provider messages are stored redacted,
+     * the secret key is never logged. Each row returns a private text the system must not keep.
+     */
+    static Stream<Arguments> providerFailures() {
+        return Stream.of(
+                Arguments.of(
+                        "create 400 invalid request",
+                        aResponse()
+                                .withStatus(400)
+                                .withBody(
+                                        stripeError("invalid_request_error", "parameter_invalid")),
+                        null,
+                        null,
+                        HoldExecutionOutcome.PENDING),
+                Arguments.of(
+                        "create 401 key rejected",
+                        aResponse()
+                                .withStatus(401)
+                                .withBody(stripeError("authentication_error", "api_key_invalid")),
+                        null,
+                        null,
+                        HoldExecutionOutcome.PENDING),
+                Arguments.of(
+                        "create 402 card declined",
+                        aResponse()
+                                .withStatus(402)
+                                .withBody(stripeError("card_error", "card_declined")),
+                        null,
+                        null,
+                        HoldExecutionOutcome.REFUSED),
+                Arguments.of(
+                        "create 429 rate limited",
+                        aResponse()
+                                .withStatus(429)
+                                .withBody(stripeError("rate_limit_error", "rate_limit")),
+                        null,
+                        null,
+                        HoldExecutionOutcome.PENDING),
+                Arguments.of(
+                        "create 500 provider error",
+                        aResponse().withStatus(500).withBody(stripeError("api_error", "internal")),
+                        null,
+                        null,
+                        HoldExecutionOutcome.UNRESOLVED),
+                Arguments.of(
+                        "create 200 with an unknown status",
+                        okJson(
+                                "{\"id\":\"pi_redaction\",\"status\":\""
+                                        + CANARY
+                                        + "\",\"amount\":2500}"),
+                        null,
+                        null,
+                        HoldExecutionOutcome.PENDING),
+                Arguments.of(
+                        "confirm 402 card declined",
+                        okJson(CREATED),
+                        aResponse()
+                                .withStatus(402)
+                                .withBody(stripeError("card_error", "card_declined")),
+                        null,
+                        HoldExecutionOutcome.REFUSED),
+                Arguments.of(
+                        "confirm 500, then retrieve 500",
+                        okJson(CREATED),
+                        aResponse().withStatus(500).withBody(stripeError("api_error", "internal")),
+                        aResponse().withStatus(500).withBody(stripeError("api_error", "internal")),
+                        HoldExecutionOutcome.PENDING));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("providerFailures")
+    void providerFailureTextIsNeverStoredLoggedOrUsedAsAMetricTag(
+            String name,
+            com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder create,
+            com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder confirm,
+            com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder retrieve,
+            HoldExecutionOutcome expected,
+            CapturedOutput output) {
+        initialize();
+        STRIPE_STUB.stubFor(post(urlEqualTo("/v1/payment_intents")).willReturn(create));
+        if (confirm != null)
+            STRIPE_STUB.stubFor(
+                    post(urlEqualTo("/v1/payment_intents/pi_redaction/confirm"))
+                            .willReturn(confirm));
+        if (retrieve != null)
+            STRIPE_STUB.stubFor(
+                    get(urlEqualTo("/v1/payment_intents/pi_redaction")).willReturn(retrieve));
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        HoldPreparation preparation = inTenant(() -> deposits.prepareHold(request));
+
+        HoldExecutionOutcome outcome =
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(preparation.claim()));
+
+        assertEquals(expected, outcome, name);
+        assertNothingPrivateKept(output);
+    }
+
+    @Test
+    void releaseFailureTextIsNeverStoredOrLogged(CapturedOutput output) {
+        initialize();
+        STRIPE_STUB.stubFor(post(urlEqualTo("/v1/payment_intents")).willReturn(okJson(CREATED)));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_redaction/confirm"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_redaction\",\"status\":\"requires_capture\",\"amount\":2500}")));
+        STRIPE_STUB.stubFor(
+                get(urlEqualTo("/v1/payment_intents/pi_redaction"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_redaction\",\"status\":\"requires_capture\",\"amount\":2500}")));
+        STRIPE_STUB.stubFor(
+                post(urlEqualTo("/v1/payment_intents/pi_redaction/cancel"))
+                        .willReturn(
+                                aResponse()
+                                        .withStatus(500)
+                                        .withBody(stripeError("api_error", "internal"))));
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        HoldPreparation preparation = inTenant(() -> deposits.prepareHold(request));
+        assertEquals(
+                HoldExecutionOutcome.SUCCEEDED,
+                TenantContext.call(
+                        TenantContext.Scope.of(organizationId),
+                        () -> deposits.executeHold(preparation.claim())));
+        assertEquals(
+                ReleaseOutcome.QUEUED,
+                inTenant(() -> deposits.requestRelease(tripId, ReleaseReason.TRIP_ENDED)));
+
+        reconciler.runOnce();
+
+        STRIPE_STUB.verify(
+                1, postRequestedFor(urlEqualTo("/v1/payment_intents/pi_redaction/cancel")));
+        assertEquals(
+                "PENDING",
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
+                                .param(tripId)
+                                .query(String.class)
+                                .single()));
+        assertNothingPrivateKept(output);
+    }
+
+    /** The ledger rows, the log and every billing meter tag: nowhere private text could stay. */
+    private void assertNothingPrivateKept(CapturedOutput output) {
+        List<String> rows =
+                inTenant(() ->
+                        jdbc.sql("SELECT row_to_json(l)::text FROM ledger_entry l WHERE trip_id=?")
+                                .param(tripId)
+                                .query(String.class)
+                                .list());
+        assertFalse(rows.isEmpty(), "the ledger rows under test exist");
+        for (String row : rows) {
+            assertFalse(row.contains(CANARY), "ledger keeps provider text: " + row);
+            assertFalse(row.contains(SECRET_KEY), "ledger keeps the secret key");
+        }
+        List<String> providerStatuses =
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT provider_status FROM ledger_entry WHERE trip_id=? AND provider_status IS NOT NULL")
+                                .param(tripId)
+                                .query(String.class)
+                                .list());
+        assertTrue(
+                List.of(
+                                "requires_payment_method",
+                                "requires_confirmation",
+                                "requires_action",
+                                "processing",
+                                "requires_capture",
+                                "canceled",
+                                "succeeded",
+                                "refused")
+                        .containsAll(providerStatuses),
+                "provider_status is a known code only: " + providerStatuses);
+        assertFalse(output.getAll().contains(CANARY), "provider text was logged");
+        assertFalse(output.getAll().contains(SECRET_KEY), "the secret key was logged");
+        meters.getMeters().stream()
+                .filter(meter -> meter.getId().getName().startsWith("workwheels.billing"))
+                .flatMap(meter -> meter.getId().getTags().stream())
+                .forEach(tag ->
+                        assertFalse(
+                                tag.getValue().contains(CANARY)
+                                        || tag.getValue().contains(SECRET_KEY),
+                                "meter tag carries provider text: " + tag));
     }
 
     private void initialize() {
