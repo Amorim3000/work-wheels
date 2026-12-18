@@ -230,4 +230,23 @@ class OpenApiIT {
                                         "$.paths['/api/v1/hubs/{hubId}/rule-capacity'].put.responses['409'].description"))
                 .contains("RULE_CAPACITY_ABOVE_PHYSICAL", "HUB_CAPACITY_BELOW_FLEET");
     }
+
+    @Test
+    void describesTheVehicleAllocationAndItsRefusals() throws Exception {
+        String route = "$.paths['/api/v1/organizations/{id}/vehicle-allocations'].post";
+        String docs = apiDocs();
+
+        assertThat((String) JsonPath.read(docs, route + ".responses['404'].description"))
+                .contains("ORGANIZATION_NOT_FOUND");
+        assertThat((String) JsonPath.read(docs, route + ".responses['409'].description"))
+                .contains(
+                        "INSUFFICIENT_VEHICLES", "HUB_CAPACITY_BELOW_FLEET", "ALLOCATION_CHANGED");
+        assertThat(
+                        (String)
+                                JsonPath.read(
+                                        docs,
+                                        route
+                                                + ".requestBody.content['application/json'].schema.properties.vehicleCount.type"))
+                .isEqualTo("integer");
+    }
 }

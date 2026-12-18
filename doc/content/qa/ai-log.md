@@ -249,6 +249,49 @@ An Opus 5.5 agent that did not write the code reviewed WW-35 at commit `e8532e0`
 
 **Product Owner decisions of 2026-12-09 (Afonso Amorim, PR #106 comment), applied on 2026-12-10:** `ASSIGNED -> IN_PROGRESS -> RESOLVED` is mandatory, so `resolve-from-assigned` was removed. A vehicle leaves `MAINTENANCE` only with no unresolved blocking ticket and proper confirmation that the fault was fixed; missing or stale telemetry is not proof, and activation never removes a maintenance restriction, so `release-fault-reading=FRESH_ONLY` was removed (an old reading of a blocking fault still blocks). Whether a fresh reading is also required for a telemetry-reported fault is asked on the PR.
 
+## 14. WW-91 implementation (2026-12-12)
+
+Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #114, asked by the implementer, on a specification that was still not approved (§2.3). Four read-only subagents (concurrency, security, architecture, test quality) and one Codex review checked it. Nothing here is a human approval; every disposition stays **pending**.
+
+| ID | Finding | Outcome | Disposition |
+|---|---|---|---|
+| W91-F-01 | History time was taken before the fleet read, so a retried maintenance move could record an earlier time with a later version | fixed: fleet stamps the entry when it writes it | pending |
+| W91-F-02 | Removal code described a deadlock with hub placement that cannot happen (placement locks only the hub) | removed | pending |
+| W91-F-03 | Listeners of `VehicleWithdrawn` need their own transaction, and the contract did not say so | documented; delivery to `@TransactionalEventListener` is tested | pending |
+| W91-F-04 | Gaps in tests: system actor, seed path, exact actor and values, stale removal, overlapping confirmations, lock waits matched any waiter | tests added or tightened | pending |
+| W91-F-05 | Organization-scoped reads of the history would expose operator identities and ticket ids | documented in the contract; no consumer exists | pending, WW-90 |
+| W91-F-06 | No consumer moves bookings or recovers lost events (Codex, P1) | not fixed: WW-30 does not exist | pending, needs WW-30 |
+| W91-F-07 | A retired, still allocated vehicle can be placed at a hub | not changed: WW-105 behaviour, open question | pending |
+| W91-F-08 | A telemetry fault reading can fail and be redelivered when a lifecycle operation overlaps it | not changed, documented in the handoff | pending |
+
+## 15. WW-13 implementation (2026-12-12)
+
+Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #116, asked by the implementer, on a specification and plan that were still not approved (§2.3). Four read-only subagents (architecture, concurrency, security, test quality) and one Codex review checked it. Nothing here is a human approval; every disposition stays **pending**.
+
+| ID | Finding | Outcome | Disposition |
+|---|---|---|---|
+| W13-F-01 | Pick order is the maintenance lock key, not the vehicle id of FR-006 (Codex, P2; also test review) | code kept, because id order can deadlock unless the whole pool is locked; spec amended and marked not approved | pending |
+| W13-F-02 | The allocation panel lost its figures when the selection changed while a request was in flight | fixed with a failing test first | pending |
+| W13-F-03 | Weak tests: a rollback check that could pass for another failure, no positive visibility check, a deadlock test without a controlled order | tightened | pending |
+| W13-F-04 | Comments and a contract still said "ascending id" for vehicle locks | corrected | pending |
+| W13-F-05 | A vehicle returning to the pool during a waiting request is not counted; a request of thousands of vehicles would exhaust the lock table | not changed, documented | pending |
+| W13-F-06 | Design cases not executed: allocation against initial placement, mixed-load lock watch | not done, listed in traceability | pending |
+
+## 16. Cross-story audit of the I4 work (2026-12-13)
+
+Claude Code (Sonnet 5.5) audited the nine I4 pull requests together, asked by the implementer, and changed code, tests and documents on the branch that owns each problem. Read-only subagents (architecture, frontend, performance and database, test quality, security, concurrency, then two reviewers of the changes) and one Codex review checked it. Nothing here is a human approval and the §2.3 deviation still stands; every disposition is **pending**.
+
+| ID | Finding | Outcome | Disposition |
+|---|---|---|---|
+| AUD-01 | A browser session had no maximum age, so a removed Authentik administrator stayed one | sessions end 8 hours after sign-in; the value needs confirmation | pending |
+| AUD-02 | An Authentik answer without a user list was read as "no such user" | the deactivation stays pending | pending |
+| AUD-03 | Two ways to lock a vehicle; one failed after an earlier read in the same transaction | one method on the port, with a test that failed first | pending |
+| AUD-04 | An internal path could store a relocation ticket without a route | refused by the database (V21) | pending |
+| AUD-05 | Screens: lost network errors, double submits, stale answers, version conflicts never reloaded | fixed with tests | pending |
+| AUD-06 | Department usage asked one quota per department and showed impossible booking answers | one read; the section is unavailable instead | pending |
+| AUD-07 | The audit's own first frontend fix hid refusal messages and dropped keyboard focus (review of the changes) | corrected before publishing | pending |
+| AUD-08 | Behaviour that needs a product decision (stuck tickets of deactivated technicians, permanent admin mark, Client Manager role without effect) | not changed, recorded in the pull requests | pending |
+
 ## 14. WW-26 self-review (2026-12-07)
 
 Claude Code (Sonnet 5.5, one agent in its own worktree) wrote WW-26 (fleet operator dashboard) on branch `WW-26-operator-fleet-dashboard` (renamed from `WW-26-operator-dashboard` by the coordinator), from the WW-116 head. The owner delegated the open choices ("pick what you find most fit, but make it easy to change later"); they are decisions W26-D1 to W26-D12 in `specs/WW-26-operator-dashboard/spec.md`, none confirmed by the Product Owner. The findings below come from the author's own review of its diff, not from an independent reviewer; the independent review is still to be done. Nothing here is approved: dispositions stay **pending** until a person decides. No push, no merge, no Jira change, no Xray result.

@@ -185,8 +185,10 @@ describe("fleet area layout: one place per task, the Overview only reads", () =>
     expect(seen).toEqual({
       "Dashboard filters": ["Overview"],
       "Register a vehicle": ["Vehicles"],
+      "Relocate a vehicle": ["Maintenance"],
       "Open a ticket": ["Maintenance"],
       "Create organization": ["Organizations"],
+      "Allocate vehicles to an organization": ["Organizations"],
       "Register a hub": ["Organizations"],
       "Invite a user": ["People"],
       "Find a person": ["People"],

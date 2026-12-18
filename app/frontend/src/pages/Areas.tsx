@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
+import { AllocationPanel } from "./Allocation";
 import { Bookings } from "./Bookings";
 import { useBusy } from "../useBusy";
 import { DepartmentsPanel } from "./Departments";
@@ -67,12 +68,22 @@ function Stats({ path, title }: { path: string; title: string }) {
   );
 }
 
-function InviteForm({ roles, orgs, onInvited }: { roles: string[]; orgs?: Org[]; onInvited?: () => void }) {
+function InviteForm({
+  roles,
+  orgs,
+  initialOrganizationId = "",
+  onInvited,
+}: {
+  roles: string[];
+  orgs?: Org[];
+  initialOrganizationId?: string;
+  onInvited?: () => void;
+}) {
   const [busy, run] = useBusy();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState(roles[0]);
-  const [organizationId, setOrganizationId] = useState("");
+  const [organizationId, setOrganizationId] = useState(initialOrganizationId);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const needsOrg = role === "CLIENT_MANAGER" && !!orgs;
 
@@ -157,16 +168,16 @@ function InviteForm({ roles, orgs, onInvited }: { roles: string[]; orgs?: Org[];
   );
 }
 
-function CreateOrg({ onCreated }: { onCreated: () => void }) {
+function CreateOrg({ onCreated }: { onCreated: (organization: Org) => void }) {
   const [name, setName] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   async function submit(event: FormEvent) {
     event.preventDefault();
     setMsg(null);
     try {
-      await api("/api/v1/organizations", { method: "POST", body: { name } });
+      const created = await api<Org>("/api/v1/organizations", { method: "POST", body: { name } });
       setName("");
-      onCreated();
+      onCreated(created);
       setMsg("Organization created.");
     } catch (e) {
       setMsg(
@@ -328,9 +339,16 @@ function FleetRoleTargets() {
 }
 
 export function FleetArea() {
+  const { go } = useNav();
   const { orgs, error: orgsError, reload } = useOrgs();
   // While a vehicle save is in flight the side menu is held: leaving the section would drop its answer.
   const [saving, setSaving] = useState(false);
+  // The organization being set up (created, allocated to): kept across the sections that act on it.
+  const [chosen, setChosen] = useState("");
+  const created = (organization: Org) => {
+    setChosen(organization.id);
+    reload();
+  };
   return (
     <SectionedArea
       locked={saving}
@@ -376,9 +394,23 @@ export function FleetArea() {
             <>
               <div className="split">
                 <Orgs orgs={orgs} error={orgsError} />
-                <CreateOrg onCreated={reload} />
+                <CreateOrg onCreated={created} />
               </div>
-              <HubsPanel orgs={orgs} />
+              <AllocationPanel
+                orgs={orgs}
+                selected={chosen}
+                onSelect={setChosen}
+                onInvite={(id) => {
+                  setChosen(id);
+                  go("/app/fleet/people");
+                }}
+                onHubs={(id) => {
+                  setChosen(id);
+                  go("/app/fleet/organizations");
+                }}
+                onSavingChange={setSaving}
+              />
+              <HubsPanel key={`hubs-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
             </>
           ),
         },
@@ -388,7 +420,12 @@ export function FleetArea() {
           summary: "Invite Client Managers and Technicians. They receive an email to create their account.",
           element: (
             <>
-              <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
+              <InviteForm
+                key={`invite-${chosen}`}
+                roles={["CLIENT_MANAGER", "TECHNICIAN"]}
+                orgs={orgs}
+                initialOrganizationId={chosen}
+              />
               {/* An administrator who is also a fleet manager does this from the account list. */}
               <FleetRoleTargets />
             </>

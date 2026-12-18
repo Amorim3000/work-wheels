@@ -54,10 +54,19 @@ class TelemetryServiceTest {
                 }
 
                 public void markUnderMaintenance(UUID vehicleId) {
-                    maintenanceCalls.add(vehicleId);
+                    throw new AssertionError("telemetry must never interrupt a trip (D-04)");
                 }
 
-                public boolean releaseFromMaintenance(UUID vehicleId) {
+                @Override
+                public void markUnderMaintenanceUnlessInUse(
+                        UUID vehicleId, pt.ua.workwheels.fleet.api.MaintenanceChange cause) {
+                    if (!"IN_USE".equals(bikeState)) {
+                        maintenanceCalls.add(vehicleId);
+                    }
+                }
+
+                public boolean releaseFromMaintenance(
+                        UUID vehicleId, pt.ua.workwheels.fleet.api.MaintenanceChange cause) {
                     throw new AssertionError("telemetry must never release a vehicle");
                 }
 

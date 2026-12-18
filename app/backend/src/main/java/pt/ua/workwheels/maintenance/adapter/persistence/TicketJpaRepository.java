@@ -30,6 +30,17 @@ public interface TicketJpaRepository extends JpaRepository<TicketEntity, UUID> {
             "select count(t) > 0 from TicketEntity t where t.vehicleId = :vehicleId and t.blocking = true and t.status <> 'RESOLVED'")
     boolean existsUnresolvedBlocking(@Param("vehicleId") UUID vehicleId);
 
+    @Query(
+            "select count(t) > 0 from TicketEntity t where t.vehicleId = :vehicleId and t.status <> 'RESOLVED'")
+    boolean existsUnresolved(@Param("vehicleId") UUID vehicleId);
+
+    @Query(
+            "select count(t) > 0 from TicketEntity t where t.vehicleId = :vehicleId and t.kind = 'RELOCATION' and t.status <> 'RESOLVED'")
+    boolean existsOpenRelocation(@Param("vehicleId") UUID vehicleId);
+
+    @Query("select distinct t.vehicleId from TicketEntity t where t.status <> 'RESOLVED'")
+    List<UUID> findVehicleIdsWithUnresolved();
+
     /**
      * W35-D6: opened, resolved (latest RESOLVED row) and "telemetry took part" per blocking ticket.
      */

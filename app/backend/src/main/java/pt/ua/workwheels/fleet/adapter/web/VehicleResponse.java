@@ -13,6 +13,7 @@ record VehicleResponse(
         Map<String, String> attributes,
         UUID organizationId,
         UUID currentHubId,
+        UUID relocatingToHubId,
         Long version) {
     static VehicleResponse of(Vehicle v) {
         return new VehicleResponse(
@@ -24,6 +25,7 @@ record VehicleResponse(
                 v.attributes(),
                 v.organizationId(),
                 v.currentHubId(),
+                v.relocatingToHubId(),
                 v.version());
     }
 }

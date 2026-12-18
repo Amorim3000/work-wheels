@@ -428,8 +428,7 @@ class AccountAdminApiIT {
     }
 
     @Test
-    void aFormerAdminCanBeDeactivatedAndAStaleGroupClaimCannotRegrantAdmin()
-            throws Exception {
+    void aFormerAdminCanBeDeactivatedAndAStaleGroupClaimCannotRegrantAdmin() throws Exception {
         String formerAdmin = adminAccount();
 
         // A current ADMIN is protected before any revocation.
