@@ -1,7 +1,7 @@
 # Feature Specification: WW-118 — Overtime charges and overdue trips
 
 **Feature branch:** `WW-118-overtime-overdue`
-**Created:** 2026-12-17 | **Updated:** 2026-12-18 (PO decisions of 17 Dec, Francisco's technical review of 18 Dec) | **Status:** Draft for approval (not approved) | **Assignee:** Nuno Costa | **Oracle reviewer:** Afonso Amorim (Jira: "Test oracles reviewed by Afonso", QA Manual D16)
+**Created:** 2026-12-17 | **Updated:** 2026-12-18 (PO decisions of 17 Dec, Francisco's technical review and source check of 18 Dec) | **Status:** Draft for approval (not approved) | **Assignee:** Nuno Costa | **Oracle reviewer:** Afonso Amorim (Jira: "Test oracles reviewed by Afonso", QA Manual D16)
 **Input:** [WW-118](https://work-wheels-tqs.atlassian.net/browse/WW-118) (read 2026-12-17, last updated 2026-12-16): description, acceptance criteria and *Implementation details*. Decisions: [ADR 0012](../../doc/content/architecture/decisions/0012-deposit-overtime-and-overdue-trips.md), [I4 product decisions](../../doc/content/requirements/product-decisions-i4.md) D-06, D-08, P-1, P-2, R-2, R-3, R-4. Defaults: `organization.api.RuleDefaults` (on `main` since #111). Hand-off proposals written by the WW-87/WW-88 developer, **not on `main`, not agreed yet**: branch `WW-87-88-implementation`, `specs/WW-87-start-use/contracts/trip-lifecycle.md`, `billing-ledger-and-deposits.md` and `specs/WW-88-end-use/contracts/ww118-handoff.md`.
 
 Drafted by Claude Code at Nuno's request ("Começa", 2026-12-17). It needs human approval of this spec and its plan before `/speckit-implement` (QA Manual §2.3, D01/D05/D16). It is a **critical feature** (Jira label `critical-feature`), so it also needs a test design by someone other than the implementer: Afonso reviews the oracles below.
@@ -145,14 +145,14 @@ Tags: `@REQ_WW-118`, plus one `@TEST_` per scenario once the keys exist.
 
 | Id | Question | Owner | Outcome or proposal |
 |---|---|---|---|
-| Q-01 | `TripEndFacts.fullHubExtensionGranted` is a boolean. R-2 needs to know whether it was granted before `T` | Afonso (WW-88) | Proposal: `Instant fullHubExtensionAt`. Francisco agrees (18 Dec); waiting for Afonso in #162 |
+| Q-01 | `TripEndFacts.fullHubExtensionGranted` is a boolean. R-2 needs to know whether it was granted before `T` | Afonso (WW-88) | `Instant fullHubExtensionAt`. Francisco (18 Dec): a technical consequence of Appendix C.1 D-06/P-2/R-2/R-3 (an extension after `T` must not raise the frozen charge, which a boolean cannot tell), not a new business parameter. Still to be applied in WW-88 (#162) by Afonso |
 | Q-02 | Is the delay measured to the second, or rounded to whole minutes? | PO | **Decided (A), 17 Dec:** `Instant` precision; exactly at the end of grace costs nothing |
 | Q-03 | Q88-3: the user returns an `OVERDUE` trip | PO, Afonso | **Decided (A), 17 Dec:** allowed; capped overtime; deposit released; recovery ticket closed automatically and recorded in its history |
 | Q-04 | Priority and deadline of the recovery ticket | PO | **Decided (A), 17 Dec:** P1, blocking, 4 h from ticket creation; global defaults in the MVP |
 | Q-05 | How the closure knows it is a fault recovery (release) rather than an unreturned vehicle (capture) | PO | **Decided (B), 17 Dec:** the operator confirms at closure; the overtime stop keeps the R-4 rule without backdating |
 | Q-06 | Where the operator sees the overdue alert (also W28-D3) | PO | **Decided (A), 17 Dec:** the recovery ticket in the ticket list and the dashboard ticket panel |
 | Q-07 | Q88-4: the vehicle after `closeAfterRecovery` stays `IN_USE` with no hub | Francisco (fleet), Afonso | **Technical agreement from Francisco, 18 Dec**, with the conditions in FR-010; Afonso still to confirm for WW-88 |
-| Q-08 | P-1 open point in `ww118-handoff.md`: is overtime captured from the deposit hold or charged as its own operation? | Nuno, Afonso | Proposal: its own `OVERTIME` operation, billed to the department (ADR 0007). The hold stays only the deposit |
+| Q-08 | P-1 open point in `ww118-handoff.md`: is overtime captured from the deposit hold or charged as its own operation? | Nuno, Afonso | **Answered (18 Dec, Francisco's source check):** its own `OVERTIME` operation, billed to the department (ADR 0007); the hold stays only the deposit. Product Specification §3.2.6 BR12–BR14 and Appendix C.1 D-08 define separate hold, release, capture and overtime operations; the PO accepted separate overtime in WW-87 Q-14 ([#125 comment](https://github.com/Amorim3000/work-wheels/pull/125#issuecomment-7697322367)) |
 | Q-09 | Module placement of the overdue job without a `booking ↔ maintenance` cycle | Nuno, Afonso | Plan decision: the job lives in `booking.application` and opens the ticket through a new `MaintenanceApi.openRecoveryTicket` |
 | Q-10 | The shape of `OverdueCandidate` and `TransitionOutcome` (both pending Nuno in WW-87/88) | Nuno | Proposal: accept both, with the candidate query fixed as in FR-004 |
 
