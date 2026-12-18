@@ -107,7 +107,6 @@ public class TripStartService {
                 endAttempt(bookingId, null, subject, e.code(), true);
             throw e;
         }
-        if (state == null) throw new IllegalStateException("start preparation returned no state");
         if (state.existingTrip() != null) return new Result(state.existingTrip(), false);
         if (state.paymentAlreadyFailed()) throw refused(state, immediate);
         if (state.claim() == null && !state.paymentAlreadySucceeded())
@@ -126,8 +125,6 @@ public class TripStartService {
             throw new TripStartException("PAYMENT_PENDING");
         try {
             ActivationOutcome activated = tx.execute(status -> activate(state, subject));
-            if (activated == null)
-                throw new IllegalStateException("trip activation returned no state");
             return new Result(activated.trip(), activated.created());
         } catch (DataIntegrityViolationException e) {
             // The unique index decided a race with the employee's other booking. Row-level security
@@ -377,10 +374,7 @@ public class TripStartService {
                                             reading == null);
                                 })
                                 .toList());
-        for (VehicleSelector.Candidate candidate : ranked) {
-            return candidate.id();
-        }
-        return null;
+        return ranked.isEmpty() ? null : ranked.getFirst().id();
     }
 
     private boolean eligible(

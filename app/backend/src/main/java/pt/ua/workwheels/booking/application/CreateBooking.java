@@ -128,7 +128,7 @@ public class CreateBooking {
                                     cmd.subject(),
                                     cmd.idempotencyKey(),
                                     fingerprint));
-            if (replay != null && replay.isPresent()) {
+            if (replay.isPresent()) {
                 return replay.get();
             }
         }

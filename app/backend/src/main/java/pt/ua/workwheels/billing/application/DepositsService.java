@@ -150,7 +150,7 @@ public class DepositsService implements Deposits {
 
     @Override
     public HoldExecutionOutcome executeHold(HoldClaim claim) {
-        Hold hold = tx.execute(status -> holdById(claim.entryId()));
+        Hold hold = tx.execute(status -> holdById(claim.entryId())).orElse(null);
         if (hold == null
                 || !"PENDING".equals(hold.status())
                 || !claim.leaseOwner().equals(hold.leaseOwner()))
@@ -296,12 +296,12 @@ public class DepositsService implements Deposits {
      */
     public void reconcileLostConfirmation(UUID tripId) {
         if (!stripe.configured()) return;
-        HoldClaim claim =
+        Optional<HoldClaim> claimed =
                 tx.execute(status -> {
                     Hold hold = hold(tripId);
-                    if (hold == null || hold.providerRef() == null) return null;
+                    if (hold == null || hold.providerRef() == null) return Optional.empty();
                     UUID owner = UUID.randomUUID();
-                    int claimed =
+                    int updated =
                             jdbc.sql(
                                             "UPDATE ledger_entry SET lease_owner=:owner, lease_until=:until WHERE id=:id AND status='PENDING' AND confirm_requested_at IS NOT NULL AND (lease_until IS NULL OR lease_until <= :now) AND NOT EXISTS (SELECT 1 FROM ledger_entry r WHERE r.trip_id=:trip AND r.kind='DEPOSIT_RELEASE')")
                                     .param("owner", owner)
@@ -312,16 +312,20 @@ public class DepositsService implements Deposits {
                                     .param("id", hold.id())
                                     .param("trip", tripId)
                                     .update();
-                    return claimed == 1 ? new HoldClaim(hold.id(), owner) : null;
+                    return updated == 1
+                            ? Optional.of(new HoldClaim(hold.id(), owner))
+                            : Optional.empty();
                 });
-        if (claim == null) return;
+        if (claimed.isEmpty()) return;
+        HoldClaim claim = claimed.get();
         if (!bulkhead.tryAcquire()) {
             releaseLease(claim);
             return;
         }
         try {
-            Hold hold = tx.execute(status -> holdById(claim.entryId()));
-            if (hold == null || settleKnown(claim, retrieve(hold)).isEmpty()) releaseLease(claim);
+            Optional<Hold> hold = tx.execute(status -> holdById(claim.entryId()));
+            if (hold.isEmpty() || settleKnown(claim, retrieve(hold.get())).isEmpty())
+                releaseLease(claim);
         } catch (RestClientException | IllegalStateException e) {
             releaseLease(claim);
         } finally {
@@ -631,7 +635,7 @@ public class DepositsService implements Deposits {
                 .orElse(null);
     }
 
-    private Hold holdById(UUID id) {
+    private Optional<Hold> holdById(UUID id) {
         return jdbc.sql(
                         "SELECT id, trip_id, organization_id, department_id, amount_cents, currency, payment_method_ref, status, provider_ref, idempotency_key, lease_owner, lease_until, created_at FROM ledger_entry WHERE id=?")
                 .param(id)
@@ -650,7 +654,6 @@ public class DepositsService implements Deposits {
                                 rs.getObject("lease_owner", UUID.class),
                                 rs.getTimestamp("lease_until"),
                                 rs.getTimestamp("created_at")))
-                .optional()
-                .orElse(null);
+                .optional();
     }
 }

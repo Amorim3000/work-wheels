@@ -80,8 +80,6 @@ public class EndTripService {
                 read.execute(status ->
                         hubs.find(hubId)
                                 .orElseThrow(() -> new TripStartException("HUB_NOT_FOUND")));
-        if (visible == null || destination == null)
-            throw new IllegalStateException("end-trip validation read returned no value");
         if (!destination.organizationId().equals(visible.organizationId()))
             throw new TripStartException("HUB_NOT_FOUND");
         Result result = tx.execute(status -> finish(visible, destination, subject));
