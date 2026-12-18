@@ -43,9 +43,7 @@ export function bookingAlternatives(err: unknown): BookingAlternatives | null {
           start: candidate.nextFreeStart.start,
           end: candidate.nextFreeStart.end,
           vehicleCount:
-            typeof candidate.nextFreeStart.vehicleCount === "number"
-              ? candidate.nextFreeStart.vehicleCount
-              : 0,
+            typeof candidate.nextFreeStart.vehicleCount === "number" ? candidate.nextFreeStart.vehicleCount : 0,
         }
       : null;
   const hubs = Array.isArray(candidate.otherHubs)
@@ -258,10 +256,7 @@ export function Bookings() {
                   <td>
                     {b.status}
                     {b.warnings?.includes("VEHICLE_WITHDRAWN") && (
-                      <span className="error">
-                        {" "}
-                        — vehicle withdrawn, a replacement is being searched
-                      </span>
+                      <span className="error"> — vehicle withdrawn, a replacement is being searched</span>
                     )}
                   </td>
                 </tr>

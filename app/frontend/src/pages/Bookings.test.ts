@@ -17,9 +17,7 @@ describe("bookingAlternatives", () => {
     const error = new ApiError(409, "OVERLAP", [], {
       alternatives: {
         nextFreeStart: { start: "2026-12-15T15:10:00Z", end: "2026-12-15T16:10:00Z", vehicleCount: 1 },
-        otherHubs: [
-          { hubId: "hub-2", name: "Main Building", distanceMeters: 850, vehicleCount: 2 },
-        ],
+        otherHubs: [{ hubId: "hub-2", name: "Main Building", distanceMeters: 850, vehicleCount: 2 }],
       },
     });
 
