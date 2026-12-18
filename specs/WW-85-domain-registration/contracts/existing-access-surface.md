@@ -62,6 +62,25 @@ The role sets come from the contract of the story that owns each route, not from
 | `PUT /api/v1/admin/accounts/{subject}/roles` | ADMIN, FLEET_MANAGER | same |
 | `GET`, `HEAD /api/v1/role-targets` | FLEET_MANAGER | same |
 
+## Route table, added by `main` up to 2026-12-18
+
+| Route | Roles | Contract |
+| --- | --- | --- |
+| `POST /api/v1/vehicles/{id}/activate`, `/deactivate`, `/retire`, `/confirm-removal` | FLEET_MANAGER | WW-91 `vehicle-lifecycle-api.md` (C1) |
+| `GET`, `HEAD /api/v1/vehicle-pool`; `POST /api/v1/organizations/{id}/vehicle-allocations` | FLEET_MANAGER | WW-13 `organization-allocation-api.md` |
+| `GET`, `HEAD /api/v1/availability`, `/api/v1/availability/options` | EMPLOYEE | WW-29 `availability-search-rest-api.md` |
+| `POST /api/v1/bookings`; `GET`, `HEAD /api/v1/bookings`, `/api/v1/bookings/{id}` | EMPLOYEE | WW-30 `rest-bookings.md` |
+| `GET`, `HEAD /api/v1/department-usage` | CLIENT_MANAGER | WW-24 `department-usage-api.md` |
+| `GET`, `HEAD /api/v1/reporting/technical-metrics` | CLIENT_MANAGER, FLEET_MANAGER, ADMIN | WW-117 `technical-metrics-api.md` (RQ7) |
+| `POST /api/v1/tickets`, `PUT /api/v1/tickets/{id}/assignee`; `GET`, `HEAD /api/v1/tickets`, `/api/v1/tickets/categories`, `/api/v1/technicians`, `/api/v1/tickets/{id}/history` | FLEET_MANAGER | WW-116 FR-005 |
+| `GET`, `HEAD /api/v1/dashboard/fleet`, `/api/v1/dashboard/tickets` | FLEET_MANAGER | WW-26 W26-D7 |
+| `POST /api/v1/fault-reports`; `GET`, `HEAD /api/v1/fault-reports/categories` | EMPLOYEE | WW-32 |
+| `POST /api/v1/relocations` | FLEET_MANAGER | WW-33 `relocation-api.md` |
+| `GET`, `HEAD /api/v1/relocations/{ticketId}` | FLEET_MANAGER, TECHNICIAN | same |
+| `GET`, `HEAD /api/v1/technician/tickets`, `/{id}`, `/{id}/history`; `PUT /api/v1/technician/tickets/{id}/status` | TECHNICIAN | WW-34, WW-35 |
+
+WW-117's ADMIN read of technical metrics is the only business route ADMIN holds beyond provisioning and account administration (`AccessMatrixIT.adminHoldsNoBusinessRouteBeyondProvisioning`).
+
 `HEAD` follows the rule of `GET`, except on `/api/v1/me`, `/api/v1/demo/*` and `/api/v1/organizations`: their rules name `GET` alone, so `HEAD` is refused to everybody (default deny, 403). No contract asks for it. The executable copy of both tables is the test class `RouteRegistry`, with the exact answer an allowed role gets for an unknown id and an empty body (200, 400 or 404 with its code; never a redirect); `RouteCoverageIT` fails when the application serves a route that is not in it. A later story (tickets, bookings, trips, reporting) adds its rows there.
 
 ## Who may invite whom

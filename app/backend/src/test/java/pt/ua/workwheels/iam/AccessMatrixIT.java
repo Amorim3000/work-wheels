@@ -182,7 +182,9 @@ class AccessMatrixIT extends RunningServer {
                         .map(Route::toString)
                         .toList();
 
-        // ADR 0014 and WW-86: the technical role provisions and administers accounts, nothing else.
+        // ADR 0014 and WW-86: the technical role provisions and administers accounts. The one
+        // read beyond that is WW-117's technical metrics (technical-metrics-api.md, reviewer
+        // decision RQ7: platform health for FLEET_MANAGER and ADMIN).
         assertThat(open)
                 .containsExactlyInAnyOrder(
                         "GET /api/v1/me",
@@ -190,7 +192,8 @@ class AccessMatrixIT extends RunningServer {
                         "GET /api/v1/organizations",
                         "GET /api/v1/admin/accounts",
                         "POST /api/v1/admin/accounts/{subject}/deactivation",
-                        "PUT /api/v1/admin/accounts/{subject}/roles");
+                        "PUT /api/v1/admin/accounts/{subject}/roles",
+                        "GET /api/v1/reporting/technical-metrics");
     }
 
     @ParameterizedTest

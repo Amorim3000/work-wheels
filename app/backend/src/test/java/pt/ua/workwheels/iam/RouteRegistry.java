@@ -168,6 +168,65 @@ final class RouteRegistry {
                             .answers(422, "VALIDATION_FAILED"),
                     // the search text is mandatory
                     route("GET", "/api/v1/role-targets", FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
+                    // WW-91 vehicle-lifecycle-api.md (C1: fleet manager only)
+                    route("POST", "/api/v1/vehicles/{id}/activate", FLEET_MANAGER)
+                            .answers(404, "VEHICLE_NOT_FOUND"),
+                    route("POST", "/api/v1/vehicles/{id}/deactivate", FLEET_MANAGER)
+                            .answers(404, "VEHICLE_NOT_FOUND"),
+                    route("POST", "/api/v1/vehicles/{id}/retire", FLEET_MANAGER)
+                            .answers(404, "VEHICLE_NOT_FOUND"),
+                    route("POST", "/api/v1/vehicles/{id}/confirm-removal", FLEET_MANAGER)
+                            .answers(404, "VEHICLE_NOT_FOUND"),
+                    // WW-13 organization-allocation-api.md
+                    route("GET", "/api/v1/vehicle-pool", FLEET_MANAGER),
+                    route("POST", "/api/v1/organizations/{id}/vehicle-allocations", FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
+                    // WW-29 availability-search-rest-api.md, WW-30 rest-bookings.md
+                    route("GET", "/api/v1/availability", EMPLOYEE)
+                            .answers(422, "VALIDATION_FAILED"),
+                    route("GET", "/api/v1/availability/options", EMPLOYEE),
+                    route("POST", "/api/v1/bookings", EMPLOYEE).answers(422, "VALIDATION_FAILED"),
+                    route("GET", "/api/v1/bookings", EMPLOYEE),
+                    route("GET", "/api/v1/bookings/{id}", EMPLOYEE)
+                            .answers(404, "BOOKING_NOT_FOUND"),
+                    // WW-24 department-usage-api.md
+                    route("GET", "/api/v1/department-usage", CLIENT_MANAGER),
+                    // WW-117 technical-metrics-api.md (RQ7: ADMIN too)
+                    route(
+                            "GET",
+                            "/api/v1/reporting/technical-metrics",
+                            CLIENT_MANAGER,
+                            FLEET_MANAGER,
+                            ADMIN),
+                    // WW-116 FR-005, WW-26 W26-D7: fleet manager only
+                    route("POST", "/api/v1/tickets", FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
+                    route("GET", "/api/v1/tickets", FLEET_MANAGER),
+                    route("GET", "/api/v1/tickets/categories", FLEET_MANAGER),
+                    route("GET", "/api/v1/technicians", FLEET_MANAGER),
+                    route("PUT", "/api/v1/tickets/{id}/assignee", FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
+                    route("GET", "/api/v1/tickets/{id}/history", FLEET_MANAGER)
+                            .answers(404, "TICKET_NOT_FOUND"),
+                    route("GET", "/api/v1/dashboard/fleet", FLEET_MANAGER),
+                    route("GET", "/api/v1/dashboard/tickets", FLEET_MANAGER),
+                    // WW-32 fault report: employee only
+                    route("POST", "/api/v1/fault-reports", EMPLOYEE)
+                            .answers(422, "VALIDATION_FAILED"),
+                    route("GET", "/api/v1/fault-reports/categories", EMPLOYEE),
+                    // WW-33 relocation-api.md
+                    route("POST", "/api/v1/relocations", FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
+                    route("GET", "/api/v1/relocations/{ticketId}", FLEET_MANAGER, TECHNICIAN)
+                            .answers(404, "TICKET_NOT_FOUND"),
+                    // WW-34 and WW-35: technician only
+                    route("GET", "/api/v1/technician/tickets", TECHNICIAN),
+                    route("GET", "/api/v1/technician/tickets/{id}", TECHNICIAN)
+                            .answers(404, "TICKET_NOT_FOUND"),
+                    route("GET", "/api/v1/technician/tickets/{id}/history", TECHNICIAN)
+                            .answers(404, "TICKET_NOT_FOUND"),
+                    route("PUT", "/api/v1/technician/tickets/{id}/status", TECHNICIAN)
                             .answers(422, "VALIDATION_FAILED"));
 
     /** Operations and API description (ADR 0016, PR #43 contract). */

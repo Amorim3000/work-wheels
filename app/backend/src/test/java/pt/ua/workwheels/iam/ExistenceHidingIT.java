@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpResponse;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,6 +31,8 @@ class ExistenceHidingIT extends RunningServer {
     private UUID vehicleB;
     private UUID hubB;
     private String memberB;
+    private UUID ticketB;
+    private UUID bookingB;
 
     @BeforeAll
     void resourcesOfBothOrganizations() {
@@ -41,6 +46,33 @@ class ExistenceHidingIT extends RunningServer {
                         .params(orgA.id(), orgB.id())
                         .update());
         memberB = db.member(orgB.id(), orgB.defaultDepartment(), Role.EMPLOYEE);
+        ticketB = UUID.randomUUID();
+        bookingB = UUID.randomUUID();
+        Instant start = Instant.now().plus(Duration.ofDays(1));
+        Instant end = start.plus(Duration.ofMinutes(30));
+        db.system(() -> {
+            jdbc.sql(
+                            "INSERT INTO maintenance_ticket (id, vehicle_id, kind, priority, blocking, fault_category, description, status, created_by, created_at, deadline)"
+                                    + " VALUES (?, ?, 'REPAIR', 'P3', false, 'BRAKES', 'Hidden hub ticket', 'OPEN', 'test', now(), now() + interval '1 day')")
+                    .params(ticketB, vehicleB)
+                    .update();
+            return jdbc.sql(
+                            "INSERT INTO booking (id, organization_id, department_id, subject, hub_id, destination_hub_id, vehicle_id, vehicle_type, status, cancel_reason, start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version, max_duration_min, min_battery_pct, no_show_min, deposit_cents, deposit_currency, client_request_id, request_fingerprint, created_at, status_changed_at, version)"
+                                    + " VALUES (?, ?, ?, ?, ?, NULL, ?, 'ELECTRIC_BIKE', 'CONFIRMED', NULL, ?, ?, ?, ?, ?, 0, 240, 20, 15, 0, 'EUR', NULL, NULL, now(), NULL, 0)")
+                    .params(
+                            bookingB,
+                            orgB.id(),
+                            orgB.defaultDepartment(),
+                            memberB,
+                            hubB,
+                            vehicleB,
+                            Timestamp.from(start),
+                            Timestamp.from(end),
+                            Timestamp.from(end),
+                            Timestamp.from(end.plus(Duration.ofMinutes(10))),
+                            Timestamp.from(start.plus(Duration.ofMinutes(15))))
+                    .update();
+        });
     }
 
     /** The id of a resource of B that this route would address. */
@@ -56,6 +88,14 @@ class ExistenceHidingIT extends RunningServer {
         }
         if (route.pattern().startsWith("/api/v1/departments/")) {
             return orgB.defaultDepartment().toString();
+        }
+        if (route.pattern().startsWith("/api/v1/tickets/")
+                || route.pattern().startsWith("/api/v1/technician/tickets/")
+                || route.pattern().startsWith("/api/v1/relocations/")) {
+            return ticketB.toString();
+        }
+        if (route.pattern().startsWith("/api/v1/bookings/")) {
+            return bookingB.toString();
         }
         if (route.pattern().contains("{subject}")) {
             return memberB;
