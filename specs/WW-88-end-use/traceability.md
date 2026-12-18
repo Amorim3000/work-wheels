@@ -1,4 +1,4 @@
-> Status: **PO implementation authorization recorded; independent QA/oracle approval remains pending.** The V23 shared schema and partial trip aggregate foundation exist; no WW-88 acceptance scenario has been implemented or executed. WW-95 remains the only existing Test; new keys are placeholders for QA, and no Xray execution or acceptance is claimed.
+> Status: **PO implementation authorization recorded; independent QA/oracle approval remains pending.** The V23 shared schema and partial trip aggregate foundation exist; no WW-88 acceptance scenario has been implemented or executed. QA split the umbrella WW-95 on 2026-12-18 into one Test per criterion: WW-260 (AC1), WW-261 (AC2), WW-262 (AC3), WW-263 (AC4, including isolation), WW-264 (AC5) and WW-265 (AC6). WW-95 item 3 (BR23 rationale) has no Test of its own. WW-95 stays as the historical umbrella. No Xray execution or acceptance is claimed.
 
 # Traceability: WW-88
 

@@ -1,4 +1,4 @@
-> Status: **PO implementation authorization recorded; local implementation in progress.** Evidence from the implementation checkpoint is in `handoff.md`; scenario-level Cucumber/Xray execution, independent QA/oracle approval and acceptance are not claimed. Keys: WW-94 is the existing Xray Test; all split keys remain placeholders.
+> Status: **PO implementation authorization recorded; local implementation in progress.** Evidence from the implementation checkpoint is in `handoff.md`; scenario-level Cucumber/Xray execution, independent QA/oracle approval and acceptance are not claimed. Keys: QA split the umbrella WW-94 on 2026-12-18 into WW-249 (AC1), WW-250 (AC2), WW-251 (AC3), WW-252 (AC4), WW-253 (AC5), WW-254 (AC6), WW-255 (AC7), WW-256 (AC8a), WW-257 (AC8b), WW-258 (AC8c) and WW-259 (-X); the placeholders in section 2 map to these keys in that order. WW-94 stays as the historical umbrella (as WW-92 for WW-85).
 
 # Traceability — WW-87
 
