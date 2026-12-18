@@ -1,11 +1,11 @@
 # Feature Specification: WW-89 — My trips and charges dashboard
 
 **Feature branch:** `WW-89-user-dashboard`
-**Created:** 2026-12-17 | **Status:** Draft for approval (not approved) | **Assignee:** Nuno Costa
+**Created:** 2026-12-17 | **Updated:** 2026-12-18 (PO decisions of 17 Dec, Francisco's technical review of 18 Dec) | **Status:** Draft for approval (not approved) | **Assignee:** Nuno Costa
 **Input:** [WW-89](https://work-wheels-tqs.atlassian.net/browse/WW-89) (read 2026-12-17, last updated 2026-12-16): description, acceptance criteria and *Implementation details*. Decisions: [ADR 0012](../../doc/content/architecture/decisions/0012-deposit-overtime-and-overdue-trips.md) ("User dashboard: always shows charges, minimally"), [ADR 0007](../../doc/content/architecture/decisions/0007-charges-billed-to-departments.md). Rules: [product baseline](../../doc/content/requirements/product-baseline.md) BR13, BR17, BR19 and SLO5.
 
 Read models this builds on are proposals that are **not on `main` and not agreed yet**:
-- branch `WW-87-88-implementation`: `TripReads.historyOf`, `GET /api/v1/trips/active` and `TripView`, plus `specs/WW-88-end-use/contracts/completed-trip-facts.md` (the WW-89 row);
+- draft PR #162 (branch `WW-87-88-implementation`): `TripReads.historyOf`, `GET /api/v1/trips/active` and `TripView`, plus `specs/WW-88-end-use/contracts/completed-trip-facts.md` (the WW-89 row);
 - branch `WW-30-booking` (PR #123): `GET /api/v1/bookings?mine=true`;
 - WW-118 (PR #159): the `OVERTIME` ledger operation.
 
@@ -14,7 +14,7 @@ Drafted by Claude Code at Nuno's request ("Começa", 2026-12-17). A person must 
 **Scope.** In the employee area ("My mobility", `/app/employee`, today a placeholder), an employee sees three things:
 - their **active trip**;
 - their **upcoming bookings**;
-- their **past trips**, each with **one** charge line.
+- their **past trips**, each with what it cost the department: no charge, an overtime charge, and, only when the deposit was actually kept, that too.
 
 **Not in scope:**
 - client KPIs (WW-90);
@@ -35,18 +35,20 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
    - the start hub (by name);
    - the start time;
    - the elapsed time, which updates while the page is open;
-   - "Return by HH:MM", where HH:MM is the end of the grace (`TripView.returnBy`; BR13).
-2. *(Jira AC1, BR13 warning)* **Given** the trip has warnings (5 minutes before the end, at the end, or overtime running; ADR 0012), **Then** the latest one is shown as text, not by colour only.
-3. **Given** my trip is `OVERDUE`, **Then** it is still shown as my active trip, with "Overdue" stated. *Proposal, Q-04.*
+   - "Return by HH:MM", where HH:MM is the end of the grace, taken from `TripView.returnBy` (WW-88; BR13). Reporting does not compute it again.
+2. *(Jira AC1, BR13 warning)* **Given** the trip has warnings (5 minutes before the end, at the end, or overtime running; ADR 0012), **Then** the latest one, taken from `TripView`, is shown as text, not by colour only.
+3. *(PO, Q-04, 2026-12-17)* **Given** my trip is `OVERDUE`, **Then** it stays in the active-trip section, clearly labelled "Overdue", until it is closed (by my return or by the operator).
 
 ### US2 — My past trips and what they cost (P1)
 
-1. *(Jira AC2)* **Given** past trips, **Then** each one shows its start and end hubs and times, and **one** charge line:
-   - "No charge", or
-   - the overtime amount (for example "€4.00 — billed to department").
-2. *(Jira AC2, ADR 0012)* **Given** any trip, **Then** the deposit hold and its release are **never** shown, and never as two lines.
-3. *(Jira AC6)* **Given** more trips than a page holds, **Then** the history is newest first, by actual start, and the next page continues without repeating or skipping any trip, even when a new trip ends in between (cursor, not offset).
-4. **Given** a `RECOVERED` trip (closed by the operator, WW-118), **Then** it is listed with "Closed by the operator" instead of an end hub. Its charge line: Q-02.
+1. *(Jira AC2)* **Given** past trips, **Then** each one shows its start and end hubs and times, and its charges:
+   - "No charge", when there is neither an overtime charge nor a kept deposit;
+   - the overtime amount and the department billed, for example "€4.00, billed to Logistics" (Q-03).
+2. *(Jira AC2, ADR 0012)* **Given** any trip, **Then** the deposit hold and its release are **never** shown.
+3. *(PO, Q-02, 2026-12-17)* **Given** a trip whose deposit was **actually captured** (WW-118, vehicle not returned), **Then** it shows "Deposit kept, €X, billed to <department>", **and** the overtime line too when there is one. A capture that is still pending or has failed is **never** shown as kept: it reads "Deposit capture in progress".
+4. *(Jira AC6)* **Given** more trips than a page holds, **Then** the history is newest first, by actual start, and the next page continues without repeating or skipping any trip, even when a new trip ends in between (cursor, not offset).
+5. **Given** a `RECOVERED` trip (closed by the operator, WW-118), **Then** it is listed with "Closed by the operator" instead of an end hub, and its charges follow scenarios 1 to 3.
+6. **Given** a trip that is still `IN_PROGRESS` or `OVERDUE`, **Then** it is not in the history (it is the active trip, US1).
 
 ### US3 — My upcoming bookings (P1)
 
@@ -60,9 +62,10 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
 
 ## Edge cases
 
-- **Department transfer (BR19):** an overtime charge stays "billed to department", meaning the booking's department, not my current one. The label does not name the department. *Q-03.*
-- **Overtime still being sent to Stripe** (ledger row `PENDING`): the line shows the amount. The ledger is the record and the provider state is not shown to employees (`TripView`: "provider data never appear here").
-- **A trip with 0 blocks:** there is no `OVERTIME` row (WW-118 FR-002), so the line reads "No charge".
+- **Department transfer (BR19, PO Q-03, 2026-12-17):** the label names the department of the trip's booking, which is the one billed, never my current department after a transfer.
+- **Overtime still being sent to Stripe** (ledger row `PENDING`): the line shows the amount, because the ledger row is the record of the charge to the department (WW-118 FR-002). The provider state is not shown (`TripView`: "provider data never appear here").
+- **Deposit capture still pending or failed:** never shown as kept (Francisco, review of #160). It reads "Deposit capture in progress" until the capture succeeds; a capture that is abandoned shows nothing.
+- **"No charge"** is shown only when the trip has neither an `OVERTIME` operation nor a `DEPOSIT_CAPTURE` operation. A trip with 0 blocks has no `OVERTIME` row (WW-118 FR-002).
 - **A hub deleted or renamed later:** the hub name is read at display time. A missing hub shows "Unknown hub", as the technician list already does for an unknown location.
 - **Clock skew:** elapsed time is computed from the server's `actualStart` and the browser clock. The server's `returnBy` is the authority for the deadline.
 
@@ -70,13 +73,16 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
 
 - **FR-001** One read for the page, `GET /api/v1/me/mobility`, for `EMPLOYEE` only. It returns the active trip, the upcoming bookings (first 10) and the first history page. History pages follow with `GET /api/v1/me/trips?cursor=…`. *Proposal: one call keeps SLO5 to one round trip; Q-01.*
 - **FR-002** The module is `reporting`, which is read-only and uses only the public `api` of other modules (Jira; Spec Table 4.4). It reads:
-  - `booking.api.TripReads.activeTripOf` and `historyOf`;
+  - `booking.api.TripReads.activeTripOf`, returning the `TripView` of WW-88 with `returnBy` and the warnings (reporting reuses them and does not repeat the WW-88 timing rules; `TripFacts` does not carry them);
+  - a **completed history** read, `TripReads.completedHistoryOf(subject, cursor, limit)`, with `COMPLETED` and `RECOVERED` trips only, filtered **in SQL before the limit**. The `historyOf` in #162 also returns `IN_PROGRESS` and `OVERDUE` trips, so filtering after the page would give short or empty pages (Francisco, review of #160);
   - a booking read of the subject's upcoming bookings, to be added to `booking.api` because WW-30's list is a controller, not an `api` (Q-05);
-  - a new billing read, `billing.api.TripCharges.overtimeOf(Collection<UUID> tripIds)` → amount per trip (WW-118/WW-89);
+  - a new billing read, `billing.api.TripCharges.summaryOf(Collection<UUID> tripIds)`, **batched** (one query per page), that returns per trip the `OVERTIME` amount and the `DEPOSIT_CAPTURE` amount with its state (`SUCCEEDED`, or pending or failed). Holds and releases are never returned (WW-118/WW-89);
+  - the billed department's name, by the department id of the trip's booking, through `organization.api`;
   - hub names through `organization.api`.
-- **FR-003** The owner is always the authenticated subject, never a parameter. The cursor is opaque (actual start + trip id) and is checked against the subject: a cursor from another history gives an empty page, not another user's trips.
+- **FR-003** The owner is always the authenticated subject, never a parameter, and every query keeps the existing owner and tenant filters (RLS). The cursor is opaque: actual start, trip id, and the subject and organization it was issued for, signed with an HMAC by the server. A cursor that fails the signature, or was issued for another subject or organization, gives **400** (problem+json) and no data. The cursor is only a position: even if it were forged, the query still filters by the caller.
+- **FR-003a** Pagination under concurrent changes: keyset on `(actual_start DESC, id DESC)`, both immutable. A user has at most one active trip at a time (V24 in #162), so a trip that completes while I page through started after every trip already in my history: it appears at the top, never between pages. Walking the pages therefore never repeats or skips a trip.
 - **FR-004** Page size 20, newest first by `actual_start DESC, id DESC` (the order of `historyOf`).
-- **FR-005** The charge line is derived **only** from the `OVERTIME` operation. Deposit operations are never read for this page (ADR 0012, `completed-trip-facts.md` rule).
+- **FR-005** The charges come **only** from the `OVERTIME` and `DEPOSIT_CAPTURE` operations of the trip (PO, Q-02 B). Holds and releases are never read for this page. ADR 0012 ("always shows charges, minimally") and `completed-trip-facts.md` must be amended to say that an actually captured deposit is shown; owner of the ADR change: the team, on the PO's decision.
 - **FR-006** UI:
   - the employee area replaces today's "Available vehicles" placeholder;
   - phone first; state is shown by text and not by colour alone;
@@ -84,13 +90,14 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
   - there are no axe violations (T8).
 - **FR-007** Performance: p95 < 800 ms with 25 concurrent users (SLO5), measured by WW-84's k6 scenario. Reads stay bounded: one page, and a batched charge lookup with no per-trip query.
 
-**Key entities:** `MobilityView` (active trip, upcoming, history page); `TripLine` (hubs, times, charge line); `ChargeLine` ("no charge" or the amount, "billed to department").
+**Key entities:** `MobilityView` (active trip, upcoming, history page); `TripLine` (hubs, times, charges); `TripCharges` (overtime amount, kept deposit with its state, billed department name).
 
 ## Success criteria
 
 - **SC-001** Every AC holds in API tests and in Playwright with axe, on the independent fixture.
 - **SC-002** The privacy test: with three users' data loaded, every response contains only the caller's trips and bookings, including when the request carries a cursor from someone else.
-- **SC-003** Pagination property: for any number of trips and any page size, walking every page returns each trip exactly once, newest first, even with trips added between pages.
+- **SC-003** Pagination property: for any number of trips and any page size, walking every page returns each trip exactly once, newest first, even with trips completed between pages.
+- **SC-005** A pending or failed deposit capture is never shown as "Deposit kept"; a trip with both a kept deposit and overtime shows both.
 - **SC-004** SLO5 as above, in WW-84.
 
 ## Proposed Xray Tests
@@ -108,14 +115,18 @@ Tags: `@REQ_WW-89`.
 
 ## Review questions (owner named; no outcome assumed)
 
-| Id | Question | Owner | Proposal |
+| Id | Question | Owner | Outcome or proposal |
 |---|---|---|---|
-| Q-01 | One combined read for the page, or the existing trip and booking endpoints called separately by the page? | Nuno, Afonso | One read in `reporting` (FR-001) |
-| Q-02 | A `RECOVERED` trip where the deposit was **captured** (WW-118): does the dashboard show the capture? ADR 0012 says the deposit hold and release are not listed, but does not mention capture | PO | Show "Deposit kept (vehicle not returned)" as the only line; ADR 0012 to be clarified |
-| Q-03 | Should the charge line name the department it was billed to (useful after a transfer, BR19)? | PO | No: "billed to department", as in Jira and ADR 0012 |
-| Q-04 | How an `OVERDUE` trip appears to its user | PO | As the active trip, marked "Overdue", with the "return by" time already past |
-| Q-05 | A `booking.api` read of a subject's upcoming bookings: WW-30 has only the web controller | Afonso (WW-30) | `booking.api.MyBookings.upcoming(subject, limit)` |
-| Q-06 | Gap N3 (cited by Jira): its text is not in the repository copy | Nuno | Look it up in the Product Specification (Google Doc) before the plan |
+| Q-01 | One combined read for the page, or the existing trip and booking endpoints called separately by the page? | Nuno, Afonso | Proposal: one read in `reporting` (FR-001). Francisco supports the architecture (18 Dec); Afonso still to answer |
+| Q-02 | A `RECOVERED` trip where the deposit was **captured** (WW-118): does the dashboard show the capture? | PO | **Decided (B), 17 Dec:** show an actually captured deposit as kept, without hiding overtime; holds and releases stay hidden; charges are the department's |
+| Q-03 | Should the charge line name the department it was billed to (useful after a transfer, BR19)? | PO | **Decided (B), 17 Dec:** name the department of the trip's booking, not the employee's current one |
+| Q-04 | How an `OVERDUE` trip appears to its user | PO | **Decided (A), 17 Dec:** in the active-trip section, labelled Overdue, until closed |
+| Q-05 | A `booking.api` read of a subject's upcoming bookings: WW-30 has only the web controller | Afonso (WW-30) | Proposal: `booking.api.MyBookings.upcoming(subject, limit)`. Francisco supports it; Afonso still to answer |
+| Q-06 | Gap N3 (cited by Jira): its text is not in the repository copy | Nuno | Open: look it up in the Product Specification (Google Doc) before the plan |
+
+**Contradiction recorded (AGENTS.md):** Jira AC2 says "one charge line", but the PO's Q-02 decision (17 Dec, later) shows both a kept deposit and overtime when both apply. This spec follows the later PO decision; the PO should update AC2 in Jira. Only the charges scenario is affected.
+
+**For #162, not this spec** (Francisco, review of #160, 18 Dec): `TripReads.historyOf` includes active and overdue trips; the completed history read must filter before paging. Owner: Afonso (WW-87/88).
 
 ## Assumptions
 
