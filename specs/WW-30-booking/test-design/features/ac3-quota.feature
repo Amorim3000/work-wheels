@@ -1,8 +1,8 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30
 Feature: A department at its quota is refused and nothing changes; back-to-back is not simultaneous (AC3, WW-110)
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
   # Derived from: Jira WW-30 AC3, WW-110; Product Spec BR2 (Table 3.3: "N accepted, N+1 QUOTA_EXCEEDED; lowered quota keeps existing
   # bookings and blocks new ones; adjacent intervals are not simultaneous"), BR22 (the buffer does not count for quota), BR19, S2.
   # Quota is a SIMULTANEOUS limit: the oracle is the peak number of the department's active bookings at any instant of the requested

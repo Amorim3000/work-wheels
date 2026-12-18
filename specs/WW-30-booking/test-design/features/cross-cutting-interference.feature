@@ -1,8 +1,8 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30
 Feature: Booking creation next to other operations: rollback, maintenance, quota changes, withdrawal and relocation (cross-cutting)
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
   # These scenarios are NOT Jira acceptance criteria. They test invariants of AC3, AC5 and BR1/BR2 when booking creation meets other
   # operations. They need other stories to exist (WW-23 quota changes, WW-28/32/116 maintenance tickets, WW-91 deactivation, WW-33
   # relocation). Where the other story's behaviour is not official, the scenario is @pending_po or @pending_afonso.
@@ -124,8 +124,8 @@ Feature: Booking creation next to other operations: rollback, maintenance, quota
 
   @TEST_TBD-new-WW-30-1 @XC @SCN_XC_08 @concurrency @critical @pending_po
   Scenario: A relocation start and a booking on the same vehicle race (ADR 0003): exactly one of the two wins
-    # ADR 0003: relocation must not interleave with a booking on the same vehicle. WW-33 Q2 (pending PO): a not-ended booking refuses the
-    # relocation start with VEHICLE_HAS_BOOKINGS. ALT: far-future bookings do not block (then only the "near" booking is asserted).
+    # ADR 0003 and PO-approved WW-33 Q2: relocation atomically reassigns every live confirmed booking, including a booking 29 days
+    # ahead, or refuses without changing anything.
     Given exactly one active vehicle "WW-TEST-3805" of type "ELECTRIC_BIKE" allocated to "Hospital da Ria" is "AVAILABLE" at hub "Outpatient Clinic" with battery 80
     And a relocation of that vehicle to hub "Main Building" is assigned to a technician and ready to start
     When the booking by "marta" for tomorrow 10:00 for 60 minutes and the start of the relocation race in both orders and 100 free races

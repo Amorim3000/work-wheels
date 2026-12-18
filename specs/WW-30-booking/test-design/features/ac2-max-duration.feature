@@ -1,8 +1,8 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30
 Feature: Maximum duration is accepted, one minute longer is refused (AC2, WW-109)
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
   # Derived from: Jira WW-30 AC2, WW-109; Product Spec BR3 and Table 3.1 ("equal accepted, +1 min refused", per organization);
   # BR8 (immediate use is bounded by the same maximum). Tags and fixture F30: see ac1-create-booking.feature.
   # The HTTP status of MAX_DURATION is not official (XD-14 wording vs the proposed 422): scenarios assert the code and a 4xx class;
@@ -103,10 +103,8 @@ Feature: Maximum duration is accepted, one minute longer is refused (AC2, WW-109
       | 2027-10-28T09:00:00Z | 2027-10-31T00:30:00Z | 120     | the booking is created and ends "2027-10-31T02:30:00Z"                                        |
       | 2027-10-28T09:00:00Z | 2027-10-31T00:30:00Z | 121     | the booking is refused with code "MAX_DURATION"                                               |
 
-  @TEST_WW-109 @AC2 @SCN_AC2_08 @pending_po
-  Scenario: A refusal for the maximum is a client error with the code MAX_DURATION and a stable status
-    # RQ-02 / XD-14: XD-14 says "422 only VALIDATION_FAILED, 409 state-dependent refusals"; the proposed contract says 422 for MAX_DURATION.
-    # ALT: status 409. The oracle cannot be approved until the register states one.
+  @TEST_WW-109 @AC2 @SCN_AC2_08
+  Scenario: A refusal for the maximum returns the approved 422 status and MAX_DURATION code
     When I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "2026-12-15T14:00:00Z" for 121 minutes
     Then the response status is 422
     And the error code is "MAX_DURATION"

@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. Every recommendation is a recommendation, not a decision. "Blocks" says what cannot be closed without the answer. Afonso Amorim appears as PO and developer in several sources (Jira WW-107 comments 10120/10121: decisions recorded by Afonso, no separate PO approval artifact); a decision recorded only by him needs independent confirmation.
+> Status: decisions reconciled 2026-12-15. RQ-01, RQ-03 and RQ-16 are PO-approved as reported directly by the PO and recorded in `ai-log.md`; remaining rows are open unless explicitly marked decided. This file does not create independent approval evidence.
 
 # WW-30 — Questions for reviewers
 > Ids: `RQ-nn` are the questions below; `A1..A8` are in contracts/required-api-additions.md. Ruled engineering choices of this spec (single `booking` table, one `RefusalClassifier`, one adapter and `BookingCancellation`, availability code here and contract text in WW-29, one swap operation) are written as Proposed designs in the documents; only what needs a person is asked here.
@@ -8,7 +8,7 @@
 | Id | Question | Owner | Blocks |
 |---|---|---|---|
 | RQ-01 | `OVERLAP` or `VEHICLE_UNAVAILABLE` for a time-blocked vehicle | PO confirms; QA corrects the Xray text (RQ-28) | oracle of WW-111, WW-112, WW-114 |
-| RQ-02 | Status of `MAX_DURATION`; XD-14 amendment | XD-14 editors (PR #102), QA | oracle of WW-109 |
+| RQ-02 | HTTP 422 with `MAX_DURATION`; XD-14 specific validation-code wording | **Decided:** PO on PR #123 comment #7744042452; consolidated on #102 comment #7744043540 | executable WW-109 oracle |
 | RQ-03 | XD-09: which values are frozen at acceptance | PO | five snapshot columns; WW-31, WW-87 |
 | RQ-04 | XD-22: quota after an early return | PO | WW-88, WW-24 predicate |
 | RQ-05 | XD-11: no equivalent vehicle (XD-11 vs ADR 0013 and D-17; Jira WW-91 AC3) | PO | reassignment outcome |
@@ -17,14 +17,14 @@
 | RQ-08 | `Idempotency-Key`; CORS entry | Afonso, Francisco (iam), QA | FR-012 |
 | RQ-09 | Lock-all-candidates, `lock_timeout`, `BOOKING_BUSY` | Afonso, Francisco | plan §3 |
 | RQ-10 | `PersonBookingsPort`: cause parameter, interim `hasActiveTrip`, open window | Francisco, PO | first PR |
-| RQ-11 | `VehicleBookingsQuery` predicate | PO, Francisco | WW-33 |
+| RQ-11 | Relocation booking operation / predicate | **Superseded by PO Q2 in PR #117**: atomically reassign all live confirmed bookings, including far-future; abort all if any cannot move | WW-33 contract |
 | RQ-12 | Fleet additions; WW-30 does not call `reserve` | Francisco | open-window reassignment |
 | RQ-13 | `AccountGuard` (A5) | Francisco | create |
 | RQ-14 | Availability: contract text WW-29, code WW-30 first PR; Jira link | Afonso (WW-29), team (Jira) | create |
-| RQ-15 | Tie-break by identifier | Afonso, QA | WW-108 oracle |
+| RQ-15 | Tie-break by identifier | PO confirmed 2026-12-16 to preserve existing deterministic criteria; QA oracle review pending | WW-108; independent QA review |
 | RQ-16 | Horizon, offsets, past start, stale battery for "now" | PO, QA | WW-113 rows |
 | RQ-17 | Documentation corrections: XD-17 text, Table 4.4 | Francisco (register), PO / document owner | doc |
-| RQ-18 | Sweep ownership and scope; reassignment shape; WW-91 contradiction | Francisco, Nuno, Afonso | WW-91 AC3 |
+| RQ-18 | Sweep ownership and WW-91 event boundary | Sweep covers missed withdrawal/fault events; WW-33 relocation uses atomic reassignment. PO confirmed the two modes and XD-17 order in PR #117 comment #7744041600 | WW-91 AC3 and WW-33 |
 | RQ-19 | `btree_gist` privilege, range expression, migration number | engineering | migration |
 | RQ-20 | TLA+/TLC pilot | QA | none |
 | RQ-21 | XD-21 ranges of the four rules | PO | boundary tests |
@@ -41,22 +41,22 @@
 
 ---
 
-## RQ-01 — `OVERLAP` or `VEHICLE_UNAVAILABLE`
+## RQ-01 — `OVERLAP` or `VEHICLE_UNAVAILABLE` — DECIDED
 - **Context.** Product Specification BR1: "one minute less is refused with OVERLAP"; UC2 lists both codes; ADR 0003 and 0016 list both. Xray WW-111 expects `VEHICLE_UNAVAILABLE` at end + 9 and WW-114 expects `VEHICLE_UNAVAILABLE` when every bike is booked. An alternative design returns `OVERLAP` only when the exclusion constraint fires, so the official code would never appear in normal use.
 - **Options.** A: always `VEHICLE_UNAVAILABLE` (Xray as written). B: `OVERLAP` when at least one vehicle meets every non-time rule and all such vehicles are time-blocked; otherwise `VEHICLE_UNAVAILABLE` (this spec).
 - **Example.** Hub has bike 1 (booked until 10:00) and bike 2 (in maintenance); request 10:09: B gives `OVERLAP` (bike 1 would be fine but for time); with bike 1 also inactive: `VEHICLE_UNAVAILABLE`.
-- **Recommendation.** B: it is the official text. WW-111, WW-112 and WW-114 change one expected code each (RQ-28), and QA has to approve oracles anyway. The classifier is engineering and single (`RefusalClassifier`, used by create, WW-31, WW-87); only the confirmation is asked. The test design (finding F-01) holds `OVERLAP` in executable steps and `@pending_po`; loser codes of the races are asserted as "a vehicle code".
+- **Decision.** PO confirmed B (`OVERLAP` for time-only conflict). The classifier is shared by create, WW-31 and WW-87. QA updates Xray WW-111, WW-112 and WW-114 under RQ-28; the design is approved as reported in `ai-log.md`.
 - **Consequence.** `RefusalClassifier` and its PICT cases; WW-31 (modify, conflicting interval) reuses the same function.
 
-## RQ-02 — HTTP status of `MAX_DURATION`
+## RQ-02 — HTTP status of `MAX_DURATION` — DECIDED
 - **Context.** XD-14 says 422 only for `VALIDATION_FAILED` and 409 for state-dependent refusals. The earlier design draft says 422 `MAX_DURATION`. Product Specification §5.2 lists "state, version, overlap or quota" as conflicts and does not place `MAX_DURATION`.
 - **Options.** 422 `MAX_DURATION` (spec default; the request is invalid for the organization's rule and a retry without change never succeeds); 409 `MAX_DURATION`; 422 `VALIDATION_FAILED` with a field (loses the official code).
-- **Recommendation.** 422 with the code, and amend the XD-14 wording to "422: request invalid on its own or against organization rules". **Consequence:** one status in the OpenAPI and WW-109; the body carries `fields[{field:"durationMinutes"}]`; owner of the XD-14 amendment: its editors (PR #102). Test design finding F-03.
+- **Decision.** PO approved 422 with its own code (`MAX_DURATION`) on PR #123 comment #7744042452; the consolidated PO decision on PR #102 comment #7744043540 says XD-14 permits specific validation codes. The executable WW-109 oracle asserts exactly 422 and the code. This records the source of the decision, not an independent review.
 
-## RQ-03 — Which values are frozen at acceptance (XD-09)
+## RQ-03 — Which values are frozen at acceptance (XD-09) — DECIDED
 - **Options.** Only the values that define the booking's own admission / all seven (department, type, max duration, min battery, buffer, no-show, deposit) / buffer and department only / none.
 - **Example.** Maximum duration drops from 120 to 90 after a 120-minute booking: modify (WW-31) of that booking is checked against the current 90 (D-09), but its start and deposit use the accepted values.
-- **Recommendation (Proposed, pending PO; the text is owned here and cited by WW-31 and WW-87).** Freeze at acceptance only the values that define the booking's own admission (the buffer, as `blocked_until`, and the rule parameters used to admit it), as the `booking` table of data-model.md §4 defines; the spec stores five extra columns, isolated. Enforcement here never reads them. The no-show formula is a separate question: WW-87 Q-01 recommends B (`min(start + no-show, end)`); this spec keeps the BR21 literal until the PO answers. **Consequence:** if rejected, drop the columns before release.
+- **Decision.** PO approved the specification proposal: freeze the admission snapshot, including the accepted buffer, and compute `no_show_deadline = min(start + no-show, end)`. The schema and shared function implement this decision; see `data-model.md` and `postgresql-spike.md`.
 
 ## RQ-04 — Quota after an early return (XD-22)
 - **Example.** Booking 10:00-11:00 returned at 10:20. Free the **quota slot** at 10:20 (`quota_end := least(quota_end, actual_end)`, written by WW-88) or keep it until 11:00? The vehicle's `blocked_until` is not touched either way; freeing the vehicle early is not part of XD-22 or any official text and is not in I4 (a new PO question if wanted: relax the CHECK to `blocked_until >= quota_end`).
@@ -86,8 +86,8 @@
 - (b) `hasActiveTrip` before WW-87: a real query on `STARTED` bookings, replaced by `TripReads.activeTripOf` in WW-87's PR (contracts/booking-ports.md). Alternative: WW-30 waits for WW-87 (blocks the first PR via ArchUnit). Recommendation: interim query plus a shared contract test.
 - (c) Open-window bookings are cancelled (port text, XD-15b of PR #102) versus D-10 (PR #80) "future only". Recommendation: follow the port; PO confirms.
 
-## RQ-11 — `VehicleBookingsQuery` predicate
-- Spec: `CONFIRMED AND end_at > now`. Earlier draft: `CONFIRMED/STARTED AND blocked_until > now`. Mine excludes `STARTED` (early return would otherwise block relocation until the planned end) and ignores the buffer. WW-33 Q2 (does a booking 29 days ahead block relocation?) is still pending PO; booking only answers the question.
+## RQ-11 — Relocation booking operation — DECIDED by PO Q2
+When relocation starts, Booking attempts to reassign every live `CONFIRMED` booking on the vehicle (including 29-day-ahead bookings). All swaps and relocation start share one transaction; one impossible booking aborts every change. The legacy `hasUnfinishedBooking` predicate remains only as a compatibility adapter; WW-33 must use `BookingRelocationReassignment` for relocation start.
 
 ## RQ-12 — Fleet additions and `reserve`
 - WW-30 needs A1, A8 (reads) and A5. It does **not** call `reserve` (A2): A2 belongs to WW-87 (Jira: "Reserved belongs to WW-87"), whose Tx1 reserves at start (immediate use included). A "now" booking shows its vehicle `AVAILABLE` until the start; the constraint protects it. Open-window bookings are swapped by WW-30 without a fleet call; WW-87 extends `reassignBooking` with `releaseReservation`/`reserve`. **Francisco** approves A1, A2, A3a/A3b, A4, A5, A8 (A3a/A3b also change the line `vehicle-current-hub.md:41-42` of WW-105, PR #109); **Nuno** A6, A7.
@@ -99,19 +99,19 @@
 - Jira: "WW-29 blocks WW-30" and "build it here". Ruled design: one internal `Availability` service; contract text in WW-29 (`availability-query.md`), code in WW-30's first PR (create needs it; ArchUnit forces the ports into that PR anyway); WW-29 adds only the route. **To confirm with Afonso (WW-29):** the `AssignResult`/`ExclusionReason`/`EligibilityMode` shape and the `alternatives` object (`nextFreeStart`, `otherHubs`) written in contracts/required-api-additions.md. **Jira link:** invert or change to "relates to": a request to the team, not edited here. Test design F-08: the algorithm and field names stay `contract_proposal` until WW-29 settles.
 
 ## RQ-15 — Deterministic tie-break
+
+**Decision (2026-12-16):** the PO explicitly confirmed retaining the existing deterministic final order: lowest ordinal `identifier`, then lowest vehicle id. This decision does not constitute QA approval of the refreshed BR20 oracle. The changed oracle is pending independent QA review.
 - Alternatives: lowest vehicle id. Spec: lowest `identifier`, then id, decided in Java, in `VehicleSelector` only (WW-29 and WW-31 cite it). Reason: random UUIDs make oracles unreadable; DB collation can differ from Java order. QA must approve in WW-108.
 
-## RQ-16 — Time details
-- Horizon = `now + 30 × 24 h` inclusive (30 days accepted, +1 s refused); offset required; start in the past refused; microsecond truncation; no minute rounding of start. Stale or missing battery for a **"now"** booking counts as insufficient (extends D-02, which is stated for trip start; WW-45 scenario 2 conflicts with the Jira decision update; Product Specification Appendix B leaves it open). PO/QA confirm. Further points from the test design: no official code exists for the horizon (WW-113 says `VALIDATION_FAILED`, F-02); no tolerance for a form submitted seconds after the chosen minute, and whether an explicit start equal to the clock is "now" for the battery rule (F-06); the organization has no time zone in the Product Specification, so "30 days" is 720 elapsed hours and DST changes are not asserted (F-12).
-
-- **Open reading of "30 days".** `BR26` does not say whether the limit is an instant or a calendar day (daylight saving). The rows `+1 s` and `+1 day` after exactly 30 days would be tagged `@pending_po`; `08:59:59Z` and `09:00:00Z` hold under any reading. Owner PO. Recommendation: keep the instant reading above.
+## RQ-16 — Time details — DECIDED
+- **Decision.** PO approved the specification proposal: a 720-hour elapsed-time horizon (inclusive), offset required, past starts refused, microsecond precision, no minute rounding, and stale/missing battery counts as insufficient for `"now"`. The horizon violation uses `422 VALIDATION_FAILED` on `start`; a start equal to the clock is valid and follows the explicit-start path. These decisions resolve F-02, F-05, F-06 and F-12. The Jira description and older WW-45 wording are superseded where they conflict.
 
 ## RQ-17 — Documentation corrections (no behaviour change)
 - XD-17 / ADR 0003: create adds the organization SHARE (the code wins); end-trip locks booking first; ledger last; invariant I1 refined (lock-only booking read before vehicles is fine, writes after); XD-20 "next free V11" is stale (V22 in C). Owner: the register editor (PR #102) with Afonso.
 - Product Specification Table 4.4 does not list booking → `telemetry.api` or `maintenance.api` (the latter is `VehicleBookingsQuery`'s direction), and its "shared kernel" wording for billing does not match the code (no such package). Owner: PO / document owner.
 
-## RQ-18 — Reassignment: sweep and shape
-- The WW-91 draft leaves maintenance to WW-28/WW-32. Spec: WW-30 owns a sweep that includes maintenance and "vehicle no longer allocated to the booking's organization", because no event exists for either (A6). **Contradiction with Jira WW-30** ("WW-91 is not needed first: booking filters `active = true`", and WW-30 blocks WW-91) versus the `VehicleWithdrawn` listener built here: resolver Afonso with Francisco; recommendation: the listener lands with whichever of WW-30/WW-91 merges second, and the Jira ACs need only the sweep. Shape (`reassignBookingsOf`, `reassignBooking`, three outcomes) copied from the WW-91 draft, "not an agreed contract". **Francisco, Nuno, Afonso.**
+## RQ-18 — Reassignment: sweep and shape — DECIDED for relocation by PO
+- The WW-91 draft leaves maintenance to WW-28/WW-32. Spec: WW-30 owns a sweep that includes maintenance and "vehicle no longer allocated to the booking's organization", because no event exists for either (A6). **Contradiction with Jira WW-30** ("WW-91 is not needed first: booking filters `active = true`", and WW-30 blocks WW-91) versus the `VehicleWithdrawn` listener built here: resolver Afonso with Francisco; recommendation: the listener lands with whichever of WW-30/WW-91 merges second, and the Jira ACs need only the sweep. The individual path remains one booking per `REQUIRES_NEW` operation for faults/deactivation. The atomic path joins WW-33 relocation start. Lock order: maintenance advisory → ticket → bookings by id → old and candidate vehicles ascending by id → hub if needed. After taking vehicle locks, re-read booking ids without locking and abort if a new booking appeared. Never lock a booking while holding a vehicle. PO decision is recorded on PR #117 comment #7744041600.
 
 ## RQ-19 — Engineering checks before coding
 - `CREATE EXTENSION btree_gist` by the migration role on `postgres:18-alpine` and the VM; exclusion constraint on a `tstzrange` expression with a `WHERE`; planner use of the index for the repeated expression; migration number at rebase; `FlywayUpgradeIT` counts.
@@ -167,4 +167,4 @@ Each is written here as the owner's text; the consumers point to it (branch + pa
 - WW-31 (`branch WW-31-modify-cancel`): `BookingCancellation.cancelOne`, no adapter; `VehicleSelector`, `RefusalClassifier`, `BookingDeadlines`, `EligibilityMode` for a change (XD-09).
 - WW-87 (`branch WW-87-start-use`): replaces `hasActiveTrip` with `TripReads.activeTripOf`; extends `BookingCancellation` and `reassignBooking`; `reserve` in Tx1; no-show formula and in-flight grace (PO + QA).
 - WW-88 (`branch WW-88-end-use`): the XD-22 shrink writes only `quota_end` (RQ-04); `CompletedTrips`.
-- WW-91, WW-28, WW-32: reassignment and the `BLOCKED` event (A6). WW-33: `VehicleBookingsQuery`. WW-24: usage read. WW-86, WW-22: `AccountGuard` (A5), port semantics.
+- WW-91, WW-28, WW-32: reassignment and the `BLOCKED` event (A6). WW-33: `BookingRelocationReassignment` for relocation start (legacy predicate retained only until consumer migration). WW-24: usage read. WW-86, WW-22: `AccountGuard` (A5), port semantics.

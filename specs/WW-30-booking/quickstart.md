@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval; approver: none. How a reviewer validates the feature **once implemented**. Nothing has run.
+> Status: Reviewer validation guide for the implemented slice. Actual command results and limits are in `handoff.md`; this guide does not claim that a command has run.
 
 # Quickstart: validating WW-30 end to end
 

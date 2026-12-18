@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /** Pure domain availability evaluation shared by search (WW-29) and booking assignment (WW-30). */
@@ -21,12 +20,15 @@ public final class Availability {
         NOT_AT_HUB,
         INACTIVE,
         STATE,
-        TYPE_NOT_ELIGIBLE,
+        TYPE_MISMATCH,
         BATTERY,
         TIME_CONFLICT
     }
 
     public record BatteryFacts(Integer percent, boolean fresh) {}
+
+    /** The preceding confirmed booking's unbuffered end and its buffered availability boundary. */
+    public record PreviousBookingFacts(Instant bookingEnd, Instant blockedUntil) {}
 
     public record VehicleFacts(
             UUID id,
@@ -39,7 +41,7 @@ public final class Availability {
             boolean relocating,
             BatteryFacts battery,
             List<BookingInterval> blockedIntervals,
-            Instant previousBlockedUntil) {}
+            PreviousBookingFacts previousBooking) {}
 
     public record AssignRequest(
             UUID organizationId,
@@ -49,7 +51,6 @@ public final class Availability {
             Instant start,
             boolean startsNow,
             int minBatteryPercent,
-            Set<String> eligibleTypes,
             EligibilityMode eligibilityMode) {}
 
     public record AssignResult(
@@ -66,10 +67,10 @@ public final class Availability {
             if (reason != null) {
                 excluded.put(v.id(), reason);
             } else {
-                Duration slack =
-                        v.previousBlockedUntil() == null
+                Duration gapFromPreviousBooking =
+                        v.previousBooking() == null
                                 ? null
-                                : Duration.between(v.previousBlockedUntil(), req.start());
+                                : Duration.between(v.previousBooking().bookingEnd(), req.start());
                 boolean unknownBat =
                         v.battery() == null
                                 || !v.battery().fresh()
@@ -77,7 +78,7 @@ public final class Availability {
                 Integer pct = unknownBat ? null : v.battery().percent();
                 passing.add(
                         new VehicleSelector.Candidate(
-                                v.id(), v.identifier(), slack, pct, unknownBat));
+                                v.id(), v.identifier(), gapFromPreviousBooking, pct, unknownBat));
             }
         }
         return new AssignResult(VehicleSelector.rank(passing), excluded);
@@ -97,10 +98,8 @@ public final class Availability {
         if (!"AVAILABLE".equals(v.state()) && !"RESERVED".equals(v.state())) {
             return ExclusionReason.STATE;
         }
-        if (!req.requestedType().equals(v.type())
-                || (req.eligibilityMode() == EligibilityMode.LIVE
-                        && !req.eligibleTypes().contains(v.type()))) {
-            return ExclusionReason.TYPE_NOT_ELIGIBLE;
+        if (!req.requestedType().equals(v.type())) {
+            return ExclusionReason.TYPE_MISMATCH;
         }
         if (req.startsNow()
                 && (v.battery() == null

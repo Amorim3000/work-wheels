@@ -1,8 +1,7 @@
 package pt.ua.workwheels.booking.adapter;
 
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 import pt.ua.workwheels.booking.application.ReassignmentSweep;
 import pt.ua.workwheels.fleet.api.VehicleWithdrawn;
 
@@ -14,7 +13,9 @@ public class VehicleWithdrawnListener {
         this.sweep = sweep;
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    // Fleet publishes this event from its afterCommit synchronization. A transactional listener
+    // would register after the publishing transaction has already committed and never run.
+    @EventListener
     public void onVehicleWithdrawn(VehicleWithdrawn event) {
         if (event.organizationId() == null) {
             return;
