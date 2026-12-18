@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. **No task is done and none may start before the spec and plan are approved** (QA Manual §2.3). Paths are proposals under `app/backend/src/main/java/pt/ua/workwheels/` (`…/`), tests under `app/backend/src/test/`.
+> Status: Draft / Pending independent approval. **Formal approval of the spec and plan is still pending** (QA Manual §2.3): the checkboxes below remain the design baseline and are not a claim of approval. An implementation was requested for this handoff on 2026-12-14 and exists on the branch; executed evidence and the deviations from this task list are recorded in [traceability.md](traceability.md#implementation-evidence-2026-12-14). Paths are proposals under `app/backend/src/main/java/pt/ua/workwheels/` (`…/`), tests under `app/backend/src/test/`.
 
 # Tasks: WW-29 — Search available vehicles
 

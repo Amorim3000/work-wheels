@@ -5,7 +5,7 @@ Jira [WW-57](https://work-wheels-tqs.atlassian.net/browse/WW-57). Status on 2026
 | Item | State |
 |---|---|
 | SLO definitions | **Agreed** by the Product Owner on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)); SLO2 tightened to 300 ms |
-| `app/load/k6-booking-flow.js` | **Prepared, not executed**: the search and booking endpoints do not exist |
+| `app/load/k6-booking-flow.js` | **Prepared, not executed on the reference environment**: the script targets the WW-29 search route and WW-30 booking route; only local runs are recorded |
 | `app/load/k6-smoke.js` | Availability probe of `/api/v1/status` only. **Not** a performance result for any business flow |
 | Executed load test results | **None** |
 
@@ -19,13 +19,15 @@ The IDs follow the [Product Specification](../requirements/product-specification
 | SLO | Objective | Formula and unit | Threshold | Load and window | Verified by |
 |---|---|---|---|---|---|
 | SLO1 | Booking is fast | 95th percentile of the duration of `POST /api/v1/bookings`, ms; error rate = failed requests ÷ requests | p95 < 500 ms; error rate < 1 % | 50 concurrent virtual users, 5 min, mixed organizations | `k6-booking-flow.js`, threshold `http_req_duration{name:book}`, `http_req_failed` |
-| SLO2 | Search is fast | p95 of `GET /api/v1/vehicles` (slot filter), ms | p95 < 300 ms | 50 concurrent virtual users, 5 min, same dataset | `k6-booking-flow.js`, threshold `http_req_duration{name:search}` |
+| SLO2 | Search is fast | p95 of `GET /api/v1/availability` (hub, type, start, duration), ms | p95 < 300 ms | 50 concurrent virtual users, 5 min, same dataset | `k6-booking-flow.js`, threshold `http_req_duration{name:search}` |
 | SLO4 | No double booking or quota overrun under concurrency | count of overlapping bookings and quota overruns | 0 and 0 | 200 concurrent attempts on the last slot | Integration test (Testcontainers) first; k6 may add load |
 | SLO3, SLO5–SLO8 | Telemetry lag, dashboard, availability window, charges, journey time | see Product Specification | see Product Specification | not covered by this k6 script | Simulator run, integration tests, Playwright (I3/I4) |
 
 Counted as failed: network errors and any HTTP status other than 200, 201, 409 and 422. A `409` or `422` is a valid business refusal (overlap, quota, validation) and counts toward latency but not as an error. A request is never excluded to improve the percentile.
 
 **Approval.** Agreed by the Product Owner (Afonso) on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)); record it also as a Jira comment on WW-57. The numbers are working figures to be recalibrated after the first baseline run on representative data (I4).
+
+**SLO2 route change (pending official sync).** WW-29 attaches SLO2 to `GET /api/v1/availability`, a read-only employee search with the same four values the booking body takes. The 300 ms threshold, the 50 virtual users, the 5-minute window and the dataset do not change. The Product Specification (Table 4.2) and the product baseline still name `GET /api/v1/vehicles` with a slot filter; the owner must sync that text before the official baseline (WW-29 RQ-01). `GET /api/v1/vehicles` stays the inventory route and keeps its own roles, filters and response shape; it is not the SLO2 route.
 
 ### SLO5: dashboard endpoints
 
@@ -55,13 +57,13 @@ KPIs describe the service to clients and are not pass/fail tests; technical metr
 Preconditions: deployed instance with the search and booking API, synthetic seed data, one bearer token per seeded organization for an employee of each (3 tokens, comma-separated, stored as secret `K6_BEARER_TOKENS`, never in the repository). Virtual users use the tokens in rotation, which gives the mixed-organization load of SLO1.
 
 ```bash
-BASE_URL=https://staging.example TOKENS=tokenOrgA,tokenOrgB,tokenOrgC [HUB_IDS='hubA1|hubA2,hubB1,hubC1'] [VEHICLE_TYPE=e-bike] \
+BASE_URL=https://staging.example TOKENS=tokenOrgA,tokenOrgB,tokenOrgC [HUB_IDS='hubA1|hubA2,hubB1,hubC1'] [VEHICLE_TYPE=ELECTRIC_BIKE] \
   k6 run --summary-export=k6-summary.json app/load/k6-booking-flow.js
 ```
 
 or the manual workflow `Load test` with scenario `booking-flow` (it uploads `k6-summary.json` as artifact `k6-summary`).
 
-**Anti-false-positive guards.** `setup()` aborts when fewer than 3 tokens are given. The thresholds `http_reqs{name:book}` and `http_reqs{name:search}` require `count>0`, so a run in which no vehicle was found (and no booking was attempted) fails instead of passing vacuously (checked: a k6 run without such samples exits with code 99). Both were added after the independent Codex review (see the AI log). Requests follow ADR 0010: availability by hub, type, start and duration, and a booking request without a vehicle id (the system assigns it); starts stay within the 30-day horizon. Each token uses only its own organization's hubs, from `HUB_IDS` (per organization, in `TOKENS` order) or from `GET /api/v1/hubs` called with that token; if any organization has no hubs, `setup()` aborts. `VEHICLE_TYPE` must match a seeded type. `setup()` also calls `GET /api/v1/vehicles` and aborts the test with exit code 108 if the answer is not `200`. Without the endpoint no measurement is taken, so the run cannot pass. Verified on 2026-11-19 against the real skeleton application started with `mvn spring-boot:run`:
+**Anti-false-positive guards.** `setup()` aborts when fewer than 3 tokens are given. The thresholds `http_reqs{name:book}` and `http_reqs{name:search}` require `count>0`, so a run in which no vehicle was found (and no booking was attempted) fails instead of passing vacuously (checked: a k6 run without such samples exits with code 99). Both were added after the independent Codex review (see the AI log). Requests follow ADR 0010: availability by hub, type, start and duration, and a booking request without a vehicle id (the system assigns it); starts stay within the 30-day horizon. Each token uses only its own organization's hubs, from `HUB_IDS` (per organization, in `TOKENS` order) or from `GET /api/v1/hubs` called with that token; if any organization has no hubs, `setup()` aborts. `VEHICLE_TYPE` must match a seeded type (`ELECTRIC_BIKE` or `CARGO_BIKE`). `setup()` also calls `GET /api/v1/availability` with the four required values and aborts unless it answers `200` with a `vehicles` array; that shape check distinguishes the search route from the inventory list. Without the endpoint no measurement is taken, so the run cannot pass. The guard was first verified on 2026-11-19 against the skeleton application, before the route existed:
 
 ```text
 test aborted: Critical flow not available: GET /api/v1/vehicles returned 404. No measurement taken.

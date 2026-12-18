@@ -1,11 +1,11 @@
-// PREPARED, NOT EXECUTED (2026-11-19). The search and booking endpoints do not exist on main yet.
-// Critical flow for SLO1 (booking) and SLO2 (search) of the product specification (agreed by the
-// Product Owner on 2026-11-25, ADR 0017). See doc/content/qa/slo-and-load.md.
+// PREPARED, NOT EXECUTED ON THE REFERENCE ENVIRONMENT. WW-29 added the search route; WW-30 added the
+// booking route. Critical flow for SLO1 (booking) and SLO2 (search) of the product specification
+// (thresholds agreed by the Product Owner on 2026-11-25, ADR 0017). See doc/content/qa/slo-and-load.md.
 // Endpoints follow the product specification (section 5) and ADR 0010: the user asks for a hub, a vehicle
-// type, a start and a duration; the system assigns the vehicle. GET /api/v1/vehicles, POST /api/v1/bookings.
+// type, a start and a duration; the system assigns the vehicle. GET /api/v1/availability, POST /api/v1/bookings.
 // Hubs are tenant-owned: each token uses only its own organization's hubs, read from GET /api/v1/hubs with that token,
 // or from HUB_IDS given per organization in TOKENS order (hubA1|hubA2,hubB1,hubC1).
-// VEHICLE_TYPE must match a type in the seeded data (type values are still open; default e-bike).
+// VEHICLE_TYPE must match a type in the seeded data (ELECTRIC_BIKE or CARGO_BIKE; default ELECTRIC_BIKE).
 // Run (needs a deployed instance with synthetic seed data and one bearer token per seeded organization):
 //   BASE_URL=https://staging.example TOKENS=tokenOrgA,tokenOrgB,tokenOrgC HUB_IDS='hubA1|hubA2,hubB1,hubC1' k6 run --summary-export=k6-summary.json app/load/k6-booking-flow.js
 import http from 'k6/http';
@@ -18,9 +18,11 @@ const MIN_ORGS = Number(__ENV.MIN_ORGS || 3); // SLO1 load is mixed across the 3
 const headersFor = (token) => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
 const HOUR = 3600 * 1000;
 const HUB_IDS = (__ENV.HUB_IDS || '').split(',').map((org) => org.split('|').filter((h) => h));
-const TYPE = __ENV.VEHICLE_TYPE || 'e-bike';
+const TYPE = __ENV.VEHICLE_TYPE || 'ELECTRIC_BIKE';
 const DURATION_MIN = 60; // within the 2-hour maximum (BR3)
-const availabilityQuery = (hub, start) => `hub=${encodeURIComponent(hub)}&type=${encodeURIComponent(TYPE)}&start=${start}&duration=${DURATION_MIN}`;
+// WW-29 route: the same four values the booking body takes (hubId, type, start, durationMinutes).
+const availabilityQuery = (hub, start) =>
+  `hubId=${encodeURIComponent(hub)}&type=${encodeURIComponent(TYPE)}&start=${encodeURIComponent(start)}&durationMinutes=${DURATION_MIN}`;
 
 export const options = {
   scenarios: {
@@ -60,9 +62,10 @@ export function setup() {
   if (empty >= 0) {
     exec.test.abort(`No hubs for token ${empty + 1}: every organization needs its own hubs (HUB_IDS or GET /api/v1/hubs). No measurement taken.`);
   }
-  const probe = http.get(`${BASE}/api/v1/vehicles?${availabilityQuery(hubsByToken[0][0], new Date(Date.now() + 24 * HOUR).toISOString())}`, { headers: headersFor(TOKENS[0]), tags: { name: 'probe' } });
-  if (probe.status !== 200) {
-    exec.test.abort(`Critical flow not available: GET /api/v1/vehicles returned ${probe.status}. No measurement taken.`);
+  const probe = http.get(`${BASE}/api/v1/availability?${availabilityQuery(hubsByToken[0][0], new Date(Date.now() + 24 * HOUR).toISOString())}`, { headers: headersFor(TOKENS[0]), tags: { name: 'probe' } });
+  const probeBody = probe.status === 200 ? probe.json() : null;
+  if (!probeBody || !Array.isArray(probeBody.vehicles)) {
+    exec.test.abort(`Critical flow not available: GET /api/v1/availability returned ${probe.status} without a vehicles array. No measurement taken.`);
   }
   return { hubsByToken };
 }
@@ -76,10 +79,19 @@ export default function (data) {
   const hubs = data.hubsByToken[tokenIndex]; // only hubs of this token's organization (BR10, BR17)
   const hubId = hubs[(exec.vu.idInTest + exec.scenario.iterationInTest) % hubs.length];
 
-  const search = http.get(`${BASE}/api/v1/vehicles?${availabilityQuery(hubId, start)}`, { headers, tags: { name: 'search' } });
-  const found = check(search, { 'search 200': (r) => r.status === 200 });
-  const vehicles = found ? search.json() : [];
-  if (Array.isArray(vehicles) && vehicles.length > 0) {
+  const search = http.get(`${BASE}/api/v1/availability?${availabilityQuery(hubId, start)}`, { headers, tags: { name: 'search' } });
+  const found = check(search, {
+    'search 200': (r) => r.status === 200,
+    'search has vehicles array': (r) => {
+      try {
+        return Array.isArray(r.json().vehicles);
+      } catch (e) {
+        return false;
+      }
+    },
+  });
+  const vehicles = found ? search.json().vehicles : [];
+  if (vehicles.length > 0) {
     // The system assigns the vehicle (ADR 0010): the request names hub, type, start and duration, never a vehicle.
     const booking = http.post(`${BASE}/api/v1/bookings`, JSON.stringify({ hubId, type: TYPE, start, durationMinutes: DURATION_MIN }), { headers, tags: { name: 'book' } });
     check(booking, { 'booking accepted or refused with a reason': (r) => [201, 409, 422].includes(r.status) });

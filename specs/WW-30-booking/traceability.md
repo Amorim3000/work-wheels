@@ -28,4 +28,21 @@ Placeholders `TBD-new-...` exist only in the test design: QA creates the Xray Te
 
 Consumer-owned proofs that WW-30 supports (not duplicated here): WW-23 AC5 (lowered quota keeps bookings) and "new values only for new bookings" are proved by WW-110/WW-109; WW-91 AC3 end to end and WW-33 AC4 "booking never assigns a vehicle in transit" use the contracts here; WW-24's usage predicate has one shared test with the enforcement; the deactivated-token oracles of WW-86/WW-31/WW-87 expect 403 `ACCESS_DENIED`.
 
-Coverage indicators (QA Manual §2.3): story and AC coverage target 100 % before implementation: AC1..AC8 are covered by designed Tests; the extra rows are not yet Tests. Verified story coverage: 0 (nothing executed).
+Coverage indicators (QA Manual §2.3): story and AC coverage target 100 % before implementation: AC1..AC8 are covered by designed Tests; the extra rows are not yet Tests. Verified story coverage: see the executable evidence below; the designed-only gaps are named per criterion.
+
+## Implementation evidence (2026-12-14)
+
+Executed on a composed tree that contains the dependency PRs; local result, not staging and not an Xray import. Formal PO/QA approval of this specification and the oracle corrections is still pending.
+
+| AC | Executable evidence | Covered | Designed-only, still not executed |
+|---|---|---|---|
+| AC1 create, assign, list, idempotency | `CreateBookingIT.createsBookingListsItAndEnforcesTurnaroundOverlapAndMaxDuration`, `BookingConcurrencyIT.sameIdempotencyKeySixteenConcurrentAttemptsCreatesOneBookingAndEveryCallReplays`, `VehicleSelectorTest` | 201/GET list, system assignment, replay and key reuse, deterministic ranking | none blocking |
+| AC2 maximum duration | `CreateBookingIT.acceptsTheExactLimitsAndRejectsDurationZeroAndOneSecondPastTheHorizon` | 120 accepted, 121 refused, 0 refused, exact 30-day horizon and +1 s | AC2.3 max lowered after an earlier booking (rules snapshot) |
+| AC3 quota, adjacency, peak | `BookingConcurrencyIT.slo4LastDepartmentQuotaSlot200ConcurrentAttemptsProducesAtMostOneBookingAndZeroOverruns`; `QuotaPolicyTest` | one free quota slot: exactly one 201, zero overruns; half-open/peak arithmetic at unit level | AC3.1 single request body and AC3.5 buffer-vs-quota end-to-end (designed only) |
+| AC4 turnaround | `CreateBookingIT...` (10:09 `OVERLAP`, 10:10 accepted, `nextFreeStart`), `BookingIntervalTest` | same-vehicle buffer and next free start | AC4.3 buffer changed after a booking; AC4.4 direct-SQL exclusion case |
+| AC5 concurrency, SLO4 | `BookingConcurrencyIT` (200 last vehicle, 200 last quota slot, transfer race, 16 idempotent replays) | exactly one winner, no 5xx, committed rows show zero overlaps/overruns | PICT-generated combinations |
+| AC6 eligibility, battery, horizon | `AvailabilityTest` (LIVE 19/20/stale/state/type), `CreateBookingIT` (horizon), `BookingNowStartIT` (fixed clock, `now`, past) | immediate-use battery and freshness rules, 30-day horizon, `now` | AC6.6 offset/DST with another JVM/database time zone |
+| AC7 refusal alternatives | `CreateBookingIT...` (next free start), contract/unit alternatives tests; search side in `AvailabilitySearchIT` | next free start on vehicle refusal, quota alternative shape, bounded probes | "nothing within horizon" E2E on the booking body (search side covered) |
+| AC8 tenant isolation | `CreateBookingIT.foreignHubReturns404AndCrossOrgReallocatedVehicleUsesSavepointFallback`, `withdrawnVehicleWarning...`, `BookingConcurrencyIT` transfer race | foreign hub 404, own-only list/GET, cross-org reallocation, read-time warning | AC8.3 explicit "forgotten WHERE" row-level-security probe owned by the tenant-isolation suite |
+
+The read-time `VEHICLE_WITHDRAWN` warning, the `23505`/`23P01` savepoint recovery, `GET /api/v1/bookings/{id}` and `ReassignmentSweep.runOnce()` are exercised in the same classes. They are not Jira ACs and are not imported as Tests.

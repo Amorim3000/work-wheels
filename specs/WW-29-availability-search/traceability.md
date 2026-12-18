@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Approver: none. Planned scenarios, designed only (not implemented, executed, approved or imported to Xray). No Xray key is invented: `TBD-new (split of WW-44)` marks a Test that QA must create; in the Gherkin tags it is written `@TEST_TBD-new-split-of-WW-44-<part>`.
+> Status: specification and independent test design still Draft / Pending independent approval. Approver: none. Implementation exists on the branch behind the documented proposals; that is not an approval and no Xray result is claimed. No Xray key is invented: `TBD-new (split of WW-44)` marks a Test that QA must create; in the Gherkin tags it is written `@TEST_TBD-new-split-of-WW-44-<part>`. The 74 designed scenarios below were not copied into `app/`; the smaller executable set is listed in [Implementation evidence](#implementation-evidence-2026-12-14).
 
 # Traceability: WW-29
 
@@ -23,6 +23,29 @@ Umbrella Test **WW-44** ("AT-US09 — Availability interval overlap and isolatio
 | Page, accessibility, SLO8 (FR-019) | Jira WW-29 tests; SLO8 | Playwright with axe (no Gherkin; design in the test-design README) | TBD-new (split of WW-44), E2E | E |
 | SLO2 latency (FR-021) | Table 4.2 | [test-design/performance-slo2-design.md](test-design/performance-slo2-design.md), k6 on the WW-84 dataset | TBD-new (split of WW-44), PERF | Perf |
 | Concurrency and isolation cases | ADR 0016, XD-16 | [test-design/concurrency-and-isolation.md](test-design/concurrency-and-isolation.md): 12 concurrency or failure cases, 11 isolation cases | with the rows above | I, P |
+
+## Implementation evidence (2026-12-14)
+
+Executed on a composed tree that contains the dependency PRs (#109, #113, #106, #119) and WW-30's booking slice. The branch is stacked for review; the composition is not a pull request. Local result, not a staging or official SLO result.
+
+| Criterion | Executable evidence | What it proves |
+|---|---|---|
+| AC1 filters, battery, ranking | `AvailabilitySearchIT` (ranking with no internal ids, inactive/maintenance/retired/in-use/relocating exclusions, eligibility), `features/booking/availability-search.feature` (AC1 scenario), `Bookings.test.ts` | Only active, eligible vehicles at the requested hub are listed; the battery is shown or flagged unknown |
+| AC2 turnaround | `AvailabilitySearchIT.turnaroundIsTheSameAsBookingElevenOhNineRefusedElevenTenAccepted`, Cucumber AC2 | 11:09 is refused, 11:10 is accepted, and `nextFreeStart` follows the same rule |
+| AC3 stale / unknown battery | `AvailabilitySearchIT.immediateBatteryThresholdAndFreshnessFollowTheBookingRules`, Cucumber AC3 (`@pending_po`, RQ-02/RQ-03) | 19% is refused for `now`, 20% accepted, stale and never-reported readings are `batteryUnknown` for later starts and refused for `now` |
+| AC4 nothing available | `AvailabilitySearchIT.quotaExceededTakesPrecedenceAndOffersNoOtherHub`, `otherHubsAreNearestFirstAndNeverCrossTheTenantBoundary`, Cucumber AC4 (`@pending_po`, RQ-04) | Quota wins before vehicle availability, no other hub is offered on quota, nearest other hubs are bounded and ordered |
+| AC5 invalid input | `AvailabilitySearchIT.validatesEveryParameterBeforeAnyLookupAndRefusesOtherRoles`, Cucumber AC5 | All bad fields together, 422 before 404, `MAX_DURATION` only after syntax checks, 30-day horizon, `now` |
+| AC6 isolation and roles | same IT (foreign hub 404, two tenants, inventory unchanged), Cucumber AC6, `OpenApiIT` | EMPLOYEE only, 403 for other roles and for an employee without a department, no cross-tenant alternatives |
+| Advisory, no reservation | `AvailabilitySearchIT.concurrentSearchAndBookingNeverFailAndTheFinalSearchReflectsTheBooking`, search/booking agreement assertions in the ranking test | A search writes nothing; a booking after a search re-checks and can win; the next search reflects it |
+| Page and SLO8 | `app/e2e/tests/bookings.spec.ts` (3 Playwright tests, axe, one-screen flow) — result recorded in the PR | Search and confirmation stay on `/app/employee` |
+| SLO2 latency | k6 `booking-flow` search step — result recorded in the PR, not in this file | Local p95 only; the official run remains with WW-84 |
+
+Deviations from the task list, kept deliberately:
+
+- There is one availability rule set, inside WW-30's `AvailabilityService`; the search calls `Availability.assign`, `VehicleSelector`, `QuotaPolicy` and the same refusal alternatives instead of adding a second implementation (T010–T025).
+- Effective quota is `min(configured, allocated vehicles)`. With one allocated vehicle a fully booked interval therefore reports `QUOTA_EXCEEDED` before `NO_VEHICLE_AVAILABLE`; the turnaround acceptance case adds a second allocated vehicle elsewhere so the turnaround rule is the only variable. The precedence itself is asserted by `quotaExceededTakesPrecedenceAndOffersNoOtherHub`.
+- For a quota refusal the next-free probe merges quota end candidates with vehicle `blocked_until` candidates, so a suggested time passes both rules and not only the quota rule.
+- The search exposes no `vehicleId`; the employee confirms the same four body values and the system selects the vehicle (BR20).
 
 ## Umbrella Tests to split (QA decision)
 
