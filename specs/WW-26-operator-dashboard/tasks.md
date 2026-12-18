@@ -24,6 +24,6 @@
 
 ## Phase 4 — Validation and handoff
 - [x] T013 `make verify` and `make e2e` at the head (results in [evidence.md](evidence.md)).
-- [ ] T014 Manual pass at http://localhost:3000 as `ines.duarte` (person).
-- [ ] T015 Independent review (coordinator: done, 5 low findings W26-F-11 to F-15, all fixed) and human dispositions of the findings in `doc/content/qa/ai-log.md` section 11.
-- [ ] T016 [HUMAN] Push, PR, review, merge, Xray import, Jira transitions. Agents do none of these.
+- [ ] T014 Manual pass at http://localhost:3000 as `ines.duarte` (person). *(Checked 2026-12-18: not recorded; a person must do it.)*
+- [ ] T015 Independent review (coordinator: done, 5 low findings W26-F-11 to F-15, all fixed) and human dispositions of the findings in `doc/content/qa/ai-log.md` section 11. *(Checked 2026-12-18: review done; human dispositions still pending.)*
+- [x] T016 [HUMAN] Push, PR, review, merge, Xray import, Jira transitions. Agents do none of these. *(Checked 2026-12-18: #107 approved by Francisco and merged on 15 Dec, then #157; Tests WW-154 to WW-158; imported with `main` in WW-245; Jira set to Concluído by Nuno on 18 Dec.)*

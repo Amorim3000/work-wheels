@@ -4,7 +4,7 @@
 
 ## Phase 0 — Agreement
 - [x] T001 Spec reconciled with WW-116's Jira *Implementation details* and the owner's decisions D1–D6 (2026-12-06). Product Owner confirmation of D1 and D2 still to be recorded.
-- [ ] T002 [HUMAN + draft] Split umbrella Xray Test WW-120 into one Test per acceptance criterion and add a case for the ticket list (Jira requires this before implementation). The agent drafts the Test texts (title, steps, expected result, per criterion, with the real numbers 4/24/72 h); the owner creates them in Jira and gives the keys; scenarios then carry `@TEST_<key>`.
+- [x] T002 [HUMAN + draft] Split umbrella Xray Test WW-120 into one Test per acceptance criterion and add a case for the ticket list (Jira requires this before implementation). The agent drafts the Test texts (title, steps, expected result, per criterion, with the real numbers 4/24/72 h); the owner creates them in Jira and gives the keys; scenarios then carry `@TEST_<key>`. *(Checked 2026-12-18: Tests WW-139 to WW-144 exist and tag the scenarios of `maintenance/ticket-opening.feature`.)*
   - Progress (2026-12-06): AT-US24-AC1 to AC6 exist as WW-139 to WW-144 and the scenarios are tagged with them. Open: the manual UI Test key, deleting the duplicate set WW-133 to WW-138, and confirming the six are of type Cucumber.
 - [ ] T003 Reviewer approves spec and plan. **Milestone 1:** owner sets the Jira issue to *Em Progresso* (branch already created from Jira).
 
@@ -39,8 +39,8 @@
   - Evidence (2026-12-06): `make e2e`: 64 passed, including the 12 ticket tests with the axe scan and the authorization matrix entries. `@axe-core/playwright` added as a dev dependency in `app/e2e`; to be called out in the PR.
 
 ## Phase 4 — Validation and handoff
-- [ ] T016 Manual pass at http://localhost:3000 as `ines.duarte`, `marta.oliveira`, `carlos.mendes`; record observations in `evidence.md`.
-- [ ] T017 `make verify` at the exact head; independent AI review; findings and human dispositions in `doc/content/qa/ai-log.md`. **Milestone 3.**
+- [ ] T016 Manual pass at http://localhost:3000 as `ines.duarte`, `marta.oliveira`, `carlos.mendes`; record observations in `evidence.md`. *(Checked 2026-12-18: not recorded; a person must do it.)*
+- [ ] T017 `make verify` at the exact head; independent AI review; findings and human dispositions in `doc/content/qa/ai-log.md`. **Milestone 3.** *(Checked 2026-12-18: independent review in AI log §10; human dispositions still pending.)*
   - Progress (2026-12-06): `make verify` passed (exit 0, 341 unit + 186 integration after the review fixes, D8 and the PR review). Independent reviews done and recorded in `ai-log.md` section 10 (25 findings in six rounds: the first review, the PR #84 human review and three read-only Opus 5.5 passes; all have a code, test or documentation answer, dispositions pending). Still open: human dispositions and the manual pass.
-- [ ] T018 Commit (`feat(WW-116): ...`), push, PR from the template noting the temporary dompurify commit; CI green on the head SHA. **Milestone 4:** owner sets *In Review* and requests a reviewer.
-- [ ] T019 [HUMAN] Review, merge, Xray import and readback, product-owner acceptance. Agents do none of these.
+- [x] T018 Commit (`feat(WW-116): ...`), push, PR from the template noting the temporary dompurify commit; CI green on the head SHA. **Milestone 4:** owner sets *In Review* and requests a reviewer.
+- [ ] T019 [HUMAN] Review, merge, Xray import and readback, product-owner acceptance. Agents do none of these. *(Checked 2026-12-18: #84 approved by Afonso and merged on 13 Dec, then #129, #141, #150 and #158; results imported with `main` in Test Execution WW-245; Jira set to Concluído by Nuno on 18 Dec. Product-owner acceptance not recorded.)*
