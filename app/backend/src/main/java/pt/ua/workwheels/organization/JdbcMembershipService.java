@@ -10,7 +10,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.api.Membership;
@@ -39,7 +38,6 @@ public class JdbcMembershipService implements MembershipService {
             """
             SELECT m.subject, m.role, m.organization_id, m.department_id, o.name AS organization_name, d.name AS department_name
             FROM membership m
-            JOIN account a ON a.subject = m.subject AND a.status = 'ACTIVE'
             LEFT JOIN organization o ON o.id = m.organization_id
             LEFT JOIN department d ON d.id = m.department_id
             WHERE m.role = ?
@@ -50,7 +48,6 @@ public class JdbcMembershipService implements MembershipService {
             SELECT m.subject, m.role, m.organization_id, m.department_id, o.name AS organization_name, d.name AS department_name
             FROM membership m
             JOIN organization o ON o.id = m.organization_id AND o.kind = 'OPERATOR'
-            JOIN account a ON a.subject = m.subject AND a.status = 'ACTIVE'
             LEFT JOIN department d ON d.id = m.department_id
             WHERE m.role = ?
             ORDER BY d.name, m.subject\
@@ -110,9 +107,7 @@ public class JdbcMembershipService implements MembershipService {
                 .list();
     }
 
-    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
     @Override
-    @Transactional(readOnly = true)
     public List<Membership> findByRole(Role role) {
         return jdbc.sql(SELECT_BY_ROLE)
                 .param(role.name())
@@ -259,12 +254,7 @@ public class JdbcMembershipService implements MembershipService {
      */
     @Override
     public Optional<Membership> provisionAdmin(String subject) {
-        try {
-            return inSystemScope(() -> provisionAdminRow(subject, false));
-        } catch (DataIntegrityViolationException e) {
-            log.warn("Rejected ADMIN provisioning for subject {}: {}", subject, e.getMessage());
-            return Optional.empty();
-        }
+        return inSystemScope(() -> provisionAdminRow(subject, false));
     }
 
     @Override
@@ -294,7 +284,8 @@ public class JdbcMembershipService implements MembershipService {
             boolean eligible =
                     jdbc.sql(
                                     """
-                                    SELECT a.status = 'ACTIVE' AND coalesce(o.kind, 'OPERATOR') = 'OPERATOR'
+                                    SELECT a.status = 'ACTIVE' AND NOT a.admin_ever_granted
+                                        AND coalesce(o.kind, 'OPERATOR') = 'OPERATOR'
                                     FROM account a LEFT JOIN organization o ON o.id = a.organization_id
                                     WHERE a.subject = ? FOR UPDATE OF a\
                                     """)
