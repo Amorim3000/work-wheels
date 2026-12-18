@@ -7,7 +7,7 @@ Jira [WW-57](https://work-wheels-tqs.atlassian.net/browse/WW-57). Status on 2026
 | SLO definitions | **Agreed** by the Product Owner on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)); SLO2 tightened to 300 ms |
 | `app/load/k6-booking-flow.js` | **Prepared, not executed**: the search and booking endpoints do not exist |
 | `app/load/k6-smoke.js` | Availability probe of `/api/v1/status` only. **Not** a performance result for any business flow |
-| Executed load test results | **None** |
+| Executed load test results | SLO5 only, a **local** measurement on 2026-12-16 ([below](#local-measurement-2026-12-16-ww-165)); none on the reference environment |
 
 !!! warning "What the smoke test proves"
     A passing status probe shows the process answers a trivial request. It says nothing about booking, search or telemetry performance. No SLO below may be reported as met because the probe passed.
@@ -29,13 +29,44 @@ Counted as failed: network errors and any HTTP status other than 200, 201, 409 a
 
 ### SLO5: dashboard endpoints
 
-`app/load/k6-dashboards.js` (Jira WW-164) reads `GET /api/v1/dashboard/fleet` and `GET /api/v1/dashboard/tickets` with 25 users and fails above p95 800 ms. The server side of the same window can be read from Prometheus (WW-117 buckets):
+`app/load/k6-dashboards.js` (Jira WW-164, WW-165) reads `GET /api/v1/dashboard/fleet` and `GET /api/v1/dashboard/tickets` with 25 users and fails above p95 800 ms. The dashboards belong to the fleet manager, a platform role, so the mixed-organization load is in the traffic: one fleet read in three is unfiltered, one is filtered by a client organization (cycling through the `clientOptions` the target returns) and one by vehicle type. `setup()` aborts if either endpoint does not answer `200` or the target offers fewer than `MIN_ORGS` (default 2) client organizations; `count>0` thresholds fail a run in which either endpoint, or the organization-filtered read, received no request.
+
+The server side of the same window is read from WW-117's SLO buckets of `http_server_requests_seconds`. With Prometheus scraping the backend:
 
 ```promql
 histogram_quantile(0.95, sum by (le, uri) (increase(http_server_requests_seconds_bucket{job="backend",uri=~"/api/v1/dashboard/.*"}[5m])))
 ```
 
+Without Prometheus (a local stack), `app/load/server_p95.py` computes the same estimate from two `/actuator/prometheus` snapshots taken before and after the run. The SLO buckets (50, 100, 200, 300, 500, 800 ms, ...) only say which bucket the p95 is in: a server-side "47.5 ms" means "every request under 50 ms", the interpolation inside the first bucket, not a measured 47.5 ms.
+
 A run on a developer machine is recorded as a local measurement; SLO5 is only met or missed on the reference environment above.
+
+#### Local measurement, 2026-12-16 (WW-165)
+
+| Endpoint | k6 requests | k6 p95 (client) | Server requests | Server p95 (WW-117 buckets) | Errors | Verdict, local |
+|---|---|---|---|---|---|---|
+| `GET /api/v1/dashboard/fleet` (1 492 of them filtered by organization) | 4 475 | 10.64 ms | 4 476 | under 50 ms (first bucket) | 0 | under 800 ms |
+| `GET /api/v1/dashboard/tickets` | 4 475 | 7.00 ms | 4 476 | under 50 ms (first bucket) | 0 | under 800 ms |
+
+The extra server request per endpoint is the `setup()` probe, tagged apart in k6. All k6 thresholds passed (exit code 0); `server_p95.py` exit code 0.
+
+- **Build:** `main` at `63b6ada` (backend and frontend built from that commit by `docker compose --profile app up --build`).
+- **Environment:** one developer machine (Intel Core Ultra 9 275HX, 24 threads, 30 GB, Docker 29.10.1), the whole stack in Docker under its own Compose project, k6 v2.4.0 (`grafana/k6` image, host network) on the same machine, through the public origin (frontend proxy). Not the reference environment.
+- **Dataset:** the synthetic profile `synthetic-inventory-100-hubs` (seed 77: 3 organizations of which 2 clients, 4 hubs, 100 vehicles, 2 types), loaded with `WORK_WHEELS_SEED_SYNTHETIC_ENABLED=true`. 25 open tickets, opened through the real telemetry path (fault `E42` published on `fleet/bike-NNN/telemetry` for every fourth vehicle), so the ticket panel is not empty.
+- **Workload:** 30 s warm-up (discarded), then 25 constant virtual users for 3 min, each reading both dashboards then pausing 1 s.
+- **Follow-up:** none; no endpoint is above 800 ms. No cache or extra aggregation was added.
+
+Commands (the token is the fleet manager's, minted by `app/scripts/authentik_token.py`, lifetime 15 min):
+
+```bash
+curl -s http://localhost:8080/actuator/prometheus > before.txt     # backend port; prometheus added to the actuator exposure
+BASE_URL=http://localhost:3000 TOKEN=$(python3 app/scripts/authentik_token.py --user ines.duarte) \
+  k6 run --summary-export=k6-summary.json app/load/k6-dashboards.js
+curl -s http://localhost:8080/actuator/prometheus > after.txt
+python3 app/load/server_p95.py before.txt after.txt --uri '^/api/v1/dashboard/'
+```
+
+The local stack exposes only `health,info,metrics`; the run set `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,info,metrics,prometheus` on the backend, as the deployment overlay does. This dataset is small (100 vehicles): the reference-environment run should use the deployment's synthetic data and record its own row here.
 
 ## 2. Business KPIs versus technical metrics
 

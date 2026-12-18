@@ -30,7 +30,7 @@ Format and lint are blocking: a violation fails `make lint`. Never reformat in t
 
 ### Working in parallel worktrees
 
-One git worktree per task. A second copy of the stack needs its own Compose project and ports: `make setup BASE_PROJECT=ww-<task> PORT_OFFSET=10` (the values are remembered in that worktree's `app/.env`), then `make up` / `make reset` act only on that project. `make reset` refuses names that look like a deployment.
+One git worktree per task or review, created from `origin/main` under `worktrees/`, next to a `main/` checkout that stays on `main`. A second copy of the stack needs its own Compose project and ports: `make setup BASE_PROJECT=ww-<task> PORT_OFFSET=10` (the values are remembered in that worktree's `app/.env`), then `make up` / `make reset` act only on that project. `make reset` refuses names that look like a deployment. Layout, migration, cleanup and local-file protection: [local workspace and worktrees](doc/content/development/workspace.md).
 
 ## Definition of Done
 
@@ -45,7 +45,7 @@ One git worktree per task. A second copy of the stack needs its own Compose proj
 
 - Java 21 and Spring Boot 4, constructor injection, explicit module API boundaries.
 - Keep domain logic independent of Spring/JPA/MQTT; use an injected `Clock` for time-sensitive logic.
-- Respect the [seven approved ADRs](doc/content/architecture/decisions/index.md). If a design choice changes, document the superseding decision and why.
+- Respect the accepted ADRs in the [decision index](doc/content/architecture/decisions/index.md) (the index lists which are superseded). If a design choice changes, document the superseding decision and why.
 - Test client isolation, concurrent booking consistency and idempotent external operations where relevant.
 - Keep test data synthetic. Never commit passwords, tokens, personal records or production data.
 

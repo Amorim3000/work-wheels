@@ -86,6 +86,7 @@ public class HubSteps {
                         metrics,
                         Clock.systemUTC(),
                         Duration.ofMinutes(5),
+                        // The lag metric is not asserted here, so it is recorded at once (WW-117).
                         Runnable::run);
     }
 

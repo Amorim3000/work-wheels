@@ -44,10 +44,16 @@ test('F3 held PUT on A, open B editor and type, then release', async ({ page, co
   const editB = page.getByRole('row', { name: /QA79R-B/ }).getByRole('button', { name: 'Edit' });
   await note(ti, 'B Edit button enabled while A held', String(await editB.isEnabled()));
   await note(ti, 'A form state while held', { count: await formA.count(), saveText: await formA.getByRole('button', { name: /Sav/ }).allInnerTexts() });
-  await editB.click();
+  // Revalidation (REVALIDATION.md step 5): the F3 fix disables the other Edit buttons while a save is in flight, so the
+  // switch is attempted only when it is possible. Only this step changed; the persisted-data oracle below did not.
+  const switchable = await editB.isEnabled();
+  ti.annotations.push({ type: 'F3 editor switch while A held', description: switchable ? 'possible' : 'blocked (Edit disabled)' });
   const formB = page.getByRole('form', { name: 'Edit QA79R-B' });
-  await formB.getByLabel('Model').fill('B-draft');
-  const before = { formBCount: await formB.count(), formBModel: await formB.getByLabel('Model').inputValue(), formACount: await formA.count() };
+  if (switchable) {
+    await editB.click();
+    await formB.getByLabel('Model').fill('B-draft');
+  }
+  const before = { formBCount: await formB.count(), formBModel: (await formB.count()) ? await formB.getByLabel('Model').inputValue() : null, formACount: await formA.count() };
   await note(ti, 'before release', before);
   await shot(page, ti, '1-before-release');
 
