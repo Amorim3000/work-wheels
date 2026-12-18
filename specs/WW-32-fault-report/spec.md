@@ -8,6 +8,8 @@
 
 **Scope of the first slice.** An employee reports a fault on a vehicle of their organization from "My mobility"; the report becomes a maintenance ticket through the same opening rules as an operator's or telemetry's ticket, and a blocking fault takes the vehicle out of service. **Not in this slice** (each needs bookings, which do not exist yet): moving the vehicle's future bookings (second half of AC2, WW-91 and WW-30) and telling a booking's owner when no equivalent vehicle exists (AC4). The trip "ending normally at a hub" in AC3 is WW-88.
 
+**Contradiction recorded on 2026-12-18.** The Jira text read today has seven criteria: since the D-04/R-4 decision (WW-107, PR #80), a recovery criterion sits between AC3 and AC4. When the vehicle cannot reach a hub safely, overtime stops once the fault is reported **and** the vehicle has stayed at the same GPS position for at least one minute; the deposit is released at operator closure; future bookings are reassigned as soon as the fault is known. This spec still follows the six criteria of 2026-12-13, and its AC numbers are those six. Only the last clause (immediate reassignment) is covered, by FR-005. Overtime and the deposit need trips (WW-87/WW-88) and overtime (WW-118); the stationary proof is WW-28. **Owner:** the Product Owner (Afonso) confirms the criterion and its Xray Test. This spec is updated before that part is implemented; nothing else is paused.
+
 ## Acceptance criteria and status
 
 | Criterion (Jira) | This slice | Evidence |
