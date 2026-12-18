@@ -95,7 +95,7 @@ Feature: Maintenance tickets for telemetry faults (US08)
 
   # R-4 (WW-107 / PR #80): telemetry v1 gains an optional GPS position; the recovery flow (WW-32) needs to know that a
   # vehicle stayed at one position for at least a minute after its fault was reported. These readings go through the
-  # MQTT contract parser before the inbound port, so the JSON field itself is covered. Precision: W28-D4 (pending PO).
+  # MQTT contract parser before the inbound port, so the JSON field itself is covered. Precision: W28-D4 (unchanged position, no tolerance in the specification).
 
   @TEST_WW-239 @R4
   Scenario: A vehicle that keeps reporting the same position counts as stationary a minute after the fault report

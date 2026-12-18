@@ -294,9 +294,10 @@ class JdbcLatestTelemetryStoreIT {
     }
 
     @Test
-    void w28d4AJitterOfOneMicrodegreeRestartsTheProofUntilThePoDecides() {
-        // W28-D4 is open: "same position" is exact equality at 6 decimals. If the PO picks a
-        // tolerance, this test changes with the decision and compares against a fixed reference.
+    void w28d4AJitterOfOneMicrodegreeRestartsTheProof() {
+        // W28-D4: the specification requires an unchanged position and gives no tolerance, so any
+        // change of the stored coordinates restarts the proof. A tolerance would be a new PO
+        // requirement; this test would then change and compare against a fixed reference.
         VehicleRef v = vehicle();
         store.upsertIfNewer(v.id(), at(v, T, HUB), T);
         var jitter =
