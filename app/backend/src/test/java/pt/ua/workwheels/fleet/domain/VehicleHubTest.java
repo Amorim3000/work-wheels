@@ -24,6 +24,7 @@ class VehicleHubTest {
                 Map.of("model", "M"),
                 organization,
                 hub,
+                null,
                 2L);
     }
 

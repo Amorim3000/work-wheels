@@ -30,6 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventEntity;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventJpaRepository;
+import pt.ua.workwheels.maintenance.application.TicketKindEffects;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
 import pt.ua.workwheels.maintenance.domain.BlockingSpan;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
@@ -443,7 +444,8 @@ class TicketResolutionApiIT {
                         releasesThenFails,
                         latestTelemetry,
                         java.time.Clock.systemUTC(),
-                        java.time.Duration.ofSeconds(50));
+                        java.time.Duration.ofSeconds(50),
+                        TicketKindEffects.NONE);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                         TenantContext.system(() ->

@@ -27,6 +27,7 @@ class VehicleLifecycleTest {
                 Map.of("model", "Urban"),
                 ORGANIZATION,
                 null,
+                null,
                 3L);
     }
 

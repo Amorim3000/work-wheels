@@ -238,9 +238,22 @@ public abstract class LifecycleITSupport {
         return whileHolding(take, calls, calls.size());
     }
 
+    /**
+     * As above, running {@code whileWaiting} once every call is waiting, before the holder ends.
+     */
+    protected List<MockHttpServletResponse> whileHolding(
+            Runnable take, List<Call> calls, Runnable whileWaiting) throws Exception {
+        return whileHolding(take, calls, calls.size(), whileWaiting);
+    }
+
     /** {@code blocked}: how many of the calls must be seen waiting before the holder ends. */
     protected List<MockHttpServletResponse> whileHolding(
             Runnable take, List<Call> calls, int blocked) throws Exception {
+        return whileHolding(take, calls, blocked, () -> {});
+    }
+
+    private List<MockHttpServletResponse> whileHolding(
+            Runnable take, List<Call> calls, int blocked, Runnable whileWaiting) throws Exception {
         CompletableFuture<Integer> taken = new CompletableFuture<>();
         CountDownLatch commit = new CountDownLatch(1);
         try {
@@ -271,6 +284,7 @@ public abstract class LifecycleITSupport {
                         Duration.ofSeconds(10));
             }
             boolean waited = waitsForTheHolder(holderPid, () -> blocked, Duration.ofSeconds(10));
+            whileWaiting.run();
             commit.countDown();
             try {
                 holding.get(30, TimeUnit.SECONDS);

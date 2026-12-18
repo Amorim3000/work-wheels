@@ -142,6 +142,14 @@ public class SecurityConfiguration {
                 .hasRole("TECHNICIAN")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/technician/tickets/*/history")
                 .hasRole("TECHNICIAN")
+                // WW-33: the fleet manager creates relocations; a technician only reads the ones
+                // assigned to them (decided by the subject in the service).
+                .requestMatchers(HttpMethod.POST, "/api/v1/relocations")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.GET, "/api/v1/relocations/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/relocations/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN")
                 // WW-32: an employee reports a fault on a vehicle of their organization (W32-D1);
                 // which vehicles count as theirs is decided by FaultReportService, not the route.
                 .requestMatchers(HttpMethod.POST, "/api/v1/fault-reports")

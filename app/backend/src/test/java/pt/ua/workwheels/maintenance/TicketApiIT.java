@@ -162,7 +162,8 @@ class TicketApiIT {
 
     @Test
     void ac1EveryKindIsAcceptedAndAnInvalidOneIsRefusedWithItsField() throws Exception {
-        for (String kind : List.of("REPAIR", "RELOCATION", "RECOVERY")) {
+        // WW-33: a relocation needs a route and is refused here (RelocationApiIT).
+        for (String kind : List.of("REPAIR", "RECOVERY")) {
             String vehicleId = vehicle(unique());
             MockHttpServletResponse ok =
                     send(

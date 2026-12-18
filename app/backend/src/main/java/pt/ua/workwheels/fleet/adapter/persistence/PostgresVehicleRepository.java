@@ -147,6 +147,7 @@ class PostgresVehicleRepository implements VehicleRepository {
         entity.setActive(vehicle.active());
         entity.setOrganizationId(vehicle.organizationId());
         entity.setCurrentHubId(vehicle.currentHubId());
+        entity.setRelocatingToHubId(vehicle.relocatingToHubId());
         // Replace only when different, so an unchanged edit does not bump the version.
         if (!entity.getAttributes().equals(vehicle.attributes())) {
             entity.getAttributes().clear();
@@ -164,6 +165,7 @@ class PostgresVehicleRepository implements VehicleRepository {
                 new HashMap<>(entity.getAttributes()),
                 entity.getOrganizationId(),
                 entity.getCurrentHubId(),
+                entity.getRelocatingToHubId(),
                 entity.getVersion());
     }
 }

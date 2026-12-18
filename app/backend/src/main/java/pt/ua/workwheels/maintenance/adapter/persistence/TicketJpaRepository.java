@@ -34,6 +34,10 @@ public interface TicketJpaRepository extends JpaRepository<TicketEntity, UUID> {
             "select count(t) > 0 from TicketEntity t where t.vehicleId = :vehicleId and t.status <> 'RESOLVED'")
     boolean existsUnresolved(@Param("vehicleId") UUID vehicleId);
 
+    @Query(
+            "select count(t) > 0 from TicketEntity t where t.vehicleId = :vehicleId and t.kind = 'RELOCATION' and t.status <> 'RESOLVED'")
+    boolean existsOpenRelocation(@Param("vehicleId") UUID vehicleId);
+
     @Query("select distinct t.vehicleId from TicketEntity t where t.status <> 'RESOLVED'")
     List<UUID> findVehicleIdsWithUnresolved();
 
