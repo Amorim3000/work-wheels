@@ -7,23 +7,32 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.api.QuotaUsageQuery;
+import pt.ua.workwheels.booking.application.CreateBooking;
 import pt.ua.workwheels.booking.application.ReassignmentSweep;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.maintenance.api.VehicleBookingsQuery;
@@ -40,6 +49,18 @@ import pt.ua.workwheels.support.TestTokens;
 @AutoConfigureMockMvc
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
 class CreateBookingIT {
+    @TestConfiguration
+    static class ControlledClockConfiguration {
+        static final Instant REFERENCE =
+                Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+
+        @Bean
+        @Primary
+        Clock bookingTestClock() {
+            return Clock.fixed(REFERENCE, ZoneOffset.UTC);
+        }
+    }
+
     @Autowired private MockMvc mvc;
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
@@ -48,6 +69,7 @@ class CreateBookingIT {
     @Autowired private VehicleBookingsQuery vehicleBookings;
     @Autowired private QuotaUsageQuery quotaUsage;
     @Autowired private ReassignmentSweep sweep;
+    @Autowired private CreateBooking createBooking;
 
     private OrganizationFixtures db;
     private Org org;
@@ -346,7 +368,8 @@ class CreateBookingIT {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.vehicle.id").value(vehicleId.toString()));
 
-        Instant exactHorizon = Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS);
+        Instant exactHorizon =
+                ControlledClockConfiguration.REFERENCE.plus(30, java.time.temporal.ChronoUnit.DAYS);
         mvc.perform(
                         post("/api/v1/bookings")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -371,6 +394,241 @@ class CreateBookingIT {
                                                 30)))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
+
+    @Test
+    void explicitReferenceIsImmediateAndFutureBoundaryIsFiveMinutes() throws Exception {
+        Instant reference = ControlledClockConfiguration.REFERENCE;
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId, "ELECTRIC_BIKE", reference.toString(), 30)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VEHICLE_UNAVAILABLE"));
+
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                reference.plusSeconds(299).toString(),
+                                                30)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.fields[0].field").value("start"));
+
+        fleet.registerIfAbsent(
+                "BK-BOUNDARY-" + UUID.randomUUID().toString().substring(0, 8),
+                "ELECTRIC_BIKE",
+                Map.of("model", "Boundary vehicle"),
+                org.id(),
+                hubId);
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                reference.plusSeconds(300).toString(),
+                                                30)))
+                .andExpect(status().isCreated());
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        bookingJson(
+                                                hubId,
+                                                "ELECTRIC_BIKE",
+                                                reference.plusSeconds(301).toString(),
+                                                30)))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void nonDefaultUseRulesControlBatteryAndArePersistedOnTheBooking() throws Exception {
+        db.system(() -> {
+            jdbc.sql(
+                            "UPDATE use_rules SET max_duration_minutes = 90, min_battery_percent = 30, "
+                                    + "turnaround_minutes = 20, no_show_minutes = 5, version = version + 1 "
+                                    + "WHERE organization_id = ?")
+                    .param(org.id())
+                    .update();
+            return null;
+        });
+        setBattery(vehicleId, 90);
+        db.system(() -> {
+            jdbc.sql(
+                            "UPDATE vehicle_telemetry_state SET observed_at = ?, received_at = ? WHERE vehicle_id = ?")
+                    .params(
+                            java.sql.Timestamp.from(
+                                    ControlledClockConfiguration.REFERENCE.minusSeconds(60)),
+                            java.sql.Timestamp.from(
+                                    ControlledClockConfiguration.REFERENCE.minusSeconds(60)),
+                            vehicleId)
+                    .update();
+            return null;
+        });
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", "now", 90)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VEHICLE_UNAVAILABLE"));
+
+        db.system(() -> {
+            jdbc.sql(
+                            "UPDATE vehicle_telemetry_state SET battery_percent = 25, observed_at = ?, received_at = ? "
+                                    + "WHERE vehicle_id = ?")
+                    .params(
+                            java.sql.Timestamp.from(
+                                    ControlledClockConfiguration.REFERENCE.minusSeconds(20)),
+                            java.sql.Timestamp.from(
+                                    ControlledClockConfiguration.REFERENCE.minusSeconds(20)),
+                            vehicleId)
+                    .update();
+            return null;
+        });
+        mvc.perform(
+                        post("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(bookingJson(hubId, "ELECTRIC_BIKE", "now", 90)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VEHICLE_UNAVAILABLE"));
+
+        db.system(() -> {
+            jdbc.sql("UPDATE vehicle_telemetry_state SET battery_percent = 30 WHERE vehicle_id = ?")
+                    .param(vehicleId)
+                    .update();
+            return null;
+        });
+        var accepted =
+                mvc.perform(
+                                post("/api/v1/bookings")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(bookingJson(hubId, "ELECTRIC_BIKE", "now", 90)))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        UUID bookingId =
+                UUID.fromString(
+                        com.jayway.jsonpath.JsonPath.read(
+                                accepted.getResponse().getContentAsString(), "$.id"));
+        var snapshot =
+                db.system(() ->
+                        jdbc.sql(
+                                        "SELECT rules_version, max_duration_min, min_battery_pct, no_show_min, blocked_until, no_show_deadline "
+                                                + "FROM booking WHERE id = ?")
+                                .param(bookingId)
+                                .query((rs, row) ->
+                                        new Object[] {
+                                            rs.getLong("rules_version"),
+                                            rs.getInt("max_duration_min"),
+                                            rs.getInt("min_battery_pct"),
+                                            rs.getInt("no_show_min"),
+                                            rs.getTimestamp("blocked_until").toInstant(),
+                                            rs.getTimestamp("no_show_deadline").toInstant()
+                                        })
+                                .single());
+        assertThat(snapshot[0]).isEqualTo(1L);
+        assertThat(snapshot[1]).isEqualTo(90);
+        assertThat(snapshot[2]).isEqualTo(30);
+        assertThat(snapshot[3]).isEqualTo(5);
+        Instant acceptedStart = ControlledClockConfiguration.REFERENCE;
+        assertThat(snapshot[4]).isEqualTo(acceptedStart.plusSeconds(110 * 60L));
+        assertThat(snapshot[5]).isEqualTo(acceptedStart.plusSeconds(5 * 60L));
+    }
+
+    @Test
+    void employeesInOneOrganizationCannotReadEachOthersBookings() throws Exception {
+        String peer = db.member(org.id(), org.defaultDepartment(), Role.EMPLOYEE);
+        String peerToken = TestTokens.token(peer, "work-wheels-employee");
+        Instant start = ControlledClockConfiguration.REFERENCE.plusSeconds(10_800);
+        String response =
+                mvc.perform(
+                                post("/api/v1/bookings")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                bookingJson(
+                                                        hubId,
+                                                        "ELECTRIC_BIKE",
+                                                        start.toString(),
+                                                        30)))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String id = com.jayway.jsonpath.JsonPath.read(response, "$.id");
+
+        mvc.perform(
+                        get("/api/v1/bookings/" + id)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + peerToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("BOOKING_NOT_FOUND"));
+        mvc.perform(
+                        get("/api/v1/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + peerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void concurrentRequestsWithSameIdempotencyKeyCommitOnceAndReplay() throws Exception {
+        Instant start = ControlledClockConfiguration.REFERENCE.plusSeconds(10_800);
+        var ready = new CountDownLatch(2);
+        var go = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var one = pool.submit(() -> idempotentCreate(start, ready, go));
+            var two = pool.submit(() -> idempotentCreate(start, ready, go));
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            go.countDown();
+            List<CreateBooking.Result> results =
+                    List.of(one.get(15, TimeUnit.SECONDS), two.get(15, TimeUnit.SECONDS));
+            assertThat(results.stream().filter(result -> !result.replayed())).hasSize(1);
+            assertThat(results.stream().filter(CreateBooking.Result::replayed)).hasSize(1);
+            assertThat(
+                            db.system(() ->
+                                    jdbc.sql(
+                                                    "SELECT count(*) FROM booking WHERE subject = ? AND start_at = ?")
+                                            .params(employee, java.sql.Timestamp.from(start))
+                                            .query(Long.class)
+                                            .single()))
+                    .isEqualTo(1L);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private CreateBooking.Result idempotentCreate(
+            Instant start, CountDownLatch ready, CountDownLatch go) throws Exception {
+        ready.countDown();
+        if (!go.await(10, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("Idempotency race was not released");
+        }
+        return TenantContext.call(
+                TenantContext.Scope.of(org.id()),
+                () ->
+                        createBooking.create(
+                                new CreateBooking.Command(
+                                        employee,
+                                        org.id(),
+                                        hubId,
+                                        "ELECTRIC_BIKE",
+                                        start.toString(),
+                                        30,
+                                        null,
+                                        "same-key")));
     }
 
     @Test
@@ -460,7 +718,7 @@ class CreateBookingIT {
     }
 
     @Test
-    void exactSixtyMinutePreviousBookingGapSwitchesToBatteryPriority() throws Exception {
+    void exactSixtyMinuteGapHasPriorityOverShorterGapRegardlessOfBattery() throws Exception {
         UUID higherBatteryVehicle = registerEbike("WW-BR20-HIGH");
         UUID thresholdVehicle = registerEbike("WW-BR20-THRESHOLD");
         Instant requestStart =
@@ -484,7 +742,7 @@ class CreateBookingIT {
                                                 requestStart.toString(),
                                                 30)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.vehicle.id").value(higherBatteryVehicle.toString()));
+                .andExpect(jsonPath("$.vehicle.id").value(thresholdVehicle.toString()));
     }
 
     @Test
@@ -549,7 +807,7 @@ class CreateBookingIT {
     }
 
     @Test
-    void eligibleFiveMinuteGapCanWinByBatteryWhenZeroTurnaroundAllowsIt() throws Exception {
+    void sixtyMinuteGapHasPriorityOverFiveMinuteGapWhenBothAreEligible() throws Exception {
         UUID fiveMinuteGap = registerEbike("WW-BR20-FIVE-ZERO");
         UUID sixtyMinuteGap = registerEbike("WW-BR20-SIXTY-LOW");
         Instant requestStart =
@@ -573,7 +831,7 @@ class CreateBookingIT {
                                                 requestStart.toString(),
                                                 30)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.vehicle.id").value(fiveMinuteGap.toString()));
+                .andExpect(jsonPath("$.vehicle.id").value(sixtyMinuteGap.toString()));
     }
 
     private UUID registerEbike(String prefix) {

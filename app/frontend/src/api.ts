@@ -17,6 +17,8 @@ export class ApiError extends Error {
     public code: string,
     /** 422 VALIDATION_FAILED: every invalid field (ADR 0016). */
     public fields: FieldError[] = [],
+    /** WW-30: what else could be booked, sent with a refused booking. */
+    public alternatives?: unknown,
     /** The whole problem document, for its extension members (for example `currentState`). */
     public problem: Record<string, unknown> = {},
   ) {
@@ -84,7 +86,7 @@ export async function api<T>(
   }
   if (!response.ok) {
     const problem = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
-    throw new ApiError(response.status, codeOf(data) ?? "ERROR", fieldsOf(data), problem);
+    throw new ApiError(response.status, codeOf(data) ?? "ERROR", fieldsOf(data), problem.alternatives, problem);
   }
   // A success that is not JSON (a misrouted or misbehaving proxy) must not reach callers as if it were data.
   if (data === UNPARSEABLE) throw new ApiError(response.status, "INVALID_RESPONSE");

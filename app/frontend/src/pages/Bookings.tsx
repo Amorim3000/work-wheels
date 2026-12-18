@@ -6,6 +6,11 @@ interface HubOption {
   name: string;
 }
 
+interface BookingAlternatives {
+  nextFreeStart: { start: string; end: string; vehicleCount: number } | null;
+  otherHubs: { hubId: string; name: string; distanceMeters: number; vehicleCount: number }[];
+}
+
 export interface BookingView {
   id: string;
   status: string;
@@ -53,6 +58,7 @@ export function Bookings() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<BookingView | null>(null);
+  const [alternatives, setAlternatives] = useState<BookingAlternatives | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -80,6 +86,7 @@ export function Bookings() {
     if (submitting || !hubId) return;
     setSubmitting(true);
     setError(null);
+    setAlternatives(null);
     setConfirmed(null);
     try {
       const key = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `bk-${Date.now()}`;
@@ -92,6 +99,9 @@ export function Bookings() {
       await load();
     } catch (err) {
       setError(formatBookingError(err));
+      if (err instanceof ApiError && err.alternatives && typeof err.alternatives === "object") {
+        setAlternatives(err.alternatives as BookingAlternatives);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -123,7 +133,10 @@ export function Bookings() {
         </label>
         <label>
           Start (now or ISO-8601)
-          <input value={start} onChange={(e) => setStart(e.target.value)} />
+          <input value={start} onChange={(e) => setStart(e.target.value)} aria-describedby="booking-start-help" />
+          <small id="booking-start-help">
+            Future starts must be at least 5 minutes away and no more than 30 days ahead.
+          </small>
         </label>
         <label>
           Duration (minutes)
@@ -142,6 +155,26 @@ export function Bookings() {
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+      {alternatives && (
+        <div aria-label="Booking alternatives" className="stack">
+          {alternatives.nextFreeStart && (
+            <p>
+              Next available time: {alternatives.nextFreeStart.start}.
+              <button type="button" onClick={() => setStart(alternatives.nextFreeStart!.start)}>
+                Use this time
+              </button>
+            </p>
+          )}
+          {alternatives.otherHubs.map((hub) => (
+            <p key={hub.hubId}>
+              {hub.name} ({hub.vehicleCount} vehicle{hub.vehicleCount === 1 ? "" : "s"} available)
+              <button type="button" onClick={() => setHubId(hub.hubId)}>
+                Use this hub
+              </button>
+            </p>
+          ))}
+        </div>
       )}
       {confirmed && (
         <p role="status">

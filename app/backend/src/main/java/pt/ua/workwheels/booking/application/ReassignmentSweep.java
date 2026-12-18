@@ -48,7 +48,9 @@ public class ReassignmentSweep {
                             systemReadOnlyTx.execute(status ->
                                     repository.findWithdrawnConfirmedBookings(
                                             now, cursorStart, cursorId)));
-            if (targets == null || targets.isEmpty()) return;
+            if (targets == null || targets.isEmpty()) {
+                return;
+            }
             for (BookingStore.ReassignableBooking target : targets) {
                 try {
                     reassignment.reassignBooking(target.organizationId(), target.id(), now);

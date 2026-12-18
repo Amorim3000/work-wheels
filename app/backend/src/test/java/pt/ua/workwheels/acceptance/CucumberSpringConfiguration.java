@@ -19,7 +19,12 @@ import pt.ua.workwheels.telemetry.support.MosquittoBroker;
  */
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
+@Import({
+    PostgresTestConfiguration.class,
+    TestJwtConfiguration.class,
+    FleetTestConfiguration.class,
+    AcceptanceClockConfiguration.class
+})
 public class CucumberSpringConfiguration implements IdentityProviderDoubles {
     /** WW-87/WW-88: the payment provider; the booking and billing jobs run when a step asks. */
     static final StripeStub STRIPE = new StripeStub();

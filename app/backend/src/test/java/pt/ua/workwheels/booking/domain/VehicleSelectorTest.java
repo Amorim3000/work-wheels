@@ -47,12 +47,12 @@ class VehicleSelectorTest {
     }
 
     @Test
-    void usesBatteryPriorityWhenAnyEligibleGapReachesSixtyMinutesAcrossTheWholeSet() {
+    void givesEverySixtyMinuteGroupCandidatePriorityOverShorterGaps() {
         var a = candidate("000000000001", "WW-A", 50, 90);
         var b = candidate("000000000002", "WW-B", 70, 40);
         var c = candidate("000000000003", "WW-C", 55, 85);
 
-        assertThat(VehicleSelector.rank(List.of(b, c, a)).getFirst()).isEqualTo(a);
+        assertThat(VehicleSelector.rank(List.of(b, c, a)).getFirst()).isEqualTo(b);
     }
 
     @Test
@@ -67,13 +67,35 @@ class VehicleSelectorTest {
         var b180_80 = candidate("000000000008", "WW-H", 180, 80);
         var a50_90_at60 = candidate("000000000009", "WW-I", 50, 90);
         var b60_40_at60 = candidate("000000000010", "WW-J", 60, 40);
+        var noPrevious25 =
+                new VehicleSelector.Candidate(
+                        UUID.fromString("00000000-0000-0000-0000-000000000011"),
+                        "WW-NONE",
+                        null,
+                        25,
+                        false);
+        var gap70_90 = candidate("000000000021", "WW-K", 70, 90);
+        var gap70_80 = candidate("000000000022", "WW-L", 70, 80);
+        var gap180_80 = candidate("000000000023", "WW-M", 180, 80);
 
         assertThat(VehicleSelector.rank(List.of(a30_90, b50_40)).getFirst()).isEqualTo(b50_40);
-        assertThat(VehicleSelector.rank(List.of(a50_90, b60_40)).getFirst()).isEqualTo(a50_90);
+        assertThat(VehicleSelector.rank(List.of(a50_90, b60_40)).getFirst()).isEqualTo(b60_40);
         assertThat(VehicleSelector.rank(List.of(a70_90, b180_40)).getFirst()).isEqualTo(a70_90);
         assertThat(VehicleSelector.rank(List.of(a70_80, b180_80)).getFirst()).isEqualTo(b180_80);
         assertThat(VehicleSelector.rank(List.of(a50_90_at60, b60_40_at60)).getFirst())
-                .isEqualTo(a50_90_at60);
+                .isEqualTo(b60_40_at60);
+        assertThat(VehicleSelector.rank(List.of(noPrevious25, b50_40)).getFirst())
+                .isEqualTo(noPrevious25);
+        assertThat(
+                        VehicleSelector.rank(
+                                        List.of(
+                                                noPrevious25,
+                                                candidate("000000000024", "WW-70-90", 70, 90)))
+                                .getFirst())
+                .isEqualTo(candidate("000000000024", "WW-70-90", 70, 90));
+        assertThat(VehicleSelector.rank(List.of(gap70_90, b180_40)).getFirst()).isEqualTo(gap70_90);
+        assertThat(VehicleSelector.rank(List.of(gap70_80, gap180_80)).getFirst())
+                .isEqualTo(gap180_80);
     }
 
     @Test
@@ -86,7 +108,7 @@ class VehicleSelectorTest {
         assertThat(VehicleSelector.rank(List.of(gap58Battery90, gap59Battery40)).getFirst())
                 .isEqualTo(gap59Battery40);
         assertThat(VehicleSelector.rank(List.of(gap61Battery40, gap59Battery90)).getFirst())
-                .isEqualTo(gap59Battery90);
+                .isEqualTo(gap61Battery40);
     }
 
     @Test
@@ -98,7 +120,7 @@ class VehicleSelectorTest {
                         Duration.ofMinutes(60),
                         100,
                         true);
-        var freshLower = candidate("000000000018", "WW-FRESH", 20, 40);
+        var freshLower = candidate("000000000018", "WW-FRESH", 60, 40);
 
         assertThat(VehicleSelector.rank(List.of(staleHigh, freshLower)).getFirst())
                 .isEqualTo(freshLower);

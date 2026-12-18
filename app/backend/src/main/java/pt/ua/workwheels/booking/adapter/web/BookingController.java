@@ -21,6 +21,7 @@ import pt.ua.workwheels.booking.application.BookingValidationException;
 import pt.ua.workwheels.booking.application.CreateBooking;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingStatus;
+import pt.ua.workwheels.iam.Identity;
 import pt.ua.workwheels.organization.api.TenantContext;
 
 @RestController
@@ -88,7 +89,7 @@ public class BookingController {
         CreateBooking.Result result =
                 createBooking.create(
                         new CreateBooking.Command(
-                                authentication.getName(),
+                                Identity.subject(authentication),
                                 orgId,
                                 body.hubId(),
                                 body.type(),
@@ -144,18 +145,23 @@ public class BookingController {
         UUID orgId = TenantContext.current().organizationId();
         List<BookingResponse> items =
                 repository
-                        .listMine(orgId, authentication.getName(), parsedStatus, limit, offset)
+                        .listMine(
+                                orgId,
+                                Identity.subject(authentication),
+                                parsedStatus,
+                                limit,
+                                offset)
                         .stream()
                         .map(BookingResponse::from)
                         .toList();
-        long total = repository.countMine(orgId, authentication.getName(), parsedStatus);
+        long total = repository.countMine(orgId, Identity.subject(authentication), parsedStatus);
         return new BookingListResponse(items, total);
     }
 
     @GetMapping("/{id}")
     public BookingResponse getOne(Authentication authentication, @PathVariable UUID id) {
         return repository
-                .findByIdForOwner(id, authentication.getName())
+                .findByIdForOwner(id, Identity.subject(authentication))
                 .map(BookingResponse::from)
                 .orElseThrow(() ->
                         new BookingNotFoundException("BOOKING_NOT_FOUND", "Booking not found"));

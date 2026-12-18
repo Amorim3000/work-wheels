@@ -32,7 +32,7 @@ Rules: `domain` depends on nothing; `application` does not depend on `adapter`; 
 | `QuotaPolicy.peak(existing, requested)` | intervals of the department overlapping the request | max simultaneity `m` | BR2. Accept if `m + 1 <= effective`. Peak is evaluated at the request start and at each existing start inside it |
 | `RefusalClassifier.classify(quotaExceeded, excluded)` | quota result and the `excluded` map of `AssignResult` | `QUOTA_EXCEEDED`, `OVERLAP` or `VEHICLE_UNAVAILABLE` | FR-008; one place for create, WW-31, WW-87 |
 | `BookingDeadlines.noShowDeadline(start, end, noShow)` | | instant | BR21; WW-31 recomputes with it, WW-87 reads the column |
-| `Availability.assign` → `VehicleSelector.rank(eligible)` | eligible vehicles with raw previous `end_at` gap and battery | one global order: gap/battery if no eligible gap >=60 min; otherwise battery/gap for all; identifier/id final ties | BR20 decision 2026-12-16; shared by create and reassignment |
+| `Availability.assign` → `VehicleSelector.rank(eligible)` | eligible vehicles with raw previous `end_at` gap and battery | group >=60 min or unlimited first (battery/gap), then group <60 min (gap/battery); identifier/id final ties | BR20 revision 2, PO decision 2026-12-16; supersedes revision 1; shared by create and reassignment |
 
 Quota is computed in Java from the overlapping rows (`booking_quota` index returns only those) so PIT can mutate it; SQL does not hold the rule. The single instant predicate `status IN ('CONFIRMED','STARTED') AND start_at <= t < quota_end` is one SQL fragment shared by the enforcement query and the usage read.
 
