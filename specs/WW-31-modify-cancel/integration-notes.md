@@ -47,3 +47,20 @@ Paths are relative to `app/backend/src/main/java/pt/ua/workwheels/` on the inspe
 5. Ownership/tenant/active-trip protection (AC3/AC4), concurrent operations and real PostgreSQL, then make verify and relevant E2E; Xray split/import by QA with genuine evidence. Human review and acceptance remain mandatory.
 
 No feature implementation, test run, or branch composition was performed by this review.
+
+## Verification of the integration risks (2026-12-18, AI-assisted: Claude Code)
+
+Run on a throwaway detached checkout of `WW-87-88-implementation` at `40711785`, real PostgreSQL (Testcontainers). The two probe tests were not committed to any branch. Result: 2 run, 2 failed, so both risks are **confirmed defects** in `BookingCancellation.cancelAllOf` on #162. Owner of the fix: WW-87/88. Neither is fixed here.
+
+| Probe | Set-up | Expected | Observed |
+|---|---|---|---|
+| Release of another person's reservation | A colleague's booking of vehicle V is in its open window (V `RESERVED`); the person being deactivated has a booking of V tomorrow; call `cancelBookingsWithoutTrip` | V stays `RESERVED` | V becomes `AVAILABLE` |
+| Deadlock | The person has two bookings whose id order is the reverse of their vehicle id order; a second transaction locks the two vehicles in ascending id order (the statement create uses), taking the second while the batch waits for the first | both commit | PostgreSQL `deadlock detected` (the victim in this run was the second transaction) |
+
+Consequence for WW-31: `cancelOne` must not reuse the batch loop as it is. The shared step needs all bookings locked ascending, then all vehicles ascending, then the writes, and a release only when no other `CONFIRMED` booking of the vehicle has `start_at <= now`.
+
+## Further findings on the same date
+
+- #162 does not contain the last WW-30 commits (`12ddb510` to `20191f75`). Among what differs: the 5-minute minimum lead in `BookingRequestPolicy` and the newer BR20 ranking in `VehicleSelector`. Building `ChangeBooking` on #162 alone would use the older rules.
+- A trial merge of the two heads (`git merge-tree`) reports content conflicts in `VehicleWithdrawnListener`, `BookingController`, `ReassignmentSweep`, `CucumberSpringConfiguration`, `app/compose.yml` and `app/frontend/src/api.ts`.
+- The last row of the approval table in `spec.md` ("Q1–Q22 | Approved: yes (A)") contradicts `review-questions.md`, where Q9 to Q13, Q15(b), Q16, Q21 and Q14/Q22 are still open. Treat those as open until their owners answer.
