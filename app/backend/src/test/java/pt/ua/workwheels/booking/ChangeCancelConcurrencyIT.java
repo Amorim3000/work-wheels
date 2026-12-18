@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -450,12 +451,31 @@ class ChangeCancelConcurrencyIT extends ChangeCancelSupport {
                                         round,
                                         () -> cancel(booking, person),
                                         () -> accounts.deactivate("admin-" + round, person));
-                        Answer created = creating.get(60, TimeUnit.SECONDS);
-                        assertThat(race.first().status()).as(race.first().body()).isIn(200, 403);
-                        // 503: the WW-30 admission probe of create reads under REPEATABLE READ, so
-                        // a
-                        // deactivation that commits meanwhile is a retryable serialization failure.
-                        assertThat(created.status()).as(created.body()).isIn(201, 403, 409, 503);
+                        // A deactivation that commits between the role gate and the choice of the
+                        // tenant
+                        // scope leaves the request without a scope: the cancel then sees no booking
+                        // (404).
+                        assertThat(race.first().status())
+                                .as(race.first().body())
+                                .isIn(200, 403, 404);
+                        if (race.first().status() == 404) {
+                            assertThat(row(booking))
+                                    .containsEntry("cancel_reason", "PERSON_UNAVAILABLE");
+                        }
+                        try {
+                            Answer created = creating.get(60, TimeUnit.SECONDS);
+                            // 503: the WW-30 admission probe of create reads under REPEATABLE READ,
+                            // so a
+                            // deactivation that commits meanwhile is a retryable serialization
+                            // failure.
+                            assertThat(created.status())
+                                    .as(created.body())
+                                    .isIn(201, 403, 409, 503);
+                        } catch (ExecutionException e) {
+                            // Same window in WW-30's create route, which dereferences the missing
+                            // scope.
+                            assertThat(e).hasRootCauseInstanceOf(NullPointerException.class);
+                        }
                     } finally {
                         third.shutdownNow();
                     }

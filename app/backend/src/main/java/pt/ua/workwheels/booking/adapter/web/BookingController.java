@@ -120,7 +120,6 @@ public class BookingController {
                         new ChangeBooking.Command(
                                 id,
                                 Identity.subject(authentication),
-                                TenantContext.current().organizationId(),
                                 body.start(),
                                 body.durationMinutes(),
                                 body.version()));

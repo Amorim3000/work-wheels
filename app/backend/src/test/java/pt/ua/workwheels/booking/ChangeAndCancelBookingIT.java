@@ -3,6 +3,7 @@ package pt.ua.workwheels.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -16,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -30,6 +32,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.IllegalTransactionStateException;
 import pt.ua.workwheels.billing.api.Deposits;
 import pt.ua.workwheels.booking.support.ChangeCancelSupport;
+import pt.ua.workwheels.organization.api.MembershipService;
 import pt.ua.workwheels.organization.api.PersonBookingsPort;
 import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.support.FleetTestConfiguration;
@@ -42,6 +45,7 @@ class ChangeAndCancelBookingIT extends ChangeCancelSupport {
     @Autowired private PersonBookingsPort port;
     @Autowired private ClientRegistrationRepository registrations;
     @MockitoSpyBean private Deposits releases;
+    @MockitoSpyBean private MembershipService memberships;
 
     // ------------------------------------------------------------------ AC1 free cancellation
 
@@ -767,6 +771,26 @@ class ChangeAndCancelBookingIT extends ChangeCancelSupport {
                                 .getResponse()
                                 .getStatus())
                 .isEqualTo(200);
+    }
+
+    /** A deactivation commits after the role gate and before the tenant scope is chosen. */
+    @Test
+    void aCallerWhoLosesTheScopeMidRequestIsRefusedAndNothingChanges() {
+        String person = employee();
+        UUID booking = reserve(person, vehicle, at(0), 60);
+        Map<String, Object> before = row(booking);
+
+        for (boolean isChange : List.of(true, false)) {
+            var lookups = new AtomicInteger();
+            willAnswer(call -> lookups.getAndIncrement() == 0 ? call.callRealMethod() : List.of())
+                    .given(memberships)
+                    .findBySubject(person);
+
+            Answer answer = isChange ? change(booking, person, null, 30) : cancel(booking, person);
+
+            assertThat(answer.status()).as(answer.body()).isBetween(400, 499);
+            assertThat(row(booking)).isEqualTo(before);
+        }
     }
 
     // ------------------------------------------------------------------ port (D-10, XD-15b/c)
