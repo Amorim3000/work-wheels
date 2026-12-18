@@ -112,6 +112,13 @@ Added a deterministic 50-booking provider-failure soak: create and confirm each 
 
 Supersedes the status of "Review corrections" below; applies to WW-87 and WW-88. Written by Claude Code (Claude Opus 5.5) at the assignee's request; not an independent review.
 
+**Third merge (`8eed46b`, WW-29, WW-32, WW-241, WW-83).**
+
+- Our migrations move up by one, because WW-29's `V23__booking_quota_by_end` reached `main` first. They are now V24 `trip_and_ledger`, V25 `one_active_trip_per_subject` and V26 `trip_vehicle_swap_marker`. The SQL is unchanged. A local build or database that already has the old V23 to V25 needs `mvn clean` and a fresh database.
+- WW-32 moves bookings on a background thread when the reason is `BLOCKED`. A return with a blocking ticket publishes that reason, so `EndTripConcurrencyIT` now waits for the move. It waits at most 10 s, as WW-32's own test does, and the expected result did not change (`96d6277`).
+- The WW-29 test double `InMemoryBookings` now implements this branch's `BookingStore` methods.
+- Full local `make verify` at `8eed46b`: 1375 unit tests passed. Integration and Cucumber passed 1735 of 1736; the one failure was the test above, fixed in `96d6277`. After the fix, `EndTripConcurrencyIT` passed 13 of 13, `FaultReportBookingMoveIT` 4 of 4 and `TripLifecycleIT` 6 of 6.
+
 **Base.** `origin/main` merged twice: at `f791d12` (WW-91, WW-13, WW-24, WW-33, WW-240, WW-128) and at `39f738e`, once WW-30 booking reached `main`. Decisions taken while merging:
 
 - `HubVehicles.lockByIds(hub, type, additionalIds)` stays abstract. The `main` version had a default that ignored the additional ids, which would drop the lock on a swapped vehicle at trip start.
