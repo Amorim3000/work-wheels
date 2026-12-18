@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Approver: none. Matches [test-design/oracle-matrix.md](test-design/oracle-matrix.md) (85 scenarios, 14 proposed atomic Tests). Test status: **designed** only; nothing implemented, executed, approved or imported to Xray. Xray keys are those existing in Jira on 2026-12-13 (read-only); no key is invented. `TBD-new (split of WW-46)` marks a Test that does not exist yet; the feature tags it `@TEST_TBD-new-split-of-WW-46-<n>`. These placeholders are for test design only: QA creates the real Tests and every tag is renamed to its key before the file is copied under `app/`; `xray-preflight.py` needs real keys before merge to main.
+> Status: Draft / Pending independent approval. Approver: none. The table below maps the **designed** Tests; nothing is approved or imported to Xray and no key is invented. What was implemented and executed, per designed row, is in the section at the end.
 
 # Traceability: WW-31
 
@@ -28,3 +28,17 @@ WW-46 has 6 scenarios for 5 Jira ACs (not labelled split-per-AC): sc1 to AC1, sc
 ## Repository story vs Jira
 
 `doc/content/requirements/user-stories/us11.md` has 7 criteria: 1 to AC1; 2 and 3 and 7 to AC2; 4 to AC3; 5 to AC4; 6 to AC5. Jira is the baseline; the repository text is not edited by this story.
+
+## Executed automation (2026-12-18, local, AI-assisted; not a QA validation)
+
+| Designed row | Automated by |
+|---|---|
+| 1, 10 | `ChangeAndCancelBookingIT` (cancel, replay, open window), Cucumber `@AC1`, `@AC5`, `ChangeCancelConcurrencyIT` C1 |
+| 2 to 6 | `ChangeAndCancelBookingIT` (change, swap, buffer, quota, maximum, horizon, input), `BookingChangeDomainTest`, Cucumber `@AC2` |
+| 8 | `ChangeAndCancelBookingIT.aTripInProgressIsNeitherCancelledNorChanged`, Cucumber `@AC3` |
+| 9 | `ChangeAndCancelBookingIT` (other person, other organization, roles, CSRF), Cucumber `@AC4` |
+| 11, 12 | `ChangeCancelConcurrencyIT` C2 to C14 |
+| 13 | `ChangeAndCancelBookingIT` deposit and provider-outage tests (Stripe stub) |
+| 14 | `ChangeAndCancelBookingIT` port tests, `BatchCancellationIT`, `BookingCancellationTest` |
+
+Not automated: the full PICT matrix, designed scenarios beyond these (the 85-scenario feature was not executed as written), F5 (process restart), I-2 and I-7 as separate cases.

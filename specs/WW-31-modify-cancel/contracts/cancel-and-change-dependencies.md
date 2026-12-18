@@ -1,5 +1,7 @@
 > Status: **Consumer view of contracts owned by other stories or modules. Draft / Pending independent approval.** Approver: none. Full text lives with the owner. This is the original consumer contract with PO corrections; inspect [integration-notes.md](../integration-notes.md) for what now exists on upstream branches and which compatibility confirmations remain.
 
+**2026-12-18:** contracts 1 to 9, 12 and 13 exist in the composed base (WW-30 `20191f75` + WW-87/88 `40711785`) and were reused; the "Status" column below is the planning state. Excluded-booking parameters (3 and 4) were added by WW-31 to the shared code.
+
 # What WW-31 needs from others
 
 | # | Contract | Owner (story / person) | What WW-31 requires | Status | If missing |

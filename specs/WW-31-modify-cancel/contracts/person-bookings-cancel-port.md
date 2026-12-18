@@ -1,4 +1,4 @@
-> Status: **Consumer view of a contract owned by WW-30. Draft / Pending independent approval.** Approver: none. The port is declared by `organization` (WW-22, WW-86; Francisco Correia). The single adapter `booking.adapter.PersonBookingsAdapter`, the service `booking.application.BookingCancellation` (`cancelAllOf`) and the lock set are specified in branch `WW-30-booking`, `specs/WW-30-booking/contracts/booking-ports.md`. This story ships no adapter.
+> Status: **Consumer view of a contract owned by WW-30. Draft / Pending independent approval.** Approver: none. The port and the single adapter come from WW-30 and WW-87/88; WW-31 adds no adapter. Implemented on 2026-12-18: `cancelOne` shares the per-booking step with `cancelAllOf`, and `cancelAllOf` now locks every vehicle in ascending order before writing and keeps a reservation that belongs to another open booking (commit `6afdd545`). The port still uses `ACCOUNT_DEACTIVATED`/`START_FAILED` for a `STARTING` attempt, not the `BOOKING_CANCELLED` of the table below.
 
 # `PersonBookingsPort.cancelBookingsWithoutTrip`: what WW-31 adds and tests
 

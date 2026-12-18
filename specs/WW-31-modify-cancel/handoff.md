@@ -1,33 +1,43 @@
-> Status: **Draft / Pending independent approval.** Approver: none. Specification only; nothing implemented.
+> Status: **Draft / Pending independent approval.** Approver: none. Implemented and tested locally; not accepted.
 
 # Handoff: WW-31 Modify or cancel a booking
 
+## Authorization
+
+On 2026-12-18 Francisco authorized implementing WW-31 before the formal approvals. This is **not** PO approval of `spec.md`/`plan.md`, not QA approval of the oracles and not acceptance. The QA Manual §2.3 gate is therefore still open and blocks the merge.
+
+## State
+
 | Item | Value |
 |---|---|
-| Worktree / branch | `worktrees/WW-31-modify-cancel`, `WW-31-modify-cancel` |
-| Base | `origin/main` 20e7711 (contains no `booking`, `billing`, hubs, rules, departments, accounts) |
-| Needs before code | WW-30 (branch `WW-30-booking`, `specs/WW-30-booking/`: booking table, `Availability`, `VehicleSelector`, `RefusalClassifier`, `BookingDeadlines`, `BookingCancellation.cancelAllOf` and the single port adapter); Francisco's stack (WW-105 `VehicleHubs`/hubs, WW-23 `UseRulesApi`, WW-22 `bookingDepartmentOf` and `PersonBookingsPort`, WW-86 `account`); fleet A1, A2, A8 and `AccountGuard` (A5), listed in WW-30 `contracts/required-api-additions.md`. For trip parts: branch `WW-87-start-use`, `specs/WW-87-start-use/contracts/{billing-ledger-and-deposits,trip-lifecycle,fleet-vehicle-effects}.md`. Contract text for `Availability`: branch `WW-29-availability-search`, `contracts/availability-query.md`. Exact SHAs are **not** pinned here: record them at the start of implementation (open item) |
-| Implementation order | build order WW-30 (first PR merges first, ArchUnit) then {WW-29, WW-31, WW-87} then WW-88; WW-85 independent. WW-31 trip-related parts after WW-87 |
-| Documents | spec.md (what), plan.md (how, lock order §3), research.md, data-model.md, contracts/ (REST contract; port consumer view; dependencies), quickstart.md, test-strategy.md, traceability.md (matches test-design/oracle-matrix.md), review-questions.md, tasks.md, checklists/requirements.md, test-design/ (independent design, 85 scenarios, designed only; its README lists the changes after the author's review fixes of 2026-12-13 and the corrections after the independent reviews) |
-| Omitted | none |
-| Approvals needed | Checkpoint 1 (QA Manual §2.3): independent PO approval of spec/plan and independent QA approval of revised oracles pending. PO decisions Q1–Q8, Q15(a), Q17–Q20 recorded from PR #124. Outstanding technical Q9–Q13, Q15(b), Q16, Q21 and QA Q14/Q22. See [integration-notes.md](integration-notes.md) for verified source reuse; no implementation or test execution. |
-| Known risks | plan.md §9 |
-| Checks to run when implementing | `make test`, `make integration`, `make frontend-build` (only if UI is added), `make verify`; `make docs-build` for docs |
-| How the folder was created | by hand (`mkdir specs/WW-31-modify-cancel`); `create-new-feature.sh` was not run to avoid any branch change |
+| Branch | `WW-31-modify-cancel`, stacked on `WW-31-integration-base` (temporary, never merged) |
+| Reused code | `WW-30-booking` `20191f75` (#123) and `WW-87-88-implementation` `40711785` (#162), composed in merge `efc94ca0` |
+| Delivered | `PATCH /api/v1/bookings/{id}`, `POST /api/v1/bookings/{id}/cancel`, correction of two batch-cancel defects (`6afdd545`), tests |
+| Not delivered | frontend (Q17), trip extension (Q2), manager cancel (Q20) |
+| Open tasks | see the unticked lines of [tasks.md](tasks.md) |
+| Open decisions | [review-questions.md](review-questions.md): Q9–Q13, Q15(b), Q16, Q21, Q14, Q22 and four findings of the implementation |
 
-## Limits of the author
+## Checks
 
-The sibling specs (WW-30, WW-87, WW-29) were aligned by the cross-story rulings of 2026-12-13, not read line by line after their own fixes; WW-88 and WW-91 were not read. Remaining assumptions are in review-questions.md. Stripe behaviour is not verified (billing's contract). No code, test or doc build was run. Jira, ADRs and official docs were not touched.
+`make verify` on `ec6e7fe5` (local, 2026-12-18): exit 0. Lint, 982 unit tests, 1303 integration and Cucumber tests (0 failures, 0 skipped), 266 frontend tests and build, simulator, scripts, promtool and strict docs build. Maven ran with `-Dmaven.repo.local` pointing outside `~/.m2`. Not run: PIT, PICT, k6, E2E browser tests. CI results are on the PR.
+
+Negative controls: removing the reservation guard, the self-exclusion of the queries, or the batch lock order each made the corresponding tests fail; the code was restored afterwards.
+
+## Before merge
+
+1. PO approval of spec and plan; QA approval of the oracles.
+2. Answers to the open questions.
+3. Xray Tests for WW-31 and one `@TEST_<key>` per scenario of `booking-change-cancel.feature`. **Merging without them breaks the Xray import on `main`.**
+4. #123 and #162 merged first; then update this branch from `main`, retarget the PR and re-run the checks.
+5. Human review.
+
+The Jira issue was not read in these sessions (no Jira access); the sources were the repository documents and PR #124.
 
 ## AI assistance and sign-off (qa/handoff-contract.md §3, §4)
 
 | Item | Value |
 |---|---|
-| Tool and model | an AI agent wrote and revised this package (tool and model name: to be filled in by the human submitter; not guessed here) |
-| What it produced | spec, plan, contracts and the feature of `test-design/` (the latter by a separate agent run, designed only) |
-| Independent review | pending; human dispositions to be recorded in the PR |
+| Tool and model | Claude Code, Claude Sonnet 5.5 (implementation, tests, this update). Earlier documents: the package of 2026-12-13 (tool not recorded) and `integration-notes.md` of 18 December (ChatGPT) |
+| What it produced | Java code and tests of WW-31, the batch-cancel fix, document updates |
+| Independent review | Codex (`gpt-6-luna`, high): one P1 finding, "replacement vehicles are not considered", rejected as false positive (`lockByIds` locks the whole hub/type set plus the given ids; `anEquivalentVehicleTakesOverWhenTheCurrentOneIsTaken` passes). Human disposition: pending |
 | Sign-off | pending; never filled in by the author or an agent |
-
-## Not done in this phase
-
-No implementation, no `/speckit-implement`, no executed tests, no Xray changes, no Jira or official-doc edits. Nothing is approved. `specs/README.md` is not edited here (no I4 PR updates it); a row for this folder is added when the spec is merged. Requests for others (Xray corrections for OVERLAP, XD-14 amendment, CORS) are in review-questions.md, not done.

@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval.** Approver: none. WW-31 adds no table, no column and no migration. The `booking` table, its columns, CHECKs and indexes are defined once, in branch `WW-30-booking`, `specs/WW-30-booking/data-model.md`; this file only says what WW-31 reads and writes and which invariants it relies on.
+> Status: **Draft / Pending independent approval.** Approver: none. Confirmed by the implementation of 2026-12-18: no table, column or migration was added. The `booking` table is defined once, by WW-30.
 
 # Data model: WW-31
 
@@ -48,7 +48,7 @@ Refused: change on `CANCELLED`/`RELEASED`/`STARTED`/window open; cancel on `RELE
 ## Pure domain signatures (no Spring, no JPA; planned)
 
 ```
-Booking.cancel(Instant now, CancelReason reason) -> Cancelled | AlreadyCancelled | Refused(IN_PROGRESS | RELEASED | ALREADY_USED)
-Booking.reschedule(Instant now, Interval requested, RuleValues current, VehicleId chosen) -> Rescheduled | Refused(CANCELLED | RELEASED | IN_PROGRESS | WINDOW_OPEN | ALREADY_USED)
+Booking.cancel(now, reason) -> Booking            // WW-30; refusals and replay are decided by the application
+Booking.reschedule(vehicleId, identifier, usage, blockedUntil, noShowDeadline, Terms) -> Booking   // CONFIRMED only
 ```
 `Booking.cancel` is WW-30's method; WW-31 uses it. Availability, quota and vehicle choice are decided by the application layer and passed in; the domain only guards state and invariants.

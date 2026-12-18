@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval.** Original preparation: Francisco Correia, 2026-12-13. Updated 2026-12-18 to record the PO decisions on PR #124. Individual decisions are approved; this spec, plan and revised test oracles still require independent approval. No WW-31 implementation or execution is claimed.
+> Status: **Draft / Pending independent approval.** Original preparation: Francisco Correia, 2026-12-13. Updated 2026-12-18. Individual PO decisions on PR #124 are approved; this spec, the plan and the QA oracles are **not**. Implemented on 2026-12-18 under an explicit development authorization from Francisco (see [handoff.md](handoff.md)); that authorization is **not** PO, oracle or QA approval.
 
 # Feature Specification: WW-31 — Modify or cancel a booking
 
@@ -267,4 +267,4 @@ Cucumber scenarios per Jira AC with `@REQ_WW-31`; unit tests on the pure domain 
 | This spec and plan | Draft / Pending independent approval; approver: none. Checkpoint 1 (QA Manual §2.3): the Product Owner approves spec.md and plan.md; QA approves the test oracles; the AI author, the story assignee approving their own proposals, and the co-preparing developer do not count as approval. Who the independent Product Owner is: pending. |
 | D-09, D-10, P-4, D-14, D-17 | Recorded in PR #80, merged |
 | XD-09, XD-15b, XD-15c; Q1, Q2, Q6–Q8, Q15(a), Q17–Q20 | Individual PO decisions recorded; QA approval still pending |
-| Q1–Q22 | Approved: yes (A) |
+| Q9–Q13, Q15(b), Q16, Q21 (engineering); Q14, Q22 (QA) | **Open.** The implementation follows the proposals in [review-questions.md](review-questions.md); none is approved |
