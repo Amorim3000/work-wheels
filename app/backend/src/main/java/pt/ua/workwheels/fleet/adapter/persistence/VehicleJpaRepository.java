@@ -23,6 +23,9 @@ public interface VehicleJpaRepository extends JpaRepository<VehicleEntity, UUID>
     @Query("select v from VehicleEntity v where lower(v.identifier) = lower(:identifier)")
     Optional<VehicleEntity> findByIdentifier(@Param("identifier") String identifier);
 
+    @Query("select v.organizationId from VehicleEntity v where v.id = :id")
+    Optional<UUID> findOrganizationIdById(@Param("id") UUID id);
+
     List<VehicleEntity> findAllByOrderByIdentifierAsc();
 
     List<VehicleEntity> findByOrganizationIdOrderByIdentifierAsc(UUID organizationId);

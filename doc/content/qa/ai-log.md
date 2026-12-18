@@ -249,6 +249,21 @@ An Opus 5.5 agent that did not write the code reviewed WW-35 at commit `e8532e0`
 
 **Product Owner decisions of 2026-12-09 (Afonso Amorim, PR #106 comment), applied on 2026-12-10:** `ASSIGNED -> IN_PROGRESS -> RESOLVED` is mandatory, so `resolve-from-assigned` was removed. A vehicle leaves `MAINTENANCE` only with no unresolved blocking ticket and proper confirmation that the fault was fixed; missing or stale telemetry is not proof, and activation never removes a maintenance restriction, so `release-fault-reading=FRESH_ONLY` was removed (an old reading of a blocking fault still blocks). Whether a fresh reading is also required for a telemetry-reported fault is asked on the PR.
 
+## 14. WW-91 implementation (2026-12-12)
+
+Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #114, asked by the implementer, on a specification that was still not approved (§2.3). Four read-only subagents (concurrency, security, architecture, test quality) and one Codex review checked it. Nothing here is a human approval; every disposition stays **pending**.
+
+| ID | Finding | Outcome | Disposition |
+|---|---|---|---|
+| W91-F-01 | History time was taken before the fleet read, so a retried maintenance move could record an earlier time with a later version | fixed: fleet stamps the entry when it writes it | pending |
+| W91-F-02 | Removal code described a deadlock with hub placement that cannot happen (placement locks only the hub) | removed | pending |
+| W91-F-03 | Listeners of `VehicleWithdrawn` need their own transaction, and the contract did not say so | documented; delivery to `@TransactionalEventListener` is tested | pending |
+| W91-F-04 | Gaps in tests: system actor, seed path, exact actor and values, stale removal, overlapping confirmations, lock waits matched any waiter | tests added or tightened | pending |
+| W91-F-05 | Organization-scoped reads of the history would expose operator identities and ticket ids | documented in the contract; no consumer exists | pending, WW-90 |
+| W91-F-06 | No consumer moves bookings or recovers lost events (Codex, P1) | not fixed: WW-30 does not exist | pending, needs WW-30 |
+| W91-F-07 | A retired, still allocated vehicle can be placed at a hub | not changed: WW-105 behaviour, open question | pending |
+| W91-F-08 | A telemetry fault reading can fail and be redelivered when a lifecycle operation overlaps it | not changed, documented in the handoff | pending |
+
 ## 14. WW-26 self-review (2026-12-07)
 
 Claude Code (Sonnet 5.5, one agent in its own worktree) wrote WW-26 (fleet operator dashboard) on branch `WW-26-operator-fleet-dashboard` (renamed from `WW-26-operator-dashboard` by the coordinator), from the WW-116 head. The owner delegated the open choices ("pick what you find most fit, but make it easy to change later"); they are decisions W26-D1 to W26-D12 in `specs/WW-26-operator-dashboard/spec.md`, none confirmed by the Product Owner. The findings below come from the author's own review of its diff, not from an independent reviewer; the independent review is still to be done. Nothing here is approved: dispositions stay **pending** until a person decides. No push, no merge, no Jira change, no Xray result.

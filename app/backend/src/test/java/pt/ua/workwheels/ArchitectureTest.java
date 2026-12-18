@@ -197,6 +197,18 @@ class ArchitectureTest {
                             "pt.ua.workwheels.telemetry.adapter..",
                             "pt.ua.workwheels.telemetry.config..");
 
+    // WW-91, decision E1: fleet asks about tickets through its own VehicleTicketGuard port, and
+    // tells booking through an event: neither arrow ever points out of fleet.
+    @ArchTest
+    static final ArchRule fleetDoesNotDependOnMaintenanceOrBooking =
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels.fleet..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "pt.ua.workwheels.maintenance..", "pt.ua.workwheels.booking..");
+
     @ArchTest
     static final ArchRule applicationLayersDoNotDependOnAdapters =
             noClasses()

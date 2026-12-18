@@ -33,7 +33,7 @@ class PostgresTicketRepository implements TicketRepository {
     private static final String UNRESOLVED_INDEX = "uq_ticket_unresolved";
 
     /** First key of the advisory lock: "maintenance, per vehicle" (ASCII "WWMV"). */
-    private static final int VEHICLE_LOCK = 0x57574D56;
+    static final int VEHICLE_LOCK = 0x57574D56;
 
     private final TicketJpaRepository jpa;
     private final TicketEventJpaRepository events;

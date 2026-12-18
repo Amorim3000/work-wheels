@@ -68,9 +68,10 @@ class PostgresVehicleRepository implements VehicleRepository {
 
     @Override
     public Optional<Vehicle> findByIdForUpdate(UUID id) {
-        // Lock the row without touching an entity this transaction may already hold, then read it:
-        // a locking read of a versioned entity would insist on the version it cached, and fail if
-        // another writer committed in between.
+        // The caller's transaction may have read this vehicle already (telemetry finds it by
+        // identifier first). Lock the row without touching that entity, then read it: a locking
+        // read of a versioned entity would insist on the version it cached, and fail if another
+        // writer committed while it waited.
         entityManager
                 .createNativeQuery("SELECT id FROM vehicle WHERE id = ?1 FOR NO KEY UPDATE")
                 .setParameter(1, id)
@@ -80,6 +81,11 @@ class PostgresVehicleRepository implements VehicleRepository {
                     entityManager.refresh(entity);
                     return toDomain(entity);
                 });
+    }
+
+    @Override
+    public Optional<UUID> organizationOf(UUID id) {
+        return jpa.findOrganizationIdById(id);
     }
 
     @Override

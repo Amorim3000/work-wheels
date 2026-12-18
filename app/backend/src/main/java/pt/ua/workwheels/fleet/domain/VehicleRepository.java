@@ -40,6 +40,9 @@ public interface VehicleRepository {
      */
     List<VehicleStatus> findAllStatuses();
 
+    /** The organization only, without loading the vehicle (a later locked read must be fresh). */
+    Optional<UUID> organizationOf(UUID id);
+
     /** Vehicles per hub, in any state; hubs without vehicles are absent. */
     Map<UUID, Integer> countByHub(Collection<UUID> hubIds);
 

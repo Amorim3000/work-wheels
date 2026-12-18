@@ -37,6 +37,10 @@ class FlywayUpgradeIT {
         return flywayAs(POSTGRES.getUsername(), POSTGRES.getPassword(), schema, target);
     }
 
+    private static final String BASELINES =
+            "SELECT string_agg(to_state || '/' || to_active || '/' || vehicle_version || ':' || actor_kind, ','"
+                    + " ORDER BY vehicle_id) FROM vehicle_lifecycle_change WHERE cause = 'BASELINE' AND from_state IS NULL";
+
     private static Flyway flywayAs(String user, String password, String schema, String target) {
         return Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), user, password)
@@ -100,7 +104,7 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(18);
+        assertThat(result.migrationsExecuted).isEqualTo(19);
     }
 
     @Test
@@ -156,7 +160,7 @@ class FlywayUpgradeIT {
         var result = flywayAs(user, password, schema, "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(9); // V10 to V18
+        assertThat(result.migrationsExecuted).isEqualTo(10); // V10 to V19
         assertThat(
                         scalar(
                                 schema,
@@ -165,10 +169,12 @@ class FlywayUpgradeIT {
                                         + " FROM ticket_event"))
                 .as("one OPENED row each; initial values only for the ticket that never changed")
                 .isEqualTo("OPENED:0:ines.duarte:P2:true,OPENED:0:ines.duarte:-:-");
+        // V19 (WW-91): the back-fill also sees the vehicles under a non-superuser owner.
+        assertThat(scalar(schema, BASELINES)).isEqualTo("MAINTENANCE/false/0:SYSTEM");
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV18() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV19() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -191,7 +197,7 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(14); // V5 to V18
+        assertThat(result.migrationsExecuted).isEqualTo(15); // V5 to V19
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -201,6 +207,14 @@ class FlywayUpgradeIT {
         assertThat(scalar("upgrade", "SELECT state FROM vehicle WHERE identifier = 'WW-OLD-2'"))
                 .isEqualTo("MAINTENANCE");
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle_attribute")).isEqualTo("1");
+        // V19 (WW-91): one BASELINE per vehicle with its values at the upgrade, no invented past.
+        assertThat(scalar("upgrade", BASELINES))
+                .isEqualTo("RESERVED/false/3:SYSTEM,MAINTENANCE/false/0:SYSTEM");
+        assertThat(
+                        scalar(
+                                "upgrade",
+                                "SELECT relrowsecurity::text || relforcerowsecurity::text FROM pg_class WHERE relname = 'vehicle_lifecycle_change' AND relnamespace = 'upgrade'::regnamespace"))
+                .isEqualTo("truetrue");
         assertThat(scalar("upgrade", "SELECT role FROM membership WHERE subject = 'sub-1'"))
                 .isEqualTo("FLEET_MANAGER");
         assertThat(

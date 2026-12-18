@@ -33,3 +33,5 @@
 - Every user report blocks the vehicle: easy to abuse and lowers availability for cosmetic issues.
 - Reading the latest state from the time-series history instead of a table: slower on the booking path, more complex with compressed history, and the history does not hold the derived state or last-seen time.
 - Flagging, instead of reassigning, bookings of a deactivated vehicle: the system can solve it without the user.
+
+**Implementation status (2026-12-12, WW-91, in review).** Activation, deactivation, retirement and removal confirmation exist, and every change of state or flag is kept in an append-only history that the KPI work can read. Moving or notifying bookings and "an inactive vehicle is never offered" are pending (WW-29, WW-30).

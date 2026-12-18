@@ -154,6 +154,14 @@ public class SecurityConfiguration {
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
                 .hasRole("FLEET_MANAGER")
+                // WW-91 lifecycle operations: fleet manager only (contract C1).
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/vehicles/*/activate",
+                        "/api/v1/vehicles/*/deactivate",
+                        "/api/v1/vehicles/*/retire",
+                        "/api/v1/vehicles/*/confirm-removal")
+                .hasRole("FLEET_MANAGER")
                 // WW-105 initial placement and hub management: fleet manager only (D-WW105-17).
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*/current-hub")
                 .hasRole("FLEET_MANAGER")
