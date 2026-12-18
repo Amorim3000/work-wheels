@@ -10,9 +10,9 @@
 
 | Criterion | This slice | Evidence |
 |---|---|---|
-| AC1 — below the organization's minimum battery, the vehicle stays AVAILABLE and is not offered | **not started**: blocked by WW-23 (minimum per organization) and booking search (WW-30) | — |
-| AC2 — blocking fault: UNDER_MAINTENANCE and one unresolved ticket with its SLA; cosmetic: ticket only; future booking moved | **done except the booking move** (WW-30) | `TelemetryFaultTicketIT.ac2…`, `TelemetryFaultTicketsTest.ac2…` |
-| AC3 — same message, redelivery or same timestamp has no second effect | **done** (the booking half waits for WW-30) | `TelemetryFaultTicketIT.ac3…`, `TelemetryServiceTest.ww28ARepeatedOrOlderReading…` |
+| AC1 — below the organization's minimum battery, the vehicle stays AVAILABLE and is not offered | **done** (T009, 2026-12-18): telemetry changes no state for a low battery; search and booking for a start now exclude a battery below the organization's `min_battery_percent` (WW-23 rules, WW-29/WW-30 `Availability`); a future start is not filtered, as the battery may recover | `TelemetryBookingIT.ac1…` (2), feature `@AC1` (`@TEST_WW-43`) |
+| AC2 — blocking fault: UNDER_MAINTENANCE and one unresolved ticket with its SLA; cosmetic: ticket only; future booking moved | **done** (booking move since T010: `VehicleWithdrawn(BLOCKED)`, WW-32 #167) | `TelemetryFaultTicketIT.ac2…`, `TelemetryFaultTicketsTest.ac2…`, `TelemetryBookingIT.ac2…`, feature `@AC2` |
+| AC3 — same message, redelivery or same timestamp has no second effect | **done**, booking half included (T010) | `TelemetryFaultTicketIT.ac3…`, `TelemetryServiceTest.ww28ARe…`, `TelemetryBookingIT.ac3…` |
 | AC4 — a message older than the stored reading is ignored | **done** | `TelemetryFaultTicketIT.ac4…` |
 | AC5 — a fault that disappears keeps the vehicle restricted until its ticket is resolved | **done** (release rule of WW-35) | `TelemetryFaultTicketIT.ac5…` |
 | AC6 — offline vehicle, battery-drop and movement-without-trip alerts | **not started** (W28-D3) | — |
