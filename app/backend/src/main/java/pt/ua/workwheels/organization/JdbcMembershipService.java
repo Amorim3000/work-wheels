@@ -161,6 +161,17 @@ public class JdbcMembershipService implements MembershipService {
                                 "The requested organization is outside the caller's tenant"));
     }
 
+    @Override
+    public boolean isDeactivated(String subject) {
+        return inSystemScope(() ->
+                jdbc.sql(
+                                        "SELECT count(*) FROM account WHERE subject = ? AND status = 'DEACTIVATED'")
+                                .param(subject)
+                                .query(Long.class)
+                                .single()
+                        > 0);
+    }
+
     /**
      * First sign-in after an invitation, before any tenant is known: a system-scope transaction
      * bounded to the invitation named by the verified token and to the token's subject (research

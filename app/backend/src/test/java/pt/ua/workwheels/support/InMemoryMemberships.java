@@ -129,6 +129,12 @@ public class InMemoryMemberships implements MembershipService {
         return memberships.getOrDefault(subject, List.of());
     }
 
+    /** The fixed personas are all active. */
+    @Override
+    public boolean isDeactivated(String subject) {
+        return false;
+    }
+
     @Override
     public List<Membership> findByRole(Role role) {
         return memberships.values().stream()

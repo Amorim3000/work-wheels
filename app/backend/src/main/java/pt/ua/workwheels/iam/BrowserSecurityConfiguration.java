@@ -1,5 +1,6 @@
 package pt.ua.workwheels.iam;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -33,7 +34,10 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
 import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.web.client.RestClient;
@@ -62,7 +66,8 @@ public class BrowserSecurityConfiguration {
             @Value("${work-wheels.security.business-role-authority:CLAIMS_AND_MEMBERSHIPS}")
                     BusinessRoleAuthority authority,
             // The claims of a session are those of its sign-in; 8 h is the Authentik session.
-            @Value("${work-wheels.security.browser-session-max-age:PT8H}") Duration sessionMaxAge)
+            @Value("${work-wheels.security.browser-session-max-age:PT8H}") Duration sessionMaxAge,
+            @Value("${server.servlet.session.cookie.secure:true}") boolean secureCookie)
             throws Exception {
         var authorizationRequests =
                 new DefaultOAuth2AuthorizationRequestResolver(
@@ -73,6 +78,12 @@ public class BrowserSecurityConfiguration {
         var logoutHandler = new OidcClientInitiatedLogoutSuccessHandler(registrations);
         logoutHandler.setPostLogoutRedirectUri(publicUrl + "/login");
         logoutHandler.setDefaultTargetUrl("/login");
+
+        // A refused person leaves the identity provider too and comes back to the message; both
+        // addresses are registered in the Authentik blueprint.
+        var refusedHandler = new OidcClientInitiatedLogoutSuccessHandler(registrations);
+        refusedHandler.setPostLogoutRedirectUri(publicUrl + "/login?error");
+        refusedHandler.setDefaultTargetUrl("/login?error");
 
         // The CSRF token lives in the server-side session, so the browser holds no cookie readable
         // by scripts (Sonar S3330).
@@ -91,7 +102,15 @@ public class BrowserSecurityConfiguration {
                 // handler because the SPA echoes the endpoint's value.
                 .csrf(csrf ->
                         csrf.csrfTokenRepository(csrfTokens)
-                                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+                                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                                // Without a session there is no cookie authentication to forge: the
+                                // rules answer 401, and no session is created to hold a token.
+                                .requireCsrfProtectionMatcher(request ->
+                                        CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)
+                                                && request.getSession(false) != null))
+                // The SPA always lands on /app: no refused request is remembered, so a call without
+                // a credential leaves no session behind.
+                .requestCache(cache -> cache.disable())
                 .authorizeHttpRequests(authorize -> {
                     // Browser chain only: the bearer chain neither needs nor serves a CSRF token.
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/csrf").permitAll();
@@ -104,10 +123,14 @@ public class BrowserSecurityConfiguration {
                                 .tokenEndpoint(
                                         endpoint -> endpoint.accessTokenResponseClient(tokenClient))
                                 .successHandler(
-                                        profileRecordingSuccess(
+                                        refusingDeactivated(
                                                 memberships,
-                                                new ProvisionedJwtConverter(
-                                                        memberships, authority)))
+                                                secureCookie,
+                                                refusedHandler,
+                                                profileRecordingSuccess(
+                                                        memberships,
+                                                        new ProvisionedJwtConverter(
+                                                                memberships, authority))))
                                 .failureHandler((request, response, exception) -> {
                                     // The reason (invalid state, token exchange, ID-token
                                     // validation) is for operators; the browser only learns that
@@ -160,8 +183,54 @@ public class BrowserSecurityConfiguration {
                 .addFilterBefore(
                         new ProvisionedSessionFilter(
                                 new ProvisionedJwtConverter(memberships, authority), sessionMaxAge),
-                        org.springframework.security.web.csrf.CsrfFilter.class)
+                        CsrfFilter.class)
                 .build();
+    }
+
+    /**
+     * WW-85 AC5 (PO decision W85-Q9, option B): a deactivated account cannot sign in, even while
+     * the identity provider still accepts its password because the deactivation has not reached it.
+     * Asked before anything else happens to the account. A status that cannot be read refuses as
+     * well. The session the callback created ends here and the one of the identity provider right
+     * after, or "Sign in" would silently bring the same person back. The browser only learns that
+     * the sign-in failed.
+     */
+    private static AuthenticationSuccessHandler refusingDeactivated(
+            MembershipService memberships,
+            boolean secureCookie,
+            LogoutSuccessHandler refused,
+            AuthenticationSuccessHandler accepted) {
+        return (request, response, authentication) -> {
+            if (maySignIn(memberships, authentication)) {
+                accepted.onAuthenticationSuccess(request, response, authentication);
+                return;
+            }
+            SecurityContextHolder.clearContext();
+            var session = request.getSession(false);
+            if (session != null) {
+                session.invalidate();
+            }
+            var expired = new Cookie("ww_session", "");
+            expired.setPath("/");
+            expired.setHttpOnly(true);
+            expired.setSecure(secureCookie);
+            expired.setMaxAge(0);
+            response.addCookie(expired);
+            refused.onLogoutSuccess(request, response, authentication);
+        };
+    }
+
+    private static boolean maySignIn(MembershipService memberships, Authentication authentication) {
+        try {
+            if (memberships.isDeactivated(Identity.subject(authentication))) {
+                LOG.warn("Browser sign-in refused: the account is deactivated");
+                return false;
+            }
+            return true;
+        } catch (RuntimeException e) {
+            LOG.error("Browser sign-in refused: the account status could not be read", e);
+            return false;
+        }
     }
 
     /**
@@ -169,8 +238,8 @@ public class BrowserSecurityConfiguration {
      * account for the admin list (WW-86 Q16, proposal A), then the user lands on /app. Best effort:
      * a failure is logged and never blocks the sign-in.
      */
-    private static org.springframework.security.web.authentication.AuthenticationSuccessHandler
-            profileRecordingSuccess(MembershipService memberships, ProvisionedJwtConverter gate) {
+    private static AuthenticationSuccessHandler profileRecordingSuccess(
+            MembershipService memberships, ProvisionedJwtConverter gate) {
         var landing =
                 new org.springframework.security.web.authentication
                         .SimpleUrlAuthenticationSuccessHandler("/app");

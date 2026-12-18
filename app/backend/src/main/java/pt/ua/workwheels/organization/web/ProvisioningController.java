@@ -1,5 +1,6 @@
 package pt.ua.workwheels.organization.web;
 
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -36,7 +37,17 @@ class ProvisioningController {
             @NotBlank @Size(max = 120) String name,
             @NotNull Role role,
             UUID organizationId,
-            UUID departmentId) {}
+            UUID departmentId) {
+        /**
+         * An invitation states who gets access, so a field outside this contract refuses the whole
+         * request (400) instead of being dropped (WW-85, PO decision). Only here: the rest of the
+         * API keeps ignoring unknown fields.
+         */
+        @JsonAnySetter
+        void refuseUnknownField(String name, Object value) {
+            throw new IllegalArgumentException("Unknown field in an invitation");
+        }
+    }
 
     record OrganizationRequest(@NotBlank @Size(max = 120) String name) {}
 

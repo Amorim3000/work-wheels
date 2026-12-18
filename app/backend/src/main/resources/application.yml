@@ -47,6 +47,8 @@ work-wheels:
     client-secret: ${OIDC_CLIENT_SECRET:unset}
     audience: ${OIDC_AUDIENCE:work-wheels-api}
     allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
+    # A browser session ends this long after its sign-in, however active (WW-85); 8 h is also the Authentik session.
+    browser-session-max-age: ${WW_SESSION_MAX_AGE:8h}
     # WW-86 WW86-D01: MEMBERSHIPS grants business roles from local memberships alone (a role added by an admin applies
     # from the next request). It depends on the ADR 0014 amendment, not approved yet, so the default stays the rule in
     # force: CLAIMS_AND_MEMBERSHIPS (Authentik claim and local membership). ADMIN needs both in either mode.
