@@ -174,7 +174,6 @@ public class AvailabilityService {
                         request.start(),
                         request.startsNow(),
                         rules.minBatteryPercent(),
-                        eligibleTypes,
                         Availability.EligibilityMode.LIVE);
         Availability.AssignResult assigned = Availability.assign(assignRequest, facts);
 
