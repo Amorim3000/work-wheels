@@ -321,7 +321,7 @@ function VehicleTable({
               <td role="cell" data-label="Type">
                 {own(VEHICLE_TYPES, v.type) ?? label(v.type)}
               </td>
-              <td role="cell" data-label="Model">
+              <td role="cell" data-label="Model" className="can-wrap">
                 {v.attributes[MODEL]}
               </td>
               <td role="cell" data-label="State">
@@ -331,7 +331,7 @@ function VehicleTable({
                 {v.active ? "Yes" : "No"}
               </td>
               {orgName && (
-                <td role="cell" data-label="Organization">
+                <td role="cell" data-label="Organization" className="can-wrap">
                   {orgName(v.organizationId)}
                 </td>
               )}

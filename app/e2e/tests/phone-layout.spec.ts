@@ -27,25 +27,28 @@ async function vehicleWithTicket(request: any, token: string) {
 test.describe('on a 360 px phone', () => {
   test.use({ viewport: PHONE });
 
-  test('WW-241 AC1, WW-242 AC1: every fleet section fits the screen and the menu shows every section', async ({ browser, page, request }) => {
+  test('WW-241 AC1, WW-242 AC1: every fleet section fits the screen and the menu is one dropdown with every section', async ({ browser, page, request }) => {
     const manager = await personaSession(browser, 'FLEET_MANAGER');
     await vehicleWithTicket(request, manager.token);
     await manager.context.close();
     await signInAs(page, 'FLEET_MANAGER');
     const menu = page.getByRole('navigation', { name: 'Fleet sections' });
+    const picker = menu.getByRole('combobox', { name: 'Section' });
+
+    // The desktop links are not shown (nor in the accessibility tree) on a phone; the dropdown is.
+    await expect(menu.getByRole('link')).toHaveCount(0);
+    await expect(picker).toBeVisible();
+    expect((await picker.boundingBox())!.height, 'the dropdown is a touch target').toBeGreaterThanOrEqual(44);
+    await expect(picker.locator('option')).toHaveText(FLEET_SECTIONS);
 
     for (const name of FLEET_SECTIONS) {
-      await menu.getByRole('link', { name }).click();
+      await picker.selectOption({ label: name });
       await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+      await expect(picker.locator('option:checked')).toHaveText(name);
       await page.waitForLoadState('networkidle');
       expect(await overflow(page), `${name}: the page must not scroll sideways`).toBeLessThanOrEqual(0);
-
-      for (const section of FLEET_SECTIONS) {
-        const box = (await menu.getByRole('link', { name: section }).boundingBox())!;
-        expect(box.x, `${section} link starts on screen`).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width, `${section} link ends on screen`).toBeLessThanOrEqual(PHONE.width);
-        expect(box.height, `${section} link is a touch target`).toBeGreaterThanOrEqual(44);
-      }
+      const box = (await picker.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
     }
   });
 
@@ -103,7 +106,7 @@ test.describe('on a 360 px phone', () => {
 test.describe('on a desktop', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('WW-243 AC3, WW-242 AC2, AC3: the tables keep their columns and the menu marks the current section', async ({ browser, page, request }) => {
+  test('WW-243 AC3, WW-242 AC2, AC3: the tables keep their columns, the Edit action is not cut, and the menu marks the current section', async ({ browser, page, request }) => {
     const manager = await personaSession(browser, 'FLEET_MANAGER');
     const identifier = await vehicleWithTicket(request, manager.token);
     await manager.context.close();
@@ -116,7 +119,15 @@ test.describe('on a desktop', () => {
     const tops = await Promise.all(cells.map(async (c) => Math.round((await c.boundingBox())!.y)));
     expect(new Set(tops).size, 'one line per vehicle: every cell on the same row').toBe(1);
 
+    // The last column (Edit) is not cut by the panel: the table fits and its wrapper does not scroll.
+    const edit = row.getByRole('button', { name: `Edit ${identifier}` });
+    const wrap = page.getByRole('main').locator('.table-wrap').filter({ hasText: identifier });
+    const [e, w] = [(await edit.boundingBox())!, (await wrap.boundingBox())!];
+    expect(e.x + e.width, 'Edit ends inside the table area').toBeLessThanOrEqual(w.x + w.width);
+    expect(await wrap.evaluate((d) => d.scrollWidth - d.clientWidth), 'the table does not scroll sideways').toBeLessThanOrEqual(0);
+
     const menu = page.getByRole('navigation', { name: 'Fleet sections' });
+    await expect(menu.getByRole('combobox')).toHaveCount(0);
     const current = menu.getByRole('link', { name: 'Vehicles' });
     await expect(current).toHaveAttribute('aria-current', 'page');
     // Not by colour alone: the current section also carries a bar and a heavier weight.

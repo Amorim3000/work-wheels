@@ -359,7 +359,14 @@ a {
   text-align: left;
   padding: 0.55rem 0.6rem;
   border-bottom: 1px solid var(--line);
-  white-space: nowrap;
+}
+/* Free-text cells (.can-wrap: a model, an organization name) may wrap so the row fits its panel and the last column
+   (Edit) is never cut by the panel's scroll edge. Codes, states and actions keep one line. */
+@media (min-width: 521px) {
+  .table th,
+  .table td:not(.can-wrap) {
+    white-space: nowrap;
+  }
 }
 .table th {
   font-size: 0.75rem;
@@ -462,6 +469,18 @@ button.small {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* WW-242: the dropdown replaces the links below 760 px only. */
+.section-picker {
+  display: none;
+}
+.section-picker select {
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  font-weight: 600;
+  color: var(--brand-dark);
+  border-color: var(--brand);
+}
 .eyebrow {
   margin: 0.25rem 0.7rem 0.5rem;
   font-size: 0.7rem;
@@ -506,27 +525,16 @@ button.small {
     grid-template-columns: 1fr;
     gap: 1rem;
   }
-  /* WW-242: on a narrow screen every section stays visible: a grid of buttons that wraps, never a hidden scroll strip. */
+  /* WW-242: on a narrow screen the sections are one native dropdown; the link list is the desktop menu. */
   .sidenav {
     position: static;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
-    gap: 0.4rem;
     padding: 0;
   }
-  .sidenav a {
-    justify-content: center;
-    text-align: center;
-    background: #fff;
-    border: 1px solid var(--line);
-  }
-  .sidenav a[aria-current] {
-    border-color: var(--brand);
-    background: #e3f3f1;
-    box-shadow: inset 0 -3px 0 var(--brand);
-  }
-  .sidenav a[aria-current]::before {
+  .sidenav > a {
     display: none;
+  }
+  .section-picker {
+    display: block;
   }
   .eyebrow {
     display: none;
