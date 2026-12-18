@@ -433,3 +433,24 @@ The agent approved and merged nothing. When Nuno asked it to approve and merge #
 - 2 agent errors (QS-F-37, QS-F-39). Both were caught by CI before merge, and neither reached `main`.
 - Negative controls run: 5 (QS-F-35, QS-F-36, QS-F-39, and two for QS-F-42).
 - PRs opened by the agent at Nuno's request: #164, #165, #166, #167, #168 and #169 (draft). All are reviewed and merged by humans.
+
+## 19. QA session, late evening: review of #162 (WW-87/WW-88), the oracle review and the Xray split (2026-12-18)
+
+Claude Code (Opus 5.5, the same session as §15 to §18) reviewed #162 at `f0273984` at Nuno's request. It read the code and all 210 test-design scenarios, and ran one temporary probe IT (deleted after the run). The review comments are advisory and were posted at Nuno's request as "Comment", never as an approval or a change request. The agent then drafted, also at Nuno's request:
+- the oracle corrections and the Xray split in #173, into Afonso's branch;
+- the Jira Tests WW-249 to WW-265.
+
+Nuno ran the approval and merge of #127 himself. The dispositions below are Nuno's (2026-12-18).
+
+| ID | Finding | Check and evidence | Class | Disposition |
+|---|---|---|---|---|
+| QR-162-01 | `TripStartService` rechecks battery and freshness at activation, which contradicts PO decision Q-23 item 2 and test-design A2.13 | Code read (`activate` → `assignUsableVehicle` → `TripStartPolicy.usableBattery`); `TripStartIT#aVehicleLostDuringPaymentIsReplacedOrTheDepositIsReleased` asserts the refusal | true, blocker | accepted: Nuno Costa (2026-12-18); sent to the author on #162 |
+| QR-162-02 | A payment that finishes after the booking end gives a 500 (`planned end must follow actual start`) | Reproduced with a temporary IT (`ZzReviewLateActivationIT`, deleted after the run): `IllegalArgumentException` → 500 | true, should-fix | accepted: Nuno Costa (2026-12-18); sent to the author; whether to refuse or start with zero minutes is the PO's decision |
+| QR-162-03 | `app/frontend/tsconfig.tsbuildinfo` (a build artifact) was committed | `git diff --stat` of #162 | true, nit | accepted: Nuno Costa (2026-12-18) |
+| QR-162-04 | The spec, plan and test oracles of WW-87/88 are still "Draft, Approver: none" while the code is ready for merge | File headers read; AGENTS.md approval gates | question, author | accepted: Nuno Costa (2026-12-18); asked of the author on #162 |
+| QR-162-05 | The `PAYMENT_REFUSED` and `PAYMENT_PENDING` answers lack `bookingId`, `canRetryUntil` and `retryAfterSeconds`, which `trip-start-api.md` requires | Code read of `TripExceptionHandler#trip` and grep (no `canRetryUntil` anywhere). HTTP not run | true, should-fix | accepted: Nuno Costa (2026-12-18); sent to the author on #162 |
+
+**Measures for §6.6 (this part):**
+- 5 code findings on #162, 1 of them reproduced by a probe test.
+- The full read of the test design found 10 oracles contradicted by a contract, a PO decision or the design itself. QA corrected them in #173.
+- 17 Xray Tests were created to replace the umbrellas WW-94 and WW-95.
