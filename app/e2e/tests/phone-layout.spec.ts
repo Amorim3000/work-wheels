@@ -196,7 +196,7 @@ test.describe('on a desktop', () => {
 test.describe('on a small laptop', () => {
   test.use({ viewport: { width: 1024, height: 768 } });
 
-  test('WW-241: with several row actions (Edit, Activate, Retire) the vehicle table still fits its panel', async ({ browser, page, request }) => {
+  test('WW-241: with several row actions (Edit, Activate, Retire) the vehicle table still fits its panel, and WW-246: they stack evenly', async ({ browser, page, request }) => {
     const manager = await personaSession(browser, 'FLEET_MANAGER');
     const identifier = await vehicleWithTicket(request, manager.token);
     await manager.context.close();
@@ -206,5 +206,11 @@ test.describe('on a small laptop', () => {
     await expect(wrap).toBeVisible();
     expect(await wrap.evaluate((d) => d.scrollWidth - d.clientWidth), 'the table does not scroll sideways').toBeLessThanOrEqual(0);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
+    // WW-246: too narrow for one line, so the actions stack in one column of equal-width buttons, never split unevenly.
+    const boxes = await Promise.all((await page.getByRole('main').getByRole('row').filter({ hasText: identifier }).getByRole('button').all())
+      .map(async (b) => (await b.boundingBox())!));
+    expect(boxes.length, 'Edit, Activate and Retire').toBeGreaterThanOrEqual(3);
+    expect(new Set(boxes.map((b) => Math.round(b.y))).size, 'one button per line').toBe(boxes.length);
+    expect(new Set(boxes.map((b) => `${Math.round(b.x)}:${Math.round(b.width)}`)).size, 'same left edge and width').toBe(1);
   });
 });
