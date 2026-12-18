@@ -1,0 +1,248 @@
+[
+ {
+  "round": 1,
+  "version": "limit",
+  "extreme statements": 47,
+  "mix": {
+   "load average": 13.3,
+   "requests": 994,
+   "med": 72,
+   "p95": 195,
+   "p99": 415,
+   "correct": 0.9938692098092643,
+   "no next start": 0.15,
+   "p95 of empty": 470
+  },
+  "empty": {
+   "load average": 16.6,
+   "requests": 916,
+   "med": 201,
+   "p95": 334,
+   "p99": 1043,
+   "correct": 0.6827133479212254,
+   "no next start": 0.2554585152838428
+  },
+  "extreme-1": {
+   "load average": 15.6,
+   "requests": 212,
+   "med": 186,
+   "p95": 221,
+   "p99": 241,
+   "correct": 1
+  },
+  "extreme-50": {
+   "load average": 18.9,
+   "requests": 912,
+   "med": 217,
+   "p95": 355,
+   "p99": 1171,
+   "correct": 1
+  },
+  "backend errors": 0
+ },
+ {
+  "round": 1,
+  "version": "nolimit",
+  "extreme statements": 123,
+  "mix": {
+   "load average": 14.6,
+   "requests": 995,
+   "med": 66,
+   "p95": 173,
+   "p99": 523,
+   "correct": 1,
+   "no next start": 0,
+   "p95 of empty": 364
+  },
+  "empty": {
+   "load average": 16.0,
+   "requests": 911,
+   "med": 197,
+   "p95": 610,
+   "p99": 1952,
+   "correct": 1,
+   "no next start": 0
+  },
+  "extreme-1": {
+   "load average": 10.3,
+   "requests": 239,
+   "med": 140,
+   "p95": 310,
+   "p99": 384,
+   "correct": 1
+  },
+  "extreme-50": {
+   "load average": 16.2,
+   "requests": 651,
+   "med": 964,
+   "p95": 3227,
+   "p99": 5395,
+   "correct": 1
+  },
+  "backend errors": 0
+ },
+ {
+  "round": 2,
+  "version": "nolimit",
+  "extreme statements": 124,
+  "mix": {
+   "load average": 12.3,
+   "requests": 982,
+   "med": 54,
+   "p95": 224,
+   "p99": 538,
+   "correct": 1,
+   "no next start": 0,
+   "p95 of empty": 280
+  },
+  "empty": {
+   "load average": 13.0,
+   "requests": 918,
+   "med": 216,
+   "p95": 511,
+   "p99": 772,
+   "correct": 1,
+   "no next start": 0
+  },
+  "extreme-1": {
+   "load average": 13.1,
+   "requests": 156,
+   "med": 243,
+   "p95": 361,
+   "p99": 410,
+   "correct": 1
+  },
+  "extreme-50": {
+   "load average": 17.7,
+   "requests": 666,
+   "med": 936,
+   "p95": 3547,
+   "p99": 5664,
+   "correct": 1
+  },
+  "backend errors": 0
+ },
+ {
+  "round": 2,
+  "version": "limit",
+  "extreme statements": 47,
+  "mix": {
+   "load average": 14.1,
+   "requests": 992,
+   "med": 62,
+   "p95": 193,
+   "p99": 471,
+   "correct": 0.9959211420802175,
+   "no next start": 0.06060606060606061,
+   "p95 of empty": 226
+  },
+  "empty": {
+   "load average": 11.1,
+   "requests": 1007,
+   "med": 46,
+   "p95": 155,
+   "p99": 374,
+   "correct": 0.9719813208805871,
+   "no next start": 0.010923535253227408
+  },
+  "extreme-1": {
+   "load average": 11.7,
+   "requests": 260,
+   "med": 153,
+   "p95": 207,
+   "p99": 239,
+   "correct": 1
+  },
+  "extreme-50": {
+   "load average": 15.3,
+   "requests": 915,
+   "med": 213,
+   "p95": 375,
+   "p99": 996,
+   "correct": 1
+  },
+  "backend errors": 0
+ },
+ {
+  "round": 3,
+  "version": "limit",
+  "extreme statements": 77,
+  "mix": {
+   "load average": 9.0,
+   "requests": 1016,
+   "med": 17,
+   "p95": 81,
+   "p99": 250,
+   "correct": 0.9973579920739762,
+   "no next start": 0,
+   "p95 of empty": 275
+  },
+  "empty": {
+   "load average": 10.8,
+   "requests": 977,
+   "med": 45,
+   "p95": 225,
+   "p99": 457,
+   "correct": 0.9775815217391305,
+   "no next start": 0.02354145342886387
+  },
+  "extreme-1": {
+   "load average": 11.1,
+   "requests": 359,
+   "med": 100,
+   "p95": 182,
+   "p99": 197,
+   "correct": 1
+  },
+  "extreme-50": {
+   "load average": 17.4,
+   "requests": 911,
+   "med": 223,
+   "p95": 336,
+   "p99": 958,
+   "correct": 1
+  },
+  "backend errors": 0
+ },
+ {
+  "round": 3,
+  "version": "nolimit",
+  "extreme statements": 124,
+  "mix": {
+   "load average": 19.3,
+   "requests": 987,
+   "med": 63,
+   "p95": 209,
+   "p99": 497,
+   "correct": 1,
+   "no next start": 0,
+   "p95 of empty": 299
+  },
+  "empty": {
+   "load average": 24.4,
+   "requests": 886,
+   "med": 254,
+   "p95": 638,
+   "p99": 1973,
+   "correct": 1,
+   "no next start": 0
+  },
+  "extreme-1": {
+   "load average": 18.0,
+   "requests": 197,
+   "med": 195,
+   "p95": 345,
+   "p99": 393,
+   "correct": 1
+  },
+  "extreme-50": {
+   "load average": 16.8,
+   "requests": 874,
+   "med": 219,
+   "p95": 1242,
+   "p99": 2022,
+   "correct": 1
+  },
+  "backend errors": 0
+ }
+]

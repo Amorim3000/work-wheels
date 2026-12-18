@@ -93,6 +93,36 @@ describe("sectioned area", () => {
     expect(host.querySelector('nav [role="status"]')).toBeNull();
   });
 
+  it("offers the same sections in a dropdown for narrow screens, showing the current one and moving on change", () => {
+    const { host, go } = render("/app/fleet/vehicles");
+    const picker = host.querySelector<HTMLSelectElement>("nav .section-picker select")!;
+    expect([...picker.options].map((o) => o.textContent)).toEqual(["Overview", "Vehicles"]);
+    expect(picker.value).toBe("/app/fleet/vehicles");
+    expect(host.querySelector("nav .section-picker")!.textContent).toContain("Section");
+
+    act(() => {
+      picker.value = "/app/fleet";
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(go).toHaveBeenCalledWith("/app/fleet");
+  });
+
+  it("disables the dropdown while locked", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() =>
+      root!.render(
+        createElement(
+          NavContext.Provider,
+          { value: { path: "/app/fleet/vehicles", go: vi.fn() } },
+          createElement(SectionedArea, { base: "/app/fleet", title: "Fleet operations", sections, locked: true }),
+        ),
+      ),
+    );
+    expect(host.querySelector<HTMLSelectElement>("nav .section-picker select")!.disabled).toBe(true);
+  });
+
   it("treats a trailing slash as the same section", () => {
     const { host } = render("/app/fleet/vehicles/");
     expect(host.querySelector("h1")!.textContent).toBe("Vehicles");

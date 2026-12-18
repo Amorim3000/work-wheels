@@ -142,9 +142,33 @@ public class SecurityConfiguration {
                 .hasRole("TECHNICIAN")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/technician/tickets/*/history")
                 .hasRole("TECHNICIAN")
+                // WW-33: the fleet manager creates relocations; a technician only reads the ones
+                // assigned to them (decided by the subject in the service).
+                .requestMatchers(HttpMethod.POST, "/api/v1/relocations")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.GET, "/api/v1/relocations/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/relocations/*")
+                .hasAnyRole("FLEET_MANAGER", "TECHNICIAN")
+                // WW-32: an employee reports a fault on a vehicle of their organization (W32-D1);
+                // which vehicles count as theirs is decided by FaultReportService, not the route.
+                .requestMatchers(HttpMethod.POST, "/api/v1/fault-reports")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(HttpMethod.GET, "/api/v1/fault-reports/categories")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/fault-reports/categories")
+                .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.POST, "/api/v1/vehicles")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
+                .hasRole("FLEET_MANAGER")
+                // WW-91 lifecycle operations: fleet manager only (contract C1).
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/vehicles/*/activate",
+                        "/api/v1/vehicles/*/deactivate",
+                        "/api/v1/vehicles/*/retire",
+                        "/api/v1/vehicles/*/confirm-removal")
                 .hasRole("FLEET_MANAGER")
                 // WW-105 initial placement and hub management: fleet manager only (D-WW105-17).
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*/current-hub")
@@ -167,6 +191,21 @@ public class SecurityConfiguration {
                 .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicles", "/api/v1/vehicles/*")
                 .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
+                // WW-29 availability search: EMPLOYEE only; HEAD follows GET. The inventory route
+                // above keeps its own roles and semantics (FR-018).
+                .requestMatchers(
+                        HttpMethod.GET, "/api/v1/availability", "/api/v1/availability/options")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(
+                        HttpMethod.HEAD, "/api/v1/availability", "/api/v1/availability/options")
+                .hasRole("EMPLOYEE")
+                // WW-30 bookings: EMPLOYEE only; HEAD follows GET.
+                .requestMatchers(HttpMethod.POST, "/api/v1/bookings")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(HttpMethod.GET, "/api/v1/bookings", "/api/v1/bookings/*")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/bookings", "/api/v1/bookings/*")
+                .hasRole("EMPLOYEE")
                 // WW-116 maintenance tickets: operator only. PUT (not PATCH) assigns, because CORS
                 // allows only
                 // GET/POST/PUT; HEAD is served by the GET handlers and needs its own rule.
@@ -204,6 +243,12 @@ public class SecurityConfiguration {
                 .hasAnyRole("CLIENT_MANAGER", "FLEET_MANAGER", "ADMIN")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/reporting/technical-metrics")
                 .hasAnyRole("CLIENT_MANAGER", "FLEET_MANAGER", "ADMIN")
+                // WW-24 department usage: client manager only, whatever other roles the caller has
+                // or lacks; HEAD too.
+                .requestMatchers(HttpMethod.GET, "/api/v1/department-usage")
+                .hasRole("CLIENT_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/department-usage")
+                .hasRole("CLIENT_MANAGER")
                 // Who may invite whom is decided by InvitationService; the route gate only keeps
                 // other roles out.
                 .requestMatchers(HttpMethod.POST, "/api/v1/invitations")
@@ -238,6 +283,14 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/role-targets")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/organizations")
+                .hasRole("FLEET_MANAGER")
+                // WW-13 allocation of pool vehicles to a client organization, and the count of
+                // what the pool could give (HEAD needs its own rule).
+                .requestMatchers(HttpMethod.GET, "/api/v1/vehicle-pool")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicle-pool")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/organizations/*/vehicle-allocations")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.GET, "/api/v1/organizations")
                 .hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")

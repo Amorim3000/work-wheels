@@ -3,8 +3,10 @@ package pt.ua.workwheels.fleet.application;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.MaintenanceChange;
 import pt.ua.workwheels.fleet.api.VehicleBusyException;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
@@ -19,7 +21,6 @@ import pt.ua.workwheels.organization.api.TenantContext;
  */
 @Service
 class SystemFleetApi implements FleetApi {
-    private static final int MAINTENANCE_ATTEMPTS = 5;
     private final VehicleService vehicles;
 
     SystemFleetApi(VehicleService vehicles) {
@@ -56,51 +57,41 @@ class SystemFleetApi implements FleetApi {
     }
 
     /**
-     * Idempotent, including under concurrency: when another caller changed the same vehicle first
-     * (optimistic lock), the vehicle is read again and the rule re-applied, so a second caller
-     * finds it already in maintenance and does nothing. Each attempt is its own transaction.
+     * Idempotent, including under concurrency: the vehicle row is locked and read afresh, so a
+     * second caller waits and then finds it already in maintenance. No retry: a caller's
+     * transaction (telemetry) is joined, and a failed attempt inside it could not be repeated.
      */
     @Override
     public void markUnderMaintenance(UUID vehicleId) {
-        retrying(() -> vehicles.markUnderMaintenance(vehicleId));
+        once(() -> {
+            vehicles.markUnderMaintenance(vehicleId);
+            return null;
+        });
+    }
+
+    /** The state is checked under the same lock as the move: a trip is never interrupted. */
+    @Override
+    public void markUnderMaintenanceUnlessInUse(UUID vehicleId, MaintenanceChange cause) {
+        once(() -> {
+            vehicles.markUnderMaintenanceUnlessInUse(vehicleId, cause);
+            return null;
+        });
     }
 
     /**
-     * The state is checked inside the same attempt as the update, and a conflict re-reads it, so a
-     * vehicle that starts a trip meanwhile is seen as IN_USE and left alone.
+     * When the caller (maintenance) has a transaction open, this joins it, so the caller's check
+     * and this move commit together (WW-35, W35-D8).
      */
     @Override
-    public void markUnderMaintenanceUnlessInUse(UUID vehicleId) {
-        retrying(() -> vehicles.markUnderMaintenanceUnlessInUse(vehicleId));
+    public boolean releaseFromMaintenance(UUID vehicleId, MaintenanceChange cause) {
+        return once(() -> vehicles.releaseFromMaintenance(vehicleId, cause));
     }
 
-    /**
-     * One attempt, no retry loop: the vehicle row is locked for the move, so it cannot lose an
-     * optimistic race. When the caller (maintenance) has a transaction open, this joins it, so the
-     * caller's check and this move commit together (WW-35, W35-D8).
-     */
-    @Override
-    public boolean releaseFromMaintenance(UUID vehicleId) {
+    private static <T> T once(Supplier<T> move) {
         try {
-            return TenantContext.system(() -> vehicles.releaseFromMaintenance(vehicleId));
+            return TenantContext.system(move::get);
         } catch (VehicleVersionConflictException conflict) {
             throw new VehicleBusyException();
-        }
-    }
-
-    private static void retrying(Runnable attempt) {
-        for (int n = 1; ; n++) {
-            try {
-                TenantContext.system(() -> {
-                    attempt.run();
-                    return null;
-                });
-                return;
-            } catch (VehicleVersionConflictException conflict) {
-                if (n == MAINTENANCE_ATTEMPTS) {
-                    throw new VehicleBusyException();
-                }
-            }
         }
     }
 }

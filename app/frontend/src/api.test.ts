@@ -89,12 +89,47 @@ describe("api (session cookie client)", () => {
     expect(new ApiError(500, "X").code).toBe("X");
   });
 
+  it("retains validated field errors for form feedback", async () => {
+    server({
+      status: 422,
+      body: {
+        code: "VALIDATION_FAILED",
+        fields: [
+          { field: "start", message: "must not be in the past" },
+          { field: 4, message: "invalid" },
+        ],
+      },
+    });
+    await expect(api("/api/v1/availability")).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      fields: [{ field: "start", message: "must not be in the past" }],
+    });
+  });
+
   it("reports the status of a non-JSON error page instead of failing to parse it", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response("<html><body>502 Bad Gateway</body></html>", { status: 502 })),
     );
     await expect(api("/api/v1/me")).rejects.toEqual(expect.objectContaining({ status: 502, code: "ERROR" }));
+  });
+
+  it("preserves validation fields and booking alternatives from refusal responses", async () => {
+    const body = {
+      code: "OVERLAP",
+      fields: [{ field: "start", message: "too soon" }],
+      alternatives: {
+        nextFreeStart: { start: "2030-01-01T10:00:00Z", end: "2030-01-01T10:30:00Z", vehicleCount: 1 },
+        otherHubs: [{ hubId: "hub-2", name: "North", distanceMeters: 500, vehicleCount: 2 }],
+      },
+    };
+    server({ status: 409, body });
+    await expect(api("/api/v1/bookings", { method: "POST", body: {} })).rejects.toMatchObject({
+      status: 409,
+      code: "OVERLAP",
+      fields: body.fields,
+      alternatives: body.alternatives,
+    });
   });
 
   it("rejects a successful status whose body is not JSON instead of returning it as data", async () => {

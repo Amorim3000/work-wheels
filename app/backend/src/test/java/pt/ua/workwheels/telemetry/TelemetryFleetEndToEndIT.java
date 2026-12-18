@@ -16,8 +16,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
@@ -26,6 +28,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.support.TestTokens;
+import pt.ua.workwheels.telemetry.adapter.mqtt.MqttHealthIndicator;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 
@@ -55,6 +58,19 @@ class TelemetryFleetEndToEndIT {
 
     @LocalServerPort int port;
     @Autowired LatestTelemetryQuery query;
+    @Autowired MqttHealthIndicator mqttHealth;
+
+    /**
+     * The consumer subscribes asynchronously after the context starts; a QoS 1 message published
+     * before its SUBSCRIBE is acknowledged has no session to wait in and is lost (seen in CI run
+     * 49844073907). Same guard as {@code TelemetryMqttIT}.
+     */
+    @BeforeEach
+    void waitUntilTheConsumerIsSubscribed() {
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> mqttHealth.health().getStatus().equals(Status.UP));
+    }
+
     private final HttpClient http = HttpClient.newHttpClient();
 
     @Test

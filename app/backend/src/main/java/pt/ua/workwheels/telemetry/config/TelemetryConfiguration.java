@@ -3,6 +3,11 @@ package pt.ua.workwheels.telemetry.config;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Collection;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -20,6 +25,7 @@ import pt.ua.workwheels.telemetry.adapter.mqtt.TelemetryMessageParser;
 import pt.ua.workwheels.telemetry.adapter.persistence.JdbcFaultOutbox;
 import pt.ua.workwheels.telemetry.adapter.persistence.JdbcLatestTelemetryStore;
 import pt.ua.workwheels.telemetry.api.FreshnessPolicy;
+import pt.ua.workwheels.telemetry.api.LatestTelemetry;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.application.LatestTelemetryService;
 import pt.ua.workwheels.telemetry.application.TelemetryMetrics;
@@ -52,12 +58,28 @@ class TelemetryConfiguration {
             TransactionTemplate transaction) {
         LatestTelemetryService service =
                 new LatestTelemetryService(store, properties.lowBatteryPercent());
-        // The read joins the vehicle table, which row-level security guards (ADR 0016): until a
-        // caller-scoped read exists it
-        // runs in an explicit operator-scoped transaction.
-        return vehicleId ->
-                TenantContext.system(
-                        () -> transaction.execute(status -> service.findByVehicleId(vehicleId)));
+        // The read joins the vehicle table, which row-level security guards (ADR 0016). Keep the
+        // caller's scope when there is one (a booking/search transaction); a job or a test without
+        // a caller runs operator-scoped, as before. One transaction per call, and the batch call is
+        // one SQL query, not a loop over findByVehicleId (A7).
+        return new LatestTelemetryQuery() {
+            @Override
+            public Optional<LatestTelemetry> findByVehicleId(UUID vehicleId) {
+                return inReadScope(() -> service.findByVehicleId(vehicleId));
+            }
+
+            @Override
+            public Map<UUID, LatestTelemetry> findByVehicleIds(Collection<UUID> vehicleIds) {
+                return inReadScope(() -> service.findByVehicleIds(vehicleIds));
+            }
+
+            private <T> T inReadScope(Supplier<T> work) {
+                Supplier<T> inTransaction = () -> transaction.execute(status -> work.get());
+                return TenantContext.current() == null
+                        ? TenantContext.system(inTransaction)
+                        : inTransaction.get();
+            }
+        };
     }
 
     /**

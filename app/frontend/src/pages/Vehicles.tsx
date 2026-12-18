@@ -13,6 +13,7 @@ export interface Vehicle {
   active: boolean;
   attributes: Record<string, string>;
   organizationId: string | null;
+  currentHubId?: string | null;
   version: number;
 }
 
@@ -56,6 +57,8 @@ const MESSAGES: Record<string, string> = {
   VEHICLE_TYPE_LOCKED: "The type can only change while the vehicle is available.",
   VEHICLE_NOT_EDITABLE: "Retired vehicles cannot be edited.",
   VEHICLE_NOT_FOUND: "This vehicle no longer exists.",
+  VEHICLE_HAS_UNRESOLVED_TICKETS:
+    "This vehicle still has unresolved maintenance tickets. Resolve them before confirming the removal.",
   ACCESS_DENIED: "You are not allowed to change vehicles.",
 };
 const LOAD_MESSAGES: Record<string, string> = {
@@ -67,6 +70,90 @@ const own = <T,>(table: Record<string, T>, key: string): T | undefined =>
   Object.hasOwn(table, key) ? table[key] : undefined;
 
 const label = (text: string) => text.charAt(0) + text.slice(1).toLowerCase().replace(/_/g, " ");
+
+/**
+ * The lifecycle operations (WW-91). `allowed` mirrors the backend's matrix so that no button leads to a certain refusal;
+ * the backend stays the authority.
+ */
+const ACTIONS = [
+  {
+    path: "activate",
+    button: "Activate",
+    done: "activated",
+    explain: "Its state does not change: a vehicle in maintenance stays in maintenance.",
+    allowed: (v: Vehicle) => v.state !== "RETIRED" && !v.active,
+  },
+  {
+    path: "deactivate",
+    button: "Deactivate",
+    done: "deactivated",
+    explain: "It is taken out of service. Its state, organization and hub do not change.",
+    allowed: (v: Vehicle) => v.state !== "RETIRED" && v.state !== "IN_USE" && v.active,
+  },
+  {
+    path: "retire",
+    button: "Retire",
+    done: "retired",
+    explain:
+      "Retiring cannot be undone. The vehicle keeps its organization and hub until its physical removal is confirmed.",
+    allowed: (v: Vehicle) => v.state === "AVAILABLE" || v.state === "MAINTENANCE",
+  },
+  {
+    path: "confirm-removal",
+    button: "Confirm removal",
+    done: "removed from its organization",
+    explain:
+      "Confirm only after the vehicle has physically left. It loses its organization and hub and frees its place.",
+    allowed: (v: Vehicle) => v.state === "RETIRED" && !!(v.organizationId || v.currentHubId),
+  },
+] as const;
+type Action = (typeof ACTIONS)[number];
+
+function refusal(e: unknown): string {
+  const code = e instanceof ApiError ? e.code : "ERROR";
+  if (e instanceof ApiError && code === "VEHICLE_LIFECYCLE_CONFLICT") {
+    const state = String(e.problem.currentState ?? "")
+      .toLowerCase()
+      .replace(/_/g, " ");
+    return `Not possible: it is ${state} and ${e.problem.active ? "active" : "inactive"}.`;
+  }
+  return own(MESSAGES, code) ?? "The vehicle could not be changed.";
+}
+
+function ConfirmAction({
+  vehicle,
+  action,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  vehicle: Vehicle;
+  action: Action;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const id = useId();
+  useEffect(() => heading.current?.focus(), []);
+  const title = `${action.button} ${vehicle.identifier}?`;
+  return (
+    <div className="panel" role="group" aria-labelledby={id}>
+      <h2 id={id} ref={heading} tabIndex={-1}>
+        {title}
+      </h2>
+      <p>{action.explain}</p>
+      <div className="actions">
+        <button onClick={onConfirm} disabled={busy}>
+          {action.button}
+        </button>
+        <button type="button" className="secondary" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
 
 type Row = { id: number; key: string; value: string };
 let nextRowId = 0;
@@ -285,55 +372,83 @@ function VehicleTable({
   vehicles,
   orgName,
   onEdit,
+  onAction,
   editLocked = false,
 }: {
   vehicles: Vehicle[];
   orgName?: (id: string | null) => string;
   onEdit?: (v: Vehicle) => void;
+  onAction?: (v: Vehicle, action: Action) => void;
   editLocked?: boolean;
 }) {
   if (vehicles.length === 0) return <p className="muted">No vehicles yet.</p>;
   return (
     <div className="table-wrap">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Identifier</th>
-            <th>Type</th>
-            <th>Model</th>
-            <th>State</th>
-            <th>Active</th>
-            {orgName && <th>Organization</th>}
+      {/* WW-243: below 520 px each row is a card. display:block drops table semantics in some browsers, so the roles are explicit. */}
+      <table className="table stack-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">Identifier</th>
+            <th role="columnheader">Type</th>
+            <th role="columnheader">Model</th>
+            <th role="columnheader">State</th>
+            <th role="columnheader">Activation status</th>
+            {orgName && <th role="columnheader">Organization</th>}
             {onEdit && (
-              <th>
+              <th role="columnheader">
                 <span className="sr-only">Actions</span>
               </th>
             )}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {vehicles.map((v) => (
-            <tr key={v.id}>
-              <td>{v.identifier}</td>
-              <td>{own(VEHICLE_TYPES, v.type) ?? label(v.type)}</td>
-              <td>{v.attributes[MODEL]}</td>
-              <td>
+            <tr key={v.id} role="row">
+              <td role="cell" className="stack-title">
+                {v.identifier}
+              </td>
+              <td role="cell" data-label="Type">
+                {own(VEHICLE_TYPES, v.type) ?? label(v.type)}
+              </td>
+              <td role="cell" data-label="Model" className="can-wrap">
+                {v.attributes[MODEL]}
+              </td>
+              <td role="cell" data-label="State">
                 <span className={`badge state-${v.state.toLowerCase()}`}>{label(v.state)}</span>
               </td>
-              <td>{v.active ? "Yes" : "No"}</td>
-              {orgName && <td>{orgName(v.organizationId)}</td>}
+              <td role="cell" data-label="Activation status">
+                {v.active ? "Active" : "Inactive"}
+              </td>
+              {orgName && (
+                <td role="cell" data-label="Organization" className="can-wrap">
+                  {orgName(v.organizationId)}
+                </td>
+              )}
               {onEdit && (
-                <td>
-                  {v.state !== "RETIRED" && (
-                    <button
-                      className="secondary small"
-                      aria-label={`Edit ${v.identifier}`}
-                      onClick={() => onEdit(v)}
-                      disabled={editLocked}
-                    >
-                      Edit
-                    </button>
-                  )}
+                <td role="cell" className="stack-actions">
+                  <div className="row-actions">
+                    {v.state !== "RETIRED" && (
+                      <button
+                        className="secondary small"
+                        aria-label={`Edit ${v.identifier}`}
+                        onClick={() => onEdit(v)}
+                        disabled={editLocked}
+                      >
+                        Edit
+                      </button>
+                    )}
+                    {ACTIONS.filter((action) => action.allowed(v)).map((action) => (
+                      <button
+                        key={action.path}
+                        className="secondary small"
+                        aria-label={`${action.button} ${v.identifier}`}
+                        onClick={() => onAction?.(v, action)}
+                        disabled={editLocked}
+                      >
+                        {action.button}
+                      </button>
+                    ))}
+                  </div>
                 </td>
               )}
             </tr>
@@ -367,6 +482,7 @@ export function VehicleInventory({
   // always reaches a form that is still on screen.
   const [saving, setSaving] = useState(0);
   const busyChange = (busy: boolean) => setSaving((n) => n + (busy ? 1 : -1));
+  const [pending, setPending] = useState<{ vehicle: Vehicle; action: Action } | null>(null);
   const isSaving = saving > 0;
   useEffect(() => {
     if (!isSaving) return;
@@ -410,6 +526,26 @@ export function VehicleInventory({
     closeEditorOf(v.id);
     setNotice({ ok: false, text: `${v.identifier}: ${text}` });
     reload();
+  }
+
+  async function run({ vehicle, action }: { vehicle: Vehicle; action: Action }) {
+    busyChange(true);
+    try {
+      const changed = await api<Vehicle>(`/api/v1/vehicles/${vehicle.id}/${action.path}`, {
+        method: "POST",
+        body: { version: vehicle.version },
+      });
+      setVehicles((list) => list && list.map((x) => (x.id === changed.id ? changed : x)));
+      setNotice({ ok: true, text: `Vehicle ${vehicle.identifier} ${action.done}.` });
+    } catch (e) {
+      setNotice({ ok: false, text: `${vehicle.identifier}: ${refusal(e)}` });
+    } finally {
+      // An editor of this vehicle now holds an old version.
+      closeEditorOf(vehicle.id);
+      setPending(null);
+      busyChange(false);
+      reload();
+    }
   }
 
   return (
@@ -462,16 +598,30 @@ export function VehicleInventory({
                   }
                 : undefined
             }
-            editLocked={saving > 0}
+            onAction={(vehicle, action) => {
+              setNotice(null);
+              setPending({ vehicle, action });
+            }}
+            editLocked={isSaving}
           />
         )}
         {canManage && (
           <p className="muted">
-            New vehicles are registered inactive. Activating vehicles and offering them to clients are not available
-            yet.
+            New vehicles are registered inactive. Activate them when they are ready, and allocate them to client
+            organizations in Organizations.
           </p>
         )}
       </section>
+      {canManage && pending && (
+        <ConfirmAction
+          key={`${pending.vehicle.id}-${pending.action.path}`}
+          vehicle={pending.vehicle}
+          action={pending.action}
+          busy={isSaving}
+          onConfirm={() => run(pending)}
+          onCancel={() => setPending(null)}
+        />
+      )}
       {canManage && editing && (
         <VehicleForm
           knownDetails={knownDetails}

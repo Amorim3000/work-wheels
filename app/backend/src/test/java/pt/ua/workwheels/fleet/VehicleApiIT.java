@@ -402,6 +402,8 @@ class VehicleApiIT {
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(code(response)).isEqualTo("VEHICLE_NOT_EDITABLE");
+        assertThat((String) JsonPath.read(response.getContentAsString(), "$.currentState"))
+                .isEqualTo("RETIRED");
         assertThat(db.stored(identifier).getAttributes())
                 .containsOnly(Map.entry("model", "Original"));
         assertThat(db.stored(identifier).getState()).isEqualTo("RETIRED");

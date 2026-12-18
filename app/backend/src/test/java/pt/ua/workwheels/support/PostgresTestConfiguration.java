@@ -22,7 +22,7 @@ public class PostgresTestConfiguration {
             new PostgreSQLContainer("postgres:18-alpine")
                     // Every distinct Spring context (cached for the whole JVM) holds its own pools;
                     // the default 100 slots run out.
-                    .withCommand("postgres", "-c", "max_connections=300");
+                    .withCommand("postgres", "-c", "max_connections=600");
     private static final String APP_USER = "ww_app";
     private static final String APP_PASSWORD = "ww-app-test-only";
 
@@ -63,14 +63,17 @@ public class PostgresTestConfiguration {
     }
 
     /**
-     * The same values for a test on the running server ({@code RANDOM_PORT}), called from its
-     * {@code @DynamicPropertySource}: there the filters, and with them the database, are created
-     * while Tomcat starts, before the registrar bean is used.
+     * For {@code @DynamicPropertySource} in a test with a real port and the real memberships: there
+     * a servlet filter needs the database before the registrar above has run.
      */
     public static void register(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", () -> APP_USER);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
+        // A cached context that no test is using gives its connections back. The maximum stays the
+        // default of 10: with all stories together, 32 contexts of 10 exceed the 300 slots.
+        registry.add("spring.datasource.hikari.minimum-idle", () -> 1);
+        registry.add("spring.datasource.hikari.idle-timeout", () -> 10_000);
         registry.add("spring.flyway.user", POSTGRES::getUsername);
         registry.add("spring.flyway.password", POSTGRES::getPassword);
     }

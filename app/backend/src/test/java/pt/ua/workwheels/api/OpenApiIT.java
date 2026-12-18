@@ -116,8 +116,29 @@ class OpenApiIT {
     }
 
     @Test
-    void listsTheDepartmentAndMembershipRoutesWithTheirRefusalCodes() throws Exception {
-        // WW-22 contracts/departments-api.md.
+    void listsTheAvailabilitySearchWithItsRequiredParametersAndRefusalCodes() throws Exception {
+        String docs = apiDocs();
+        String path = "$.paths['/api/v1/availability'].get";
+
+        assertThat((Object) JsonPath.read(docs, path)).isNotNull();
+        java.util.List<String> names = JsonPath.read(docs, path + ".parameters[*].name");
+        assertThat(names).containsExactlyInAnyOrder("hubId", "type", "start", "durationMinutes");
+        java.util.List<Boolean> required = JsonPath.read(docs, path + ".parameters[*].required");
+        assertThat(required).containsOnly(true);
+        for (String status : java.util.List.of("401", "403", "404", "422")) {
+            assertThat((Object) JsonPath.read(docs, path + ".responses['" + status + "']"))
+                    .as("response " + status)
+                    .isNotNull();
+        }
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/availability/options'].get"))
+                .isNotNull();
+        // FR-018: the inventory route keeps its documented GET.
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/vehicles'].get")).isNotNull();
+    }
+
+    @Test
+    void listsTheDepartmentAndMembershipRoutesWithTheirRefusalCodes()
+            throws Exception { // WW-22 contracts/departments-api.md.
         String docs = apiDocs();
         assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/departments'].get")).isNotNull();
         assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/departments'].post")).isNotNull();
@@ -229,5 +250,24 @@ class OpenApiIT {
                                         docs,
                                         "$.paths['/api/v1/hubs/{hubId}/rule-capacity'].put.responses['409'].description"))
                 .contains("RULE_CAPACITY_ABOVE_PHYSICAL", "HUB_CAPACITY_BELOW_FLEET");
+    }
+
+    @Test
+    void describesTheVehicleAllocationAndItsRefusals() throws Exception {
+        String route = "$.paths['/api/v1/organizations/{id}/vehicle-allocations'].post";
+        String docs = apiDocs();
+
+        assertThat((String) JsonPath.read(docs, route + ".responses['404'].description"))
+                .contains("ORGANIZATION_NOT_FOUND");
+        assertThat((String) JsonPath.read(docs, route + ".responses['409'].description"))
+                .contains(
+                        "INSUFFICIENT_VEHICLES", "HUB_CAPACITY_BELOW_FLEET", "ALLOCATION_CHANGED");
+        assertThat(
+                        (String)
+                                JsonPath.read(
+                                        docs,
+                                        route
+                                                + ".requestBody.content['application/json'].schema.properties.vehicleCount.type"))
+                .isEqualTo("integer");
     }
 }

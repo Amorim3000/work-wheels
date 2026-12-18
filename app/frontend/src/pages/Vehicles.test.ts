@@ -106,13 +106,13 @@ describe("vehicle inventory (US05)", () => {
       "Type",
       "Model",
       "State",
-      "Active",
+      "Activation status",
       "Organization",
       "Actions",
     ]);
     expect(rows).toEqual([
-      ["EB-001", "Electric bike", "Urban 500", "Available", "No", "Unallocated", "Edit"],
-      ["CB-001", "Cargo bike", "Urban 500", "Maintenance", "Yes", "Hospital Norte", "Edit"],
+      ["EB-001", "Electric bike", "Urban 500", "Available", "Inactive", "Unallocated", "EditActivateRetire"],
+      ["CB-001", "Cargo bike", "Urban 500", "Maintenance", "Active", "Hospital Norte", "EditDeactivateRetire"],
     ]);
   });
 
@@ -568,5 +568,86 @@ describe("browser format rules match the backend contract", () => {
     ["max load", false],
   ])("detail name %j -> %s", (value, expected) => {
     expect(browserAccepts(value, INPUT_RULES.detailName)).toBe(expected);
+  });
+});
+
+describe("vehicle lifecycle (WW-91)", () => {
+  const actionsOf = async (over: Partial<Vehicle>) => {
+    server({ "GET /api/v1/vehicles": [{ status: 200, body: [bike(over)] }] });
+    await render({ canManage: true });
+    const names = [...host.querySelectorAll("tbody button")].map((b) => b.textContent);
+    act(() => root!.unmount());
+    root = null;
+    document.body.innerHTML = "";
+    return names;
+  };
+  const button = (name: string) => q<HTMLButtonElement>(`button[aria-label="${name} EB-001"]`);
+  const confirmButton = () =>
+    [...q('[role="group"]').querySelectorAll("button")].find((b) => b.textContent !== "Cancel")!;
+
+  it.each([
+    [{ state: "AVAILABLE", active: false }, ["Edit", "Activate", "Retire"]],
+    [{ state: "AVAILABLE", active: true }, ["Edit", "Deactivate", "Retire"]],
+    [{ state: "RESERVED", active: true }, ["Edit", "Deactivate"]],
+    [{ state: "IN_USE", active: true }, ["Edit"]],
+    [{ state: "IN_USE", active: false }, ["Edit", "Activate"]],
+    [{ state: "MAINTENANCE", active: true }, ["Edit", "Deactivate", "Retire"]],
+    [{ state: "RETIRED", active: false, organizationId: "o1" }, ["Confirm removal"]],
+    [{ state: "RETIRED", active: false, organizationId: null }, []],
+  ])("offers only what the backend accepts for %o", async (over, expected) => {
+    expect(await actionsOf(over)).toEqual(expected);
+  });
+
+  it("asks for confirmation, sends the version and shows the new status", async () => {
+    const calls = server({
+      "GET /api/v1/vehicles": [
+        { status: 200, body: [bike()] },
+        { status: 200, body: [bike({ active: true, version: 4 })] },
+      ],
+      "POST /api/v1/vehicles/11111111-1111-1111-1111-111111111111/activate": [
+        { status: 200, body: bike({ active: true, version: 4 }) },
+      ],
+    });
+    await render({ canManage: true });
+
+    await click(button("Activate"));
+    expect(calls.some((c) => c.key.startsWith("POST"))).toBe(false);
+    await click(confirmButton());
+
+    expect(calls.find((c) => c.key.startsWith("POST"))!.body).toEqual({ version: 3 });
+    expect(q('[role="status"]').textContent).toBe("Vehicle EB-001 activated.");
+    expect(host.querySelector('[role="group"]')).toBeNull();
+    expect(q("tbody").textContent).toContain("Active");
+  });
+
+  it("does nothing when the confirmation is cancelled", async () => {
+    const calls = server({ "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }] });
+    await render({ canManage: true });
+    await click(button("Retire"));
+    await click([...q('[role="group"]').querySelectorAll("button")].find((b) => b.textContent === "Cancel")!);
+    expect(host.querySelector('[role="group"]')).toBeNull();
+    expect(calls.some((c) => c.key.startsWith("POST"))).toBe(false);
+  });
+
+  it.each([
+    [{ code: "VEHICLE_LIFECYCLE_CONFLICT", currentState: "IN_USE", active: true }, /it is in use and active/],
+    [{ code: "VEHICLE_VERSION_CONFLICT" }, /Someone else changed this vehicle/],
+    [{ code: "VEHICLE_HAS_UNRESOLVED_TICKETS" }, /unresolved maintenance tickets/],
+  ])("explains the refusal %o and reloads the list", async (body, message) => {
+    const calls = server({
+      "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }],
+      "POST /api/v1/vehicles/11111111-1111-1111-1111-111111111111/retire": [{ status: 409, body }],
+    });
+    await render({ canManage: true });
+    await click(button("Retire"));
+    await click(confirmButton());
+    expect(q('[role="alert"]').textContent).toMatch(message);
+    expect(calls.filter((c) => c.key === "GET /api/v1/vehicles")).toHaveLength(2);
+  });
+
+  it("offers no lifecycle action to a read-only viewer", async () => {
+    server({ "GET /api/v1/vehicles": [{ status: 200, body: [bike()] }] });
+    await render({});
+    expect(host.querySelector("tbody button")).toBeNull();
   });
 });

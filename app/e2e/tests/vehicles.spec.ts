@@ -22,7 +22,13 @@ test.afterEach(() => {
   created = []; // reset first, so a failed delete cannot leak identifiers into the next test
   if (ids.length === 0) return;
   const list = ids.map((id) => `'${id.toLowerCase().replace(/'/g, "''")}'`).join(', ');
-  dbSql(`DELETE FROM vehicle WHERE lower(identifier) IN (${list})`);
+  // The lifecycle history (V19) is append-only and references the vehicle: test cleanup lifts that protection for its own
+  // fixtures only (one psql call is one transaction, so the trigger is never left disabled).
+  const mine = `SELECT id FROM vehicle WHERE lower(identifier) IN (${list})`;
+  dbSql(
+    `ALTER TABLE vehicle_lifecycle_change DISABLE TRIGGER USER; DELETE FROM vehicle_lifecycle_change WHERE vehicle_id IN (${mine});` +
+      ` ALTER TABLE vehicle_lifecycle_change ENABLE TRIGGER USER; DELETE FROM vehicle WHERE lower(identifier) IN (${list})`,
+  );
 });
 
 async function openVehicles(page: Page) {
@@ -106,6 +112,33 @@ test('backend refusals reach the user as readable messages', async ({ page }) =>
   await form.getByRole('button', { name: 'Save vehicle' }).click();
   await expect(form.getByRole('alert')).toContainText('Check the form:');
   await expect(form.getByRole('alert').getByRole('listitem')).toHaveText(['model: is required']);
+});
+
+test('a Fleet Manager activates, deactivates and retires a vehicle', async ({ page }) => {
+  // The rules of the matrix are backend tests (VehicleLifecycleTest, VehicleLifecycleApiIT); this proves the buttons,
+  // confirmations and versions work against the real stack.
+  const id = uniqueId();
+  await signInAs(page, 'FLEET_MANAGER');
+  await openVehicles(page);
+  await (await register(page, id, 'Urban 500')).getByRole('button', { name: 'Save vehicle' }).click();
+  const activation = row(page, id).getByRole('cell').nth(4);
+  await expect(activation).toHaveText('Inactive');
+
+  for (const [button, status] of [
+    ['Activate', 'Active'],
+    ['Deactivate', 'Inactive'],
+    ['Retire', 'Inactive'],
+  ]) {
+    await page.getByRole('button', { name: `${button} ${id}` }).click();
+    await page.getByRole('group', { name: `${button} ${id}?` }).getByRole('button', { name: button }).click();
+    await expect(page.getByRole('group', { name: `${button} ${id}?` })).toHaveCount(0);
+    await expect(activation).toHaveText(status);
+  }
+
+  await page.reload();
+  await expect(row(page, id).getByRole('cell').nth(3)).toHaveText('Retired');
+  // An unallocated retired vehicle has nothing left to do.
+  await expect(row(page, id).getByRole('button')).toHaveCount(0);
 });
 
 test('a Client Manager sees only their own organization\'s vehicles', async ({ browser, page, request }) => {

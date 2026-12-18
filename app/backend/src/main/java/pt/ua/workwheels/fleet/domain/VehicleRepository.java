@@ -28,21 +28,27 @@ public interface VehicleRepository {
      */
     Optional<Vehicle> findByIdForUpdate(UUID id);
 
+    /** Ids of the pool vehicles that look eligible for allocation now; takes no lock. */
+    List<UUID> idsEligibleForAllocation();
+
     Optional<Vehicle> findByIdentifier(String identifier);
 
     List<Vehicle> findAll();
 
     List<Vehicle> findByOrganization(UUID organizationId);
 
-    /** Vehicles per hub, in any state; hubs without vehicles are absent. */
-    Map<UUID, Integer> countByHub(Collection<UUID> hubIds);
-
-    /** Vehicles allocated to the organization, in any state or active flag (XD-02). */
-    long countByOrganization(UUID organizationId);
-
     /**
      * Every visible vehicle's countable facts, read with one statement (one snapshot of committed
      * rows), without loading attributes.
      */
     List<VehicleStatus> findAllStatuses();
+
+    /** The organization only, without loading the vehicle (a later locked read must be fresh). */
+    Optional<UUID> organizationOf(UUID id);
+
+    /** Vehicles per hub, in any state; hubs without vehicles are absent. */
+    Map<UUID, Integer> countByHub(Collection<UUID> hubIds);
+
+    /** Vehicles allocated to the organization, in any state or active flag (XD-02). */
+    long countByOrganization(UUID organizationId);
 }

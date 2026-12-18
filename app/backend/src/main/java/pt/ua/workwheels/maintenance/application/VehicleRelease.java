@@ -8,6 +8,11 @@ public enum VehicleRelease {
     KEPT_BY_TICKET,
     /** The vehicle reports a blocking fault (or an unlisted code, D-12), so it stays. */
     KEPT_BY_FAULT,
+    /**
+     * Telemetry reported a fault of this maintenance, and no fresh reading (BR5) has shown it gone
+     * yet (W35-D6). The vehicle stays; the fleet manager releases it once it reports (W35-D10).
+     */
+    KEPT_AWAITING_READING,
     /** Nothing to release: the vehicle is not in MAINTENANCE (retired, in use, available...). */
     NOT_IN_MAINTENANCE,
     /** A cosmetic ticket never blocked the vehicle, so resolving it does not release it. */

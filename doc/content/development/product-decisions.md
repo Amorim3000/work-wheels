@@ -15,7 +15,6 @@ Not settings: behaviour that is known, tested where it can be, and left as it is
 
 | Risk | Story | What can happen | Proposed fix |
 |---|---|---|---|
-| W35-D8 (review M3): telemetry and the release of a vehicle | WW-35 | A blocking fault whose telemetry transaction commits after the release has read the telemetry, and whose `markUnderMaintenance` read the vehicle before the release committed, leaves the vehicle `AVAILABLE` with a blocking fault until the next reading with that fault or a repeated resolve. The exact sequence is in `specs/WW-35-resolve-tickets/spec.md` (W35-D8). | Telemetry locks the vehicle row (`SELECT ... FOR UPDATE`) in the same transaction as the upsert and the mark; the release locks the vehicle row before it reads the telemetry. This changes the telemetry module, so it is not made in WW-35. |
 
 Removed on 2026-12-10: the Product Owner decided D2, D8 and W116-F-23 on PR #84 (2026-12-07 and 2026-12-09), so `in-use-vehicle`, `stricter-repeat` and `enforce-category-severity` are no longer settings. The decided behaviour is in `specs/WW-116-maintenance-tickets/spec.md` and pinned by `TicketDecisionsTest`.
 
@@ -24,3 +23,5 @@ Removed on 2026-12-10: W34-D4 (`stale-reading`). The Product Owner decided on PR
 Removed on 2026-12-10: W26-D4 (`work-wheels.reporting.available-requires-active`). The Product Owner decided on PR #107 (2026-12-09) that a shortage means operational fleet availability, not booking eligibility, so the state AVAILABLE is enough whatever the active flag.
 
 Removed on 2026-12-10: W35-D3 (`resolve-from-assigned`) and W35-D6 (`release-fault-reading`). The Product Owner decided on PR #106 (2026-12-09) that `ASSIGNED -> IN_PROGRESS -> RESOLVED` is mandatory and that a vehicle leaves maintenance only with no unresolved blocking ticket and proper confirmation that the fault was fixed; stale or missing telemetry is not that proof. `TicketWorkServiceTest` and `TicketTransitionTest` pin the decided behaviour.
+
+Removed on 2026-12-15: the W35-D8 accepted risk (review M3). The Product Owner decided on PR #106 (2026-12-14) that a vehicle with a blocking fault must never become available because of execution order; the release and telemetry now lock the vehicle row (`specs/WW-35-resolve-tickets/spec.md`, W35-D8), tested by `TicketResolutionApiIT`.
