@@ -561,6 +561,13 @@ button.small {
   min-width: 0;
   overflow-x: auto;
 }
+/* WW-266: a scroll container clips an absolutely positioned child only when it is that child's containing block. Without this
+   the visually hidden "Actions" header (.sr-only) escaped the table's scroll and widened the page by up to 25 px
+   between 521 and 560 px. */
+.table-wrap,
+.panel:has(table) {
+  position: relative;
+}
 table {
   width: 100%;
   border-collapse: collapse;

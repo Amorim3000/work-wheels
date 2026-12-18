@@ -214,3 +214,23 @@ test.describe('on a small laptop', () => {
     expect(new Set(boxes.map((b) => `${Math.round(b.x)}:${Math.round(b.width)}`)).size, 'same left edge and width').toBe(1);
   });
 });
+
+// WW-266: the visually hidden "Actions" header (.sr-only, absolutely positioned) escaped the table's scroll container
+// and widened the page between 521 and 560 px. Reproduced by Nuno Costa on 2026-12-18.
+test.describe('between a phone and a tablet', () => {
+  for (const width of [521, 540, 600, 768]) {
+    test(`WW-266 AC1: at ${width} px no fleet section scrolls sideways`, async ({ browser, page, request }) => {
+      const manager = await personaSession(browser, 'FLEET_MANAGER');
+      await vehicleWithTicket(request, manager.token);
+      await manager.context.close();
+      await page.setViewportSize({ width, height: 900 });
+      await signInAs(page, 'FLEET_MANAGER');
+      for (const section of ['vehicles', 'maintenance', 'organizations', 'people']) {
+        await page.goto(`/app/fleet/${section}`);
+        await page.waitForLoadState('networkidle');
+        await expect(page.getByRole('main')).toBeVisible();
+        expect(await overflow(page), `${section} at ${width} px`).toBe(0);
+      }
+    });
+  }
+});
