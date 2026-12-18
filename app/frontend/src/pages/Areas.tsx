@@ -338,6 +338,7 @@ function FleetRoleTargets() {
 }
 
 export function FleetArea() {
+  const { go } = useNav();
   const { orgs, error: orgsError, reload } = useOrgs();
   // While a vehicle save is in flight the side menu is held: leaving the section would drop its answer.
   const [saving, setSaving] = useState(false);
