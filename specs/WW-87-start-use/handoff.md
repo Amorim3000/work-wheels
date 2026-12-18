@@ -132,7 +132,7 @@ Supersedes the status of "Review corrections" below; applies to WW-87 and WW-88.
 |---|---|
 | `make verify` at `207808b` (lint, unit, integration and Cucumber, frontend, simulator, scripts, monitoring, docs) | passed: 977 unit, 1276 integration and Cucumber, 291 frontend |
 | CI at `207808b`, PR event | backend 977 + 1276 passed; E2E 149 of 149 on the real stack, including the overtime reminder; Sonar quality gate failed on one finding (`EndTripService`: dead `null` check), fixed in the next commit |
-| Earlier full run at `0e5012d` (before WW-30) | 1 of 1239 failed: `SyntheticDataLoaderIT.loadsFourHubsAndPlacesEveryClientVehicleActiveWithinBr11AndBr23`. It passed alone and in the next two full runs; cause not found. It was not seen in the last 40 failed CI runs. Recorded for the owner of the seed (WW-91 and WW-105); the test was not changed |
+| Earlier full run at `0e5012d` (before WW-30) | 1 of 1239 failed: `SyntheticDataLoaderIT.loadsFourHubsAndPlacesEveryClientVehicleActiveWithinBr11AndBr23`. It passed alone, in the full local run at `207808b` and in CI at `207808b`; a diagnostic run in between was inconclusive (the diagnostic query itself failed). Cause not found. It was not seen in the last 40 failed CI runs. Recorded for the owner of the seed (WW-91 and WW-105); the test was not changed |
 
 **Pending outside the implementation**
 

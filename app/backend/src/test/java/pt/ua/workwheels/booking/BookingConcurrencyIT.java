@@ -509,8 +509,10 @@ class BookingConcurrencyIT {
             assertThat(ready.await(20, TimeUnit.SECONDS))
                     .as("all %s contenders reached the synchronized start gate", threads)
                     .isTrue();
-            // The default department row is held until a waiter is seen, so contention is guaranteed and
-            // observable. Sampling pg_stat_activity after an unheld start missed waiters when the first
+            // The default department row is held until a waiter is seen, so contention is
+            // guaranteed and
+            // observable. Sampling pg_stat_activity after an unheld start missed waiters when the
+            // first
             // transaction committed before the next poll (run 50343064672, round-dependent).
             CountDownLatch rowHeld = new CountDownLatch(1);
             CountDownLatch releaseRow = new CountDownLatch(1);
