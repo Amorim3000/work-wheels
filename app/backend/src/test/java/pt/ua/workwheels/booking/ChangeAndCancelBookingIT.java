@@ -788,7 +788,7 @@ class ChangeAndCancelBookingIT extends ChangeCancelSupport {
 
             Answer answer = isChange ? change(booking, person, null, 30) : cancel(booking, person);
 
-            assertThat(answer.status()).as(answer.body()).isBetween(400, 499);
+            assertThat(answer.status()).as(answer.body()).isEqualTo(403);
             assertThat(row(booking)).isEqualTo(before);
         }
     }

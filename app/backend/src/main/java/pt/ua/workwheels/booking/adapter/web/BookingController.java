@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -130,6 +131,7 @@ public class BookingController {
     /** WW-31: free until the trip starts; repeating it answers the same body. */
     @PostMapping("/{id}/cancel")
     public BookingResponse cancel(Authentication authentication, @PathVariable UUID id) {
+        requireOrganizationId();
         return BookingResponse.from(cancellation.cancelOne(id, Identity.subject(authentication)));
     }
 
@@ -138,7 +140,7 @@ public class BookingController {
             Authentication authentication,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody CreateBookingRequest body) {
-        UUID orgId = TenantContext.current().organizationId();
+        UUID orgId = requireOrganizationId();
         CreateBooking.Result result =
                 createBooking.create(
                         new CreateBooking.Command(
@@ -195,7 +197,7 @@ public class BookingController {
         if (!errors.isEmpty()) {
             throw new BookingValidationException("VALIDATION_FAILED", "Validation failed", errors);
         }
-        UUID orgId = TenantContext.current().organizationId();
+        UUID orgId = requireOrganizationId();
         List<BookingResponse> items =
                 repository
                         .listMine(
@@ -213,10 +215,24 @@ public class BookingController {
 
     @GetMapping("/{id}")
     public BookingResponse getOne(Authentication authentication, @PathVariable UUID id) {
+        requireOrganizationId();
         return repository
                 .findByIdForOwner(id, Identity.subject(authentication))
                 .map(BookingResponse::from)
                 .orElseThrow(() ->
                         new BookingNotFoundException("BOOKING_NOT_FOUND", "Booking not found"));
+    }
+
+    /**
+     * If deactivation or role removal commits between the role gate and {@code
+     * TenantContextFilter}, the request arrives with no tenant scope: refuse with 403 rather than
+     * letting RLS return 404 or dereferencing a null scope.
+     */
+    private static UUID requireOrganizationId() {
+        TenantContext.Scope scope = TenantContext.current();
+        if (scope == null || scope.organizationId() == null) {
+            throw new AccessDeniedException("Caller has no active organization scope");
+        }
+        return scope.organizationId();
     }
 }
