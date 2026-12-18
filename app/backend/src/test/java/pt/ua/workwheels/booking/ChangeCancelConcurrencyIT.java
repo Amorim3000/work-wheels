@@ -352,6 +352,51 @@ class ChangeCancelConcurrencyIT extends ChangeCancelSupport {
     }
 
     @Test
+    void c3CancelAgainstCreateOnAnotherVehicleAtQuota() throws Exception {
+        String colleague = employee();
+        vehicleAtHub(80);
+        quota(1);
+        rounds(
+                ROUNDS,
+                round -> {
+                    UUID booking = reserve(employee, vehicle, at(0), 60);
+                    Pair<Answer, Answer> race =
+                            race(
+                                    round,
+                                    () -> cancel(booking, employee),
+                                    () -> create(colleague, at(0), 60));
+                    ok(race.first());
+                    oneOf(race.second(), "QUOTA_EXCEEDED", "OVERLAP");
+                    assertThat(active(at(30))).isLessThanOrEqualTo(1);
+                    if (race.second().status() != 201) {
+                        assertThat(create(colleague, at(0), 60).status()).isEqualTo(201);
+                    }
+                });
+    }
+
+    @Test
+    void c12ChangeAgainstTheStartOfTheTrip() throws Exception {
+        rounds(
+                ROUNDS,
+                round -> {
+                    // The window opens between the two requests' clocks only by their order: it is
+                    // open.
+                    UUID booking = reserve(employee, vehicle, CLOCK.instant().minusSeconds(60), 30);
+                    Pair<Answer, Answer> race =
+                            race(
+                                    round,
+                                    () -> change(booking, employee, at(120), null),
+                                    () -> start(booking, employee));
+                    assertThat(race.second().status()).as(race.second().body()).isEqualTo(201);
+                    assertThat(race.first().code())
+                            .as(race.first().body())
+                            .isIn("BOOKING_WINDOW_OPEN", "BOOKING_IN_PROGRESS");
+                    assertThat(startOf(booking)).isBefore(CLOCK.instant());
+                    STRIPE.reset();
+                });
+    }
+
+    @Test
     void c13CancelAgainstTheNoShowRelease() throws Exception {
         rounds(
                 ROUNDS,
