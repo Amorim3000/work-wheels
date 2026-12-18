@@ -165,34 +165,37 @@ export function AccountsPanel({ reloadKey }: { reloadKey?: number }) {
       )}
       {data && data.items.length === 0 && <p className="muted">No accounts or invitations match.</p>}
       {data && data.items.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">E-mail</th>
-              <th scope="col">Organization</th>
-              <th scope="col">Roles</th>
-              <th scope="col">Status</th>
-              <th scope="col">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((entry) => (
-              <tr key={`${entry.kind}-${keyOf(entry)}`}>
-                <th scope="row">{entry.name ?? entry.email ?? keyOf(entry)}</th>
-                <td>{entry.email ?? ""}</td>
-                <td>{entry.organizationName ?? ""}</td>
-                <td>{entry.roles.join(", ")}</td>
-                <td>{statusText(entry.status)}</td>
-                <td>
-                  {entry.kind === "ACCOUNT" && entry.subject !== me?.subject && !entry.roles.includes("ADMIN") && (
-                    <AccountActions entry={entry} manageable={manageable} onChanged={changed} />
-                  )}
-                </td>
+        // WW-241: the table scrolls inside its panel on a phone instead of widening the page.
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">E-mail</th>
+                <th scope="col">Organization</th>
+                <th scope="col">Roles</th>
+                <th scope="col">Status</th>
+                <th scope="col">Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.items.map((entry) => (
+                <tr key={`${entry.kind}-${keyOf(entry)}`}>
+                  <th scope="row">{entry.name ?? entry.email ?? keyOf(entry)}</th>
+                  <td>{entry.email ?? ""}</td>
+                  <td>{entry.organizationName ?? ""}</td>
+                  <td>{entry.roles.join(", ")}</td>
+                  <td>{statusText(entry.status)}</td>
+                  <td>
+                    {entry.kind === "ACCOUNT" && entry.subject !== me?.subject && !entry.roles.includes("ADMIN") && (
+                      <AccountActions entry={entry} manageable={manageable} onChanged={changed} />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {data && pages > 1 && (
         <nav aria-label="Pages">
@@ -367,38 +370,41 @@ export function RoleTargetsPanel() {
       )}
       {data && data.items.length === 0 && <p className="muted">Nobody you can change matches.</p>}
       {data && data.items.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">E-mail</th>
-              <th scope="col">Organization</th>
-              <th scope="col">Roles</th>
-              <th scope="col">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((entry) => (
-              <tr key={keyOf(entry)}>
-                <th scope="row">{entry.name ?? entry.email ?? keyOf(entry)}</th>
-                <td>{entry.email ?? ""}</td>
-                <td>{entry.organizationName ?? ""}</td>
-                <td>{entry.roles.join(", ")}</td>
-                <td>
-                  <AccountActions
-                    entry={entry}
-                    manageable={manageableRoles(false, true)}
-                    canDeactivate={false}
-                    onChanged={() => {
-                      load(searched, data.page);
-                      void refresh();
-                    }}
-                  />
-                </td>
+        // WW-241: the table scrolls inside its panel on a phone instead of widening the page.
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">E-mail</th>
+                <th scope="col">Organization</th>
+                <th scope="col">Roles</th>
+                <th scope="col">Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.items.map((entry) => (
+                <tr key={keyOf(entry)}>
+                  <th scope="row">{entry.name ?? entry.email ?? keyOf(entry)}</th>
+                  <td>{entry.email ?? ""}</td>
+                  <td>{entry.organizationName ?? ""}</td>
+                  <td>{entry.roles.join(", ")}</td>
+                  <td>
+                    <AccountActions
+                      entry={entry}
+                      manageable={manageableRoles(false, true)}
+                      canDeactivate={false}
+                      onChanged={() => {
+                        load(searched, data.page);
+                        void refresh();
+                      }}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {data && pages > 1 && (
         <nav aria-label="Result pages">

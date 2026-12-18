@@ -45,6 +45,25 @@ export function SectionedArea({
     <div className="workspace">
       <nav className="sidenav" aria-label={navLabel}>
         <p className="eyebrow">{title}</p>
+        {/* WW-242: on a narrow screen the sections are one native dropdown (the phone's own picker); the links below are
+            hidden there by CSS, so only one of the two is ever shown or in the accessibility tree. */}
+        <label className="section-picker">
+          <span className="sr-only">Section</span>
+          <select
+            value={current ? href(current) : ""}
+            disabled={locked}
+            onChange={(e) => {
+              if (!locked && e.target.value) go(e.target.value);
+            }}
+          >
+            {!current && <option value="">Choose a section</option>}
+            {sections.map((s) => (
+              <option key={s.slug} value={href(s)}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
         {sections.map((s) => (
           <a
             key={s.slug}

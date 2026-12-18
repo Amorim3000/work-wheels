@@ -384,35 +384,48 @@ function VehicleTable({
   if (vehicles.length === 0) return <p className="muted">No vehicles yet.</p>;
   return (
     <div className="table-wrap">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Identifier</th>
-            <th>Type</th>
-            <th>Model</th>
-            <th>State</th>
-            <th>Activation status</th>
-            {orgName && <th>Organization</th>}
+      {/* WW-243: below 520 px each row is a card. display:block drops table semantics in some browsers, so the roles are explicit. */}
+      <table className="table stack-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">Identifier</th>
+            <th role="columnheader">Type</th>
+            <th role="columnheader">Model</th>
+            <th role="columnheader">State</th>
+            <th role="columnheader">Activation status</th>
+            {orgName && <th role="columnheader">Organization</th>}
             {onEdit && (
-              <th>
+              <th role="columnheader">
                 <span className="sr-only">Actions</span>
               </th>
             )}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {vehicles.map((v) => (
-            <tr key={v.id}>
-              <td>{v.identifier}</td>
-              <td>{own(VEHICLE_TYPES, v.type) ?? label(v.type)}</td>
-              <td>{v.attributes[MODEL]}</td>
-              <td>
+            <tr key={v.id} role="row">
+              <td role="cell" className="stack-title">
+                {v.identifier}
+              </td>
+              <td role="cell" data-label="Type">
+                {own(VEHICLE_TYPES, v.type) ?? label(v.type)}
+              </td>
+              <td role="cell" data-label="Model" className="can-wrap">
+                {v.attributes[MODEL]}
+              </td>
+              <td role="cell" data-label="State">
                 <span className={`badge state-${v.state.toLowerCase()}`}>{label(v.state)}</span>
               </td>
-              <td>{v.active ? "Active" : "Inactive"}</td>
-              {orgName && <td>{orgName(v.organizationId)}</td>}
+              <td role="cell" data-label="Activation status">
+                {v.active ? "Active" : "Inactive"}
+              </td>
+              {orgName && (
+                <td role="cell" data-label="Organization" className="can-wrap">
+                  {orgName(v.organizationId)}
+                </td>
+              )}
               {onEdit && (
-                <td>
+                <td role="cell" className="stack-actions">
                   <div className="row-actions">
                     {v.state !== "RETIRED" && (
                       <button
