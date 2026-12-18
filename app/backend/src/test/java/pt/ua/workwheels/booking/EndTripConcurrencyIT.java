@@ -586,15 +586,17 @@ class EndTripConcurrencyIT {
                                         .content("{\"hubId\":\"" + hubId + "\"}"))
                         .andReturn()
                         .getResponse();
-        UUID reassignedVehicle =
-                organizations.system(() ->
-                        jdbc.sql("SELECT vehicle_id FROM booking WHERE id=?")
-                                .param(futureBooking)
-                                .query(UUID.class)
-                                .single());
-
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(state()).isEqualTo("MAINTENANCE");
+        // Since WW-32 a BLOCKED withdrawal moves bookings on booking's background thread, after
+        // the answer; the move must still happen promptly (bounded wait, as
+        // FaultReportBookingMoveIT).
+        UUID reassignedVehicle = bookedVehicle(futureBooking);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (reassignedVehicle.equals(vehicleId) && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+            reassignedVehicle = bookedVehicle(futureBooking);
+        }
         assertThat(reassignedVehicle).isEqualTo(replacementVehicle);
 
         UUID missedEventBooking = UUID.randomUUID();
@@ -636,6 +638,14 @@ class EndTripConcurrencyIT {
         return TenantContext.call(
                 TenantContext.Scope.of(org.id()),
                 () -> tx.execute(status -> endTrip.end(tripId, hubId, subject)));
+    }
+
+    private UUID bookedVehicle(UUID bookingId) {
+        return organizations.system(() ->
+                jdbc.sql("SELECT vehicle_id FROM booking WHERE id=?")
+                        .param(bookingId)
+                        .query(UUID.class)
+                        .single());
     }
 
     private String state() {
