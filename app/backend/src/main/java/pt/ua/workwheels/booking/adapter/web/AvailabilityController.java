@@ -2,6 +2,9 @@ package pt.ua.workwheels.booking.adapter.web;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +25,9 @@ import pt.ua.workwheels.booking.application.BookingNotFoundException;
 import pt.ua.workwheels.booking.application.BookingValidationException;
 import pt.ua.workwheels.booking.application.SearchAvailability;
 import pt.ua.workwheels.iam.Identity;
+import pt.ua.workwheels.organization.api.RuleDefaults;
 import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.organization.api.VehicleTypeCatalogue;
 
 @RestController
 @RequestMapping("/api/v1/availability")
@@ -32,19 +37,50 @@ public class AvailabilityController {
 
     private final SearchAvailability search;
     private final MeterRegistry meters;
+    private final VehicleTypeCatalogue types;
 
-    public AvailabilityController(SearchAvailability search, MeterRegistry meters) {
+    public AvailabilityController(
+            SearchAvailability search, MeterRegistry meters, VehicleTypeCatalogue types) {
         this.search = search;
         this.meters = meters;
+        this.types = types;
     }
 
+    /** What the search form offers (RQ-11); the search itself stays the authority. */
+    public record Options(
+            java.util.List<String> eligibleTypes, long maxDurationMinutes, long horizonDays) {}
+
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "The values the search form offers"),
+        @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED"),
+        @ApiResponse(responseCode = "403", description = "ACCESS_DENIED")
+    })
+    @GetMapping("/options")
+    public Options options() {
+        return new Options(
+                types.vehicleTypes().stream().sorted().toList(),
+                RuleDefaults.MAX_DURATION.toMinutes(),
+                RuleDefaults.BOOKING_HORIZON.toDays());
+    }
+
+    // Required in the contract; checked by the service so a missing value is a 422 with the field,
+    // not a 400.
+    @ApiResponses({
+        @ApiResponse(
+                responseCode = "200",
+                description = "The ranked candidates, or the refusal reasons"),
+        @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED"),
+        @ApiResponse(responseCode = "403", description = "ACCESS_DENIED"),
+        @ApiResponse(responseCode = "404", description = "The hub is not visible to the caller"),
+        @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED")
+    })
     @GetMapping
     public ResponseEntity<SearchAvailability.Result> search(
             Authentication authentication,
-            @RequestParam(required = false) String hubId,
-            @RequestParam(required = false) String type,
-            @RequestParam(required = false) String start,
-            @RequestParam(required = false) String durationMinutes) {
+            @RequestParam(required = false) @Parameter(required = true) String hubId,
+            @RequestParam(required = false) @Parameter(required = true) String type,
+            @RequestParam(required = false) @Parameter(required = true) String start,
+            @RequestParam(required = false) @Parameter(required = true) String durationMinutes) {
         UUID organizationId = TenantContext.current().organizationId();
         SearchAvailability.Result result;
         try {

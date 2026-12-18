@@ -22,12 +22,7 @@ import pt.ua.workwheels.telemetry.support.MosquittoBroker;
  */
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import({
-    PostgresTestConfiguration.class,
-    TestJwtConfiguration.class,
-    FleetTestConfiguration.class,
-    AcceptanceClockConfiguration.class
-})
+@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
 public class CucumberSpringConfiguration implements IdentityProviderDoubles {
     /** WW-117: the stand-in for the Prometheus API. */
     @DynamicPropertySource
