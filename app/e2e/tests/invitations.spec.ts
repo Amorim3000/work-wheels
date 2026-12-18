@@ -112,12 +112,14 @@ test('a person with two roles is offered the union of what each may invite, in b
   await signIn(page, FLEET_MANAGER_ADMIN.username, env.password);
   await expect(page.getByTestId('who')).toHaveText(FLEET_MANAGER_ADMIN.name);
   const form = page.getByRole('form', { name: 'Invite a user' });
+  // The fleet area has sections: its invitation form is in People.
+  const invitePage = (area: string) => (area === '/app/fleet' ? '/app/fleet/people' : area);
   for (const area of FLEET_MANAGER_ADMIN.areas) {
-    await page.goto(area);
+    await page.goto(invitePage(area));
     await expect(form.getByLabel('Role').locator('option')).toHaveText(['FLEET_MANAGER', 'CLIENT_MANAGER', 'TECHNICIAN']);
   }
   // The fleet area offers what only the administrator half of this person may invite, and the backend accepts it.
-  await page.goto('/app/fleet');
+  await page.goto('/app/fleet/people');
   const email = uniqueEmail('union');
   await form.getByLabel('Role').selectOption('FLEET_MANAGER');
   await form.getByLabel('Full name').fill('Union Invited');
