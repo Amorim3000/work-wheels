@@ -2,6 +2,7 @@ package pt.ua.workwheels.maintenance.adapter.web;
 
 import java.util.List;
 import pt.ua.workwheels.maintenance.application.StatusChange;
+import pt.ua.workwheels.maintenance.application.TicketView;
 import pt.ua.workwheels.organization.api.PersonDirectory;
 
 /**
@@ -15,7 +16,7 @@ record StatusChangeResponse(
         String vehicleRelease,
         String vehicleState,
         Boolean vehicleActive) {
-    static StatusChangeResponse of(StatusChange result, PersonDirectory people) {
+    static StatusChangeResponse of(StatusChange result, TicketView ticket, PersonDirectory people) {
         TicketEventResponse change =
                 result.recorded() == null
                         ? null
@@ -23,7 +24,7 @@ record StatusChangeResponse(
                                 result.recorded(),
                                 TicketEventResponse.names(List.of(result.recorded()), people));
         return new StatusChangeResponse(
-                TicketResponse.of(result.ticket()),
+                TicketResponse.of(ticket),
                 change,
                 result.release() == null ? null : result.release().name(),
                 result.vehicle() == null ? null : result.vehicle().state(),
