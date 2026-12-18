@@ -936,6 +936,108 @@ class DepositsContractIT {
                                 "Idempotency-Key", equalTo("trip:" + tripId + ":DEPOSIT_RELEASE")));
     }
 
+    /** T016: more than two reconciler workers; the lease, not luck, decides each cancellation. */
+    @Test
+    void sixReconcilerWorkersCancelEachOfTwelveHoldsExactlyOnce() throws Exception {
+        initialize();
+        int trips = 12;
+        int workerCount = 6;
+        List<UUID> organizations = List.of(organizationId, UUID.randomUUID(), UUID.randomUUID());
+        List<UUID> tripIds = new ArrayList<>();
+        for (int i = 0; i < trips; i++) {
+            UUID trip = UUID.randomUUID();
+            UUID organization = organizations.get(i % organizations.size());
+            recoveryTripIds.add(trip);
+            tripIds.add(trip);
+            String intent = "pi_workers_" + i;
+            String body = "{\"id\":\"" + intent + "\",\"status\":\"%s\",\"amount\":2500}";
+            STRIPE_STUB.stubFor(
+                    post(urlEqualTo("/v1/payment_intents"))
+                            .withHeader(
+                                    "Idempotency-Key",
+                                    equalTo("trip:" + trip + ":DEPOSIT_HOLD/create"))
+                            .willReturn(okJson(body.formatted("requires_payment_method"))));
+            STRIPE_STUB.stubFor(
+                    post(urlEqualTo("/v1/payment_intents/" + intent + "/confirm"))
+                            .willReturn(okJson(body.formatted("requires_capture"))));
+            STRIPE_STUB.stubFor(
+                    get(urlEqualTo("/v1/payment_intents/" + intent))
+                            .willReturn(okJson(body.formatted("requires_capture"))));
+            STRIPE_STUB.stubFor(
+                    post(urlEqualTo("/v1/payment_intents/" + intent + "/cancel"))
+                            .willReturn(okJson(body.formatted("canceled")).withFixedDelay(100)));
+            DepositRequest request =
+                    new DepositRequest(trip, organization, departmentId, 2500, "EUR");
+            HoldExecutionOutcome held =
+                    TenantContext.call(
+                            TenantContext.Scope.of(organization),
+                            () -> {
+                                HoldPreparation preparation =
+                                        tx.execute(status -> deposits.prepareHold(request));
+                                return deposits.executeHold(preparation.claim());
+                            });
+            assertEquals(HoldExecutionOutcome.SUCCEEDED, held, "hold " + i);
+            assertEquals(
+                    ReleaseOutcome.QUEUED,
+                    TenantContext.call(
+                            TenantContext.Scope.of(organization),
+                            () ->
+                                    tx.execute(status ->
+                                            deposits.requestRelease(
+                                                    trip, ReleaseReason.TRIP_ENDED))));
+        }
+
+        CyclicBarrier start = new CyclicBarrier(workerCount);
+        ExecutorService workers = Executors.newFixedThreadPool(workerCount);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+        try {
+            List<Future<?>> running = new ArrayList<>();
+            for (int w = 0; w < workerCount; w++)
+                running.add(
+                        workers.submit(() -> {
+                            runReconcilerAt(start);
+                            while (System.nanoTime() < deadline && pendingReleases(tripIds) > 0)
+                                reconciler.runOnce();
+                        }));
+            for (Future<?> worker : running) worker.get(90, TimeUnit.SECONDS);
+        } finally {
+            workers.shutdownNow();
+        }
+
+        assertEquals(0, pendingReleases(tripIds), "every release settles");
+        long[] rows =
+                TenantContext.system(() ->
+                        tx.execute(status ->
+                                jdbc.sql(
+                                                "SELECT count(*) FILTER (WHERE kind='DEPOSIT_RELEASE' AND status='SUCCEEDED'), count(*) FILTER (WHERE kind='DEPOSIT_RELEASE'), count(*) FILTER (WHERE kind='DEPOSIT_HOLD') FROM ledger_entry WHERE trip_id IN (:trips)")
+                                        .param("trips", tripIds)
+                                        .query((rs, row) ->
+                                                new long[] {
+                                                    rs.getLong(1), rs.getLong(2), rs.getLong(3)
+                                                })
+                                        .single()));
+        assertArrayEquals(new long[] {trips, trips, trips}, rows);
+        for (int i = 0; i < trips; i++)
+            STRIPE_STUB.verify(
+                    1,
+                    postRequestedFor(urlEqualTo("/v1/payment_intents/pi_workers_" + i + "/cancel"))
+                            .withHeader(
+                                    "Idempotency-Key",
+                                    equalTo("trip:" + tripIds.get(i) + ":DEPOSIT_RELEASE")));
+    }
+
+    private long pendingReleases(List<UUID> tripIds) {
+        Long pending =
+                TenantContext.system(() ->
+                        tx.execute(status ->
+                                jdbc.sql(
+                                                "SELECT count(*) FROM ledger_entry WHERE kind='DEPOSIT_RELEASE' AND status='PENDING' AND trip_id IN (:trips)")
+                                        .param("trips", tripIds)
+                                        .query(Long.class)
+                                        .single()));
+        return pending == null ? -1 : pending;
+    }
+
     @AfterEach
     void cleanup() {
         if (tripId == null) return;
