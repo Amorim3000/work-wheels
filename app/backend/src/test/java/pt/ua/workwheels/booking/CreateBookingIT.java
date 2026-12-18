@@ -227,11 +227,17 @@ class CreateBookingIT {
 
     @Test
     void acceptsTheExactLimitsAndRejectsDurationZeroAndOneSecondPastTheHorizon() throws Exception {
+        // The application clock is fixed at REFERENCE here, so every instant derives from it (the
+        // 30-day limit is exact).
         // Separate instants so the rows cannot overlap: quota is 2 but one vehicle exists, so the
         // effective quota is 1 and only disjoint bookings are admitted in sequence.
-        Instant start = Instant.now().plusSeconds(7200);
-        Instant horizon = Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS);
-        Instant beyond = Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS).plusSeconds(5);
+        Instant start = ControlledClockConfiguration.REFERENCE.plusSeconds(7200);
+        Instant horizon =
+                ControlledClockConfiguration.REFERENCE.plus(30, java.time.temporal.ChronoUnit.DAYS);
+        Instant beyond =
+                ControlledClockConfiguration.REFERENCE
+                        .plus(30, java.time.temporal.ChronoUnit.DAYS)
+                        .plusSeconds(5);
 
         // 0 minutes is a syntax error, not a booking decision.
         mvc.perform(
@@ -300,7 +306,7 @@ class CreateBookingIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.warnings").isEmpty());
 
-        String vehicleId = com.jayway.jsonpath.JsonPath.read(body, "$.vehicle.id");
+        UUID vehicleId = UUID.fromString(com.jayway.jsonpath.JsonPath.read(body, "$.vehicle.id"));
         db.system(() -> {
             jdbc.sql("UPDATE vehicle SET active = false WHERE id = ?").param(vehicleId).update();
             return null;
@@ -369,7 +375,7 @@ class CreateBookingIT {
 
         db.system(() -> {
             jdbc.sql("UPDATE vehicle SET organization_id = ?, current_hub_id = ? WHERE id = ?")
-                    .params(org.id(), hubId, UUID.fromString(vehicleId))
+                    .params(org.id(), hubId, vehicleId)
                     .update();
             return null;
         });
