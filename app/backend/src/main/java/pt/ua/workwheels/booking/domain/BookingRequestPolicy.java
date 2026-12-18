@@ -1,5 +1,6 @@
 package pt.ua.workwheels.booking.domain;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -44,7 +45,57 @@ public final class BookingRequestPolicy {
         }
     }
 
+    /** A change: each part is null when the request does not name it. */
+    public record Change(Instant start, Duration duration) {}
+
     private BookingRequestPolicy() {}
+
+    /**
+     * Syntax of a change (WW-31), every field error together. {@code "now"} is not a change, a new
+     * start lies strictly in the future and inside the horizon. The five-minute lead is applied by
+     * the caller only when the start actually moves.
+     */
+    public static Change parseChange(String startRaw, BigDecimal durationMinutes, Instant now) {
+        if (startRaw == null && durationMinutes == null) {
+            throw new ValidationException(
+                    "VALIDATION_FAILED",
+                    "Validation failed",
+                    List.of(
+                            new FieldError("start", "start or durationMinutes is required"),
+                            new FieldError(
+                                    "durationMinutes", "start or durationMinutes is required")));
+        }
+        List<FieldError> errors = new ArrayList<>();
+        Duration duration = null;
+        if (durationMinutes != null) {
+            if (durationMinutes.signum() <= 0
+                    || durationMinutes.stripTrailingZeros().scale() > 0
+                    || durationMinutes.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) > 0) {
+                errors.add(
+                        new FieldError("durationMinutes", "must be a whole number of at least 1"));
+            } else {
+                duration = Duration.ofMinutes(durationMinutes.intValueExact());
+            }
+        }
+        Instant start = null;
+        if (startRaw != null) {
+            try {
+                start = OffsetDateTime.parse(startRaw).toInstant().truncatedTo(ChronoUnit.MICROS);
+                if (!start.isAfter(now)) {
+                    errors.add(new FieldError("start", "must be in the future"));
+                } else if (start.isAfter(now.plus(MAX_HORIZON))) {
+                    errors.add(
+                            new FieldError("start", "must not be more than 30 days in the future"));
+                }
+            } catch (DateTimeParseException e) {
+                errors.add(new FieldError("start", "must be an ISO-8601 instant with offset"));
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new ValidationException("VALIDATION_FAILED", "Validation failed", errors);
+        }
+        return new Change(start, duration);
+    }
 
     /** Parses one request without applying mutable organization rules. */
     public static Request parse(String startRaw, Integer durationMinutes) {

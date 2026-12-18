@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -17,6 +18,7 @@ import pt.ua.workwheels.billing.api.Deposits;
 import pt.ua.workwheels.billing.api.ReleaseOutcome;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingStatus;
+import pt.ua.workwheels.booking.domain.CancelReason;
 import pt.ua.workwheels.booking.domain.Trip;
 import pt.ua.workwheels.booking.domain.TripStatus;
 import pt.ua.workwheels.fleet.api.HubVehicles;
@@ -70,7 +72,8 @@ class BookingCancellationTest {
         when(bookings.lockConfirmedForSubject("subject")).thenReturn(List.of(booking));
         when(trips.findByBooking(bookingId)).thenReturn(Optional.of(starting));
         when(trips.lockByIdForUpdate(tripId)).thenReturn(Optional.of(starting));
-        when(bookings.cancelConfirmed(bookingId, now)).thenReturn(1);
+        when(bookings.cancelConfirmed(bookingId, CancelReason.PERSON_UNAVAILABLE, now))
+                .thenReturn(1);
         when(fleet.releaseReservation(vehicleId)).thenReturn(ReservationOutcome.APPLIED);
         when(deposits.requestRelease(
                         tripId, pt.ua.workwheels.billing.api.ReleaseReason.START_FAILED))
@@ -92,6 +95,7 @@ class BookingCancellationTest {
                         fleet,
                         vehicles,
                         deposits,
+                        new SimpleMeterRegistry(),
                         Clock.fixed(now, ZoneOffset.UTC));
 
         assertEquals(1, cancellation.cancelAllOf("subject"));
@@ -103,7 +107,7 @@ class BookingCancellationTest {
         order.verify(trips).lockByIdForUpdate(tripId);
         order.verify(vehicles).lockById(vehicleId);
         order.verify(trips).update(any());
-        order.verify(bookings).cancelConfirmed(bookingId, now);
+        order.verify(bookings).cancelConfirmed(bookingId, CancelReason.PERSON_UNAVAILABLE, now);
         order.verify(fleet).releaseReservation(vehicleId);
         order.verify(deposits)
                 .requestRelease(tripId, pt.ua.workwheels.billing.api.ReleaseReason.START_FAILED);
@@ -147,7 +151,8 @@ class BookingCancellationTest {
         Deposits deposits = mock(Deposits.class);
         when(bookings.lockConfirmedForSubject("subject")).thenReturn(List.of(booking));
         when(trips.findByBooking(bookingId)).thenReturn(Optional.empty());
-        when(bookings.cancelConfirmed(eq(bookingId), any())).thenReturn(1);
+        when(bookings.cancelConfirmed(eq(bookingId), eq(CancelReason.PERSON_UNAVAILABLE), any()))
+                .thenReturn(1);
 
         int cancelled =
                 new BookingCancellation(
@@ -156,6 +161,7 @@ class BookingCancellationTest {
                                 fleet,
                                 mock(HubVehicles.class),
                                 deposits,
+                                new SimpleMeterRegistry(),
                                 Clock.systemUTC())
                         .cancelAllOf("subject");
 

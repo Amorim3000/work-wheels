@@ -9,6 +9,7 @@ import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingStatus;
+import pt.ua.workwheels.booking.domain.CancelReason;
 
 public interface BookingStore {
     enum InsertOutcome {
@@ -40,6 +41,19 @@ public interface BookingStore {
     List<BookingInterval> overlappingQuotaIntervals(
             UUID organizationId, UUID departmentId, BookingInterval usage);
 
+    /** The same three reads without one booking: a change never conflicts with itself. */
+    Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
+            UUID organizationId,
+            List<UUID> vehicleIds,
+            BookingInterval blocked,
+            UUID excludedBookingId);
+
+    Map<UUID, Availability.PreviousBookingFacts> previousBookingByVehicle(
+            UUID organizationId, List<UUID> vehicleIds, Instant start, UUID excludedBookingId);
+
+    List<BookingInterval> overlappingQuotaIntervals(
+            UUID organizationId, UUID departmentId, BookingInterval usage, UUID excludedBookingId);
+
     Optional<Booking> findByIdForOwner(UUID id, String subject);
 
     List<Booking> listMine(
@@ -51,10 +65,18 @@ public interface BookingStore {
 
     List<Booking> lockConfirmedForSubject(String subject);
 
-    int cancelConfirmed(UUID bookingId, Instant now);
+    int cancelConfirmed(UUID bookingId, CancelReason reason, Instant now);
 
-    /** True while some CONFIRMED booking of the vehicle has reached its start. */
+    /** Locks one booking of this owner; empty for an unknown id and for anyone else's (AC4). */
+    Optional<Booking> lockByIdForOwner(UUID id, String subject);
+
+    /**
+     * True while some CONFIRMED booking of the vehicle has reached its start: it owns a RESERVED.
+     */
     boolean hasOpenConfirmedBooking(UUID vehicleId, Instant now);
+
+    /** WW-31 change, in a savepoint; false when the exclusion constraint refused the new row. */
+    boolean rescheduleWithSavepoint(Booking changed);
 
     boolean hasUnfinishedBooking(UUID vehicleId, Instant now);
 
