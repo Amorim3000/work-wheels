@@ -83,7 +83,6 @@ public class EndTripService {
         if (!destination.organizationId().equals(visible.organizationId()))
             throw new TripStartException("HUB_NOT_FOUND");
         Result result = tx.execute(status -> finish(visible, destination, subject));
-        if (result == null) throw new IllegalStateException("trip end returned no outcome");
         if (result.full()) {
             HubView origin = destination;
             List<NearestHubs.Hub> candidates =
