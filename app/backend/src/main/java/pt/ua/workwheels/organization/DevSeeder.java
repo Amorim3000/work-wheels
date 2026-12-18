@@ -41,6 +41,9 @@ class DevSeeder implements ApplicationRunner {
                     new Persona("ines.duarte", "FLEET_MANAGER", WORK_WHEELS, OPERATIONS),
                     new Persona("carlos.mendes", "TECHNICIAN", WORK_WHEELS, FIELD_SERVICE),
                     new Persona("platform.admin", "ADMIN", null, null),
+                    // WW-86 / #108: one person with both roles (operator account, so ADMIN fits).
+                    new Persona("ops.admin", "FLEET_MANAGER", WORK_WHEELS, OPERATIONS),
+                    new Persona("ops.admin", "ADMIN", null, null),
                     new Persona("rui.tavares", "CLIENT_MANAGER", HOSPITAL, FACILITIES),
                     new Persona("marta.oliveira", "EMPLOYEE", HOSPITAL, REHABILITATION),
                     new Persona("ex.employee", "EMPLOYEE", HOSPITAL, REHABILITATION),

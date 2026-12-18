@@ -4,6 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavContext } from "../nav";
 import { FleetArea } from "./Areas";
 
+vi.mock("../auth/session", () => ({
+  useSession: () => ({
+    me: { subject: "fm-test", roles: ["ROLE_FLEET_MANAGER"] },
+    hasRole: (r: string) => r === "ROLE_FLEET_MANAGER",
+  }),
+}));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** Answers GET calls by path; an organizations reply of `null` makes that request fail at the network level. */
@@ -182,6 +189,7 @@ describe("fleet area layout: one place per task, the Overview only reads", () =>
       "Create organization": ["Organizations"],
       "Register a hub": ["Organizations"],
       "Invite a user": ["People"],
+      "Find a person": ["People"],
     });
   });
 

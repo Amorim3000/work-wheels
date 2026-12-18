@@ -206,6 +206,11 @@ public class DepartmentSteps {
             case "EMPLOYEE" -> signedInAsEmployee("probe", "Org A");
             case "TECHNICIAN" -> signInWith(TestTokens.technician());
             case "FLEET_MANAGER" -> signInWith(TestTokens.fleetManager());
+            case "CLIENT_MANAGER" -> {
+                // WW-86 AC4: a client manager of a client organization, created on first use.
+                member("probe-cm", "Org A", "General", "CLIENT_MANAGER");
+                signedInAs("probe-cm");
+            }
             case "ADMIN" -> signInWith(TestTokens.admin());
             default -> throw new IllegalArgumentException(role);
         }
@@ -283,7 +288,7 @@ public class DepartmentSteps {
     public void anonymous(String request) {
         api.signInWithToken(null);
         String[] parts = request.split(" ", 2);
-        record(api.send(parts[0], parts[1], null));
+        record(api.send(parts[0], resolve(parts[1]), null));
     }
 
     @When("I set the placement of {string} to department {string} and roles {string}")
@@ -877,6 +882,26 @@ public class DepartmentSteps {
                 JsonPath.read(api.last().body(), "$[?(@.subject == '" + subject(person) + "')]");
         assertThat(found).as(api.last().body()).hasSize(1);
         return found.get(0);
+    }
+
+    // ---- shared with the WW-86 account-administration steps ----
+
+    /** Registers a person created by another step class (WW-86 operator and admin people). */
+    public void registerPerson(String person, String subject, String org) {
+        people.put(person, subject);
+        orgOf.put(person, org);
+    }
+
+    public String subjectOf(String person) {
+        return subject(person);
+    }
+
+    public UUID organizationIdOf(String org) {
+        return orgs.get(org).id();
+    }
+
+    public OrganizationFixtures fixtures() {
+        return db;
     }
 
     private String subject(String person) {

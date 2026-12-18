@@ -8,10 +8,11 @@ import { openAccount, signIn, signInAs } from './support/app';
 for (const role of Object.keys(PERSONAS) as RoleName[]) {
   test(`${role}: the account details are on their own page, not on the area page`, async ({ page }) => {
     await signInAs(page, role);
-    await expect(page.getByRole('region', { name: 'Account' })).toHaveCount(0);
+    // Exact: the administrator's area has an "Accounts" list, which is not the person's own account details.
+    await expect(page.getByRole('region', { name: 'Account', exact: true })).toHaveCount(0);
 
     await openAccount(page);
-    const account = page.getByRole('region', { name: 'Account' });
+    const account = page.getByRole('region', { name: 'Account', exact: true });
     await expect(account).toBeVisible();
     await expect(account.getByTestId('roles')).toHaveText(role);
     await expect(page.getByRole('heading', { name: 'Account', level: 1 })).toBeVisible();
