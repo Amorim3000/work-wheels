@@ -42,6 +42,7 @@ import pt.ua.workwheels.support.StripeStub.Operation;
 /** WW-87/WW-88 start, payment recovery and return, with the defects found in the review. */
 class TripStartIT extends TripITSupport {
     @Autowired private DepositsService deposits;
+    @Autowired private pt.ua.workwheels.fleet.application.VehicleService vehicleLifecycle;
     @Autowired private ClientRegistrationRepository registrations;
 
     @Test
@@ -230,6 +231,29 @@ class TripStartIT extends TripITSupport {
         assertThat(vehicleState(replacement)).isEqualTo("IN_USE");
         assertThat(vehicleState(vehicle)).isEqualTo("MAINTENANCE");
         assertThat(STRIPE.calls(Operation.CREATE)).isEqualTo(1);
+    }
+
+    /** T037: the real withdrawal path (Fleet after-commit event, booking sweep), not SQL. */
+    @Test
+    void deactivatingTheVehicleOfAnOpenAttemptMovesTheAttemptToAReplacement() {
+        UUID replacement = vehicleAtHub(80);
+        UUID booking = booking(employee, vehicle);
+        STRIPE.failNext(Operation.CONFIRM, Fault.RESET_BEFORE);
+        assertThat(start(booking, employee).code()).isEqualTo("PAYMENT_PENDING");
+        long version = Long.parseLong(one("SELECT version::text FROM vehicle WHERE id=?", vehicle));
+
+        organizations.system(() -> vehicleLifecycle.deactivate(vehicle, version, "ww87-withdraw"));
+
+        assertThat(one("SELECT vehicle_id::text FROM booking WHERE id=?", booking))
+                .isEqualTo(replacement.toString());
+        Answer retry = start(booking, employee);
+        assertThat(retry.status()).as(retry.body()).isEqualTo(201);
+        assertThat(one("SELECT vehicle_id::text FROM trip WHERE booking_id=?", booking))
+                .isEqualTo(replacement.toString());
+        assertThat(vehicleState(replacement)).isEqualTo("IN_USE");
+        assertThat(one("SELECT active::text FROM vehicle WHERE id=?", vehicle)).isEqualTo("false");
+        assertThat(STRIPE.calls(Operation.CREATE)).isEqualTo(1);
+        assertThat(ledger(booking)).containsExactly("DEPOSIT_HOLD:SUCCEEDED");
     }
 
     @Test
