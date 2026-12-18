@@ -116,6 +116,36 @@ class OpenApiIT {
     }
 
     @Test
+    void listsTheDepartmentAndMembershipRoutesWithTheirRefusalCodes() throws Exception {
+        // WW-22 contracts/departments-api.md.
+        String docs = apiDocs();
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/departments'].get")).isNotNull();
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/departments'].post")).isNotNull();
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/memberships'].get")).isNotNull();
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/memberships/{subject}'].get"))
+                .isNotNull();
+        String place = "$.paths['/api/v1/memberships/{subject}'].put.responses";
+        assertThat((String) JsonPath.read(docs, place + "['404'].description"))
+                .contains("MEMBER_NOT_FOUND", "DEPARTMENT_NOT_FOUND");
+        assertThat((String) JsonPath.read(docs, place + "['403'].description"))
+                .contains("ACCESS_DENIED", "TARGET_NOT_ALLOWED");
+        assertThat((String) JsonPath.read(docs, place + "['409'].description"))
+                .contains("LAST_CLIENT_MANAGER", "LAST_ROLE", "ACCOUNT_DEACTIVATED", "ACTIVE_TRIP");
+        assertThat(
+                        (String)
+                                JsonPath.read(
+                                        docs,
+                                        "$.paths['/api/v1/departments'].post.responses['409'].description"))
+                .contains("DEPARTMENT_EXISTS");
+        assertThat(
+                        (Object)
+                                JsonPath.read(
+                                        docs,
+                                        place + "['422'].content['application/problem+json']"))
+                .isNotNull();
+    }
+
+    @Test
     void listsTheHubRoutesWithTheirRefusalCodes() throws Exception {
         String docs = apiDocs();
 
@@ -156,5 +186,48 @@ class OpenApiIT {
                                         docs,
                                         "$.paths['/api/v1/hubs/{id}'].get.responses['404'].description"))
                 .contains("HUB_NOT_FOUND");
+    }
+
+    @Test
+    void listsTheRulesOfUseRoutesWithTheirRefusalCodes() throws Exception {
+        String docs = apiDocs();
+        String rules = "$.paths['/api/v1/organizations/{organizationId}/rules']";
+        String quota = "$.paths['/api/v1/departments/{departmentId}/quota']";
+        String types = "$.paths['/api/v1/departments/{departmentId}/vehicle-types']";
+        for (String operation :
+                java.util.List.of(
+                        "$.paths['/api/v1/rules-of-use'].get",
+                        rules + ".get",
+                        rules + ".put",
+                        quota + ".get",
+                        quota + ".put",
+                        types + ".get",
+                        types + ".put",
+                        "$.paths['/api/v1/hubs/{hubId}/rule-capacity'].put")) {
+            assertThat((Object) JsonPath.read(docs, operation)).as(operation).isNotNull();
+        }
+        assertThat((String) JsonPath.read(docs, quota + ".put.responses['409'].description"))
+                .contains("QUOTA_ABOVE_ALLOCATION")
+                .doesNotContain("USE_RULES_VERSION_CONFLICT");
+        assertThat((String) JsonPath.read(docs, rules + ".put.responses['409'].description"))
+                .contains("USE_RULES_VERSION_CONFLICT")
+                .doesNotContain("QUOTA_ABOVE_ALLOCATION");
+        assertThat((String) JsonPath.read(docs, quota + ".get.responses['404'].description"))
+                .contains("DEPARTMENT_NOT_FOUND");
+        assertThat((String) JsonPath.read(docs, rules + ".get.responses['404'].description"))
+                .contains("ORGANIZATION_NOT_FOUND");
+        assertThat(
+                        (Object)
+                                JsonPath.read(
+                                        docs,
+                                        types
+                                                + ".put.responses['422'].content['application/problem+json']"))
+                .isNotNull();
+        assertThat(
+                        (String)
+                                JsonPath.read(
+                                        docs,
+                                        "$.paths['/api/v1/hubs/{hubId}/rule-capacity'].put.responses['409'].description"))
+                .contains("RULE_CAPACITY_ABOVE_PHYSICAL", "HUB_CAPACITY_BELOW_FLEET");
     }
 }

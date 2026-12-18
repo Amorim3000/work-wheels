@@ -37,3 +37,5 @@ export const PERSONAS = {
   ADMIN: { username: 'platform.admin', name: 'Platform Administrator', area: '/app/admin', org: undefined },
 } as const;
 export type RoleName = keyof typeof PERSONAS;
+/** WW-86 / #108: a synthetic Fleet Manager who is also administrator (both areas). */
+export const FLEET_MANAGER_ADMIN = { username: 'ops.admin', name: 'Operations Administrator', areas: ['/app/fleet', '/app/admin'] } as const;

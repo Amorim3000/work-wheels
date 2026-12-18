@@ -31,6 +31,24 @@ public interface TicketJpaRepository extends JpaRepository<TicketEntity, UUID> {
     boolean existsUnresolvedBlocking(@Param("vehicleId") UUID vehicleId);
 
     /**
+     * W35-D6: opened, resolved (latest RESOLVED row) and "telemetry took part" per blocking ticket.
+     */
+    @Query(
+            value =
+                    """
+                    select t.created_at,
+                           (select max(e.occurred_at) from ticket_event e
+                             where e.ticket_id = t.id and e.event_type = 'RESOLVED'),
+                           (t.created_by = :telemetry or exists (select 1 from ticket_event e
+                             where e.ticket_id = t.id and e.actor_subject = :telemetry))
+                      from maintenance_ticket t
+                     where t.vehicle_id = :vehicleId and t.blocking
+                    """,
+            nativeQuery = true)
+    List<Object[]> blockingSpans(
+            @Param("vehicleId") UUID vehicleId, @Param("telemetry") String telemetryActor);
+
+    /**
      * A PostgreSQL advisory lock held until the surrounding transaction ends. Every ticket write of
      * the vehicle takes it (W116-F-26, decision E6; W35-D8), and so does the decision to release
      * the vehicle. The first key names the purpose, the second is the vehicle (a hash collision

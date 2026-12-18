@@ -1,15 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
+import { useBusy } from "../useBusy";
+import { DepartmentsPanel } from "./Departments";
 import { useNav } from "../nav";
 import { SectionedArea } from "./Sections";
 import { VehicleInventory, type Vehicle } from "./Vehicles";
 import { HubsPanel } from "./Hubs";
+import { RulesOfUsePanel } from "./RulesOfUse";
 import { FleetDashboard } from "./Dashboard";
 import { isPlainClick } from "../links";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
+import { FaultReportForm } from "./FaultReport";
 
 interface Org {
   id: string;
@@ -61,7 +66,8 @@ function Stats({ path, title }: { path: string; title: string }) {
   );
 }
 
-function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
+function InviteForm({ roles, orgs, onInvited }: { roles: string[]; orgs?: Org[]; onInvited?: () => void }) {
+  const [busy, run] = useBusy();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState(roles[0]);
@@ -71,6 +77,10 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await run(invite);
+  }
+
+  async function invite() {
     setResult(null);
     try {
       await api("/api/v1/invitations", {
@@ -80,6 +90,7 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
       setResult({ ok: true, text: `Invitation sent to ${email}.` });
       setEmail("");
       setName("");
+      onInvited?.();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "ERROR";
       setResult({
@@ -140,7 +151,7 @@ function InviteForm({ roles, orgs }: { roles: string[]; orgs?: Org[] }) {
           {result.text}
         </p>
       )}
-      <button>Send invitation</button>
+      <button aria-disabled={busy}>Send invitation</button>
     </form>
   );
 }
@@ -310,6 +321,11 @@ function FleetOverview({ orgs, orgsError }: { orgs: Org[]; orgsError: string | n
   );
 }
 
+function FleetRoleTargets() {
+  const { hasRole } = useSession();
+  return hasRole("ROLE_ADMIN") ? null : <RoleTargetsPanel />;
+}
+
 export function FleetArea() {
   const { orgs, error: orgsError, reload } = useOrgs();
   // While a vehicle save is in flight the side menu is held: leaving the section would drop its answer.
@@ -369,7 +385,13 @@ export function FleetArea() {
           slug: "people",
           label: "People",
           summary: "Invite Client Managers and Technicians. They receive an email to create their account.",
-          element: <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />,
+          element: (
+            <>
+              <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} />
+              {/* An administrator who is also a fleet manager does this from the account list. */}
+              <FleetRoleTargets />
+            </>
+          ),
         },
       ]}
     />
@@ -377,6 +399,7 @@ export function FleetArea() {
 }
 export function ClientArea() {
   const { orgs, error } = useOrgs();
+  const [departmentChanges, setDepartmentChanges] = useState(0);
   return (
     <>
       <h1>Client organization</h1>
@@ -384,6 +407,8 @@ export function ClientArea() {
       <VehicleInventory orgs={orgs} />
       <TechnicalMetricsPanel />
       <Orgs orgs={orgs} error={error} />
+      <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
+      <RulesOfUsePanel reloadKey={departmentChanges} />
       <InviteForm roles={["EMPLOYEE"]} />
     </>
   );
@@ -392,6 +417,7 @@ export const EmployeeArea = () => (
   <>
     <h1>My mobility</h1>
     <Stats path="/api/v1/demo/employee" title="Available vehicles" />
+    <FaultReportForm />
   </>
 );
 export const TechnicianArea = () => (
@@ -402,6 +428,7 @@ export const TechnicianArea = () => (
 );
 export function AdminArea() {
   const { me } = useSession();
+  const [invitations, setInvitations] = useState(0);
   return (
     <>
       <h1>Platform administration</h1>
@@ -412,13 +439,14 @@ export function AdminArea() {
           platform; business data stays with the business roles.
         </p>
       </section>
-      <AdminInvite />
+      <AccountsPanel reloadKey={invitations} />
+      <AdminInvite onInvited={() => setInvitations((n) => n + 1)} />
     </>
   );
 }
 
 // The administrator invites Fleet Managers directly and Client Managers into an organization chosen from the list.
-function AdminInvite() {
+function AdminInvite({ onInvited }: { onInvited: () => void }) {
   const { orgs } = useOrgs();
-  return <InviteForm roles={["FLEET_MANAGER", "CLIENT_MANAGER"]} orgs={orgs} />;
+  return <InviteForm roles={["FLEET_MANAGER", "CLIENT_MANAGER"]} orgs={orgs} onInvited={onInvited} />;
 }
