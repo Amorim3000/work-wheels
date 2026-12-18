@@ -404,3 +404,32 @@ The agent approved and merged nothing. Nuno ran the approval of #112 and the mer
 - Negative controls run: 1 (QS-F-30).
 - Specs updated: 2, both still drafts and not approved.
 
+
+## 18. QA session, afternoon and evening: exploratory defects fixed, #123, WW-32/WW-28 bookings and the WW-90 spec (2026-12-18)
+
+Claude Code (Opus 5.5, the same session as §15 to §17) continued as the QA engineer's agent. Its work:
+- the fixes for the defects and observations of the exploratory sessions: WW-240 (#164) and WW-241 to WW-243 (#165), including a review round with Nuno's feedback on screenshots;
+- the Xray import unblocked: WW-244 created for the RQ-08 scenarios, retagged in #166, imported as WW-245;
+- the analysis of the #123 CI failure;
+- the work that the merges of WW-29, WW-30 and WW-91 unblocked: WW-32 T009 (#167) and WW-28 T009/T010 (#168);
+- the WW-90 spec draft (#169);
+- merges of `main` into #154 (twice) and #165.
+
+The agent approved and merged nothing. When Nuno asked it to approve and merge #123, it gave him the commands instead, and he ran the approval himself. Afonso and Francisco merged the PRs. The Jira transitions and the Xray import dispatch were done at Nuno's explicit request. The findings and checks are the agent's; **every disposition is pending Nuno** (WW-83).
+
+| ID | Finding | Check and evidence | Class | Disposition |
+|---|---|---|---|---|
+| QS-F-35 | F-01 (EXP-I5-MAINT-01): the open, assign and status-change answers of tickets returned `vehicleIdentifier`, `timeLeftSeconds` and `nearDeadline` as null; the list had them | Reproduced by Nuno (D18). Fixed in #164 (WW-240): every answer uses the same view as the list. Negative control: without the fix the 3 new tests fail | true, fixed | pending |
+| QS-F-36 | F-02, O-01, O-02 (EXP-I5-MAINT-02): the fleet pages scrolled sideways on a 360 px phone; the section menu and the tables did not fit | Fixed in #165 (WW-241 to WW-243): section dropdown on a phone, tables as cards, Edit not cut on desktop. Negative controls: without the CSS 4 of 7 new e2e tests fail | true, fixed | pending |
+| QS-F-37 | **Agent error:** the first #165 layout passed the agent's local e2e run but CI found the vehicle table 16 px too wide at 1024 px | The local run used an e2e stack without the synthetic inventory (`make up` instead of `make e2e`). With `make e2e` on a fresh stack: 151/151 after the fix. The agent had also first called two booking e2e failures "from #123" before finding the same local cause | AI process error, caught by CI before merge | pending |
+| QS-F-38 | #123: `BookingConcurrencyIT` failed once ("observable lock contention" not seen) | Log read; the agent advised against weakening the check. Francisco fixed the test himself (`fb3773a7`: the row is held until a waiter is seen); CI green on `17d1810d` | possible flake, fixed by the author | pending |
+| QS-F-39 | **Agent error:** #167 first ran the booking move inside each fault request, after commit but while that request still held its connection; with many faults at once the pool starved | CI run 50356734007, `DashboardConcurrencyIT` ("active=10, waiting=15"). Fixed (`a372e4d1`): a fault hands the move to one background thread. The concurrency test passes; the negative control still fails the move tests | AI-introduced defect, caught by CI before merge | pending |
+| QS-F-40 | The same pattern exists in WW-91: deactivation and retirement run the sweep inside the request after commit | Code read of `VehicleWithdrawnListener` and `VehicleService`; no test runs many deactivations at once. Written in #167's description for Francisco; not changed | risk, open (author) | pending |
+| QS-F-41 | WW-32: Jira now has seven criteria (a recovery criterion from D-04/R-4), the spec six | Recorded in the spec (#167) with the PO as owner, and in a Jira comment. The recovery part needs trips (WW-87/88) | contradiction, PO | pending |
+| QS-F-42 | WW-28 AC1: the organization's battery minimum filters only a start "now"; a future start is still offered | Code read (`Availability.firstFailure`, `startsNow`); tests in #168 (negative controls: without the check the AC1 tests fail; without the BLOCKED withdrawal the AC2/AC3 tests fail) | interpretation, PO | pending |
+| QS-F-43 | WW-90: the "contract SLA target" for availability is stored nowhere, and "time available" read literally falls as utilization rises | `grep` of the repository; written as Q-01 and Q-03 in #169 with a hand-computed fixture for both readings | open decision, PO | pending |
+
+**Measures for §6.6 (this part):**
+- 2 agent errors (QS-F-37, QS-F-39). Both were caught by CI before merge, and neither reached `main`.
+- Negative controls run: 5 (QS-F-35, QS-F-36, QS-F-39, and two for QS-F-42).
+- PRs opened by the agent at Nuno's request: #164, #165, #166, #167, #168 and #169 (draft). All are reviewed and merged by humans.
