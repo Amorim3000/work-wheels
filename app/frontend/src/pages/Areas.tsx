@@ -3,6 +3,7 @@ import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
 import { AllocationPanel } from "./Allocation";
+import { Bookings } from "./Bookings";
 import { useBusy } from "../useBusy";
 import { DepartmentsPanel } from "./Departments";
 import { DepartmentUsagePanel } from "./DepartmentUsage";
@@ -456,6 +457,7 @@ export const EmployeeArea = () => (
   <>
     <h1>My mobility</h1>
     <Stats path="/api/v1/demo/employee" title="Available vehicles" />
+    <Bookings />
     <FaultReportForm />
   </>
 );

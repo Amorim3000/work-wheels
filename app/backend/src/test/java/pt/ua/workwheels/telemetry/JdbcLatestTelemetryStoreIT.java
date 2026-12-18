@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
+import pt.ua.workwheels.telemetry.api.LatestTelemetry;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore.Write;
@@ -40,6 +42,19 @@ class JdbcLatestTelemetryStoreIT {
     private VehicleRef vehicle() {
         VehicleRef ref = new VehicleRef(UUID.randomUUID(), "bike-" + UUID.randomUUID());
         TelemetryFixtures.insertVehicle(tx, jdbc, ref);
+        return ref;
+    }
+
+    private VehicleRef ownedVehicle(UUID organizationId) {
+        VehicleRef ref = new VehicleRef(UUID.randomUUID(), "bike-" + UUID.randomUUID());
+        TenantContext.system(() ->
+                tx.execute(status ->
+                        jdbc.sql(
+                                        "INSERT INTO vehicle (id, identifier, type, state, organization_id, version) VALUES (:id, :identifier, 'ELECTRIC_BIKE', 'AVAILABLE', :org, 0)")
+                                .param("id", ref.id())
+                                .param("identifier", ref.identifier())
+                                .param("org", organizationId)
+                                .update()));
         return ref;
     }
 
@@ -108,6 +123,28 @@ class JdbcLatestTelemetryStoreIT {
         assertThat(query.findByVehicleId(v.id()).orElseThrow().lowBattery()).isTrue();
         store.upsertIfNewer(v.id(), obs(v, T.plusSeconds(1), 20), T);
         assertThat(query.findByVehicleId(v.id()).orElseThrow().lowBattery()).isFalse();
+    }
+
+    @Test
+    void batchReadIsOneScopedQueryOverEveryRequestedVehicle() {
+        UUID orgA = UUID.randomUUID();
+        UUID orgB = UUID.randomUUID();
+        VehicleRef a = ownedVehicle(orgA);
+        VehicleRef b = ownedVehicle(orgB);
+        store.upsertIfNewer(a.id(), obs(a, T, 80), T);
+        store.upsertIfNewer(b.id(), obs(b, T, 30), T);
+
+        Map<UUID, LatestTelemetry> caller =
+                TenantContext.call(
+                        TenantContext.Scope.of(orgA),
+                        () -> query.findByVehicleIds(List.of(a.id(), b.id())));
+
+        assertThat(caller).containsOnlyKeys(a.id());
+        assertThat(caller.get(a.id()).batteryPercent()).isEqualTo(80);
+
+        Map<UUID, LatestTelemetry> operator =
+                TenantContext.system(() -> query.findByVehicleIds(List.of(a.id(), b.id())));
+        assertThat(operator).containsOnlyKeys(a.id(), b.id());
     }
 
     @Test

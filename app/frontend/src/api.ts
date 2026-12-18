@@ -19,6 +19,7 @@ export class ApiError extends Error {
     public fields: FieldError[] = [],
     /** The whole problem document, for its extension members (for example `currentState`). */
     public problem: Record<string, unknown> = {},
+    public alternatives: unknown = problem.alternatives,
   ) {
     super(code);
   }
@@ -52,7 +53,10 @@ const fieldsOf = (data: unknown): FieldError[] =>
  * Same-origin JSON client authenticated by the session cookie. Mutations carry the session's CSRF token; if the backend says it is
  * stale (CSRF_TOKEN_REQUIRED) the token is fetched again and the call retried once. 401 ends the session; 403 is surfaced to the caller.
  */
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+): Promise<T> {
   const method = init.method ?? "GET";
   const mutating = !SAFE.has(method);
   const send = async (refresh: boolean) => {
@@ -64,6 +68,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
         Accept: "application/json",
         ...(init.body ? { "Content-Type": "application/json" } : {}),
         ...(csrf ? { [csrf.headerName]: csrf.token } : {}),
+        ...(init.headers ?? {}),
       },
       body: init.body ? JSON.stringify(init.body) : undefined,
     });

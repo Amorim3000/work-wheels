@@ -8,7 +8,7 @@ Feature: Register and edit fleet vehicles (US05)
   # CARGO_BIKE, the required attribute "model" and the validation limits are technical hypotheses accepted by the reviewer,
   # not individually confirmed by the Product Owner. Every scenario carries the @TEST_<key> of an existing Xray Test: the Xray
   # import refuses untagged scenarios. RESERVED and organization allocation are put in place by writing the row through the
-  # repository (test fixture), because booking (US10) and allocation (US01/US13) do not exist yet: no integrated booking coverage.
+  # repository (test fixture), because allocation (US01/US13) is separate from vehicle registration.
   # Synthetic data only.
 
   Background:
