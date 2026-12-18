@@ -10,7 +10,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.workwheels.iam.Identity;
+import pt.ua.workwheels.maintenance.application.StatusChange;
 import pt.ua.workwheels.maintenance.application.TechnicianTicketService;
+import pt.ua.workwheels.maintenance.application.TicketService;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
 import pt.ua.workwheels.maintenance.domain.FieldError;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
@@ -25,12 +27,17 @@ import pt.ua.workwheels.organization.api.PersonDirectory;
 class TechnicianTicketController {
     private final TechnicianTicketService tickets;
     private final TicketWorkService work;
+    private final TicketService views;
     private final PersonDirectory people;
 
     TechnicianTicketController(
-            TechnicianTicketService tickets, TicketWorkService work, PersonDirectory people) {
+            TechnicianTicketService tickets,
+            TicketWorkService work,
+            TicketService views,
+            PersonDirectory people) {
         this.tickets = tickets;
         this.work = work;
+        this.views = views;
         this.people = people;
     }
 
@@ -63,10 +70,10 @@ class TechnicianTicketController {
             throw new TicketValidationException(
                     List.of(new FieldError("version", "must be zero or more")));
         }
-        return StatusChangeResponse.of(
+        StatusChange result =
                 work.changeStatus(
-                        id, Identity.subject(authentication), request.status(), request.version()),
-                people);
+                        id, Identity.subject(authentication), request.status(), request.version());
+        return StatusChangeResponse.of(result, views.view(result.ticket()), people);
     }
 
     /** WW-35 AC5: every change of the caller's ticket, in the order of its versions. */
