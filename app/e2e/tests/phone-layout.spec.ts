@@ -169,18 +169,26 @@ test.describe('on a desktop', () => {
     );
     expect((await new AxeBuilder({ page }).include('nav[aria-label="Fleet sections"]').withTags(TAGS).analyze()).violations).toEqual([]);
   });
-  test('WW-246: a row whose actions are Edit, Deactivate and Retire keeps them on one line, and WW-247 AC1: the allocation actions share one row', async ({ page }) => {
+  test('WW-246: a row whose actions are Edit, Activate or Deactivate, and Retire keeps them on one line, and WW-247 AC1: the allocation actions share one row', async ({ browser, page, request }) => {
+    // A new vehicle is registered inactive, so its row offers "Activate"; the synthetic inventory's active vehicles offer "Deactivate".
+    const manager = await personaSession(browser, 'FLEET_MANAGER');
+    const inactive = await vehicleWithTicket(request, manager.token);
+    await manager.context.close();
     await signInAs(page, 'FLEET_MANAGER');
     await page.goto('/app/fleet/vehicles');
-    // The synthetic inventory has active vehicles, whose actions carry the longer "Deactivate" label.
-    const row = page.getByRole('main').getByRole('row').filter({ has: page.getByRole('button', { name: /^Deactivate / }) }).first();
-    await expect(row).toBeVisible();
-    const buttons = await row.getByRole('button').all();
-    expect(buttons.length, 'Edit, Deactivate and Retire').toBeGreaterThanOrEqual(3);
-    const tops = await Promise.all(buttons.map(async (b) => Math.round((await b.boundingBox())!.y)));
-    expect(new Set(tops).size, 'every action on the same line').toBe(1);
-    const wrap = page.getByRole('main').locator('.table-wrap').filter({ has: page.getByRole('button', { name: /^Deactivate / }) });
-    expect(await wrap.evaluate((d) => d.scrollWidth - d.clientWidth), 'the table does not scroll sideways').toBeLessThanOrEqual(0);
+    const rows = page.getByRole('main').getByRole('row');
+    for (const [what, row] of [
+      ['Activate', rows.filter({ hasText: inactive }).filter({ has: page.getByRole('button', { name: /^Activate / }) })],
+      ['Deactivate', rows.filter({ has: page.getByRole('button', { name: /^Deactivate / }) }).first()],
+    ] as const) {
+      await expect(row, `a row with ${what}`).toBeVisible();
+      const buttons = await row.getByRole('button').all();
+      expect(buttons.length, `Edit, ${what} and Retire`).toBeGreaterThanOrEqual(3);
+      const tops = await Promise.all(buttons.map(async (b) => Math.round((await b.boundingBox())!.y)));
+      expect(new Set(tops).size, `${what}: every action on the same line`).toBe(1);
+      const wrap = page.getByRole('main').locator('.table-wrap').filter({ has: page.getByRole('button', { name: new RegExp(`^${what} `) }) });
+      expect(await wrap.evaluate((d) => d.scrollWidth - d.clientWidth), `${what}: the table does not scroll sideways`).toBeLessThanOrEqual(0);
+    }
     await allocationPanelIsTidy(page, true);
   });
 });
