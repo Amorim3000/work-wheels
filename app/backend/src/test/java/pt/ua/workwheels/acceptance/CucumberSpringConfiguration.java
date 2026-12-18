@@ -3,14 +3,56 @@ package pt.ua.workwheels.acceptance;
 import io.cucumber.spring.CucumberContextConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import pt.ua.workwheels.organization.IdentityProviderDoubles;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
+import pt.ua.workwheels.support.PrometheusStub;
+import pt.ua.workwheels.support.StripeStub;
 import pt.ua.workwheels.support.TestJwtConfiguration;
+import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 
 /**
- * Boots the real application on a random port; scenarios talk to it over HTTP, nothing is stubbed.
+ * Boots the real application on a random port; scenarios talk to it over HTTP. Only the external
+ * identity provider and the mail sender are doubles ({@link IdentityProviderDoubles}).
  */
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
-public class CucumberSpringConfiguration {}
+@Import({
+    PostgresTestConfiguration.class,
+    TestJwtConfiguration.class,
+    FleetTestConfiguration.class,
+    AcceptanceClockConfiguration.class
+})
+public class CucumberSpringConfiguration implements IdentityProviderDoubles {
+    /** WW-87/WW-88: the payment provider; the booking and billing jobs run when a step asks. */
+    static final StripeStub STRIPE = new StripeStub();
+
+    @DynamicPropertySource
+    static void stripe(DynamicPropertyRegistry registry) {
+        registry.add("work-wheels.billing.stripe.secret-key", () -> "sk_test_acceptance");
+        registry.add("work-wheels.billing.stripe.base-url", STRIPE::baseUrl);
+        registry.add("work-wheels.billing.stub", () -> "true");
+        registry.add("workwheels.booking.clock.interval-ms", () -> "3600000");
+    }
+
+    /** WW-117: the stand-in for the Prometheus API. */
+    @DynamicPropertySource
+    static void prometheus(DynamicPropertyRegistry registry) {
+        registry.add("work-wheels.reporting.prometheus.base-url", PrometheusStub::baseUrl);
+    }
+
+    /**
+     * WW-28: the telemetry ingestion port exists only while a source is enabled, so the suite runs
+     * the same test broker as the MQTT integration tests; scenarios call the port directly. Ryuk
+     * removes the container when the JVM ends.
+     */
+    private static final MosquittoBroker BROKER = new MosquittoBroker().start();
+
+    @DynamicPropertySource
+    static void mqtt(DynamicPropertyRegistry registry) {
+        registry.add("work-wheels.telemetry.mqtt.enabled", () -> "true");
+        registry.add("work-wheels.telemetry.mqtt.broker-uri", BROKER::uri);
+    }
+}

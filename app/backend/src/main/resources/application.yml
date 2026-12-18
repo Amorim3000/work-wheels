@@ -32,6 +32,18 @@ work-wheels:
   public-url: ${WW_PUBLIC_URL:http://localhost:3000}
   mail:
     from: ${WW_MAIL_FROM:Work Wheels <no-reply@workwheels.test>}
+  booking:
+    start-rate-limit:
+      requests: ${WW_TRIP_START_REQUEST_LIMIT:10}
+      window: ${WW_TRIP_START_REQUEST_WINDOW:PT60S}
+  billing:
+    # Stripe test mode only: a live key stops the start-up; without a key every start answers 503 PAYMENT_NOT_CONFIGURED.
+    # A host other than api.stripe.com is used only with stub: true, so the key never reaches an arbitrary server.
+    stub: ${WW_BILLING_STUB:false}
+    stripe:
+      secret-key: ${STRIPE_SECRET_KEY:}
+      base-url: ${STRIPE_BASE_URL:https://api.stripe.com}
+      deposit-payment-method: ${STRIPE_DEPOSIT_PAYMENT_METHOD:pm_card_visa}
   authentik:
     url: ${WW_AK_URL:http://localhost:9000}
     token: ${WW_AK_TOKEN:unset}
@@ -47,6 +59,10 @@ work-wheels:
     client-secret: ${OIDC_CLIENT_SECRET:unset}
     audience: ${OIDC_AUDIENCE:work-wheels-api}
     allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
+    # WW-86 WW86-D01: MEMBERSHIPS grants business roles from local memberships alone (a role added by an admin applies
+    # from the next request). It depends on the ADR 0014 amendment, not approved yet, so the default stays the rule in
+    # force: CLAIMS_AND_MEMBERSHIPS (Authentik claim and local membership). ADMIN needs both in either mode.
+    business-role-authority: ${BUSINESS_ROLE_AUTHORITY:CLAIMS_AND_MEMBERSHIPS}
   telemetry:
     mqtt:
       enabled: ${MQTT_ENABLED:true}
@@ -66,6 +82,10 @@ management:
         include: health,info,metrics
   # Deployment overlay sets MANAGEMENT_SERVER_PORT (private) and adds prometheus to the exposure; local dev keeps one port.
   metrics:
+    # WW-117: SLO buckets for the per-route histogram (no organization tag); WW-84 reads SLO1/2/5 from it.
+    distribution:
+      slo:
+        http.server.requests: 50ms,100ms,200ms,300ms,500ms,800ms,1s,2s,5s,10s
     tags:
       application: work-wheels-backend
       environment: ${WW_ENVIRONMENT:local}

@@ -26,6 +26,8 @@ interface Session {
   login: (returnTo?: string) => void;
   logout: () => void;
   hasRole: (...roles: string[]) => boolean;
+  /** Reads /api/v1/me again, so permissions changed by an administrator show without signing in again. */
+  refresh: () => Promise<void>;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -92,6 +94,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [clear]);
 
+  const refresh = useCallback(async () => {
+    try {
+      const profile = await api<Me>("/api/v1/me");
+      current.current = "authenticated";
+      setMe(profile);
+      setStatus("authenticated");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) clear(UNPROVISIONED, true);
+      else if (!(error instanceof ApiError && error.status === 401)) clear(UNAVAILABLE);
+    }
+  }, [clear]);
+
   const login = useCallback(() => startLogin(), []);
 
   const logout = useCallback(() => {
@@ -114,8 +128,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       hasRole: (...roles) => !!me?.roles.some((r) => roles.includes(r)),
+      refresh,
     }),
-    [status, me, notice, orphan, login, logout],
+    [status, me, notice, orphan, login, logout, refresh],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -21,7 +21,7 @@ public class PostgresTestConfiguration {
             new PostgreSQLContainer("postgres:18-alpine")
                     // Every distinct Spring context (cached for the whole JVM) holds its own pools;
                     // the default 100 slots run out.
-                    .withCommand("postgres", "-c", "max_connections=300");
+                    .withCommand("postgres", "-c", "max_connections=600");
     private static final String APP_USER = "ww_app";
     private static final String APP_PASSWORD = "ww-app-test-only";
 
