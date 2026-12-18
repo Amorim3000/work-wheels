@@ -1,0 +1,21 @@
+OBS S2 | technicians in the picker | {"count":2,"haveSecond":true,"t2url":"http://localhost:3100/if/flow/ww-authentication/?response_type=code&client_id=work-wheels-api&scope=openid+profile+email&state=N2qvvNez-MHWv5lR3uKXdXctq59JUMgVZOGuYCSLMQE%3D&redirect_uri=http%3A%2F%2Flocalhost%3A3100%2Flogin%2Foauth2%2Fcode%2Fauthentik&nonce=uDdf8DkQ1mSt0hdDtlL_5EJ60T-EWV-BsmkI_OjBj_8&code_challenge=Zer_-T2_27Z2a_GvIW-QITDh-kd6PV-1w1mvo9szZlM&code_challenge_method=S256&next=%2Fapplication%2Fo%2Fauthorize%2F%3Fresponse_type%3Dcode%26client_id%3Dwork-wheels-api%26scope%3Dopenid%2520profile%2520email%26state%3DN2qvvNez-MHWv5lR3uKXdXctq59JUMgVZOGuYCSLMQE%253D%26redirect_uri%3Dhttp%3A%2F%2Flocalhost%3A3100%2Flogin%2Foauth2%2Fcode%2Fauthentik%
+OBS S1 | stale tab B assigns another technician after tab A | {"finalAssigneeIsCarlos":true,"version":1,"tabBMessages":["Someone else changed this ticket. Reload the list and try again."],"tabBRow":"EXP52-MXRIL73EVHS P2 Blocking Repair Brakes Assigned 18 Dec 2026, 12:07 23 h 59 min Carlos Mendes (Field Service) Select a technician Carlos Mendes (Field Servi"}
+OBS S1 | stale tab starts work already started | {"messages":["Work started."],"buttons":["Close","Resolve"]}
+OBS S1 | stale tab resolves an already resolved ticket | {"messages":["Ticket resolved. The vehicle is available again but inactive, so it is not offered."],"historyTypes":["OPENED","ASSIGNED","IN_PROGRESS","RESOLVED"]}
+OBS S2 | reassign ASSIGNED carlos -> tech2 | {"status":200,"assigneeIsT2":true,"carlosStillSees":false,"carlosById":404}
+OBS S2 | tech2 screen lists it | {"listed":true}
+OBS S2 | reassign IN_PROGRESS carlos -> tech2 | {"status":409,"body":{"detail":"A ticket that is in progress or resolved cannot be assigned","status":409,"title":"Conflict","code":"TICKET_NOT_ASSIGNABLE"}}
+OBS S3 | phone overflow FLEET_MANAGER /app/fleet | {"overflowPx":0,"h1":"Overview"}
+OBS S3 | phone overflow FLEET_MANAGER /app/fleet/vehicles | {"overflowPx":393,"h1":"Vehicles"}
+OBS S3 | phone overflow FLEET_MANAGER /app/fleet/tickets | {"overflowPx":498,"h1":"Maintenance"}
+OBS S3 | phone overflow FLEET_MANAGER /app/fleet/hubs | {"overflowPx":0,"h1":"Page not found"}
+OBS S3 | phone overflow FLEET_MANAGER /app/fleet/dashboard | {"overflowPx":0,"h1":"Page not found"}
+OBS S3 | phone overflow CLIENT_MANAGER /app/client | {"overflowPx":0,"h1":"Client organization"}
+OBS S3 | phone overflow EMPLOYEE /app/employee | {"overflowPx":0,"h1":"My mobility"}
+OBS S3 | phone overflow TECHNICIAN /app/technician | {"overflowPx":0,"h1":"Field service"}
+OBS S3 | phone overflow ADMIN /app/admin | {"overflowPx":0,"h1":"Platform administration"}
+OBS S3 | phone overflow TECHNICIAN /app/account | {"overflowPx":0,"h1":"Account"}
+OBS S4 | unnamed focus stops | []
+OBS S4 | focus stops without outline/box-shadow | [{"tag":"BODY","name":"Work Wheels\nFleet\nID\nInês Duarte\n\nFLEET ","visible":false},{"tag":"BODY","name":"Work Wheels\nFleet\nID\nInês Duarte\n\nFLEET ","visible":false}]
+OBS S4 | first focus stops | ["A:Fleet","BUTTON:ID\nInês Duarte","A:Overview","A:Vehicles","A:Maintenance","A:Organizations","A:People","SELECT:Vehicle\nSelect a vehicle\nEXP52-MXRIL73EV","SELECT:Kind\nRepair\nRelocation\nRecovery","SELECT:Priority\nP1: most urgent\nP2\nP3: least ur","SELECT:Fault category\nBrakes\nBattery\nMotor\nSafe","INPUT:Blocking"]
+  1 passed (45.7s)
