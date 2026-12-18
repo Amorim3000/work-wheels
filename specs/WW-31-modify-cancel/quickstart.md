@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval.** Approver: none. Nothing here has been run; it describes how a reviewer validates the feature once implemented.
+> Status: **Draft / Pending independent approval.** Approver: none. The manual walk-through below has not been performed; the same behaviour is covered by the automated tests listed in [traceability.md](traceability.md).
 
 # Quickstart: validate WW-31 end to end
 

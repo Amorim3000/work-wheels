@@ -1,4 +1,4 @@
-> Status: **Proposed. Draft / Pending independent approval.** Approver: none. Owner story: WW-31. Shared types (booking body, refusal table, `RefusalClassifier`, code registry, `MAX_DURATION`) are owned by WW-30 (branch `WW-30-booking`, `specs/WW-30-booking/contracts/rest-bookings.md`); this file cites them (Q12).
+> Status: **Proposed. Draft / Pending independent approval.** Approver: none. Owner story: WW-31. Implemented on 2026-12-18; implementation is not approval. Shared types (booking body, refusal table, `RefusalClassifier`, code registry) are WW-30's (Q12).
 
 # REST contract: change and cancel a booking
 
@@ -11,7 +11,7 @@ Base `/api/v1`, Problem Details RFC 9457 with `code` (ADR 0016). Role `EMPLOYEE`
 | `PATCH /bookings/{id}` | `{ "start"?: "2026-12-20T15:00:00Z", "durationMinutes"?: 90, "version"?: 3 }` at least one of `start`/`durationMinutes`. `start` is an ISO-8601 instant with offset, never `"now"` | `200` booking body |
 | `POST /bookings/{id}/cancel` | none | `200` booking body with `status: CANCELLED` |
 
-Booking body (WW-30's; fields WW-31 relies on): `id`, `vehicle: {id, identifier}`, `hubId`, `start`, `end`, `status`, `version`, `warnings[]`, and for cancelled ones `cancelledAt` (= `status_changed_at` of the `CANCELLED` row; there is no `cancelled_at` column) and `cancelReason`. Change adds warning `{"code":"VEHICLE_CHANGED","detail":"..."}` when the vehicle changed.
+Booking body (WW-30's; fields WW-31 relies on): `id`, `vehicle: {id, identifier}`, `hubId`, `start`, `end`, `status`, `version`, `warnings[]`, and for cancelled ones `cancelledAt` (= `status_changed_at` of the `CANCELLED` row; there is no `cancelled_at` column) and `cancelReason`. Change adds the warning string `"VEHICLE_CHANGED"` to `warnings` when the vehicle changed (WW-30's `warnings` is a list of strings).
 
 Idempotency: no `Idempotency-Key` on either route; the status is the idempotency. `PATCH` carries absolute values, so a replay is a no-op (200, nothing written, `version` unchanged) when no `version` is sent. A cancel replay returns the same 200 body (original `cancelledAt`). Cancel takes no account SHARE lock, but requires the request role gate (Q15(a)). Return 200 after cancellation and any applicable durable DEPOSIT_RELEASE intent commit, even if Stripe is unavailable; billing retries asynchronously and idempotently (Q19).
 
@@ -65,6 +65,6 @@ Cancel of a started booking:
 
 Scope bound before the transaction (XD-16); RLS on `booking`; the lookup includes `subject`. Another employee's id and another organization's id give the same 404 as an unknown id (XD-14, ADR 0016; Q7 approved: 404 for non-owner, 403 for role only).
 
-## Contract tests (planned, designed only)
+## Contract tests
 
-OpenAPI test of both routes and the Problem schema; two-organization test; one test per row of the check-order table; replay tests for cancel and PATCH; code-stability test (codes are literals shared with WW-30's registry).
+`ChangeAndCancelBookingIT` covers statuses and codes over HTTP, another organization and replays. **Not done:** an OpenAPI schema test (T042). Original plan: OpenAPI test of both routes and the Problem schema; two-organization test; one test per row of the check-order table; replay tests for cancel and PATCH; code-stability test (codes are literals shared with WW-30's registry).

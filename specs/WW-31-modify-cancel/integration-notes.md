@@ -64,3 +64,12 @@ Consequence for WW-31: `cancelOne` must not reuse the batch loop as it is. The s
 - #162 does not contain the last WW-30 commits (`12ddb510` to `20191f75`). Among what differs: the 5-minute minimum lead in `BookingRequestPolicy` and the newer BR20 ranking in `VehicleSelector`. Building `ChangeBooking` on #162 alone would use the older rules.
 - A trial merge of the two heads (`git merge-tree`) reports content conflicts in `VehicleWithdrawnListener`, `BookingController`, `ReassignmentSweep`, `CucumberSpringConfiguration`, `app/compose.yml` and `app/frontend/src/api.ts`.
 - The last row of the approval table in `spec.md` ("Q1–Q22 | Approved: yes (A)") contradicts `review-questions.md`, where Q9 to Q13, Q15(b), Q16, Q21 and Q14/Q22 are still open. Treat those as open until their owners answer.
+
+## Integration as built (2026-12-18, AI-assisted: Claude Code)
+
+The sections above were written before the implementation; this one records what was done.
+
+1. `WW-31-integration-base` = `WW-87-88-implementation` `40711785` + merge of `WW-30-booking` `20191f75` (merge `efc94ca0`). Temporary and never merged into `main`; no colleague branch was modified. Conflicts were resolved in `VehicleWithdrawnListener`, `BookingController`, `ReassignmentSweep`, `CucumberSpringConfiguration`, `app/compose.yml` and `app/frontend/src/api.ts`. `mvnw verify` on this composition passed before WW-31 code was added.
+2. `WW-31-modify-cancel` merges that base (`1be1c364`) and adds its own commits. PR #124 is stacked on the base so its diff shows only WW-31.
+3. Real integration order (to agree with the team): WW-30 (#123), then WW-87/88 (#162), then WW-31. After each merge, bring `main` into this branch, retarget the PR to `main` and re-run the checks. The integration base branch is then deleted.
+4. Both defects above are fixed **here**, in commit `6afdd545`, with `BatchCancellationIT`. The owner of #162 may prefer to take the fix into that branch; in that case drop it from WW-31.

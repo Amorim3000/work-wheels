@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval.** Approver: none. Design only; nothing implemented or executed. Written 2026-12-13.
+> Status: **Draft / Pending independent approval.** Approver: none. Design written 2026-12-13. Implemented on 2026-12-18 under an explicit development authorization from Francisco (see [handoff.md](handoff.md)); that authorization is **not** PO, oracle or QA approval. Where the code differs from this plan, [review-questions.md](review-questions.md) says so: the routes live in `BookingController` (no `BookingChangeController`), and the batch cancel was corrected.
 
 # Implementation Plan: WW-31 — Modify or cancel a booking
 

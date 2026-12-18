@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval.** Approver: none.
+> Status: **Draft / Pending independent approval.** Approver: none. Decisions below are still proposals unless [review-questions.md](review-questions.md) records an approval; the implementation of 2026-12-18 follows R1 to R20.
 
 # Research: WW-31 alternatives and decisions
 

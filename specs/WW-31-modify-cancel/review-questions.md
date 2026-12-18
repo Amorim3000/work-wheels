@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval.** Approver: none. Only genuinely open items. Existing decision ids are reused; `Q` ids are local to this spec.
+> Status: **Draft / Pending independent approval.** Approver: none. Updated 2026-12-18 after implementation. `Q` ids are local to this spec. A **Proposal** is what the code does today and waits for the owner; it is not a decision.
 
 # Review questions: WW-31
 
@@ -53,3 +53,25 @@ Decision source: [PR #124, 14 December](https://github.com/Amorim3000/work-wheel
 **Q22 CSRF and abuse limits (QA, WW-85).** No scenario states that a cookie session without a CSRF token is refused on `PATCH` and `POST .../cancel`, nor a rate limit for these routes. Options: one scenario per route here, or one row per story route in WW-85's route registry matrix (recommended: the registry, so one place covers all booking routes). Example: a forged cross-site `POST /bookings/{id}/cancel` with the session cookie. Owner: QA.
 
 **Q17 UI (Afonso, PO).** Approved: API first in I4; My bookings UI is a follow-up.
+
+## Proposals for the open questions (AI-assisted, 2026-12-18, implemented but not approved)
+
+| Q | Type | Who decides | Proposal (current behaviour) | If refused |
+|---|---|---|---|---|
+| Q9 | technical | Francisco | Keep `PERSON_UNAVAILABLE` for deactivation and role removal; no cause parameter for now | add the parameter to the port and the `CHECK` |
+| Q10 | technical | Afonso (billing) | `Deposits.requestRelease` already covers `PENDING` and `SUCCEEDED` holds (verified in the composed code); reuse it | change in billing, not in booking |
+| Q11 | technical | Francisco (fleet) | Call `releaseReservation` only when no other `CONFIRMED` booking of the vehicle has `start_at <= now`, checked under the vehicle lock | none foreseen |
+| Q12 | technical + **product** | Afonso, PO | (a) `excludedBookingId` on the shared facts and queries; (b) a successful change takes all the current rule values again; (c) the 5-minute lead applies only when the start moves, so a booking about to start can still be shortened; (d) the maximum duration applies to every change | (c): validate the lead on every change (one condition in `ChangeBooking`) |
+| Q13 | technical | Afonso | `IN_PROGRESS`, `OVERDUE` or no trip yet on a `STARTED` booking: `BOOKING_IN_PROGRESS` (+ `tripId` when there is one); otherwise `BOOKING_ALREADY_USED` | rename the code |
+| Q15(b) | technical | Afonso | `lockQuota` (organization `SHARE`, then department) before the booking lock, as create does | move the lock in `ChangeBooking` |
+| Q16 | technical | XD-14 editors | Codes as in the REST contract | rename |
+| Q21 | technical | Francisco (iam) | No CORS change: the SPA is same-origin | add `PATCH` to the allowed methods |
+| Q14 | **QA** | QA owner | Split WW-46 into the 13 in-scope Tests of [traceability.md](traceability.md); state `BOOKING_NOT_FOUND` for scenario 5 | QA decides another split |
+| Q22 | **QA** | QA | One row per route in the WW-85 route registry; this story already has one test that a browser session without the CSRF token gets 403 | add scenarios here |
+
+## Found while implementing (owners to decide)
+
+1. **`VEHICLE_CHANGED` shape** (Afonso): the WW-30 booking body has `warnings` as a list of strings, so the warning is the string `VEHICLE_CHANGED`, not the object the first contract draft had. The contract is updated.
+2. **Current vehicle in use right now** (Afonso, PO): the change uses the same live eligibility as create, so a future booking whose vehicle is on a trip at this moment may be moved to another vehicle, or refused `VEHICLE_UNAVAILABLE`.
+3. **Batch cancel reasons** (Afonso, WW-87): the port still fails a `STARTING` attempt with `ACCOUNT_DEACTIVATED` and releases with `START_FAILED`, while the port contract draft says `BOOKING_CANCELLED`. Not changed here.
+4. **Create during a deactivation** (Afonso, WW-30): the admission probe of create reads under `REPEATABLE READ`, so a deactivation committing meanwhile answers 503 `BOOKING_BUSY` instead of 403. It is retryable and nothing is written. Not changed here.

@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval.** Approver: none. Test status vocabulary: designed / implemented / executed / approved / imported-to-Xray. Everything below is at most **planned** (not even designed in detail); the scenario and oracle matrix (85 scenarios, 14 proposed Tests) is in [test-design/](test-design/README.md), written independently and designed only.
+> Status: **Draft / Pending independent approval.** Approver: none. Test status vocabulary: designed / implemented / executed / approved / imported-to-Xray. The plan below is kept as written; what actually ran is in [handoff.md](handoff.md). Differences: acceptance is mostly JUnit HTTP tests (`ChangeAndCancelBookingIT`) plus one Cucumber feature; races run 100 rounds, not 1,000; PIT, PICT generation, jqwik properties of the new operations and an OpenAPI test were not run. Original note: everything below is at most **planned** (not even designed in detail); the scenario and oracle matrix (85 scenarios, 14 proposed Tests) is in [test-design/](test-design/README.md), written independently and designed only.
 
 # Test strategy: WW-31
 
