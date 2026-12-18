@@ -14,8 +14,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -34,6 +36,7 @@ import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.support.TestTokens;
+import pt.ua.workwheels.telemetry.adapter.mqtt.MqttHealthIndicator;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
@@ -70,6 +73,18 @@ class TelemetryFaultTicketIT {
     @Autowired FleetApi fleet;
     @Autowired JdbcClient jdbc;
     @Autowired TransactionTemplate tx;
+    @Autowired MqttHealthIndicator mqttHealth;
+
+    /**
+     * The consumer subscribes asynchronously after the context starts; a QoS 1 message published
+     * before its SUBSCRIBE is acknowledged has no session to wait in and is lost (seen in CI run
+     * 49844073907). Same guard as {@code TelemetryMqttIT}.
+     */
+    @BeforeEach
+    void waitUntilTheConsumerIsSubscribed() {
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> mqttHealth.health().getStatus().equals(Status.UP));
+    }
 
     private VehicleRef vehicle() {
         VehicleRef ref = new VehicleRef(UUID.randomUUID(), "W28-" + UUID.randomUUID());
@@ -162,6 +177,35 @@ class TelemetryFaultTicketIT {
                                 ((java.sql.Timestamp) ticket.get("deadline")).toInstant()))
                 .as("BR16: P1 deadline")
                 .isEqualTo(Duration.ofHours(4));
+        assertThat(waitingFaults(v)).isZero();
+    }
+
+    @Test
+    void aBlockingFaultDuringATripDoesNotInterruptItButStillOpensItsTicket() throws Exception {
+        VehicleRef v = vehicle();
+        TenantContext.system(() ->
+                tx.execute(s ->
+                        jdbc.sql("UPDATE vehicle SET state = 'IN_USE' WHERE id = :v")
+                                .param("v", v.id())
+                                .update()));
+        Instant at = recent(2);
+
+        sendOverMqtt(v, at, 70, "E10");
+        awaitReading(v, at);
+
+        assertThat(state(v)).as("WW-107 D-04: a trip is not interrupted").isEqualTo("IN_USE");
+        assertThat(waitingFaults(v)).isEqualTo(1);
+
+        job.processPending();
+
+        assertThat(state(v)).isEqualTo("IN_USE");
+        assertThat(unresolvedTickets(v))
+                .singleElement()
+                .satisfies(t ->
+                        assertThat(t)
+                                .containsEntry("blocking", true)
+                                .containsEntry("priority", "P1")
+                                .containsEntry("fault_category", "BRAKES"));
         assertThat(waitingFaults(v)).isZero();
     }
 

@@ -179,8 +179,9 @@ public class TicketService implements TicketSummaryQuery {
     }
 
     /**
-     * WW-26 ticket panel (W26-D1, W26-D2): every unresolved ticket, the unassigned ones, and the
-     * ones {@link #listUnresolved} highlights. Read with one query; vehicles are not looked up.
+     * WW-26 ticket panel (W26-D1, W26-D2): every unresolved ticket, the unassigned ones, and every
+     * unresolved ticket (Open, Assigned or In progress) within the SLA time threshold. Read with
+     * one query; vehicles are not looked up.
      */
     @Override
     public TicketSummary summary() {
@@ -189,21 +190,28 @@ public class TicketService implements TicketSummaryQuery {
         return new TicketSummary(
                 unresolved.size(),
                 unresolved.stream().filter(t -> t.status() == TicketStatus.OPEN).count(),
-                unresolved.stream().filter(t -> isNearDeadline(t, now)).count());
+                unresolved.stream().filter(t -> isWithinDeadlineThreshold(t, now)).count());
     }
 
     /**
-     * The one place the list and the dashboard decide "close to the deadline" (WW-116 D1, US3):
-     * only an unassigned ticket is flagged, measured against the SLA window of its current priority
-     * so a raised ticket is measured by its new window.
+     * The ticket list highlights (WW-116 D1, US3): an unassigned ticket within the SLA time
+     * threshold.
      */
     private boolean isNearDeadline(Ticket t, Instant now) {
-        return t.status() == TicketStatus.OPEN
-                && SlaPolicy.isNearDeadline(
-                        t.deadline().minus(sla.window(t.priority())),
-                        t.deadline(),
-                        now,
-                        nearDeadlineFraction);
+        return t.status() == TicketStatus.OPEN && isWithinDeadlineThreshold(t, now);
+    }
+
+    /**
+     * The one time rule shared by the list and the dashboard (WW-116 D1, W26-D1): time left at most
+     * {@code nearDeadlineFraction} of the SLA window of the ticket's current priority, overdue
+     * included, so a raised ticket is measured by its new window. Says nothing about assignment.
+     */
+    private boolean isWithinDeadlineThreshold(Ticket t, Instant now) {
+        return SlaPolicy.isNearDeadline(
+                t.deadline().minus(sla.window(t.priority())),
+                t.deadline(),
+                now,
+                nearDeadlineFraction);
     }
 
     /**

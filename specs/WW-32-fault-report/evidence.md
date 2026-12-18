@@ -1,0 +1,40 @@
+# Evidence: WW-32 — Report a vehicle fault (first slice)
+
+All runs are local, on the branch head before the first push (2026-12-13). CI evidence is added from the PR.
+
+| Check | Result |
+|---|---|
+| `FaultReportServiceTest` | 18/18 |
+| `TicketServiceTest` (unchanged) | 44/44 |
+| Whole backend unit suite (`mvn test`) | 464 tests, 0 failures |
+| `OpenApiIT` | 6/6 |
+| `FaultReportApiIT` | 10/10 |
+| `TicketApiIT`, `TelemetryFaultTicketIT` (regression) | 35/35, 7/7 |
+| `AcceptanceIT` (Cucumber) | 69/69 (60 before + 9 new) |
+| Frontend lint, `tsc`, vitest, build | pass; vitest 74/74 |
+| e2e, isolated stack (`make up ENV=e2e`), whole suite | 82/82, including the 4 of `fault-report.spec.ts` and the authorization matrix with the new route; stack removed afterwards |
+
+## Negative controls (code restored after each)
+
+- Organization check removed from `FaultReportService`: `FaultReportServiceTest` fails 3 of 18 (the AC6 tests). `FaultReportApiIT` still passes, because the locked read in `TicketService.open` runs under the caller's row-level security: the check is the first of two layers, and each layer has a test that sees it.
+- Blocking forced to false: `AcceptanceIT` fails 5 of 69 (the four blocking rows of AC2 and AC3).
+
+## Not done
+
+- Xray import (no API key, G-01). The Tests exist (WW-47, WW-173 to WW-177) but have no execution.
+- The e2e AC1 and AC5 checks use a stubbed answer, because allocation (WW-13) has no API yet and the e2e stack cannot give the employee's organization a vehicle; AC1, AC5 and AC6 against the real backend are covered by `FaultReportApiIT` and the feature.
+
+## Manual check by the owner (T010), 2026-12-13
+
+Run by Nuno Costa in the browser on the isolated stack (`make up ENV=e2e`, synthetic data, head `7e29f06`), as `marta.oliveira` (employee, Hospital da Ria) and checked as `ines.duarte` (fleet manager). `bike-008` was put in `IN_USE` by SQL, because trips do not exist yet. Reported by the owner: every step behaved as expected.
+
+| Step | Result reported by the owner |
+|---|---|
+| AC1, AC2: `bike-001`, Brakes, with a note | confirmation with the ticket reference and the vehicle; P1 blocking ticket in the operator list |
+| AC2: `bike-002`, cosmetic | P3 ticket, not blocking |
+| AC5: `bike-001`, Brakes again | same ticket; the operator list still has one Brakes ticket for `bike-001` |
+| AC3: `bike-008` (in use), Brakes | P1 blocking ticket |
+| AC6: `bike-004` (other organization), `bike-003` (unallocated), `bike-999` | refused; no ticket for them in the operator list |
+| Phone width | the form fits; the owner found the top bar poor on a phone, which is the narrow-phone bar fixed in PR #108 (WW-166), not on this branch's base |
+
+The operator list (screenshot shared by the owner) showed exactly three open tickets: `bike-001` P1 blocking Brakes, `bike-008` P1 blocking Brakes, `bike-002` P3 cosmetic.

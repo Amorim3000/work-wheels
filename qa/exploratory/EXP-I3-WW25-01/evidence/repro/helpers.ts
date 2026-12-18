@@ -6,6 +6,9 @@ import { execFileSync } from 'child_process';
 const PW = process.env.WW_DEMO_PASSWORD ?? readFileSync(process.env.WW_DEMO_PASSWORD_FILE ?? '', 'utf8').trim();
 const CHECKOUT = process.env.WW_CHECKOUT ?? process.cwd();
 const PROJECT = process.env.WW_COMPOSE_PROJECT ?? 'ww-qa79';
+// WW_ENV_FILE: env file of that stack, relative to WW_CHECKOUT (app/.env.e2e for a `make up ENV=e2e` stack). Added for the
+// revalidation on the integrated revision; the default is the recorded run's.
+const ENV_FILE = process.env.WW_ENV_FILE ?? 'app/.env';
 export const HOSPITAL = 'c5a995de-49f9-4541-9e48-57186f68e851';
 export async function signIn(page: Page, user: string) {
   await page.goto('/');
@@ -16,7 +19,7 @@ export async function signIn(page: Page, user: string) {
   await expect(page.getByTestId('who')).toBeVisible({ timeout: 30_000 });
 }
 export function sql(q: string): string {
-  return execFileSync('docker', ['compose', '-p', PROJECT, '-f', 'app/compose.yml', '--env-file', 'app/.env',
+  return execFileSync('docker', ['compose', '-p', PROJECT, '-f', 'app/compose.yml', '--env-file', ENV_FILE,
     'exec', '-T', 'db', 'psql', '-U', 'workwheels', '-d', 'workwheels', '-v', 'ON_ERROR_STOP=1', '-At', '-c', "SET app.cross_organization = 'on'; " + q],
     { cwd: CHECKOUT, encoding: 'utf8' }).trim().split('\n').filter(l => l !== 'SET').join('\n');
 }

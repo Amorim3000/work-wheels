@@ -10,6 +10,7 @@ import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.PrometheusStub;
 import pt.ua.workwheels.support.TestJwtConfiguration;
+import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 
 /**
  * Boots the real application on a random port; scenarios talk to it over HTTP. Only the external
@@ -23,5 +24,18 @@ public class CucumberSpringConfiguration implements IdentityProviderDoubles {
     @DynamicPropertySource
     static void prometheus(DynamicPropertyRegistry registry) {
         registry.add("work-wheels.reporting.prometheus.base-url", PrometheusStub::baseUrl);
+    }
+
+    /**
+     * WW-28: the telemetry ingestion port exists only while a source is enabled, so the suite runs
+     * the same test broker as the MQTT integration tests; scenarios call the port directly. Ryuk
+     * removes the container when the JVM ends.
+     */
+    private static final MosquittoBroker BROKER = new MosquittoBroker().start();
+
+    @DynamicPropertySource
+    static void mqtt(DynamicPropertyRegistry registry) {
+        registry.add("work-wheels.telemetry.mqtt.enabled", () -> "true");
+        registry.add("work-wheels.telemetry.mqtt.broker-uri", BROKER::uri);
     }
 }

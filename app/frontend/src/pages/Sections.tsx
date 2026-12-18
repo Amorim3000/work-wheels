@@ -18,11 +18,14 @@ export function SectionedArea({
   title,
   sections,
   locked = false,
+  navLabel = `${title} sections`,
 }: {
   base: string;
   title: string;
   sections: Section[];
   locked?: boolean;
+  /** Accessible name of the side menu. */
+  navLabel?: string;
 }) {
   const { path, go } = useNav();
   const href = (s: Section) => (s.slug ? `${base}/${s.slug}` : base);
@@ -40,7 +43,7 @@ export function SectionedArea({
 
   return (
     <div className="workspace">
-      <nav className="sidenav" aria-label={`${title} sections`}>
+      <nav className="sidenav" aria-label={navLabel}>
         <p className="eyebrow">{title}</p>
         {sections.map((s) => (
           <a

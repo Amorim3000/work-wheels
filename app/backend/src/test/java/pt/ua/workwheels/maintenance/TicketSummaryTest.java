@@ -24,9 +24,9 @@ import pt.ua.workwheels.organization.api.MembershipService;
 
 /**
  * WW-26 ticket panel (FR-O5, Jira AC4), decisions W26-D1 and W26-D2: open = unresolved, unassigned
- * = status OPEN, near deadline = exactly the tickets the WW-116 list highlights. Tickets are
- * written straight into the in-memory port with fixed times, so the expected numbers do not depend
- * on the opening code.
+ * = status OPEN, near deadline = every unresolved ticket within the WW-116 time threshold, assigned
+ * or not (Product Owner, PR #107, 2026-12-10). Tickets are written straight into the in-memory port
+ * with fixed times, so the expected numbers do not depend on the opening code.
  */
 class TicketSummaryTest {
     private static final Instant NOW = Instant.parse("2026-12-07T12:00:00Z");
@@ -102,7 +102,7 @@ class TicketSummaryTest {
         p1(TicketStatus.OPEN, 179); // 61 min left: not near
         p1(TicketStatus.OPEN, 180); // exactly 1 h left: near
         p1(TicketStatus.OPEN, 300); // overdue: near
-        p1(TicketStatus.ASSIGNED, 230); // assigned: not flagged (WW-116 US3)
+        p1(TicketStatus.RESOLVED, 300); // resolved: not counted
 
         assertThat(service(0.25).summary().nearDeadline()).isEqualTo(2);
     }
@@ -116,18 +116,20 @@ class TicketSummaryTest {
     }
 
     @Test
-    void w26D1ThePanelCountsExactlyTheRowsTheListHighlights() {
-        p1(TicketStatus.OPEN, 10);
-        p1(TicketStatus.OPEN, 200);
-        p1(TicketStatus.OPEN, 260);
-        p1(TicketStatus.ASSIGNED, 260);
-        p1(TicketStatus.IN_PROGRESS, 260);
+    void w26D1AssignedAndInProgressTicketsAtRiskAreCountedThoughTheListDoesNotHighlightThem() {
+        p1(TicketStatus.OPEN, 10); // not near
+        p1(TicketStatus.OPEN, 200); // near, unassigned
+        p1(TicketStatus.ASSIGNED, 200); // near, assigned
+        p1(TicketStatus.IN_PROGRESS, 260); // overdue, in progress
+        p1(TicketStatus.ASSIGNED, 10); // assigned, not near
 
         TicketService service = service(0.25);
         List<TicketView> list = service.listUnresolved();
 
-        assertThat(service.summary().nearDeadline())
-                .isEqualTo(list.stream().filter(TicketView::nearDeadline).count());
+        assertThat(service.summary().nearDeadline()).isEqualTo(3);
+        assertThat(list.stream().filter(TicketView::nearDeadline).count())
+                .as("the list still highlights only unassigned tickets (WW-116 US3)")
+                .isEqualTo(1);
         assertThat(service.summary().open()).isEqualTo(list.size());
     }
 }
