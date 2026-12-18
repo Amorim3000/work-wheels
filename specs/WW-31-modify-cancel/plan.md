@@ -15,7 +15,7 @@ Assumption (not read, because the other stories are written in parallel): WW-30 
 | Package | New in WW-31 | Reuses from WW-30 |
 |---|---|---|
 | `domain` | `Booking.reschedule(newRange, rules, vehicle, at)` (pure, returns a result or a refusal; no Spring, no JPA) | `Booking`, `Booking.cancel(now, CancelReason)`, status, `BookingRange`, `BookingDeadlines`, `RefusalClassifier` |
-| `application` | `BookingCancellation.cancelOne(bookingId, subject)` (owner), `ChangeBooking`; `validateInterval` shared by change (and by create in WW-30) | `BookingCancellation.cancelAllOf` and its per-booking step, `Availability` (`excludeBookingId`, `EligibilityMode.LIVE`, pending XD-09), `VehicleSelector`, quota SQL, `Clock` |
+| `application` | `BookingCancellation.cancelOne(bookingId, subject)` (owner), `ChangeBooking`; `validateInterval` shared by change (and by create in WW-30) | `BookingCancellation.cancelAllOf` and its per-booking step, `Availability` / `AvailabilityService` (extend shared facts/queries for self-exclusion; see integration notes), `VehicleSelector`, quota SQL, `Clock` |
 | `adapter/web` | `BookingChangeController` (`PATCH`, `POST …/cancel`), request/response records, exception mapping to Problem Details | `Problems`, `BookingResponse` |
 | `adapter/persistence` | booking lookups `findOwnedForUpdate`, `findOwned`, conditional `UPDATE` statements | repository |
 | `adapter` (port) | none: the single `PersonBookingsAdapter` is WW-30's | `PersonBookingsAdapter` |
@@ -39,15 +39,15 @@ Three invariants (shared with WW-30; written here because cancel depends on them
 | # | Step | Lock / statement | Why this place |
 |---|---|---|---|
 | 0 | Role gate EMPLOYEE (403), tenant scope bound **before** the transaction | none | XD-16: RLS reads the scope at transaction begin |
-| 1 | `AccountGuard.requireActiveShared(subject)` (A5) | account `FOR SHARE` | First in the order; a deactivation holds account `UPDATE`, so a cancel cannot interleave with it. Refusal 409 `ACCOUNT_DEACTIVATED` (a plain deactivated token never gets here: the role gate gave 403 `ACCESS_DENIED`). Deviation from the XD-17 register row (cancel without account lock): see Q15 |
+| 1 | No account lock (PO Q15(a), 15 Dec) | none | The request role gate remains. A concurrently admitted cancel and deactivation serialize on the booking; whichever runs second replays/skips it without duplicate effects. |
 | 2 | `SELECT … FROM booking WHERE id=:id AND subject=:subject FOR UPDATE` | booking row | Ownership and lock in one statement: other user or organization yields 0 rows, 404, no leak. Reading the vehicle id under this lock is stable because swaps and reassignments lock the booking first |
 | 3 | Branch on `status` under the lock | — | `CANCELLED`: return 200 now (no further locks, no write). `RELEASED`: 409. `STARTED`: `TripReads.productTripStatusOfBooking(bookingId)`: `IN_PROGRESS`/`OVERDUE` gives 409 `BOOKING_IN_PROGRESS` + `tripId`, `COMPLETED`/`RECOVERED` gives 409 `BOOKING_ALREADY_USED` (Q13); before WW-87 `STARTED` is unreachable and the answer is `BOOKING_IN_PROGRESS` without `tripId`. Trip state is stable here because end-trip locks the booking before the trip |
 | 4 | After WW-87: the `STARTING` attempt of the booking `FOR UPDATE` | trip row | booking → trip |
 | 5 | `FleetApi.findByIdForUpdate(vehicleId)` | vehicle `FOR NO KEY UPDATE` | I1: before any write to the booking |
 | 6 | `UPDATE booking SET status='CANCELLED', status_changed_at=:now, cancel_reason='USER', version=version+1 WHERE id=:id AND status='CONFIRMED'`; assert 1 row | booking write | The status change *is* the quota release; no counter exists. `now` read from `Clock` after step 2 |
-| 7 | After WW-87, in the shared per-booking step: `FleetApi.releaseReservation(vehicleId)` | vehicle (held) | Idempotent, tolerant outcome (Q11). Called only when no other `CONFIRMED` booking of the vehicle has `start_at <= now` (checked under the vehicle lock), not only "if window open": the clock job opens windows with a lag. Before WW-87 nothing is reserved |
+| 7 | After WW-87, in the shared per-booking step: `VehicleHubs.releaseReservation(vehicleId)` | vehicle (held) | Idempotent, tolerant outcome (Q11). Called only when no other `CONFIRMED` booking of the vehicle has `start_at <= now` (checked under the vehicle lock), not only "if window open": the clock job opens windows with a lag. Before WW-87 nothing is reserved |
 | 8 | After WW-87, only if a `STARTING` attempt exists: `START_FAILED(BOOKING_CANCELLED)`; `Deposits.requestRelease(tripId, BOOKING_CANCELLED)` | trip; ledger last | the ledger is the last row type; no Stripe call here (I3) |
-| 9 | Commit → 200 | — | The reconciler (billing) sends the void to Stripe later |
+| 9 | Commit → 200 | — | 200 only after both cancellation and applicable durable DEPOSIT_RELEASE intent commit; billing sends/retries the void asynchronously, even when Stripe is unavailable (Q19) |
 
 No department lock: cancelling only lowers usage, so it cannot break BR2, and it keeps working when the department row is gone. A concurrent create that counts before this commit sees the booking and may refuse conservatively; it can never admit over quota.
 
@@ -60,10 +60,10 @@ No department lock: cancelling only lowers usage, so it cannot break BR2, and it
 | 2 | Read the booking **unlocked**, owner-scoped (404 if absent): status, `start_at`, `version`, `department_id`, `hub_id`, `vehicle_type`, `vehicle_id`, `end_at` | none (404 if absent) | Fast-fail status (`409` states) and `version` (`409 BOOKING_VERSION_CONFLICT`) **before** `MAX_DURATION` and `lockQuota` |
 | 3 | `UseRulesApi.lockQuota(department_id)` | organization `FOR SHARE`, then department `FOR UPDATE` | Same as create. Never after a booking lock |
 | 4 | `SELECT … FROM booking WHERE id=:id AND subject=:s FOR UPDATE`; re-check status (`CONFIRMED`, `now < start_at`), `version` (if given → `409 BOOKING_VERSION_CONFLICT`). If `(newStart, newDuration)` equals locked `(start_at, end_at)` → commit/return `200` no-op (`version` unchanged) | booking row | Department-then-booking is the global order; serialises cancel, change, start, and reassignment |
-| 5 | Re-read `rulesFor(org)` and `eligibleTypes(dept)` under `lockQuota`; check resulting duration ≤ `rulesFor(org).maxDuration` (`422 MAX_DURATION`) and `start > now` (`422`) | none | Closed-rule consistency under lock (`bookings-change-cancel-rest.md` precedence) |
-| 6 | Quota: maximum simultaneity of the department on the new usage interval, **excluding this booking**, plus one, against `effectiveQuota` → 409 `QUOTA_EXCEEDED` (Q6 exemption for a pure shrink); the classifier reports quota before any vehicle refusal | none | Before vehicle locks: fail fast |
-| 7 | `HubVehicles.lockByIds(hub, type)` + `lockById(currentVehicleId)` (if not in hub result) ascending by id | vehicles `FOR NO KEY UPDATE` (1 batch query) | I1; ascending ids avoid vehicle-vehicle cycles (WW-30's pattern) |
-| 8 | Under the locks, on fresh rows: call `Availability.assign(request, lockedCandidates, excludeBookingId = booking.id)` once (so `RefusalClassifier` sees `currentVehicle` too); keep `currentVehicle` if in `ranked`, else `ranked.getFirst()` (BR20, D-17); none → `RefusalClassifier`: 409 `OVERLAP` or `VEHICLE_UNAVAILABLE`. Eligibility mode `LIVE`, pending XD-09 (`SNAPSHOT` if the PO keeps the stored type) | — | Ranking is WW-30's (slack, battery, lowest `identifier`, id) |
+| 5 | Re-read `rulesFor(org)` (no department type deny-list in MVP) under `lockQuota`; check resulting duration ≤ `rulesFor(org).maxDuration` (`422 MAX_DURATION`) and `start > now` (`422`) | none | Closed-rule consistency under lock (`bookings-change-cancel-rest.md` precedence) |
+| 6 | Quota: maximum simultaneity of the department on the new usage interval, **excluding this booking**, plus one, against `effectiveQuota` → 409 `QUOTA_EXCEEDED` (Q6: skip quota entirely for a new usage interval contained in the old one); the classifier reports quota before any vehicle refusal | none | Before vehicle locks: fail fast |
+| 7 | Lock candidate vehicles and current vehicle in one ascending-id set; extend shared fleet API if needed (do not lock an omitted old vehicle out of order) | vehicles `FOR NO KEY UPDATE` (1 batch query) | I1; ascending ids avoid vehicle-vehicle cycles (WW-30's pattern) |
+| 8 | Under the locks, on fresh rows: call `Availability.assign(request, facts)` once with facts built using the excluded booking id (so `RefusalClassifier` sees `currentVehicle` too); keep `currentVehicle` if in `ranked`, else `ranked.getFirst()` (BR20, D-17); none → `RefusalClassifier`: 409 `OVERLAP` or `VEHICLE_UNAVAILABLE`. Preserve stored type and use live operational facts; no department type deny-list | — | Ranking is WW-30's BR20 revision 2: gap ≥60 min group first (battery then gap), below 60 min gap then battery; stable ties |
 | 9 | `UPDATE booking SET start_at, end_at, blocked_until, quota_end, no_show_deadline (BookingDeadlines), vehicle_id, rule snapshot, version=version+1` under per-candidate `SAVEPOINT` (on `23P01` try next ranked candidate, else `409 OVERLAP` + metric) | booking write | Exclusion constraint (`23P01`) stays the last safeguard |
 | 10 | Commit → 200 (+ `VEHICLE_CHANGED` warning if the vehicle changed) | — | A refusal anywhere rolls back; no fleet write exists in a change, so rollback restores everything |
 
@@ -85,7 +85,7 @@ WW-30 builds and tests the adapter; this is the lock sequence it shares with `ca
 |---|---|---|
 | cancel vs cancel (same booking) | one transition, the rest replay 200 | second waits on the booking lock, sees `CANCELLED` (step 3) |
 | cancel vs create (same vehicle) | create first: create holds V, its exclusion check sees B still `CONFIRMED` (cancel has only locked B), create refuses with `OVERLAP` (time-blocked only, official BR1), releases V, cancel proceeds. Cancel first: create waits for V, then sees `CANCELLED` and may take it | I1: cancel writes only after it holds V; create never holds a booking row lock |
-| cancel vs start (WW-87) | exactly one: cancel wins, start refused; or start wins, cancel 409 `BOOKING_IN_PROGRESS`; or start Tx1 committed (`STARTING`), cancel fails the trip | both lock account SHARE → booking → trip → vehicle in that order |
+| cancel vs start (WW-87) | exactly one: cancel wins, start refused; or start wins, cancel 409 `BOOKING_IN_PROGRESS`; or start Tx1 committed (`STARTING`), cancel fails the trip | start takes account SHARE; both then lock booking → trip → vehicle (ledger last), cancel has no account lock |
 | cancel vs no-show job | exactly one of `CANCELLED` / `RELEASED` | both lock the booking first; loser re-reads status |
 | cancel vs window-opening job | job re-reads under the booking lock, sees `CANCELLED`, does not reserve | WW-87 requirement (dependencies contract) |
 | cancel vs reassignment (swap) | serialised on the booking; `reassignBooking` (`REQUIRES_NEW`, called with no lock held) sees `CANCELLED` → `SKIPPED` | booking → vehicles ascending in both |
@@ -94,7 +94,7 @@ WW-30 builds and tests the adapter; this is the lock sequence it shares with `ca
 | change vs quota change (WW-23: organization SHARE → department UPDATE) | serialised on the department: the change is judged by whichever quota committed first; existing bookings are kept (BR2) | same order, no inversion |
 | change vs allocation or removal (organization UPDATE → advisory → vehicle) | allocation waits until the change commits (it holds organization SHARE) | `lockQuota` rule: the change never upgrades to organization UPDATE |
 | change or cancel vs relocation start (advisory → ticket → vehicle → `hasUnfinishedBooking`) | relocation refused while the booking exists; a vehicle in transit is skipped by the change | both end on the vehicle row; the booking path never takes the advisory lock |
-| cancel vs deactivation (account UPDATE → org UPDATE → bookings → vehicles) | the cancel waits at account SHARE; afterwards refused 409 `ACCOUNT_DEACTIVATED`, its booking already cancelled | account first |
+| cancel vs deactivation (account UPDATE → org UPDATE → bookings → vehicles) | a cancel admitted by the role gate either wins or replays 200 after deactivation; batch skips an already-cancelled booking. A new request after deactivation gets 403 | booking → trip → vehicle → ledger; no account or department lock on owner cancel |
 | change or cancel vs ticket open (advisory → vehicle → ticket) | ticket first: vehicle MAINTENANCE, change re-selects or refuses, cancel succeeds; booking first: ticket proceeds | vehicle lock; cancel tolerant (FR-016) |
 
 This table is analysis, not evidence. XD-17 says deadlock freedom is shown by per-operation concurrency tests; see [test-strategy.md](test-strategy.md).
@@ -110,7 +110,7 @@ This table is analysis, not evidence. XD-17 says deadlock freedom is shown by pe
 | `Deposits.requestRelease` throws | rollback of the cancel (the ledger insert is in the same transaction) |
 | Port batch throws | caller's deactivation rolls back entirely (`MANDATORY`) |
 | SQLSTATE 23P01 in a change after the classifier accepted | 409 `OVERLAP`, metric `workwheels.booking.exclusion_violations` +1 and an alert; indicates an I1 bug |
-| Stripe slow or down | no effect on cancel: nothing calls Stripe inside a transaction |
+| Stripe slow or down | 200 after booking and durable release intent commit; billing retries asynchronously (Q19); no Stripe call in transaction |
 
 ## 5. Migration plan
 
@@ -129,14 +129,16 @@ Role gate on both routes (`SecurityConfiguration` entry for `EMPLOYEE`, owned by
 1. Contracts agreed (Q9–Q13, Q15): `AccountGuard`, `releaseReservation`, `Availability` with `excludeBookingId`.
 2. WW-30's first PR merges first (any `booking..` class fails ArchUnit until both ports exist): table, `Availability`, adapter, `BookingCancellation.cancelAllOf`.
 3. **WW-31**: `cancelOne`, `ChangeBooking`, the two routes, idempotent replay, port semantics tests, concurrency tests. Build order WW-30, then WW-29/WW-31/WW-87 in parallel, then WW-88.
-4. After WW-87 (it extends the shared per-booking step and wires `productTripStatusOfBooking`): the `STARTING`-trip branch and the no-show/start races (tests R1, R15).
+4. Integrate WW-87/88 (#162) when available (reuse batch cancellation and `productTripStatusOfBooking`): the `STARTING`-trip branch and the no-show/start races (tests R1, R15).
+
+See [integration-notes.md](integration-notes.md) for inspected upstream SHAs, verified interfaces, reuse deltas, and integration risks. This is a proposed sequence, not a dependency merge or implementation claim.
 
 ## 9. Risks
 
 | Risk | Mitigation |
 |---|---|
-| WW-30 builds `Availability` without `excludeBookingId`, forcing a duplicate query | Q12; fall back to a small shared overlap query with `:self` |
-| Cancel after WW-87 must call code that does not exist yet | the branch is isolated behind step 4/8 and tested only after WW-87 (tasks T040, T061 marked blocked) |
+| WW-30 builds `Availability` without `excludeBookingId`, forcing a duplicate query | Q12; add an optional self-exclusion to existing BookingStore query/fact builders, with existing callers using no exclusion; no parallel query |
+| Cancel after WW-87 must call code that does not exist yet | reuse the actual WW-87/88 implementation after integration, test the real paths; see integration notes (tasks T040, T061 marked blocked) |
 | `requestRelease` leaves a `SUCCEEDED` hold unreleased | Q10; test with a stub |
 | Department lock contention on changes | accepted (ADR 0003); measure with the WW-30 k6 mix |
 | Terminal state of `STARTED` booking | Q13 |

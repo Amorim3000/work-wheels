@@ -21,7 +21,7 @@ IF [Actor] = "unauthenticated" THEN [State] = "confirmed-future";
 
 # EXPECTED-OUTCOME RULE (an oracle independent of any implementation; official sources in oracle-matrix.md)
 # 1. Actor = unauthenticated -> 401. Actor = non-employee-role -> 403 ACCESS_DENIED.
-# 2. Actor in {same-org-colleague, other-org-user} -> denial that reveals nothing (404 BOOKING_NOT_FOUND if Q7 = 404). Booking unchanged.
+# 2. Actor in {same-org-colleague, other-org-user} -> denial that reveals nothing (404 BOOKING_NOT_FOUND Q7 approved). Booking unchanged.
 # 3. Owner, input check: NewDuration in {zero, negative}, NewStart in {past, now, beyond-horizon-1s} -> 422 VALIDATION_FAILED, unchanged;
 #    when a state refusal (rule 4) also applies, either of the two applicable refusals is acceptable (the check order is only a proposal, rule 6).
 #    (past/now: "now" is @pending_afonso)
@@ -29,8 +29,8 @@ IF [Actor] = "unauthenticated" THEN [State] = "confirmed-future";
 #    confirmed-window-open -> 409 BOOKING_WINDOW_OPEN. Booking unchanged.
 # 5. Owner, confirmed-future, otherwise valid input: refused iff ANY of
 #       NewDuration = max-plus-1                              (MAX_DURATION)
-#       QuotaState in {full-overlap, over-after-lowering}     (QUOTA_EXCEEDED; over-after-lowering with a shortening is @pending_po Q6)
-#       VehicleFree in {blocked-by-buffer-minus-1min, overlap, blocked-no-alternative}   (OVERLAP, BR1 official text, @pending_po; was VEHICLE_UNAVAILABLE)
+#       QuotaState in {full-overlap, over-after-lowering}     (QUOTA_EXCEEDED; contained shrink skips quota per Q6)
+#       VehicleFree in {blocked-by-buffer-minus-1min, overlap, blocked-no-alternative}   (OVERLAP, BR1 and Q18 approved; QA review pending)
 #    else accepted (200): including within-own-buffer, blocked-by-buffer-exact-ok, blocked-alternative-exists (vehicle swapped, VEHICLE_CHANGED, @pending_afonso).
 # 6. When exactly one refusing condition holds, the code must equal the one named; when several hold, any one of the named codes is acceptable
 #    (the check order is a proposed contract, not a requirement).

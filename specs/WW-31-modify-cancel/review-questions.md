@@ -2,23 +2,25 @@
 
 # Review questions: WW-31
 
+Decision source: [PR #124, 14 December](https://github.com/Amorim3000/work-wheels/pull/124#issuecomment-7697321646). Updated 2026-12-18. Unanswered engineering/QA questions remain open.
+
 ## Product (owner: PO; Afonso Amorim holds the PO role for the recorded decisions, so an independent confirmation is needed: Jira WW-107 comments 10120 and 10121 record the decisions, there is no separate PO approval artifact)
 
-**Q1 Cancel between `start_at` and the trip start.** "Free before start" is Jira AC1, UC5 and ADR 0010; BR9 only says an in-progress booking cannot be cancelled, and AC3 forbids cancelling a booking "in progress" and says "end the trip", which implies a trip exists. The window between is not covered. *A (recommended):* the owner may cancel until the trip starts. *B:* refused after `start_at` with `BOOKING_IN_PROGRESS`. Example: an immediate-use booking whose deposit is refused (D-03) stays until no-show; with B the user cannot free the quota for 15 minutes. Consequence: A needs `releaseReservation` on cancel; B makes cancel a pure future-only operation and leaves the port (which cancels open-window bookings) inconsistent with the user route.
+**Q1 Cancel between `start_at` and the trip start.** Approved 2026-12-14 (option A): owner cancel is free until the trip starts, including the open window.
 
-**Q2 Who owns BR26 extension of a trip in progress?** Source: BR26, Jira WW-31 and WW-88 scope (no story owns it). Options: none in I4 (recommended, recorded, no endpoint); WW-31 (change duration of a `STARTED` booking); WW-88 (it owns the trip's end); WW-87; WW-118 (overdue and overtime depend on the planned end); a new story. Example: a rider asks for 30 more minutes at 10:50 on a 10:00-11:00 booking while a colleague holds 11:10. Consequence of absorbing it in WW-31: a started booking stops being immutable, XD-22, the overdue threshold and the deposit must be revisited. The Product Specification traces BR26 to WW-46 and WW-95, and WW-46 mentions "PO Q7", which is not this spec's Q7 (404/403) and is not found in WW-107, so QA expects an answer to an unlocatable question.
+**Q2 Who owns BR26 extension of a trip in progress?** Approved 2026-12-14: active-trip extension is outside I4 and MVP. No endpoint. Record divergence from BR26; product/Jira/Xray owner alignment pending. [Source](https://github.com/Amorim3000/work-wheels/pull/124#issuecomment-7698129847).
 
-**Q3 / XD-15b.** (D-10 in PR #80 says future bookings; XD-15b in PR #102 and the `PersonBookingsPort` javadoc, WW-86-account-admin c4700fc, say open window too.) Deactivation cancels open-window bookings without a trip (port as written) or only future ones (D-10 literal). Example: booking 14:00, deactivation at 14:07. Recommendation: XD-15b.
+**Q3 / XD-15b.** Approved XD-15b: deactivation cancels future and open-window bookings without a started trip.
 
-**Q4 / XD-15c.** Removing `EMPLOYEE` cancels bookings in the same transaction and is refused during a trip; related WW-22 Q14 (`LAST_ROLE`). Recommendation: accept.
+**Q4 / XD-15c.** Approved XD-15c: role removal cancels future/open-window bookings. Immediate removal is refused during an active trip; WW-22 offers scheduling until the trip ends; No leaves everything unchanged. [WW-22 decision](https://github.com/Amorim3000/work-wheels/pull/110#issuecomment-7697012817).
 
-**Q5 / XD-09.** A change is admitted under the current rules (D-09); which rule values it then stores on the booking is open. Example: buffer 10 → 15 minutes after booking; a change makes the booking block 15 minutes only if the new buffer is stored. Recommendation (one text across stories; WW-30 `review-questions.md` RQ-03 owns it): freeze at acceptance only the values that define the booking's own admission (for example the buffer and the rule parameters used to admit it), as the `booking` table in WW-30 `data-model.md` defines. Proposed, pending PO. Also covers the no-show formula: BR21 and Jira WW-87 AC6 (`start + no_show`) vs XD-09 option B (`min(start + no_show, end)`); the formula lives only in WW-30's `BookingDeadlines`.
+**Q5 / XD-09.** Approved XD-09 and `min(start + noShow, end)`. [WW-23 decision](https://github.com/Amorim3000/work-wheels/pull/111#issuecomment-7697012157) freezes accepted booking conditions; no departmental vehicle-type eligibility in MVP. WW-31 proposes current-rule admission and re-snapshot on successful change; confirm exact mapping with WW-30 (Q12).
 
-**Q6 Shrink above a lowered quota.** Quota lowered from 3 to 2 while three bookings overlap 10:00-11:00 (BR2 keeps them). A user shortens one to 10:00-10:30: strict D-09 refuses (others 2, +1 = 3 > 2). Proposal: a change whose new usage interval lies inside the old one skips the quota test, since it cannot raise simultaneity. Recommendation: accept. Consequence: one extra branch in `validateInterval`.
+**Q6 Shrink above a lowered quota.** Approved: skip quota test for a new usage interval wholly within the old one; all other applicable checks remain.
 
-**Q7 / XD-14 Other employee's booking: 404 or 403.** XD-14 gives 404 for "outside the caller's organization" and 403 for role; a colleague in the same organization is not defined. WW-46 scenario 5 says "denied". Recommendation: 404 `BOOKING_NOT_FOUND` for any booking not owned by the caller (no existence leak, one rule); 403 only for role. Owners: PO for the product reading, QA for the oracle. ADR 0016 describes the no-existence-leak test and RLS; the status table is XD-14 (engineering proposal).
+**Q7 / XD-14 Other employee's booking: 404 or 403.** Approved: 404 `BOOKING_NOT_FOUND` for any booking not owned by caller; 403 for role only. Independent QA oracle approval remains pending.
 
-**Q8 / D-14 Scope.** Jira comment 10116 (2026-11-29) says "moved to the backlog as a stretch item", but the description, WW-107 D-14 and the sprint say I4 (ends 2026-12-15; MoSCoW Should, priority Medium). Resolver: PO to confirm I4, Francisco (reporter of the comment) to correct it. Recommendation: I4, as the description says.
+**Q8 / D-14 Scope.** Approved: I4, per D-14. Jira comment 10116 needs correction by its owner.
 
 ## Cross-story contracts to confirm (developers)
 
@@ -28,26 +30,26 @@
 
 **Q11 `releaseReservation(vehicleId)` (Francisco, fleet A2).** Tolerant outcome (`RELEASED`, `NOT_RESERVED`, `NOT_APPLICABLE`), no `BookingRef`; booking calls it only when no other `CONFIRMED` booking of that vehicle has `start_at <= now`.
 
-**Q12 `Availability`, quota SQL, booking body (Afonso, WW-30).** `excludeBookingId`, `EligibilityMode.LIVE` for a change (SNAPSHOT if XD-09 keeps the stored type), body `vehicle {id, identifier}`, list `GET /bookings` shows cancelled bookings.
+**Q12 `Availability`, quota SQL, booking body (Afonso, WW-30).** `excludeBookingId`, preserve stored type; use shared availability with live operational checks (no department deny-list in MVP), body `vehicle {id, identifier}`, list `GET /bookings` shows cancelled bookings. Source inspection: WW-30 now uses +5 minute future lead; confirm whether a PATCH retaining an unchanged start within five minutes must be refused. Confirm exact rule re-snapshot mapping on a successful change. See [integration-notes.md](integration-notes.md).
 
 **Q13 Trip read for a `STARTED` booking (Afonso, WW-87).** `TripReads.productTripStatusOfBooking(bookingId)` under the booking lock; the booking stays `STARTED` after the trip, so no `COMPLETED` booking status. Confirm the code `BOOKING_ALREADY_USED`.
 
-**Q15 Lock order text (Afonso).** (a) Cancel takes account SHARE first; the proposed register row for cancel has none. (b) The modify row must include the organization SHARE inside `lockQuota` (code wins). Both are corrections of the XD-17 register text.
+**Q15 Lock order text (Afonso).** (a) Approved 2026-12-15: owner cancel has no account SHARE lock, retains request role gate, and locks booking → trip → vehicle → ledger; compatible with concurrent deactivation. [Source](https://github.com/Amorim3000/work-wheels/pull/124#issuecomment-7744198765). (b) Open technical alignment: modify must include organization SHARE inside `lockQuota` before department UPDATE; register owner to align.
 
 **Q16 `MAX_DURATION` and the other new codes (XD-14 editors).** The code name `MAX_DURATION` is official (BR3); 422 with `fields[{field:"durationMinutes"}]`, only after syntax checks passed. XD-14 says 422 is only `VALIDATION_FAILED` and needs one amendment. The codes `BOOKING_WINDOW_OPEN`, `BOOKING_IN_PROGRESS`, `BOOKING_VERSION_CONFLICT`, `BOOKING_CANCELLED`, `BOOKING_RELEASED` and `ACTIVE_TRIP` appear in no official source (only `ACTIVE_TRIP` in XD-14, pending); they are Proposed contract names, and the oracles for them are tagged `@contract_proposal` (status and content asserted, code in a comment) until the editors agree.
 
-**Q18 `OVERLAP` for a time-blocked change (PO, QA; WW-30 RQ-01).** BR1 text: end plus buffer equal to the next start is accepted, one minute less is refused with `OVERLAP`. WW-31 follows WW-30's `RefusalClassifier`. Xray WW-111/WW-112/WW-114 (WW-30's oracles) expect `VEHICLE_UNAVAILABLE`: QA correction pending, and this story's own oracles that expect `VEHICLE_UNAVAILABLE` for time conflicts need re-approval (see `test-design/README.md`).
+**Q18 `OVERLAP` for a time-blocked change (PO, QA; WW-30 RQ-01).** Approved: time-only conflicts use `OVERLAP`. QA must align Xray WW-111/112/114 and independently re-approve revised oracles.
 
-**Q19 Cancel while a release is still owed (Afonso).** A cancel answers 200 once the `DEPOSIT_RELEASE` row is inserted, even if Stripe is down; the reconciler finishes it. Recommendation: yes, the ledger row is the intent.
+**Q19 Cancel while a release is still owed (Afonso).** Approved 2026-12-17: return 200 after cancellation and applicable durable `DEPOSIT_RELEASE` intent commit, even if Stripe is unavailable. Billing processes/retries asynchronously and idempotently. [Source](https://github.com/Amorim3000/work-wheels/pull/124#issuecomment-7816824343).
 
-**Q20 Manager-initiated cancel (PO).** No source specifies it; every non-employee role gets 403. If a Client Manager should cancel for the department, AC4 and the oracles change. Recommendation: out of I4.
+**Q20 Manager-initiated cancel (PO).** Approved: manager-initiated cancellation is out of I4.
 
 **Q21 CORS for `PATCH` (Francisco, iam).** `PATCH` and `Idempotency-Key` are not allowed cross-origin (`SecurityConfiguration` allows `GET, POST, PUT, OPTIONS`). The SPA is same-origin, so this matters only for a cross-origin browser client. Request, not a blocker.
 
 ## QA and Jira (owner: Francisco as QA owner)
 
-**Q14** Split WW-46 into the 14 atomic Tests of the independent design (traceability.md), correct "capacity" in scenario 1, state the expected code for scenario 5, remove or answer the "Q7 extension" note. Also reword AC2 to "the same rules as a new booking" (buffer, horizon, department, swap are not in the AC text; owner Afonso, QA). No Xray Test is created or edited by this spec.
+**Q14** Split WW-46 into the 13 in-scope atomic Tests (retain historical split 7 as out-of-scope) of the independent design (traceability.md), correct "capacity" in scenario 1, state the expected code for scenario 5, remove or answer the "Q7 extension" note. Also reword AC2 to "the same rules as a new booking" (buffer, horizon, department, swap are not in the AC text; owner Afonso, QA). No Xray Test is created or edited by this spec.
 
 **Q22 CSRF and abuse limits (QA, WW-85).** No scenario states that a cookie session without a CSRF token is refused on `PATCH` and `POST .../cancel`, nor a rate limit for these routes. Options: one scenario per route here, or one row per story route in WW-85's route registry matrix (recommended: the registry, so one place covers all booking routes). Example: a forged cross-site `POST /bookings/{id}/cancel` with the session cookie. Owner: QA.
 
-**Q17 UI (Afonso, PO).** No AC specifies a screen for modify/cancel. Recommendation: API first in I4; "My bookings" actions as a follow-up, to stay within SLO8 reasoning later.
+**Q17 UI (Afonso, PO).** Approved: API first in I4; My bookings UI is a follow-up.

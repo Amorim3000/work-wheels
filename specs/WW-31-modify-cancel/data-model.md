@@ -13,8 +13,8 @@
 | `start_at`, `end_at` | yes | change | `end_at = start_at + duration`; `end_at > start_at` |
 | `blocked_until` | yes | change | `end_at` + the **current** turnaround, read at the change. Never shrinks otherwise |
 | `quota_end` | yes | change | `= end_at` for a `CONFIRMED` booking (XD-22 shrinks it only at an early return, WW-88) |
-| `no_show_deadline` | yes | change | recomputed with `booking.domain.BookingDeadlines.noShowDeadline(start, end, noShow)` (WW-30) and the current rule; the formula (BR21 literal today, XD-09 option B pending PO) lives only in that function |
-| `rules_version`, `max_duration_min`, `min_battery_pct`, `no_show_min`, `deposit_cents`, `deposit_currency` | yes | change (which values are stored: Q5) | XD-09-dependent snapshot (PO); dropped by WW-30 before first release if XD-09 is rejected |
+| `no_show_deadline` | yes | change | recomputed with `booking.domain.BookingDeadlines.noShowDeadline(start, end, noShow)` (WW-30) and the current rule; the formula (approved XD-09: `min(start + noShow, end)`) lives only in that function |
+| `rules_version`, `max_duration_min`, `min_battery_pct`, `no_show_min`, `deposit_cents`, `deposit_currency` | yes | change (which values are stored: Q5) | XD-09 approved; exact change-specific re-snapshot mapping to confirm with WW-30 (Q12) |
 | `status` | yes | cancel (`CONFIRMED` to `CANCELLED`) | CHECK in (`CONFIRMED`, `STARTED`, `CANCELLED`, `RELEASED`) |
 | `status_changed_at` | yes | cancel | set once when the status leaves `CONFIRMED`; the API field `cancelledAt` is this value of a `CANCELLED` row. There is no `cancelled_at` column |
 | `cancel_reason` | yes | cancel | `USER` (owner route) or `PERSON_UNAVAILABLE` (port). Splitting the second needs a cause parameter on Francisco's port (Q9) |
@@ -26,12 +26,12 @@ Not stored by anyone (so never written here): `turnaround_min` (= `blocked_until
 
 | From | To | Trigger | Guard (under the booking lock) | Effects, same transaction |
 |---|---|---|---|---|
-| `CONFIRMED` | `CANCELLED` | owner cancel (`BookingCancellation.cancelOne`) | owner, active account | the shared per-booking step of WW-30 (see below) |
+| `CONFIRMED` | `CANCELLED` | owner cancel (`BookingCancellation.cancelOne`) | owner, request role gate; no account lock | the shared per-booking step of WW-30 (see below) |
 | `CONFIRMED` | `CANCELLED` | port (`cancelAllOf`, WW-30) | `subject` match | same step, batched |
 | `CONFIRMED` | `CONFIRMED` | owner change | `now < start_at`, new interval valid | row rewritten; maybe new vehicle; no fleet write |
 | `CANCELLED` | `CANCELLED` | cancel replay | none | none; 200 |
 
-Shared per-booking step (one place, used by owner cancel, port, and from WW-87 by the no-show release): `Booking.cancel(now, reason)`, status and `status_changed_at` written after the vehicle lock. WW-87's PR extends it with: a `STARTING` attempt becomes `START_FAILED(BOOKING_CANCELLED)` plus `Deposits.requestRelease(tripId, BOOKING_CANCELLED)`, and a `RESERVED` vehicle gets `FleetApi.releaseReservation(vehicleId)` (only when no other `CONFIRMED` booking of that vehicle has `start_at <= now`, checked under the vehicle lock). Before WW-87 no attempt or reservation can exist, so WW-31 needs no stub.
+Shared per-booking step (one place, used by owner cancel, port, and from WW-87 by the no-show release): `Booking.cancel(now, reason)`, status and `status_changed_at` written after the vehicle lock. WW-87's PR extends it with: a `STARTING` attempt becomes `START_FAILED(BOOKING_CANCELLED)` plus `Deposits.requestRelease(tripId, BOOKING_CANCELLED)`, and a `RESERVED` vehicle gets `VehicleHubs.releaseReservation(vehicleId)` (only when no other `CONFIRMED` booking of that vehicle has `start_at <= now`, checked under the vehicle lock). Before WW-87 no attempt or reservation can exist, so WW-31 needs no stub.
 
 Refused: change on `CANCELLED`/`RELEASED`/`STARTED`/window open; cancel on `RELEASED`/`STARTED`.
 
