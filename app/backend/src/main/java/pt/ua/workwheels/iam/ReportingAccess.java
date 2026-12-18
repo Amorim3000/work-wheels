@@ -16,4 +16,10 @@ public record ReportingAccess(boolean platform, UUID organizationId) {
 
     /** Request attribute holding the caller's one organization (UUID), for request metrics. */
     public static final String CALLER_ORGANIZATION = "pt.ua.workwheels.callerOrganization";
+
+    /**
+     * Request attribute holding the organization the caller manages as Client Manager (UUID), for
+     * WW-24. It comes from that membership alone: operator roles neither add to it nor widen it.
+     */
+    public static final String MANAGED_ORGANIZATION = "pt.ua.workwheels.managedOrganization";
 }
