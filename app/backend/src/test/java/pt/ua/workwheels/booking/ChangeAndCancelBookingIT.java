@@ -2,6 +2,10 @@ package pt.ua.workwheels.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -18,10 +22,17 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.IllegalTransactionStateException;
+import pt.ua.workwheels.billing.api.Deposits;
 import pt.ua.workwheels.booking.support.ChangeCancelSupport;
 import pt.ua.workwheels.organization.api.PersonBookingsPort;
 import pt.ua.workwheels.organization.api.Role;
+import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.StripeStub.Fault;
 import pt.ua.workwheels.support.StripeStub.Operation;
 import pt.ua.workwheels.support.TestTokens;
@@ -29,6 +40,8 @@ import pt.ua.workwheels.support.TestTokens;
 /** WW-31 acceptance criteria over HTTP and PostgreSQL; oracles of the independent test design. */
 class ChangeAndCancelBookingIT extends ChangeCancelSupport {
     @Autowired private PersonBookingsPort port;
+    @Autowired private ClientRegistrationRepository registrations;
+    @MockitoSpyBean private Deposits releases;
 
     // ------------------------------------------------------------------ AC1 free cancellation
 
@@ -685,6 +698,75 @@ class ChangeAndCancelBookingIT extends ChangeCancelSupport {
         CLOCK.advance(Duration.ofHours(1));
         settleReleases();
         assertThat(STRIPE.fundsHeld()).isEmpty();
+    }
+
+    @Test
+    void aFailureAfterTheFirstWritesLeavesTheBookingAsItWas() {
+        UUID booking = bookingWithPendingHold();
+        Map<String, Object> before = row(booking);
+        List<String> money = ledger(booking);
+        String vehicleBefore = vehicleState(vehicle);
+        // Stubbed inside a transaction: the spied service only accepts calls within one.
+        organizations.system(() -> {
+            willThrow(new IllegalStateException("injected"))
+                    .given(releases)
+                    .requestRelease(any(), any());
+            return null;
+        });
+
+        assertThatThrownBy(() -> cancel(booking, employee)).hasStackTraceContaining("injected");
+
+        assertThat(row(booking)).isEqualTo(before);
+        assertThat(ledger(booking)).isEqualTo(money);
+        assertThat(vehicleState(vehicle)).isEqualTo(vehicleBefore);
+        assertThat(trips(booking)).containsExactly("STARTING");
+    }
+
+    @Test
+    void aBrowserSessionWithoutTheCsrfTokenChangesNothing() throws Exception {
+        String person =
+                organizations.member(
+                        FleetTestConfiguration.DATABASE_SUBJECT_PREFIX + UUID.randomUUID(),
+                        org.id(),
+                        org.defaultDepartment(),
+                        Role.EMPLOYEE);
+        UUID booking = reserve(person, vehicle, at(0), 60);
+        Map<String, Object> before = row(booking);
+        var session =
+                oidcLogin()
+                        .clientRegistration(registrations.findByRegistrationId("authentik"))
+                        .oidcUser(
+                                new DefaultOidcUser(
+                                        List.of(new SimpleGrantedAuthority("OIDC_USER")),
+                                        new OidcIdToken(
+                                                "id-token",
+                                                Instant.now(),
+                                                Instant.now().plusSeconds(60),
+                                                Map.of(
+                                                        "sub",
+                                                        person,
+                                                        "groups",
+                                                        List.of("work-wheels-employee")))));
+
+        for (var request :
+                List.of(
+                        post("/api/v1/bookings/{id}/cancel", booking),
+                        patch("/api/v1/bookings/{id}", booking)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"durationMinutes\":30}"))) {
+            assertThat(mvc.perform(request.with(session)).andReturn().getResponse().getStatus())
+                    .isEqualTo(403);
+        }
+        assertThat(row(booking)).isEqualTo(before);
+        assertThat(
+                        mvc.perform(
+                                        post("/api/v1/bookings/{id}/cancel", booking)
+                                                .with(session)
+                                                .with(csrf()))
+                                .andReturn()
+                                .getResponse()
+                                .getStatus())
+                .isEqualTo(200);
     }
 
     // ------------------------------------------------------------------ port (D-10, XD-15b/c)
