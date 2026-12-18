@@ -25,7 +25,7 @@ Unknown extra fields are ignored, so a later `schema_version` 1 producer may add
 
 ### Position and stationary proof (WW-28, R-4)
 
-The recovery flow (WW-32) may stop overtime only once a fault is reported **and** the vehicle has stayed at the same GPS position for at least one minute (R-4, [I4 product decisions](../requirements/product-decisions-i4.md#r-4-faults-during-a-trip-recovery-overtime-and-future-bookings)). Telemetry stores, per vehicle, the latest position and `position_since`: the device time of the first consecutive reading at that exact (6-decimal) position. A different position, or a reading without a fix, restarts it. `LatestTelemetry.stationaryFor(minimum, from)` answers the R-4 question from readings only: it counts from the later of `from` (the fault report) and `position_since`, up to the **last reading**, never up to "now", so a vehicle that stops reporting proves nothing more.
+The recovery flow (WW-32) may stop overtime only once a fault is reported **and** the vehicle has stayed at the same GPS position for at least one minute (R-4, [I4 product decisions](../requirements/product-decisions-i4.md#r-4-faults-during-a-trip-recovery-overtime-and-future-bookings)). Telemetry stores, per vehicle, the latest position and `position_since`: the device time of the first consecutive reading at that exact (6-decimal) position. A different position, a reading without a fix, or a gap between two readings longer than the BR5 staleness limit (`stale-after`, PT50S) restarts it. `LatestTelemetry.stationaryFor(minimum, from)` answers the R-4 question from readings only: it counts from the later of `from` (the fault report) and `position_since`, up to the **last reading**, never up to "now", so a vehicle that stops reporting proves nothing more. `stationaryProofAt(minimum, from)` returns the instant the proof was reached, `max(from, position_since) + minimum`, which is the earliest instant an overtime stop may take effect (no backdating).
 
 ## Time and ordering
 
@@ -44,7 +44,7 @@ Zero rows affected means duplicate or stale; one extra read tells the two apart 
 
 ## Storage
 
-Table `vehicle_telemetry_state` (migration `V2__telemetry_state.sql`): `vehicle_id` uuid primary key and foreign key to `vehicle(id)`, `battery_percent`, `hub_id`, `locked`, `fault_codes text[]`, `observed_at`, `received_at`; since `V23__telemetry_position.sql` also `latitude`, `longitude` and `position_since`, all three NULL or all three set. It is its own row, not columns of `vehicle`, so a telemetry upsert never overwrites a concurrent vehicle edit. An unknown vehicle is **dropped and counted, never created**.
+Table `vehicle_telemetry_state` (migration `V2__telemetry_state.sql`): `vehicle_id` uuid primary key and foreign key to `vehicle(id)`, `battery_percent`, `hub_id`, `locked`, `fault_codes text[]`, `observed_at`, `received_at`; since `V26__telemetry_position.sql` also `latitude`, `longitude` and `position_since`, all three NULL or all three set. It is its own row, not columns of `vehicle`, so a telemetry upsert never overwrites a concurrent vehicle edit. An unknown vehicle is **dropped and counted, never created**.
 
 ## What a message causes
 

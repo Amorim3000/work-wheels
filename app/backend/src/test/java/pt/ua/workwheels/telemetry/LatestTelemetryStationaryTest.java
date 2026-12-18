@@ -87,4 +87,30 @@ class LatestTelemetryStationaryTest {
                                 .stationaryFor(Duration.ZERO, FAULT))
                 .isFalse();
     }
+
+    @Test
+    void theProofInstantIsTheLaterStartPlusOneMinuteNeverEarlier() {
+        // Arrived before the report: the minute counts from the report (no backdating).
+        Instant arrived = FAULT.minusSeconds(300);
+        assertThat(
+                        reading(HERE, arrived, FAULT.plusSeconds(90))
+                                .stationaryProofAt(ONE_MINUTE, FAULT))
+                .contains(FAULT.plusSeconds(60));
+        // Arrived after the report: the minute counts from the arrival.
+        Instant later = FAULT.plusSeconds(20);
+        assertThat(reading(HERE, later, FAULT.plusSeconds(90)).stationaryProofAt(ONE_MINUTE, FAULT))
+                .contains(later.plusSeconds(60));
+    }
+
+    @Test
+    void noProofInstantUntilAReadingCoversTheWholeMinute() {
+        assertThat(
+                        reading(HERE, FAULT, FAULT.plusSeconds(59).plusMillis(999))
+                                .stationaryProofAt(ONE_MINUTE, FAULT))
+                .isEmpty();
+        assertThat(reading(HERE, FAULT, FAULT.plusSeconds(60)).stationaryProofAt(ONE_MINUTE, FAULT))
+                .contains(FAULT.plusSeconds(60));
+        assertThat(reading(null, null, FAULT.plusSeconds(600)).stationaryProofAt(ONE_MINUTE, FAULT))
+                .isEmpty();
+    }
 }

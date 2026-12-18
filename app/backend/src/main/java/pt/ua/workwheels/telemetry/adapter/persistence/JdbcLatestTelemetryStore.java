@@ -5,6 +5,7 @@ import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -19,8 +20,9 @@ import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 
 public class JdbcLatestTelemetryStore implements LatestTelemetryStore {
     // One conditional upsert: idempotent and order-safe under concurrent or redelivered messages.
-    // position_since survives only while the position is unchanged (R-4); NULL position, NULL
-    // since.
+    // position_since survives only while the position is unchanged (R-4) and the readings are no
+    // further apart than the BR5 staleness limit: across a longer gap nobody saw the vehicle, so it
+    // may have moved and come back, and the proof restarts. NULL position, NULL since.
     private static final String UPSERT =
             """
             INSERT INTO vehicle_telemetry_state AS s
@@ -34,15 +36,26 @@ public class JdbcLatestTelemetryStore implements LatestTelemetryStore {
                 latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude,
                 position_since = CASE
                     WHEN EXCLUDED.latitude IS NOT NULL AND s.latitude = EXCLUDED.latitude AND s.longitude = EXCLUDED.longitude
+                         AND EXCLUDED.observed_at - s.observed_at <= CAST(:maxGap AS interval)
                     THEN s.position_since
                     ELSE EXCLUDED.position_since END
             WHERE s.observed_at < EXCLUDED.observed_at
             """;
 
     private final JdbcClient jdbc;
+    private final Duration maxPositionGap;
 
-    public JdbcLatestTelemetryStore(JdbcClient jdbc) {
+    /**
+     * @param maxPositionGap the longest gap between two readings that keeps the stationary proof
+     *     (the BR5 staleness limit, {@code work-wheels.telemetry.stale-after}); a longer gap
+     *     restarts {@code position_since} at the new reading.
+     */
+    public JdbcLatestTelemetryStore(JdbcClient jdbc, Duration maxPositionGap) {
+        if (maxPositionGap == null || maxPositionGap.isZero() || maxPositionGap.isNegative()) {
+            throw new IllegalArgumentException("The maximum position gap must be positive");
+        }
         this.jdbc = jdbc;
+        this.maxPositionGap = maxPositionGap;
     }
 
     @Override
@@ -64,6 +77,7 @@ public class JdbcLatestTelemetryStore implements LatestTelemetryStore {
                                 "longitude",
                                 o.gpsPosition().map(GeoPosition::longitude).orElse(null),
                                 Types.NUMERIC)
+                        .param("maxGap", maxPositionGap.toMillis() + " milliseconds")
                         .update();
         if (rows == 1) return Write.APPLIED;
         // 0 rows: not newer. Equal observed_at is a redelivery, anything else is out of order.

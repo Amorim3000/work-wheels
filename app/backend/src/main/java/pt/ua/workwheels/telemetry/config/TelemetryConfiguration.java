@@ -32,8 +32,11 @@ import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
 @EnableConfigurationProperties(TelemetryProperties.class)
 class TelemetryConfiguration {
     @Bean
-    LatestTelemetryStore latestTelemetryStore(JdbcClient jdbc) {
-        return new JdbcLatestTelemetryStore(jdbc);
+    LatestTelemetryStore latestTelemetryStore(
+            JdbcClient jdbc,
+            @Value("${work-wheels.telemetry.stale-after:PT50S}") Duration staleAfter) {
+        // R-4: the stationary proof survives a gap between readings only up to the BR5 limit.
+        return new JdbcLatestTelemetryStore(jdbc, staleAfter);
     }
 
     /**

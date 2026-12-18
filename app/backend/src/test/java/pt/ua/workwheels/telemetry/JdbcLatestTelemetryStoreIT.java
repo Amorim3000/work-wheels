@@ -202,7 +202,9 @@ class JdbcLatestTelemetryStoreIT {
     @Test
     void ww28TheQueryExposesPositionAndStationaryProof() {
         VehicleRef v = vehicle();
+        // Readings 30 s apart, within the BR5 limit, so the proof is not broken by a gap.
         store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(30), HUB), T.plusSeconds(30));
         store.upsertIfNewer(v.id(), at(v, T.plusSeconds(60), HUB), T.plusSeconds(60));
         var latest =
                 TenantContext.system(() -> tx.execute(status -> query.findByVehicleId(v.id())))
@@ -210,5 +212,47 @@ class JdbcLatestTelemetryStoreIT {
         assertThat(latest.position()).isEqualTo(HUB);
         assertThat(latest.positionSince()).isEqualTo(T);
         assertThat(latest.stationaryFor(java.time.Duration.ofMinutes(1), T)).isTrue();
+        assertThat(latest.stationaryProofAt(java.time.Duration.ofMinutes(1), T))
+                .contains(T.plusSeconds(60));
+    }
+
+    @Test
+    void ww28AGapLongerThanTheStalenessLimitRestartsPositionSince() {
+        // Nobody saw the vehicle for 51 s (BR5 limit PT50S): it may have moved and come back.
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(51), HUB), T.plusSeconds(51));
+        assertThat(find(v).orElseThrow().positionSince()).isEqualTo(T.plusSeconds(51));
+    }
+
+    @Test
+    void ww28AGapExactlyAtTheStalenessLimitKeepsPositionSince() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(50), HUB), T.plusSeconds(50));
+        assertThat(find(v).orElseThrow().positionSince()).isEqualTo(T);
+    }
+
+    @Test
+    void ww28LosingTheFixAndReacquiringTheSamePositionRestartsTheProof() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(10), null), T.plusSeconds(10));
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(20), HUB), T.plusSeconds(20));
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(30), HUB), T.plusSeconds(30));
+        assertThat(find(v).orElseThrow().positionSince()).isEqualTo(T.plusSeconds(20));
+    }
+
+    @Test
+    void w28d4AJitterOfOneMicrodegreeRestartsTheProofUntilThePoDecides() {
+        // W28-D4 is open: "same position" is exact equality at 6 decimals. If the PO picks a
+        // tolerance, this test changes with the decision and compares against a fixed reference.
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        var jitter =
+                new pt.ua.workwheels.telemetry.api.GeoPosition(
+                        HUB.latitude().add(new java.math.BigDecimal("0.000001")), HUB.longitude());
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(10), jitter), T.plusSeconds(10));
+        assertThat(find(v).orElseThrow().positionSince()).isEqualTo(T.plusSeconds(10));
     }
 }

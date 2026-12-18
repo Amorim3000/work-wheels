@@ -3,6 +3,7 @@ package pt.ua.workwheels.telemetry.api;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -52,8 +53,20 @@ public record LatestTelemetry(
      * the last reading, never up to "now", so a vehicle that stopped reporting proves nothing more.
      */
     public boolean stationaryFor(Duration minimum, Instant from) {
-        if (position == null || positionSince == null) return false;
+        return stationaryProofAt(minimum, from).isPresent();
+    }
+
+    /**
+     * R-4 (WW-118 Q-05): the instant the stationary proof was reached, {@code max(from,
+     * positionSince) + minimum}, when the readings already cover it; empty otherwise. This is the
+     * earliest instant an overtime stop may take effect, never earlier (no backdating to the start
+     * of the stationary period). The caller persists it: a later movement changes {@code
+     * positionSince} but cannot undo a proof that was already reached.
+     */
+    public Optional<Instant> stationaryProofAt(Duration minimum, Instant from) {
+        if (position == null || positionSince == null) return Optional.empty();
         Instant start = positionSince.isAfter(from) ? positionSince : from;
-        return !Duration.between(start, observedAt).minus(minimum).isNegative();
+        Instant proof = start.plus(minimum);
+        return proof.isAfter(observedAt) ? Optional.empty() : Optional.of(proof);
     }
 }
