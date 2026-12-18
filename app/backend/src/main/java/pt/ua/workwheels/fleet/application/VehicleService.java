@@ -356,12 +356,19 @@ public class VehicleService {
         if (current.state() == VehicleState.IN_USE) {
             return;
         }
-        change(
-                current,
-                current.markUnderMaintenance(),
-                LifecycleCause.BLOCKING_FAULT,
-                cause.actorSubject(),
-                cause.ticketId());
+        Vehicle next = current.markUnderMaintenance();
+        Vehicle saved =
+                change(
+                        current,
+                        next,
+                        LifecycleCause.BLOCKING_FAULT,
+                        cause.actorSubject(),
+                        cause.ticketId());
+        // WW-32 AC2/AC4 (and WW-28 AC2/AC3): a blocking fault tells booking after commit, like a
+        // deactivation, so the vehicle's future bookings move now instead of at the next sweep.
+        if (next != current) {
+            withdrawn(saved, VehicleWithdrawn.Reason.BLOCKED);
+        }
     }
 
     /**
