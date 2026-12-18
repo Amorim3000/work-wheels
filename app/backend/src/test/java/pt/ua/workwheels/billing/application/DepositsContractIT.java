@@ -936,6 +936,36 @@ class DepositsContractIT {
                                 "Idempotency-Key", equalTo("trip:" + tripId + ":DEPOSIT_RELEASE")));
     }
 
+    /** T051: the oldest pending entry's age is what an alert on stuck payments watches. */
+    @Test
+    void pendingAgeGaugeReportsAtLeastTheAgeOfAPendingHold() {
+        initialize();
+        DepositRequest request =
+                new DepositRequest(tripId, organizationId, departmentId, 2500, "EUR");
+        inTenant(() -> deposits.prepareHold(request));
+        TenantContext.system(() ->
+                tx.execute(status ->
+                        jdbc.sql(
+                                        "UPDATE ledger_entry SET created_at=now() - interval '2 hours', lease_owner=NULL, lease_until=NULL WHERE trip_id=?")
+                                .param(tripId)
+                                .update()));
+
+        reconciler.runOnce();
+
+        double age = meters.get("workwheels.billing.pending.oldest_age").gauge().value();
+        assertTrue(age >= 7200, "oldest pending age " + age + " covers the two-hour-old hold");
+        assertEquals(
+                "PENDING",
+                inTenant(() ->
+                        jdbc.sql(
+                                        "SELECT status FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_HOLD'")
+                                .param(tripId)
+                                .query(String.class)
+                                .single()),
+                "a hold younger than a day is not swept");
+        STRIPE_STUB.verify(0, anyRequestedFor(anyUrl()));
+    }
+
     /** T016: more than two reconciler workers; the lease, not luck, decides each cancellation. */
     @Test
     void sixReconcilerWorkersCancelEachOfTwelveHoldsExactlyOnce() throws Exception {

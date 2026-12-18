@@ -24,6 +24,8 @@ import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
 import pt.ua.workwheels.maintenance.application.TicketService;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.OrganizationFixtures;
+import pt.ua.workwheels.support.StripeStub.Fault;
+import pt.ua.workwheels.support.StripeStub.Operation;
 
 /**
  * WW-88 T042 and WW-87 T034 on PostgreSQL: the hooks WW-118 calls (markOverdue, closeAfterRecovery)
@@ -172,6 +174,31 @@ class TripLifecycleIT extends TripITSupport {
         assertThat(closeAfterRecovery(org.id(), trip)).isEqualTo(TransitionOutcome.TRANSITIONED);
         assertThat(closeAfterRecovery(org.id(), trip)).isEqualTo(TransitionOutcome.UNCHANGED);
         assertThat(one("SELECT status FROM trip WHERE id=?::uuid", trip)).isEqualTo("RECOVERED");
+    }
+
+    /** The read WW-31 uses for BOOKING_IN_PROGRESS: only product trips, only in their tenant. */
+    @Test
+    void productTripStatusOfABookingFollowsTheTripAndHidesAttempts() {
+        UUID booking = booking(employee, vehicle);
+        STRIPE.failNext(Operation.CONFIRM, Fault.RESET_BEFORE);
+        assertThat(start(booking, employee).code()).isEqualTo("PAYMENT_PENDING");
+        assertThat(statusOf(org.id(), booking)).as("an open attempt is not a trip").isEmpty();
+
+        String trip = started(booking, employee);
+        assertThat(statusOf(org.id(), booking)).contains("IN_PROGRESS");
+        assertThat(statusOf(organizations.client("Elsewhere").id(), booking)).isEmpty();
+        overtime(trip);
+        markOverdue(org.id(), trip);
+        assertThat(statusOf(org.id(), booking)).contains("OVERDUE");
+        assertThat(end(trip, hub, employee).status()).isEqualTo(200);
+        assertThat(statusOf(org.id(), booking)).contains("COMPLETED");
+        assertThat(statusOf(org.id(), UUID.randomUUID())).isEmpty();
+    }
+
+    private java.util.Optional<String> statusOf(UUID organization, UUID booking) {
+        return TenantContext.call(
+                TenantContext.Scope.of(organization),
+                () -> reads.productTripStatusOfBooking(booking));
     }
 
     @Test
