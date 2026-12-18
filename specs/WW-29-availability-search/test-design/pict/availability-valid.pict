@@ -1,0 +1,19 @@
+# WW-29, positive model: every row describes a state in which bike EB-1 MUST be listed and booked.
+# Draft, pending QA approval. Only valid values are combined, so a row can fail for one reason only and no refused value
+# hides another one (the fault of the first model: 3 of its 267 rows had a vehicle that could be listed at all).
+# Times are built from these names by PictScenarios.java: a gap is measured in real minutes on both sides of the request.
+Start:      Now, ThisInstant, InFiveMinutes, Future
+Duration:   1, 60, 120
+Previous:   None, ReadyExactlyAtStart, ReadyOneMinuteEarlier, RestedOneHour, CancelledOverlap, ReleasedOverlap
+PrevStatus: CONFIRMED, STARTED
+Buffers:    Unchanged, RuleRaisedLater, RuleLoweredLater
+Next:       None, ExactlyAfterTurnaround, OneMinuteLater, CancelledOverlap
+State:      AVAILABLE, RESERVED
+Battery:    0, 19, 20, 100
+Reading:    Age49, Age50, Age51, ReceivedLate, Never
+Quota:      Ample, OnePlaceLeft, EndsAtStart, StartsAtEnd, TwoInSequence
+Rival:      None, MoreCharge, MoreChargeRested10, MoreChargeRested59, MoreChargeRested60, Busy
+
+# BR4/BR5: an immediate start needs a fresh reading of at least the minimum; any other value is a fault, see the other model.
+IF [Start] in {"Now", "ThisInstant"} THEN [Battery] in {20, 100};
+IF [Start] in {"Now", "ThisInstant"} THEN [Reading] in {"Age49", "Age50"};

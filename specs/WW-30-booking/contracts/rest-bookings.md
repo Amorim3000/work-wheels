@@ -51,7 +51,7 @@ Refusal body, extra members. `alternatives` has the shape and semantics owned by
   "alternatives": { "nextFreeStart": { "start": "2026-12-14T15:10:00Z", "end": "2026-12-14T16:10:00Z", "vehicleCount": 1 },
                     "otherHubs": [ { "hubId": "uuid", "name": "Main Building", "distanceMeters": 850, "vehicleCount": 1 } ] } }
 ```
-`otherHubs` is empty for `QUOTA_EXCEEDED` (a quota is independent of the hub). Empty or absent members mean "none found". Alternatives are advice, never a reservation, and are computed after the rollback in a read-only transaction under a time budget (plan.md §4). A per-subject rate limit on refused requests (they trigger a search) is open: RQ-30.
+`otherHubs` is empty for `QUOTA_EXCEEDED` (a quota is independent of the hub). Empty or absent members mean "none found". Alternatives are advice, never a reservation, and are computed after the rollback in a read-only transaction, without a time limit of their own (plan.md §4). A per-subject rate limit on refused requests (they trigger a search) is open: RQ-30.
 
 ## GET /bookings?mine=true&status=&limit=&offset=
 

@@ -14,7 +14,7 @@ Both tables: `organization_id uuid NOT NULL`, `ENABLE` + `FORCE ROW LEVEL SECURI
 | `subject` | text | owner (OIDC `sub`) |
 | `department_id` | uuid | copied from the booking at Tx1 (BR19; charges attributed to it, BR15) |
 | `vehicle_id` | uuid | the vehicle of the attempt; `reassignBooking` updates it in the same transaction as `booking.vehicle_id` while `STARTING` |
-| `vehicle_swapped` | boolean NOT NULL DEFAULT false | set when a safe equivalent vehicle is selected before the hold; exposed in `TripView`. Added by the additive V25 implementation migration so existing trips retain `false`. |
+| `vehicle_swapped` | boolean NOT NULL DEFAULT false | set when a safe equivalent vehicle is selected before the hold; exposed in `TripView`. Added by the additive V26 implementation migration so existing trips retain `false`. |
 | `status` | text CHECK in (`STARTING`,`IN_PROGRESS`,`OVERDUE`,`COMPLETED`,`RECOVERED`,`START_FAILED`) | this story writes the first, second and last; WW-88/WW-118 the others |
 | `start_requested_at` | timestamptz NOT NULL | when Tx1 committed; the deadline test of Tx2 uses it |
 | `actual_start` | timestamptz null | set at activation |
@@ -31,7 +31,7 @@ Constraints and indexes
 - `CHECK (status <> 'IN_PROGRESS' OR (actual_start IS NOT NULL AND planned_end IS NOT NULL AND start_hub_id IS NOT NULL))`.
 - For WW-88: FK `(end_hub_id, organization_id) → hub (id, organization_id)`; `CHECK (status <> 'COMPLETED' OR (actual_end IS NOT NULL AND end_hub_id IS NOT NULL AND actual_end >= actual_start))`; `CHECK (full_hub_extension_at IS NULL OR status IN ('IN_PROGRESS','OVERDUE','COMPLETED','RECOVERED'))` (as requested in branch `WW-88-end-use`, `specs/WW-88-end-use/data-model.md`).
 - `INDEX (status, planned_end) WHERE status IN ('IN_PROGRESS','OVERDUE')` for WW-118; `INDEX (subject, actual_start DESC)`; `INDEX (organization_id, actual_end) WHERE status='COMPLETED'` for the reporting read; `INDEX (booking_id)`.
-- Implementation migration V24 adds the partial unique subject index that prevents two simultaneous `IN_PROGRESS`/`OVERDUE` trips for one employee; V25 adds `vehicle_swapped`. Both are additive to V23 and preserve existing rows.
+- Implementation migration V25 adds the partial unique subject index that prevents two simultaneous `IN_PROGRESS`/`OVERDUE` trips for one employee; V26 adds `vehicle_swapped`. Both are additive to V24 and preserve existing rows. (Numbered V23 to V25 until 2026-12-18, when WW-29's `V23__booking_quota_by_end` reached `main` first.)
 - **A product trip is a row with status in (`IN_PROGRESS`,`OVERDUE`,`COMPLETED`,`RECOVERED`).** `STARTING` and `START_FAILED` never appear in My trips, KPIs, `CompletedTripSource`, `hasActiveTrip` or `TripReads`. One predicate in one class (`TripReads`), covered by a contract test shared with WW-24 and WW-89.
 
 Invariants (checked by tests, enforced where marked): (I-T1) `IN_PROGRESS` implies the booking `STARTED` and a ledger `DEPOSIT_HOLD` `SUCCEEDED` for the same trip id (transaction; verified by an after-run query in the integration tests; at the return, `Settlement.onTripEnded` finding nothing to release is an anomaly); (I-T2) a vehicle `IN_USE` has exactly one trip `IN_PROGRESS|OVERDUE`; (I-T3) no `STARTING` attempt older than the start grace (`start_requested_at` + a fixed length equal to the billing lease) once the no-show deadline has passed survives a job tick (it is released or activated).

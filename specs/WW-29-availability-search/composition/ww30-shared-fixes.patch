@@ -1,0 +1,950 @@
+diff --git a/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/persistence/JdbcBookingRepository.java b/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/persistence/JdbcBookingRepository.java
+index b844345..4c6255d 100644
+--- a/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/persistence/JdbcBookingRepository.java
++++ b/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/persistence/JdbcBookingRepository.java
+@@ -188,6 +188,10 @@ public class JdbcBookingRepository implements BookingStore {
+         return count > 0;
+     }
+ 
++    // Row-level security: a range && is not leakproof, so PostgreSQL evaluates it after the policy
++    // and never in the index,
++    // and the read grows with the history. Comparing the two ends is the same half-open overlap,
++    // and the index serves it.
+     public Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
+             UUID organizationId, List<UUID> vehicleIds, BookingInterval blocked) {
+         if (vehicleIds.isEmpty()) {
+@@ -201,7 +205,7 @@ public class JdbcBookingRepository implements BookingStore {
+                         WHERE organization_id = ?
+                           AND vehicle_id = ANY(?)
+                           AND status IN ('CONFIRMED', 'STARTED')
+-                          AND tstzrange(start_at, blocked_until, '[)') && tstzrange(?, ?, '[)')
++                          AND blocked_until > ? AND start_at < ?
+                         """)
+                 .params(
+                         organizationId,
+@@ -229,15 +233,19 @@ public class JdbcBookingRepository implements BookingStore {
+         Map<UUID, Availability.PreviousBookingFacts> map = new HashMap<>();
+         jdbc.sql(
+                         """
+-                        SELECT DISTINCT ON (vehicle_id) vehicle_id, end_at, blocked_until
+-                        FROM booking
+-                        WHERE organization_id = ?
+-                          AND vehicle_id = ANY(?)
+-                          AND status IN ('CONFIRMED', 'STARTED')
+-                          AND blocked_until <= ?
+-                        ORDER BY vehicle_id, blocked_until DESC, end_at DESC, id DESC
++                        SELECT b.vehicle_id, b.end_at, b.blocked_until
++                        FROM unnest(?) AS v(id)
++                        CROSS JOIN LATERAL (
++                            SELECT vehicle_id, end_at, blocked_until
++                            FROM booking
++                            WHERE organization_id = ?
++                              AND vehicle_id = v.id
++                              AND status IN ('CONFIRMED', 'STARTED')
++                              AND blocked_until <= ?
++                            ORDER BY blocked_until DESC, end_at DESC, id DESC
++                            LIMIT 1) b
+                         """)
+-                .params(organizationId, vehicleIds.toArray(UUID[]::new), Timestamp.from(start))
++                .params(vehicleIds.toArray(UUID[]::new), organizationId, Timestamp.from(start))
+                 .query((rs, rowNum) -> {
+                     UUID vid = rs.getObject("vehicle_id", UUID.class);
+                     map.put(
+@@ -260,7 +268,7 @@ public class JdbcBookingRepository implements BookingStore {
+                         WHERE organization_id = ?
+                           AND department_id = ?
+                           AND status IN ('CONFIRMED', 'STARTED')
+-                          AND tstzrange(start_at, quota_end, '[)') && tstzrange(?, ?, '[)')
++                          AND quota_end > ? AND start_at < ? AND quota_end > start_at
+                         """)
+                 .params(
+                         organizationId,
+@@ -479,13 +487,12 @@ public class JdbcBookingRepository implements BookingStore {
+                         FROM booking b
+                         JOIN vehicle v ON v.id = b.vehicle_id
+                         WHERE b.organization_id = ?
+-                          AND b.hub_id = ?
+-                          AND b.vehicle_type = ?
++                          AND v.current_hub_id = ?
++                          AND v.type = ?
+                           AND b.status IN ('CONFIRMED', 'STARTED')
+                           AND b.blocked_until > ?
+                           AND b.blocked_until <= ?
+                           AND v.organization_id = b.organization_id
+-                          AND v.current_hub_id = b.hub_id
+                           AND v.active = true
+                           AND v.state IN ('AVAILABLE', 'RESERVED')
+                           AND v.relocating_to_hub_id IS NULL
+diff --git a/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/web/BookingController.java b/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/web/BookingController.java
+index 1c9a613..e9dccc7 100644
+--- a/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/web/BookingController.java
++++ b/app/backend/src/main/java/pt/ua/workwheels/booking/adapter/web/BookingController.java
+@@ -6,8 +6,7 @@ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.UUID;
+ import org.springframework.http.ResponseEntity;
+-import org.springframework.security.core.annotation.AuthenticationPrincipal;
+-import org.springframework.security.oauth2.jwt.Jwt;
++import org.springframework.security.core.Authentication;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+@@ -22,6 +21,7 @@ import pt.ua.workwheels.booking.application.BookingValidationException;
+ import pt.ua.workwheels.booking.application.CreateBooking;
+ import pt.ua.workwheels.booking.domain.Booking;
+ import pt.ua.workwheels.booking.domain.BookingStatus;
++import pt.ua.workwheels.iam.Identity;
+ import pt.ua.workwheels.organization.api.TenantContext;
+ 
+ @RestController
+@@ -82,14 +82,14 @@ public class BookingController {
+ 
+     @PostMapping
+     public ResponseEntity<BookingResponse> create(
+-            @AuthenticationPrincipal Jwt jwt,
++            Authentication authentication,
+             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+             @RequestBody CreateBookingRequest body) {
+         UUID orgId = TenantContext.current().organizationId();
+         CreateBooking.Result result =
+                 createBooking.create(
+                         new CreateBooking.Command(
+-                                jwt.getSubject(),
++                                Identity.subject(authentication),
+                                 orgId,
+                                 body.hubId(),
+                                 body.type(),
+@@ -109,7 +109,7 @@ public class BookingController {
+ 
+     @GetMapping
+     public BookingListResponse listMine(
+-            @AuthenticationPrincipal Jwt jwt,
++            Authentication authentication,
+             @RequestParam(defaultValue = "true") boolean mine,
+             @RequestParam(required = false) String status,
+             @RequestParam(defaultValue = "50") int limit,
+@@ -144,17 +144,24 @@ public class BookingController {
+         }
+         UUID orgId = TenantContext.current().organizationId();
+         List<BookingResponse> items =
+-                repository.listMine(orgId, jwt.getSubject(), parsedStatus, limit, offset).stream()
++                repository
++                        .listMine(
++                                orgId,
++                                Identity.subject(authentication),
++                                parsedStatus,
++                                limit,
++                                offset)
++                        .stream()
+                         .map(BookingResponse::from)
+                         .toList();
+-        long total = repository.countMine(orgId, jwt.getSubject(), parsedStatus);
++        long total = repository.countMine(orgId, Identity.subject(authentication), parsedStatus);
+         return new BookingListResponse(items, total);
+     }
+ 
+     @GetMapping("/{id}")
+-    public BookingResponse getOne(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
++    public BookingResponse getOne(Authentication authentication, @PathVariable UUID id) {
+         return repository
+-                .findByIdForOwner(id, jwt.getSubject())
++                .findByIdForOwner(id, Identity.subject(authentication))
+                 .map(BookingResponse::from)
+                 .orElseThrow(() ->
+                         new BookingNotFoundException("BOOKING_NOT_FOUND", "Booking not found"));
+diff --git a/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java b/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java
+index 97b7efd..a93690d 100644
+--- a/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java
++++ b/app/backend/src/main/java/pt/ua/workwheels/booking/application/AvailabilityService.java
+@@ -1,16 +1,20 @@
+ package pt.ua.workwheels.booking.application;
+ 
++import io.micrometer.core.instrument.MeterRegistry;
++import io.micrometer.core.instrument.Timer;
+ import java.time.Clock;
+ import java.time.Duration;
+ import java.time.Instant;
+ import java.time.temporal.ChronoUnit;
++import java.util.ArrayDeque;
+ import java.util.ArrayList;
+ import java.util.Comparator;
+-import java.util.LinkedHashSet;
++import java.util.Deque;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.Optional;
+ import java.util.UUID;
++import java.util.function.Function;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.PlatformTransactionManager;
+ import org.springframework.transaction.TransactionDefinition;
+@@ -18,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
+ import pt.ua.workwheels.booking.domain.Availability;
+ import pt.ua.workwheels.booking.domain.BookingInterval;
+ import pt.ua.workwheels.booking.domain.BookingRefusalCode;
++import pt.ua.workwheels.booking.domain.BookingRequestPolicy;
+ import pt.ua.workwheels.booking.domain.QuotaPolicy;
+ import pt.ua.workwheels.fleet.api.CandidateVehicle;
+ import pt.ua.workwheels.fleet.api.HubVehicles;
+@@ -43,8 +48,8 @@ public class AvailabilityService {
+     private static final int MAX_PROBES = 20;
+     private static final int MAX_OTHER_HUBS_EXAMINED = 10;
+     private static final int MAX_OTHER_HUBS_RETURNED = 3;
+-    private static final Duration ALTERNATIVES_BUDGET = Duration.ofMillis(150);
+     private static final Duration HORIZON = Duration.ofDays(30);
++    private static final Duration MIN_FUTURE_LEAD = BookingRequestPolicy.MIN_FUTURE_LEAD;
+ 
+     private final BookingStore repository;
+     private final HubVehicles hubVehicles;
+@@ -54,6 +59,7 @@ public class AvailabilityService {
+     private final LatestTelemetryQuery telemetry;
+     private final FreshnessPolicy freshnessPolicy;
+     private final Clock clock;
++    private final MeterRegistry meters;
+     private final TransactionTemplate readOnlyTx;
+ 
+     public AvailabilityService(
+@@ -65,6 +71,7 @@ public class AvailabilityService {
+             LatestTelemetryQuery telemetry,
+             FreshnessPolicy freshnessPolicy,
+             Clock clock,
++            MeterRegistry meters,
+             PlatformTransactionManager txManager) {
+         this.repository = repository;
+         this.hubVehicles = hubVehicles;
+@@ -74,6 +81,7 @@ public class AvailabilityService {
+         this.telemetry = telemetry;
+         this.freshnessPolicy = freshnessPolicy;
+         this.clock = clock;
++        this.meters = meters;
+         this.readOnlyTx = new TransactionTemplate(txManager);
+         this.readOnlyTx.setReadOnly(true);
+         this.readOnlyTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+@@ -103,7 +111,7 @@ public class AvailabilityService {
+             Availability.BatteryFacts bf = null;
+             if (lt != null) {
+                 boolean fresh = !freshnessPolicy.assess(lt, now).stale();
+-                bf = new Availability.BatteryFacts(lt.batteryPercent(), fresh);
++                bf = new Availability.BatteryFacts(lt.batteryPercent(), fresh, lt.observedAt());
+             }
+             facts.add(
+                     new Availability.VehicleFacts(
+@@ -131,6 +139,8 @@ public class AvailabilityService {
+             Duration duration,
+             BookingRefusalCode refusalCode,
+             boolean startsNow) {
++        Timer.Sample sample = Timer.start(meters);
++        String outcome = "ok";
+         try {
+             return readOnlyTx.execute(status ->
+                     computeAlternatives(
+@@ -143,7 +153,13 @@ public class AvailabilityService {
+                             refusalCode,
+                             startsNow));
+         } catch (RuntimeException e) {
++            outcome = "error";
+             return Alternatives.EMPTY;
++        } finally {
++            sample.stop(
++                    Timer.builder("workwheels.availability.alternatives")
++                            .tag("outcome", outcome)
++                            .register(meters));
+         }
+     }
+ 
+@@ -156,7 +172,6 @@ public class AvailabilityService {
+             Duration duration,
+             BookingRefusalCode refusalCode,
+             boolean startsNow) {
+-        Instant deadline = clock.instant().plus(ALTERNATIVES_BUDGET);
+         Optional<UseRules> rulesOpt = useRules.rulesFor(organizationId);
+         if (rulesOpt.isEmpty()) {
+             return Alternatives.EMPTY;
+@@ -165,7 +180,7 @@ public class AvailabilityService {
+         int effectiveQuota =
+                 quotaQuery.quotaOf(departmentId).map(d -> d.effectiveQuota()).orElse(0);
+         Instant now = clock.instant();
+-        Instant earliestAlternativeStart = now.plus(Duration.ofMinutes(5));
++        Instant earliestAlternativeStart = wholeMinuteFrom(now.plus(MIN_FUTURE_LEAD));
+         Instant horizon = now.plus(HORIZON);
+ 
+         NextFreeStart nextFree =
+@@ -180,8 +195,7 @@ public class AvailabilityService {
+                         effectiveQuota,
+                         refusalCode,
+                         earliestAlternativeStart,
+-                        horizon,
+-                        deadline);
++                        horizon);
+ 
+         List<OtherHub> otherHubs =
+                 refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
+@@ -193,8 +207,7 @@ public class AvailabilityService {
+                                 start,
+                                 duration,
+                                 rules,
+-                                startsNow,
+-                                deadline);
++                                startsNow);
+         return new Alternatives(nextFree, otherHubs);
+     }
+ 
+@@ -209,33 +222,34 @@ public class AvailabilityService {
+             int effectiveQuota,
+             BookingRefusalCode refusalCode,
+             Instant earliestStart,
+-            Instant horizon,
+-            Instant deadline) {
+-        LinkedHashSet<Instant> candidateStarts = new LinkedHashSet<>();
+-        candidateStarts.addAll(
+-                repository.distinctQuotaEndCandidates(
+-                        organizationId, departmentId, start, horizon));
+-        candidateStarts.addAll(
+-                repository.distinctBlockedUntilCandidates(
+-                        organizationId, hubId, type, start, horizon));
+-        List<Instant> probes =
+-                candidateStarts.stream()
+-                        .filter(candidate -> !candidate.isBefore(earliestStart))
+-                        .filter(candidate -> !candidate.isAfter(horizon))
+-                        .sorted()
+-                        .toList();
++            Instant horizon) {
++        Candidates quotaEnds =
++                new Candidates(after ->
++                        repository.distinctQuotaEndCandidates(
++                                organizationId, departmentId, after, horizon));
++        Candidates vehicleEnds =
++                new Candidates(after ->
++                        repository.distinctBlockedUntilCandidates(
++                                organizationId, hubId, type, after, horizon));
+         List<CandidateVehicle> candidates = hubVehicles.candidates(hubId, type);
+-        int tested = 0;
+-        for (Instant probeStart : probes) {
+-            if (tested >= MAX_PROBES || clock.instant().isAfter(deadline)) {
+-                break;
+-            }
+-            tested++;
++        Instant probeStart =
++                refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
++                        ? quotaEnds.firstAfter(start)
++                        : vehicleEnds.firstAfter(start);
++        // What gets free before a future booking may start (5 minutes) is offered from then on.
++        if (probeStart != null && probeStart.isBefore(earliestStart)) {
++            probeStart = earliestStart;
++        }
++        // While the quota is full, nothing can start before the department's next booking ends;
++        // while no vehicle is free, nothing can start before the next vehicle is ready. Going to
++        // the next instant of whichever rule refused therefore never skips a possible start.
++        for (int tested = 0; probeStart != null && tested < MAX_PROBES; tested++) {
+             Instant probeEnd = probeStart.plus(duration);
+             BookingInterval usage = BookingInterval.of(probeStart, probeEnd);
+             List<BookingInterval> deptIntervals =
+                     repository.overlappingQuotaIntervals(organizationId, departmentId, usage);
+             if (!QuotaPolicy.admits(deptIntervals, usage, effectiveQuota)) {
++                probeStart = quotaEnds.firstAfter(probeStart);
+                 continue;
+             }
+             BookingInterval blocked =
+@@ -259,10 +273,41 @@ public class AvailabilityService {
+                         probeEnd.truncatedTo(ChronoUnit.MICROS),
+                         res.ranked().size());
+             }
++            probeStart = vehicleEnds.firstAfter(probeStart);
+         }
+         return null;
+     }
+ 
++    /** Rounded up, so that the suggestion is readable and usually still valid when it is chosen. */
++    private static Instant wholeMinuteFrom(Instant instant) {
++        Instant minute = instant.truncatedTo(ChronoUnit.MINUTES);
++        return minute.equals(instant) ? minute : minute.plus(1, ChronoUnit.MINUTES);
++    }
++
++    /** Ascending instants read one bounded page at a time, for an instant that only increases. */
++    private static final class Candidates {
++        private final Function<Instant, List<Instant>> pageAfter;
++        private Deque<Instant> page;
++
++        private Candidates(Function<Instant, List<Instant>> pageAfter) {
++            this.pageAfter = pageAfter;
++        }
++
++        private Instant firstAfter(Instant instant) {
++            if (page == null) {
++                page = new ArrayDeque<>(pageAfter.apply(instant));
++            }
++            Instant last = page.peekLast();
++            if (last != null && !last.isAfter(instant)) {
++                page = new ArrayDeque<>(pageAfter.apply(instant));
++            }
++            while (!page.isEmpty() && !page.peekFirst().isAfter(instant)) {
++                page.removeFirst();
++            }
++            return page.peekFirst();
++        }
++    }
++
+     private List<OtherHub> findOtherHubs(
+             UUID organizationId,
+             HubView requestedHub,
+@@ -270,16 +315,15 @@ public class AvailabilityService {
+             Instant start,
+             Duration duration,
+             UseRules rules,
+-            boolean startsNow,
+-            Instant deadline) {
++            boolean startsNow) {
+         List<HubView> orgHubs =
+                 hubs.list(organizationId).stream()
+                         .filter(h -> !h.id().equals(requestedHub.id()))
+                         .sorted(
+                                 Comparator.comparingInt(
+                                                 (HubView h) -> distanceMeters(requestedHub, h))
+-                                        .thenComparing(HubView::name)
+-                                        .thenComparing(HubView::id))
++                                        // As text: UUID.compareTo is signed.
++                                        .thenComparing(h -> h.id().toString()))
+                         .limit(MAX_OTHER_HUBS_EXAMINED)
+                         .toList();
+ 
+@@ -287,7 +331,7 @@ public class AvailabilityService {
+                 BookingInterval.of(start, start.plus(duration).plus(rules.turnaround()));
+         List<OtherHub> result = new ArrayList<>();
+         for (HubView hub : orgHubs) {
+-            if (result.size() >= MAX_OTHER_HUBS_RETURNED || clock.instant().isAfter(deadline)) {
++            if (result.size() >= MAX_OTHER_HUBS_RETURNED) {
+                 break;
+             }
+             List<CandidateVehicle> candidates = hubVehicles.candidates(hub.id(), type);
+diff --git a/app/backend/src/main/java/pt/ua/workwheels/booking/domain/Availability.java b/app/backend/src/main/java/pt/ua/workwheels/booking/domain/Availability.java
+index 65c07f9..a1f748e 100644
+--- a/app/backend/src/main/java/pt/ua/workwheels/booking/domain/Availability.java
++++ b/app/backend/src/main/java/pt/ua/workwheels/booking/domain/Availability.java
+@@ -25,7 +25,11 @@ public final class Availability {
+         TIME_CONFLICT
+     }
+ 
+-    public record BatteryFacts(Integer percent, boolean fresh) {}
++    public record BatteryFacts(Integer percent, boolean fresh, Instant observedAt) {
++        public BatteryFacts(Integer percent, boolean fresh) {
++            this(percent, fresh, null);
++        }
++    }
+ 
+     /** The preceding confirmed booking's unbuffered end and its buffered availability boundary. */
+     public record PreviousBookingFacts(Instant bookingEnd, Instant blockedUntil) {}
+diff --git a/app/backend/src/main/java/pt/ua/workwheels/booking/domain/BookingRequestPolicy.java b/app/backend/src/main/java/pt/ua/workwheels/booking/domain/BookingRequestPolicy.java
+index ea39b14..f431e54 100644
+--- a/app/backend/src/main/java/pt/ua/workwheels/booking/domain/BookingRequestPolicy.java
++++ b/app/backend/src/main/java/pt/ua/workwheels/booking/domain/BookingRequestPolicy.java
+@@ -11,7 +11,7 @@ import java.util.List;
+ /** Pure booking request parsing and temporal policy (BR3 and BR26). */
+ public final class BookingRequestPolicy {
+     private static final Duration MAX_HORIZON = Duration.ofDays(30);
+-    private static final Duration MIN_FUTURE_LEAD = Duration.ofMinutes(5);
++    public static final Duration MIN_FUTURE_LEAD = Duration.ofMinutes(5);
+ 
+     public record FieldError(String field, String message) {}
+ 
+diff --git a/app/backend/src/main/resources/db/migration/V23__booking_quota_by_end.sql b/app/backend/src/main/resources/db/migration/V23__booking_quota_by_end.sql
+new file mode 100644
+index 0000000..bf0e72a
+--- /dev/null
++++ b/app/backend/src/main/resources/db/migration/V23__booking_quota_by_end.sql
+@@ -0,0 +1,5 @@
++-- Quota reads look only at bookings that end after the requested start. The GiST index booking_quota cannot serve them:
++-- under row-level security its && operator is not leakproof, so every past booking of the department was read (WW-29).
++CREATE INDEX booking_department_quota_end
++    ON booking (department_id, quota_end)
++    WHERE status IN ('CONFIRMED', 'STARTED');
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/acceptance/BookingSteps.java b/app/backend/src/test/java/pt/ua/workwheels/acceptance/BookingSteps.java
+index 0ac0f49..740680f 100644
+--- a/app/backend/src/test/java/pt/ua/workwheels/acceptance/BookingSteps.java
++++ b/app/backend/src/test/java/pt/ua/workwheels/acceptance/BookingSteps.java
+@@ -63,6 +63,7 @@ public class BookingSteps {
+         departmentId = organization.defaultDepartment();
+         employee =
+                 fixtures.member(
++                        "db-" + UUID.randomUUID(),
+                         organizationId,
+                         departmentId,
+                         pt.ua.workwheels.organization.api.Role.EMPLOYEE);
+@@ -165,8 +166,8 @@ public class BookingSteps {
+         UUID foreignHub = UUID.randomUUID();
+         fixtures.system(() -> {
+             jdbc.sql(
+-                            "INSERT INTO hub (id, organization_id, name, location, physical_capacity, version)"
+-                                    + " VALUES (?, ?, 'Foreign hub', 'Other city', 5, 0)")
++                            "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version)"
++                                    + " VALUES (?, ?, 'Foreign hub', 'Other city', 40.64, -8.65, 5, 0)")
+                     .params(foreignHub, foreign.id())
+                     .update();
+             return null;
+@@ -185,7 +186,9 @@ public class BookingSteps {
+         OrganizationFixtures fixtures = new OrganizationFixtures(jdbc, tx);
+         UUID secondDepartment =
+                 fixtures.department(organizationId, "WW-30 race department " + UUID.randomUUID());
+-        String secondEmployee = fixtures.member(organizationId, secondDepartment, Role.EMPLOYEE);
++        String secondEmployee =
++                fixtures.member(
++                        "db-" + UUID.randomUUID(), organizationId, secondDepartment, Role.EMPLOYEE);
+         fixtures.system(() -> {
+             jdbc.sql("UPDATE department SET quota = 2 WHERE id = ?")
+                     .param(secondDepartment)
+@@ -245,7 +248,7 @@ public class BookingSteps {
+                         .system(() ->
+                                 jdbc.sql(
+                                                 "SELECT count(*) FROM booking WHERE organization_id = ? AND start_at = ?")
+-                                        .params(organizationId, start)
++                                        .params(organizationId, java.sql.Timestamp.from(start))
+                                         .query(Integer.class)
+                                         .single());
+         assertThat(committed).isEqualTo(1);
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/booking/BookingRelocationReassignmentIT.java b/app/backend/src/test/java/pt/ua/workwheels/booking/BookingRelocationReassignmentIT.java
+index 3f6898e..43e5280 100644
+--- a/app/backend/src/test/java/pt/ua/workwheels/booking/BookingRelocationReassignmentIT.java
++++ b/app/backend/src/test/java/pt/ua/workwheels/booking/BookingRelocationReassignmentIT.java
+@@ -90,7 +90,7 @@ class BookingRelocationReassignmentIT {
+     }
+ 
+     @Test
+-    void atomicReassignmentUsesGlobalBatteryPriorityAndLoadsFreshTelemetryForFutureBookings() {
++    void atomicReassignmentPrefersARestedVehicleToOneWithMoreBattery() {
+         Instant start = Instant.now().plus(6, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES);
+         CreateBooking.Result booking = create(start, "br20-reassign-priority");
+         UUID highBatteryShorterGap = registerVehicle("BR20-HIGH");
+@@ -106,7 +106,7 @@ class BookingRelocationReassignmentIT {
+                                 org.id(), sourceVehicleId, Instant.now()));
+ 
+         assertThat(moved).isEqualTo(1);
+-        assertThat(vehicleOf(booking.booking().id())).isEqualTo(highBatteryShorterGap);
++        assertThat(vehicleOf(booking.booking().id())).isEqualTo(lowBatteryThresholdGap);
+     }
+ 
+     @Test
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/booking/BrowserSessionBookingIT.java b/app/backend/src/test/java/pt/ua/workwheels/booking/BrowserSessionBookingIT.java
+new file mode 100644
+index 0000000..38647c2
+--- /dev/null
++++ b/app/backend/src/test/java/pt/ua/workwheels/booking/BrowserSessionBookingIT.java
+@@ -0,0 +1,110 @@
++package pt.ua.workwheels.booking;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import com.jayway.jsonpath.JsonPath;
++import java.time.Instant;
++import java.time.temporal.ChronoUnit;
++import java.util.Map;
++import java.util.UUID;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.context.annotation.Import;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.mock.web.MockHttpServletResponse;
++import org.springframework.mock.web.MockHttpSession;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
++import org.springframework.transaction.support.TransactionTemplate;
++import pt.ua.workwheels.fleet.api.FleetApi;
++import pt.ua.workwheels.organization.api.Role;
++import pt.ua.workwheels.support.BrowserLogin;
++import pt.ua.workwheels.support.OrganizationFixtures;
++import pt.ua.workwheels.support.OrganizationFixtures.Org;
++import pt.ua.workwheels.support.PostgresTestConfiguration;
++import pt.ua.workwheels.support.TestJwtConfiguration;
++
++/**
++ * The web application signs in with a browser session, whose principal is an OidcUser and not the
++ * Jwt of a Bearer caller. The bookings must work for both.
++ */
++@SpringBootTest
++@AutoConfigureMockMvc
++@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
++class BrowserSessionBookingIT {
++    @Autowired MockMvc mvc;
++    @Autowired JdbcClient jdbc;
++    @Autowired TransactionTemplate tx;
++    @Autowired FleetApi fleet;
++
++    private MockHttpSession session;
++    private UUID hub;
++
++    @BeforeEach
++    void setUp() {
++        var db = new OrganizationFixtures(jdbc, tx);
++        Org org = db.client("Browser session");
++        String subject = db.member(org.id(), org.defaultDepartment(), Role.EMPLOYEE);
++        session = BrowserLogin.employee(subject);
++        hub = UUID.randomUUID();
++        db.system(() -> {
++            jdbc.sql(
++                            "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version) VALUES (?, ?, 'Hub', 'Aveiro', 40.63, -8.65, 10, 0)")
++                    .params(hub, org.id())
++                    .update();
++            jdbc.sql("UPDATE department SET quota = 5 WHERE id = ?")
++                    .param(org.defaultDepartment())
++                    .update();
++            return jdbc.sql(
++                            "INSERT INTO use_rules (organization_id, max_duration_minutes, min_battery_percent, turnaround_minutes, no_show_minutes, version, updated_at, updated_by) VALUES (?, 120, 20, 10, 15, 0, now(), NULL)")
++                    .param(org.id())
++                    .update();
++        });
++        fleet.registerIfAbsent(
++                "BS-" + UUID.randomUUID(),
++                "ELECTRIC_BIKE",
++                Map.of("model", "Synthetic"),
++                org.id(),
++                hub);
++    }
++
++    private MockHttpServletResponse perform(MockHttpServletRequestBuilder request)
++            throws Exception {
++        return mvc.perform(request.session(session)).andReturn().getResponse();
++    }
++
++    @Test
++    void anEmployeeBooksAndSeesTheBookingInTheBrowser() throws Exception {
++        String csrf =
++                JsonPath.read(
++                        perform(MockMvcRequestBuilders.get("/api/v1/csrf")).getContentAsString(),
++                        "$.token");
++        Instant start = Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES);
++
++        var created =
++                perform(
++                        MockMvcRequestBuilders.post("/api/v1/bookings")
++                                .header("X-XSRF-TOKEN", csrf)
++                                .header("Idempotency-Key", UUID.randomUUID().toString())
++                                .contentType(MediaType.APPLICATION_JSON)
++                                .content(
++                                        """
++                                        {"hubId":"%s","type":"ELECTRIC_BIKE","start":"%s","durationMinutes":30}
++                                        """
++                                                .formatted(hub, start)));
++        assertThat(created.getStatus()).isEqualTo(201);
++        String id = JsonPath.read(created.getContentAsString(), "$.id");
++
++        var list = perform(MockMvcRequestBuilders.get("/api/v1/bookings"));
++        assertThat(list.getStatus()).isEqualTo(200);
++        assertThat((String) JsonPath.read(list.getContentAsString(), "$.items[0].id"))
++                .isEqualTo(id);
++        assertThat(perform(MockMvcRequestBuilders.get("/api/v1/bookings/" + id)).getStatus())
++                .isEqualTo(200);
++    }
++}
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/booking/CreateBookingIT.java b/app/backend/src/test/java/pt/ua/workwheels/booking/CreateBookingIT.java
+index 3118aa6..3ffeef9 100644
+--- a/app/backend/src/test/java/pt/ua/workwheels/booking/CreateBookingIT.java
++++ b/app/backend/src/test/java/pt/ua/workwheels/booking/CreateBookingIT.java
+@@ -717,8 +717,9 @@ class CreateBookingIT {
+                 .andExpect(status().isCreated());
+     }
+ 
++    /** BR20 revision 2 (decisions/BR20-priority-2026-12-16.md): rested vehicles come first. */
+     @Test
+-    void exactSixtyMinutePreviousBookingGapSwitchesToBatteryPriority() throws Exception {
++    void aSixtyMinuteGapComesBeforeFiftyNineMinutesWithMoreBattery() throws Exception {
+         UUID higherBatteryVehicle = registerEbike("WW-BR20-HIGH");
+         UUID thresholdVehicle = registerEbike("WW-BR20-THRESHOLD");
+         Instant requestStart =
+@@ -742,7 +743,7 @@ class CreateBookingIT {
+                                                 requestStart.toString(),
+                                                 30)))
+                 .andExpect(status().isCreated())
+-                .andExpect(jsonPath("$.vehicle.id").value(higherBatteryVehicle.toString()));
++                .andExpect(jsonPath("$.vehicle.id").value(thresholdVehicle.toString()));
+     }
+ 
+     @Test
+@@ -806,8 +807,9 @@ class CreateBookingIT {
+                 .andExpect(jsonPath("$.vehicle.id").value(sixtyMinuteGap.toString()));
+     }
+ 
++    /** BR20 revision 2 (decisions/BR20-priority-2026-12-16.md): rested vehicles come first. */
+     @Test
+-    void eligibleFiveMinuteGapCanWinByBatteryWhenZeroTurnaroundAllowsIt() throws Exception {
++    void aSixtyMinuteGapComesBeforeAnEligibleFiveMinuteGapWithMoreBattery() throws Exception {
+         UUID fiveMinuteGap = registerEbike("WW-BR20-FIVE-ZERO");
+         UUID sixtyMinuteGap = registerEbike("WW-BR20-SIXTY-LOW");
+         Instant requestStart =
+@@ -831,7 +833,7 @@ class CreateBookingIT {
+                                                 requestStart.toString(),
+                                                 30)))
+                 .andExpect(status().isCreated())
+-                .andExpect(jsonPath("$.vehicle.id").value(fiveMinuteGap.toString()));
++                .andExpect(jsonPath("$.vehicle.id").value(sixtyMinuteGap.toString()));
+     }
+ 
+     private UUID registerEbike(String prefix) {
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/booking/NextFreeStartAfterRefusalIT.java b/app/backend/src/test/java/pt/ua/workwheels/booking/NextFreeStartAfterRefusalIT.java
+new file mode 100644
+index 0000000..533394f
+--- /dev/null
++++ b/app/backend/src/test/java/pt/ua/workwheels/booking/NextFreeStartAfterRefusalIT.java
+@@ -0,0 +1,163 @@
++package pt.ua.workwheels.booking;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++
++import com.jayway.jsonpath.JsonPath;
++import java.time.Instant;
++import java.time.temporal.ChronoUnit;
++import java.util.Map;
++import java.util.UUID;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.context.annotation.Import;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.mock.web.MockHttpServletResponse;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.transaction.support.TransactionTemplate;
++import pt.ua.workwheels.fleet.api.FleetApi;
++import pt.ua.workwheels.organization.api.Role;
++import pt.ua.workwheels.support.OrganizationFixtures;
++import pt.ua.workwheels.support.OrganizationFixtures.Org;
++import pt.ua.workwheels.support.PostgresTestConfiguration;
++import pt.ua.workwheels.support.TestJwtConfiguration;
++import pt.ua.workwheels.support.TestTokens;
++
++/**
++ * WW-30 AC7 and FR-014: the next free start in a booking refusal is the first one that both the
++ * quota and a vehicle allow, and booking it succeeds. It uses only the booking route, so it can be
++ * taken to the WW-30 branch together with the fix of the shared {@code AvailabilityService}.
++ */
++@SpringBootTest
++@AutoConfigureMockMvc
++@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class})
++class NextFreeStartAfterRefusalIT {
++    @Autowired MockMvc mvc;
++    @Autowired JdbcClient jdbc;
++    @Autowired TransactionTemplate tx;
++    @Autowired FleetApi fleet;
++    private OrganizationFixtures db;
++    private Org org;
++    private UUID here;
++    private UUID elsewhere;
++    private String mine;
++    private String colleague;
++    private Instant day;
++
++    @BeforeEach
++    void setUp() {
++        db = new OrganizationFixtures(jdbc, tx);
++        org = db.client("Next Start Org");
++        UUID otherDepartment = db.department(org.id(), "Other");
++        mine = token(org.defaultDepartment());
++        colleague = token(otherDepartment);
++        here = hub("Here");
++        elsewhere = hub("Elsewhere");
++        db.system(() -> {
++            jdbc.sql("UPDATE department SET quota = 1 WHERE id = ?")
++                    .param(org.defaultDepartment())
++                    .update();
++            jdbc.sql("UPDATE department SET quota = 9 WHERE id = ?")
++                    .param(otherDepartment)
++                    .update();
++            jdbc.sql(
++                            "INSERT INTO use_rules (organization_id, max_duration_minutes, min_battery_percent, turnaround_minutes, no_show_minutes, version, updated_at, updated_by) VALUES (?, 120, 20, 10, 15, 0, now(), NULL)")
++                    .param(org.id())
++                    .update();
++            return null;
++        });
++        day = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS);
++    }
++
++    @Test
++    void theQuotaIsFreeFirstAndTheVehicleAfterItsTurnaround() throws Exception {
++        bike(here);
++        assertThat(book(mine, here, 0, 60).getStatus()).isEqualTo(201);
++
++        assertNextStart(book(mine, here, 30, 30), "QUOTA_EXCEEDED", 70);
++    }
++
++    @Test
++    void theVehicleIsFreeFirstAndTheQuotaLater() throws Exception {
++        bike(here);
++        bike(elsewhere);
++        assertThat(book(colleague, here, 0, 60).getStatus()).isEqualTo(201);
++        assertThat(book(mine, elsewhere, 60, 60).getStatus()).isEqualTo(201);
++
++        assertNextStart(book(mine, here, 0, 30), "OVERLAP", 120);
++    }
++
++    @Test
++    void aBookingMadeAtAnotherHubCountsForTheVehicleThatIsNowHere() throws Exception {
++        UUID bike = bike(elsewhere);
++        assertThat(book(colleague, elsewhere, 0, 60).getStatus()).isEqualTo(201);
++        db.system(() ->
++                jdbc.sql("UPDATE vehicle SET current_hub_id = ? WHERE id = ?")
++                        .params(here, bike)
++                        .update());
++
++        assertNextStart(book(mine, here, 0, 30), "OVERLAP", 70);
++    }
++
++    private void assertNextStart(MockHttpServletResponse refusal, String code, int minute)
++            throws Exception {
++        String body = refusal.getContentAsString();
++        assertThat(refusal.getStatus()).as(body).isEqualTo(409);
++        assertThat((String) JsonPath.read(body, "$.code")).isEqualTo(code);
++        Map<String, Object> next = JsonPath.read(body, "$.alternatives.nextFreeStart");
++        assertThat(next).as(body).isNotNull();
++        assertThat(Instant.parse((String) next.get("start"))).isEqualTo(at(minute));
++        assertThat(book(mine, here, minute, 30).getStatus())
++                .as("the suggestion can be booked")
++                .isEqualTo(201);
++    }
++
++    private Instant at(int minute) {
++        return day.plus(minute, ChronoUnit.MINUTES);
++    }
++
++    private MockHttpServletResponse book(String token, UUID hub, int minute, int duration)
++            throws Exception {
++        return mvc.perform(
++                        post("/api/v1/bookings")
++                                .header("Authorization", "Bearer " + token)
++                                .header("Idempotency-Key", UUID.randomUUID().toString())
++                                .contentType(MediaType.APPLICATION_JSON)
++                                .content(
++                                        """
++                                        {"hubId":"%s","type":"ELECTRIC_BIKE","start":"%s","durationMinutes":%d}
++                                        """
++                                                .formatted(hub, at(minute), duration)))
++                .andReturn()
++                .getResponse();
++    }
++
++    private String token(UUID department) {
++        return TestTokens.token(
++                db.member(org.id(), department, Role.EMPLOYEE), "work-wheels-employee");
++    }
++
++    private UUID hub(String name) {
++        UUID id = UUID.randomUUID();
++        db.system(() ->
++                jdbc.sql(
++                                "INSERT INTO hub (id, organization_id, name, location, latitude, longitude, physical_capacity, version) VALUES (?, ?, ?, 'Aveiro', 40.63, -8.65, 10, 0)")
++                        .params(id, org.id(), name)
++                        .update());
++        return id;
++    }
++
++    private UUID bike(UUID hub) {
++        return fleet.registerIfAbsent(
++                        "WW-NFS-" + UUID.randomUUID().toString().substring(0, 8),
++                        "ELECTRIC_BIKE",
++                        Map.of("model", "X"),
++                        org.id(),
++                        hub)
++                .id();
++    }
++}
+diff --git a/app/backend/src/test/java/pt/ua/workwheels/support/BrowserLogin.java b/app/backend/src/test/java/pt/ua/workwheels/support/BrowserLogin.java
+new file mode 100644
+index 0000000..818c023
+--- /dev/null
++++ b/app/backend/src/test/java/pt/ua/workwheels/support/BrowserLogin.java
+@@ -0,0 +1,39 @@
++package pt.ua.workwheels.support;
++
++import java.time.Instant;
++import java.util.List;
++import java.util.Map;
++import org.springframework.mock.web.MockHttpSession;
++import org.springframework.security.core.authority.SimpleGrantedAuthority;
++import org.springframework.security.core.context.SecurityContextImpl;
++import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
++import org.springframework.security.oauth2.core.oidc.OidcIdToken;
++import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
++import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
++
++/**
++ * The session the web application has after signing in: its principal is an OidcUser built from
++ * ID-token claims, and there is no Bearer token.
++ */
++public final class BrowserLogin {
++    private BrowserLogin() {}
++
++    public static MockHttpSession employee(String subject) {
++        var authorities = List.of(new SimpleGrantedAuthority("OIDC_USER"));
++        var idToken =
++                new OidcIdToken(
++                        "id-token",
++                        Instant.now(),
++                        Instant.now().plusSeconds(300),
++                        Map.of("sub", subject, "groups", List.of("work-wheels-employee")));
++        MockHttpSession session = new MockHttpSession();
++        session.setAttribute(
++                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
++                new SecurityContextImpl(
++                        new OAuth2AuthenticationToken(
++                                new DefaultOidcUser(authorities, idToken),
++                                authorities,
++                                "authentik")));
++        return session;
++    }
++}
+diff --git a/specs/WW-30-booking/contracts/rest-bookings.md b/specs/WW-30-booking/contracts/rest-bookings.md
+index cd8a679..504181d 100644
+--- a/specs/WW-30-booking/contracts/rest-bookings.md
++++ b/specs/WW-30-booking/contracts/rest-bookings.md
+@@ -51,7 +51,7 @@ Refusal body, extra members. `alternatives` has the shape and semantics owned by
+   "alternatives": { "nextFreeStart": { "start": "2026-12-14T15:10:00Z", "end": "2026-12-14T16:10:00Z", "vehicleCount": 1 },
+                     "otherHubs": [ { "hubId": "uuid", "name": "Main Building", "distanceMeters": 850, "vehicleCount": 1 } ] } }
+ ```
+-`otherHubs` is empty for `QUOTA_EXCEEDED` (a quota is independent of the hub). Empty or absent members mean "none found". Alternatives are advice, never a reservation, and are computed after the rollback in a read-only transaction under a time budget (plan.md §4). A per-subject rate limit on refused requests (they trigger a search) is open: RQ-30.
++`otherHubs` is empty for `QUOTA_EXCEEDED` (a quota is independent of the hub). Empty or absent members mean "none found". Alternatives are advice, never a reservation, and are computed after the rollback in a read-only transaction, without a time limit of their own (plan.md §4). A per-subject rate limit on refused requests (they trigger a search) is open: RQ-30.
+ 
+ ## GET /bookings?mine=true&status=&limit=&offset=
+ 
+diff --git a/specs/WW-30-booking/plan.md b/specs/WW-30-booking/plan.md
+index cc15037..a8fb60d 100644
+--- a/specs/WW-30-booking/plan.md
++++ b/specs/WW-30-booking/plan.md
+@@ -98,7 +98,7 @@ sequenceDiagram
+ | withdrawal vs booking | as above; lost event covered by the sweep |
+ 
+ ## 4. Failure behaviour
+-- Business refusal: rollback, then (separate read-only transaction, no locks, 150 ms budget, ≤ 20 probe points) the alternatives. A failure of the alternatives search is swallowed and logged: the refusal still returns. WW-29's route should follow the same budget and "advice only" rule (RQ-30).
++- Business refusal: rollback, then (separate read-only transaction, no locks, ≤ 20 probe points, no time limit of its own by PO decision of 2026-12-16) the alternatives. A failure of the alternatives search is swallowed and logged: the refusal still returns. WW-29's route uses the same service and the same "advice only" rule.
+ - `DepartmentNotFoundException`, any `lockQuota` exception: the transaction is rollback-only; map to 403 `ACCESS_DENIED` (department) or 500 (unexpected). A non-`ACTIVE` account found by A5: 409 `ACCOUNT_DEACTIVATED`.
+ - SQLSTATE 55P03 (lock timeout) and 40P01 (deadlock), through Spring's locking exceptions: 503 `BOOKING_BUSY`. A `VehicleBusyException` from an optimistic version conflict is 409 `VEHICLE_BUSY`.
+ - SQLSTATE 23P01 (exclusion violation) raised after the classifier accepted: returned as 409 `OVERLAP`, counted by `workwheels.booking.exclusion_violations` only when an overlapping row exists in the caller's visible organization or no candidate remains (a 23P01 from an RLS-invisible row of another organization after re-allocation is handled by the candidate savepoint loop without leaking that row). Each candidate insert runs under its own `SAVEPOINT` (validated in the PostgreSQL 18 spike: rolling back to the savepoint clears `23P01` without aborting the transaction so the next candidate can insert). SQLSTATE 23505 on `booking_idempotency` (possible when concurrent requests span a department transfer): **never** query inside the aborted `25P02` transaction — roll back the transaction and re-read in a fresh read-only transaction (validated in the PostgreSQL 18 spike).
+diff --git a/specs/WW-30-booking/research.md b/specs/WW-30-booking/research.md
+index d4cb63a..775aa1e 100644
+--- a/specs/WW-30-booking/research.md
++++ b/specs/WW-30-booking/research.md
+@@ -19,7 +19,7 @@
+ | R13 | `hasActiveTrip` before trips exist | real query on `STARTED` bookings, replaced by WW-87 (`TripReads.activeTripOf`) | constant `false`; wait for WW-87 | a constant breaks the "no production no-op" rule; waiting blocks `ArchitectureTest` (it needs both ports with the first booking class) |
+ | R14 | `VehicleBookingsQuery` predicate | `status='CONFIRMED' AND end_at > now` | `blocked_until > now`, include `STARTED` | after an early return a `STARTED` row keeps a future `end_at`; relocation must not be blocked by a finished trip |
+ | R15 | Reassignment trigger | listener + sweep, sweep also covers maintenance | event only | the event is best effort (`VehicleWithdrawn.java:7-9` in C); `BLOCKED` is never emitted yet |
+-| R16 | Availability and alternatives | one internal `Availability` service, code in WW-30's first PR, contract text in WW-29; alternatives computed after rollback, read-only, budgeted | compute under locks; second mechanism in booking; WW-29 first | no lock held; one mechanism; create needs the code and ArchUnit already forces WW-30 first (RQ-14) |
++| R16 | Availability and alternatives | one internal `Availability` service, code in WW-30's first PR, contract text in WW-29; alternatives computed after rollback, read-only, bounded by 20 start times and 10 hubs | compute under locks; second mechanism in booking; WW-29 first | no lock held; one mechanism; create needs the code and ArchUnit already forces WW-30 first (RQ-14) |
+ | R17 | Optional `Idempotency-Key` vs deduplicating on (subject, hub, start) | header | natural-key dedupe | no rule forbids two bookings of one person (RQ-07); natural-key dedupe would invent one |
+ | R18 | Exclusion constraint and RLS | constraint on `vehicle_id` and the range only (tenant-independent); reassignment treats a vehicle no longer allocated to the organization as unusable; a 23P01 from a row the caller cannot see is a time-blocked vehicle, disclosing nothing | `organization_id WITH =` inside `booking_no_overlap` (earlier choice) | Codex review finding: BR1 is a physical invariant of the vehicle. With `organization_id` in the constraint, a re-allocated vehicle with a live booking of the old organization accepted an overlapping booking of the new one (the rows differ in `organization_id`). Cost accepted: a hidden leftover row can refuse an insert, which is correct because the vehicle is blocked (data-model.md §3, RQ-31) |
+ | R19 | `no_show_deadline` | stored by WW-30 from one function `BookingDeadlines`; WW-31 recomputes, WW-87 reads | computing from `no_show_min` in each story; leaving it to WW-87 | one formula in one place; independent of the XD-09 snapshot columns; the PO-approved formula is `min(start + no-show, end)` |
+diff --git a/specs/WW-30-booking/review-questions.md b/specs/WW-30-booking/review-questions.md
+index 2e5c1ec..dd9945c 100644
+--- a/specs/WW-30-booking/review-questions.md
++++ b/specs/WW-30-booking/review-questions.md
+@@ -150,7 +150,7 @@ When relocation starts, Booking attempts to reassign every live `CONFIRMED` book
+ 
+ ## RQ-30 — Hardening that needs another developer
+ - **Composite foreign keys** `(hub_id, organization_id)` and so on, to make "a row references only its own organization's vehicle, hub and department" a database fact (needs `UNIQUE (id, organization_id)` on the parents; owners WW-105, WW-22, fleet). Alternative: application checks plus the planned test. Recommendation: ask for the keys. **Owner Francisco.**
+-- **Per-subject rate limit** on `POST /bookings` refusals and `GET /availability` (a refusal triggers a search), and the same budget and "advice only" failure rule on WW-29's route. Recommendation: reuse the limiter that WW-85/WW-87 introduce (429 `TOO_MANY_REQUESTS`). **Owner Nuno** (proxy and limiter), Afonso.
++- **Per-subject rate limit** on `POST /bookings` refusals and `GET /availability` (a refusal triggers a search). WW-29's route already shares the "advice only" failure rule; the time limit of the alternatives was removed by the PO on 2026-12-16 (WW-29 RQ-21). Recommendation: reuse the limiter that WW-85/WW-87 introduce (429 `TOO_MANY_REQUESTS`). **Owner Nuno** (proxy and limiter), Afonso.
+ 
+ ---
+ 

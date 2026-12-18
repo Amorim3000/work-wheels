@@ -1,16 +1,20 @@
 package pt.ua.workwheels.booking.application;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -18,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingRefusalCode;
+import pt.ua.workwheels.booking.domain.BookingRequestPolicy;
 import pt.ua.workwheels.booking.domain.QuotaPolicy;
 import pt.ua.workwheels.fleet.api.CandidateVehicle;
 import pt.ua.workwheels.fleet.api.HubVehicles;
@@ -43,8 +48,8 @@ public class AvailabilityService {
     private static final int MAX_PROBES = 20;
     private static final int MAX_OTHER_HUBS_EXAMINED = 10;
     private static final int MAX_OTHER_HUBS_RETURNED = 3;
-    private static final Duration ALTERNATIVES_BUDGET = Duration.ofMillis(150);
     private static final Duration HORIZON = Duration.ofDays(30);
+    private static final Duration MIN_FUTURE_LEAD = BookingRequestPolicy.MIN_FUTURE_LEAD;
 
     private final BookingStore repository;
     private final HubVehicles hubVehicles;
@@ -54,6 +59,7 @@ public class AvailabilityService {
     private final LatestTelemetryQuery telemetry;
     private final FreshnessPolicy freshnessPolicy;
     private final Clock clock;
+    private final MeterRegistry meters;
     private final TransactionTemplate readOnlyTx;
 
     public AvailabilityService(
@@ -65,6 +71,7 @@ public class AvailabilityService {
             LatestTelemetryQuery telemetry,
             FreshnessPolicy freshnessPolicy,
             Clock clock,
+            MeterRegistry meters,
             PlatformTransactionManager txManager) {
         this.repository = repository;
         this.hubVehicles = hubVehicles;
@@ -74,6 +81,7 @@ public class AvailabilityService {
         this.telemetry = telemetry;
         this.freshnessPolicy = freshnessPolicy;
         this.clock = clock;
+        this.meters = meters;
         this.readOnlyTx = new TransactionTemplate(txManager);
         this.readOnlyTx.setReadOnly(true);
         this.readOnlyTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -103,7 +111,7 @@ public class AvailabilityService {
             Availability.BatteryFacts bf = null;
             if (lt != null) {
                 boolean fresh = !freshnessPolicy.assess(lt, now).stale();
-                bf = new Availability.BatteryFacts(lt.batteryPercent(), fresh);
+                bf = new Availability.BatteryFacts(lt.batteryPercent(), fresh, lt.observedAt());
             }
             facts.add(
                     new Availability.VehicleFacts(
@@ -131,6 +139,8 @@ public class AvailabilityService {
             Duration duration,
             BookingRefusalCode refusalCode,
             boolean startsNow) {
+        Timer.Sample sample = Timer.start(meters);
+        String outcome = "ok";
         try {
             return readOnlyTx.execute(status ->
                     computeAlternatives(
@@ -143,7 +153,13 @@ public class AvailabilityService {
                             refusalCode,
                             startsNow));
         } catch (RuntimeException e) {
+            outcome = "error";
             return Alternatives.EMPTY;
+        } finally {
+            sample.stop(
+                    Timer.builder("workwheels.availability.alternatives")
+                            .tag("outcome", outcome)
+                            .register(meters));
         }
     }
 
@@ -156,7 +172,6 @@ public class AvailabilityService {
             Duration duration,
             BookingRefusalCode refusalCode,
             boolean startsNow) {
-        Instant deadline = clock.instant().plus(ALTERNATIVES_BUDGET);
         Optional<UseRules> rulesOpt = useRules.rulesFor(organizationId);
         if (rulesOpt.isEmpty()) {
             return Alternatives.EMPTY;
@@ -165,7 +180,7 @@ public class AvailabilityService {
         int effectiveQuota =
                 quotaQuery.quotaOf(departmentId).map(d -> d.effectiveQuota()).orElse(0);
         Instant now = clock.instant();
-        Instant earliestAlternativeStart = now.plus(Duration.ofMinutes(5));
+        Instant earliestAlternativeStart = wholeMinuteFrom(now.plus(MIN_FUTURE_LEAD));
         Instant horizon = now.plus(HORIZON);
 
         NextFreeStart nextFree =
@@ -180,8 +195,7 @@ public class AvailabilityService {
                         effectiveQuota,
                         refusalCode,
                         earliestAlternativeStart,
-                        horizon,
-                        deadline);
+                        horizon);
 
         List<OtherHub> otherHubs =
                 refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
@@ -193,8 +207,7 @@ public class AvailabilityService {
                                 start,
                                 duration,
                                 rules,
-                                startsNow,
-                                deadline);
+                                startsNow);
         return new Alternatives(nextFree, otherHubs);
     }
 
@@ -209,33 +222,34 @@ public class AvailabilityService {
             int effectiveQuota,
             BookingRefusalCode refusalCode,
             Instant earliestStart,
-            Instant horizon,
-            Instant deadline) {
-        LinkedHashSet<Instant> candidateStarts = new LinkedHashSet<>();
-        candidateStarts.addAll(
-                repository.distinctQuotaEndCandidates(
-                        organizationId, departmentId, start, horizon));
-        candidateStarts.addAll(
-                repository.distinctBlockedUntilCandidates(
-                        organizationId, hubId, type, start, horizon));
-        List<Instant> probes =
-                candidateStarts.stream()
-                        .filter(candidate -> !candidate.isBefore(earliestStart))
-                        .filter(candidate -> !candidate.isAfter(horizon))
-                        .sorted()
-                        .toList();
+            Instant horizon) {
+        Candidates quotaEnds =
+                new Candidates(after ->
+                        repository.distinctQuotaEndCandidates(
+                                organizationId, departmentId, after, horizon));
+        Candidates vehicleEnds =
+                new Candidates(after ->
+                        repository.distinctBlockedUntilCandidates(
+                                organizationId, hubId, type, after, horizon));
         List<CandidateVehicle> candidates = hubVehicles.candidates(hubId, type);
-        int tested = 0;
-        for (Instant probeStart : probes) {
-            if (tested >= MAX_PROBES || clock.instant().isAfter(deadline)) {
-                break;
-            }
-            tested++;
+        Instant probeStart =
+                refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
+                        ? quotaEnds.firstAfter(start)
+                        : vehicleEnds.firstAfter(start);
+        // What gets free before a future booking may start (5 minutes) is offered from then on.
+        if (probeStart != null && probeStart.isBefore(earliestStart)) {
+            probeStart = earliestStart;
+        }
+        // While the quota is full, nothing can start before the department's next booking ends;
+        // while no vehicle is free, nothing can start before the next vehicle is ready. Going to
+        // the next instant of whichever rule refused therefore never skips a possible start.
+        for (int tested = 0; probeStart != null && tested < MAX_PROBES; tested++) {
             Instant probeEnd = probeStart.plus(duration);
             BookingInterval usage = BookingInterval.of(probeStart, probeEnd);
             List<BookingInterval> deptIntervals =
                     repository.overlappingQuotaIntervals(organizationId, departmentId, usage);
             if (!QuotaPolicy.admits(deptIntervals, usage, effectiveQuota)) {
+                probeStart = quotaEnds.firstAfter(probeStart);
                 continue;
             }
             BookingInterval blocked =
@@ -259,8 +273,39 @@ public class AvailabilityService {
                         probeEnd.truncatedTo(ChronoUnit.MICROS),
                         res.ranked().size());
             }
+            probeStart = vehicleEnds.firstAfter(probeStart);
         }
         return null;
+    }
+
+    /** Rounded up, so that the suggestion is readable and usually still valid when it is chosen. */
+    private static Instant wholeMinuteFrom(Instant instant) {
+        Instant minute = instant.truncatedTo(ChronoUnit.MINUTES);
+        return minute.equals(instant) ? minute : minute.plus(1, ChronoUnit.MINUTES);
+    }
+
+    /** Ascending instants read one bounded page at a time, for an instant that only increases. */
+    private static final class Candidates {
+        private final Function<Instant, List<Instant>> pageAfter;
+        private Deque<Instant> page;
+
+        private Candidates(Function<Instant, List<Instant>> pageAfter) {
+            this.pageAfter = pageAfter;
+        }
+
+        private Instant firstAfter(Instant instant) {
+            if (page == null) {
+                page = new ArrayDeque<>(pageAfter.apply(instant));
+            }
+            Instant last = page.peekLast();
+            if (last != null && !last.isAfter(instant)) {
+                page = new ArrayDeque<>(pageAfter.apply(instant));
+            }
+            while (!page.isEmpty() && !page.peekFirst().isAfter(instant)) {
+                page.removeFirst();
+            }
+            return page.peekFirst();
+        }
     }
 
     private List<OtherHub> findOtherHubs(
@@ -270,16 +315,15 @@ public class AvailabilityService {
             Instant start,
             Duration duration,
             UseRules rules,
-            boolean startsNow,
-            Instant deadline) {
+            boolean startsNow) {
         List<HubView> orgHubs =
                 hubs.list(organizationId).stream()
                         .filter(h -> !h.id().equals(requestedHub.id()))
                         .sorted(
                                 Comparator.comparingInt(
                                                 (HubView h) -> distanceMeters(requestedHub, h))
-                                        .thenComparing(HubView::name)
-                                        .thenComparing(HubView::id))
+                                        // As text: UUID.compareTo is signed.
+                                        .thenComparing(h -> h.id().toString()))
                         .limit(MAX_OTHER_HUBS_EXAMINED)
                         .toList();
 
@@ -287,7 +331,7 @@ public class AvailabilityService {
                 BookingInterval.of(start, start.plus(duration).plus(rules.turnaround()));
         List<OtherHub> result = new ArrayList<>();
         for (HubView hub : orgHubs) {
-            if (result.size() >= MAX_OTHER_HUBS_RETURNED || clock.instant().isAfter(deadline)) {
+            if (result.size() >= MAX_OTHER_HUBS_RETURNED) {
                 break;
             }
             List<CandidateVehicle> candidates = hubVehicles.candidates(hub.id(), type);

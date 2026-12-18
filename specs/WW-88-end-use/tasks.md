@@ -2,7 +2,7 @@
 
 ## Phase 0: preconditions (blocking)
 
-- [x] T001 Confirmed in the shared V23 `trip_and_ledger` migration: `actual_end`, `end_hub_id`, `full_hub_extension_at`, FK and CHECK constraints are present.
+- [x] T001 Confirmed in the shared `trip_and_ledger` migration (V24 since 2026-12-18, previously V23): `actual_end`, `end_hub_id`, `full_hub_extension_at`, FK and CHECK constraints are present.
 - [ ] T002 Agree `parkAtReturn` signature with Francisco (Q88-7); agree hand-off with Nuno (`contracts/ww118-handoff.md`)
 - [ ] T003 QA splits WW-95 (traceability); independent test design in `specs/WW-88-end-use/test-design/`
 
