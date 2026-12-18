@@ -7,7 +7,7 @@
 - [ ] T002 [P] Confirm CS-1..CS-6 with the WW-30, WW-31, WW-86, WW-88 owners; confirm the hooks with Nuno (Q-14).
 - [x] T003 [P] Create the integration branch from Francisco's stack; list the exact SHAs in `handoff.md`.
 - [x] T004 Shared `trip_and_ledger` migration is V23 after composition; includes WW-88 completion fields, constraints, indexes and forced tenant RLS. `FlywayUpgradeIT` counts/assertions updated.
-- [~] Checkpoint 0: `FlywayUpgradeIT` passes all 16 migration-upgrade scenarios through V25 on Testcontainers; ledger two-organization read/write isolation and trip cross-tenant read/write denial pass in focused integration tests.
+- [x] Checkpoint 0: `FlywayUpgradeIT` passes all migration-upgrade scenarios through V25 on Testcontainers; ledger two-organization read/write isolation and trip cross-tenant read/write denial pass. Confirmed in the full `make verify` of 2026-12-18 on `207808b`, after WW-30 reached `main`.
 
 ## Phase 1 — billing ledger and hold protocol (US: AC4, AC8; SLO7). Starts first, needs only `TenantContext` and `Clock`
 - [x] T010 Hold and release ledger rows, leases (45 s), frozen amount and currency, release intents and conditional settlement in `DepositsService`. An attempt whose outcome is `UNRESOLVED` keeps its lease until the attempt is ended.

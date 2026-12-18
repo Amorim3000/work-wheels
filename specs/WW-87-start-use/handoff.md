@@ -108,6 +108,41 @@ Added a deterministic 50-booking provider-failure soak: create and confirm each 
 - The full SLO7 matrix is still partial: current evidence is 50 recovery cycles, 100 observed HTTP 500 failures plus 100 retries, stable keys, one succeeded ledger hold per booking, lost create/confirm recovery and a two-worker reconciler race. Full F1–F8 distribution, negative controls and process restart are still technical work. The known global integration/Cucumber and unrelated frontend failures were not repeated.
 - External Stripe test-mode execution, QA oracle approval, Xray keys/import, independent review, human review and PO/QA acceptance remain pending and are not represented as implementation approvals.
 
+## Final technical closure — 2026-12-18
+
+Supersedes the status of "Review corrections" below; applies to WW-87 and WW-88. Written by Claude Code (Claude Opus 5.5) at the assignee's request; not an independent review.
+
+**Base.** `origin/main` merged twice: at `f791d12` (WW-91, WW-13, WW-24, WW-33, WW-240, WW-128) and at `39f738e`, once WW-30 booking reached `main`. Decisions taken while merging:
+
+- `HubVehicles.lockByIds(hub, type, additionalIds)` stays abstract. The `main` version had a default that ignored the additional ids, which would drop the lock on a swapped vehicle at trip start.
+- One `HubVehicles` implementation: `ScopedHubVehicles`, which reads the relocation marker. WW-30 had already removed the other one in `main`.
+- Bookings take the `main` subject resolution (`Identity.subject`, for a JWT and for an OIDC session). It fixes the same browser-session defect this branch had fixed; `TripStartIT.aBrowserSessionBooksListsAndStarts` still passes.
+
+**Behaviour added or corrected**
+
+- Q88-9 (PO decision PR #126, 2026-12-17): an in-app overtime reminder every 15 minutes, without push or e-mail. See WW-88 T052.
+- `leaveHubForTrip` refuses a reservation that was deactivated during STARTING by returning a value instead of throwing (found by the T020 table).
+- SonarCloud reliability on new code: seven findings, all fixed in the code (dead `null` checks after `TransactionTemplate.execute`, callbacks returning `null`, a loop that ran once). No exclusion or suppression.
+
+**Tests added.** Each one was checked against a deliberate fault in a copy, and that fault made it fail. Redaction of provider text in the ledger, logs and meter tags; six reconciler workers; the start-effects table (20 rows); the `parkAtReturn` table (15 rows); a vehicle deactivated during an open attempt; a return racing `markOverdue` and a blocking ticket; overdue hooks per tenant; history paging; the WW-31 status read; the pending-age gauge; Q88-9 at every level.
+
+**Evidence**
+
+| Check | Result |
+|---|---|
+| `make verify` at `207808b` (lint, unit, integration and Cucumber, frontend, simulator, scripts, monitoring, docs) | passed: 977 unit, 1276 integration and Cucumber, 291 frontend |
+| CI at `207808b`, PR event | backend 977 + 1276 passed; E2E 149 of 149 on the real stack, including the overtime reminder; Sonar quality gate failed on one finding (`EndTripService`: dead `null` check), fixed in the next commit |
+| Earlier full run at `0e5012d` (before WW-30) | 1 of 1239 failed: `SyntheticDataLoaderIT.loadsFourHubsAndPlacesEveryClientVehicleActiveWithinBr11AndBr23`. It passed alone and in the next two full runs; cause not found. It was not seen in the last 40 failed CI runs. Recorded for the owner of the seed (WW-91 and WW-105); the test was not changed |
+
+**Pending outside the implementation**
+
+- Human review (the PR stays a Draft).
+- QA: split WW-94 and WW-95 in Xray, replace the umbrella tags and import the results (T056, T059, T066). Independent approval of the oracles, including O-4.
+- One recorded run against Stripe test mode by a person with a test key (T053).
+- Coordination: T002 (WW-87 and WW-88); T054, docs by their owners; T062, a human usability and axe pass.
+- Francisco (fleet owner) decides whether `contracts/fleet-vehicle-effects.md` or the implementation sets the outcome names (T020).
+- Independent AI review (T058, T065); PO and QA acceptance (T059, T067).
+
 ## Review corrections — 2026-12-17
 
 Supersedes every earlier status in this file. Applies to WW-87 and WW-88.
