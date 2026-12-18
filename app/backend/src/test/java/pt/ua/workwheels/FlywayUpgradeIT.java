@@ -105,7 +105,7 @@ class FlywayUpgradeIT {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
         assertThat(result.migrationsExecuted)
-                .isEqualTo(23); // V1 to V22, then V26 (V23..V25 belong to open PRs)
+                .isEqualTo(24); // V1 to V23, then V26 (V24, V25 belong to open PRs)
     }
 
     @Test
@@ -161,7 +161,7 @@ class FlywayUpgradeIT {
         var result = flywayAs(user, password, schema, "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(14); // V10 to V22 and V26
+        assertThat(result.migrationsExecuted).isEqualTo(15); // V10 to V23 and V26
         assertThat(
                         scalar(
                                 schema,
@@ -175,7 +175,7 @@ class FlywayUpgradeIT {
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV20() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV23() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -198,7 +198,7 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(19); // V5 to V22 and V26
+        assertThat(result.migrationsExecuted).isEqualTo(20); // V5 to V23 and V26
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -269,7 +269,7 @@ class FlywayUpgradeIT {
         var result = flyway("relocation_upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(4); // V20 to V22 and V26
+        assertThat(result.migrationsExecuted).isEqualTo(5); // V20 to V23 and V26
         assertThat(
                         scalar(
                                 "relocation_upgrade",

@@ -7,6 +7,7 @@ import java.sql.Statement;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
@@ -58,12 +59,22 @@ public class PostgresTestConfiguration {
 
     @Bean
     DynamicPropertyRegistrar postgresProperties() {
-        return registry -> {
-            registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-            registry.add("spring.datasource.username", () -> APP_USER);
-            registry.add("spring.datasource.password", () -> APP_PASSWORD);
-            registry.add("spring.flyway.user", POSTGRES::getUsername);
-            registry.add("spring.flyway.password", POSTGRES::getPassword);
-        };
+        return PostgresTestConfiguration::register;
+    }
+
+    /**
+     * For {@code @DynamicPropertySource} in a test with a real port and the real memberships: there
+     * a servlet filter needs the database before the registrar above has run.
+     */
+    public static void register(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", () -> APP_USER);
+        registry.add("spring.datasource.password", () -> APP_PASSWORD);
+        // A cached context that no test is using gives its connections back. The maximum stays the
+        // default of 10: with all stories together, 32 contexts of 10 exceed the 300 slots.
+        registry.add("spring.datasource.hikari.minimum-idle", () -> 1);
+        registry.add("spring.datasource.hikari.idle-timeout", () -> 10_000);
+        registry.add("spring.flyway.user", POSTGRES::getUsername);
+        registry.add("spring.flyway.password", POSTGRES::getPassword);
     }
 }

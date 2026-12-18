@@ -116,8 +116,29 @@ class OpenApiIT {
     }
 
     @Test
-    void listsTheDepartmentAndMembershipRoutesWithTheirRefusalCodes() throws Exception {
-        // WW-22 contracts/departments-api.md.
+    void listsTheAvailabilitySearchWithItsRequiredParametersAndRefusalCodes() throws Exception {
+        String docs = apiDocs();
+        String path = "$.paths['/api/v1/availability'].get";
+
+        assertThat((Object) JsonPath.read(docs, path)).isNotNull();
+        java.util.List<String> names = JsonPath.read(docs, path + ".parameters[*].name");
+        assertThat(names).containsExactlyInAnyOrder("hubId", "type", "start", "durationMinutes");
+        java.util.List<Boolean> required = JsonPath.read(docs, path + ".parameters[*].required");
+        assertThat(required).containsOnly(true);
+        for (String status : java.util.List.of("401", "403", "404", "422")) {
+            assertThat((Object) JsonPath.read(docs, path + ".responses['" + status + "']"))
+                    .as("response " + status)
+                    .isNotNull();
+        }
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/availability/options'].get"))
+                .isNotNull();
+        // FR-018: the inventory route keeps its documented GET.
+        assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/vehicles'].get")).isNotNull();
+    }
+
+    @Test
+    void listsTheDepartmentAndMembershipRoutesWithTheirRefusalCodes()
+            throws Exception { // WW-22 contracts/departments-api.md.
         String docs = apiDocs();
         assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/departments'].get")).isNotNull();
         assertThat((Object) JsonPath.read(docs, "$.paths['/api/v1/departments'].post")).isNotNull();

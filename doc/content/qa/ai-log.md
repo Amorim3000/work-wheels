@@ -376,3 +376,31 @@ The agent approved and merged nothing. Nuno ran every approval and merge himself
 - e2e always run with `--retries=0`.
 - Specs drafted: 2, both not approved.
 - Exploratory sessions: 2, with 2 candidate findings left for a human to reproduce.
+
+## 17. QA session: #112 re-review, the #154 review, spec updates and the Xray import (2026-12-18)
+
+Claude Code (Opus 5.5, the same session as §15 and §16) continued as the QA engineer's agent. Its work:
+- the technical re-review of #112 at `759ae60`, which Nuno posted as his approval and then merged;
+- the fixes asked for in Francisco's review of #154 (`70f79ef`);
+- the updates of the WW-118 (#159) and WW-89 (#160) specs with the PO decisions of 17 Dec and Francisco's technical reviews;
+- a check of the Xray import against the newest `main` run;
+- the QA manual moved into the TQS26 report template (WW-81, Google Doc; not in the repository).
+
+The agent approved and merged nothing. Nuno ran the approval of #112 and the merges of #112 and #155 himself. The agent posted three PR comments (#154, #159, #160) and re-requested Francisco's review on #154, each at Nuno's explicit request. The agent recorded no Xray result. The findings and checks are the agent's; **every disposition is pending Nuno** (WW-83).
+
+| ID | Finding | Check and evidence | Class | Disposition |
+|---|---|---|---|---|
+| QS-F-27 | **Agent error:** the review comment of 16 Dec on #112 said the Authentik policy should use `ak_groups`, not `user.groups` | Read `authentik/core/models.py` in the pinned image `goauthentik/server:2026.11.0`: `User.groups` is the Group relation and `ak_groups` is a deprecated alias. Withdrawn in Nuno's approval of #112 | AI error (false positive) in a PR comment, corrected there | pending |
+| QS-F-28 | #112 at `759ae60`: a revoked ADMIN can no longer be re-granted through login, so a legitimate re-promotion needs a manual step that is not documented | Code read of `provisionAdminRow` and V18; the new `AccountAdminApiIT` case; CI green on the SHA; `git merge-tree` with `main` clean | non-blocking note, open | pending |
+| QS-F-29 | Flyway version collisions between open PRs: #154 and #162 both used V23, and #122 and #162 also both use V23 | `git ls-tree` of the migration folder on each open branch. #154 renumbered to V26, after V19..V25 claimed by #121's stack, #122 and #162. #122/#162 left to their authors | true; fixed for #154, open for #122/#162 | pending |
+| QS-F-30 | #154: `position_since` survived any gap between readings, so a vehicle could stop reporting, move, come back and still prove it was stationary (Francisco's review) | Fix: keep it only while readings are at most the BR5 limit apart (PT50S), W28-D5. New tests for over, at and under the limit and for a lost and reacquired fix. Negative control: without the clause the gap test fails. CI green on `70f79ef` | true, fixed (W28-D5 proposed by the agent, pending Nuno) | pending |
+| QS-F-31 | The #154 query test sent two readings 60 s apart, which the new rule treats as a gap | The test now sends readings 30 s apart; its assertions are unchanged and one assertion was added. Not weakened | test input adjusted | pending |
+| QS-F-32 | No `main` run can be imported into Xray since #111: four WW-23 AC3 scenarios keep `@TEST_pending` on purpose (RQ-08, out of the MVP) and the preflight requires exactly one `@TEST_` key per scenario | `xray-preflight.py` run locally on the `cucumber-reports` artifact of CI run 50294350895 (`756ab77a`): exit 1, the four scenarios named. Last import: WW-193 (15 Dec) | true, open; the choice belongs to Nuno | pending |
+| QS-F-33 | WW-89: Jira AC2 says "one charge line", but the PO's Q-02 decision (17 Dec) shows a kept deposit and overtime together | Recorded in the spec of #160 (`c18a980`) for the PO to update Jira | contradiction, PO | pending |
+| QS-F-34 | **Agent error:** the agent detached the main checkout from `main` (`git checkout --detach origin/main`) while reading specs | Noticed at once; the checkout was returned to `main` and fast-forwarded. No change was lost; no other worktree was touched | AI process error, local only | pending |
+
+**Measures for §6.6 (this part):**
+- 2 agent errors (QS-F-27, QS-F-34). QS-F-27 reached a PR comment and was corrected there; QS-F-34 stayed local.
+- Negative controls run: 1 (QS-F-30).
+- Specs updated: 2, both still drafts and not approved.
+

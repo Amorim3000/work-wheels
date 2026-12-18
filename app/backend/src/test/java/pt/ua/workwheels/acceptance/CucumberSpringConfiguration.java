@@ -2,11 +2,15 @@ package pt.ua.workwheels.acceptance;
 
 import io.cucumber.spring.CucumberContextConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import pt.ua.workwheels.organization.IdentityProviderDoubles;
 import pt.ua.workwheels.support.FleetTestConfiguration;
+import pt.ua.workwheels.support.MutableClock;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.PrometheusStub;
 import pt.ua.workwheels.support.TestJwtConfiguration;
@@ -18,12 +22,7 @@ import pt.ua.workwheels.telemetry.support.MosquittoBroker;
  */
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import({
-    PostgresTestConfiguration.class,
-    TestJwtConfiguration.class,
-    FleetTestConfiguration.class,
-    AcceptanceClockConfiguration.class
-})
+@Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
 public class CucumberSpringConfiguration implements IdentityProviderDoubles {
     /** WW-117: the stand-in for the Prometheus API. */
     @DynamicPropertySource
@@ -42,5 +41,15 @@ public class CucumberSpringConfiguration implements IdentityProviderDoubles {
     static void mqtt(DynamicPropertyRegistry registry) {
         registry.add("work-wheels.telemetry.mqtt.enabled", () -> "true");
         registry.add("work-wheels.telemetry.mqtt.broker-uri", BROKER::uri);
+    }
+
+    /** Follows the system clock unless a scenario sets it (WW-29 boundaries are exact minutes). */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ScenarioClock {
+        @Bean
+        @Primary
+        MutableClock scenarioClock() {
+            return new MutableClock();
+        }
     }
 }

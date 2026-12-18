@@ -85,7 +85,9 @@ export function formatBookingError(err: unknown): string {
   }
 }
 
-export function Bookings() {
+export type BookingPrefill = { hubId: string; type: string; start: string; durationMinutes: number };
+
+export function Bookings({ prefill }: { prefill?: BookingPrefill | null }) {
   const [hubs, setHubs] = useState<HubOption[]>([]);
   const [bookings, setBookings] = useState<BookingView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -97,6 +99,14 @@ export function Bookings() {
   const [error, setError] = useState<string | null>(null);
   const [alternatives, setAlternatives] = useState<BookingAlternatives | null>(null);
   const [confirmed, setConfirmed] = useState<BookingView | null>(null);
+
+  useEffect(() => {
+    if (!prefill) return;
+    setHubId(prefill.hubId);
+    setType(prefill.type);
+    setStart(prefill.start);
+    setDurationMinutes(prefill.durationMinutes);
+  }, [prefill]);
 
   const load = useCallback(async () => {
     setLoading(true);

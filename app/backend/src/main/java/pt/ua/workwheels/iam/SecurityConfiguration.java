@@ -191,6 +191,14 @@ public class SecurityConfiguration {
                 .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicles", "/api/v1/vehicles/*")
                 .hasAnyRole("FLEET_MANAGER", "CLIENT_MANAGER")
+                // WW-29 availability search: EMPLOYEE only; HEAD follows GET. The inventory route
+                // above keeps its own roles and semantics (FR-018).
+                .requestMatchers(
+                        HttpMethod.GET, "/api/v1/availability", "/api/v1/availability/options")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(
+                        HttpMethod.HEAD, "/api/v1/availability", "/api/v1/availability/options")
+                .hasRole("EMPLOYEE")
                 // WW-30 bookings: EMPLOYEE only; HEAD follows GET.
                 .requestMatchers(HttpMethod.POST, "/api/v1/bookings")
                 .hasRole("EMPLOYEE")
