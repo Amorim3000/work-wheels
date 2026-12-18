@@ -456,6 +456,7 @@ class BookingConcurrencyIT {
         // Every participant must reach the start gate. A smaller pool makes the ready latch
         // impossible to satisfy and used to let its timeout expire silently.
         ExecutorService pool = Executors.newFixedThreadPool(threads);
+        ExecutorService holderPool = Executors.newSingleThreadExecutor();
         CountDownLatch ready = new CountDownLatch(threads);
         CountDownLatch go = new CountDownLatch(1);
         RaceCounts counts = new RaceCounts();
@@ -508,18 +509,30 @@ class BookingConcurrencyIT {
             assertThat(ready.await(20, TimeUnit.SECONDS))
                     .as("all %s contenders reached the synchronized start gate", threads)
                     .isTrue();
+            // The default department row is held until a waiter is seen, so contention is guaranteed and
+            // observable. Sampling pg_stat_activity after an unheld start missed waiters when the first
+            // transaction committed before the next poll (run 50343064672, round-dependent).
+            CountDownLatch rowHeld = new CountDownLatch(1);
+            CountDownLatch releaseRow = new CountDownLatch(1);
+            Future<?> holder =
+                    holdDepartmentRow(holderPool, org.defaultDepartment(), rowHeld, releaseRow);
             try (Connection observer = openObserverConnection()) {
+                assertThat(rowHeld.await(10, TimeUnit.SECONDS)).isTrue();
                 go.countDown();
-                assertThat(awaitDatabaseWaiter(observer))
+                assertThat(awaitDatabaseWaiter(observer, "FROM department"))
                         .as("the synchronized race creates observable PostgreSQL lock contention")
                         .isTrue();
-                for (Future<?> f : futures) {
-                    f.get(30, TimeUnit.SECONDS);
-                }
+            } finally {
+                releaseRow.countDown();
+                holder.get(15, TimeUnit.SECONDS);
+            }
+            for (Future<?> f : futures) {
+                f.get(30, TimeUnit.SECONDS);
             }
             return counts;
         } finally {
             pool.shutdownNow();
+            holderPool.shutdownNow();
         }
     }
 
