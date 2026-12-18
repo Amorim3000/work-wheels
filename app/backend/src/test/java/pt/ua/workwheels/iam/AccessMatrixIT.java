@@ -183,8 +183,8 @@ class AccessMatrixIT extends RunningServer {
                         .toList();
 
         // ADR 0014 and WW-86: the technical role provisions and administers accounts. The one
-        // read beyond that is WW-117's technical metrics (technical-metrics-api.md, reviewer
-        // decision RQ7: platform health for FLEET_MANAGER and ADMIN).
+        // read beyond that is platform health: baseline FR-M3, WW-117 Jira AC4 and FR-009
+        // (technical metrics for CLIENT_MANAGER, FLEET_MANAGER and ADMIN).
         assertThat(open)
                 .containsExactlyInAnyOrder(
                         "GET /api/v1/me",

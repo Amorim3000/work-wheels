@@ -192,7 +192,7 @@ final class RouteRegistry {
                             .answers(404, "BOOKING_NOT_FOUND"),
                     // WW-24 department-usage-api.md
                     route("GET", "/api/v1/department-usage", CLIENT_MANAGER),
-                    // WW-117 technical-metrics-api.md (RQ7: ADMIN too)
+                    // WW-117 FR-009 (Jira AC4), baseline FR-M3: the admin monitors platform health
                     route(
                             "GET",
                             "/api/v1/reporting/technical-metrics",

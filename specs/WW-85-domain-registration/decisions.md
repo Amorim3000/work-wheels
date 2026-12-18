@@ -56,7 +56,7 @@ The same instruction asked for a direct comparison of the public answers for a d
 | Question | Owner | What the code does meanwhile |
 | --- | --- | --- |
 | W85-Q12, XD-15d: business roles from local memberships alone (ADR 0014 amendment) | Team | Keeps the approved rule, `CLAIMS_AND_MEMBERSHIPS` |
-| W85-Q15: nine atomic Tests split from WW-92 | QA | `@TEST_pending` on every scenario |
+| W85-Q15: atomic Tests split from WW-92 | QA | Done in #152: every scenario carries its Xray Test key; WW-92 stays the umbrella (PO's call) |
 
 ## Regression references (W85-Q18)
 
@@ -78,3 +78,14 @@ The test design left these answers open. The tests pin what the approved contrac
 | `HEAD` on `/api/v1/me`, `/api/v1/demo/*`, `/api/v1/organizations` | 403 to everybody (no rule names it) | new |
 | Membership lookup fails during a request | Never authorised: 403 with a session, 401 with a bearer token, as the design expected | F8 |
 | Extra field (`roles`, `status`) in `POST /api/v1/invitations` | 400 `INVALID_REQUEST`, nothing created, as the design (A3) expected. Until 2026-12-16 the field was ignored | A3 |
+
+## CSRF only with a session (SonarCloud S4502)
+
+`BrowserSecurityConfiguration` requires the CSRF token on a mutation of the cookie chain only when the request has a server session (`getSession(false) != null`). SonarCloud reports this as S4502 ("disabling CSRF protection"). It is a reviewed design, not a gap:
+
+- CSRF abuses an ambient credential. On this chain the only one is the session cookie; bearer tokens use their own chain and are never sent by the browser on its own.
+- Without a session, no mutation can succeed: every mutating route needs an authenticated role (`RouteCoverageIT` proves that no public route mutates), so the answer is 401. The OIDC sign-in starts with a `GET` and is protected by `state`; `POST /logout` without a session has nothing to end.
+- With a session, authenticated or not, every mutation needs that session's own token (`AccessMatrixIT.everyCookieMutationNeedsTheTokenOfItsOwnSession`, all mutating routes).
+- The default matcher would not be safer. With `HttpSessionCsrfTokenRepository`, it would create a session to hold a new token for each anonymous mutation and answer 403 instead of 401. That contradicts the approved answers (401 without a credential, no `Set-Cookie`: `AccessMatrixIT.withoutACredentialOrWithGarbageEveryProtectedRouteIs401`) and lets anonymous callers allocate sessions.
+
+Reviewed by QA on #127 ("CSRF only when a session exists … With a session, CSRF is unchanged"). The finding should be marked *Safe* in SonarCloud with this rationale. A change to the code would only move the rule, not add protection.
