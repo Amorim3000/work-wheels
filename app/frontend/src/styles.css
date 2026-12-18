@@ -983,11 +983,17 @@ dl.facts dd {
     width: 14.5rem;
   }
 }
-/* Between a phone and a 1280 px laptop, a long identifier may break so the row never pushes the actions past the panel
-   edge; from 1280 px up it stays on one line. */
+/* Between a phone and a 1280 px laptop, any cell may wrap (badges and buttons keep their own line), so a long
+   identifier, type or organization never pushes the actions past the panel edge; from 1280 px up rows stay on one
+   line. */
 @media (min-width: 521px) and (max-width: 1279px) {
-  .table td.stack-title {
+  .table td,
+  .table td:not(.can-wrap) {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  .table td .badge,
+  .table td button {
+    white-space: nowrap;
   }
 }
