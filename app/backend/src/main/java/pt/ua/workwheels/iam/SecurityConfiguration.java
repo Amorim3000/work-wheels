@@ -223,6 +223,12 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/bookings", "/api/v1/bookings/*")
                 .hasRole("EMPLOYEE")
+                // WW-31: the owner changes or cancels their booking. PATCH is not in the CORS
+                // methods: the web application is same-origin.
+                .requestMatchers(HttpMethod.PATCH, "/api/v1/bookings/*")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/cancel")
+                .hasRole("EMPLOYEE")
                 // WW-87/WW-88: employee-owned trip start, end and read routes.
                 .requestMatchers(
                         HttpMethod.POST,

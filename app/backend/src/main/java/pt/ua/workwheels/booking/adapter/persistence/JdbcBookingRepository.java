@@ -215,6 +215,15 @@ public class JdbcBookingRepository implements BookingStore {
     // and the index serves it.
     public Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
             UUID organizationId, List<UUID> vehicleIds, BookingInterval blocked) {
+        return overlappingBlockedByVehicle(organizationId, vehicleIds, blocked, null);
+    }
+
+    @Override
+    public Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
+            UUID organizationId,
+            List<UUID> vehicleIds,
+            BookingInterval blocked,
+            UUID excludedBookingId) {
         if (vehicleIds.isEmpty()) {
             return Map.of();
         }
@@ -227,12 +236,14 @@ public class JdbcBookingRepository implements BookingStore {
                           AND vehicle_id = ANY(?)
                           AND status IN ('CONFIRMED', 'STARTED')
                           AND blocked_until > ? AND start_at < ?
+                          AND id IS DISTINCT FROM ?::uuid
                         """)
                 .params(
                         organizationId,
                         vehicleIds.toArray(UUID[]::new),
                         Timestamp.from(blocked.start()),
-                        Timestamp.from(blocked.end()))
+                        Timestamp.from(blocked.end()),
+                        excludedBookingId)
                 .query((rs, rowNum) -> {
                     UUID vid = rs.getObject("vehicle_id", UUID.class);
                     BookingInterval iv =
@@ -248,6 +259,12 @@ public class JdbcBookingRepository implements BookingStore {
 
     public Map<UUID, Availability.PreviousBookingFacts> previousBookingByVehicle(
             UUID organizationId, List<UUID> vehicleIds, Instant start) {
+        return previousBookingByVehicle(organizationId, vehicleIds, start, null);
+    }
+
+    @Override
+    public Map<UUID, Availability.PreviousBookingFacts> previousBookingByVehicle(
+            UUID organizationId, List<UUID> vehicleIds, Instant start, UUID excludedBookingId) {
         if (vehicleIds.isEmpty()) {
             return Map.of();
         }
@@ -263,10 +280,15 @@ public class JdbcBookingRepository implements BookingStore {
                               AND vehicle_id = v.id
                               AND status IN ('CONFIRMED', 'STARTED')
                               AND blocked_until <= ?
+                              AND id IS DISTINCT FROM ?::uuid
                             ORDER BY blocked_until DESC, end_at DESC, id DESC
                             LIMIT 1) b
                         """)
-                .params(vehicleIds.toArray(UUID[]::new), organizationId, Timestamp.from(start))
+                .params(
+                        vehicleIds.toArray(UUID[]::new),
+                        organizationId,
+                        Timestamp.from(start),
+                        excludedBookingId)
                 .query((rs, rowNum) -> {
                     UUID vid = rs.getObject("vehicle_id", UUID.class);
                     map.put(
@@ -282,6 +304,12 @@ public class JdbcBookingRepository implements BookingStore {
 
     public List<BookingInterval> overlappingQuotaIntervals(
             UUID organizationId, UUID departmentId, BookingInterval usage) {
+        return overlappingQuotaIntervals(organizationId, departmentId, usage, null);
+    }
+
+    @Override
+    public List<BookingInterval> overlappingQuotaIntervals(
+            UUID organizationId, UUID departmentId, BookingInterval usage, UUID excludedBookingId) {
         return jdbc.sql(
                         """
                         SELECT start_at, quota_end
@@ -290,12 +318,14 @@ public class JdbcBookingRepository implements BookingStore {
                           AND department_id = ?
                           AND status IN ('CONFIRMED', 'STARTED')
                           AND quota_end > ? AND start_at < ? AND quota_end > start_at
+                          AND id IS DISTINCT FROM ?::uuid
                         """)
                 .params(
                         organizationId,
                         departmentId,
                         Timestamp.from(usage.start()),
-                        Timestamp.from(usage.end()))
+                        Timestamp.from(usage.end()),
+                        excludedBookingId)
                 .query((rs, rowNum) ->
                         BookingInterval.of(
                                 rs.getTimestamp("start_at").toInstant(),
@@ -367,6 +397,31 @@ public class JdbcBookingRepository implements BookingStore {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int cancelConfirmed(UUID bookingId, CancelReason reason, Instant now) {
+        return jdbc.sql(
+                        """
+                        UPDATE booking
+                        SET status = 'CANCELLED',
+                            cancel_reason = ?,
+                            status_changed_at = ?,
+                            version = version + 1
+                        WHERE id = ? AND status = 'CONFIRMED'
+                        """)
+                .params(reason.name(), Timestamp.from(now), bookingId)
+                .update();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Booking> lockByIdForOwner(UUID id, String subject) {
+        return jdbc.sql(SELECT_BOOKING + " WHERE b.id = ? AND b.subject = ? FOR UPDATE OF b")
+                .params(id, subject)
+                .query(MAPPER)
+                .optional();
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public boolean hasOpenConfirmedBooking(UUID vehicleId, Instant now) {
         return jdbc.sql(
@@ -377,19 +432,30 @@ public class JdbcBookingRepository implements BookingStore {
     }
 
     @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public int cancelConfirmed(UUID bookingId, Instant now) {
-        return jdbc.sql(
-                        """
-                        UPDATE booking
-                        SET status = 'CANCELLED',
-                            cancel_reason = 'PERSON_UNAVAILABLE',
-                            status_changed_at = ?,
-                            version = version + 1
-                        WHERE id = ? AND status = 'CONFIRMED'
-                        """)
-                .params(Timestamp.from(now), bookingId)
-                .update();
+    public boolean rescheduleWithSavepoint(Booking b) {
+        return updateUnderSavepoint(
+                """
+                UPDATE booking
+                SET vehicle_id = ?, start_at = ?, end_at = ?, quota_end = ?, blocked_until = ?,
+                    no_show_deadline = ?, rules_version = ?, max_duration_min = ?,
+                    min_battery_pct = ?, no_show_min = ?, deposit_cents = ?,
+                    deposit_currency = ?, version = ?
+                WHERE id = ? AND status = 'CONFIRMED'
+                """,
+                b.vehicleId(),
+                Timestamp.from(b.startAt()),
+                Timestamp.from(b.endAt()),
+                Timestamp.from(b.quotaEnd()),
+                Timestamp.from(b.blockedUntil()),
+                Timestamp.from(b.noShowDeadline()),
+                b.rulesVersion(),
+                b.maxDurationMin(),
+                b.minBatteryPercent(),
+                b.noShowMin(),
+                b.depositCents(),
+                b.depositCurrency(),
+                b.version(),
+                b.id());
     }
 
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
@@ -463,19 +529,26 @@ public class JdbcBookingRepository implements BookingStore {
     }
 
     public boolean updateVehicleWithSavepoint(UUID bookingId, UUID newVehicleId) {
+        return updateUnderSavepoint(
+                "UPDATE booking SET vehicle_id = ?, version = version + 1 WHERE id = ?",
+                newVehicleId,
+                bookingId);
+    }
+
+    /** False on 23P01, with only the savepoint rolled back; true when the row was written. */
+    private boolean updateUnderSavepoint(String sql, Object... parameters) {
         return Boolean.TRUE.equals(
                 jdbcTemplate.execute(
                         (ConnectionCallback<Boolean>)
                                 conn -> {
-                                    Savepoint sp = conn.setSavepoint("sp_booking_reassign");
-                                    try (PreparedStatement ps =
-                                            conn.prepareStatement(
-                                                    "UPDATE booking SET vehicle_id = ?, version = version + 1 WHERE id = ?")) {
-                                        ps.setObject(1, newVehicleId);
-                                        ps.setObject(2, bookingId);
-                                        ps.executeUpdate();
+                                    Savepoint sp = conn.setSavepoint("sp_booking_update");
+                                    try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                                        for (int i = 0; i < parameters.length; i++) {
+                                            ps.setObject(i + 1, parameters[i]);
+                                        }
+                                        int rows = ps.executeUpdate();
                                         conn.releaseSavepoint(sp);
-                                        return true;
+                                        return rows == 1;
                                     } catch (SQLException e) {
                                         conn.rollback(sp);
                                         conn.releaseSavepoint(sp);
@@ -484,7 +557,7 @@ public class JdbcBookingRepository implements BookingStore {
                                         }
                                         throw new org.springframework.dao
                                                 .DataIntegrityViolationException(
-                                                "Failed to reassign booking vehicle", e);
+                                                "Failed to update booking", e);
                                     }
                                 }));
     }
