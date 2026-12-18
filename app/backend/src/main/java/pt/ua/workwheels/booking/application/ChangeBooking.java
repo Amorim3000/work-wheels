@@ -46,7 +46,6 @@ public class ChangeBooking {
     public record Command(
             UUID bookingId,
             String subject,
-            UUID organizationId,
             String start,
             BigDecimal durationMinutes,
             Long version) {}
