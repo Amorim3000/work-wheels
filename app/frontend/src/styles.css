@@ -363,7 +363,6 @@ a {
 /* Free-text cells (.can-wrap: a model, an organization name) may wrap so the row fits its panel and the last column
    (Edit) is never cut by the panel's scroll edge. Codes, states and actions keep one line. */
 @media (min-width: 521px) {
-  .table th,
   .table td:not(.can-wrap) {
     white-space: nowrap;
   }
@@ -413,11 +412,12 @@ button.small {
   padding: 0 0.25rem;
 }
 .page:has(.workspace) {
-  max-width: 1160px;
+  /* WW-243 review: wide enough on a 1280 px laptop for the vehicle table with its three actions on one line. */
+  max-width: 1360px;
 }
 .workspace {
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
+  grid-template-columns: 190px minmax(0, 1fr);
   gap: 1.5rem;
   align-items: start;
 }
@@ -556,6 +556,11 @@ button.small {
 .table-wrap {
   overflow-x: auto;
 }
+/* Panels whose tables have no wrapper of their own (hubs, departments, accounts) scroll instead of widening the page. */
+.panel:has(table) {
+  min-width: 0;
+  overflow-x: auto;
+}
 table {
   width: 100%;
   border-collapse: collapse;
@@ -647,6 +652,14 @@ label.check input {
 }
 .hint {
   margin: -0.6rem 0 1rem;
+}
+
+caption {
+  text-align: left;
+  margin-bottom: 0.5rem;
+}
+form.inline {
+  margin-top: 0.75rem;
 }
 
 /* Section navigation inside an area (WW-116): tabs under the title, existing tokens only. */
@@ -762,6 +775,7 @@ th[scope="row"] {
   font-size: 0.9rem;
   color: var(--ink);
 }
+
 /* WW-117: labels keep their units as written; the reason under each value wraps with it. */
 .technical-metrics .stats dt {
   text-transform: none;
@@ -946,5 +960,34 @@ dl.facts dd {
   }
   .stack-table select {
     max-width: 100%;
+  }
+}
+/* WW-91: the row's actions. WW-243 review: they may wrap inside their own column, so several actions (Edit, Activate,
+   Retire) never make the table wider than its panel and cut the last button at the scroll edge. */
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+/* WW-243 with WW-91: in a phone card the actions wrap and sit at the card's end. */
+@media (max-width: 520px) {
+  .stack-table .row-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+/* WW-243 review: from a 1280 px laptop up, the actions column is reserved for its buttons on one line (Edit, Activate,
+   Retire); on narrower screens they wrap inside the column instead of widening the table. */
+@media (min-width: 1280px) {
+  .table td.stack-actions {
+    width: 14.5rem;
+  }
+}
+/* Between a phone and a 1280 px laptop, a long identifier may break so the row never pushes the actions past the panel
+   edge; from 1280 px up it stays on one line. */
+@media (min-width: 521px) and (max-width: 1279px) {
+  .table td.stack-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }

@@ -14,7 +14,7 @@ Definition: `.github/rulesets/main.json` (targets the default branch, no bypass 
 - No auto-merge: this is a repository setting, switched off by the apply script (`allow_auto_merge=false`; it is already `false` today).
 - Agent or Codex review findings are **advisory**: they are not required checks and do not count as the approving review. Only a human approval does.
 
-A skipped required check counts as passing on GitHub, so the aggregate job `if: always()` is what turns a skipped upstream job into a failure; keep it that way. The Sonar job skips only on pushes to `WW-*` branches, never on pull requests.
+A skipped required check counts as passing on GitHub, so the aggregate job `if: always()` is what turns a skipped upstream job into a failure; keep it that way. The Sonar job skips only on non-`main` pushes (which no longer trigger CI), never on pull requests.
 
 ## Admin commands
 

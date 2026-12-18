@@ -74,7 +74,7 @@ test.describe('on a 360 px phone', () => {
     const card = (await row.boundingBox())!;
     expect(card.x).toBeGreaterThanOrEqual(0);
     expect(card.x + card.width).toBeLessThanOrEqual(PHONE.width);
-    for (const label of ['Type', 'Model', 'State', 'Active', 'Organization']) {
+    for (const label of ['Type', 'Model', 'State', 'Activation status', 'Organization']) {
       const cell = row.locator(`td[data-label="${label}"]`);
       await expect(cell).toBeVisible();
       expect(await cell.evaluate((td) => getComputedStyle(td, '::before').content)).toContain(label);
@@ -136,5 +136,21 @@ test.describe('on a desktop', () => {
       Number(await menu.getByRole('link', { name: 'Overview' }).evaluate((a) => getComputedStyle(a).fontWeight)),
     );
     expect((await new AxeBuilder({ page }).include('nav[aria-label="Fleet sections"]').withTags(TAGS).analyze()).violations).toEqual([]);
+  });
+});
+
+test.describe('on a small laptop', () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  test('WW-241: with several row actions (Edit, Activate, Retire) the vehicle table still fits its panel', async ({ browser, page, request }) => {
+    const manager = await personaSession(browser, 'FLEET_MANAGER');
+    const identifier = await vehicleWithTicket(request, manager.token);
+    await manager.context.close();
+    await signInAs(page, 'FLEET_MANAGER');
+    await page.goto('/app/fleet/vehicles');
+    const wrap = page.getByRole('main').locator('.table-wrap').filter({ hasText: identifier });
+    await expect(wrap).toBeVisible();
+    expect(await wrap.evaluate((d) => d.scrollWidth - d.clientWidth), 'the table does not scroll sideways').toBeLessThanOrEqual(0);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
 });

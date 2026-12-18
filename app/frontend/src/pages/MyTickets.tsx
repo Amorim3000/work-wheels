@@ -17,6 +17,7 @@ import {
   type BatteryInfo,
   type HistoryEntry,
 } from "./ticketFormat";
+import { relocationLocation, routeText, useRelocations, type Relocation } from "./relocation";
 
 interface MyTicket {
   id: string;
@@ -58,6 +59,8 @@ export function MyTickets() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // WW-33: the relocation just completed stays readable after it left the list.
+  const [completed, setCompleted] = useState<Relocation | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const problemRef = useRef<HTMLParagraphElement>(null);
 
@@ -73,8 +76,9 @@ export function MyTickets() {
 
   // WW-35: a resolved ticket leaves the list, so the outcome is announced above it and takes the focus.
   const onResolved = useCallback(
-    (message: string) => {
+    (message: string, relocation?: Relocation) => {
       setOpenId(null);
+      setCompleted(relocation ?? null);
       setNotice(message);
       load();
     },
@@ -119,6 +123,19 @@ export function MyTickets() {
           {problem}
         </p>
       )}
+      {completed && (
+        <section className="detail" aria-label="Completed relocation">
+          <h3>Completed relocation</h3>
+          <dl className="facts">
+            <dt>Vehicle</dt>
+            <dd>{completed.vehicleIdentifier ?? "Unknown vehicle"}</dd>
+            <dt>Route</dt>
+            <dd>{routeText(completed)}</dd>
+            <dt>Current location</dt>
+            <dd>{relocationLocation(completed)}</dd>
+          </dl>
+        </section>
+      )}
       <Body
         tickets={tickets}
         loadError={loadError}
@@ -126,7 +143,7 @@ export function MyTickets() {
         setGrouped={setGrouped}
         openId={openId}
         setOpenId={setOpenId}
-        onGone={load}
+        onStale={load}
         onResolved={onResolved}
         onStarted={onStarted}
         onStartFailed={onStartFailed}
@@ -142,7 +159,7 @@ function Body({
   setGrouped,
   openId,
   setOpenId,
-  onGone,
+  onStale,
   onResolved,
   onStarted,
   onStartFailed,
@@ -153,11 +170,13 @@ function Body({
   setGrouped: (value: boolean) => void;
   openId: string | null;
   setOpenId: (id: string | null) => void;
-  onGone: () => void;
-  onResolved: (message: string) => void;
+  /** Reloads the list: the ticket left it, or changed while staying in it. */
+  onStale: () => void;
+  onResolved: (message: string, relocation?: Relocation) => void;
   onStarted: (message: string) => void;
   onStartFailed: (message: string, reload: boolean) => void;
 }) {
+  const relocations = useRelocations(tickets);
   if (loadError)
     return (
       <p role="alert" className="error">
@@ -175,13 +194,19 @@ function Body({
     <TicketCards
       tickets={list}
       openId={openId}
+      relocations={relocations}
       setOpenId={setOpenId}
-      onGone={onGone}
+      onStale={onStale}
       onResolved={onResolved}
       onStarted={onStarted}
       onStartFailed={onStartFailed}
     />
   );
+  // A relocation is grouped by where fleet has the vehicle, or by where it is being taken.
+  const placed = tickets.map((t) => {
+    const r = relocations[t.id];
+    return r ? { ...t, hub: r.currentHubName ?? r.destinationHubName } : t;
+  });
   return (
     <>
       <label className="check">
@@ -189,7 +214,7 @@ function Body({
         Group by hub
       </label>
       {grouped
-        ? groupByHub(tickets).map((group) => (
+        ? groupByHub(placed).map((group) => (
             <section key={group.hub ?? "unknown"} aria-label={`Hub ${group.hub ?? "unknown location"}`}>
               <h3>{group.hub ?? "Unknown location"}</h3>
               {cards(group.tickets)}
@@ -202,18 +227,21 @@ function Body({
 
 function TicketCards({
   tickets,
+  relocations,
   openId,
   setOpenId,
-  onGone,
+  onStale,
   onResolved,
   onStarted,
   onStartFailed,
 }: {
   tickets: MyTicket[];
+  relocations: Record<string, Relocation | null>;
   openId: string | null;
   setOpenId: (id: string | null) => void;
-  onGone: () => void;
-  onResolved: (message: string) => void;
+  /** Reloads the list: the ticket left it, or changed while staying in it. */
+  onStale: () => void;
+  onResolved: (message: string, relocation?: Relocation) => void;
   onStarted: (message: string) => void;
   onStartFailed: (message: string, reload: boolean) => void;
 }) {
@@ -222,6 +250,7 @@ function TicketCards({
       {tickets.map((t) => {
         const vehicle = t.vehicleIdentifier ?? "Unknown vehicle";
         const open = openId === t.id;
+        const relocation = relocations[t.id];
         return (
           <li key={t.id} className={t.timeLeftSeconds < 0 ? "overdue" : undefined}>
             <div className="badges">
@@ -235,8 +264,14 @@ function TicketCards({
               {KIND_LABEL[t.kind] ?? t.kind}
               {t.kind === "REPAIR" ? `: ${categoryLabel(t.faultCategory)}` : ""}
             </p>
+            {relocation && <p>{routeText(relocation)}</p>}
             <p>
-              {locationLabel(t.hub, t.locationStale, t.locationAgeSeconds)}. {formatTimeLeft(t.timeLeftSeconds)}
+              {t.kind === "RELOCATION"
+                ? relocation
+                  ? relocationLocation(relocation)
+                  : "Route not loaded"
+                : locationLabel(t.hub, t.locationStale, t.locationAgeSeconds)}
+              . {formatTimeLeft(t.timeLeftSeconds)}
               {t.timeLeftSeconds >= 0 ? " left" : ""}
             </p>
             <div className="card-actions">
@@ -264,7 +299,7 @@ function TicketCards({
                   // The card stays on screen, so keyboard and screen-reader users land back on their button.
                   document.getElementById(`details-${t.id}`)?.focus();
                 }}
-                onGone={onGone}
+                onStale={onStale}
                 onResolved={onResolved}
               />
             )}
@@ -300,7 +335,9 @@ function StartWork({
         method: "PUT",
         body: { status: "IN_PROGRESS", version: ticket.version },
       });
-      onStarted(`Work started on ${vehicle}.`);
+      onStarted(
+        ticket.kind === "RELOCATION" ? `Relocation started. ${vehicle} is in transit.` : `Work started on ${vehicle}.`,
+      );
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
       // The list is stale (changed or reassigned elsewhere): it is reloaded so the next try uses the current version.
@@ -312,9 +349,10 @@ function StartWork({
       setBusy(false);
     }
   };
+  const label = ticket.kind === "RELOCATION" ? "Start relocation" : "Start work";
   return (
-    <button type="button" aria-disabled={busy} aria-label={`Start work: ${vehicle}`} onClick={start}>
-      {busy ? "Saving…" : "Start work"}
+    <button type="button" aria-disabled={busy} aria-label={`${label}: ${vehicle}`} onClick={start}>
+      {busy ? "Saving…" : label}
     </button>
   );
 }
@@ -322,13 +360,14 @@ function StartWork({
 function Detail({
   id,
   onClose,
-  onGone,
+  onStale,
   onResolved,
 }: {
   id: string;
   onClose: () => void;
-  onGone: () => void;
-  onResolved: (message: string) => void;
+  /** Reloads the list: the ticket left it, or changed while staying in it. */
+  onStale: () => void;
+  onResolved: (message: string, relocation?: Relocation) => void;
 }) {
   const [detail, setDetail] = useState<TicketDetail | null>(null);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
@@ -336,6 +375,7 @@ function Detail({
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reloads, setReloads] = useState(0);
+  const [relocation, setRelocation] = useState<Relocation | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const outcome = useRef<HTMLParagraphElement>(null);
   const failure = useRef<HTMLParagraphElement>(null);
@@ -345,6 +385,7 @@ function Detail({
   useEffect(() => {
     setDetail(null);
     setHistory(null);
+    setRelocation(null);
   }, [id]);
 
   useEffect(() => {
@@ -352,14 +393,23 @@ function Detail({
     let current = true;
     api<TicketDetail>(`/api/v1/technician/tickets/${id}`)
       .then((d) => {
-        if (current) setDetail(d);
+        if (!current) return;
+        setDetail(d);
+        if (d.kind !== "RELOCATION") return;
+        api<Relocation>(`/api/v1/relocations/${id}`)
+          .then((r) => {
+            if (current) setRelocation(r);
+          })
+          .catch(() => {
+            if (current) setError("The route could not be loaded. Close the details and open them again.");
+          });
       })
       .catch((e) => {
         if (!current) return;
         const code = e instanceof ApiError ? e.code : undefined;
         setError(ticketErrorMessage(code, "technician"));
         // A ticket that is no longer yours (reassigned) leaves the list on the next load.
-        if (code === "TICKET_NOT_FOUND") onGone();
+        if (code === "TICKET_NOT_FOUND") onStale();
       });
     // WW-35 AC5: the history is secondary; if it cannot be loaded the panel says so and stays usable.
     api<HistoryEntry[]>(`/api/v1/technician/tickets/${id}/history`)
@@ -372,7 +422,7 @@ function Detail({
     return () => {
       current = false;
     };
-  }, [id, onGone, reloads]);
+  }, [id, onStale, reloads]);
 
   // WW-35: start work or resolve. While the request runs the button is aria-disabled and change() ignores taps (a
   // disabled button would drop the keyboard focus), so a double tap sends one request; after a
@@ -388,22 +438,47 @@ function Detail({
         body: { status, version: detail.version },
       });
       if (answer.ticket.status === "RESOLVED") {
-        onResolved(releaseMessage(answer.vehicleRelease, answer.vehicleActive));
+        if (detail.kind !== "RELOCATION") {
+          onResolved(releaseMessage(answer.vehicleRelease, answer.vehicleActive));
+          return;
+        }
+        // The relocation is saved; a failed re-read only loses the summary.
+        const done = await api<Relocation>(`/api/v1/relocations/${id}`).catch(() => undefined);
+        onResolved(
+          done
+            ? `Relocation completed. ${done.vehicleIdentifier ?? "The vehicle"} is at ${done.destinationHubName}.`
+            : "Relocation completed.",
+          done,
+        );
         return;
       }
-      setNotice("Work started.");
+      setNotice(detail.kind === "RELOCATION" ? "Relocation started. The vehicle is in transit." : "Work started.");
+      stale.current = true;
       setReloads((n) => n + 1);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
       setError(ticketErrorMessage(code, "technician"));
       // A ticket that is no longer yours leaves the list; any other conflict reloads this ticket in place (it keeps its
       // message on screen, even when the ticket was resolved elsewhere) so the next try uses the current version.
-      if (code === "TICKET_NOT_FOUND") onGone();
-      else if (reloadsListAfter(code)) setReloads((n) => n + 1);
+      if (code === "TICKET_NOT_FOUND") onStale();
+      else if (reloadsListAfter(code)) {
+        stale.current = true;
+        setReloads((n) => n + 1);
+      }
     } finally {
       setBusy(false);
     }
   };
+
+  // The card behind this panel is out of date after a change, but reloading the list now could move the card to another
+  // group or drop it, taking the panel and its message with it. So the list is read again when the panel closes.
+  const stale = useRef(false);
+  useEffect(
+    () => () => {
+      if (stale.current) onStale();
+    },
+    [onStale],
+  );
 
   // The panel opens inside the tapped card: move the reading position to it.
   useEffect(() => {
@@ -445,25 +520,46 @@ function Detail({
           {notice}
         </p>
       )}
-      {detail && <DetailBody detail={detail} />}
+      {detail && <DetailBody detail={detail} relocation={relocation} missing={error ? "Unavailable" : "Loading…"} />}
       {detail && <Actions detail={detail} busy={busy} onChange={change} />}
       <History entries={history} />
     </section>
   );
 }
 
-function DetailBody({ detail }: { detail: TicketDetail }) {
+function DetailBody({
+  detail,
+  relocation,
+  missing,
+}: {
+  detail: TicketDetail;
+  relocation: Relocation | null;
+  missing: string;
+}) {
   const battery = batteryReading(detail.battery);
   return (
     <dl className="facts">
       <dt>Vehicle</dt>
       <dd>{detail.vehicleIdentifier ?? "Unknown vehicle"}</dd>
-      <dt>Location</dt>
-      <dd>
-        {locationLabel(detail.hub, detail.locationStale, detail.locationAgeSeconds)}
-        {detail.locationStale && <span className="badge warn stale">Stale reading</span>}
-      </dd>
-      <dt>Fault</dt>
+      {detail.kind === "RELOCATION" ? (
+        <>
+          <dt>Origin</dt>
+          <dd>{relocation?.originHubName ?? missing}</dd>
+          <dt>Destination</dt>
+          <dd>{relocation?.destinationHubName ?? missing}</dd>
+          <dt>Current location</dt>
+          <dd>{relocation ? relocationLocation(relocation) : missing}</dd>
+        </>
+      ) : (
+        <>
+          <dt>Location</dt>
+          <dd>
+            {locationLabel(detail.hub, detail.locationStale, detail.locationAgeSeconds)}
+            {detail.locationStale && <span className="badge warn stale">Stale reading</span>}
+          </dd>
+        </>
+      )}
+      <dt>{detail.kind === "REPAIR" ? "Fault" : "Kind"}</dt>
       <dd>
         {KIND_LABEL[detail.kind] ?? detail.kind}
         {detail.kind === "REPAIR" ? `: ${categoryLabel(detail.faultCategory)}` : ""}
@@ -510,7 +606,7 @@ function Actions({
   busy: boolean;
   onChange: (status: "IN_PROGRESS" | "RESOLVED") => void;
 }) {
-  const action = nextAction(detail.status);
+  const action = nextAction(detail.status, detail.kind);
   if (!action) return null;
   const vehicle = detail.vehicleIdentifier ?? "this vehicle";
   return (

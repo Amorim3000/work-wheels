@@ -493,9 +493,9 @@ Feature: Register hubs and their capacity (WW-105)
 
     Examples:
       | role                          | operation                                                   | status |
-      | a technician                  | register a hub "South" for "Client A" with capacity 5       | 403    |
-      | a technician                  | change the physical capacity of the hub "North" to 20       | 403    |
-      | a technician                  | place the vehicle "WW-HUB-0140" at the hub "North"          | 403    |
+      | an operator technician                  | register a hub "South" for "Client A" with capacity 5       | 403    |
+      | an operator technician                  | change the physical capacity of the hub "North" to 20       | 403    |
+      | an operator technician                  | place the vehicle "WW-HUB-0140" at the hub "North"          | 403    |
       | a client manager of "Client A"| register a hub "South" for "Client A" with capacity 5       | 403    |
       | a client manager of "Client A"| change the physical capacity of the hub "North" to 20       | 403    |
       | an employee of "Client A"     | place the vehicle "WW-HUB-0140" at the hub "North"          | 403    |

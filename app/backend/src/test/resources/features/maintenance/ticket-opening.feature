@@ -136,7 +136,7 @@ Feature: Open and assign maintenance tickets (US24)
     Examples:
       | vehicle      | persona       |
       | WW-TKT-0014  | an employee   |
-      | WW-TKT-0015  | a technician  |
+      | WW-TKT-0015  | an operator technician  |
 
   @TEST_WW-144 @AC6
   Scenario Outline: Employees and technicians cannot assign tickets
@@ -150,4 +150,4 @@ Feature: Open and assign maintenance tickets (US24)
     Examples:
       | vehicle      | persona       |
       | WW-TKT-0016  | an employee   |
-      | WW-TKT-0017  | a technician  |
+      | WW-TKT-0017  | an operator technician  |

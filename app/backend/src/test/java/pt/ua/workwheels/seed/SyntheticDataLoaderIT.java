@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,9 @@ class SyntheticDataLoaderIT {
     @Autowired private SyntheticDataLoader loader;
     @Autowired private JdbcClient jdbc;
     @Autowired private TransactionTemplate tx;
+    @Autowired private pt.ua.workwheels.fleet.api.FleetApi fleet;
+    @Autowired private pt.ua.workwheels.fleet.application.VehicleService vehicles;
+    @Autowired private pt.ua.workwheels.fleet.application.VehicleAllocationService allocation;
 
     /**
      * The vehicle table is under row-level security (ADR 0016): direct SQL needs the explicit
@@ -65,44 +69,229 @@ class SyntheticDataLoaderIT {
                 .isEqualTo(6);
     }
 
+    /**
+     * A vehicle belongs to the dataset by the organization it was registered into (its history).
+     */
     @Test
-    void refusesToAdoptAVehicleOwnedByAnotherOrganization() {
+    void refusesToAdoptAVehicleRegisteredIntoAnotherOrganization() {
         loader.load();
+        String identifier = "seed-origin-" + UUID.randomUUID().toString().substring(0, 8);
+        var attributes = java.util.Map.of("model", "M");
+        register(identifier, attributes, SyntheticDataset.HOSPITAL);
+
+        assertThatThrownBy(() -> register(identifier, attributes, SyntheticDataset.UNIVERSITY))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(identifier);
+    }
+
+    @Test
+    void refusesToAdoptAVehicleRegisteredInThePoolAndAllocatedLater() {
+        String identifier = "seed-pool-" + UUID.randomUUID().toString().substring(0, 8);
+        var attributes = java.util.Map.of("model", "M");
+        register(identifier, attributes, null);
+        loader.load();
+        system(() ->
+                jdbc.sql("UPDATE vehicle SET organization_id = ? WHERE identifier = ?")
+                        .params(SyntheticDataset.HOSPITAL, identifier)
+                        .update());
+
+        assertThatThrownBy(() -> register(identifier, attributes, SyntheticDataset.HOSPITAL))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(identifier);
+    }
+
+    /** WW-91 removal (and WW-13 later) move a seeded vehicle; a restart keeps it as it is now. */
+    @Test
+    void restartsAfterASeededVehicleWasRetiredRemovedOrReallocatedAndTouchesNothing() {
+        loader.load();
+        UUID removed = seededVehicleAtAHub(0);
+        String restore = restoreStatement(removed);
+        TenantContext.system(() -> {
+            vehicles.retire(removed, version(removed), "ops.test");
+            vehicles.confirmRemoval(removed, version(removed), "ops.test");
+            return null;
+        });
+        UUID moved = seededVehicleAtAHub(1);
         UUID owner =
                 system(() ->
-                        jdbc.sql(
-                                        "SELECT organization_id FROM vehicle WHERE identifier = 'bike-001'")
-                                .query(UUID.class)
-                                .single());
-        UUID other =
-                system(() ->
-                        jdbc.sql("SELECT id FROM organization WHERE id <> ? LIMIT 1")
-                                .param(owner)
+                        jdbc.sql("SELECT organization_id FROM vehicle WHERE id = ?")
+                                .param(moved)
                                 .query(UUID.class)
                                 .single());
         UUID hub =
                 system(() ->
-                        jdbc.sql("SELECT current_hub_id FROM vehicle WHERE identifier = 'bike-001'")
+                        jdbc.sql("SELECT current_hub_id FROM vehicle WHERE id = ?")
+                                .param(moved)
                                 .query(UUID.class)
-                                .optional()
-                                .orElse(null));
-        // A vehicle at a hub must leave it before its organization changes (I3).
+                                .single());
+        // What a reallocation back to the pool leaves behind (WW-13 does not exist yet).
         system(() ->
                 jdbc.sql(
-                                "UPDATE vehicle SET current_hub_id = NULL, organization_id = ? WHERE identifier = 'bike-001'")
-                        .param(other)
+                                "UPDATE vehicle SET current_hub_id = NULL, organization_id = NULL WHERE id = ?")
+                        .param(moved)
                         .update());
+        String removedBefore = row(removed);
+        String movedBefore = row(moved);
         try {
-            assertThatThrownBy(loader::load)
+            loader.load();
+            loader.load();
+
+            assertThat(row(removed)).isEqualTo(removedBefore).startsWith("RETIRED/false/-/-");
+            assertThat(row(moved)).isEqualTo(movedBefore);
+        } finally {
+            // Other tests share this database and expect the seed as loaded.
+            system(() -> jdbc.sql(restore).update());
+            system(() ->
+                    jdbc.sql(
+                                    "UPDATE vehicle SET organization_id = ?, current_hub_id = ? WHERE id = ?")
+                            .params(owner, hub, moved)
+                            .update());
+        }
+    }
+
+    /**
+     * WW-13 makes it legitimate for a vehicle the seed left in the pool to belong to a client: a
+     * restart keeps it there, also after it is retired and removed (WW-91).
+     */
+    @Test
+    void restartsAfterSeededPoolVehiclesWereAllocatedByTheProduct() {
+        loader.load();
+        // Only the seed's own pool vehicles, so that the allocation picks among them.
+        List<UUID> others =
+                system(() ->
+                        jdbc.sql(
+                                        "UPDATE vehicle SET state = 'RESERVED' WHERE organization_id IS NULL AND state = 'AVAILABLE' AND identifier !~ '^bike-[0-9]{3}$' RETURNING id")
+                                .query(UUID.class)
+                                .list());
+        List<String> restore = List.of();
+        try {
+            var allocated =
+                    TenantContext.system(() ->
+                            allocation.allocate(SyntheticDataset.HOSPITAL, 2, null, "ops.test"));
+            UUID kept = allocated.vehicleIds().getFirst();
+            UUID removed = allocated.vehicleIds().getLast();
+            // The pool as the seed left it: allocated vehicles go back with these statements.
+            restore =
+                    allocated.vehicleIds().stream()
+                            .map(id ->
+                                    "UPDATE vehicle SET state = 'AVAILABLE', active = false, organization_id = NULL WHERE id = '"
+                                            + id
+                                            + "'")
+                            .toList();
+            TenantContext.system(() -> {
+                vehicles.retire(removed, version(removed), "ops.test");
+                vehicles.confirmRemoval(removed, version(removed), "ops.test");
+                return null;
+            });
+            String keptBefore = row(kept);
+            String removedBefore = row(removed);
+
+            loader.load();
+            loader.load();
+
+            assertThat(row(kept))
+                    .isEqualTo(keptBefore)
+                    .startsWith("AVAILABLE/false/" + SyntheticDataset.HOSPITAL + "/-/");
+            assertThat(row(removed)).isEqualTo(removedBefore).startsWith("RETIRED/false/-/-");
+        } finally {
+            restore.forEach(sql -> system(() -> jdbc.sql(sql).update()));
+            others.forEach(id ->
+                    system(() ->
+                            jdbc.sql("UPDATE vehicle SET state = 'AVAILABLE' WHERE id = ?")
+                                    .param(id)
+                                    .update()));
+        }
+    }
+
+    /**
+     * A vehicle that existed before the history (V19) starts with a BASELINE entry, which holds the
+     * organization it had then: allocating it later does not change what dataset it belongs to.
+     */
+    @Test
+    void aVehicleOlderThanTheHistoryKeepsItsOriginWhenAllocated() {
+        UUID id = UUID.randomUUID();
+        String identifier = "seed-baseline-" + id.toString().substring(0, 8);
+        system(() -> {
+            jdbc.sql(
+                            "INSERT INTO vehicle (id, identifier, type, state, version, active) VALUES (?, ?, 'ELECTRIC_BIKE', 'AVAILABLE', 0, false)")
+                    .params(id, identifier)
+                    .update();
+            jdbc.sql(
+                            "INSERT INTO vehicle_attribute (vehicle_id, attribute_name, attribute_value) VALUES (?, 'model', 'M')")
+                    .param(id)
+                    .update();
+            jdbc.sql(
+                            "INSERT INTO vehicle_lifecycle_change (vehicle_id, vehicle_version, changed_at, actor_kind, cause, to_state, to_active)"
+                                    + " VALUES (?, 0, now(), 'SYSTEM', 'BASELINE', 'AVAILABLE', false)")
+                    .param(id)
+                    .update();
+            // What the allocation writes, for this one vehicle.
+            jdbc.sql("UPDATE vehicle SET organization_id = ?, version = 1 WHERE id = ?")
+                    .params(SyntheticDataset.HOSPITAL, id)
+                    .update();
+            return jdbc.sql(
+                            "INSERT INTO vehicle_lifecycle_change (vehicle_id, vehicle_version, organization_id, changed_at, actor_kind, cause, from_state, to_state, from_active, to_active)"
+                                    + " VALUES (?, 1, ?, now(), 'SYSTEM', 'ALLOCATED', 'AVAILABLE', 'AVAILABLE', false, false)")
+                    .params(id, SyntheticDataset.HOSPITAL)
+                    .update();
+        });
+        var attributes = java.util.Map.of("model", "M");
+
+        try {
+            register(identifier, attributes, null);
+
+            assertThatThrownBy(() -> register(identifier, attributes, SyntheticDataset.HOSPITAL))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("bike-001");
+                    .hasMessageContaining(identifier);
         } finally {
             system(() ->
                     jdbc.sql(
-                                    "UPDATE vehicle SET organization_id = ?, current_hub_id = ? WHERE identifier = 'bike-001'")
-                            .params(owner, hub)
+                                    "UPDATE vehicle SET organization_id = NULL, state = 'RESERVED' WHERE id = ?")
+                            .param(id)
                             .update());
         }
+    }
+
+    private String restoreStatement(UUID id) {
+        return system(() ->
+                jdbc.sql(
+                                "SELECT format('UPDATE vehicle SET state = %L, active = %L, organization_id = %L, current_hub_id = %L WHERE id = %L', state, active, organization_id, current_hub_id, id) FROM vehicle WHERE id = ?")
+                        .param(id)
+                        .query(String.class)
+                        .single());
+    }
+
+    private void register(
+            String identifier, java.util.Map<String, String> attributes, UUID organization) {
+        TenantContext.system(() ->
+                fleet.registerIfAbsent(
+                        identifier, "ELECTRIC_BIKE", attributes, organization, null));
+    }
+
+    private UUID seededVehicleAtAHub(int offset) {
+        return system(() ->
+                jdbc.sql(
+                                "SELECT id FROM vehicle WHERE identifier ~ '^bike-[0-9]{3}$' AND current_hub_id IS NOT NULL AND state = 'AVAILABLE' ORDER BY identifier DESC OFFSET ? LIMIT 1")
+                        .param(offset)
+                        .query(UUID.class)
+                        .single());
+    }
+
+    private long version(UUID id) {
+        return system(() ->
+                jdbc.sql("SELECT version FROM vehicle WHERE id = ?")
+                        .param(id)
+                        .query(Long.class)
+                        .single());
+    }
+
+    private String row(UUID id) {
+        return system(() ->
+                jdbc.sql(
+                                "SELECT state || '/' || active || '/' || coalesce(organization_id::text, '-') || '/' || coalesce(current_hub_id::text, '-') || '/' || version FROM vehicle WHERE id = ?")
+                        .param(id)
+                        .query(String.class)
+                        .single());
     }
 
     @Test
@@ -277,9 +466,22 @@ class SyntheticDataLoaderIT {
         // CI 2026-12-11: other tests allocate vehicles to the seeded Hospital. 70 places for 48 + 6
         // is under the 0.75 margin (a warning), not under BR23, so the seed must still load.
         loader.load();
+        // Other ITs share this database and leave vehicles in the Hospital (CI 2026-12-18: 65
+        // present,
+        // six more broke BR23). Add up to six, never past the places: the property under test is
+        // that
+        // vehicles within BR23 never stop the load, whatever the other classes left behind.
+        long free =
+                count(
+                        "SELECT (SELECT sum(coalesce(rule_capacity, physical_capacity)) FROM hub WHERE organization_id = '"
+                                + SyntheticDataset.HOSPITAL
+                                + "') - (SELECT count(*) FROM vehicle WHERE organization_id = '"
+                                + SyntheticDataset.HOSPITAL
+                                + "')");
+        assertThat(free).as("free Hospital places before the extra vehicles").isPositive();
         java.util.List<UUID> extra = new java.util.ArrayList<>();
         try {
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < Math.min(6, free); i++) {
                 UUID id = UUID.randomUUID();
                 extra.add(id);
                 system(() ->

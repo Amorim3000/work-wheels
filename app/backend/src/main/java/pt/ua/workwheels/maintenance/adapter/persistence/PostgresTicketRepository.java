@@ -33,7 +33,7 @@ class PostgresTicketRepository implements TicketRepository {
     private static final String UNRESOLVED_INDEX = "uq_ticket_unresolved";
 
     /** First key of the advisory lock: "maintenance, per vehicle" (ASCII "WWMV"). */
-    private static final int VEHICLE_LOCK = 0x57574D56;
+    static final int VEHICLE_LOCK = 0x57574D56;
 
     private final TicketJpaRepository jpa;
     private final TicketEventJpaRepository events;
@@ -130,8 +130,16 @@ class PostgresTicketRepository implements TicketRepository {
         });
     }
 
+    /**
+     * Second key of a vehicle's advisory lock. Two vehicles can share it, so anything that takes
+     * several of these locks orders them by this value (XD-17), never by vehicle id.
+     */
+    static int lockKey(UUID vehicleId) {
+        return vehicleId.hashCode();
+    }
+
     private void lock(UUID vehicleId) {
-        jpa.lockVehicle(VEHICLE_LOCK, vehicleId.hashCode());
+        jpa.lockVehicle(VEHICLE_LOCK, lockKey(vehicleId));
     }
 
     private static TicketEventEntity entityOf(TicketEvent event) {
