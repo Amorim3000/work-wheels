@@ -25,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -68,7 +69,10 @@ class AccountConcurrencyIT {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Fakes {
+        // The real booking adapter now exists; this IT drives the fake on purpose (two test-only
+        // tables).
         @Bean
+        @Primary
         FakeBookings fakeBookings(JdbcClient jdbc) {
             return new FakeBookings(jdbc);
         }
