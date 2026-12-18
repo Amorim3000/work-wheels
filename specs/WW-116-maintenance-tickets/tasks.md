@@ -39,7 +39,7 @@
   - Evidence (2026-12-06): `make e2e`: 64 passed, including the 12 ticket tests with the axe scan and the authorization matrix entries. `@axe-core/playwright` added as a dev dependency in `app/e2e`; to be called out in the PR.
 
 ## Phase 4 — Validation and handoff
-- [ ] T016 Manual pass at http://localhost:3000 as `ines.duarte`, `marta.oliveira`, `carlos.mendes`; record observations in `evidence.md`. *(Checked 2026-12-18: not recorded; a person must do it.)*
+- [x] T016 Manual pass at http://localhost:3000 as `ines.duarte`, `marta.oliveira`, `carlos.mendes`; record observations in `evidence.md`. *(Done by Nuno Costa on 2026-12-18; 16 of 17 steps passed by hand, step 7 not verified by hand; results in `evidence.md`.)*
 - [ ] T017 `make verify` at the exact head; independent AI review; findings and human dispositions in `doc/content/qa/ai-log.md`. **Milestone 3.** *(Checked 2026-12-18: independent review in AI log §10; human dispositions still pending.)*
   - Progress (2026-12-06): `make verify` passed (exit 0, 341 unit + 186 integration after the review fixes, D8 and the PR review). Independent reviews done and recorded in `ai-log.md` section 10 (25 findings in six rounds: the first review, the PR #84 human review and three read-only Opus 5.5 passes; all have a code, test or documentation answer, dispositions pending). Still open: human dispositions and the manual pass.
 - [x] T018 Commit (`feat(WW-116): ...`), push, PR from the template noting the temporary dompurify commit; CI green on the head SHA. **Milestone 4:** owner sets *In Review* and requests a reviewer.
