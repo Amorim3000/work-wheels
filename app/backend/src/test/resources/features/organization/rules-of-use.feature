@@ -195,8 +195,11 @@ Feature: Configure quotas and rules of use (WW-23)
   # ---------------------------------------------------------------------------------------------------------------
   # AC3 - a vehicle type not allowed for a department is never seen or given
   # ---------------------------------------------------------------------------------------------------------------
+  # The PO removed department vehicle-type restrictions from the MVP (RQ-08). These scenarios check only that the
+  # configuration is stored and validated, so they report to WW-244 (AT-US03-RQ08), a Test deliberately not linked to
+  # WW-23 or WW-189: their result is never a PASS of WW-23 AC3. Move them back to WW-189 if RQ-08 returns to scope.
 
-  @REQ_WW-23 @AC3 @pending_po @TEST_pending
+  @REQ_WW-23 @AC3 @pending_po @TEST_WW-244
   Scenario Outline: Department restrictions resolve to the allowed vehicle types (pairwise department x configuration)
     # Deny-list representation, RQ-08: Reviewer decision listed for PO confirmation; Pending PO approval because it
     # changes Jira AC3 (removal of the "Q10" reference). Official part: per department, FR-C1, N9, BR4.
@@ -214,13 +217,13 @@ Feature: Configure quotas and rules of use (WW-23)
       | General        | ELECTRIC_BIKE            | CARGO_BIKE               |
       | General        | ELECTRIC_BIKE, CARGO_BIKE | (none)                   |
 
-  @REQ_WW-23 @AC3 @TEST_pending
+  @REQ_WW-23 @AC3 @TEST_WW-244
   Scenario: A restriction on one department does not affect another
     When I restrict "CARGO_BIKE" for "Administration"
     Then the allowed types of "Administration" are "ELECTRIC_BIKE"
     And the allowed types of "General" are "ELECTRIC_BIKE, CARGO_BIKE"
 
-  @REQ_WW-23 @AC3 @TEST_pending
+  @REQ_WW-23 @AC3 @TEST_WW-244
   Scenario: An unknown vehicle type is refused and the restrictions are unchanged
     Given the department "Administration" restricts "CARGO_BIKE"
     When I set the restricted types of "Administration" to "CARGO_BIKE, HOVERBOARD"
@@ -228,7 +231,7 @@ Feature: Configure quotas and rules of use (WW-23)
     And the error code is "VALIDATION_FAILED"
     And the restricted types of "Administration" are "CARGO_BIKE"
 
-  @REQ_WW-23 @AC3 @TEST_pending
+  @REQ_WW-23 @AC3 @TEST_WW-244
   Scenario: Setting the same restrictions again returns the current state
     Given the department "Administration" restricts "CARGO_BIKE"
     When I set the restricted types of "Administration" to "CARGO_BIKE"

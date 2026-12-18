@@ -66,7 +66,8 @@ class TicketController {
                                 request.faultCategory(),
                                 request.description(),
                                 Identity.subject(authentication)));
-        TicketResponse body = TicketResponse.of(result.ticket()).withOutcome(outcomeOf(result));
+        TicketResponse body =
+                TicketResponse.of(tickets.view(result.ticket())).withOutcome(outcomeOf(result));
         // No Location header: there is no GET by id, so it would point at a route that answers 403.
         return result.created()
                 ? ResponseEntity.status(HttpStatus.CREATED).body(body)
@@ -101,11 +102,12 @@ class TicketController {
                     List.of(new FieldError("version", "must be given")));
         }
         return TicketResponse.of(
-                tickets.assign(
-                        id,
-                        request.technician(),
-                        request.version(),
-                        Identity.subject(authentication)));
+                tickets.view(
+                        tickets.assign(
+                                id,
+                                request.technician(),
+                                request.version(),
+                                Identity.subject(authentication))));
     }
 
     /** WW-35 AC5 (W35-D9): the history of any ticket, for the operator. */
