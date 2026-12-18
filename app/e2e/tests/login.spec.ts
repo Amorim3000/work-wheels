@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { env, PERSONAS, type RoleName } from './support/env';
-import { signIn, signInAs } from './support/app';
+import { openAccount, signIn, signInAs } from './support/app';
 
 for (const role of Object.keys(PERSONAS) as RoleName[]) {
   test(`${role} signs in and lands in the area for their role`, async ({ page }) => {
     await signInAs(page, role);
     await expect(page).toHaveURL(new RegExp(`${PERSONAS[role].area}$`));
+    await openAccount(page);
     await expect(page.getByTestId('roles')).toHaveText(role);
     if (PERSONAS[role].org) await expect(page.getByText(PERSONAS[role].org!, { exact: true }).first()).toBeVisible();
   });

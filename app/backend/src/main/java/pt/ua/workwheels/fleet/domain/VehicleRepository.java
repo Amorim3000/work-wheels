@@ -22,9 +22,9 @@ public interface VehicleRepository {
     Optional<Vehicle> findById(UUID id);
 
     /**
-     * The vehicle with its row locked until the caller's transaction ends (XD-17), read afresh even
-     * when this transaction had already read it, so the caller's update cannot lose an optimistic
-     * race (WW-35 release) and what it read holds until commit (WW-116 open, W116-F-26).
+     * Like {@link #findById} but locks the row until the surrounding transaction ends, read afresh
+     * even when this transaction had already read it (XD-17), so the caller's update cannot lose an
+     * optimistic race (WW-35 release) and what it read holds until commit (WW-116 open, W116-F-26).
      */
     Optional<Vehicle> findByIdForUpdate(UUID id);
 

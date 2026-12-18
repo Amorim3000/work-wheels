@@ -326,7 +326,13 @@ public class VehicleService {
         return new VehicleRef(v.id(), v.identifier());
     }
 
-    /** Same rule as {@link #markUnderMaintenance} except that a vehicle in use is left alone. */
+    /**
+     * Same rule as {@link #markUnderMaintenance} except that a vehicle in use is left alone. The
+     * row is locked for the rest of the caller's transaction even when nothing changes (W35-D8):
+     * the release of a resolved ticket locks the same row before it reads telemetry, so a blocking
+     * fault stored in this transaction is either seen by that release or blocks the vehicle after
+     * it.
+     */
     public void markUnderMaintenanceUnlessInUse(UUID vehicleId, MaintenanceChange cause) {
         Vehicle current = locked(vehicleId);
         if (current.state() == VehicleState.IN_USE) {

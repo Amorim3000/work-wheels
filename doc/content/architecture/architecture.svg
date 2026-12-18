@@ -109,9 +109,9 @@
 <text x="880.0" y="643" font-size="13" text-anchor="middle" fill="#222">implements TelemetrySource</text>
 <text x="880.0" y="661" font-size="13" text-anchor="middle" fill="#222">validate · dedupe</text>
 <rect id="ad-pay" x="995" y="595" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
-<text x="1095.0" y="621" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">Payment adapter</text>
-<text x="1095.0" y="643" font-size="13" text-anchor="middle" fill="#222">PaymentGateway: simulated,</text>
-<text x="1095.0" y="661" font-size="13" text-anchor="middle" fill="#222">in-process; Stripe test later</text>
+<text x="1095.0" y="621" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">Payment integration</text>
+<text x="1095.0" y="643" font-size="13" text-anchor="middle" fill="#222">deferred (ADR 0019): no port;</text>
+<text x="1095.0" y="661" font-size="13" text-anchor="middle" fill="#222">Stripe directly when built</text>
 <rect id="ad-hist" x="1210" y="595" width="200" height="100" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
 <text x="1310.0" y="621" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">History adapter</text>
 <text x="1310.0" y="643" font-size="13" text-anchor="middle" fill="#222">implements TelemetryHistory</text>
@@ -204,16 +204,16 @@
 <path id="a-ci-vm" d="M680 1110 L680 1058" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
 <rect x="729.6" y="1072.0" width="240.8" height="24" rx="5" fill="#fff" fill-opacity="0.95"/>
 <text x="850" y="1090.0" font-size="14" text-anchor="middle" fill="#111">deploy — planned, not verified</text>
-<rect id="stripe" x="1080" y="1110" width="330" height="130" rx="8" fill="#eaf2fd" stroke="#2f64b0" stroke-width="2.6" stroke-dasharray="2 5"/>
-<text x="1245.0" y="1136" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">Stripe test mode (optional)</text>
+<rect id="stripe" x="1080" y="1110" width="330" height="130" rx="8" fill="#ffffff" stroke="#5f5f5f" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1245.0" y="1136" font-size="18" font-weight="bold" text-anchor="middle" fill="#111">Stripe test mode (deferred)</text>
 <text x="1245.0" y="1158" font-size="14" text-anchor="middle" fill="#222">external HTTPS API, test mode.</text>
-<text x="1245.0" y="1177" font-size="14" text-anchor="middle" fill="#222">Reached by a second adapter,</text>
-<text x="1245.0" y="1196" font-size="14" text-anchor="middle" fill="#222">only after the simulated one.</text>
-<rect x="1314.8" y="1098" width="87.2" height="22" rx="11" fill="#2f64b0"/>
-<text x="1358.4" y="1113.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">OPTIONAL</text>
+<text x="1245.0" y="1177" font-size="14" text-anchor="middle" fill="#222">Called directly by billing</text>
+<text x="1245.0" y="1196" font-size="14" text-anchor="middle" fill="#222">when payments are built.</text>
+<rect x="1314.8" y="1098" width="87.2" height="22" rx="11" fill="#5f5f5f"/>
+<text x="1358.4" y="1113.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#fff">DEFERRED</text>
 <path id="a-pay-stripe" d="M1095 695 L1095 1110" fill="none" stroke="#222" stroke-width="2.2" stroke-dasharray="9 6" marker-end="url(#arr)"/>
 <rect x="1114.84" y="888.0" width="180.32000000000002" height="24" rx="5" fill="#fff" fill-opacity="0.95"/>
-<text x="1205" y="906.0" font-size="14" text-anchor="middle" fill="#111">HTTPS (second adapter)</text>
+<text x="1205" y="906.0" font-size="14" text-anchor="middle" fill="#111">HTTPS (when built)</text>
 <rect x="1470" y="1066" width="690" height="258" rx="10" fill="#fff" stroke="#999" stroke-width="1.5"/>
 <text x="1486" y="1094" font-size="16" font-weight="bold" text-anchor="start" fill="#111">Legend — status is evidence-based (origin/main @ 8d9e19f)</text>
 <rect x="1486" y="1112" width="56" height="22" rx="5" fill="#e4f2e4" stroke="#2e7d32" stroke-width="2.4"/>

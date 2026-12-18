@@ -120,7 +120,7 @@ class FlywayUpgradeIT {
      */
     @Test
     void ww35TheBackFillAlsoWorksWhenTheMigrationRoleIsNotASuperuser() throws Exception {
-        String owner = "ww_backfill_owner";
+        String owner = "ww_owner_hist";
         String password = "ww-owner-test-only";
         sql(
                 "public",
@@ -286,7 +286,7 @@ class FlywayUpgradeIT {
         var result = flyway("hubs_upgrade", "12").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(4); // V9 to V11 (maintenance) and V12
+        assertThat(result.migrationsExecuted).isEqualTo(4); // V9 to V12
         assertThat(
                         scalar(
                                 "hubs_upgrade",

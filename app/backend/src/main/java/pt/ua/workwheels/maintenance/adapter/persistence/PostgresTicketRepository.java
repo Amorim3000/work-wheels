@@ -9,6 +9,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.maintenance.domain.BlockingSpan;
 import pt.ua.workwheels.maintenance.domain.Priority;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketChange;
@@ -180,6 +181,25 @@ class PostgresTicketRepository implements TicketRepository {
     @Override
     public boolean existsUnresolvedBlocking(UUID vehicleId) {
         return jpa.existsUnresolvedBlocking(vehicleId);
+    }
+
+    @Override
+    public List<BlockingSpan> blockingSpans(UUID vehicleId) {
+        return jpa.blockingSpans(vehicleId, BlockingSpan.TELEMETRY_ACTOR).stream()
+                .map(row ->
+                        new BlockingSpan(
+                                instant(row[0]), instant(row[1]), Boolean.TRUE.equals(row[2])))
+                .toList();
+    }
+
+    private static java.time.Instant instant(Object value) {
+        return switch (value) {
+            case null -> null;
+            case java.time.Instant i -> i;
+            case java.time.OffsetDateTime o -> o.toInstant();
+            case java.sql.Timestamp t -> t.toInstant();
+            default -> throw new IllegalStateException("Unexpected timestamp " + value.getClass());
+        };
     }
 
     private static void copyMutable(Ticket ticket, TicketEntity entity) {

@@ -75,8 +75,8 @@ test('the ticket detail shows vehicle, location, fault, battery, priority and th
   await expect(panel(tech.page).getByRole('listitem').filter({ hasText: identifier }).getByRole('region', { name: 'Ticket detail' })).toBeVisible();
   await expect(detail.getByRole('heading', { name: 'Ticket detail' })).toBeFocused();
   await expect(detail.getByText('Brakes').first()).toBeVisible();
-  await expect(detail.getByText('P1')).toBeVisible();
-  await expect(detail.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
+  await expect(detail.getByText('P1', { exact: true })).toBeVisible();
+  await expect(detail.locator('dl.facts time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
   // A vehicle that has not reported shows unknown location and battery, never a made-up value.
   await expect(detail.getByText('Unknown location')).toBeVisible();
   await expect(detail.getByText('Battery unknown')).toBeVisible();
