@@ -20,6 +20,8 @@ import pt.ua.workwheels.booking.api.TripHistoryPage;
 import pt.ua.workwheels.booking.api.TripLifecycle;
 import pt.ua.workwheels.booking.api.TripReads;
 import pt.ua.workwheels.booking.support.TripITSupport;
+import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
+import pt.ua.workwheels.maintenance.application.TicketService;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.OrganizationFixtures;
 
@@ -30,6 +32,7 @@ import pt.ua.workwheels.support.OrganizationFixtures;
 class TripLifecycleIT extends TripITSupport {
     @Autowired private TripLifecycle lifecycle;
     @Autowired private TripReads reads;
+    @Autowired private TicketService tickets;
 
     @Test
     void aReturnRacingTheOverdueJobCompletesTheTripOnceWithOneRelease() throws Exception {
@@ -79,6 +82,61 @@ class TripLifecycleIT extends TripITSupport {
         settleReleases();
         // Both orders are legal; the run only has to show that neither breaks the trip.
         assertThat(seen).hasSize(8);
+    }
+
+    /**
+     * T032: a return (booking, trip, vehicle, hub) racing a blocking ticket (advisory lock,
+     * vehicle, ticket) on the same vehicle. Neither waits forever, and whichever wins, BR18 holds:
+     * a vehicle with an open blocking ticket is never left AVAILABLE.
+     */
+    @Test
+    void aReturnRacingABlockingTicketNeverLeavesTheVehicleAvailable() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int run = 0; run < 8; run++) {
+                String subject = employee();
+                UUID bike = vehicleAtHub(80);
+                String trip = started(booking(subject, bike), subject);
+                CyclicBarrier together = new CyclicBarrier(2);
+
+                Future<Answer> ended =
+                        pool.submit(() -> {
+                            together.await(5, TimeUnit.SECONDS);
+                            return end(trip, hub, subject);
+                        });
+                Future<?> ticket =
+                        pool.submit(() -> {
+                            together.await(5, TimeUnit.SECONDS);
+                            return TenantContext.system(() ->
+                                    tickets.open(
+                                            new OpenTicketCommand(
+                                                    bike,
+                                                    "REPAIR",
+                                                    "P1",
+                                                    true,
+                                                    "BRAKES",
+                                                    "Synthetic brake fault",
+                                                    "ines.duarte")));
+                        });
+
+                Answer answer = ended.get(30, TimeUnit.SECONDS);
+                ticket.get(30, TimeUnit.SECONDS);
+                assertThat(answer.status()).as("run %s: %s", run, answer.body()).isEqualTo(200);
+                assertThat(
+                                one(
+                                        "SELECT state || ':' || current_hub_id FROM vehicle WHERE id=?",
+                                        bike))
+                        .as("run %s", run)
+                        .isEqualTo("MAINTENANCE:" + hub);
+                assertThat(
+                                one(
+                                        "SELECT count(*)::text FROM maintenance_ticket WHERE vehicle_id=? AND blocking AND status <> 'RESOLVED'",
+                                        bike))
+                        .isEqualTo("1");
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test
