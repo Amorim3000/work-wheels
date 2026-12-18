@@ -514,6 +514,80 @@ class TicketApiIT {
         assertThat(near).containsExactly(false);
     }
 
+    // --- WW-240 (F-01 of EXP-I5-MAINT-01): every answer shows the ticket as the list does ---
+
+    @Test
+    void ww240TheAnswersToOpenAndAssignCarryTheSameVehicleIdentifierTimeLeftAndHighlightAsTheList()
+            throws Exception {
+        String identifier = unique();
+        String vehicleId = vehicle(identifier);
+
+        MockHttpServletResponse opened = open(fleet, vehicleId, "P2", true, "BRAKES");
+        assertThat(opened.getStatus()).as(opened.getContentAsString()).isEqualTo(201);
+        String openBody = opened.getContentAsString();
+        String ticketId = JsonPath.read(openBody, "$.id");
+        assertSameAsTheList(openBody, ticketId, identifier, 86_000, 86_400, false);
+
+        MockHttpServletResponse assigned =
+                send(
+                        put(TICKETS + "/" + ticketId + "/assignee"),
+                        fleet,
+                        "{\"technician\":\"carlos.mendes\",\"version\":0}");
+        assertThat(assigned.getStatus()).as(assigned.getContentAsString()).isEqualTo(200);
+        assertSameAsTheList(
+                assigned.getContentAsString(), ticketId, identifier, 86_000, 86_400, false);
+    }
+
+    @Test
+    void ww240AnUnassignedP1TicketAlreadyNearItsDeadlineIsHighlightedInTheAnswerToOpen()
+            throws Exception {
+        String vehicleId = vehicle(unique());
+        String ticketId = openOk(vehicleId, "P1", true, "BRAKES");
+        TicketEntity entity = row(ticketId);
+        // Move the deadline inside the near-deadline window (a quarter of the 4 h P1 window).
+        TenantContext.system(() -> {
+            entity.setDeadline(Instant.now().plus(Duration.ofMinutes(30)));
+            return stored.save(entity);
+        });
+
+        MockHttpServletResponse repeat = open(fleet, vehicleId, "P1", true, "BRAKES");
+
+        assertThat(repeat.getStatus()).as(repeat.getContentAsString()).isEqualTo(200);
+        String body = repeat.getContentAsString();
+        assertThat((String) JsonPath.read(body, "$.outcome")).isEqualTo("EXISTING");
+        assertThat((Boolean) JsonPath.read(body, "$.nearDeadline")).isTrue();
+        assertThat(((Number) JsonPath.read(body, "$.timeLeftSeconds")).longValue())
+                .isBetween(1_700L, 1_800L);
+    }
+
+    /** The answer's three list fields: as expected, and equal to the list's row for the ticket. */
+    private void assertSameAsTheList(
+            String answer,
+            String ticketId,
+            String identifier,
+            long minLeft,
+            long maxLeft,
+            boolean near)
+            throws Exception {
+        assertThat((String) JsonPath.read(answer, "$.vehicleIdentifier")).isEqualTo(identifier);
+        long left = ((Number) JsonPath.read(answer, "$.timeLeftSeconds")).longValue();
+        assertThat(left).isBetween(minLeft, maxLeft);
+        assertThat((Boolean) JsonPath.read(answer, "$.nearDeadline")).isEqualTo(near);
+
+        String list = send(get(TICKETS), fleet, null).getContentAsString();
+        List<String> listed =
+                JsonPath.read(list, "$[?(@.id=='" + ticketId + "')].vehicleIdentifier");
+        assertThat(listed).containsExactly(identifier);
+        List<Number> listedLeft =
+                JsonPath.read(list, "$[?(@.id=='" + ticketId + "')].timeLeftSeconds");
+        assertThat(listedLeft)
+                .singleElement()
+                .satisfies(l -> assertThat(l.longValue()).isBetween(left - 5, left));
+        List<Boolean> listedNear =
+                JsonPath.read(list, "$[?(@.id=='" + ticketId + "')].nearDeadline");
+        assertThat(listedNear).containsExactly(near);
+    }
+
     @Test
     void theListDoesNotIncludeResolvedTickets() throws Exception {
         String ticketId = openOk(vehicle(unique()), "P1", true, "BRAKES");
