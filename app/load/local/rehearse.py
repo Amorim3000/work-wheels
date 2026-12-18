@@ -8,6 +8,7 @@ the run, loads the seeded dataset, runs k6 (the mix, then only searches that nee
 the statements the application really executed (auto_explain) and the number of statements per request.
 It is NOT the SLO2 measurement: the load generator, the database and the application share one machine. WW-84 owns that.
 """
+
 import argparse
 import base64
 import datetime as dt
@@ -55,8 +56,20 @@ class Dataset:
     def __init__(self, base):
         self.base = base
         self.rng = random.Random(SEED)
-        self.rows = {k: [] for k in ("organization", "department", "hub", "use_rules", "account", "membership",
-                                     "vehicle", "vehicle_telemetry_state", "booking")}
+        self.rows = {
+            k: []
+            for k in (
+                "organization",
+                "department",
+                "hub",
+                "use_rules",
+                "account",
+                "membership",
+                "vehicle",
+                "vehicle_telemetry_state",
+                "booking",
+            )
+        }
         self.bookings = []  # vehicle index, department index, status, start, end
         self.departments, self.hubs, self.vehicles, self.users = [], [], [], []
         self.build()
@@ -77,10 +90,16 @@ class Dataset:
             self.hubs.append({"id": self.id(), "org": owner, "lat": 40.63 + h * 0.005})
         for v in range(VEHICLES):
             hub = v // 15
-            self.vehicles.append({
-                "id": self.id(), "name": f"LOAD-{v:03d}", "hub": hub, "org": hub_owners[hub],
-                "type": "CARGO_BIKE" if v % 5 == 0 else "ELECTRIC_BIKE",
-                "reading": "fresh" if v % 10 < 7 else "stale" if v % 10 < 9 else "never"})
+            self.vehicles.append(
+                {
+                    "id": self.id(),
+                    "name": f"LOAD-{v:03d}",
+                    "hub": hub,
+                    "org": hub_owners[hub],
+                    "type": "CARGO_BIKE" if v % 5 == 0 else "ELECTRIC_BIKE",
+                    "reading": "fresh" if v % 10 < 7 else "stale" if v % 10 < 9 else "never",
+                }
+            )
         for u in range(50):
             department = u % 6
             self.users.append({"subject": f"load-{u:02d}", "department": department})
@@ -122,8 +141,11 @@ class Dataset:
         self.org_ids = orgs
 
     def free(self, vehicle, start, end, turnaround=TURNAROUND):
-        return not any(v == vehicle and s in ("CONFIRMED", "STARTED") and start < e + TURNAROUND and b < end + turnaround
-                       for v, _, s, b, e in self.bookings if b > -200)
+        return not any(
+            v == vehicle and s in ("CONFIRMED", "STARTED") and start < e + TURNAROUND and b < end + turnaround
+            for v, _, s, b, e in self.bookings
+            if b > -200
+        )
 
     def digest(self):
         content = json.dumps([self.org_ids, self.departments, self.hubs, self.vehicles, self.bookings])
@@ -137,48 +159,112 @@ class Dataset:
 
         def insert(table, columns, rows):
             for i in range(0, len(rows), 1000):
-                values = ",\n".join("(" + ",".join("NULL" if c is None else "'" + str(c) + "'" for c in r) + ")"
-                                    for r in rows[i:i + 1000])
+                values = ",\n".join(
+                    "(" + ",".join("NULL" if c is None else "'" + str(c) + "'" for c in r) + ")"
+                    for r in rows[i : i + 1000]
+                )
                 out.append(f"INSERT INTO {table} ({columns}) VALUES\n{values};")
 
-        insert("organization", "id, name, kind", [(o, f"Load organization {i}", "CLIENT") for i, o in enumerate(self.org_ids)])
-        insert("department", "id, organization_id, name, is_default, quota",
-               [(d["id"], self.org_ids[d["org"]], f"Department {i}", i % 2 == 0, d["quota"])
-                for i, d in enumerate(self.departments)])
-        insert("hub", "id, organization_id, name, location, latitude, longitude, physical_capacity, version",
-               [(h["id"], self.org_ids[h["org"]], f"Load hub {i}", "Synthetic", h["lat"], -8.65, 50, 0)
-                for i, h in enumerate(self.hubs)])
-        insert("use_rules", "organization_id, max_duration_minutes, min_battery_percent, turnaround_minutes,"
-               " no_show_minutes, version, updated_at", [(o, 120, 20, TURNAROUND, 15, 0, self.at(0)) for o in self.org_ids])
+        insert(
+            "organization",
+            "id, name, kind",
+            [(o, f"Load organization {i}", "CLIENT") for i, o in enumerate(self.org_ids)],
+        )
+        insert(
+            "department",
+            "id, organization_id, name, is_default, quota",
+            [
+                (d["id"], self.org_ids[d["org"]], f"Department {i}", i % 2 == 0, d["quota"])
+                for i, d in enumerate(self.departments)
+            ],
+        )
+        insert(
+            "hub",
+            "id, organization_id, name, location, latitude, longitude, physical_capacity, version",
+            [
+                (h["id"], self.org_ids[h["org"]], f"Load hub {i}", "Synthetic", h["lat"], -8.65, 50, 0)
+                for i, h in enumerate(self.hubs)
+            ],
+        )
+        insert(
+            "use_rules",
+            "organization_id, max_duration_minutes, min_battery_percent, turnaround_minutes,"
+            " no_show_minutes, version, updated_at",
+            [(o, 120, 20, TURNAROUND, 15, 0, self.at(0)) for o in self.org_ids],
+        )
         insert("account", "subject", [(u["subject"],) for u in self.users])
-        insert("membership", "subject, role, organization_id, department_id",
-               [(u["subject"], "EMPLOYEE", self.org_ids[u["department"] // 2], self.departments[u["department"]]["id"])
-                for u in self.users])
-        insert("vehicle", "id, identifier, type, state, organization_id, version, active, current_hub_id",
-               [(v["id"], v["name"], v["type"], "AVAILABLE", self.org_ids[v["org"]], 0, True, self.hubs[v["hub"]]["id"])
-                for v in self.vehicles])
-        insert("vehicle_telemetry_state", "vehicle_id, battery_percent, hub_id, locked, fault_codes, observed_at, received_at",
-               [(v["id"], 40 + i, "any", False, "{}", self.at(-60), self.at(-60))
-                for i, v in enumerate(self.vehicles) if v["reading"] != "never"])
+        insert(
+            "membership",
+            "subject, role, organization_id, department_id",
+            [
+                (u["subject"], "EMPLOYEE", self.org_ids[u["department"] // 2], self.departments[u["department"]]["id"])
+                for u in self.users
+            ],
+        )
+        insert(
+            "vehicle",
+            "id, identifier, type, state, organization_id, version, active, current_hub_id",
+            [
+                (v["id"], v["name"], v["type"], "AVAILABLE", self.org_ids[v["org"]], 0, True, self.hubs[v["hub"]]["id"])
+                for v in self.vehicles
+            ],
+        )
+        insert(
+            "vehicle_telemetry_state",
+            "vehicle_id, battery_percent, hub_id, locked, fault_codes, observed_at, received_at",
+            [
+                (v["id"], 40 + i, "any", False, "{}", self.at(-60), self.at(-60))
+                for i, v in enumerate(self.vehicles)
+                if v["reading"] != "never"
+            ],
+        )
         rng = random.Random(SEED + 1)
         rows = []
         for vehicle, department, status, start, end in self.bookings:
             v = self.vehicles[vehicle]
-            rows.append((str(uuid.UUID(int=rng.getrandbits(128), version=4)), self.org_ids[v["org"]],
-                         self.departments[department]["id"], "synthetic", self.hubs[v["hub"]]["id"], v["id"], v["type"], status,
-                         "USER" if status == "CANCELLED" else None, self.at(start), self.at(end), self.at(end),
-                         self.at(end + TURNAROUND), self.at(start + 15), 0, 120, 20, 15, 0, "EUR", self.at(start - 60),
-                         None if status == "CONFIRMED" else self.at(start)))
-        insert("booking", "id, organization_id, department_id, subject, hub_id, vehicle_id, vehicle_type, status, cancel_reason,"
-               " start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version, max_duration_min,"
-               " min_battery_pct, no_show_min, deposit_cents, deposit_currency, created_at, status_changed_at", rows)
+            rows.append(
+                (
+                    str(uuid.UUID(int=rng.getrandbits(128), version=4)),
+                    self.org_ids[v["org"]],
+                    self.departments[department]["id"],
+                    "synthetic",
+                    self.hubs[v["hub"]]["id"],
+                    v["id"],
+                    v["type"],
+                    status,
+                    "USER" if status == "CANCELLED" else None,
+                    self.at(start),
+                    self.at(end),
+                    self.at(end),
+                    self.at(end + TURNAROUND),
+                    self.at(start + 15),
+                    0,
+                    120,
+                    20,
+                    15,
+                    0,
+                    "EUR",
+                    self.at(start - 60),
+                    None if status == "CONFIRMED" else self.at(start),
+                )
+            )
+        insert(
+            "booking",
+            "id, organization_id, department_id, subject, hub_id, vehicle_id, vehicle_type, status, cancel_reason,"
+            " start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version, max_duration_min,"
+            " min_battery_pct, no_show_min, deposit_cents, deposit_currency, created_at, status_changed_at",
+            rows,
+        )
         out.append("COMMIT; ANALYZE;")
         return "\n".join(out)
 
     # The expected answers, from the dataset and the published rules only.
     def expected(self, hub, kind, start, minutes):
-        return sorted(v["name"] for i, v in enumerate(self.vehicles)
-                      if v["hub"] == hub and v["type"] == kind and self.free(i, start, start + minutes))
+        return sorted(
+            v["name"]
+            for i, v in enumerate(self.vehicles)
+            if v["hub"] == hub and v["type"] == kind and self.free(i, start, start + minutes)
+        )
 
     def requests(self, user):
         rng = random.Random(f"{SEED}-{user['subject']}")
@@ -189,9 +275,16 @@ class Dataset:
         day, result = 24 * 60, []
 
         def add(kind, hub, vehicle_type, start, minutes, **expected):
-            result.append({"kind": kind, "hubId": self.hubs[hub]["id"], "type": vehicle_type,
-                           "start": start if start == "now" else self.at(start), "durationMinutes": minutes,
-                           "expected": expected})
+            result.append(
+                {
+                    "kind": kind,
+                    "hubId": self.hubs[hub]["id"],
+                    "type": vehicle_type,
+                    "start": start if start == "now" else self.at(start),
+                    "durationMinutes": minutes,
+                    "expected": expected,
+                }
+            )
 
         while sum(r["kind"] == "found" for r in result) < 12:
             hub, minutes = rng.choice(own), rng.randrange(15, 121, 5)
@@ -224,15 +317,38 @@ class Identity:
         self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         numbers = self.key.public_key().public_numbers()
         as_bytes = lambda n: n.to_bytes((n.bit_length() + 7) // 8, "big")
-        self.jwks = json.dumps({"keys": [{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": "rehearsal",
-                                          "n": b64(as_bytes(numbers.n)), "e": b64(as_bytes(numbers.e))}]})
+        self.jwks = json.dumps(
+            {
+                "keys": [
+                    {
+                        "kty": "RSA",
+                        "use": "sig",
+                        "alg": "RS256",
+                        "kid": "rehearsal",
+                        "n": b64(as_bytes(numbers.n)),
+                        "e": b64(as_bytes(numbers.e)),
+                    }
+                ]
+            }
+        )
 
     def token(self, subject):
         now = int(time.time())
-        parts = [b64(json.dumps(p).encode()) for p in (
-            {"alg": "RS256", "typ": "JWT", "kid": "rehearsal"},
-            {"iss": ISSUER, "sub": subject, "aud": AUDIENCE, "iat": now, "exp": now + 7200,
-             "groups": ["work-wheels-employee"], "scope": "openid profile email"})]
+        parts = [
+            b64(json.dumps(p).encode())
+            for p in (
+                {"alg": "RS256", "typ": "JWT", "kid": "rehearsal"},
+                {
+                    "iss": ISSUER,
+                    "sub": subject,
+                    "aud": AUDIENCE,
+                    "iat": now,
+                    "exp": now + 7200,
+                    "groups": ["work-wheels-employee"],
+                    "scope": "openid profile email",
+                },
+            )
+        ]
         signature = self.key.sign(".".join(parts).encode(), padding.PKCS1v15(), hashes.SHA256())
         return ".".join([*parts, b64(signature)])
 
@@ -247,8 +363,21 @@ class Stack:
         self.jar, self.work, self.log = jar, work, log
 
     def psql(self, sql, role="postgres"):
-        return run("docker", "exec", "-i", self.name, "psql", "-U", role, "-d", "workwheels", "-v", "ON_ERROR_STOP=1",
-                   "-qAt", input=sql)
+        return run(
+            "docker",
+            "exec",
+            "-i",
+            self.name,
+            "psql",
+            "-U",
+            role,
+            "-d",
+            "workwheels",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-qAt",
+            input=sql,
+        )
 
     def start(self):
         (self.work / "jwks").mkdir()
@@ -257,12 +386,32 @@ class Stack:
         handler.log_message = lambda *a: None
         self.jwks = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.jwks.serve_forever, daemon=True).start()
-        run("docker", "run", "-d", "--rm", "--name", self.name, "-e", "POSTGRES_PASSWORD=" + self.password, "-e",
-            "POSTGRES_DB=workwheels", "-p", "127.0.0.1::5432", POSTGRES, "postgres", "-c",
-            "shared_preload_libraries=auto_explain,pg_stat_statements")
+        run(
+            "docker",
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            self.name,
+            "-e",
+            "POSTGRES_PASSWORD=" + self.password,
+            "-e",
+            "POSTGRES_DB=workwheels",
+            "-p",
+            "127.0.0.1::5432",
+            POSTGRES,
+            "postgres",
+            "-c",
+            "shared_preload_libraries=auto_explain,pg_stat_statements",
+        )
         for _ in range(60):
             # The image restarts once after initialization: ask over TCP, which only the final server answers.
-            if subprocess.run(["docker", "exec", self.name, "pg_isready", "-h", "127.0.0.1", "-q"]).returncode == 0:
+            if (
+                subprocess.run(
+                    ["docker", "exec", self.name, "pg_isready", "-h", "127.0.0.1", "-q"], check=False
+                ).returncode
+                == 0
+            ):
                 break
             time.sleep(1)
         self.psql(f"""
@@ -274,14 +423,29 @@ class Stack:
         port = run("docker", "port", self.name, "5432").strip().splitlines()[0].rsplit(":", 1)[1]
         self.url = "http://127.0.0.1:18129"
         environment = {
-            "PATH": "/usr/bin:/bin", "SERVER_PORT": "18129", "SERVER_ADDRESS": "127.0.0.1",
-            "DB_URL": f"jdbc:postgresql://127.0.0.1:{port}/workwheels", "DB_USER": "ww_app", "DB_PASSWORD": self.password,
-            "DB_MIGRATION_USER": "postgres", "DB_MIGRATION_PASSWORD": self.password, "MQTT_ENABLED": "false",
-            "OIDC_ISSUER_URI": ISSUER, "OIDC_AUDIENCE": AUDIENCE, "WW_ENVIRONMENT": "rehearsal",
-            "OIDC_JWK_SET_URI": f"http://127.0.0.1:{self.jwks.server_port}/jwks.json"}
+            "PATH": "/usr/bin:/bin",
+            "SERVER_PORT": "18129",
+            "SERVER_ADDRESS": "127.0.0.1",
+            "DB_URL": f"jdbc:postgresql://127.0.0.1:{port}/workwheels",
+            "DB_USER": "ww_app",
+            "DB_PASSWORD": self.password,
+            "DB_MIGRATION_USER": "postgres",
+            "DB_MIGRATION_PASSWORD": self.password,
+            "MQTT_ENABLED": "false",
+            "OIDC_ISSUER_URI": ISSUER,
+            "OIDC_AUDIENCE": AUDIENCE,
+            "WW_ENVIRONMENT": "rehearsal",
+            "OIDC_JWK_SET_URI": f"http://127.0.0.1:{self.jwks.server_port}/jwks.json",
+        }
         java = shutil.which("java")
-        self.backend = subprocess.Popen([java, "-Xmx768m", "-jar", str(self.jar)], env=environment, cwd=self.work,
-                                        stdout=open(self.log, "w"), stderr=subprocess.STDOUT)
+        self.log_file = self.log.open("w")
+        self.backend = subprocess.Popen(
+            [java, "-Xmx768m", "-jar", str(self.jar)],
+            env=environment,
+            cwd=self.work,
+            stdout=self.log_file,
+            stderr=subprocess.STDOUT,
+        )
         for _ in range(120):
             try:
                 urllib.request.urlopen(self.url + "/actuator/health/liveness", timeout=2)
@@ -300,12 +464,13 @@ class Stack:
         if self.backend:
             self.backend.terminate()
             self.backend.wait(20)
-        subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)
+        subprocess.run(["docker", "rm", "-f", self.name], capture_output=True, check=False)
 
     def search(self, user, request):
         query = urllib.parse.urlencode({k: request[k] for k in ("hubId", "type", "start", "durationMinutes")})
-        call = urllib.request.Request(f"{self.url}/api/v1/availability?{query}",
-                                      headers={"Authorization": "Bearer " + user["token"]})
+        call = urllib.request.Request(
+            f"{self.url}/api/v1/availability?{query}", headers={"Authorization": "Bearer " + user["token"]}
+        )
         with urllib.request.urlopen(call, timeout=30) as response:
             return json.load(response)
 
@@ -313,17 +478,38 @@ class Stack:
 def telemetry_writer(stack, stop):
     """Fresh vehicles keep reporting; without this every reading would be stale after 50 seconds."""
     while not stop.wait(15):
-        stack.psql("UPDATE vehicle_telemetry_state SET observed_at = now(), received_at = now() WHERE vehicle_id IN"
-                   " (SELECT id FROM vehicle WHERE (right(identifier, 1))::int < 7)")
+        stack.psql(
+            "UPDATE vehicle_telemetry_state SET observed_at = now(), received_at = now() WHERE vehicle_id IN"
+            " (SELECT id FROM vehicle WHERE (right(identifier, 1))::int < 7)"
+        )
 
 
 def k6(stack, out, name, work, extra):
-    command = ["docker", "run", "--rm", "--network", "host", "-u", "0", "-v", f"{HERE.parent}:/load:ro", "-v", f"{work}:/data",
-               "-e", "BASE_URL=" + stack.url, "-e", "DATA=/data/workload.json"]
+    command = [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "host",
+        "-u",
+        "0",
+        "-v",
+        f"{HERE.parent}:/load:ro",
+        "-v",
+        f"{work}:/data",
+        "-e",
+        "BASE_URL=" + stack.url,
+        "-e",
+        "DATA=/data/workload.json",
+    ]
     for key, value in extra.items():
         command += ["-e", f"{key}={value}"]
-    result = subprocess.run([*command, K6, "run", "--quiet", "--summary-export", f"/data/{name}.json",
-                             "/load/k6-availability.js"], text=True, capture_output=True)
+    result = subprocess.run(
+        [*command, K6, "run", "--quiet", "--summary-export", f"/data/{name}.json", "/load/k6-availability.js"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
     (out / f"{name}.txt").write_text(re.sub(r"\x1b\[[0-9;]*m", "", result.stdout + result.stderr))
     shutil.copy(work / f"{name}.json", out / f"{name}.json")
     return result.returncode
@@ -331,16 +517,20 @@ def k6(stack, out, name, work, extra):
 
 def plans(stack, user, request):
     """The plans PostgreSQL used for one real request (auto_explain), and its statements grouped by text."""
-    stack.psql("ALTER SYSTEM SET auto_explain.log_min_duration = 0; ALTER SYSTEM SET auto_explain.log_analyze = on;"
-               "ALTER SYSTEM SET auto_explain.log_buffers = on; ALTER SYSTEM SET auto_explain.log_timing = off;")
+    stack.psql(
+        "ALTER SYSTEM SET auto_explain.log_min_duration = 0; ALTER SYSTEM SET auto_explain.log_analyze = on;"
+        "ALTER SYSTEM SET auto_explain.log_buffers = on; ALTER SYSTEM SET auto_explain.log_timing = off;"
+    )
     stack.psql("SELECT pg_reload_conf(), pg_stat_statements_reset()")
     time.sleep(1)
-    since = dt.datetime.now(dt.timezone.utc).isoformat()
+    since = dt.datetime.now(dt.UTC).isoformat()
     stack.search(user, request)
     time.sleep(1)
-    statements = stack.psql("SELECT calls, rows, regexp_replace(query, '\\s+', ' ', 'g') FROM pg_stat_statements s"
-                            " JOIN pg_roles r ON r.oid = s.userid WHERE rolname = 'ww_app' ORDER BY calls DESC, query")
-    log = subprocess.run(["docker", "logs", "--since", since, stack.name], capture_output=True, text=True)
+    statements = stack.psql(
+        "SELECT calls, rows, regexp_replace(query, '\\s+', ' ', 'g') FROM pg_stat_statements s"
+        " JOIN pg_roles r ON r.oid = s.userid WHERE rolname = 'ww_app' ORDER BY calls DESC, query"
+    )
+    log = subprocess.run(["docker", "logs", "--since", since, stack.name], capture_output=True, text=True, check=False)
     stack.psql("ALTER SYSTEM SET auto_explain.log_min_duration = -1")
     stack.psql("SELECT pg_reload_conf()")
     return statements, log.stdout + log.stderr
@@ -355,7 +545,7 @@ def main():
     options = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that the container and the backend are always removed
     options.out.mkdir(parents=True, exist_ok=True)
-    base = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
+    base = dt.datetime.now(dt.UTC).replace(minute=0, second=0, microsecond=0)
     data = Dataset(base)
     print("dataset", len(data.vehicles), "vehicles", len(data.bookings), "bookings sha256", data.digest(), flush=True)
     stop = threading.Event()
@@ -367,7 +557,9 @@ def main():
             stack.psql(data.sql())
             fingerprint = "SELECT md5(string_agg(t::text || xmin::text, '|' ORDER BY id)) FROM booking t"
             before = stack.psql(fingerprint)
-            users = [{**u, "token": stack.identity.token(u["subject"]), "requests": data.requests(u)} for u in data.users]
+            users = [
+                {**u, "token": stack.identity.token(u["subject"]), "requests": data.requests(u)} for u in data.users
+            ]
             (work / "workload.json").write_text(json.dumps({"users": users}))
             threading.Thread(target=telemetry_writer, args=(stack, stop), daemon=True).start()
             time.sleep(16)
@@ -378,16 +570,36 @@ def main():
                 statements, log = plans(stack, user, request)
                 (options.out / f"statements-{kind}.txt").write_text(statements)
                 (options.out / f"plans-{kind}.txt").write_text(log)
-                print(kind, "statements per request:", sum(int(l.split("|")[0]) for l in statements.splitlines() if l), flush=True)
+                print(
+                    kind,
+                    "statements per request:",
+                    sum(int(l.split("|")[0]) for l in statements.splitlines() if l),
+                    flush=True,
+                )
             runs = {"mix": {}, "empty-only": {"ONLY": "empty", "THINK": "0"}}
-            codes = {name: k6(stack, options.out, "k6-" + name, work,
-                              {"DURATION": options.duration, "WARM_UP": options.warm_up, **extra})
-                     for name, extra in runs.items()}
+            codes = {
+                name: k6(
+                    stack,
+                    options.out,
+                    "k6-" + name,
+                    work,
+                    {"DURATION": options.duration, "WARM_UP": options.warm_up, **extra},
+                )
+                for name, extra in runs.items()
+            }
             unchanged = stack.psql(fingerprint) == before
             errors = (work / "backend.log").read_text().count(" ERROR ")
-            summary = {"datasetSha256": data.digest(), "vehicles": VEHICLES, "bookings": BOOKINGS, "seed": SEED,
-                       "k6ExitCodes": codes, "bookingRowsUnchanged": unchanged, "backendErrors": errors,
-                       "images": [K6, POSTGRES], "jarSha256": hashlib.sha256(options.jar.read_bytes()).hexdigest()}
+            summary = {
+                "datasetSha256": data.digest(),
+                "vehicles": VEHICLES,
+                "bookings": BOOKINGS,
+                "seed": SEED,
+                "k6ExitCodes": codes,
+                "bookingRowsUnchanged": unchanged,
+                "backendErrors": errors,
+                "images": [K6, POSTGRES],
+                "jarSha256": hashlib.sha256(options.jar.read_bytes()).hexdigest(),
+            }
             (options.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
             print(json.dumps(summary, indent=2))
             return 0 if unchanged and not any(codes.values()) else 1
