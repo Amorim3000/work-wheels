@@ -10,14 +10,14 @@ Feature: Department usage against quota
   Background:
     Given the client organizations "Usage Org" and "Usage B" exist
 
-  @TEST_pending
+  @TEST_WW-225
   Scenario: Without a booking source nothing is shown as zero
     Given I am signed in as a client manager of "Usage Org"
     When I ask for the department usage
     Then the response status is 200
     And both usage sections are unavailable without numbers
 
-  @TEST_pending
+  @TEST_WW-226
   Scenario Outline: Only a client manager may ask
     Given I am signed in as <caller>
     When I ask for the department usage

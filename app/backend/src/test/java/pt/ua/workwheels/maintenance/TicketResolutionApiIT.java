@@ -622,6 +622,39 @@ class TicketResolutionApiIT {
         }
     }
 
+    // --- WW-240 (F-01 of EXP-I5-MAINT-01): the ticket in the answer is shown as the list does ---
+
+    @Test
+    void ww240TheTicketInAStatusChangeAnswerCarriesTheVehicleIdentifierAndTimeLeft()
+            throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "BRAKES", true, "carlos.mendes");
+
+        MockHttpServletResponse start = status(id, carlos, "IN_PROGRESS", 1);
+
+        assertThat(start.getStatus()).as(start.getContentAsString()).isEqualTo(200);
+        String body = start.getContentAsString();
+        assertThat((String) JsonPath.read(body, "$.ticket.vehicleIdentifier"))
+                .isEqualTo(bike.identifier());
+        assertThat(((Number) JsonPath.read(body, "$.ticket.timeLeftSeconds")).longValue())
+                .as("a P2 ticket: 24 h window, just opened")
+                .isBetween(86_000L, 86_400L);
+        assertThat((Boolean) JsonPath.read(body, "$.ticket.nearDeadline"))
+                .as("the highlight applies to unassigned tickets only")
+                .isFalse();
+
+        MockHttpServletResponse resolve = status(id, carlos, "RESOLVED", version(start));
+
+        assertThat(resolve.getStatus()).as(resolve.getContentAsString()).isEqualTo(200);
+        assertThat(
+                        (String)
+                                JsonPath.read(
+                                        resolve.getContentAsString(), "$.ticket.vehicleIdentifier"))
+                .isEqualTo(bike.identifier());
+        assertThat((Object) JsonPath.read(resolve.getContentAsString(), "$.ticket.timeLeftSeconds"))
+                .isNotNull();
+    }
+
     private static void await(CountDownLatch latch) {
         try {
             if (!latch.await(30, TimeUnit.SECONDS)) {

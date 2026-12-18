@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, 'WW-*', 'chore/**']
+    branches: [main]  # branches are covered by the pull_request run: a branch push used to repeat the whole backend lifecycle per commit
   pull_request:
     branches: [main, 'WW-*']  # WW-*: stacked PRs (base = another WW branch) must also run Sonar and the gate
   workflow_dispatch:
