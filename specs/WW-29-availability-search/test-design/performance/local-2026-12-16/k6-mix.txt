@@ -1,0 +1,66 @@
+
+  █ THRESHOLDS
+
+    http_req_duration{kind:empty}
+    ✓ 'p(95)<300' p(95)=105.92ms
+
+    http_req_duration{kind:foreign}
+    ✓ 'p(95)<300' p(95)=18.24ms
+
+    http_req_duration{kind:found}
+    ✓ 'p(95)<300' p(95)=40.45ms
+
+    http_req_duration{kind:invalid}
+    ✓ 'p(95)<300' p(95)=15.47ms
+
+    http_req_duration{kind:now}
+    ✓ 'p(95)<300' p(95)=37.29ms
+
+    http_req_duration{kind:quota}
+    ✓ 'p(95)<300' p(95)=60.8ms
+
+    http_req_duration{name:search}
+    ✓ 'p(95)<300' p(95)=42.39ms
+
+    http_reqs{name:search}
+    ✓ 'count>0' count=3001
+
+    search_correct
+    ✓ 'rate==1' rate=100.00%
+
+  █ TOTAL RESULTS
+
+    checks_total.......: 3754    24.608007/s
+    checks_succeeded...: 100.00% 3754 out of 3754
+    checks_failed......: 0.00%   0 out of 3754
+
+    ✓ search answered correctly
+
+    CUSTOM
+    alternatives_missing...........: 0.00%   0 out of 107
+    search_correct.................: 100.00% 3754 out of 3754
+
+    HTTP
+    http_req_duration..............: count=3754 avg=23.08ms med=10.53ms p(95)=49.29ms  p(99)=374.81ms max=701.4ms
+      { expected_response:true }...: count=3754 avg=23.08ms med=10.53ms p(95)=49.29ms  p(99)=374.81ms max=701.4ms
+      { kind:empty }...............: count=107  avg=39.66ms med=28.16ms p(95)=105.92ms p(99)=200.09ms max=233.94ms
+      { kind:foreign }.............: count=151  avg=8.41ms  med=5.34ms  p(95)=18.24ms  p(99)=20.89ms  max=148.19ms
+      { kind:found }...............: count=1996 avg=16.28ms med=9.8ms   p(95)=40.45ms  p(99)=118.3ms  max=210.87ms
+      { kind:invalid }.............: count=131  avg=6.77ms  med=4.32ms  p(95)=15.47ms  p(99)=27.4ms   max=83.45ms
+      { kind:now }.................: count=464  avg=15.08ms med=9.73ms  p(95)=37.29ms  p(99)=60.91ms  max=136.43ms
+      { kind:quota }...............: count=152  avg=23.41ms med=14.64ms p(95)=60.8ms   p(99)=98.4ms   max=132.28ms
+      { name:search }..............: count=3001 avg=16.48ms med=9.95ms  p(95)=42.39ms  p(99)=110.97ms max=233.94ms
+    http_req_failed................: 0.00%   0 out of 3754
+    http_reqs......................: 3754    24.608007/s
+      { name:search }..............: 3001    19.671984/s
+
+    EXECUTION
+    iteration_duration.............: count=3754 avg=2.02s   med=2.03s   p(95)=2.93s    p(99)=3s       max=3.56s
+    iterations.....................: 3754    24.608007/s
+    vus............................: 7       min=7            max=73
+    vus_max........................: 100     min=100          max=100
+
+    NETWORK
+    data_received..................: 6.0 MB  39 kB/s
+    data_sent......................: 3.3 MB  22 kB/s
+

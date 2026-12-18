@@ -191,6 +191,10 @@ public class JdbcBookingRepository implements BookingStore {
         return count > 0;
     }
 
+    // Row-level security: a range && is not leakproof, so PostgreSQL evaluates it after the policy
+    // and never in the index,
+    // and the read grows with the history. Comparing the two ends is the same half-open overlap,
+    // and the index serves it.
     public Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
             UUID organizationId, List<UUID> vehicleIds, BookingInterval blocked) {
         if (vehicleIds.isEmpty()) {
@@ -204,7 +208,7 @@ public class JdbcBookingRepository implements BookingStore {
                         WHERE organization_id = ?
                           AND vehicle_id = ANY(?)
                           AND status IN ('CONFIRMED', 'STARTED')
-                          AND tstzrange(start_at, blocked_until, '[)') && tstzrange(?, ?, '[)')
+                          AND blocked_until > ? AND start_at < ?
                         """)
                 .params(
                         organizationId,
@@ -232,15 +236,19 @@ public class JdbcBookingRepository implements BookingStore {
         Map<UUID, Availability.PreviousBookingFacts> map = new HashMap<>();
         jdbc.sql(
                         """
-                        SELECT DISTINCT ON (vehicle_id) vehicle_id, end_at, blocked_until
-                        FROM booking
-                        WHERE organization_id = ?
-                          AND vehicle_id = ANY(?)
-                          AND status IN ('CONFIRMED', 'STARTED')
-                          AND blocked_until <= ?
-                        ORDER BY vehicle_id, blocked_until DESC, end_at DESC, id DESC
+                        SELECT b.vehicle_id, b.end_at, b.blocked_until
+                        FROM unnest(?) AS v(id)
+                        CROSS JOIN LATERAL (
+                            SELECT vehicle_id, end_at, blocked_until
+                            FROM booking
+                            WHERE organization_id = ?
+                              AND vehicle_id = v.id
+                              AND status IN ('CONFIRMED', 'STARTED')
+                              AND blocked_until <= ?
+                            ORDER BY blocked_until DESC, end_at DESC, id DESC
+                            LIMIT 1) b
                         """)
-                .params(organizationId, vehicleIds.toArray(UUID[]::new), Timestamp.from(start))
+                .params(vehicleIds.toArray(UUID[]::new), organizationId, Timestamp.from(start))
                 .query((rs, rowNum) -> {
                     UUID vid = rs.getObject("vehicle_id", UUID.class);
                     map.put(
@@ -263,7 +271,7 @@ public class JdbcBookingRepository implements BookingStore {
                         WHERE organization_id = ?
                           AND department_id = ?
                           AND status IN ('CONFIRMED', 'STARTED')
-                          AND tstzrange(start_at, quota_end, '[)') && tstzrange(?, ?, '[)')
+                          AND quota_end > ? AND start_at < ? AND quota_end > start_at
                         """)
                 .params(
                         organizationId,
@@ -517,13 +525,12 @@ public class JdbcBookingRepository implements BookingStore {
                         FROM booking b
                         JOIN vehicle v ON v.id = b.vehicle_id
                         WHERE b.organization_id = ?
-                          AND b.hub_id = ?
-                          AND b.vehicle_type = ?
+                          AND v.current_hub_id = ?
+                          AND v.type = ?
                           AND b.status IN ('CONFIRMED', 'STARTED')
                           AND b.blocked_until > ?
                           AND b.blocked_until <= ?
                           AND v.organization_id = b.organization_id
-                          AND v.current_hub_id = b.hub_id
                           AND v.active = true
                           AND v.state IN ('AVAILABLE', 'RESERVED')
                           AND v.relocating_to_hub_id IS NULL

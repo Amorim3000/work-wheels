@@ -24,6 +24,7 @@ import pt.ua.workwheels.booking.application.CreateBooking;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.organization.api.TenantContext;
+import pt.ua.workwheels.support.MutableClock;
 import pt.ua.workwheels.support.OrganizationFixtures;
 import pt.ua.workwheels.support.TestTokens;
 
@@ -34,7 +35,7 @@ public class BookingSteps {
     private final TransactionTemplate tx;
     private final FleetApi fleet;
     private final CreateBooking createBooking;
-    private final AcceptanceClock clock;
+    private final MutableClock clock;
     private UUID hubId;
     private UUID organizationId;
     private UUID departmentId;
@@ -54,7 +55,7 @@ public class BookingSteps {
             TransactionTemplate tx,
             FleetApi fleet,
             CreateBooking createBooking,
-            AcceptanceClock clock) {
+            MutableClock clock) {
         this.api = api;
         this.jdbc = jdbc;
         this.tx = tx;
@@ -69,7 +70,7 @@ public class BookingSteps {
      */
     @Given("a client employee has a hub with an available {string} vehicle")
     public void employeeHasAvailableVehicle(String type) {
-        clock.pin();
+        clock.set(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         OrganizationFixtures fixtures = new OrganizationFixtures(jdbc, tx);
         OrganizationFixtures.Org organization =
                 fixtures.client("WW-30 Cucumber " + UUID.randomUUID());
@@ -225,7 +226,7 @@ public class BookingSteps {
 
     @After
     public void releaseClock() {
-        clock.release();
+        clock.reset();
     }
 
     @When("the available vehicle is allocated to another organization")

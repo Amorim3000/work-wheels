@@ -89,6 +89,23 @@ describe("api (session cookie client)", () => {
     expect(new ApiError(500, "X").code).toBe("X");
   });
 
+  it("retains validated field errors for form feedback", async () => {
+    server({
+      status: 422,
+      body: {
+        code: "VALIDATION_FAILED",
+        fields: [
+          { field: "start", message: "must not be in the past" },
+          { field: 4, message: "invalid" },
+        ],
+      },
+    });
+    await expect(api("/api/v1/availability")).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      fields: [{ field: "start", message: "must not be in the past" }],
+    });
+  });
+
   it("reports the status of a non-JSON error page instead of failing to parse it", async () => {
     vi.stubGlobal(
       "fetch",

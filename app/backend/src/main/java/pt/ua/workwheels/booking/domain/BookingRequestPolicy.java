@@ -11,7 +11,7 @@ import java.util.List;
 /** Pure booking request parsing and temporal policy (BR3 and BR26). */
 public final class BookingRequestPolicy {
     private static final Duration MAX_HORIZON = Duration.ofDays(30);
-    private static final Duration MIN_FUTURE_LEAD = Duration.ofMinutes(5);
+    public static final Duration MIN_FUTURE_LEAD = Duration.ofMinutes(5);
 
     public record FieldError(String field, String message) {}
 
