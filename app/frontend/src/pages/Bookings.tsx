@@ -6,11 +6,6 @@ interface HubOption {
   name: string;
 }
 
-interface BookingAlternatives {
-  nextFreeStart: { start: string; end: string; vehicleCount: number } | null;
-  otherHubs: { hubId: string; name: string; distanceMeters: number; vehicleCount: number }[];
-}
-
 export interface BookingView {
   id: string;
   status: string;
@@ -102,7 +97,6 @@ export function Bookings() {
   const [error, setError] = useState<string | null>(null);
   const [alternatives, setAlternatives] = useState<BookingAlternatives | null>(null);
   const [confirmed, setConfirmed] = useState<BookingView | null>(null);
-  const [alternatives, setAlternatives] = useState<BookingAlternatives | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
