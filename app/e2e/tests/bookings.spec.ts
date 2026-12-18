@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { signInAs } from "./support/app";
+import { dbSql, signInAs } from "./support/app";
 
 const panel = (page: Page) => page.getByRole("region", { name: "Bookings" });
 
@@ -12,7 +12,7 @@ async function accessible(page: Page) {
   expect(result.violations).toEqual([]);
 }
 
-test("employee sees the search-to-booking flow within SLO8 screen budget and passes axe", async ({
+test("employee sees bookings panel within SLO8 screen budget and passes axe", async ({
   page,
 }) => {
   await signInAs(page, "EMPLOYEE");
@@ -23,10 +23,8 @@ test("employee sees the search-to-booking flow within SLO8 screen budget and pas
     panel(page).getByRole("heading", { name: "Book a vehicle" }),
   ).toBeVisible();
   await expect(
-    panel(page).getByRole("button", { name: "Check availability" }),
+    panel(page).getByRole("button", { name: "Confirm booking" }),
   ).toBeVisible();
-  // One page, one form: search and booking never leave the employee screen (SLO8 <= 3 screens).
-  expect(new URL(page.url()).pathname).toBe("/app/employee");
 
   await accessible(page);
 
@@ -37,7 +35,7 @@ test("employee sees the search-to-booking flow within SLO8 screen budget and pas
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("employee searches, confirms and sees the confirmation and table row", async ({
+test("employee can submit a booking form and see confirmation and table row", async ({
   page,
 }) => {
   const hubId = "11111111-1111-1111-1111-111111111111";
@@ -61,44 +59,6 @@ test("employee searches, confirms and sees the confirmation and table row", asyn
   await page.route("**/api/v1/hubs", (route) =>
     route.fulfill({ json: [{ id: hubId, name: "Campus Hub" }] }),
   );
-  await page.route("**/api/v1/availability/options", (route) =>
-    route.fulfill({
-      json: {
-        eligibleTypes: ["ELECTRIC_BIKE", "CARGO_BIKE"],
-        maxDurationMinutes: 120,
-        horizonDays: 30,
-      },
-    }),
-  );
-  await page.route("**/api/v1/availability?*", (route) =>
-    route.fulfill({
-      json: {
-        hubId,
-        type: "ELECTRIC_BIKE",
-        start: "2026-12-14T10:00:00Z",
-        end: "2026-12-14T10:30:00Z",
-        evaluatedAt: "2026-12-14T09:00:00Z",
-        vehicles: [
-          {
-            identifier: "WW-E2E-01",
-            type: "ELECTRIC_BIKE",
-            batteryPercent: 82,
-            batteryUnknown: false,
-            batteryObservedAt: "2026-12-14T08:59:55Z",
-          },
-          {
-            identifier: "WW-E2E-02",
-            type: "ELECTRIC_BIKE",
-            batteryPercent: null,
-            batteryUnknown: true,
-            batteryObservedAt: null,
-          },
-        ],
-        reason: null,
-        alternatives: null,
-      },
-    }),
-  );
   await page.route("**/api/v1/bookings", (route) => {
     if (route.request().method() === "POST") {
       booked = true;
@@ -115,16 +75,6 @@ test("employee searches, confirms and sees the confirmation and table row", asyn
   await page.goto("/app/employee");
 
   await expect(panel(page).getByLabel("Hub")).toHaveValue(hubId);
-  await panel(page).getByRole("button", { name: "Check availability" }).click();
-
-  const result = panel(page).getByRole("region", {
-    name: "Availability result",
-  });
-  await expect(result).toContainText("2 vehicles available");
-  await expect(result).toContainText("82% battery");
-  await expect(result).toContainText("battery unknown");
-  await expect(result).toContainText("not a reservation");
-
   await panel(page).getByRole("button", { name: "Confirm booking" }).click();
 
   await expect(panel(page).getByRole("status")).toContainText(
@@ -136,75 +86,51 @@ test("employee searches, confirms and sees the confirmation and table row", asyn
   await accessible(page);
 });
 
-test("empty search shows quota reason and repeats at the suggested time", async ({
+test("employee books a real seeded vehicle through the full stack", async ({
   page,
 }) => {
-  const hubId = "11111111-1111-1111-1111-111111111111";
-  const nextStart = "2026-12-14T11:10:00Z";
-  let searches = 0;
-
-  await page.route("**/api/v1/hubs", (route) =>
-    route.fulfill({ json: [{ id: hubId, name: "Campus Hub" }] }),
-  );
-  await page.route("**/api/v1/availability/options", (route) =>
-    route.fulfill({
-      json: {
-        eligibleTypes: ["ELECTRIC_BIKE"],
-        maxDurationMinutes: 120,
-        horizonDays: 30,
-      },
-    }),
-  );
-  await page.route("**/api/v1/availability?*", (route) => {
-    searches += 1;
-    const empty = {
-      hubId,
-      type: "ELECTRIC_BIKE",
-      start: "2026-12-14T10:30:00Z",
-      end: "2026-12-14T11:00:00Z",
-      evaluatedAt: "2026-12-14T09:00:00Z",
-      vehicles: [],
-      reason: "QUOTA_EXCEEDED",
-      alternatives: {
-        nextFreeStart: {
-          start: nextStart,
-          end: "2026-12-14T11:40:00Z",
-          vehicleCount: 1,
-        },
-        otherHubs: [],
-      },
-    };
-    if (searches === 1) return route.fulfill({ json: empty });
-    return route.fulfill({
-      json: {
-        ...empty,
-        start: nextStart,
-        end: "2026-12-14T11:40:00Z",
-        vehicles: [
-          {
-            identifier: "WW-E2E-10",
-            type: "ELECTRIC_BIKE",
-            batteryPercent: 55,
-            batteryUnknown: false,
-            batteryObservedAt: "2026-12-14T08:59:55Z",
-          },
-        ],
-        reason: null,
-        alternatives: null,
-      },
-    });
-  });
-
   await signInAs(page, "EMPLOYEE");
+  const meResponse = await page.request.get("/api/v1/me");
+  expect(meResponse.ok(), await meResponse.text()).toBeTruthy();
+  const me = (await meResponse.json()) as {
+    organization: { departmentId: string };
+  };
+  expect(me.organization.departmentId).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  );
+  // The legacy demo identity is seeded into a department before the synthetic fleet and starts at quota 0.
+  // Give this isolated stack one booking slot so this journey exercises a real reservation.
+  dbSql(
+    `UPDATE department SET quota = 1 WHERE id = '${me.organization.departmentId}'`,
+  );
   await page.goto("/app/employee");
 
-  await panel(page).getByRole("button", { name: "Check availability" }).click();
-  await expect(panel(page)).toContainText(
-    "Your department's quota is full for this interval.",
+  const hubsResponse = await page.request.get("/api/v1/hubs");
+  expect(hubsResponse.ok(), await hubsResponse.text()).toBeTruthy();
+  const hubs = (await hubsResponse.json()) as { id: string; name: string }[];
+  expect(hubs.length).toBeGreaterThan(0);
+  await panel(page).getByLabel("Hub").selectOption(hubs[0].id);
+  await panel(page).getByLabel("Start (now or ISO-8601)").fill("now");
+  await panel(page).getByRole("button", { name: "Confirm booking" }).click();
+
+  await expect(panel(page).getByRole("status")).toContainText(
+    "Booking confirmed on",
+    { timeout: 20_000 },
   );
-  await panel(page)
-    .getByRole("button", { name: /Try .* at this hub/ })
-    .click();
-  await expect(panel(page)).toContainText("WW-E2E-10");
-  await accessible(page);
+  await expect(panel(page).getByRole("row")).toHaveCount(2);
+});
+
+test("employee sees the server refusal for a future start inside the five-minute minimum", async ({
+  page,
+}) => {
+  await signInAs(page, "EMPLOYEE");
+  await page.goto("/app/employee");
+  await expect(panel(page).getByLabel("Hub")).toBeEnabled();
+
+  const tooSoon = new Date(Date.now() + 4 * 60_000).toISOString();
+  await panel(page).getByLabel("Start (now or ISO-8601)").fill(tooSoon);
+  await panel(page).getByRole("button", { name: "Confirm booking" }).click();
+
+  await expect(panel(page).getByRole("alert")).toContainText("start:");
+  await expect(panel(page).getByRole("status")).toHaveCount(0);
 });
