@@ -130,8 +130,16 @@ class PostgresTicketRepository implements TicketRepository {
         });
     }
 
+    /**
+     * Second key of a vehicle's advisory lock. Two vehicles can share it, so anything that takes
+     * several of these locks orders them by this value (XD-17), never by vehicle id.
+     */
+    static int lockKey(UUID vehicleId) {
+        return vehicleId.hashCode();
+    }
+
     private void lock(UUID vehicleId) {
-        jpa.lockVehicle(VEHICLE_LOCK, vehicleId.hashCode());
+        jpa.lockVehicle(VEHICLE_LOCK, lockKey(vehicleId));
     }
 
     private static TicketEventEntity entityOf(TicketEvent event) {

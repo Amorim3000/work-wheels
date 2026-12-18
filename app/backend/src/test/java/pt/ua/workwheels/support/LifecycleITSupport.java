@@ -5,21 +5,34 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.VehicleLifecycleChange;
 import pt.ua.workwheels.fleet.api.VehicleWithdrawn;
+import pt.ua.workwheels.organization.api.TenantContext;
 
 /** Shared steps of the WW-91 integration tests: the real HTTP surface and the stored rows. */
 public abstract class LifecycleITSupport {
@@ -77,6 +90,18 @@ public abstract class LifecycleITSupport {
     @Autowired private Environment environment;
 
     protected final String fleet = TestTokens.fleetManager();
+
+    /** For a test that takes locks itself, in the application's pool and transaction manager. */
+    @Autowired protected JdbcTemplate holder;
+
+    @Autowired protected TransactionTemplate transaction;
+
+    private final ExecutorService pool = Executors.newFixedThreadPool(8);
+
+    @AfterEach
+    void stopThreads() {
+        pool.shutdownNow();
+    }
 
     protected JdbcClient jdbc() {
         return SystemJdbc.client(environment);
@@ -197,5 +222,94 @@ public abstract class LifecycleITSupport {
 
     protected static String read(MockHttpServletResponse response, String path) throws Exception {
         return String.valueOf((Object) JsonPath.read(response.getContentAsString(), path));
+    }
+
+    protected interface Call {
+        MockHttpServletResponse run() throws Exception;
+    }
+
+    /** Takes a lock in another transaction, sees the call wait for it, then commits. */
+    protected MockHttpServletResponse whileHolding(Runnable take, Call call) throws Exception {
+        return whileHolding(take, List.of(call)).getFirst();
+    }
+
+    protected List<MockHttpServletResponse> whileHolding(Runnable take, List<Call> calls)
+            throws Exception {
+        return whileHolding(take, calls, calls.size());
+    }
+
+    /** {@code blocked}: how many of the calls must be seen waiting before the holder ends. */
+    protected List<MockHttpServletResponse> whileHolding(
+            Runnable take, List<Call> calls, int blocked) throws Exception {
+        CompletableFuture<Integer> taken = new CompletableFuture<>();
+        CountDownLatch commit = new CountDownLatch(1);
+        try {
+            Future<?> holding =
+                    pool.submit(() ->
+                            TenantContext.system(() ->
+                                    transaction.execute(status -> {
+                                        take.run();
+                                        taken.complete(
+                                                holder.queryForObject(
+                                                        "SELECT pg_backend_pid()", Integer.class));
+                                        try {
+                                            commit.await(30, TimeUnit.SECONDS);
+                                        } catch (InterruptedException e) {
+                                            Thread.currentThread().interrupt();
+                                        }
+                                        return null;
+                                    })));
+            int holderPid = taken.get(30, TimeUnit.SECONDS);
+            // One at a time: each is waiting on a lock (or done) before the next starts, so the
+            // queue behind the holder is in the order of {@code calls}.
+            List<Future<MockHttpServletResponse>> waiting = new ArrayList<>();
+            for (Call call : calls) {
+                waiting.add(pool.submit(call::run));
+                waitsForTheHolder(
+                        holderPid,
+                        () -> (int) waiting.stream().filter(f -> !f.isDone()).count(),
+                        Duration.ofSeconds(10));
+            }
+            boolean waited = waitsForTheHolder(holderPid, () -> blocked, Duration.ofSeconds(10));
+            commit.countDown();
+            try {
+                holding.get(30, TimeUnit.SECONDS);
+            } catch (java.util.concurrent.ExecutionException e) {
+                // A holder that marked its transaction for rollback ends this way.
+                if (!(e.getCause()
+                        instanceof org.springframework.transaction.UnexpectedRollbackException)) {
+                    throw e;
+                }
+            }
+            assertThat(waited).as("every operation waits for the holder").isTrue();
+            List<MockHttpServletResponse> responses = new ArrayList<>();
+            for (Future<MockHttpServletResponse> response : waiting) {
+                responses.add(response.get(30, TimeUnit.SECONDS));
+            }
+            return responses;
+        } finally {
+            commit.countDown();
+        }
+    }
+
+    private boolean waitsForTheHolder(
+            int holderPid, java.util.function.IntSupplier callers, Duration limit)
+            throws InterruptedException {
+        Instant deadline = Instant.now().plus(limit);
+        while (Instant.now().isBefore(deadline)) {
+            // Blocked by the holder, directly or queued behind another caller it blocks.
+            long blocked =
+                    holder.queryForObject(
+                            "WITH RECURSIVE w(pid) AS (SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))"
+                                    + " UNION SELECT a.pid FROM pg_stat_activity a JOIN w ON w.pid = ANY(pg_blocking_pids(a.pid)))"
+                                    + " SELECT count(*) FROM w",
+                            Long.class,
+                            holderPid);
+            if (blocked >= callers.getAsInt()) {
+                return true;
+            }
+            Thread.sleep(20);
+        }
+        return false;
     }
 }

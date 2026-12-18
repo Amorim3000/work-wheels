@@ -28,6 +28,9 @@ public interface VehicleRepository {
      */
     Optional<Vehicle> findByIdForUpdate(UUID id);
 
+    /** Ids of the pool vehicles that look eligible for allocation now; takes no lock. */
+    List<UUID> idsEligibleForAllocation();
+
     Optional<Vehicle> findByIdentifier(String identifier);
 
     List<Vehicle> findAll();

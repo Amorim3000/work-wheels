@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ class SyntheticDataLoaderIT {
     @Autowired private TransactionTemplate tx;
     @Autowired private pt.ua.workwheels.fleet.api.FleetApi fleet;
     @Autowired private pt.ua.workwheels.fleet.application.VehicleService vehicles;
+    @Autowired private pt.ua.workwheels.fleet.application.VehicleAllocationService allocation;
 
     /**
      * The vehicle table is under row-level security (ADR 0016): direct SQL needs the explicit
@@ -143,6 +145,109 @@ class SyntheticDataLoaderIT {
                     jdbc.sql(
                                     "UPDATE vehicle SET organization_id = ?, current_hub_id = ? WHERE id = ?")
                             .params(owner, hub, moved)
+                            .update());
+        }
+    }
+
+    /**
+     * WW-13 makes it legitimate for a vehicle the seed left in the pool to belong to a client: a
+     * restart keeps it there, also after it is retired and removed (WW-91).
+     */
+    @Test
+    void restartsAfterSeededPoolVehiclesWereAllocatedByTheProduct() {
+        loader.load();
+        // Only the seed's own pool vehicles, so that the allocation picks among them.
+        List<UUID> others =
+                system(() ->
+                        jdbc.sql(
+                                        "UPDATE vehicle SET state = 'RESERVED' WHERE organization_id IS NULL AND state = 'AVAILABLE' AND identifier !~ '^bike-[0-9]{3}$' RETURNING id")
+                                .query(UUID.class)
+                                .list());
+        List<String> restore = List.of();
+        try {
+            var allocated =
+                    TenantContext.system(() ->
+                            allocation.allocate(SyntheticDataset.HOSPITAL, 2, null, "ops.test"));
+            UUID kept = allocated.vehicleIds().getFirst();
+            UUID removed = allocated.vehicleIds().getLast();
+            // The pool as the seed left it: allocated vehicles go back with these statements.
+            restore =
+                    allocated.vehicleIds().stream()
+                            .map(id ->
+                                    "UPDATE vehicle SET state = 'AVAILABLE', active = false, organization_id = NULL WHERE id = '"
+                                            + id
+                                            + "'")
+                            .toList();
+            TenantContext.system(() -> {
+                vehicles.retire(removed, version(removed), "ops.test");
+                vehicles.confirmRemoval(removed, version(removed), "ops.test");
+                return null;
+            });
+            String keptBefore = row(kept);
+            String removedBefore = row(removed);
+
+            loader.load();
+            loader.load();
+
+            assertThat(row(kept))
+                    .isEqualTo(keptBefore)
+                    .startsWith("AVAILABLE/false/" + SyntheticDataset.HOSPITAL + "/-/");
+            assertThat(row(removed)).isEqualTo(removedBefore).startsWith("RETIRED/false/-/-");
+        } finally {
+            restore.forEach(sql -> system(() -> jdbc.sql(sql).update()));
+            others.forEach(id ->
+                    system(() ->
+                            jdbc.sql("UPDATE vehicle SET state = 'AVAILABLE' WHERE id = ?")
+                                    .param(id)
+                                    .update()));
+        }
+    }
+
+    /**
+     * A vehicle that existed before the history (V19) starts with a BASELINE entry, which holds the
+     * organization it had then: allocating it later does not change what dataset it belongs to.
+     */
+    @Test
+    void aVehicleOlderThanTheHistoryKeepsItsOriginWhenAllocated() {
+        UUID id = UUID.randomUUID();
+        String identifier = "seed-baseline-" + id.toString().substring(0, 8);
+        system(() -> {
+            jdbc.sql(
+                            "INSERT INTO vehicle (id, identifier, type, state, version, active) VALUES (?, ?, 'ELECTRIC_BIKE', 'AVAILABLE', 0, false)")
+                    .params(id, identifier)
+                    .update();
+            jdbc.sql(
+                            "INSERT INTO vehicle_attribute (vehicle_id, attribute_name, attribute_value) VALUES (?, 'model', 'M')")
+                    .param(id)
+                    .update();
+            jdbc.sql(
+                            "INSERT INTO vehicle_lifecycle_change (vehicle_id, vehicle_version, changed_at, actor_kind, cause, to_state, to_active)"
+                                    + " VALUES (?, 0, now(), 'SYSTEM', 'BASELINE', 'AVAILABLE', false)")
+                    .param(id)
+                    .update();
+            // What the allocation writes, for this one vehicle.
+            jdbc.sql("UPDATE vehicle SET organization_id = ?, version = 1 WHERE id = ?")
+                    .params(SyntheticDataset.HOSPITAL, id)
+                    .update();
+            return jdbc.sql(
+                            "INSERT INTO vehicle_lifecycle_change (vehicle_id, vehicle_version, organization_id, changed_at, actor_kind, cause, from_state, to_state, from_active, to_active)"
+                                    + " VALUES (?, 1, ?, now(), 'SYSTEM', 'ALLOCATED', 'AVAILABLE', 'AVAILABLE', false, false)")
+                    .params(id, SyntheticDataset.HOSPITAL)
+                    .update();
+        });
+        var attributes = java.util.Map.of("model", "M");
+
+        try {
+            register(identifier, attributes, null);
+
+            assertThatThrownBy(() -> register(identifier, attributes, SyntheticDataset.HOSPITAL))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(identifier);
+        } finally {
+            system(() ->
+                    jdbc.sql(
+                                    "UPDATE vehicle SET organization_id = NULL, state = 'RESERVED' WHERE id = ?")
+                            .param(id)
                             .update());
         }
     }

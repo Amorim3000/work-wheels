@@ -1,5 +1,6 @@
 package pt.ua.workwheels.fleet.adapter.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import pt.ua.workwheels.api.Problems;
+import pt.ua.workwheels.fleet.domain.AllocationRefusedException;
 import pt.ua.workwheels.fleet.domain.VehicleHasUnresolvedTicketsException;
 import pt.ua.workwheels.fleet.domain.VehicleIdentifierTakenException;
 import pt.ua.workwheels.fleet.domain.VehicleLifecycleConflictException;
@@ -22,7 +24,8 @@ import pt.ua.workwheels.fleet.domain.VehicleVersionConflictException;
 /**
  * RFC 9457 Problem Details (see {@link Problems}); validation adds the `fields` extension member.
  */
-@RestControllerAdvice(assignableTypes = VehicleController.class)
+@RestControllerAdvice(
+        assignableTypes = {VehicleController.class, VehicleAllocationController.class})
 class VehicleExceptionHandler {
     @ExceptionHandler(VehicleValidationException.class)
     ResponseEntity<ProblemDetail> validation(VehicleValidationException e) {
@@ -79,9 +82,51 @@ class VehicleExceptionHandler {
                 "The vehicle was changed by someone else; reload and retry");
     }
 
+    @ExceptionHandler(AllocationRefusedException.class)
+    ResponseEntity<ProblemDetail> allocationRefused(AllocationRefusedException e) {
+        ProblemDetail problem =
+                switch (e) {
+                    case AllocationRefusedException.UnknownOrganization unknown ->
+                            Problems.of(
+                                    HttpStatus.NOT_FOUND, "ORGANIZATION_NOT_FOUND", e.getMessage());
+                    case AllocationRefusedException.BeyondCapacity full -> {
+                        ProblemDetail p =
+                                Problems.of(
+                                        HttpStatus.CONFLICT,
+                                        "HUB_CAPACITY_BELOW_FLEET",
+                                        e.getMessage());
+                        p.setProperty("sumEffectiveCapacity", full.sumEffectiveCapacity());
+                        p.setProperty("allocatedVehicles", full.allocatedVehicles());
+                        p.setProperty("requested", full.requested());
+                        yield p;
+                    }
+                    case AllocationRefusedException.CountChanged changed -> {
+                        ProblemDetail p =
+                                Problems.of(
+                                        HttpStatus.CONFLICT, "ALLOCATION_CHANGED", e.getMessage());
+                        p.setProperty("allocatedVehicles", changed.allocatedVehicles());
+                        yield p;
+                    }
+                    case AllocationRefusedException.NotEnoughVehicles shortage -> {
+                        ProblemDetail p =
+                                Problems.of(
+                                        HttpStatus.CONFLICT,
+                                        "INSUFFICIENT_VEHICLES",
+                                        e.getMessage());
+                        p.setProperty("available", shortage.available());
+                        yield p;
+                    }
+                };
+        return ResponseEntity.status(problem.getStatus()).body(problem);
+    }
+
     /** A malformed id cannot name an existing vehicle. */
     @ExceptionHandler({VehicleNotFoundException.class, MethodArgumentTypeMismatchException.class})
-    ResponseEntity<ProblemDetail> notFound(RuntimeException e) {
+    ResponseEntity<ProblemDetail> notFound(RuntimeException e, HttpServletRequest request) {
+        // The only id in the allocation path is the organization's.
+        if (request.getRequestURI().endsWith("/vehicle-allocations")) {
+            return error(HttpStatus.NOT_FOUND, "ORGANIZATION_NOT_FOUND", "Organization not found");
+        }
         return error(HttpStatus.NOT_FOUND, "VEHICLE_NOT_FOUND", "Vehicle not found");
     }
 

@@ -264,6 +264,19 @@ Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #114, asked b
 | W91-F-07 | A retired, still allocated vehicle can be placed at a hub | not changed: WW-105 behaviour, open question | pending |
 | W91-F-08 | A telemetry fault reading can fail and be redelivered when a lifecycle operation overlaps it | not changed, documented in the handoff | pending |
 
+## 15. WW-13 implementation (2026-12-12)
+
+Claude Code (Sonnet 5.5) wrote the code, tests and documents of PR #116, asked by the implementer, on a specification and plan that were still not approved (§2.3). Four read-only subagents (architecture, concurrency, security, test quality) and one Codex review checked it. Nothing here is a human approval; every disposition stays **pending**.
+
+| ID | Finding | Outcome | Disposition |
+|---|---|---|---|
+| W13-F-01 | Pick order is the maintenance lock key, not the vehicle id of FR-006 (Codex, P2; also test review) | code kept, because id order can deadlock unless the whole pool is locked; spec amended and marked not approved | pending |
+| W13-F-02 | The allocation panel lost its figures when the selection changed while a request was in flight | fixed with a failing test first | pending |
+| W13-F-03 | Weak tests: a rollback check that could pass for another failure, no positive visibility check, a deadlock test without a controlled order | tightened | pending |
+| W13-F-04 | Comments and a contract still said "ascending id" for vehicle locks | corrected | pending |
+| W13-F-05 | A vehicle returning to the pool during a waiting request is not counted; a request of thousands of vehicles would exhaust the lock table | not changed, documented | pending |
+| W13-F-06 | Design cases not executed: allocation against initial placement, mixed-load lock watch | not done, listed in traceability | pending |
+
 ## 14. WW-26 self-review (2026-12-07)
 
 Claude Code (Sonnet 5.5, one agent in its own worktree) wrote WW-26 (fleet operator dashboard) on branch `WW-26-operator-fleet-dashboard` (renamed from `WW-26-operator-dashboard` by the coordinator), from the WW-116 head. The owner delegated the open choices ("pick what you find most fit, but make it easy to change later"); they are decisions W26-D1 to W26-D12 in `specs/WW-26-operator-dashboard/spec.md`, none confirmed by the Product Owner. The findings below come from the author's own review of its diff, not from an independent reviewer; the independent review is still to be done. Nothing here is approved: dispositions stay **pending** until a person decides. No push, no merge, no Jira change, no Xray result.

@@ -130,6 +130,14 @@ public record Vehicle(
     }
 
     /**
+     * WW-13 (FR-004): in the operator's pool and {@code AVAILABLE}, whatever its {@code active}
+     * flag. Unresolved tickets (FR-014) are maintenance's answer, asked separately.
+     */
+    public boolean eligibleForAllocation() {
+        return organizationId == null && state == VehicleState.AVAILABLE;
+    }
+
+    /**
      * WW-91 (FR-001, FR-002): sets the flag and nothing else. A repeat returns this instance, as
      * every lifecycle operation that has nothing to change.
      */
