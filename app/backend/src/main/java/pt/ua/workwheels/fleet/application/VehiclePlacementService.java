@@ -147,7 +147,13 @@ class VehiclePlacementService implements VehicleHubs {
         Optional<Vehicle> locked = lockVehicle(vehicleId);
         if (locked.isEmpty()) return ReservationOutcome.VEHICLE_NOT_FOUND;
         Vehicle before = locked.get();
-        if (before.state() != VehicleState.RESERVED) return ReservationOutcome.NOT_APPLICABLE;
+        // A refusal is a value, never an exception (contracts/fleet-vehicle-effects.md): a reserved
+        // vehicle may have been deactivated while the start waited for its deposit.
+        if (before.state() != VehicleState.RESERVED
+                || !before.active()
+                || before.organizationId() == null
+                || before.currentHubId() == null
+                || before.relocatingToHubId() != null) return ReservationOutcome.NOT_APPLICABLE;
         recordChange(
                 before, vehicles.update(before.leaveHubForTrip()), LifecycleCause.TRIP_STARTED);
         return ReservationOutcome.APPLIED;
