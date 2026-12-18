@@ -7,8 +7,8 @@
 //     k6 run --summary-export=k6-summary.json app/load/k6-dashboards.js
 // WW-24 adds GET /api/v1/department-usage, with and without a period, when CLIENT_TOKENS holds one client manager token
 // per organization (comma-separated; SLO5 population: 3 organizations, 6 departments, 60 vehicles, 10,000 bookings).
-// A target whose usage sections are unavailable is refused; ALLOW_UNAVAILABLE=1 measures the request path alone, which
-// says nothing about SLO5.
+// While booking does not exist its sections are unavailable and the run is refused: ALLOW_UNAVAILABLE=1 measures the
+// request path alone, which says nothing about SLO5.
 // A run on a developer machine is a local measurement, not the reference environment of doc/content/qa/slo-and-load.md.
 // The access token is short-lived: keep the run shorter than its lifetime, or the failed-request threshold fails.
 import http from 'k6/http';
@@ -23,7 +23,10 @@ const TICKETS = '/api/v1/dashboard/tickets';
 const CLIENT_TOKENS = (__ENV.CLIENT_TOKENS || '').split(',').filter((t) => t);
 const day = (offset) => new Date(Date.now() + offset * 24 * 3600 * 1000).toISOString().slice(0, 10);
 const USAGE = [['usage', '/api/v1/department-usage'], ['usage_period', `/api/v1/department-usage?from=${day(-90)}&to=${day(0)}`]];
-const params = (name, filter, token = TOKEN) => ({ headers: { Authorization: `Bearer ${token}` }, tags: { name, filter } });
+const params = (name, filter, token = TOKEN) => ({
+  headers: { Authorization: `Bearer ${token}` },
+  tags: filter ? { name, filter } : { name },
+});
 const usageThresholds = Object.fromEntries(
   (CLIENT_TOKENS.length ? USAGE : []).flatMap(([name]) => [
     [`http_req_duration{name:${name}}`, ['p(95)<800']],
@@ -63,12 +66,6 @@ export function setup() {
   if (clients.length < MIN_ORGS) {
     exec.test.abort(`The fleet dashboard offers ${clients.length} client organizations, at least ${MIN_ORGS} are needed. No measurement taken.`);
   }
-  for (const token of CLIENT_TOKENS) {
-    const probe = http.get(`${BASE}${USAGE[0][1]}`, params('probe', 'none', token));
-    if (probe.status !== 200) exec.test.abort(`Department usage returned ${probe.status}. No measurement taken.`);
-    const complete = probe.json('current.available') && probe.json('historical.available');
-    if (!complete && !__ENV.ALLOW_UNAVAILABLE) exec.test.abort('Department usage has unavailable sections. No measurement taken.');
-  }
   console.log(`target: ${clients.length} organizations, ${types.length} vehicle types, ${body.total} vehicles`);
   return { clients, types };
 }
@@ -86,6 +83,12 @@ function fleetQuery({ clients, types }) {
     default:
       return ['none', ''];
   }
+  for (const token of CLIENT_TOKENS) {
+    const probe = http.get(`${BASE}${USAGE[0][1]}`, params('probe', token));
+    if (probe.status !== 200) exec.test.abort(`Department usage returned ${probe.status}. No measurement taken.`);
+    const complete = probe.json('current.available') && probe.json('historical.available');
+    if (!complete && !__ENV.ALLOW_UNAVAILABLE) exec.test.abort('Department usage has unavailable sections. No measurement taken.');
+  }
 }
 
 export default function (data) {
@@ -95,7 +98,7 @@ export default function (data) {
   if (CLIENT_TOKENS.length) {
     const token = CLIENT_TOKENS[exec.vu.idInTest % CLIENT_TOKENS.length];
     for (const [name, path] of USAGE) {
-      check(http.get(`${BASE}${path}`, params(name, 'none', token)), { [`${name} 200`]: (r) => r.status === 200 });
+      check(http.get(`${BASE}${path}`, params(name, undefined, token)), { [`${name} 200`]: (r) => r.status === 200 });
     }
   }
   sleep(1); // one user reads both, then looks at them

@@ -6,9 +6,10 @@ import pt.ua.workwheels.maintenance.application.TicketView;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 
 /**
- * {@code timeLeftSeconds}, {@code nearDeadline} and {@code vehicleIdentifier} are filled for the
- * operator list; they are null in the answers to open and assign. {@code outcome} is set only in
- * the answer to open.
+ * A ticket as the operator sees it. Every answer (list, open, assign, status change) is built from
+ * a {@link TicketView}, so {@code vehicleIdentifier}, {@code timeLeftSeconds} and {@code
+ * nearDeadline} are always filled (WW-240); {@code vehicleIdentifier} is null only if the vehicle
+ * no longer exists. {@code outcome} is set only in the answer to open.
  */
 record TicketResponse(
         UUID id,
@@ -45,26 +46,6 @@ record TicketResponse(
                 nearDeadline,
                 version,
                 outcome);
-    }
-
-    static TicketResponse of(Ticket t) {
-        return new TicketResponse(
-                t.id(),
-                t.vehicleId(),
-                null,
-                t.kind().name(),
-                t.priority().name(),
-                t.blocking(),
-                t.faultCategory(),
-                t.description(),
-                t.status().name(),
-                t.assigneeSubject(),
-                t.createdAt(),
-                t.deadline(),
-                null,
-                null,
-                t.version(),
-                null);
     }
 
     static TicketResponse of(TicketView view) {

@@ -1,8 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
+import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
+import { AllocationPanel } from "./Allocation";
 import { Bookings } from "./Bookings";
 import { Trips } from "./Trips";
+import { useBusy } from "../useBusy";
 import { DepartmentsPanel } from "./Departments";
 import { DepartmentUsagePanel } from "./DepartmentUsage";
 import { useNav } from "../nav";
@@ -15,9 +18,6 @@ import { isPlainClick } from "../links";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
-import { useBusy } from "../useBusy";
-import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
-import { AllocationPanel } from "./Allocation";
 import { FaultReportForm } from "./FaultReport";
 
 interface Org {
@@ -341,9 +341,8 @@ function FleetRoleTargets() {
 }
 
 export function FleetArea() {
-  const { orgs, error: orgsError, reload } = useOrgs();
   const { go } = useNav();
-  const { hasRole } = useSession();
+  const { orgs, error: orgsError, reload } = useOrgs();
   // While a vehicle save is in flight the side menu is held: leaving the section would drop its answer.
   const [saving, setSaving] = useState(false);
   // The organization being set up (created, allocated to): kept across the sections that act on it.
@@ -407,7 +406,10 @@ export function FleetArea() {
                   setChosen(id);
                   go("/app/fleet/people");
                 }}
-                onHubs={setChosen}
+                onHubs={(id) => {
+                  setChosen(id);
+                  go("/app/fleet/organizations");
+                }}
                 onSavingChange={setSaving}
               />
               <HubsPanel key={`hubs-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
@@ -420,7 +422,12 @@ export function FleetArea() {
           summary: "Invite Client Managers and Technicians. They receive an email to create their account.",
           element: (
             <>
-              <InviteForm roles={["CLIENT_MANAGER", "TECHNICIAN"]} orgs={orgs} initialOrganizationId={chosen} />
+              <InviteForm
+                key={`invite-${chosen}`}
+                roles={["CLIENT_MANAGER", "TECHNICIAN"]}
+                orgs={orgs}
+                initialOrganizationId={chosen}
+              />
               {/* An administrator who is also a fleet manager does this from the account list. */}
               <FleetRoleTargets />
             </>
@@ -430,7 +437,6 @@ export function FleetArea() {
     />
   );
 }
-
 export function ClientArea() {
   const { orgs, error } = useOrgs();
   const [departmentChanges, setDepartmentChanges] = useState(0);

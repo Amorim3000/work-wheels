@@ -10,7 +10,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.api.Membership;
@@ -110,21 +109,12 @@ public class JdbcMembershipService implements MembershipService {
                 .list();
     }
 
-    // A transaction, so the caller's tenant scope applies (row-level security since WW-22).
     @Override
-    @Transactional(readOnly = true)
     public List<Membership> findByRole(Role role) {
-        return jdbc.sql(SELECT_BY_ROLE)
-                .param(role.name())
-                .query((rs, n) ->
-                        new Membership(
-                                rs.getString("subject"),
-                                Role.valueOf(rs.getString("role")),
-                                rs.getObject("organization_id", UUID.class),
-                                rs.getObject("department_id", UUID.class),
-                                rs.getString("organization_name"),
-                                rs.getString("department_name")))
-                .list();
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return selectByRole(SELECT_BY_ROLE, role);
+        }
+        return inSystemScope(() -> selectByRole(SELECT_BY_ROLE, role));
     }
 
     /**
@@ -136,13 +126,13 @@ public class JdbcMembershipService implements MembershipService {
     @Override
     public List<Membership> findOperatorMembersByRole(Role role) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            return selectOperatorMembersByRole(role);
+            return selectByRole(SELECT_OPERATOR_BY_ROLE, role);
         }
-        return inSystemScope(() -> selectOperatorMembersByRole(role));
+        return inSystemScope(() -> selectByRole(SELECT_OPERATOR_BY_ROLE, role));
     }
 
-    private List<Membership> selectOperatorMembersByRole(Role role) {
-        return jdbc.sql(SELECT_OPERATOR_BY_ROLE)
+    private List<Membership> selectByRole(String sql, Role role) {
+        return jdbc.sql(sql)
                 .param(role.name())
                 .query((rs, n) ->
                         new Membership(

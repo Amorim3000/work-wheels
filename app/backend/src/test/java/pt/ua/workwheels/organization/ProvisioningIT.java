@@ -688,33 +688,6 @@ class ProvisioningIT {
                 .hasMessageContaining("fk_membership_account");
     }
 
-    /**
-     * The technician picker ({@code GET /api/v1/technicians}) and the assignment check call this
-     * outside any transaction. Since V16 the membership table has row-level security, so a read
-     * without a tenant scope sees no rows: every technician was refused with NOT_A_TECHNICIAN (e2e
-     * run 50033845003 on #110).
-     */
-    @Test
-    void operatorMembersByRoleAreFoundWhenCalledOutsideATransaction() {
-        String operatorTech = "op-tech-notx-" + suffix;
-        UUID operator =
-                jdbc.sql("SELECT id FROM organization WHERE kind = 'OPERATOR'")
-                        .query(UUID.class)
-                        .single();
-        account(operatorTech);
-        jdbc.sql(
-                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
-                .params(operatorTech, operator)
-                .update();
-
-        assertThat(memberships.findOperatorMembersByRole(Role.TECHNICIAN))
-                .extracting(m -> m.subject())
-                .contains(operatorTech);
-        assertThat(memberships.findOperatorMembersByRole(Role.CLIENT_MANAGER))
-                .extracting(m -> m.subject())
-                .doesNotContain(managerA);
-    }
-
     @Test
     void operatorMembersByRoleLeaveOutDeactivatedTechnicians() {
         // A client organization can no longer hold a technician at all (WW-22, V17), so what the
@@ -744,6 +717,68 @@ class ProvisioningIT {
                                 memberships.findByRole(Role.TECHNICIAN)))) {
             assertThat(found).extracting(m -> m.subject()).contains(active).doesNotContain(gone);
         }
+    }
+
+    /**
+     * The technician picker ({@code GET /api/v1/technicians}) and the assignment check call this
+     * outside any transaction. Since V16 the membership table has row-level security, so a read
+     * without a tenant scope sees no rows: every technician was refused with NOT_A_TECHNICIAN (e2e
+     * run 50033845003 on #110).
+     */
+    @Test
+    void operatorMembersByRoleAreFoundWhenCalledOutsideATransaction() {
+        String operatorTech = "op-tech-notx-" + suffix;
+        UUID operator =
+                jdbc.sql("SELECT id FROM organization WHERE kind = 'OPERATOR'")
+                        .query(UUID.class)
+                        .single();
+        account(operatorTech);
+        jdbc.sql(
+                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
+                .params(operatorTech, operator)
+                .update();
+
+        assertThat(memberships.findOperatorMembersByRole(Role.TECHNICIAN))
+                .extracting(m -> m.subject())
+                .contains(operatorTech);
+        assertThat(memberships.findOperatorMembersByRole(Role.CLIENT_MANAGER))
+                .extracting(m -> m.subject())
+                .doesNotContain(managerA);
+    }
+
+    @Test
+    void operatorMembersByRoleExcludeTheSameRoleInAClientOrganization() {
+        String operatorTech = "op-tech-" + suffix;
+        String clientTech = "client-tech-" + suffix;
+        UUID operator =
+                jdbc.sql("SELECT id FROM organization WHERE kind = 'OPERATOR'")
+                        .query(UUID.class)
+                        .single();
+        account(operatorTech);
+        jdbc.sql(
+                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
+                .params(operatorTech, operator)
+                .update();
+        account(clientTech);
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        "INSERT INTO membership (subject, role, organization_id) VALUES (?, 'TECHNICIAN', ?)")
+                                .params(clientTech, clientA)
+                                .update())
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+        system(() -> {
+            assertThat(memberships.findOperatorMembersByRole(Role.TECHNICIAN))
+                    .extracting(m -> m.subject())
+                    .contains(operatorTech);
+            assertThat(memberships.findOperatorMembersByRole(Role.CLIENT_MANAGER))
+                    .extracting(m -> m.subject())
+                    .doesNotContain(managerA);
+            assertThat(memberships.findByRole(Role.CLIENT_MANAGER))
+                    .extracting(m -> m.subject())
+                    .contains(managerA);
+            return null;
+        });
     }
 
     @Test

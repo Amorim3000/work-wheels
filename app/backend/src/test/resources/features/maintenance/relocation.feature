@@ -6,7 +6,7 @@ Feature: Relocate a vehicle between two hubs of its organization
     Given an organization with hub "North" of 10 places and hub "South" of 2 places
     And an available vehicle parked at "North"
 
-  @REQ_WW-33 @AC1 @TEST_pending
+  @REQ_WW-33 @AC1 @TEST_WW-233
   Scenario: The fleet manager opens a relocation and assigns it
     When the fleet manager creates a relocation from "North" to "South"
     Then the relocation response status is 201
@@ -15,7 +15,7 @@ Feature: Relocate a vehicle between two hubs of its organization
     When the fleet manager assigns the relocation to the technician
     Then the relocation ticket is "ASSIGNED"
 
-  @REQ_WW-33 @AC2 @TEST_pending @pending_po
+  @REQ_WW-33 @AC2 @TEST_WW-234 @pending_po
   Scenario: Starting the relocation frees the origin and leaves the destination as it was
     Given the relocation from "North" to "South" is assigned
     When the technician starts the relocation
@@ -24,7 +24,7 @@ Feature: Relocate a vehicle between two hubs of its organization
     And hub "North" holds 0 vehicles
     And hub "South" holds 0 vehicles
 
-  @REQ_WW-33 @AC3 @TEST_pending @pending_po
+  @REQ_WW-33 @AC3 @TEST_WW-235 @pending_po
   Scenario: Completing the relocation occupies the destination
     Given the relocation from "North" to "South" is in progress
     When the technician completes the relocation
@@ -33,7 +33,7 @@ Feature: Relocate a vehicle between two hubs of its organization
     And the vehicle is at "South"
     And hub "South" holds 1 vehicles
 
-  @REQ_WW-33 @AC3 @TEST_pending @pending_po
+  @REQ_WW-33 @AC3 @TEST_WW-235 @pending_po
   Scenario: A full destination keeps the relocation in progress until a place is free
     Given the relocation from "North" to "South" is in progress
     And hub "South" has 2 other vehicles
@@ -46,7 +46,7 @@ Feature: Relocate a vehicle between two hubs of its organization
     Then the relocation ticket is "RESOLVED"
     And hub "South" holds 2 vehicles
 
-  @REQ_WW-33 @AC5 @TEST_pending
+  @REQ_WW-33 @AC5 @TEST_WW-237
   Scenario: Completing twice moves the vehicle once
     Given the relocation from "North" to "South" is in progress
     When the technician completes the relocation
@@ -54,7 +54,7 @@ Feature: Relocate a vehicle between two hubs of its organization
     Then the relocation response status is 200
     And hub "South" holds 1 vehicles
 
-  @REQ_WW-33 @AC4 @TEST_pending
+  @REQ_WW-33 @AC4 @TEST_WW-236
   Scenario Outline: A vehicle that is not available is not relocated
     Given the vehicle's state is "<state>"
     When the fleet manager creates a relocation from "North" to "South"

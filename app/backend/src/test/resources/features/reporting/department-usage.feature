@@ -10,7 +10,7 @@ Feature: Department usage against quota
   Background:
     Given the client organizations "Usage Org" and "Usage B" exist
 
-  @TEST_pending
+  @TEST_WW-225
   Scenario: A section without a source is unavailable, never zero
     Given I am signed in as a client manager of "Usage Org"
     When I ask for the department usage
@@ -18,7 +18,7 @@ Feature: Department usage against quota
     And the current usage is unavailable without numbers
     And the historical usage is available and lists no department
 
-  @TEST_pending
+  @TEST_WW-226
   Scenario Outline: Only a client manager may ask
     Given I am signed in as <caller>
     When I ask for the department usage
@@ -27,6 +27,6 @@ Feature: Department usage against quota
     Examples:
       | caller                   | status |
       | a platform admin only    | 403    |
-      | a technician             | 403    |
+      | an operator technician   | 403    |
       | an employee of "Usage B" | 403    |
       | an anonymous caller      | 401    |

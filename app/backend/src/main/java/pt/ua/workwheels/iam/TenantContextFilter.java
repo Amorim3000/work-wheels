@@ -54,16 +54,14 @@ class TenantContextFilter extends OncePerRequestFilter {
         // the request.
         scope.map(Scope::organizationId)
                 .ifPresent(id -> request.setAttribute(ReportingAccess.CALLER_ORGANIZATION, id));
-        String requestUri = request.getRequestURI();
-        if (requestUri.contains("/api/v1/reporting/")) {
+        if (request.getRequestURI().contains("/api/v1/reporting/")) {
             reportingAccessOf(authentication)
                     .ifPresent(access -> request.setAttribute(ReportingAccess.ATTRIBUTE, access));
         }
-        if (requestUri.equals("/api/v1/department-usage")) {
+        if (request.getRequestURI().equals("/api/v1/department-usage")) {
             managedOrganizationOf(authentication)
-                    .ifPresent(organizationId ->
-                            request.setAttribute(
-                                    ReportingAccess.MANAGED_ORGANIZATION, organizationId));
+                    .ifPresent(
+                            id -> request.setAttribute(ReportingAccess.MANAGED_ORGANIZATION, id));
         }
         if (scope.isEmpty()) {
             chain.doFilter(request, response);
@@ -92,25 +90,17 @@ class TenantContextFilter extends OncePerRequestFilter {
                 || authorities.contains(Role.ADMIN.authority())) {
             return Optional.of(new ReportingAccess(true, null));
         }
-        if (!authorities.contains(Role.CLIENT_MANAGER.authority())) {
-            return Optional.empty();
-        }
-        return memberships
-                .findBySubjectAndRole(Identity.subject(authentication), Role.CLIENT_MANAGER)
-                .map(Membership::organizationId)
+        return managedOrganizationOf(authentication)
                 .map(organizationId -> new ReportingAccess(false, organizationId));
     }
 
+    /** The organization of the caller's Client Manager membership, only with that authority. */
     private Optional<UUID> managedOrganizationOf(Authentication authentication) {
         if (authentication == null
                 || !authentication.isAuthenticated()
-                || !(authentication.getPrincipal() instanceof ClaimAccessor)) {
-            return Optional.empty();
-        }
-        boolean isClientManager =
-                authentication.getAuthorities().stream()
-                        .anyMatch(a -> Role.CLIENT_MANAGER.authority().equals(a.getAuthority()));
-        if (!isClientManager) {
+                || !(authentication.getPrincipal() instanceof ClaimAccessor)
+                || authentication.getAuthorities().stream()
+                        .noneMatch(a -> Role.CLIENT_MANAGER.authority().equals(a.getAuthority()))) {
             return Optional.empty();
         }
         return memberships

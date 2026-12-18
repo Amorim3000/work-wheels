@@ -33,7 +33,6 @@ import pt.ua.workwheels.support.HubFixtures;
 import pt.ua.workwheels.support.TestTokens;
 import pt.ua.workwheels.telemetry.application.TelemetryMetrics;
 import pt.ua.workwheels.telemetry.application.TelemetryService;
-import pt.ua.workwheels.telemetry.domain.FaultOutbox;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
@@ -73,8 +72,8 @@ public class HubSteps {
             TransactionTemplate tx,
             FleetApi fleet,
             LatestTelemetryStore store,
-            FaultOutbox outbox,
-            TelemetryMetrics metrics) {
+            TelemetryMetrics metrics,
+            pt.ua.workwheels.telemetry.domain.FaultOutbox faults) {
         this.api = api;
         this.fx = new HubFixtures(jdbc, tx);
         // The MQTT consumer is off in tests; the same ingestion service the consumer calls is built
@@ -83,7 +82,7 @@ public class HubSteps {
                 new TelemetryService(
                         fleet,
                         store,
-                        outbox,
+                        faults,
                         metrics,
                         Clock.systemUTC(),
                         Duration.ofMinutes(5),
@@ -164,9 +163,10 @@ public class HubSteps {
             Pattern.compile("(a client manager|an employee) of \"([^\"]*)\"");
 
     @Given(
-            "^I am signed in as (a platform admin only|an anonymous caller|(?:a client manager|an employee) of \"[^\"]*\")$")
+            "^I am signed in as (an operator technician|a platform admin only|an anonymous caller|(?:a client manager|an employee) of \"[^\"]*\")$")
     public void signedInAs(String who) {
         switch (who) {
+            case "an operator technician" -> api.signInWithToken(TestTokens.technician());
             case "a platform admin only" -> api.signInWithToken(TestTokens.admin());
             case "an anonymous caller" -> api.signInWithToken(null);
             default -> {

@@ -6,8 +6,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Caller-scoped vehicle facts for booking and availability. Lock methods join the caller's
- * transaction and tenant scope; they never switch to fleet's system scope.
+ * Caller-scoped vehicle reads and ascending {@code FOR NO KEY UPDATE} locks for availability and
+ * booking (WW-30 A1/A8). Lock methods join the caller's transaction and tenant scope; they never
+ * switch to fleet's system scope.
  */
 public interface HubVehicles {
     /** Read-only fresh facts for vehicles of this type in the hub's organization. */

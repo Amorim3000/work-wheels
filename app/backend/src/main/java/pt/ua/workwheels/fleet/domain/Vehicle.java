@@ -308,7 +308,8 @@ public record Vehicle(
         return organizationId != null
                 && currentHubId == null
                 && relocatingToHubId == null
-                && state != VehicleState.IN_USE;
+                && state != VehicleState.IN_USE
+                && state != VehicleState.RETIRED;
     }
 
     /**

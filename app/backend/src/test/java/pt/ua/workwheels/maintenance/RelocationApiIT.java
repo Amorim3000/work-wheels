@@ -497,4 +497,20 @@ class RelocationApiIT {
         assertThat(removal.status()).as(removal.body()).isEqualTo(409);
         assertThat(f.row(bike).organization()).isEqualTo(f.org);
     }
+
+    @Test
+    void retireIsRefusedWhileARelocationIsOpenBeforeStart() {
+        UUID bike = f.parked();
+        String ticket = f.assigned(bike);
+
+        Answer beforeStart =
+                f.send(post("/api/v1/vehicles/" + bike + "/retire"), f.manager, "{\"version\":0}");
+        assertThat(beforeStart.status()).as(beforeStart.body()).isEqualTo(409);
+
+        assertThat(f.start(ticket).status()).isEqualTo(200);
+        assertThat(f.complete(ticket).status()).isEqualTo(200);
+        Answer afterComplete =
+                f.send(post("/api/v1/vehicles/" + bike + "/retire"), f.manager, "{\"version\":2}");
+        assertThat(afterComplete.status()).as(afterComplete.body()).isEqualTo(200);
+    }
 }

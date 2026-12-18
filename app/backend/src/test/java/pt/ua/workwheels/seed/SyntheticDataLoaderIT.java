@@ -464,12 +464,24 @@ class SyntheticDataLoaderIT {
     @Test
     void vehiclesAddedLaterBelowTheMarginDoNotStopTheLoad() {
         // CI 2026-12-11: other tests allocate vehicles to the seeded Hospital. 70 places for 48 + 6
-        // is under the 0.75 margin (a warning), not under BR23, so the seed must still load. The
-        // database is shared: vehicles left by other tests count towards those 54.
+        // is under the 0.75 margin (a warning), not under BR23, so the seed must still load.
         loader.load();
+        // Other ITs share this database and leave vehicles in the Hospital (CI 2026-12-18: 65
+        // present,
+        // six more broke BR23). Add up to six, never past the places: the property under test is
+        // that
+        // vehicles within BR23 never stop the load, whatever the other classes left behind.
+        long free =
+                count(
+                        "SELECT (SELECT sum(coalesce(rule_capacity, physical_capacity)) FROM hub WHERE organization_id = '"
+                                + SyntheticDataset.HOSPITAL
+                                + "') - (SELECT count(*) FROM vehicle WHERE organization_id = '"
+                                + SyntheticDataset.HOSPITAL
+                                + "')");
+        assertThat(free).as("free Hospital places before the extra vehicles").isPositive();
         java.util.List<UUID> extra = new java.util.ArrayList<>();
         try {
-            for (long i = hospitalVehicles(); i < 54; i++) {
+            for (int i = 0; i < Math.min(6, free); i++) {
                 UUID id = UUID.randomUUID();
                 extra.add(id);
                 system(() ->
@@ -479,20 +491,11 @@ class SyntheticDataLoaderIT {
                                 .params(id, "extra-" + id, SyntheticDataset.HOSPITAL)
                                 .update());
             }
-            assertThat(hospitalVehicles()).isBetween(54L, 70L);
             assertThatCode(loader::load).doesNotThrowAnyException();
         } finally {
             extra.forEach(id ->
                     system(() -> jdbc.sql("DELETE FROM vehicle WHERE id = ?").param(id).update()));
         }
-    }
-
-    private long hospitalVehicles() {
-        return system(() ->
-                jdbc.sql("SELECT count(*) FROM vehicle WHERE organization_id = ?")
-                        .param(SyntheticDataset.HOSPITAL)
-                        .query(Long.class)
-                        .single());
     }
 
     @Test

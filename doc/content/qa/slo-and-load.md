@@ -29,9 +29,7 @@ Counted as failed: network errors and any HTTP status other than 200, 201, 409 a
 
 ### SLO5: dashboard endpoints
 
-`app/load/k6-dashboards.js` (Jira WW-164, WW-165) reads `GET /api/v1/dashboard/fleet` and `GET /api/v1/dashboard/tickets` with 25 users and fails above p95 800 ms. The dashboards belong to the fleet manager, a platform role, so the mixed-organization load is in the traffic: one fleet read in three is unfiltered, one is filtered by a client organization (cycling through the `clientOptions` the target returns) and one by vehicle type. `setup()` aborts if either endpoint does not answer `200` or the target offers fewer than `MIN_ORGS` (default 2) client organizations; `count>0` thresholds fail a run in which either endpoint, or the organization-filtered read, received no request.
-
-With `CLIENT_TOKENS` the script also reads `GET /api/v1/department-usage`, with and without a period (WW-24).
+`app/load/k6-dashboards.js` (Jira WW-164, WW-165) reads `GET /api/v1/dashboard/fleet` and `GET /api/v1/dashboard/tickets` with 25 users and fails above p95 800 ms. The dashboards belong to the fleet manager, a platform role, so the mixed-organization load is in the traffic: one fleet read in three is unfiltered, one is filtered by a client organization (cycling through the `clientOptions` the target returns) and one by vehicle type. `setup()` aborts if either endpoint does not answer `200` or the target offers fewer than `MIN_ORGS` (default 2) client organizations; `count>0` thresholds fail a run in which either endpoint, or the organization-filtered read, received no request. With `CLIENT_TOKENS` it also reads `GET /api/v1/department-usage`, with and without a period (WW-24).
 
 The server side of the same window is read from WW-117's SLO buckets of `http_server_requests_seconds`. With Prometheus scraping the backend:
 

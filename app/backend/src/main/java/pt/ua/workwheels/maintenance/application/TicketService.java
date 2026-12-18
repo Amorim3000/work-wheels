@@ -165,18 +165,30 @@ public class TicketService implements TicketSummaryQuery {
         unresolved.sort(TicketOrder.forTechnician());
         Map<UUID, String> identifiers = new HashMap<>();
         return unresolved.stream()
-                .map(t -> {
-                    String identifier =
-                            identifiers.computeIfAbsent(
-                                    t.vehicleId(),
-                                    id ->
-                                            fleet.findById(id)
-                                                    .map(VehicleSnapshot::identifier)
-                                                    .orElse(null));
-                    Duration timeLeft = Duration.between(now, t.deadline());
-                    return new TicketView(t, identifier, timeLeft, isNearDeadline(t, now));
-                })
+                .map(t ->
+                        viewOf(
+                                t,
+                                identifiers.computeIfAbsent(t.vehicleId(), this::identifierOf),
+                                now))
                 .toList();
+    }
+
+    /**
+     * WW-240: one ticket as the operator list would show it now, for the answers to open, assign
+     * and status change, so every answer carries the same vehicle identifier, time left and
+     * highlight as {@link #listUnresolved()}.
+     */
+    public TicketView view(Ticket ticket) {
+        return viewOf(ticket, identifierOf(ticket.vehicleId()), clock.instant());
+    }
+
+    private TicketView viewOf(Ticket t, String identifier, Instant now) {
+        return new TicketView(
+                t, identifier, Duration.between(now, t.deadline()), isNearDeadline(t, now));
+    }
+
+    private String identifierOf(UUID vehicleId) {
+        return fleet.findById(vehicleId).map(VehicleSnapshot::identifier).orElse(null);
     }
 
     /**

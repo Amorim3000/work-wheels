@@ -2,7 +2,12 @@ package pt.ua.workwheels.fleet.api;
 
 import java.util.UUID;
 
-/** Fresh fleet facts needed by booking assignment; intentionally contains no persistence types. */
+/**
+ * Caller-scoped vehicle projection for availability search and booking assignment (A1/A8);
+ * intentionally contains no persistence types.
+ *
+ * @see HubVehicles
+ */
 public record CandidateVehicle(
         UUID id,
         String identifier,
@@ -12,4 +17,4 @@ public record CandidateVehicle(
         UUID organizationId,
         UUID currentHubId,
         boolean relocating,
-        Long version) {}
+        long version) {}
