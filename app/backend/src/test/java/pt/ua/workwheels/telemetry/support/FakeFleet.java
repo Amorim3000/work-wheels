@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.MaintenanceChange;
 import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.fleet.api.VehicleSnapshot;
 
@@ -51,7 +52,7 @@ public class FakeFleet implements FleetApi {
     }
 
     @Override
-    public boolean releaseFromMaintenance(UUID vehicleId) {
+    public boolean releaseFromMaintenance(UUID vehicleId, MaintenanceChange cause) {
         throw new AssertionError("telemetry must never release a vehicle from maintenance");
     }
 

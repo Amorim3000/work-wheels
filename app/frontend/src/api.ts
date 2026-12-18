@@ -17,6 +17,9 @@ export class ApiError extends Error {
     public code: string,
     /** 422 VALIDATION_FAILED: every invalid field (ADR 0016). */
     public fields: FieldError[] = [],
+    /** The whole problem document, for its extension members (for example `currentState`). */
+    public problem: Record<string, unknown> = {},
+    public alternatives: unknown = problem.alternatives,
   ) {
     super(code);
   }
@@ -50,7 +53,10 @@ const fieldsOf = (data: unknown): FieldError[] =>
  * Same-origin JSON client authenticated by the session cookie. Mutations carry the session's CSRF token; if the backend says it is
  * stale (CSRF_TOKEN_REQUIRED) the token is fetched again and the call retried once. 401 ends the session; 403 is surfaced to the caller.
  */
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+): Promise<T> {
   const method = init.method ?? "GET";
   const mutating = !SAFE.has(method);
   const send = async (refresh: boolean) => {
@@ -62,6 +68,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
         Accept: "application/json",
         ...(init.body ? { "Content-Type": "application/json" } : {}),
         ...(csrf ? { [csrf.headerName]: csrf.token } : {}),
+        ...(init.headers ?? {}),
       },
       body: init.body ? JSON.stringify(init.body) : undefined,
     });
@@ -76,7 +83,10 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     onUnauthorized();
     throw new ApiError(401, "UNAUTHENTICATED");
   }
-  if (!response.ok) throw new ApiError(response.status, codeOf(data) ?? "ERROR", fieldsOf(data));
+  if (!response.ok) {
+    const problem = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+    throw new ApiError(response.status, codeOf(data) ?? "ERROR", fieldsOf(data), problem);
+  }
   // A success that is not JSON (a misrouted or misbehaving proxy) must not reach callers as if it were data.
   if (data === UNPARSEABLE) throw new ApiError(response.status, "INVALID_RESPONSE");
   return data as T;

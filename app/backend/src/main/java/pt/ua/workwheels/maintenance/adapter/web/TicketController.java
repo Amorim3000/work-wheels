@@ -19,6 +19,7 @@ import pt.ua.workwheels.maintenance.application.OpenTicketCommand;
 import pt.ua.workwheels.maintenance.application.TicketService;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
 import pt.ua.workwheels.maintenance.domain.FieldError;
+import pt.ua.workwheels.maintenance.domain.TicketKind;
 import pt.ua.workwheels.maintenance.domain.TicketValidationException;
 import pt.ua.workwheels.organization.api.PersonDirectory;
 import pt.ua.workwheels.telemetry.api.CategorySeverity;
@@ -53,6 +54,10 @@ class TicketController {
         if (request.blocking() == null) {
             missing.add(new FieldError("blocking", "must be given"));
         }
+        // WW-33: a relocation needs a route, so it is only opened with POST /api/v1/relocations.
+        if (TicketKind.RELOCATION.name().equals(request.kind())) {
+            missing.add(new FieldError("kind", "relocations are opened with /api/v1/relocations"));
+        }
         if (!missing.isEmpty()) {
             throw new TicketValidationException(missing);
         }
@@ -66,7 +71,8 @@ class TicketController {
                                 request.faultCategory(),
                                 request.description(),
                                 Identity.subject(authentication)));
-        TicketResponse body = TicketResponse.of(result.ticket()).withOutcome(outcomeOf(result));
+        TicketResponse body =
+                TicketResponse.of(tickets.view(result.ticket())).withOutcome(outcomeOf(result));
         // No Location header: there is no GET by id, so it would point at a route that answers 403.
         return result.created()
                 ? ResponseEntity.status(HttpStatus.CREATED).body(body)
@@ -101,11 +107,12 @@ class TicketController {
                     List.of(new FieldError("version", "must be given")));
         }
         return TicketResponse.of(
-                tickets.assign(
-                        id,
-                        request.technician(),
-                        request.version(),
-                        Identity.subject(authentication)));
+                tickets.view(
+                        tickets.assign(
+                                id,
+                                request.technician(),
+                                request.version(),
+                                Identity.subject(authentication))));
     }
 
     /** WW-35 AC5 (W35-D9): the history of any ticket, for the operator. */

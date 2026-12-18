@@ -41,7 +41,7 @@ MVN = docker run --rm -u $$(id -u):$$(id -g) --group-add $$(stat -c %g /var/run/
 endif
 
 # ex.employee is a deactivated account: signing in as it must fail.
-DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin ops.admin sofia.lima tiago.reis
+DEMO_USERS := ines.duarte rui.tavares marta.oliveira carlos.mendes platform.admin sofia.lima tiago.reis
 
 .PHONY: help setup infra-up infra-down backend frontend dev up down restart ps logs build seed creds test integration check smoke e2e docs docs-build reset frontend-build simulator-test scripts-test monitoring-test format lint verify
 
@@ -185,7 +185,7 @@ smoke: ## non-destructive smoke: make smoke [SMOKE_URL=https://host] [SMOKE_MODE
 e2e: ## isolated Playwright run (own stack, started and removed automatically); KEEP=1 keeps it, REPEAT=n repeats
 	@$(MAKE) --no-print-directory setup ENV=e2e
 	@trap 'if [ "$(KEEP)" = 1 ]; then echo "e2e: stack kept (make ps ENV=e2e, make reset ENV=e2e)"; else $(MAKE) -C $(CURDIR) --no-print-directory reset ENV=e2e FORCE=1; fi' EXIT; \
-	  $(MAKE) --no-print-directory up ENV=e2e && \
+	  WW_SYNTHETIC_DATA_ENABLED=true $(MAKE) --no-print-directory up ENV=e2e && \
 	  cd app/e2e && { [ -f package-lock.json ] && npm ci --no-audit --no-fund || npm install; } && \
 	  { [ -n "$$PLAYWRIGHT_HOST_PLATFORM_OVERRIDE" ] || ! grep -q '^VERSION_ID="26.04"' /etc/os-release || export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64; } && \
 	  npx playwright install chromium && \

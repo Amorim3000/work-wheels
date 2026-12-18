@@ -512,6 +512,11 @@ button.small {
 .table-wrap {
   overflow-x: auto;
 }
+/* Panels whose tables have no wrapper of their own (hubs, departments, accounts) scroll instead of widening the page. */
+.panel:has(table) {
+  min-width: 0;
+  overflow-x: auto;
+}
 table {
   width: 100%;
   border-collapse: collapse;
@@ -603,6 +608,14 @@ label.check input {
 }
 .hint {
   margin: -0.6rem 0 1rem;
+}
+
+caption {
+  text-align: left;
+  margin-bottom: 0.5rem;
+}
+form.inline {
+  margin-top: 0.75rem;
 }
 
 /* Section navigation inside an area (WW-116): tabs under the title, existing tokens only. */
@@ -722,6 +735,7 @@ th[scope="row"] {
   font-size: 0.9rem;
   color: var(--ink);
 }
+
 /* WW-117: labels keep their units as written; the reason under each value wraps with it. */
 .technical-metrics .stats dt {
   text-transform: none;
@@ -835,4 +849,10 @@ dl.facts dd {
 .ticket-actions button[aria-disabled="true"] {
   opacity: 0.6;
   cursor: progress;
+}
+
+/* WW-91: the row's actions stay on one line; the table itself scrolls on a narrow screen. */
+.row-actions {
+  display: flex;
+  gap: 0.4rem;
 }

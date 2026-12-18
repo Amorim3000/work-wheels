@@ -2,7 +2,7 @@
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs for pull requests to `main` and `WW-*` (stacked PRs), pushes to `main`, and pushes to `WW-*` / `chore/**` branches. These are the job names exactly as GitHub shows them. Only `SonarQube quality gate` is a **required status check** of the [main ruleset](branch-ruleset.md); it aggregates the others (see below), so do not rename it without updating the ruleset.
+`.github/workflows/ci.yml` runs for pull requests to `main` and `WW-*` (stacked PRs), and pushes to `main`. Branch pushes do not trigger it: the pull-request run of the same commit already runs every job (a branch push repeated the full backend lifecycle, unit and integration tests, without Sonar or E2E, and its Passport was `NOT_RUN` evidence), so a branch has CI once it has a pull request. These are the job names exactly as GitHub shows them. Only `SonarQube quality gate` is a **required status check** of the [main ruleset](branch-ruleset.md); it aggregates the others (see below), so do not rename it without updating the ruleset.
 
 | Job (name as shown) | What it runs | Needs Docker |
 | --- | --- | --- |

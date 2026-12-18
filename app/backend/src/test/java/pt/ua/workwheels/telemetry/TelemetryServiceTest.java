@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.telemetry.api.LatestTelemetry;
 import pt.ua.workwheels.telemetry.application.LatestTelemetryService;
 import pt.ua.workwheels.telemetry.application.TelemetryMetrics;
 import pt.ua.workwheels.telemetry.application.TelemetryService;
@@ -52,10 +54,19 @@ class TelemetryServiceTest {
                 }
 
                 public void markUnderMaintenance(UUID vehicleId) {
-                    maintenanceCalls.add(vehicleId);
+                    throw new AssertionError("telemetry must never interrupt a trip (D-04)");
                 }
 
-                public boolean releaseFromMaintenance(UUID vehicleId) {
+                @Override
+                public void markUnderMaintenanceUnlessInUse(
+                        UUID vehicleId, pt.ua.workwheels.fleet.api.MaintenanceChange cause) {
+                    if (!"IN_USE".equals(bikeState)) {
+                        maintenanceCalls.add(vehicleId);
+                    }
+                }
+
+                public boolean releaseFromMaintenance(
+                        UUID vehicleId, pt.ua.workwheels.fleet.api.MaintenanceChange cause) {
                     throw new AssertionError("telemetry must never release a vehicle");
                 }
 
@@ -216,6 +227,27 @@ class TelemetryServiceTest {
         assertThat(query.findByVehicleId(UUID.randomUUID())).isEmpty();
     }
 
+    @Test
+    void oneBatchCallReturnsEveryStoredVehicleAndSkipsUnknownIds() {
+        LatestTelemetryService query = new LatestTelemetryService(store, 20);
+        service.ingest(obs("bike-001", NOW.minusSeconds(20), 80));
+        UUID other = UUID.randomUUID();
+        store.rows.put(
+                other,
+                new StoredTelemetry(
+                        other,
+                        new VehicleObservation(
+                                "bike-002", NOW.minusSeconds(10), 45, "hub-1", true, List.of()),
+                        NOW.minusSeconds(9)));
+
+        Map<UUID, LatestTelemetry> batch =
+                query.findByVehicleIds(List.of(bikeId, other, UUID.randomUUID()));
+
+        assertThat(batch).containsOnlyKeys(bikeId, other);
+        assertThat(batch.get(bikeId).batteryPercent()).isEqualTo(80);
+        assertThat(batch.get(other).batteryPercent()).isEqualTo(45);
+    }
+
     /** Same contract as the SQL: newer wins, equal is duplicate, older is stale. */
     // WW-28, decision E2: every fault of an applied reading waits in the outbox for its ticket.
 
@@ -289,6 +321,10 @@ class TelemetryServiceTest {
 
         public Optional<StoredTelemetry> find(UUID id) {
             return Optional.ofNullable(rows.get(id));
+        }
+
+        public List<StoredTelemetry> findByVehicleIds(Collection<UUID> ids) {
+            return ids.stream().map(rows::get).filter(java.util.Objects::nonNull).toList();
         }
     }
 }

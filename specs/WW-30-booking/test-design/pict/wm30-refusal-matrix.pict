@@ -1,0 +1,40 @@
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
+# WW-30 / WW-113 (AC6) refusal matrix. Generated with Microsoft PICT; rows are not yet executed against the booking API.
+# Independent design from Jira WW-113, Product Spec BR1/BR2/BR3/BR4/BR17/BR26, QA Manual 5.5 ("Constraints remove impossible setups,
+# never legitimate invalid requests"). Expected outcomes: expected-outcome-rule.md. Run (when PICT exists):
+#   pict wm30-refusal-matrix.pict /o:2 /r:30 > results/wm30-refusal-matrix-pairwise.tsv
+# The model has 11 parameters; the 3-way sub-models below add triples for the high-risk interactions named by the QA Manual
+# ("start-of-use battery-state-assignment" and the ownership triple).
+
+# --- the request -------------------------------------------------------------------------------------------------------------
+HubOwner:      own, foreign
+Start:         now, future, horizon_limit, beyond_horizon, past
+Duration:      normal, at_max, over_max
+RequestedType: ELECTRIC_BIKE, CARGO_BIKE
+
+# --- the department quota -----------------------------------------------------------------------------------------------
+Quota:         below, at
+
+# --- the first vehicle at the hub (V1) -----------------------------------------------------------------------------------------
+VehicleActive: active, inactive
+VehicleState:  AVAILABLE, MAINTENANCE, RETIRED
+Allocation:    own_org, other_org, unallocated
+Battery:       below_min, at_min, high, unknown
+TimeFree:      free, blocked
+
+# --- the assignment alternative -----------------------------------------------------------------------------------------------
+SecondVehicle: none, healthy
+
+# --- constraints ----------------------------------------------------------------------------------------------------------------
+# None, on purpose. Candidates considered and rejected:
+#  * "RETIRED => inactive": no official source says a retired vehicle must be inactive (the active flag is independent of the
+#    lifecycle state in the Product Spec); removing the row would drop a legitimate refusal case.
+#  * "unallocated => inactive": activation follows allocation in scenario S6, but nothing says an unallocated vehicle cannot be
+#    active in the data; the application must refuse it either way.
+#  * "Battery only matters when Start=now": battery values stay in the model for future starts because "a low battery never
+#    refuses a future booking" is itself a required behaviour (BR4).
+#  * "Start=past/beyond_horizon => other factors irrelevant": they stay; the expected outcome rule handles several faults.
+
+# --- 3-way sub-models (feasible tuples, per QA Manual 5.5) -------------------------------------------------------------------------
+{ Start, Battery, VehicleState, SecondVehicle } @ 3
+{ HubOwner, Allocation, Quota } @ 3

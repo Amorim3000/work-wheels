@@ -9,9 +9,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import pt.ua.workwheels.telemetry.api.GeoPosition;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
@@ -41,6 +43,23 @@ public class JdbcLatestTelemetryStore implements LatestTelemetryStore {
                     ELSE EXCLUDED.position_since END
             WHERE s.observed_at < EXCLUDED.observed_at
             """;
+
+    // The join to vehicle is deliberate: vehicle is the tenant-owned row, so its RLS policy
+    // decides whether the caller may see the telemetry at all (ADR 0016).
+    private static final String SELECT =
+            """
+            SELECT s.vehicle_id, v.identifier, s.battery_percent, s.hub_id, s.locked, s.fault_codes, s.observed_at, s.received_at,
+                   s.latitude, s.longitude, s.position_since
+            FROM vehicle_telemetry_state s JOIN vehicle v ON v.id = s.vehicle_id
+            """;
+
+    private static final RowMapper<StoredTelemetry> MAPPER =
+            (rs, rowNum) ->
+                    new StoredTelemetry(
+                            rs.getObject("vehicle_id", UUID.class),
+                            observation(rs),
+                            rs.getObject("received_at", OffsetDateTime.class).toInstant(),
+                            instant(rs.getObject("position_since", OffsetDateTime.class)));
 
     private final JdbcClient jdbc;
     private final Duration maxPositionGap;
@@ -92,28 +111,32 @@ public class JdbcLatestTelemetryStore implements LatestTelemetryStore {
 
     @Override
     public Optional<StoredTelemetry> find(UUID vehicleId) {
-        return jdbc.sql(
-                        """
-                        SELECT s.vehicle_id, v.identifier, s.battery_percent, s.hub_id, s.locked, s.fault_codes, s.observed_at, s.received_at,
-                               s.latitude, s.longitude, s.position_since
-                        FROM vehicle_telemetry_state s JOIN vehicle v ON v.id = s.vehicle_id WHERE s.vehicle_id = :id\
-                        """)
+        return jdbc.sql(SELECT + " WHERE s.vehicle_id = :id")
                 .param("id", vehicleId)
-                .query((rs, n) ->
-                        new StoredTelemetry(
-                                rs.getObject("vehicle_id", UUID.class),
-                                new VehicleObservation(
-                                        rs.getString("identifier"),
-                                        rs.getObject("observed_at", OffsetDateTime.class)
-                                                .toInstant(),
-                                        rs.getInt("battery_percent"),
-                                        rs.getString("hub_id"),
-                                        rs.getBoolean("locked"),
-                                        codes(rs.getArray("fault_codes")),
-                                        position(rs)),
-                                rs.getObject("received_at", OffsetDateTime.class).toInstant(),
-                                instant(rs.getObject("position_since", OffsetDateTime.class))))
+                .query(MAPPER)
                 .optional();
+    }
+
+    @Override
+    public List<StoredTelemetry> findByVehicleIds(Collection<UUID> vehicleIds) {
+        if (vehicleIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(SELECT + " WHERE s.vehicle_id IN (:ids) ORDER BY s.vehicle_id")
+                .param("ids", vehicleIds)
+                .query(MAPPER)
+                .list();
+    }
+
+    private static VehicleObservation observation(ResultSet rs) throws SQLException {
+        return new VehicleObservation(
+                rs.getString("identifier"),
+                rs.getObject("observed_at", OffsetDateTime.class).toInstant(),
+                rs.getInt("battery_percent"),
+                rs.getString("hub_id"),
+                rs.getBoolean("locked"),
+                codes(rs.getArray("fault_codes")),
+                position(rs));
     }
 
     private static OffsetDateTime utc(Instant instant) {

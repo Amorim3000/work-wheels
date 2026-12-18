@@ -30,7 +30,8 @@ public interface HubCapacity {
 
     /**
      * BR23 for allocating {@code additionalVehicles} more vehicles to the organization (WW-13).
-     * Locks the organization row; the caller then locks the vehicles (ascending id) and writes.
+     * Locks the organization row; the caller then locks the vehicles (in the order of {@code
+     * VehicleTicketGuard.inLockOrder}) and writes.
      */
     CapacityDecision admitAllocation(UUID organizationId, int additionalVehicles);
 

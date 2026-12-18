@@ -30,6 +30,15 @@ const MESSAGES: Record<string, string> = {
   TICKET_CONFLICT: "The ticket changed while it was being opened. Try again.",
   TICKET_TRANSITION_INVALID:
     "This ticket cannot make that change from its current status. The ticket has been reloaded.",
+  // WW-33 relocations: nothing changed when one of these is answered.
+  VEHICLE_IN_TRIP: "The vehicle is in a trip.",
+  VEHICLE_NOT_RELOCATABLE: "Only an available vehicle can be relocated.",
+  VEHICLE_HAS_BOOKINGS: "The vehicle has a booking that has not ended, so it cannot leave yet.",
+  ORIGIN_MISMATCH: "The vehicle is no longer at the origin hub.",
+  HUB_NOT_IN_VEHICLE_ORGANIZATION: "Both hubs must belong to the vehicle's organization.",
+  HUB_FULL: "The destination hub is full. The relocation stays in progress: complete it when a place is free.",
+  HUB_NOT_FOUND: "That hub no longer exists. Reload the page.",
+  RELOCATION_ALREADY_OPEN: "This vehicle already has a relocation open with another route.",
 };
 
 /**
@@ -55,6 +64,9 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 
 export const KIND_LABEL: Record<string, string> = { REPAIR: "Repair", RELOCATION: "Relocation", RECOVERY: "Recovery" };
+
+/** The kinds the "Open a ticket" form offers: a relocation needs a route and has its own form (WW-33). */
+export const OPENABLE_KINDS = ["REPAIR", "RECOVERY"];
 
 const CATEGORY_LABEL: Record<string, string> = {
   COSMETIC_BODY: "Cosmetic: paint or body",
@@ -181,9 +193,13 @@ export function groupByHub<T extends { hub: string | null; locationStale?: boole
 }
 
 /** WW-35: the one change a technician can make next (ASSIGNED, then IN_PROGRESS, then RESOLVED); none for any other status. */
-export function nextAction(status: string): { status: "IN_PROGRESS" | "RESOLVED"; label: string } | null {
-  if (status === "ASSIGNED") return { status: "IN_PROGRESS", label: "Start work" };
-  if (status === "IN_PROGRESS") return { status: "RESOLVED", label: "Resolve" };
+export function nextAction(
+  status: string,
+  kind?: string,
+): { status: "IN_PROGRESS" | "RESOLVED"; label: string } | null {
+  const relocation = kind === "RELOCATION";
+  if (status === "ASSIGNED") return { status: "IN_PROGRESS", label: relocation ? "Start relocation" : "Start work" };
+  if (status === "IN_PROGRESS") return { status: "RESOLVED", label: relocation ? "Complete relocation" : "Resolve" };
   return null;
 }
 

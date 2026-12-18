@@ -30,6 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventEntity;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventJpaRepository;
+import pt.ua.workwheels.maintenance.application.TicketKindEffects;
 import pt.ua.workwheels.maintenance.application.TicketWorkService;
 import pt.ua.workwheels.maintenance.domain.BlockingSpan;
 import pt.ua.workwheels.maintenance.domain.SlaPolicy;
@@ -443,7 +444,8 @@ class TicketResolutionApiIT {
                         releasesThenFails,
                         latestTelemetry,
                         java.time.Clock.systemUTC(),
-                        java.time.Duration.ofSeconds(50));
+                        java.time.Duration.ofSeconds(50),
+                        TicketKindEffects.NONE);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                         TenantContext.system(() ->
@@ -618,6 +620,39 @@ class TicketResolutionApiIT {
             commitTelemetry.countDown();
             pool.shutdownNow();
         }
+    }
+
+    // --- WW-240 (F-01 of EXP-I5-MAINT-01): the ticket in the answer is shown as the list does ---
+
+    @Test
+    void ww240TheTicketInAStatusChangeAnswerCarriesTheVehicleIdentifierAndTimeLeft()
+            throws Exception {
+        Vehicle bike = vehicle();
+        String id = assigned(bike, "BRAKES", true, "carlos.mendes");
+
+        MockHttpServletResponse start = status(id, carlos, "IN_PROGRESS", 1);
+
+        assertThat(start.getStatus()).as(start.getContentAsString()).isEqualTo(200);
+        String body = start.getContentAsString();
+        assertThat((String) JsonPath.read(body, "$.ticket.vehicleIdentifier"))
+                .isEqualTo(bike.identifier());
+        assertThat(((Number) JsonPath.read(body, "$.ticket.timeLeftSeconds")).longValue())
+                .as("a P2 ticket: 24 h window, just opened")
+                .isBetween(86_000L, 86_400L);
+        assertThat((Boolean) JsonPath.read(body, "$.ticket.nearDeadline"))
+                .as("the highlight applies to unassigned tickets only")
+                .isFalse();
+
+        MockHttpServletResponse resolve = status(id, carlos, "RESOLVED", version(start));
+
+        assertThat(resolve.getStatus()).as(resolve.getContentAsString()).isEqualTo(200);
+        assertThat(
+                        (String)
+                                JsonPath.read(
+                                        resolve.getContentAsString(), "$.ticket.vehicleIdentifier"))
+                .isEqualTo(bike.identifier());
+        assertThat((Object) JsonPath.read(resolve.getContentAsString(), "$.ticket.timeLeftSeconds"))
+                .isNotNull();
     }
 
     private static void await(CountDownLatch latch) {

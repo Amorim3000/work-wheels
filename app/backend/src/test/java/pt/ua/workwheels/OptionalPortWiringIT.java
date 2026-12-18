@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import pt.ua.workwheels.maintenance.api.VehicleBookingsQuery;
 import pt.ua.workwheels.organization.api.PersonBookingsPort;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
@@ -30,7 +31,8 @@ class OptionalPortWiringIT {
                 new ClassFileImporter()
                         .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                         .importPackages("pt.ua.workwheels");
-        for (Class<?> port : new Class<?>[] {PersonBookingsPort.class}) {
+        for (Class<?> port :
+                new Class<?>[] {PersonBookingsPort.class, VehicleBookingsQuery.class}) {
             boolean implemented =
                     production.stream().anyMatch(c -> !abstractType(c) && c.isAssignableTo(port));
             if (implemented) {
