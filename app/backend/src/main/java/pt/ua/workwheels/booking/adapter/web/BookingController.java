@@ -7,8 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,6 +23,7 @@ import pt.ua.workwheels.booking.application.BookingWarnings;
 import pt.ua.workwheels.booking.application.CreateBooking;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingStatus;
+import pt.ua.workwheels.iam.Identity;
 import pt.ua.workwheels.organization.api.TenantContext;
 
 @RestController
@@ -91,14 +91,14 @@ public class BookingController {
 
     @PostMapping
     public ResponseEntity<BookingResponse> create(
-            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody CreateBookingRequest body) {
         UUID orgId = TenantContext.current().organizationId();
         CreateBooking.Result result =
                 createBooking.create(
                         new CreateBooking.Command(
-                                jwt.getSubject(),
+                                Identity.subject(authentication),
                                 orgId,
                                 body.hubId(),
                                 body.type(),
@@ -118,7 +118,7 @@ public class BookingController {
 
     @GetMapping
     public BookingListResponse listMine(
-            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication,
             @RequestParam(defaultValue = "true") boolean mine,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "50") int limit,
@@ -152,29 +152,29 @@ public class BookingController {
             throw new BookingValidationException("VALIDATION_FAILED", "Validation failed", errors);
         }
         UUID orgId = TenantContext.current().organizationId();
-        List<Booking> rows =
-                repository.listMine(orgId, jwt.getSubject(), parsedStatus, limit, offset);
-        Map<UUID, List<String>> warned = warnings.forBookings(orgId, jwt.getSubject(), rows);
+        String subject = Identity.subject(authentication);
+        List<Booking> rows = repository.listMine(orgId, subject, parsedStatus, limit, offset);
+        Map<UUID, List<String>> warned = warnings.forBookings(orgId, subject, rows);
         List<BookingResponse> items =
                 rows.stream()
                         .map(b -> BookingResponse.from(b, warned.getOrDefault(b.id(), List.of())))
                         .toList();
-        long total = repository.countMine(orgId, jwt.getSubject(), parsedStatus);
+        long total = repository.countMine(orgId, subject, parsedStatus);
         return new BookingListResponse(items, total);
     }
 
     @GetMapping("/{id}")
-    public BookingResponse getOne(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    public BookingResponse getOne(Authentication authentication, @PathVariable UUID id) {
+        String subject = Identity.subject(authentication);
         Booking booking =
                 repository
-                        .findByIdForOwner(id, jwt.getSubject())
+                        .findByIdForOwner(id, subject)
                         .orElseThrow(() ->
                                 new BookingNotFoundException(
                                         "BOOKING_NOT_FOUND", "Booking not found"));
         UUID orgId = TenantContext.current().organizationId();
         List<String> warned =
-                warnings.forBookings(orgId, jwt.getSubject(), List.of(booking))
-                        .getOrDefault(id, List.of());
+                warnings.forBookings(orgId, subject, List.of(booking)).getOrDefault(id, List.of());
         return BookingResponse.from(booking, warned);
     }
 }

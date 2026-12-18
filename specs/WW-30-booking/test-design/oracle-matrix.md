@@ -1,4 +1,4 @@
-> Status: Draft / Pending independent approval. Independent test design, 2026-12-13. Everything below is **designed**; nothing is implemented, executed, approved or imported to Xray.
+> Status: QA test-design approval reported directly by the PO. Independent test design, 2026-12-13. Everything below is designed; QA approval was reported by the PO. Implementation and execution are tracked separately; nothing is imported to Xray.
 
 # WW-30: oracle matrix
 
@@ -10,6 +10,7 @@ Every row states where the **expected result comes from**. The column "Oracle so
 |---|---|---|
 | OS-PS-BRn / OS-PS-T31 / OS-PS-UC2 / OS-PS-Sn / OS-PS-SLO | Product Specification (live capture of the Google Doc): Table 3.1 (parameters), Table 3.2 (BR1, BR3, BR4, BR8, BR20, BR22, BR26 and the worked example), Table 3.3 (BR2, BR19), UC2, scenarios S2/S4, Table 4.2 (SLO1, SLO4, SLO8), §5.2 | official |
 | OS-PS-BR17 | Product Baseline / Product Spec BR17 (tenant data only inside the caller's organization; safety net) | official |
+| OS-PO-BR20-2026-12-16 | Explicit PO decision recorded in `decisions/BR20-priority-2026-12-16.md` | PO approved; independent QA oracle review pending |
 | OS-ADR3 / OS-ADR10 / OS-ADR16 | ADR 0003 (booking consistency), ADR 0010 (request and assignment), ADR 0016 (Problem Details, 404 without disclosure, RLS) in the repository | Accepted |
 | OS-XRAY WW-1xx | Xray Test text WW-108..WW-115 (read in Jira 2026-12-13) and Jira WW-30 AC1-AC8 | official, where it conflicts with the Product Spec the conflict is a finding |
 | OS-QA / OS-QA-T8 | QA Manual §2.3 (D16), §3.3, §3.4, §5.2, §5.3-5.5, §6.4 | official |
@@ -31,7 +32,8 @@ Every row states where the **expected result comes from**. The column "Oracle so
 | BR8 | immediate use is a booking starting now with a bounded end | AC1, AC2 | SCN_AC1_05, SCN_AC2_05, SCN_AC3_16 | WW-108, WW-109 |
 | BR17 | tenant data only inside the organization | AC8 | SCN_AC8_*, I1-I12 | WW-115 |
 | BR19 | department fixed at acceptance | AC1, AC3 | SCN_AC1_12, SCN_AC3_14 | WW-108, WW-110 |
-| BR20 | the system chooses: most slack, then highest battery | AC1 | SCN_AC1_07..09, P12, P13 | WW-108 |
+| BR20 | filter eligibility first; gap >=60 min (including unlimited) group always precedes <60 min; group-specific sort orders and final ties retained | AC1 | SCN_AC1_07..09, SCN_AC1_22..25, P12, P13 | WW-108; PO revision 2, independent oracle review pending |
+| PO minimum future lead | immediate only for `now` or explicit start equal to request Clock instant; strictly future starts require >=5 minutes | AC6 | SCN_AC6_19..22, MR17 | WW-113; external oracle sync pending |
 | BR22 | turnaround buffer, per organization, default 10 min; excluded from quota | AC4, AC3 | SCN_AC4_*, SCN_AC3_03, 07 | WW-111, WW-110 |
 | BR26 | start at most 30 days ahead | AC6 | SCN_AC6_12..15, P08 | TBD-new-split-of-WW-113-1 |
 | WW-45 sc.6 (time zone offsets) | the real instant is kept | AC4, AC6 | SCN_AC4_10, 11, SCN_AC6_16, SCN_XC_11, 12, P09 | TBD-new-split-of-WW-45-3 |
@@ -52,9 +54,13 @@ Columns: scenario id (tag `@SCN_...` in the feature files, also in the `features
 | SCN_AC1_04 | AC1 | My bookings are listed with the newest start first and never cross a page limit silently | FR-U2, UC2, BR8, BR19, BR20 | WW-108 | API (Cucumber) | OS-PS-UC2; OS-PS-BR20; OS-XRAY | contract_proposal |
 | SCN_AC1_05 | AC1 | An immediate booking starts now and ends now plus the duration (BR8) | FR-U2, UC2, BR8, BR19, BR20 | WW-108 | API (Cucumber) | OS-PS-UC2; OS-PS-BR20; OS-XRAY | - |
 | SCN_AC1_06 | AC1 | Making a booking starts no trip, holds no deposit and does not change the vehicle (ADR 0016, Product Spec lifecycle) | FR-U2, UC2, BR8, BR19, BR20 | WW-108 | API (Cucumber) | OS-PS-UC2; OS-PS-BR20; OS-XRAY | - |
-| SCN_AC1_07 | AC1 | The vehicle with the most slack after its previous booking is chosen, whatever its identifier or battery | BR20 (slack first) | WW-108 | API | OS-PS-BR20 / ADR 0010 (most slack); OS-FIX | - |
-| SCN_AC1_08 | AC1 | With equal slack the vehicle with the highest battery is chosen | BR20 (battery second) | WW-108 | API | OS-PS-BR20 / ADR 0010 | - |
-| SCN_AC1_09 | AC1 | With equal slack and equal battery the choice is deterministic and does not depend on creation order | BR20 (determinism) | WW-108 | API (two fixtures) | Jira "deterministic tie-break"; OS-REF membership | pending_po |
+| SCN_AC1_07 | AC1 | Gap <60 minute candidates sort by largest raw end-to-start gap, then fresh battery, within group 2 | BR20 group 2 | WW-108 | API / `CreateBookingIT` | OS-PO-BR20-revision-2; OS-FIX | independent_qa_review_pending |
+| SCN_AC1_08 | AC1 | Every >=60 minute or unlimited-gap candidate precedes group 2; group 1 sorts by battery then gap | BR20 group 1 | WW-108 | API / `CreateBookingIT` | OS-PO-BR20-revision-2; OS-FIX | independent_qa_review_pending |
+| SCN_AC1_09 | AC1 | Equal priority keys retain deterministic identifier then id order independent of creation order | BR20 (final tie-break) | WW-108 | API (two fixtures) / `VehicleSelectorTest` | OS-PO-BR20-2026-12-16; OS-FIX | independent_qa_review_pending |
+| SCN_AC1_22 | AC1 | At 59 min gap belongs to group 2; at 60 and 61 min it belongs to group 1; compare across the group boundary | BR20 threshold | WW-108 | API / `VehicleSelectorTest` | OS-PO-BR20-revision-2; OS-FIX | independent_qa_review_pending |
+| SCN_AC1_23 | AC1 | Eligibility is applied before grouping; ineligible >=60 minute candidates have no effect | BR20 eligible-set selection | WW-108 | API / `AvailabilityTest`, `CreateBookingIT` | OS-PO-BR20-revision-2; BR4; OS-FIX | independent_qa_review_pending |
+| SCN_AC1_24 | AC1 | Three or more candidates follow the two-group ordering independent of input order | BR20 transitive group ordering | WW-108 | unit/property / `VehicleSelectorTest`, `BookingJqwikPropertiesTest` | OS-PO-BR20-revision-2; independent reference oracle | independent_qa_review_pending |
+| SCN_AC1_25 | AC1 | The same two-group rule applies to future-booking reassignment | BR20 shared assignment/reassignment selector | WW-108 | integration / `BookingRelocationReassignmentIT` | OS-PO-BR20-revision-2; OS-FIX | independent_qa_review_pending |
 | SCN_AC1_10 | AC1 | A vehicle already booked at another time is still a candidate and the booking never touches the other bookings | FR-U2, UC2, BR8, BR19, BR20 | WW-108 | API (Cucumber) | OS-PS-UC2; OS-PS-BR20; OS-XRAY | - |
 | SCN_AC1_11 | AC1 | A destination hub of the same organization is only stored | FR-U2, UC2, BR8, BR19, BR20 | WW-108 | API (Cucumber) | OS-PS-UC2; OS-PS-BR20; OS-XRAY | - |
 | SCN_AC1_12 | AC1 | The booking is charged to the department of the employee at acceptance and keeps it when the employee moves | BR19 | WW-108 | API | OS-PS-BR19 | critical |
@@ -74,7 +80,7 @@ Columns: scenario id (tag `@SCN_...` in the feature files, also in the `features
 | SCN_AC2_05 | AC2 | An immediate booking obeys the same maximum (BR8) | BR3, BR8 (Table 3.1) | WW-109 | unit (domain) + API | OS-PS-BR3; OS-PS-T31 | - |
 | SCN_AC2_06 | AC2 | Lowering the maximum keeps the earlier booking and blocks only longer new ones | BR3, BR8 (Table 3.1) | WW-109 | unit (domain) + API | OS-PS-BR3; OS-PS-T31 | needs_fixture |
 | SCN_AC2_07 | AC2 | The duration is elapsed minutes, also across a daylight-saving change | BR3 (elapsed minutes) | TBD-new-split-of-WW-45-3 | unit + API | OS-PS-BR3; instants arithmetic | critical |
-| SCN_AC2_08 | AC2 | A refusal for the maximum is a client error with the code MAX_DURATION and a stable status | ADR 0016 | WW-109 | API | XD-14 vs OS-CONTRACT: pending RQ-02 | pending_po |
+| SCN_AC2_08 | AC2 | A refusal for the maximum is HTTP 422 with code MAX_DURATION | ADR 0016; PO RQ-02 (#123 comment #7744042452) | WW-109 | API | approved oracle; assert exact 422 and code | |
 | SCN_AC2_09 | AC2 | With several faults at once the refusal is one of the codes that apply and nothing is stored | BR3 + BR2 precedence | WW-109 | API | no official order: set membership | pending_po |
 | SCN_AC2_10 | AC2 | A refusal for the maximum proposes no alternative start or hub | AC7 vs BR3 | WW-109 | API | Jira AC7 (ambiguous scope) | pending_po |
 | SCN_AC3_01 | AC3 | A department at quota is refused with QUOTA_EXCEEDED and nothing changes | BR2, BR19, BR22 (quota excludes buffer) | WW-110 | unit (domain) + API | OS-PS-BR2; OS-FIX (hand-computed peak) | critical |
@@ -168,7 +174,7 @@ Columns: scenario id (tag `@SCN_...` in the feature files, also in the `features
 | SCN_XC_05 | - | Deactivation of the vehicle and a booking on it race (WW-91): same invariant as the maintenance race | BR1, BR2, S4, ADR 0003 | TBD-new-WW-30-1 | integration (Testcontainers, race harness) / API | OS-PS-S4; OS-ADR3; OS-REF (serial-order model) | concurrency, critical, pending_po |
 | SCN_XC_06 | - | A quota change and a booking race: the outcome equals one of the serial orders (linearizability on three operations) | BR2 lowering | TBD-new-WW-30-1 | integration (linearizability) | OS-REF serial model | concurrency, critical |
 | SCN_XC_07 | - | Many bookings race with a lowering of the quota: no booking is accepted that no serial order could accept | BR1, BR2, S4, ADR 0003 | TBD-new-WW-30-1 | integration (Testcontainers, race harness) / API | OS-PS-S4; OS-ADR3; OS-REF (serial-order model) | concurrency, critical |
-| SCN_XC_08 | - | A relocation start and a booking on the same vehicle race (ADR 0003): exactly one of the two wins | ADR 0003 (relocation) | TBD-new-WW-30-1 | integration | OS-ADR3; WW-33 Q2 pending | concurrency, critical, pending_po |
+| SCN_XC_08 | - | Relocation atomically reassigns every live confirmed booking and starts, or rolls back all swaps and refuses | ADR 0003; PO Q2/XD-11 (#117 comments #7698130399/#7744041600) | TBD-new-WW-30-1 | PostgreSQL integration/interleaving | approved all-or-nothing oracle; individual and atomic paths share booking reassignment logic | concurrency, critical |
 | SCN_XC_09 | - | Account deactivation and a booking by that person race: no confirmed future booking of a deactivated account remains | BR1, BR2, S4, ADR 0003 | TBD-new-WW-30-1 | integration (Testcontainers, race harness) / API | OS-PS-S4; OS-ADR3; OS-REF (serial-order model) | concurrency, critical, pending_po |
 | SCN_XC_10 | - | A booking never changes a vehicle's operational state or its history | BR1, BR2, S4, ADR 0003 | TBD-new-WW-30-1 | integration (Testcontainers, race harness) / API | OS-PS-S4; OS-ADR3; OS-REF (serial-order model) | critical |
 | SCN_XC_11 | - | The same instant written in any offset gives the same stored instant and the same answer | WW-45 sc.6 | TBD-new-split-of-WW-45-3 | API | OS-FIX | critical |
@@ -187,7 +193,7 @@ Columns: scenario id (tag `@SCN_...` in the feature files, also in the `features
 | P01-P14 | see `properties-and-stateful.md` §2 | BR1, BR2, BR3, BR4, BR20, BR22, BR26 | property (jqwik) | OS-REF (transcribed from OS-PS) plus explicit `@Example` rows of the Product Spec |
 | MR1-MR16 | see `properties-and-stateful.md` §3 | BR1, BR2, BR17, BR22 | API (REST Assured) with controlled clock | relations between two executions; no absolute oracle needed (QA Manual §5.5) |
 | Stateful | see `properties-and-stateful.md` §4 | BR1, BR2, BR20 | domain + API | OS-REF model step by step |
-| PICT refusal matrix | `pict/wm30-refusal-matrix.pict`, 464 pairs, 3-way submodels | BR4, BR17, BR26, BR3, BR2 | parameterised API | `pict/expected-outcome-rule.md` (allowed outcome sets) |
+| PICT refusal matrix | `pict/wm30-refusal-matrix.pict`, 404 pairs, 3-way submodels | BR4, BR17, BR26, BR3, BR2 | parameterised API | `pict/expected-outcome-rule.md` (allowed outcome sets) |
 | PICT quota/time/status | 120 rows in full | BR2 | parameterised API | half-open intersection of the existing booking with the request + status counts rule |
 | PICT role/resource/operation | 84 rows in full | BR17, ADR 0016 | parameterised API | ADR 0016 (404 no disclosure); roles per the proposed contract (`pending_po`) |
 | PIT | `mutation-and-comparison.md` §2 | BR1-BR4, BR20, BR22, BR26 | unit (domain) | mutants are killed by tests whose oracles are rows above; survivors judged by §3 of that file |

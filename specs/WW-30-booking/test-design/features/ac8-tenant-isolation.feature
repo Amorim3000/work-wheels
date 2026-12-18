@@ -1,8 +1,8 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30 @isolation
 Feature: Users never see or book another organization's hubs, vehicles or bookings (AC8, WW-115)
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
   # Derived from: Jira WW-30 AC8, WW-115; Product Spec BR17 (tenant-owned data only within the caller's organization; automatic safety
   # net returns nothing when a filter is forgotten), §5.2 ("inaccessible tenant-owned resources must not disclose existence"), ADR 0016
   # (404 for unknown or other-organization ids, never leaks; row-level security ENABLE + FORCE; tests with a non-superuser role).

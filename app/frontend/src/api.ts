@@ -19,6 +19,7 @@ export class ApiError extends Error {
     public fields: FieldError[] = [],
     /** The whole problem document, for its extension members (for example `currentState`). */
     public problem: Record<string, unknown> = {},
+    public alternatives: unknown = problem.alternatives,
   ) {
     super(code);
   }

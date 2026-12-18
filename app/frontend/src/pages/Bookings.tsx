@@ -472,6 +472,26 @@ export function Bookings() {
           )}
         </div>
       )}
+      {alternatives && (
+        <div aria-label="Booking alternatives" className="stack">
+          {alternatives.nextFreeStart && (
+            <p>
+              Next available time: {alternatives.nextFreeStart.start}.
+              <button type="button" onClick={() => setStart(alternatives.nextFreeStart!.start)}>
+                Use this time
+              </button>
+            </p>
+          )}
+          {alternatives.otherHubs.map((hub) => (
+            <p key={hub.hubId}>
+              {hub.name} ({hub.vehicleCount} vehicle{hub.vehicleCount === 1 ? "" : "s"} available)
+              <button type="button" onClick={() => setHubId(hub.hubId)}>
+                Use this hub
+              </button>
+            </p>
+          ))}
+        </div>
+      )}
       {confirmed && (
         <p role="status">
           Booking confirmed on {confirmed.vehicle.identifier} ({confirmed.status}).

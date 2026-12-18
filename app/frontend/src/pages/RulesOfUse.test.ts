@@ -232,4 +232,29 @@ describe("client manager rules of use page (WW-23)", () => {
     const host = await render();
     expect(host.querySelector('[role="alert"]')!.textContent).toContain("NETWORK_ERROR");
   });
+
+  it("rejects non-numeric rule capacity, quota, and rules on the client without sending a request", async () => {
+    const calls = server();
+    const host = await render();
+
+    const capacity = form(host, "Rule capacity of North");
+    await act(async () => type(capacity.querySelector("input")!, "abc"));
+    await submit(capacity);
+    expect(capacity.querySelector('[role="alert"]')!.textContent).toContain("Rule capacity");
+    expect(capacity.querySelector("input")!.getAttribute("aria-invalid")).toBe("true");
+
+    const quota = form(host, "Quota of General");
+    await act(async () => type(quota.querySelector("input")!, "5,5"));
+    await submit(quota);
+    expect(quota.querySelector('[role="alert"]')!.textContent).toContain("Quota");
+    expect(quota.querySelector("input")!.getAttribute("aria-invalid")).toBe("true");
+
+    const rules = form(host, "Rules of use");
+    await act(async () => type(rules.querySelector("input")!, "abc"));
+    await submit(rules);
+    expect(rules.querySelector('[role="alert"]')!.textContent).toContain("Maximum booking duration");
+    expect(rules.querySelector("input")!.getAttribute("aria-invalid")).toBe("true");
+
+    expect(calls.filter((c) => c.init.method === "PUT")).toHaveLength(0);
+  });
 });

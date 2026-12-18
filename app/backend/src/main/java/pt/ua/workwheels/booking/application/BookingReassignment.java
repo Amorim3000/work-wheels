@@ -5,12 +5,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import pt.ua.workwheels.booking.api.BookingRelocationReassignment;
+import pt.ua.workwheels.booking.api.BookingsPreventRelocationException;
 import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingInterval;
@@ -26,7 +29,7 @@ import pt.ua.workwheels.organization.api.TenantContext;
  * organization to PostgreSQL RLS.
  */
 @Service
-public class BookingReassignment {
+public class BookingReassignment implements BookingRelocationReassignment {
     public record Outcome(UUID bookingId, Kind kind, UUID newVehicleId) {
         public enum Kind {
             MOVED,
@@ -80,23 +83,79 @@ public class BookingReassignment {
         if (b.status() != BookingStatus.CONFIRMED || !b.noShowDeadline().isAfter(at)) {
             return new Outcome(bookingId, Outcome.Kind.SKIPPED, null);
         }
+        List<CandidateVehicle> lockedCandidates =
+                hubVehicles.lockByIds(b.hubId(), b.vehicleType(), List.of(b.vehicleId()));
+        return reassignLocked(organizationId, b, at, lockedCandidates, false);
+    }
 
-        // Lock candidate vehicles ascending by id (old vehicle + hub candidates)
-        List<CandidateVehicle> lockedCandidates = hubVehicles.lockByIds(b.hubId(), b.vehicleType());
+    /**
+     * Atomic mode for vehicle relocation. The maintenance caller already holds its advisory and
+     * ticket locks. This method joins that transaction, locks booking rows first and vehicle rows
+     * second, and deliberately refuses the whole operation if a concurrent create is discovered
+     * after the vehicle locks or any one booking has no replacement.
+     */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int reassignAllForRelocation(UUID organizationId, UUID vehicleId, Instant at) {
+        repository.setLocalLockTimeoutMillis(5_000);
+        List<Booking> lockedBookings =
+                repository.lockConfirmedForVehicle(organizationId, vehicleId, at);
+        Optional<CandidateVehicle> currentVehicle = hubVehicles.candidate(vehicleId);
+        if (currentVehicle.isEmpty()
+                || !organizationId.equals(currentVehicle.get().organizationId())
+                || currentVehicle.get().currentHubId() == null) {
+            if (lockedBookings.isEmpty()) {
+                return 0;
+            }
+            throw new BookingsPreventRelocationException();
+        }
+
+        UUID hubId = currentVehicle.get().currentHubId();
+        String type = currentVehicle.get().type();
+        if (lockedBookings.stream()
+                .anyMatch(b -> !hubId.equals(b.hubId()) || !type.equals(b.vehicleType()))) {
+            throw new BookingsPreventRelocationException();
+        }
+
+        List<CandidateVehicle> lockedVehicles =
+                hubVehicles.lockByIds(hubId, type, List.of(vehicleId));
+        // Keep the database's UUID ordering; PostgreSQL UUID order is not Java UUID natural order.
+        List<UUID> initialIds = lockedBookings.stream().map(Booking::id).toList();
+        List<UUID> freshIds =
+                repository.confirmedBookingIdsForVehicle(organizationId, vehicleId, at);
+        if (!initialIds.equals(freshIds)) {
+            throw new BookingsPreventRelocationException();
+        }
+
+        for (Booking booking : lockedBookings) {
+            Outcome outcome = reassignLocked(organizationId, booking, at, lockedVehicles, true);
+            if (outcome.kind() != Outcome.Kind.MOVED) {
+                throw new BookingsPreventRelocationException();
+            }
+        }
+        return lockedBookings.size();
+    }
+
+    private Outcome reassignLocked(
+            UUID organizationId,
+            Booking b,
+            Instant at,
+            List<CandidateVehicle> lockedCandidates,
+            boolean forceAwayFromCurrentVehicle) {
+        if (b.status() != BookingStatus.CONFIRMED || !b.noShowDeadline().isAfter(at)) {
+            return new Outcome(b.id(), Outcome.Kind.SKIPPED, null);
+        }
         Optional<CandidateVehicle> oldOpt =
                 lockedCandidates.stream().filter(c -> c.id().equals(b.vehicleId())).findFirst();
-        if (oldOpt.isEmpty()) {
-            oldOpt = hubVehicles.lockById(b.vehicleId());
-        }
-        if (oldOpt.isPresent() && isUsableAsIs(oldOpt.get(), b)) {
-            return new Outcome(bookingId, Outcome.Kind.SKIPPED, null);
+        if (!forceAwayFromCurrentVehicle && oldOpt.isPresent() && isUsableAsIs(oldOpt.get(), b)) {
+            return new Outcome(b.id(), Outcome.Kind.SKIPPED, null);
         }
 
         boolean windowOpen = !b.startAt().isAfter(at);
         BookingInterval blocked = BookingInterval.of(b.startAt(), b.blockedUntil());
         List<Availability.VehicleFacts> facts =
                 availabilityService.toVehicleFacts(
-                        organizationId, lockedCandidates, blocked, b.startAt(), windowOpen);
+                        organizationId, lockedCandidates, blocked, b.startAt(), true);
         Availability.AssignRequest req =
                 new Availability.AssignRequest(
                         organizationId,
@@ -106,7 +165,6 @@ public class BookingReassignment {
                         b.startAt(),
                         windowOpen,
                         b.minBatteryPercent(),
-                        Set.of(b.vehicleType()),
                         Availability.EligibilityMode.SNAPSHOT);
         Availability.AssignResult result = Availability.assign(req, facts);
         for (VehicleSelector.Candidate candidate : result.ranked()) {
@@ -114,10 +172,10 @@ public class BookingReassignment {
                 continue;
             }
             if (repository.updateVehicleWithSavepoint(b.id(), candidate.id())) {
-                return new Outcome(bookingId, Outcome.Kind.MOVED, candidate.id());
+                return new Outcome(b.id(), Outcome.Kind.MOVED, candidate.id());
             }
         }
-        return new Outcome(bookingId, Outcome.Kind.KEPT_NO_EQUIVALENT, null);
+        return new Outcome(b.id(), Outcome.Kind.KEPT_NO_EQUIVALENT, null);
     }
 
     private static boolean isUsableAsIs(CandidateVehicle v, Booking b) {

@@ -1,11 +1,11 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30
 Feature: A valid request creates a confirmed booking with a vehicle chosen by the system (AC1, WW-108)
   As an employee
   I want to ask for a vehicle type at a hub, a start and a duration
   So that the system confirms a booking and picks the vehicle for me
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
   # Derived from: Jira WW-30 AC1 and WW-108, Product Specification UC2, FR-U2, BR3, BR8, BR19, BR20, BR26, Table 3.1,
   # ADR 0010, ADR 0016, and the PUBLIC contract specs/WW-30-booking/contracts/rest-bookings.md. No implementation was read.
   #
@@ -104,10 +104,10 @@ Feature: A valid request creates a confirmed booking with a vehicle chosen by th
     And no trip exists for vehicle "WW-TEST-3010"
     And no deposit or ledger entry exists for "marta"
 
-  # --- BR20: the system chooses; most slack after the previous booking first, then highest battery ---------------------------
+  # --- BR20 revision 2: filter eligibility first; group by the fixed 60-minute gap threshold -------------------------
 
-  @TEST_WW-108 @AC1 @SCN_AC1_07
-  Scenario Outline: The vehicle with the most slack after its previous booking is chosen, whatever its identifier or battery
+  @TEST_WW-108 @AC1 @SCN_AC1_07 @pending_qa_review
+  Scenario Outline: Group 2 sorts by descending gap then fresh battery
     Given an active vehicle "<first>" of type "ELECTRIC_BIKE" allocated to "Hospital da Ria" is "AVAILABLE" at hub "Outpatient Clinic" with battery <battery of first>
     And an active vehicle "<second>" of type "ELECTRIC_BIKE" allocated to "Hospital da Ria" is "AVAILABLE" at hub "Outpatient Clinic" with battery <battery of second>
     And a confirmed booking of "joao" of department "Pediatrics" on vehicle "<first>" from "2026-12-15T08:00:00Z" to "<first ends>"
@@ -116,42 +116,77 @@ Feature: A valid request creates a confirmed booking with a vehicle chosen by th
     Then the response status is 201
     And the booking is on vehicle "<chosen>"
 
-    # Slack = request start minus the end of the vehicle's previous booking. More slack wins (BR20 text: "the most slack after the
-    # previous booking"). Rows swap the identifiers and the battery so no hidden ordering by id or by battery can pass both rows.
+    # Gap = request start minus the previous reservation end_at. It is not the remaining margin after blocked_until.
     # Rehabilitation (Marta) is not charged by these fixture bookings: they belong to Pediatrics.
     Examples:
       | first        | second       | battery of first | battery of second | first ends           | second ends          | chosen       |
-      | WW-TEST-3011 | WW-TEST-3012 | 70               | 90                | 2026-12-15T09:00:00Z | 2026-12-15T11:00:00Z | WW-TEST-3011 |
-      | WW-TEST-3011 | WW-TEST-3012 | 70               | 90                | 2026-12-15T11:00:00Z | 2026-12-15T09:00:00Z | WW-TEST-3012 |
-      | WW-TEST-3013 | WW-TEST-3014 | 95               | 25                | 2026-12-15T12:00:00Z | 2026-12-15T09:00:00Z | WW-TEST-3014 |
+      | WW-TEST-3011 | WW-TEST-3012 | 90               | 40                | 2026-12-15T13:30:00Z | 2026-12-15T13:10:00Z | WW-TEST-3012 |
+      | WW-TEST-3011 | WW-TEST-3012 | 40               | 90                | 2026-12-15T13:10:00Z | 2026-12-15T13:30:00Z | WW-TEST-3011 |
+      | WW-TEST-3013 | WW-TEST-3014 | 95               | 25                | 2026-12-15T12:00:00Z | 2026-12-15T09:00:00Z | WW-TEST-3013 |
 
-  @TEST_WW-108 @AC1 @SCN_AC1_08
-  Scenario Outline: With equal slack the vehicle with the highest battery is chosen
+  @TEST_WW-108 @AC1 @SCN_AC1_08 @pending_qa_review
+  Scenario Outline: Group 1 candidates sort by fresh battery then gap
     Given an active vehicle "<first>" of type "ELECTRIC_BIKE" allocated to "Hospital da Ria" is "AVAILABLE" at hub "Outpatient Clinic" with battery <battery of first>
     And an active vehicle "<second>" of type "ELECTRIC_BIKE" allocated to "Hospital da Ria" is "AVAILABLE" at hub "Outpatient Clinic" with battery <battery of second>
     When I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "2026-12-15T14:00:00Z" for 60 minutes
     Then the response status is 201
     And the booking is on vehicle "<chosen>"
 
-    # Neither vehicle has a previous booking: equal slack. The battery is only a ranking criterion for a future booking, not a filter.
+    # Every eligible candidate in group 1 uses the battery-then-gap order; group 2 candidates always rank after group 1.
     Examples:
       | first        | second       | battery of first | battery of second | chosen       |
       | WW-TEST-3015 | WW-TEST-3016 | 60               | 85                | WW-TEST-3016 |
       | WW-TEST-3015 | WW-TEST-3016 | 85               | 60                | WW-TEST-3015 |
 
-  @TEST_WW-108 @AC1 @SCN_AC1_09 @pending_po
+  @TEST_WW-108 @AC1 @SCN_AC1_22 @pending_qa_review
+  Scenario Outline: The 60-minute boundary determines group priority using the raw previous end
+    Given eligible vehicle "<first>" has a previous booking gap of <gap first> minutes and battery <battery first>
+    And eligible vehicle "<second>" has a previous booking gap of <gap second> minutes and battery <battery second>
+    When I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "2026-12-15T14:00:00Z" for 60 minutes
+    Then the response status is 201
+    And the booking is on vehicle "<chosen>"
+
+    # Explicit boundary oracle: 59 does not switch; 60 and 61 do. The gap derives from end_at, while blocked_until still controls eligibility.
+    Examples:
+      | first        | second       | gap first | gap second | battery first | battery second | chosen       |
+      | WW-TEST-3021 | WW-TEST-3022 | 59        | 58         | 40            | 90             | WW-TEST-3021 |
+      | WW-TEST-3023 | WW-TEST-3024 | 59        | 60         | 90            | 40             | WW-TEST-3024 |
+      | WW-TEST-3025 | WW-TEST-3026 | 59        | 61         | 90            | 40             | WW-TEST-3026 |
+
+  @TEST_WW-108 @AC1 @SCN_AC1_23 @pending_qa_review
+  Scenario: An ineligible candidate above the threshold is excluded before group ranking
+    Given two eligible vehicles have previous booking gaps of 59 and 58 minutes with batteries 40 and 90
+    And an ineligible vehicle has a previous booking gap of 90 minutes and battery 100
+    When I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "2026-12-15T14:00:00Z" for 60 minutes
+    Then the response status is 201
+    And the vehicle with the 59-minute gap is assigned
+    # The 90-minute candidate is in MAINTENANCE; eligibility is evaluated before the two groups are built.
+
+  @TEST_WW-108 @AC1 @SCN_AC1_24 @pending_qa_review
+  Scenario: A multi-candidate eligible set follows two order-independent ranking groups
+    Given eligible vehicles have gaps and batteries (30 minutes, 95), (59 minutes, 90), (60 minutes, 40), and (61 minutes, 80)
+    When the candidate order is permuted and I book the same request
+    Then the group 1 vehicle with the 80 battery is assigned in every permutation
+    # Group 1 always precedes group 2, and each group uses its own tie-key order independent of candidate input order.
+
+  @TEST_WW-108 @AC1 @SCN_AC1_25 @pending_qa_review
+  Scenario: A 5-minute gap follows existing turnaround eligibility before BR20 ranking
+    Given a prior booking gap of 5 minutes with 10-minute turnaround and battery 99
+    And another eligible vehicle has a 60-minute gap and battery 40
+    When I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "2026-12-15T14:00:00Z" for 60 minutes
+    Then the first vehicle is ineligible and the second vehicle is assigned
+    # If existing turnaround rules legitimately allow the 5-minute gap, that vehicle remains eligible and can win by battery.
+
+  @TEST_WW-108 @AC1 @SCN_AC1_09 @pending_qa_review
   Scenario: With equal slack and equal battery the choice is deterministic and does not depend on creation order
-    # The tie-break is not official (RQ-15 in spec.md, "lowest identifier" is a proposal). The OFFICIAL requirement is only that the
-    # system chooses (BR20) and that Jira's edge case asks for "a deterministic tie-break". The oracle therefore asserts determinism
-    # and membership, not a particular vehicle.
-    # ALT (if the PO accepts "lowest identifier"): the assigned vehicle is WW-TEST-3017 in both runs.
+    # Existing deterministic tie-breaks are preserved and now confirmed by the PO instruction to retain them.
     Given the fixture "two equal vehicles" with vehicles "WW-TEST-3017" and "WW-TEST-3018", both ELECTRIC_BIKE at "Outpatient Clinic" with battery 80 and no bookings, created in the order "WW-TEST-3017, WW-TEST-3018"
     When I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "2026-12-15T14:00:00Z" for 60 minutes
     Then the response status is 201
-    And the booking is on one of the vehicles "WW-TEST-3017, WW-TEST-3018"
+    And the booking is on vehicle "WW-TEST-3017"
     When the fixture is rebuilt identically but the vehicles are created in the order "WW-TEST-3018, WW-TEST-3017"
     And I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "2026-12-15T14:00:00Z" for 60 minutes
-    Then the booking is on the same vehicle as in the first run
+    Then the booking is on vehicle "WW-TEST-3017"
 
   @TEST_WW-108 @AC1 @SCN_AC1_10
   Scenario: A vehicle already booked at another time is still a candidate and the booking never touches the other bookings

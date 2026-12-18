@@ -1,17 +1,17 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30
 Feature: A refused booking proposes the next free start or another hub (AC7, WW-114)
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
   # Derived from: Jira WW-30 AC7, WW-114; Product Spec UC2 ("alternative start or hub proposed"), S2 ("refused with QUOTA_EXCEEDED and the
   # system proposes the next free slot"), BR22 (buffer included in the next free start), §5.2 (refusal codes).
   # The body shape of "alternatives" and the search algorithm belong to WW-29 (finding F-08). The oracles below depend on MEANING only:
   #   A1 (feasibility)  booking the proposed start/hub, same type and duration, is accepted if nothing else changed;
   #   A2 (minimality)   no earlier start at the same hub is feasible (on the minute grid used by the fixture);
   #   A3 (advice)       an alternative reserves nothing;
-  #   A4 (tenancy)      only hubs of the caller's organization and only eligible vehicles are proposed.
+  #   A4 (tenancy)      only hubs of the caller's organization and only vehicles of the requested catalogue type are proposed.
   # Field names "nextFreeStart" / "otherHubs" follow the proposed contract and are @contract_proposal; the hub names are asserted by name.
-  # Refusal code of a time-blocked vehicle: OVERLAP (Product Spec) or VEHICLE_UNAVAILABLE (WW-114): written "a vehicle code" (RQ-01).
+  # Time-only vehicle conflict uses `OVERLAP` per PO-approved RQ-01; QA updates WW-114 under RQ-28.
 
   Background:
     Given the clock is fixed at "2026-12-14T09:00:00Z"
@@ -21,7 +21,7 @@ Feature: A refused booking proposes the next free start or another hub (AC7, WW-
     And hub "Outpatient Clinic" and hub "Main Building" belong to "Hospital da Ria"
     And I am signed in as employee "marta"
 
-  @TEST_WW-114 @AC7 @SCN_AC7_01 @contract_proposal @pending_po
+  @TEST_WW-114 @AC7 @SCN_AC7_01 @contract_proposal
   Scenario: All e-bikes of the hub are booked until 15:00, one is free elsewhere: the refusal proposes 15:10 here and the other hub at 14:00
     # Data of WW-114.
     Given an active vehicle "WW-TEST-3601" of type "ELECTRIC_BIKE" allocated to "Hospital da Ria" is "AVAILABLE" at hub "Outpatient Clinic" with battery 80
@@ -34,7 +34,6 @@ Feature: A refused booking proposes the next free start or another hub (AC7, WW-
     And the refusal proposes the next start "2026-12-15T15:10:00Z" at hub "Outpatient Clinic"
     And the refusal proposes hub "Main Building" at start "2026-12-15T14:00:00Z"
     And the committed state is identical to the state before the request
-    # ALT: WW-114 expects VEHICLE_UNAVAILABLE for the code (F-01); the proposals are the same under both readings.
 
   @TEST_WW-114 @AC7 @SCN_AC7_02 @contract_proposal
   Scenario Outline: The proposed next start includes the organization's buffer
@@ -112,7 +111,7 @@ Feature: A refused booking proposes the next free start or another hub (AC7, WW-
     Then the booking is refused with a vehicle code
 
   @TEST_WW-114 @AC7 @SCN_AC7_08 @contract_proposal
-  Scenario Outline: Other hubs are proposed only when they can really serve the request: same organization, eligible type, free, usable
+  Scenario Outline: Other hubs are proposed only when they can really serve the request: same organization, matching type, free, usable
     Given an active vehicle "WW-TEST-3613" of type "ELECTRIC_BIKE" allocated to "Hospital da Ria" is "AVAILABLE" at hub "Outpatient Clinic" with battery 80
     And a confirmed booking of "joao" of department "Rehabilitation" on vehicle "WW-TEST-3613" from "2026-12-15T13:00:00Z" to "2026-12-15T15:00:00Z"
     And a vehicle "WW-TEST-3614" of type "<type>" that is <active> and in state "<state>" and <allocation> at hub "Main Building" with battery 80
@@ -162,7 +161,7 @@ Feature: A refused booking proposes the next free start or another hub (AC7, WW-
     When I book type "ELECTRIC_BIKE" at hub "Outpatient Clinic" starting "2026-12-15T15:10:00Z" for 60 minutes
     Then the response status is 201
 
-  @TEST_WW-114 @AC7 @SCN_AC7_12 @contract_proposal @pending_po
+  @TEST_WW-114 @AC7 @SCN_AC7_12 @contract_proposal
   Scenario: A failure of the alternatives search never changes the refusal
     # Proposed FR-009 (spec.md): "The refusal never fails because the search failed". The OFFICIAL requirement is that a refusal gives the
     # reason; failing to compute a proposal must not turn a business refusal into a server error.

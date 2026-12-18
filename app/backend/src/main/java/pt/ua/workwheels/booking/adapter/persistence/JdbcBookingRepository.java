@@ -23,6 +23,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.workwheels.booking.application.BookingStore;
+import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingStatus;
@@ -223,29 +224,30 @@ public class JdbcBookingRepository implements BookingStore {
         return map;
     }
 
-    public Map<UUID, Instant> previousBlockedUntilByVehicle(
+    public Map<UUID, Availability.PreviousBookingFacts> previousBookingByVehicle(
             UUID organizationId, List<UUID> vehicleIds, Instant start) {
         if (vehicleIds.isEmpty()) {
             return Map.of();
         }
-        Map<UUID, Instant> map = new HashMap<>();
+        Map<UUID, Availability.PreviousBookingFacts> map = new HashMap<>();
         jdbc.sql(
                         """
-                        SELECT vehicle_id, MAX(blocked_until) AS prev_blocked_until
+                        SELECT DISTINCT ON (vehicle_id) vehicle_id, end_at, blocked_until
                         FROM booking
                         WHERE organization_id = ?
                           AND vehicle_id = ANY(?)
                           AND status IN ('CONFIRMED', 'STARTED')
                           AND blocked_until <= ?
-                        GROUP BY vehicle_id
+                        ORDER BY vehicle_id, blocked_until DESC, end_at DESC, id DESC
                         """)
                 .params(organizationId, vehicleIds.toArray(UUID[]::new), Timestamp.from(start))
                 .query((rs, rowNum) -> {
                     UUID vid = rs.getObject("vehicle_id", UUID.class);
-                    Timestamp ts = rs.getTimestamp("prev_blocked_until");
-                    if (ts != null) {
-                        map.put(vid, ts.toInstant());
-                    }
+                    map.put(
+                            vid,
+                            new Availability.PreviousBookingFacts(
+                                    rs.getTimestamp("end_at").toInstant(),
+                                    rs.getTimestamp("blocked_until").toInstant()));
                     return null;
                 })
                 .list();
@@ -388,6 +390,30 @@ public class JdbcBookingRepository implements BookingStore {
                 .optional();
     }
 
+    @Override
+    public List<Booking> lockConfirmedForVehicle(
+            UUID organizationId, UUID vehicleId, Instant after) {
+        return jdbc.sql(
+                        SELECT_BOOKING
+                                + " WHERE b.organization_id = ? AND b.vehicle_id = ? "
+                                + "AND b.status = 'CONFIRMED' AND b.no_show_deadline > ? "
+                                + "ORDER BY b.id FOR UPDATE OF b")
+                .params(organizationId, vehicleId, Timestamp.from(after))
+                .query(MAPPER)
+                .list();
+    }
+
+    @Override
+    public List<UUID> confirmedBookingIdsForVehicle(
+            UUID organizationId, UUID vehicleId, Instant after) {
+        return jdbc.sql(
+                        "SELECT id FROM booking WHERE organization_id = ? AND vehicle_id = ? "
+                                + "AND status = 'CONFIRMED' AND no_show_deadline > ? ORDER BY id")
+                .params(organizationId, vehicleId, Timestamp.from(after))
+                .query(UUID.class)
+                .list();
+    }
+
     public boolean updateVehicleWithSavepoint(UUID bookingId, UUID newVehicleId) {
         return Boolean.TRUE.equals(
                 jdbcTemplate.execute(
@@ -426,14 +452,16 @@ public class JdbcBookingRepository implements BookingStore {
              OR v.relocating_to_hub_id IS NOT NULL)
             """;
 
-    public List<ReassignableBooking> findWithdrawnConfirmedBookings(Instant now) {
+    public List<ReassignableBooking> findWithdrawnConfirmedBookings(
+            Instant now, Instant afterStart, UUID afterId) {
         return jdbc.sql(
                         """
-                        SELECT b.id, b.organization_id
+                        SELECT b.id, b.organization_id, b.start_at
                         FROM booking b
                         LEFT JOIN vehicle v ON v.id = b.vehicle_id
                         WHERE b.status = 'CONFIRMED'
                           AND b.no_show_deadline > ?
+                          AND (?::timestamptz IS NULL OR (b.start_at, b.id) > (?, ?::uuid))
                           AND\
                         """
                                 + VEHICLE_WITHDRAWN
@@ -441,11 +469,16 @@ public class JdbcBookingRepository implements BookingStore {
                                 ORDER BY b.start_at ASC, b.id ASC
                                 LIMIT 200
                                 """)
-                .param(Timestamp.from(now))
+                .params(
+                        Timestamp.from(now),
+                        afterStart == null ? null : Timestamp.from(afterStart),
+                        afterStart == null ? null : Timestamp.from(afterStart),
+                        afterId)
                 .query((rs, rowNum) ->
                         new ReassignableBooking(
                                 rs.getObject("id", UUID.class),
-                                rs.getObject("organization_id", UUID.class)))
+                                rs.getObject("organization_id", UUID.class),
+                                rs.getTimestamp("start_at").toInstant()))
                 .list();
     }
 

@@ -1,8 +1,8 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
+# QA design approval reported by the PO. Designed only; not executed or imported to Xray.
 @REQ_WW-30
 Feature: Booking is fast and quick to reach: SLO1 (latency, errors), SLO4 (invariants under load), SLO8 (at most 3 screens, accessible)
 
-  # Independent test design, 2026-12-13. Status: designed, NOT executed, NOT approved. Draft / Pending independent approval.
+  # Independent test design, 2026-12-13. Status: design approval reported by the PO; NOT executed or imported to Xray.
   # Derived from: Product Spec Table 4.2 (SLO1: p95 of POST /api/v1/bookings below 500 ms and error rate below 1 percent, 50 concurrent
   # virtual users for 5 minutes, mixed organizations, k6 with thresholds; SLO4; SLO8: at most 3 screens from opening the app to a confirmed
   # booking, Playwright E2E counts the screens, "SLO8 counts screens, not machine execution seconds"), measurement note ("distinguish

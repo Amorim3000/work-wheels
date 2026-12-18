@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingStatus;
@@ -18,7 +19,7 @@ public interface BookingStore {
         IDEMPOTENCY_CONFLICT
     }
 
-    record ReassignableBooking(UUID id, UUID organizationId) {}
+    record ReassignableBooking(UUID id, UUID organizationId, Instant startAt) {}
 
     void setLocalLockTimeoutMillis(long millis);
 
@@ -32,7 +33,7 @@ public interface BookingStore {
     Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
             UUID organizationId, List<UUID> vehicleIds, BookingInterval blocked);
 
-    Map<UUID, Instant> previousBlockedUntilByVehicle(
+    Map<UUID, Availability.PreviousBookingFacts> previousBookingByVehicle(
             UUID organizationId, List<UUID> vehicleIds, Instant start);
 
     List<BookingInterval> overlappingQuotaIntervals(
@@ -55,9 +56,16 @@ public interface BookingStore {
 
     Optional<Booking> lockByIdForUpdate(UUID bookingId);
 
+    /** Locks current confirmed bookings of one vehicle in ascending booking id order. */
+    List<Booking> lockConfirmedForVehicle(UUID organizationId, UUID vehicleId, Instant after);
+
+    /** Read-only snapshot used after vehicle locks to detect bookings created during locking. */
+    List<UUID> confirmedBookingIdsForVehicle(UUID organizationId, UUID vehicleId, Instant after);
+
     boolean updateVehicleWithSavepoint(UUID bookingId, UUID newVehicleId);
 
-    List<ReassignableBooking> findWithdrawnConfirmedBookings(Instant now);
+    List<ReassignableBooking> findWithdrawnConfirmedBookings(
+            Instant now, Instant afterStart, UUID afterId);
 
     /**
      * Read-time warning (XD-11/RQ-05): which of the caller's CONFIRMED bookings are still on a

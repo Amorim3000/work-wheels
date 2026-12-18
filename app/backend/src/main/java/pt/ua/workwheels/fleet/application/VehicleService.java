@@ -91,9 +91,16 @@ public class VehicleService {
         return saved;
     }
 
-    /** FR-006: allocation and hub are kept until {@link #confirmRemoval}. */
+    /**
+     * FR-006 / WW-33 Q12: allocation and hub are kept until {@link #confirmRemoval}; a relocation
+     * not yet in transit blocks retirement so it cannot get stuck before start.
+     */
     public Vehicle retire(UUID id, Long expectedVersion, String actorSubject) {
+        boolean openRelocation = tickets.lockAndHasOpenRelocation(id);
         Vehicle current = locked(id);
+        if (openRelocation && current.relocatingToHubId() == null) {
+            throw new VehicleHasUnresolvedTicketsException();
+        }
         Vehicle saved =
                 change(
                         current,
@@ -123,7 +130,7 @@ public class VehicleService {
         if (!Objects.equals(current.organizationId(), organization)) {
             throw new VehicleVersionConflictException();
         }
-        if (unresolved) {
+        if (unresolved || current.relocatingToHubId() != null) {
             throw new VehicleHasUnresolvedTicketsException();
         }
         return change(current, removed, LifecycleCause.DEALLOCATED, actorSubject);
@@ -337,7 +344,13 @@ public class VehicleService {
         return new VehicleRef(v.id(), v.identifier());
     }
 
-    /** Same rule as {@link #markUnderMaintenance} except that a vehicle in use is left alone. */
+    /**
+     * Same rule as {@link #markUnderMaintenance} except that a vehicle in use is left alone. The
+     * row is locked for the rest of the caller's transaction even when nothing changes (W35-D8):
+     * the release of a resolved ticket locks the same row before it reads telemetry, so a blocking
+     * fault stored in this transaction is either seen by that release or blocks the vehicle after
+     * it.
+     */
     public void markUnderMaintenanceUnlessInUse(UUID vehicleId, MaintenanceChange cause) {
         Vehicle current = locked(vehicleId);
         if (current.state() == VehicleState.IN_USE) {

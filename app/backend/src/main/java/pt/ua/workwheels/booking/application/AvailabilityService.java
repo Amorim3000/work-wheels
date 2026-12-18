@@ -6,11 +6,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -247,8 +247,8 @@ public class AvailabilityService {
         List<UUID> ids = candidates.stream().map(CandidateVehicle::id).toList();
         Map<UUID, List<BookingInterval>> overlaps =
                 repository.overlappingBlockedByVehicle(organizationId, ids, blockedInterval);
-        Map<UUID, Instant> prevBlocked =
-                repository.previousBlockedUntilByVehicle(organizationId, ids, start);
+        Map<UUID, Availability.PreviousBookingFacts> previousBookings =
+                repository.previousBookingByVehicle(organizationId, ids, start);
 
         Instant now = clock.instant();
         List<Availability.VehicleFacts> facts = new ArrayList<>(candidates.size());
@@ -271,7 +271,7 @@ public class AvailabilityService {
                             c.relocating(),
                             bf,
                             overlaps.getOrDefault(c.id(), List.of()),
-                            prevBlocked.get(c.id())));
+                            previousBookings.get(c.id())));
         }
         return facts;
     }
@@ -310,19 +310,16 @@ public class AvailabilityService {
             Duration duration,
             BookingRefusalCode refusalCode,
             boolean startsNow) {
-        Instant deadline = Instant.now().plus(ALTERNATIVES_BUDGET);
+        Instant deadline = clock.instant().plus(ALTERNATIVES_BUDGET);
         Optional<UseRules> rulesOpt = useRules.rulesFor(organizationId);
         if (rulesOpt.isEmpty()) {
             return Alternatives.EMPTY;
         }
         UseRules rules = rulesOpt.get();
-        Set<String> eligibleTypes = useRules.eligibleTypes(departmentId);
-        if (!eligibleTypes.contains(type)) {
-            return Alternatives.EMPTY;
-        }
         int effectiveQuota =
                 quotaQuery.quotaOf(departmentId).map(d -> d.effectiveQuota()).orElse(0);
         Instant now = clock.instant();
+        Instant earliestAlternativeStart = now.plus(Duration.ofMinutes(5));
         Instant horizon = now.plus(HORIZON);
 
         NextFreeStart nextFree =
@@ -334,9 +331,9 @@ public class AvailabilityService {
                         start,
                         duration,
                         rules,
-                        eligibleTypes,
                         effectiveQuota,
                         refusalCode,
+                        earliestAlternativeStart,
                         horizon,
                         deadline);
 
@@ -350,7 +347,6 @@ public class AvailabilityService {
                                 start,
                                 duration,
                                 rules,
-                                eligibleTypes,
                                 startsNow,
                                 deadline);
         return new Alternatives(nextFree, otherHubs);
@@ -364,20 +360,28 @@ public class AvailabilityService {
             Instant start,
             Duration duration,
             UseRules rules,
-            Set<String> eligibleTypes,
             int effectiveQuota,
             BookingRefusalCode refusalCode,
+            Instant earliestStart,
             Instant horizon,
             Instant deadline) {
+        LinkedHashSet<Instant> candidateStarts = new LinkedHashSet<>();
+        candidateStarts.addAll(
+                repository.distinctQuotaEndCandidates(
+                        organizationId, departmentId, start, horizon));
+        candidateStarts.addAll(
+                repository.distinctBlockedUntilCandidates(
+                        organizationId, hubId, type, start, horizon));
         List<Instant> probes =
-                refusalCode == BookingRefusalCode.QUOTA_EXCEEDED
-                        ? quotaProbes(organizationId, departmentId, hubId, type, start, horizon)
-                        : repository.distinctBlockedUntilCandidates(
-                                organizationId, hubId, type, start, horizon);
+                candidateStarts.stream()
+                        .filter(candidate -> !candidate.isBefore(earliestStart))
+                        .filter(candidate -> !candidate.isAfter(horizon))
+                        .sorted()
+                        .toList();
         List<CandidateVehicle> candidates = hubVehicles.candidates(hubId, type);
         int tested = 0;
         for (Instant probeStart : probes) {
-            if (tested >= MAX_PROBES || Instant.now().isAfter(deadline)) {
+            if (tested >= MAX_PROBES || clock.instant().isAfter(deadline)) {
                 break;
             }
             tested++;
@@ -401,7 +405,6 @@ public class AvailabilityService {
                             probeStart,
                             false,
                             rules.minBatteryPercent(),
-                            eligibleTypes,
                             Availability.EligibilityMode.LIVE);
             Availability.AssignResult res = Availability.assign(req, facts);
             if (!res.ranked().isEmpty()) {
@@ -442,7 +445,6 @@ public class AvailabilityService {
             Instant start,
             Duration duration,
             UseRules rules,
-            Set<String> eligibleTypes,
             boolean startsNow,
             Instant deadline) {
         List<HubView> orgHubs =
@@ -460,7 +462,7 @@ public class AvailabilityService {
                 BookingInterval.of(start, start.plus(duration).plus(rules.turnaround()));
         List<OtherHub> result = new ArrayList<>();
         for (HubView hub : orgHubs) {
-            if (result.size() >= MAX_OTHER_HUBS_RETURNED || Instant.now().isAfter(deadline)) {
+            if (result.size() >= MAX_OTHER_HUBS_RETURNED || clock.instant().isAfter(deadline)) {
                 break;
             }
             List<CandidateVehicle> candidates = hubVehicles.candidates(hub.id(), type);
@@ -478,7 +480,6 @@ public class AvailabilityService {
                             start,
                             startsNow,
                             rules.minBatteryPercent(),
-                            eligibleTypes,
                             Availability.EligibilityMode.LIVE);
             Availability.AssignResult res = Availability.assign(req, facts);
             if (!res.ranked().isEmpty()) {

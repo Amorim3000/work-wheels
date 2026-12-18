@@ -14,7 +14,7 @@
 - The deposit is held at booking confirmation and released when the trip ends within the booked period; this is the open default stated in ADR 0007 and stays open until accepted. *Superseded by [ADR 0012](0012-deposit-overtime-and-overdue-trips.md) on 2026-11-24: held when the trip starts, captured if the vehicle is not returned.*
 
 **Consequences.**
-- Everything stays inside the accepted payment-gateway port and sandbox boundary.
+- Everything stays inside the accepted payment-gateway port and sandbox boundary. *The port is superseded by [ADR 0019](0019-defer-payment-integration.md) on 2026-12-01: the sandbox boundary stays (Stripe test mode, called directly).*
 - Exposing a department total as a report is not B2B billing, but a future invoice export would be and needs its own decision.
 - Tests need cases for idempotent retry, gateway timeout, deposit release and overtime boundary values.
 

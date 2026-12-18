@@ -53,4 +53,12 @@ class PostgresVehicleTicketGuard implements VehicleTicketGuard {
                 .forEach(key -> jpa.lockVehicle(PostgresTicketRepository.VEHICLE_LOCK, key));
         return vehicleIds.stream().filter(jpa::existsUnresolved).collect(Collectors.toSet());
     }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockAndHasOpenRelocation(UUID vehicleId) {
+        jpa.lockVehicle(
+                PostgresTicketRepository.VEHICLE_LOCK, PostgresTicketRepository.lockKey(vehicleId));
+        return jpa.existsOpenRelocation(vehicleId);
+    }
 }

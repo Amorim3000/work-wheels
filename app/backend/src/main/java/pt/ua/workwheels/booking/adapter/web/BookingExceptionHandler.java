@@ -1,6 +1,7 @@
 package pt.ua.workwheels.booking.adapter.web;
 
 import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -63,6 +64,20 @@ public class BookingExceptionHandler {
 
     @ExceptionHandler({PessimisticLockingFailureException.class, CannotAcquireLockException.class})
     public ResponseEntity<ProblemDetail> busy(RuntimeException ex) {
+        return busyResponse();
+    }
+
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<ProblemDetail> databaseFailure(DataAccessException ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sql && "55P03".equals(sql.getSQLState())) {
+                return busyResponse();
+            }
+        }
+        throw ex;
+    }
+
+    private ResponseEntity<ProblemDetail> busyResponse() {
         ProblemDetail detail =
                 Problems.of(
                         HttpStatus.SERVICE_UNAVAILABLE,

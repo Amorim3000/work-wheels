@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +22,7 @@ class AvailabilityTest {
             boolean relocating,
             Availability.BatteryFacts battery,
             List<BookingInterval> blockedIntervals,
-            Instant previousBlockedUntil) {
+            Availability.PreviousBookingFacts previousBooking) {
         return new Availability.VehicleFacts(
                 id,
                 identifier,
@@ -35,21 +34,13 @@ class AvailabilityTest {
                 relocating,
                 battery,
                 blockedIntervals,
-                previousBlockedUntil);
+                previousBooking);
     }
 
     private static Availability.AssignRequest req(
             boolean startsNow, Availability.EligibilityMode mode) {
         return new Availability.AssignRequest(
-                ORG,
-                HUB,
-                "ELECTRIC_BIKE",
-                BLOCKED,
-                START,
-                startsNow,
-                20,
-                Set.of("ELECTRIC_BIKE"),
-                mode);
+                ORG, HUB, "ELECTRIC_BIKE", BLOCKED, START, startsNow, 20, mode);
     }
 
     @Test
@@ -128,7 +119,8 @@ class AvailabilityTest {
                                 false,
                                 new Availability.BatteryFacts(20, true),
                                 List.of(),
-                                START.minusSeconds(1800)));
+                                new Availability.PreviousBookingFacts(
+                                        START.minusSeconds(1800), START.minusSeconds(1200))));
 
         // startsNow=true in LIVE mode: MAINTENANCE, low battery (19 < 20), stale battery excluded.
         Availability.AssignResult liveNow =
@@ -148,37 +140,153 @@ class AvailabilityTest {
         assertThat(futureSnapshot.ranked())
                 .extracting(VehicleSelector.Candidate::id)
                 .containsExactlyInAnyOrder(vLowBatt, vStaleBatt, vOk);
+        assertThat(futureSnapshot.ranked())
+                .filteredOn(candidate -> candidate.id().equals(vLowBatt))
+                .singleElement()
+                .satisfies(candidate -> {
+                    assertThat(candidate.batteryPercent()).isEqualTo(19);
+                    assertThat(candidate.batteryUnknown()).isFalse();
+                });
+        assertThat(futureSnapshot.ranked())
+                .filteredOn(candidate -> candidate.id().equals(vStaleBatt))
+                .singleElement()
+                .satisfies(candidate -> {
+                    assertThat(candidate.batteryPercent()).isNull();
+                    assertThat(candidate.batteryUnknown()).isTrue();
+                });
+        assertThat(futureSnapshot.ranked())
+                .filteredOn(candidate -> candidate.id().equals(vOk))
+                .singleElement()
+                .satisfies(candidate -> {
+                    assertThat(candidate.batteryPercent()).isEqualTo(20);
+                    assertThat(candidate.batteryUnknown()).isFalse();
+                });
     }
 
     @Test
-    void rejectsIneligibleType() {
-        UUID v1 = UUID.fromString("00000000-0000-0000-0000-000000000021");
-        Availability.AssignRequest restricted =
-                new Availability.AssignRequest(
-                        ORG,
-                        HUB,
-                        "ELECTRIC_BIKE",
-                        BLOCKED,
-                        START,
+    void acceptsAHealthyCandidateWithoutAnExclusionReason() {
+        Availability.VehicleFacts candidate =
+                base(
+                        UUID.fromString("00000000-0000-0000-0000-000000000022"),
+                        "V-HEALTHY",
+                        "AVAILABLE",
+                        true,
                         false,
-                        20,
-                        Set.of("CARGO_BIKE"),
-                        Availability.EligibilityMode.LIVE);
+                        new Availability.BatteryFacts(80, true),
+                        List.of(),
+                        null);
+
+        assertThat(
+                        Availability.firstFailure(
+                                req(false, Availability.EligibilityMode.LIVE), candidate))
+                .isNull();
+        Availability.VehicleFacts otherHub =
+                new Availability.VehicleFacts(
+                        candidate.id(),
+                        candidate.identifier(),
+                        candidate.type(),
+                        candidate.state(),
+                        candidate.active(),
+                        ORG,
+                        UUID.fromString("00000000-0000-0000-0000-000000000003"),
+                        false,
+                        candidate.battery(),
+                        List.of(),
+                        null);
+        Availability.VehicleFacts otherOrganization =
+                new Availability.VehicleFacts(
+                        candidate.id(),
+                        candidate.identifier(),
+                        candidate.type(),
+                        candidate.state(),
+                        candidate.active(),
+                        UUID.fromString("00000000-0000-0000-0000-000000000004"),
+                        HUB,
+                        false,
+                        candidate.battery(),
+                        List.of(),
+                        null);
+        assertThat(
+                        Availability.firstFailure(
+                                req(false, Availability.EligibilityMode.LIVE), otherHub))
+                .isEqualTo(Availability.ExclusionReason.NOT_AT_HUB);
+        assertThat(
+                        Availability.firstFailure(
+                                req(false, Availability.EligibilityMode.LIVE), otherOrganization))
+                .isEqualTo(Availability.ExclusionReason.NOT_AT_HUB);
+    }
+
+    @Test
+    void excludesCandidatesWithADifferentVehicleType() {
+        UUID v1 = UUID.fromString("00000000-0000-0000-0000-000000000021");
+        Availability.AssignRequest restricted = req(false, Availability.EligibilityMode.LIVE);
         Availability.AssignResult res =
                 Availability.assign(
                         restricted,
                         List.of(
-                                base(
+                                new Availability.VehicleFacts(
                                         v1,
                                         "V-1",
+                                        "CARGO_BIKE",
                                         "AVAILABLE",
                                         true,
+                                        ORG,
+                                        HUB,
                                         false,
                                         new Availability.BatteryFacts(90, true),
                                         List.of(),
                                         null)));
         assertThat(res.ranked()).isEmpty();
-        assertThat(res.excluded())
-                .containsEntry(v1, Availability.ExclusionReason.TYPE_NOT_ELIGIBLE);
+        assertThat(res.excluded()).containsEntry(v1, Availability.ExclusionReason.TYPE_MISMATCH);
+    }
+
+    @Test
+    void ranksOnUnbufferedPreviousBookingGapAfterEligibilityFiltering() {
+        UUID highBattery = UUID.fromString("00000000-0000-0000-0000-000000000031");
+        UUID threshold = UUID.fromString("00000000-0000-0000-0000-000000000032");
+        UUID ineligibleLongGap = UUID.fromString("00000000-0000-0000-0000-000000000033");
+        Availability.AssignResult result =
+                Availability.assign(
+                        req(false, Availability.EligibilityMode.LIVE),
+                        List.of(
+                                base(
+                                        highBattery,
+                                        "V-HIGH",
+                                        "AVAILABLE",
+                                        true,
+                                        false,
+                                        new Availability.BatteryFacts(90, true),
+                                        List.of(),
+                                        new Availability.PreviousBookingFacts(
+                                                START.minusSeconds(59 * 60L),
+                                                START.minusSeconds(49 * 60L))),
+                                base(
+                                        threshold,
+                                        "V-THRESHOLD",
+                                        "AVAILABLE",
+                                        true,
+                                        false,
+                                        new Availability.BatteryFacts(40, true),
+                                        List.of(),
+                                        new Availability.PreviousBookingFacts(
+                                                START.minusSeconds(60 * 60L),
+                                                START.minusSeconds(50 * 60L))),
+                                base(
+                                        ineligibleLongGap,
+                                        "V-INELIGIBLE",
+                                        "MAINTENANCE",
+                                        true,
+                                        false,
+                                        new Availability.BatteryFacts(100, true),
+                                        List.of(),
+                                        new Availability.PreviousBookingFacts(
+                                                START.minusSeconds(90 * 60L),
+                                                START.minusSeconds(80 * 60L)))));
+
+        assertThat(result.ranked())
+                .extracting(VehicleSelector.Candidate::id)
+                .containsExactly(threshold, highBattery);
+        assertThat(result.excluded())
+                .containsEntry(ineligibleLongGap, Availability.ExclusionReason.STATE);
     }
 }

@@ -34,8 +34,30 @@ public interface TicketJpaRepository extends JpaRepository<TicketEntity, UUID> {
             "select count(t) > 0 from TicketEntity t where t.vehicleId = :vehicleId and t.status <> 'RESOLVED'")
     boolean existsUnresolved(@Param("vehicleId") UUID vehicleId);
 
+    @Query(
+            "select count(t) > 0 from TicketEntity t where t.vehicleId = :vehicleId and t.kind = 'RELOCATION' and t.status <> 'RESOLVED'")
+    boolean existsOpenRelocation(@Param("vehicleId") UUID vehicleId);
+
     @Query("select distinct t.vehicleId from TicketEntity t where t.status <> 'RESOLVED'")
     List<UUID> findVehicleIdsWithUnresolved();
+
+    /**
+     * W35-D6: opened, resolved (latest RESOLVED row) and "telemetry took part" per blocking ticket.
+     */
+    @Query(
+            value =
+                    """
+                    select t.created_at,
+                           (select max(e.occurred_at) from ticket_event e
+                             where e.ticket_id = t.id and e.event_type = 'RESOLVED'),
+                           (t.created_by = :telemetry or exists (select 1 from ticket_event e
+                             where e.ticket_id = t.id and e.actor_subject = :telemetry))
+                      from maintenance_ticket t
+                     where t.vehicle_id = :vehicleId and t.blocking
+                    """,
+            nativeQuery = true)
+    List<Object[]> blockingSpans(
+            @Param("vehicleId") UUID vehicleId, @Param("telemetry") String telemetryActor);
 
     /**
      * A PostgreSQL advisory lock held until the surrounding transaction ends. Every ticket write of

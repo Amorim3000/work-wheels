@@ -4,8 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavContext } from "../nav";
 import { FleetArea } from "./Areas";
 
-// Integration: the overview also carries panels that ask the session for the caller's roles.
-vi.mock("../auth/session", () => ({ useSession: () => ({ hasRole: () => false, me: null }) }));
+vi.mock("../auth/session", () => ({
+  useSession: () => ({
+    me: { subject: "fm-test", roles: ["ROLE_FLEET_MANAGER"] },
+    hasRole: (r: string) => r === "ROLE_FLEET_MANAGER",
+  }),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -137,5 +141,68 @@ describe("fleet area: organizations that cannot be read are unavailable, never z
     expect(host.querySelector('[role="alert"]')!.textContent).toMatch(/^EB-001: Someone else changed/);
     await act(async () => overview.click());
     expect(go).toHaveBeenCalledWith("/app/fleet");
+  });
+});
+
+describe("fleet area layout: one place per task, the Overview only reads", () => {
+  const SECTIONS: [string, string][] = [
+    ["/app/fleet", "Overview"],
+    ["/app/fleet/vehicles", "Vehicles"],
+    ["/app/fleet/tickets", "Maintenance"],
+    ["/app/fleet/organizations", "Organizations"],
+    ["/app/fleet/people", "People"],
+  ];
+  const ok = () =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/v1/dashboard/") || url.startsWith("/api/v1/reporting/"))
+          return new Response(JSON.stringify({ code: "UNAVAILABLE" }), { status: 503 });
+        return new Response("[]", { status: 200 });
+      }),
+    );
+  const forms = () => [...host.querySelectorAll("form")].map((f) => f.getAttribute("aria-label"));
+
+  it("lists the sections in the side menu named Fleet sections, Maintenance at /app/fleet/tickets", async () => {
+    ok();
+    await render("/app/fleet");
+    const menu = host.querySelector('nav[aria-label="Fleet sections"]')!;
+    expect([...menu.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent])).toEqual(SECTIONS);
+  });
+
+  it("puts no form on the Overview, and each form in exactly one section", async () => {
+    ok();
+    const seen: Record<string, string[]> = {};
+    for (const [path, label] of SECTIONS) {
+      await render(path);
+      expect(host.querySelector("h1")!.textContent).toBe(label);
+      for (const f of forms()) (seen[f ?? "?"] ??= []).push(label);
+      act(() => root?.unmount());
+      document.body.innerHTML = "";
+    }
+    root = null;
+    // The registration form stays mounted (hidden) in Vehicles, so a half-filled one survives an edit.
+    expect(seen).toEqual({
+      "Dashboard filters": ["Overview"],
+      "Register a vehicle": ["Vehicles"],
+      "Relocate a vehicle": ["Maintenance"],
+      "Open a ticket": ["Maintenance"],
+      "Create organization": ["Organizations"],
+      "Allocate vehicles to an organization": ["Organizations"],
+      "Register a hub": ["Organizations"],
+      "Invite a user": ["People"],
+      "Find a person": ["People"],
+    });
+  });
+
+  it("reaches the maintenance tickets from a quick action of the Overview", async () => {
+    ok();
+    const go = vi.fn();
+    await render("/app/fleet", go);
+    const action = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Quick actions"] button')].find(
+      (b) => b.textContent === "Maintenance tickets",
+    )!;
+    await act(async () => action.click());
+    expect(go).toHaveBeenCalledWith("/app/fleet/tickets");
   });
 });

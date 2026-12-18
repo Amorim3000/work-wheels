@@ -4,8 +4,8 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * BR21 no-show deadline calculation. Uses {@code min(start + noShow, end)} as proposed for short
- * bookings (pending PO validation of XD-09 / WW-87 Q-01).
+ * BR21 no-show deadline calculation using the PO-approved XD-09 rule: {@code min(start + noShow,
+ * end)}.
  */
 public final class BookingDeadlines {
     private BookingDeadlines() {}

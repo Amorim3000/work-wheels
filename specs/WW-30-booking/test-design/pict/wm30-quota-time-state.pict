@@ -1,5 +1,5 @@
-# Draft / Pending independent approval. Designed only; not executed, not approved.
-# WW-30 (AC3, BR2) quota x time relation x state of the existing booking. Status: designed, NOT executed, not approved.
+# QA design approval reported by the PO. All 120 rows were generated; they have not been executed against the API or imported to Xray.
+# WW-30 (AC3, BR2) quota x time relation x state of the existing booking. Status: design approval reported by the PO; NOT executed or imported to Xray.
 # Small enough to run in FULL (3 x 8 x 5 = 120 rows): PICT is not needed, the model only fixes the vocabulary. Run with /o:3 for the
 # record or enumerate all rows. Fixture: quota 1, one existing booking of the same department, at least two other vehicles free.
 QuotaState:   below_by_one_slot, at_quota, lowered_below_use

@@ -1,0 +1,25 @@
+classDiagram
+  direction TB
+  class Organization {
+    id
+    name
+  }
+  class Hub {
+    id
+    name
+    physicalCapacity : set by operator
+    ruleCapacity : set by client
+  }
+  class Vehicle {
+    id
+    type
+    lifecycleState
+    active
+    currentHub : optional
+  }
+  Organization "1" --> "*" Hub : owns
+  Organization "0..1" --> "*" Vehicle : allocated
+  Vehicle "*" --> "0..1" Hub : currentHub
+  note for Vehicle "currentHub empty while in use or in transit, or at the operator's location (D-05)"
+  note for Organization "allocation (organization) is not location (current hub)"
+  note for Hub "capacity counts only vehicles whose currentHub is this hub (D-05, BR23, D-07)"

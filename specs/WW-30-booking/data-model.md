@@ -1,8 +1,8 @@
-> Status: Draft / Pending independent approval; approver: none. Not written or approved by Afonso Amorim.
+> Status: PO-approved input; approval provenance in `ai-log.md`. Implementation and independent review status are tracked in `tasks.md` and `handoff.md`.
 
 # WW-30 — Data model
 
-Owner: the `booking` module (domain classes have no Spring or JPA). Everything here is **designed, not implemented**. Labels: **[OFF]** official (Product Specification, accepted ADR), **[REC]** recorded PO decision (PR #80, unmerged), **[XD]** proposal of PR #102, **[PROP]** proposed in this story. "C" is the composed reference tree (merge of `origin/WW-33-relocate-vehicles` a797945 and `origin/WW-24-department-usage` 00954d9); paths below are under `app/backend/src/main/java/pt/ua/workwheels/`.
+Owner: the `booking` module (domain classes have no Spring or JPA). The model describes the implemented V22 schema; review and execution evidence are tracked in `tasks.md` and `handoff.md`. Labels: **[OFF]** official (Product Specification, accepted ADR), **[REC]** recorded PO decision (PR #80, unmerged), **[XD]** proposal of PR #102, **[PROP]** proposed in this story. "C" is the composed reference tree (merge of `origin/WW-33-relocate-vehicles` a797945 and `origin/WW-24-department-usage` 00954d9); paths below are under `app/backend/src/main/java/pt/ua/workwheels/`.
 
 ## 1. Entities
 
@@ -12,8 +12,8 @@ Owner: the `booking` module (domain classes have no Spring or JPA). Everything h
 | `BookingInterval` (value) | `[start, end)` plus `blockedUntil = end + turnaround` and `quotaEnd`. | Half-open. Pure Java, framework-free. |
 | `BookingDeadlines` | One pure function, `noShowDeadline(start, end, noShow)`. | Owned here; WW-31 and WW-87 call it. |
 | `BookingStatus` (value) | `CONFIRMED`, `STARTED`, `CANCELLED`, `RELEASED`. | Names are **[PROP]**: the official Figure 3.4 was not readable as text when this was written (RQ-22). |
-| `AcceptedConditions` (value) | The values frozen at acceptance (§4). | The group marked XD-09 is pending PO. |
-| `VehicleSelector`, `QuotaPolicy`, `RefusalClassifier`, `BookingRequestPolicy` | Pure domain functions: BR20 ranking, BR2 peak, the single refusal choice for create, change and immediate use (rest-bookings.md), BR3/BR26 validation. | These are the targets of PIT and jqwik (test-strategy.md). |
+| `AcceptedConditions` (value) | The values frozen at acceptance (§4). | XD-09 snapshot values approved by the PO (RQ-03). |
+| `VehicleSelector`, `QuotaPolicy`, `RefusalClassifier`, `BookingRequestPolicy` | Pure domain functions: BR20 ranking after eligibility, with >=60 min/unlimited gaps in the first battery/gap group and shorter gaps in the second gap/battery group; BR2 peak; refusal choice; BR3/BR26 validation including the fixed five-minute future lead. | These are the targets of PIT and jqwik (test-strategy.md). |
 
 No `Trip`, `LedgerEntry` or deposit data lives here (WW-87, WW-88, billing).
 
@@ -31,13 +31,13 @@ The first free Flyway number in C is V22 and no remote branch uses V22 or higher
 | `subject` | text | no | Owner, the OIDC `sub`. |
 | `hub_id` | uuid FK hub | no | Hub requested (pick-up hub) [OFF UC2]. |
 | `destination_hub_id` | uuid FK hub | yes | Optional destination [OFF UC2]. **Stored only**: no rule uses it in I4 (RQ-25). |
-| `vehicle_type` | text | no | Requested type, a name of the fleet catalogue (`ELECTRIC_BIKE`, `CARGO_BIKE`). Needed to reassign (D-17) and to keep type eligibility. |
+| `vehicle_type` | text | no | Requested type, a name of the fleet catalogue (`ELECTRIC_BIKE`, `CARGO_BIKE`). Needed to reassign (D-17); department-level type eligibility is out of MVP. |
 | `vehicle_id` | uuid FK vehicle | no | Assigned by the system [OFF BR20]. Changes only by swap (`BookingReassignment.reassignBooking`). |
 | `start_at` | timestamptz | no | Start instant. For "now", the request instant, truncated to microseconds. |
 | `end_at` | timestamptz | no | `start_at + durationMinutes` as an **instant** addition [OFF BR3]. |
 | `blocked_until` | timestamptz | no | `end_at + turnaround` read at acceptance (or at a WW-31 change) [OFF BR1, BR22]. The vehicle is blocked for `[start_at, blocked_until)`. **Never shrinks.** |
 | `quota_end` | timestamptz | no | `end_at` at creation. Counts for quota over `[start_at, quota_end)`; the buffer is excluded [OFF BR2]. The only later write is the XD-22 shrink at return (§6). |
-| `no_show_deadline` | timestamptz | no | **Stored by WW-30.** Computed by the pure function `booking.domain.BookingDeadlines.noShowDeadline(start, end, noShow)`. Today: BR21 literal, `start + noShow` [OFF]. Option B, `min(start + noShow, end)` (XD-09, PO-pending), would be a one-line change in that function (WW-87 Q-01 recommends B; this spec recommends no formula change until the PO answers). WW-31 recomputes the column with the same function and the current rule on every change; WW-87 only reads it. It does not depend on the `no_show_min` snapshot, so dropping the XD-09 columns breaks nothing. |
+| `no_show_deadline` | timestamptz | no | **Stored by WW-30.** Computed by the pure function `booking.domain.BookingDeadlines.noShowDeadline(start, end, noShow)`. Computed as `min(start + noShow, end)` (XD-09, RQ-03, PO-approved). WW-31 recomputes the column with the same function and the current rule on every change; WW-87 only reads it. It does not depend on the `no_show_min` snapshot, so dropping the XD-09 columns breaks nothing. |
 | `status` | text | no | CHECK in (`CONFIRMED`,`STARTED`,`CANCELLED`,`RELEASED`). |
 | `status_changed_at` | timestamptz | yes | Set once, when the status leaves `CONFIRMED`; never changed afterwards. There is **no `cancelled_at` column**: WW-31's API field `cancelledAt` is the `status_changed_at` of a `CANCELLED` row. |
 | `cancel_reason` | text | yes | CHECK in (`USER`,`PERSON_UNAVAILABLE`): `USER` by the owner (WW-31), `PERSON_UNAVAILABLE` by the port (contracts/booking-ports.md). Splitting the second into `ACCOUNT_DEACTIVATED` and `ROLE_REMOVED` needs a cause parameter on Francisco's port (RQ-10); if he agrees, the CHECK is edited before the first release. |
@@ -75,7 +75,7 @@ ALTER TABLE booking ADD CONSTRAINT booking_status_changed_ok
 CREATE INDEX booking_quota ON booking USING gist (department_id, tstzrange(start_at, quota_end, '[)'))
   WHERE status IN ('CONFIRMED','STARTED');                         -- BR2 read
 CREATE INDEX booking_vehicle_previous ON booking (vehicle_id, blocked_until DESC)
-  WHERE status IN ('CONFIRMED','STARTED');                         -- BR20 slack, VehicleBookingsQuery
+  WHERE status IN ('CONFIRMED','STARTED');                         -- previous lookup: eligibility by blocked_until, paired end_at for BR20
 CREATE INDEX booking_mine ON booking (organization_id, subject, start_at DESC);
 CREATE UNIQUE INDEX booking_idempotency ON booking (organization_id, subject, client_request_id)
   WHERE client_request_id IS NOT NULL;
@@ -93,18 +93,18 @@ Row-level security: `ENABLE` and `FORCE ROW LEVEL SECURITY` and a policy `bookin
 | Field | Why it is stored | Status |
 |---|---|---|
 | `department_id` | BR19: later transfers change nothing. | **Official** |
-| `start_at`, `end_at`, `blocked_until`, `quota_end`, `no_show_deadline`, `vehicle_type`, `hub_id` | The rule needs them: BR1 and BR22 fix the blocked range, BR2 counts `quota_end`, BR21 fixes the release moment. A later rule change cannot move a stored range. | **Official or derived**; the **no-show formula** is PO-pending (XD-09, BR21) and lives in one function |
+| `start_at`, `end_at`, `blocked_until`, `quota_end`, `no_show_deadline`, `vehicle_type`, `hub_id` | The rule needs them: BR1 and BR22 fix the blocked range, BR2 counts `quota_end`, BR21 fixes the release moment. A later rule change cannot move a stored range. | **Official or derived**; the no-show formula is the PO-approved XD-09 decision and lives in one function |
 | `rules_version` | Audit; says which rules were read. | Engineering, information only |
 | `max_duration_min`, `min_battery_pct`, `no_show_min`, `deposit_cents`, `deposit_currency` | WW-87 start and WW-31 modify read the conditions the booking was accepted with. | **Pending PO: XD-09** (which values are frozen) |
-| Type eligibility "kept for this booking after the department's restriction changes or the employee moves" | Expressed by the fact that `vehicle_type` was eligible at acceptance and is never re-checked by the booking itself; reassignment uses it (rule 3 of contracts/booking-reassignment.md). | **Pending PO** (BR4 clarification, XD-09) |
+| Department-level vehicle type eligibility | Not part of MVP; booking only requires a type in the fleet catalogue and an exact vehicle type match. | PO decision, consistent with PR #111 |
 
-If the PO rejects XD-09, the five XD-09-dependent columns are dropped **before** the first release by editing the migration; no enforcement in this story reads them (`no_show_deadline` does not use `no_show_min`). The enforcement of BR1, BR2, BR3, BR19, BR22 and BR26 never depends on XD-09.
+XD-09 snapshot columns are retained under the approved decision; no-show deadline uses the same approved formula in WW-30 and downstream readers. The enforcement of BR1, BR2, BR3, BR19, BR22 and BR26 never depends on XD-09.
 
 Live checks that are **not** frozen (re-read each time): vehicle state, active flag, allocation, current hub, relocation marker, blocking faults, telemetry, account status, current rules (for WW-31 changes).
 
 ## 5. Which buffer governs a gap between two bookings
 
-Each row carries its own `blocked_until`, so the **earlier** booking's buffer decides the gap. Example: A ends 10:00 and was accepted with a 10-minute buffer (blocked until 10:10). The organization later changes the buffer to 20. A booking B accepted afterwards may start at 10:10 (A's buffer governs) and keeps blocking its vehicle until its own end plus 20. Derived from the stored range, so it needs no extra rule, but it **freezes the buffer at acceptance**, which is the open decision XD-09 (not an official statement of BR22). Tag: **[XD-09]**; AC4.3 stays designed with a pending-PO flag (RQ-03).
+Each row carries its own `blocked_until`, so the **earlier** booking's buffer decides the gap. Example: A ends 10:00 and was accepted with a 10-minute buffer (blocked until 10:10). The organization later changes the buffer to 20. A booking B accepted afterwards may start at 10:10 (A's buffer governs) and keeps blocking its vehicle until its own end plus 20. Derived from the stored range, so it needs no extra rule, but it **freezes the buffer at acceptance**, which is the PO-approved XD-09 decision (RQ-03).
 
 ## 6. States and transitions
 
