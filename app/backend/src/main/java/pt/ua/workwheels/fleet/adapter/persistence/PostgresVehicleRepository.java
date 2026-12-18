@@ -102,6 +102,19 @@ class PostgresVehicleRepository implements VehicleRepository {
     }
 
     @Override
+    public List<VehicleStatus> findAllStatuses() {
+        return jpa.findAllStatusRows().stream()
+                .map(r ->
+                        new VehicleStatus(
+                                r.getId(),
+                                VehicleType.valueOf(r.getType()),
+                                VehicleState.valueOf(r.getState()),
+                                Boolean.TRUE.equals(r.getActive()),
+                                r.getOrganizationId()))
+                .toList();
+    }
+
+    @Override
     public Map<UUID, Integer> countByHub(Collection<UUID> hubIds) {
         Map<UUID, Integer> counts = new HashMap<>();
         if (!hubIds.isEmpty()) {
@@ -115,19 +128,6 @@ class PostgresVehicleRepository implements VehicleRepository {
     @Override
     public long countByOrganization(UUID organizationId) {
         return jpa.countByOrganizationId(organizationId);
-    }
-
-    @Override
-    public List<VehicleStatus> findAllStatuses() {
-        return jpa.findAllStatusRows().stream()
-                .map(r ->
-                        new VehicleStatus(
-                                r.getId(),
-                                VehicleType.valueOf(r.getType()),
-                                VehicleState.valueOf(r.getState()),
-                                Boolean.TRUE.equals(r.getActive()),
-                                r.getOrganizationId()))
-                .toList();
     }
 
     private static void copyMutable(Vehicle vehicle, VehicleEntity entity) {

@@ -38,6 +38,7 @@ public class JdbcMembershipService implements MembershipService {
             """
             SELECT m.subject, m.role, m.organization_id, m.department_id, o.name AS organization_name, d.name AS department_name
             FROM membership m
+            JOIN account a ON a.subject = m.subject AND a.status = 'ACTIVE'
             LEFT JOIN organization o ON o.id = m.organization_id
             LEFT JOIN department d ON d.id = m.department_id
             WHERE m.role = ?
@@ -48,6 +49,7 @@ public class JdbcMembershipService implements MembershipService {
             SELECT m.subject, m.role, m.organization_id, m.department_id, o.name AS organization_name, d.name AS department_name
             FROM membership m
             JOIN organization o ON o.id = m.organization_id AND o.kind = 'OPERATOR'
+            JOIN account a ON a.subject = m.subject AND a.status = 'ACTIVE'
             LEFT JOIN department d ON d.id = m.department_id
             WHERE m.role = ?
             ORDER BY d.name, m.subject\
@@ -109,17 +111,10 @@ public class JdbcMembershipService implements MembershipService {
 
     @Override
     public List<Membership> findByRole(Role role) {
-        return jdbc.sql(SELECT_BY_ROLE)
-                .param(role.name())
-                .query((rs, n) ->
-                        new Membership(
-                                rs.getString("subject"),
-                                Role.valueOf(rs.getString("role")),
-                                rs.getObject("organization_id", UUID.class),
-                                rs.getObject("department_id", UUID.class),
-                                rs.getString("organization_name"),
-                                rs.getString("department_name")))
-                .list();
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return selectByRole(SELECT_BY_ROLE, role);
+        }
+        return inSystemScope(() -> selectByRole(SELECT_BY_ROLE, role));
     }
 
     /**
@@ -131,13 +126,13 @@ public class JdbcMembershipService implements MembershipService {
     @Override
     public List<Membership> findOperatorMembersByRole(Role role) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            return selectOperatorMembersByRole(role);
+            return selectByRole(SELECT_OPERATOR_BY_ROLE, role);
         }
-        return inSystemScope(() -> selectOperatorMembersByRole(role));
+        return inSystemScope(() -> selectByRole(SELECT_OPERATOR_BY_ROLE, role));
     }
 
-    private List<Membership> selectOperatorMembersByRole(Role role) {
-        return jdbc.sql(SELECT_OPERATOR_BY_ROLE)
+    private List<Membership> selectByRole(String sql, Role role) {
+        return jdbc.sql(sql)
                 .param(role.name())
                 .query((rs, n) ->
                         new Membership(

@@ -130,16 +130,6 @@ class ArchitectureTest {
                 .isTrue();
     }
 
-    @ArchTest
-    static final ArchRule applicationLayersDoNotDependOnAdapters =
-            noClasses()
-                    .that()
-                    .resideInAPackage("pt.ua.workwheels..application..")
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage("pt.ua.workwheels..adapter..")
-                    .because("application code reaches persistence and the web through ports");
-
     private static final String[] FRAMEWORKS = {
         "org.springframework..",
         "jakarta.persistence..",
@@ -206,4 +196,14 @@ class ArchitectureTest {
                             "pt.ua.workwheels.telemetry.application..",
                             "pt.ua.workwheels.telemetry.adapter..",
                             "pt.ua.workwheels.telemetry.config..");
+
+    @ArchTest
+    static final ArchRule applicationLayersDoNotDependOnAdapters =
+            noClasses()
+                    .that()
+                    .resideInAPackage("pt.ua.workwheels..application..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage("pt.ua.workwheels..adapter..")
+                    .because("application code reaches persistence and the web through ports");
 }

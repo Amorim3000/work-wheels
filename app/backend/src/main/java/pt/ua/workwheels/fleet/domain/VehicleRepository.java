@@ -34,15 +34,15 @@ public interface VehicleRepository {
 
     List<Vehicle> findByOrganization(UUID organizationId);
 
-    /** Vehicles per hub, in any state; hubs without vehicles are absent. */
-    Map<UUID, Integer> countByHub(Collection<UUID> hubIds);
-
-    /** Vehicles allocated to the organization, in any state or active flag (XD-02). */
-    long countByOrganization(UUID organizationId);
-
     /**
      * Every visible vehicle's countable facts, read with one statement (one snapshot of committed
      * rows), without loading attributes.
      */
     List<VehicleStatus> findAllStatuses();
+
+    /** Vehicles per hub, in any state; hubs without vehicles are absent. */
+    Map<UUID, Integer> countByHub(Collection<UUID> hubIds);
+
+    /** Vehicles allocated to the organization, in any state or active flag (XD-02). */
+    long countByOrganization(UUID organizationId);
 }
