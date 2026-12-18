@@ -30,13 +30,20 @@ test.beforeAll(async ({ browser, request }) => {
   for (let n = 0; n < 3; n++) {
     await send('post', '/vehicles', { identifier: `E2E-AV-${tag}-${n}`, type: 'ELECTRIC_BIKE', attributes: { model: 'E2E' } }, 201);
   }
-  // The pool decides which electric bikes are allocated; the tests read their identifiers from the page.
-  const allocation = await send('post', `/organizations/${organizationId}/vehicle-allocations`, { vehicleCount: 3 }, 200);
+  // The pool decides which vehicles are allocated and does not look at the type (it can hand over a cargo bike), so ask
+  // for more than needed and place only electric bikes: two at home, one at the other hub.
+  const allocation = await send('post', `/organizations/${organizationId}/vehicle-allocations`, { vehicleCount: 8 }, 200);
   const { allocatedVehicleIds }: { allocatedVehicleIds: string[] } = await allocation.json();
-  for (const [n, vehicle] of allocatedVehicleIds.entries()) {
-    await send('put', `/vehicles/${vehicle}/current-hub`, { hubId: n < 2 ? home.id : other.id }, 200);
-    const { version } = await (await request.get(`/api/v1/vehicles/${vehicle}`, operator)).json();
-    await send('post', `/vehicles/${vehicle}/activate`, { version }, 200);
+  const bikes: { id: string; version: number }[] = [];
+  for (const id of allocatedVehicleIds) {
+    const vehicle = await (await request.get(`/api/v1/vehicles/${id}`, operator)).json();
+    if (vehicle.type === 'ELECTRIC_BIKE') bikes.push({ id, version: vehicle.version });
+  }
+  expect(bikes.length, 'the pool allocated fewer than three electric bikes').toBeGreaterThanOrEqual(3);
+  for (const [n, { id }] of bikes.slice(0, 3).entries()) {
+    await send('put', `/vehicles/${id}/current-hub`, { hubId: n < 2 ? home.id : other.id }, 200);
+    const { version } = await (await request.get(`/api/v1/vehicles/${id}`, operator)).json();
+    await send('post', `/vehicles/${id}/activate`, { version }, 200);
   }
 
   const manager = await provisionAccount(browser, request, 'FLEET_MANAGER', 'CLIENT_MANAGER', organizationId);
