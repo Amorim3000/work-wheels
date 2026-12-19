@@ -52,7 +52,7 @@ Body: `{ "hubId": uuid, "type": "ELECTRIC_BIKE|CARGO_BIKE", "durationMinutes": i
 | 409 | `OVERLAP` | no vehicle is ranked and at least one candidate failed only on `TIME_CONFLICT` (buffer included): BR1 text |
 | 409 | `VEHICLE_UNAVAILABLE` | no vehicle is ranked and no candidate failed only on `TIME_CONFLICT` |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | same key with another body or on another route (the fingerprint is SHA-256 of route + canonical body) |
-| 409 | `PAYMENT_REFUSED`, `PAYMENT_PENDING`, `START_ATTEMPTS_EXHAUSTED` | as above; body includes `bookingId` (the booking exists). After a refusal also `canRetryUntil` (the no-show deadline); after `PAYMENT_PENDING` also `retryAfterSeconds`. Retry either on the booking route or, for an immediate use, by repeating `POST /trips` with the same `Idempotency-Key` (same booking, new attempt, no second deposit) |
+| 409 | `PAYMENT_REFUSED`, `PAYMENT_PENDING`, `START_ATTEMPTS_EXHAUSTED` | as above; body includes `bookingId` (the booking exists). After a refusal also `canRetryUntil` (the no-show deadline); after `PAYMENT_PENDING` also `retryAfterSeconds`. Retry either on the booking route or, for an immediate use, by repeating `POST /trips` with the same `Idempotency-Key` (same booking, new attempt, no second deposit; answered `200` as a replayed key) |
 | 422 | `VALIDATION_FAILED` | any syntax or `Idempotency-Key` failure, listing all fields |
 | 422 | `MAX_DURATION` | duration above the organization maximum; only when every syntax check passed; `fields[{field:"durationMinutes"}]` (BR3) |
 | 401, 403, 409 `ACCOUNT_DEACTIVATED`, 429, 503 | as above | |

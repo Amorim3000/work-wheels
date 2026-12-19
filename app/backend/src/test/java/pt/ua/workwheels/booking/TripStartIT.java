@@ -136,7 +136,9 @@ class TripStartIT extends TripITSupport {
         // Same Idempotency-Key: same booking, a new attempt, one deposit, no second booking.
         STRIPE.declining(false);
         Answer retry = startNow("now-3", 30);
-        assertThat(retry.status()).as(retry.body()).isEqualTo(201);
+        // A replayed Idempotency-Key answers 200, even though the trip starts now.
+        assertThat(retry.status()).as(retry.body()).isEqualTo(200);
+        assertThat(retry.read("$.status")).isEqualTo("IN_PROGRESS");
         assertThat(rows("SELECT id FROM booking WHERE subject=?", employee)).hasSize(1);
         assertThat(STRIPE.fundsHeld()).hasSize(1);
     }
