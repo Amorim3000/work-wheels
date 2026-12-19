@@ -1,0 +1,31 @@
+# Tasks: WW-89 — My trips and charges dashboard
+
+**Plan:** [plan.md](plan.md) | Written 2026-12-18 by Claude Code at Nuno's request. `[HUMAN]` tasks are done by a person. Nothing below Phase 0 starts before Phase 0 is done.
+
+## Phase 0 — Agreement
+- [x] T001 Spec drafted and updated with the PO decisions of 17 Dec and Francisco's review of 18 Dec.
+- [x] T002 Plan and tasks drafted against #162 at `f0273984`.
+- [ ] T003 [HUMAN, PO] Approve the spec and this plan; update Jira AC2 for the kept deposit (contradiction in the spec).
+- [ ] T004 [HUMAN, Afonso] Answer Q-01 (one combined read) and Q-05 (`booking.api.MyBookings`).
+- [ ] T005 [HUMAN] Split the umbrella Xray Test WW-96 into the per-criterion Tests of the spec and add the keys here.
+- [ ] T006 [HUMAN, team] Amend ADR 0012 and `completed-trip-facts.md` for the kept deposit (FR-005).
+- [ ] T007 Wait for #162 on `main`; rebase this branch.
+
+## Phase 1 — Part 1: trips and bookings, "No charge" (US1, US2 without amounts, US3, US4)
+- [ ] T010 `TripReads.activeTripViewOf` and `completedHistoryOf` (status filter in SQL before the limit); IT with active, overdue and completed trips. Negative control: the pagination test fails with `historyOf`.
+- [ ] T011 `booking.api.MyBookings.upcoming(subject, limit)`; IT for order, the future-only filter and the owner filter.
+- [ ] T012 `billing.api.TripCharges.summaryOf` (batched, `OVERTIME` and `DEPOSIT_CAPTURE` only); IT including the query count. It returns nothing until WW-118 writes rows.
+- [ ] T013 `reporting.application.MobilityQuery` and the charge-line rule; unit tests (SC-005 cases with synthetic charge data).
+- [ ] T014 Signed cursor (HMAC, subject and organization bound); unit tests for a tampered cursor and a foreign cursor.
+- [ ] T015 `GET /api/v1/me/mobility`, `GET /api/v1/me/trips`, security rule, problem+json `INVALID_CURSOR`, OpenAPI; privacy IT with three users (SC-002); RLS IT; jqwik pagination property (SC-003).
+- [ ] T016 Frontend `/app/employee`: sections, empty state, live elapsed time, money helper; vitest.
+- [ ] T017 Playwright at 360 px and on a desktop with axe; Cucumber `@REQ_WW-89`.
+
+## Phase 2 — Part 2: charges (US2.1 amounts, US2.3), after WW-118 slice 1
+- [ ] T020 `TripCharges` reads the real `OVERTIME` and `DEPOSIT_CAPTURE` rows; IT with WW-118's ledger.
+- [ ] T021 Acceptance and e2e for "€4.00, billed to Logistics", "Deposit kept" and "Deposit capture in progress".
+
+## Phase 3 — Evidence and hand-off
+- [ ] T030 `make verify` and `make e2e` on a fresh stack; record the results in `handoff.md`.
+- [ ] T031 k6 SLO5 scenario added to WW-84 and run once (or recorded as NOT_RUN with the reason).
+- [ ] T032 AI log rows (author part only); PR with the AI assistance section.
