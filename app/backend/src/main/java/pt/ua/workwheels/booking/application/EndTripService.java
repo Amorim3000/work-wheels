@@ -161,8 +161,9 @@ public class EndTripService {
                         completed.actualEnd(),
                         Math.toIntExact(
                                 Duration.between(booking.startAt(), booking.endAt()).toMinutes()),
-                        trip.fullHubExtensionAt() != null,
-                        trip.status() == TripStatus.OVERDUE));
+                        trip.fullHubExtensionAt(),
+                        trip.status() == TripStatus.OVERDUE,
+                        null));
         trips.update(completed);
         // PO decision XD-22: free only the counted quota interval on early return. The booking's
         // blocked_until remains unchanged so vehicle availability still follows the planned buffer.
