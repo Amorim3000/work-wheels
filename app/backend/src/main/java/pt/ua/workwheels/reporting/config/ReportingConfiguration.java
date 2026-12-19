@@ -12,6 +12,7 @@ import pt.ua.workwheels.fleet.api.FleetInventoryQuery;
 import pt.ua.workwheels.fleet.api.VehicleLifecycleHistory;
 import pt.ua.workwheels.maintenance.api.RepairTimes;
 import pt.ua.workwheels.maintenance.api.TicketSummaryQuery;
+import pt.ua.workwheels.organization.api.AvailabilityTargets;
 import pt.ua.workwheels.organization.api.ClientDirectory;
 import pt.ua.workwheels.organization.api.DepartmentQuery;
 import pt.ua.workwheels.organization.api.DepartmentQuotaQuery;
@@ -64,12 +65,14 @@ class ReportingConfiguration {
     BusinessKpiQuery businessKpiQuery(
             VehicleLifecycleHistory history,
             RepairTimes repairs,
+            AvailabilityTargets targets,
             Clock clock,
             PlatformTransactionManager transactions,
             BusinessKpiProperties properties) {
         return new BusinessKpiQuery(
                 history,
                 repairs,
+                targets,
                 clock,
                 snapshot(transactions),
                 properties.availabilityRule(),

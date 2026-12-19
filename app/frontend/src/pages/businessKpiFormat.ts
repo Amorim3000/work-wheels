@@ -80,7 +80,7 @@ export function inputsText(
     case "utilization":
       return `${kpi.numerator} h in use of ${kpi.denominator} h active`;
     case "availability":
-      return `${kpi.numerator} h available of ${kpi.denominator} h active`;
+      return `${kpi.numerator} h in service (not in maintenance) of ${kpi.denominator} h active`;
     case "uses":
       return `${kpi.numerator} trips over ${kpi.denominator} active vehicle-days`;
     case "repair":

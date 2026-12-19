@@ -66,9 +66,10 @@ class BusinessKpiQueryTest {
         return new BusinessKpiQuery(
                 history,
                 repairs,
+                organization -> java.util.Optional.empty(),
                 CLOCK,
                 TransactionOperations.withoutTransaction(),
-                AvailabilityRule.LITERAL,
+                AvailabilityRule.SERVICEABLE,
                 Instant.parse("2025-01-01T00:00:00Z"));
     }
 
@@ -136,5 +137,37 @@ class BusinessKpiQueryTest {
                         .kpis();
 
         assertThat(kpis.utilization().reason()).isEqualTo(Reason.NO_ACTIVE_TIME);
+    }
+
+    @Test
+    void theTargetIsReadAsAPercentageAndAFailingReadLeavesNoTarget() {
+        BusinessKpiQuery ninety =
+                new BusinessKpiQuery(
+                        ONE_ACTIVE_VEHICLE,
+                        (from, to) -> List.of(),
+                        organization -> java.util.Optional.of(new java.math.BigDecimal("90")),
+                        CLOCK,
+                        TransactionOperations.withoutTransaction(),
+                        AvailabilityRule.SERVICEABLE,
+                        Instant.parse("2025-01-01T00:00:00Z"));
+        var met = ninety.report(ORG, "2025-12-01", "2025-12-03").kpis().availability();
+        assertThat(met.target()).isEqualByComparingTo("0.90");
+        assertThat(met.targetMet()).isTrue();
+
+        BusinessKpiQuery broken =
+                new BusinessKpiQuery(
+                        ONE_ACTIVE_VEHICLE,
+                        (from, to) -> List.of(),
+                        organization -> {
+                            throw new IllegalStateException("database down");
+                        },
+                        CLOCK,
+                        TransactionOperations.withoutTransaction(),
+                        AvailabilityRule.SERVICEABLE,
+                        Instant.parse("2025-01-01T00:00:00Z"));
+        var none = broken.report(ORG, "2025-12-01", "2025-12-03").kpis().availability();
+        assertThat(none.target()).isNull();
+        assertThat(none.targetMet()).isNull();
+        assertThat(none.kpi().available()).isTrue();
     }
 }

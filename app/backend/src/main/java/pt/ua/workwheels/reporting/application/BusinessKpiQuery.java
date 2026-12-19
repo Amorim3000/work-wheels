@@ -1,5 +1,7 @@
 package pt.ua.workwheels.reporting.application;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -16,6 +18,7 @@ import org.springframework.transaction.support.TransactionOperations;
 import pt.ua.workwheels.fleet.api.VehicleLifecycleChange;
 import pt.ua.workwheels.fleet.api.VehicleLifecycleHistory;
 import pt.ua.workwheels.maintenance.api.RepairTimes;
+import pt.ua.workwheels.organization.api.AvailabilityTargets;
 import pt.ua.workwheels.reporting.domain.AvailabilityRule;
 import pt.ua.workwheels.reporting.domain.BusinessKpis;
 import pt.ua.workwheels.reporting.domain.RepairSpan;
@@ -32,6 +35,7 @@ public class BusinessKpiQuery {
     private static final Logger log = LoggerFactory.getLogger(BusinessKpiQuery.class);
     private final VehicleLifecycleHistory history;
     private final RepairTimes repairs;
+    private final AvailabilityTargets targets;
     private final Clock clock;
     private final TransactionOperations snapshot;
     private final AvailabilityRule rule;
@@ -40,12 +44,14 @@ public class BusinessKpiQuery {
     public BusinessKpiQuery(
             VehicleLifecycleHistory history,
             RepairTimes repairs,
+            AvailabilityTargets targets,
             Clock clock,
             TransactionOperations snapshot,
             AvailabilityRule rule,
             Instant tripsRecordedSince) {
         this.history = history;
         this.repairs = repairs;
+        this.targets = targets;
         this.clock = clock;
         this.snapshot = snapshot;
         this.rule = Objects.requireNonNull(rule);
@@ -69,8 +75,17 @@ public class BusinessKpiQuery {
                                 repairs.resolvedBetween(start, end).stream()
                                         .map(r -> new RepairSpan(r.openedAt(), r.resolvedAt()))
                                         .toList());
+        // A target that cannot be read is shown as "target unavailable", like a missing one.
+        BigDecimal target =
+                section("target", () -> targets.targetPercentOf(organizationId))
+                        .flatMap(t -> t)
+                        .map(percent ->
+                                percent.divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP))
+                        .orElse(null);
         return new Report(
-                asOf, period, BusinessKpis.of(time, spans, start, tripsRecordedSince, rule, null));
+                asOf,
+                period,
+                BusinessKpis.of(time, spans, start, tripsRecordedSince, rule, target));
     }
 
     private List<VehicleTime> vehicleTime(UUID organizationId, Instant from, Instant to) {

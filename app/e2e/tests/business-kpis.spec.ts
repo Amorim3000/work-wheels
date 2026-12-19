@@ -73,8 +73,8 @@ for (const viewport of [
           period: { from: "2026-11-01", to: "2026-12-01" },
           utilization: kpi(null, null, null, "TRIPS_NOT_RECORDED"),
           availability: {
-            ...kpi(0.8333, 60, 72),
-            rule: "LITERAL",
+            ...kpi(0.9167, 66, 72),
+            rule: "SERVICEABLE",
             target: null,
             targetReason: "TARGET_NOT_CONFIGURED",
             targetMet: null,
@@ -92,8 +92,10 @@ for (const viewport of [
     await page.goto("/app/client");
 
     const kpis = panel(page);
-    await expect(kpis.getByText("83.3 %")).toBeVisible();
-    await expect(kpis.getByText("60 h available of 72 h active")).toBeVisible();
+    await expect(kpis.getByText("91.7 %")).toBeVisible();
+    await expect(
+      kpis.getByText("66 h in service (not in maintenance) of 72 h active"),
+    ).toBeVisible();
     await expect(
       kpis.getByText("Target unavailable: no contract target is configured."),
     ).toBeVisible();
@@ -125,7 +127,7 @@ test("the period is chosen by keyboard and each choice asks again", async ({
         utilization: kpi(null, null, null, "NO_ACTIVE_TIME"),
         availability: {
           ...kpi(null, null, null, "NO_ACTIVE_TIME"),
-          rule: "LITERAL",
+          rule: "SERVICEABLE",
           target: null,
           targetReason: "TARGET_NOT_CONFIGURED",
           targetMet: null,

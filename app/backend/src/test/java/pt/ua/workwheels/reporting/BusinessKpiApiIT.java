@@ -108,12 +108,13 @@ class BusinessKpiApiIT {
         assertThat(number(r, "$.utilization.value")).isEqualTo(0.0694);
         assertThat(number(r, "$.utilization.numerator")).isEqualTo(5.0);
         assertThat(number(r, "$.utilization.denominator")).isEqualTo(72.0);
-        assertThat(number(r, "$.availability.value")).isEqualTo(0.8333);
-        assertThat((String) json(r, "$.availability.rule")).isEqualTo("LITERAL");
-        assertThat((Object) json(r, "$.availability.target")).isNull();
-        assertThat((String) json(r, "$.availability.targetReason"))
-                .isEqualTo("TARGET_NOT_CONFIGURED");
-        assertThat((Object) json(r, "$.availability.targetMet")).isNull();
+        // PO Q-01 (19 Dec): serviceable time, 66 h of 72 h; Q-03: A has the 90 % default target.
+        assertThat(number(r, "$.availability.value")).isEqualTo(0.9167);
+        assertThat(number(r, "$.availability.numerator")).isEqualTo(66.0);
+        assertThat((String) json(r, "$.availability.rule")).isEqualTo("SERVICEABLE");
+        assertThat(number(r, "$.availability.target")).isEqualTo(0.9);
+        assertThat((Object) json(r, "$.availability.targetReason")).isNull();
+        assertThat((Boolean) json(r, "$.availability.targetMet")).isTrue();
         assertThat(number(r, "$.usesPerVehicleDay.value")).isEqualTo(1.0);
         assertThat(number(r, "$.usesPerVehicleDay.numerator")).isEqualTo(3.0);
         assertThat(number(r, "$.meanTimeToRepair.value")).isEqualTo(14.3);
@@ -131,6 +132,27 @@ class BusinessKpiApiIT {
         assertThat(number(r, "$.usesPerVehicleDay.value")).isEqualTo(0.0);
         assertThat(number(r, "$.meanTimeToRepair.value")).isEqualTo(1.0);
         assertThat(number(r, "$.meanTimeToRepair.denominator")).isEqualTo(1.0);
+        // B has no rules of use, so no target: "target unavailable", never 0 % or a miss.
+        assertThat((Object) json(r, "$.availability.target")).isNull();
+        assertThat((String) json(r, "$.availability.targetReason"))
+                .isEqualTo("TARGET_NOT_CONFIGURED");
+        assertThat((Object) json(r, "$.availability.targetMet")).isNull();
+    }
+
+    @Test
+    void aConfiguredTargetIsComparedAndAnEmptyOneIsUnavailable() throws Exception {
+        String manager = member(Role.CLIENT_MANAGER, a, "work-wheels-client-manager");
+        kpiFixture.target(a, "95");
+        MockHttpServletResponse above = read(manager, PERIOD);
+        assertThat(number(above, "$.availability.target")).isEqualTo(0.95);
+        assertThat((Boolean) json(above, "$.availability.targetMet")).isFalse();
+
+        kpiFixture.target(a, null);
+        MockHttpServletResponse none = read(manager, PERIOD);
+        assertThat((Object) json(none, "$.availability.target")).isNull();
+        assertThat((String) json(none, "$.availability.targetReason"))
+                .isEqualTo("TARGET_NOT_CONFIGURED");
+        assertThat((Object) json(none, "$.availability.targetMet")).isNull();
     }
 
     /** Without the application's organization filter, row-level security alone keeps B out. */

@@ -23,13 +23,13 @@ const kpi = (over: Partial<Kpi>): Kpi => ({
 
 const availability = (over: Partial<AvailabilityKpi>): AvailabilityKpi => ({
   available: true,
-  value: 0.8333,
+  value: 0.9167,
   unit: "fraction",
-  numerator: 60,
+  numerator: 66,
   denominator: 72,
   inputUnit: "hours",
   reason: null,
-  rule: "LITERAL",
+  rule: "SERVICEABLE",
   target: null,
   targetReason: "TARGET_NOT_CONFIGURED",
   targetMet: null,

@@ -73,7 +73,30 @@ public final class BusinessKpiFixture {
         ticket(v3, a, "REPAIR", "LIGHTS", h(-10), h(3)); // T4: opened before the period, 13 h
         ticket(v1, a, "REPAIR", "TYRES", h(40), null); // T5: unresolved
         ticket(v4, b, "REPAIR", "BRAKES", h(1), h(2)); // T6: other organization
+        // A has rules of use, so the default availability target of 90 % (V28); B has none, so no
+        // target.
+        rules(a);
         return new Orgs(a, b);
+    }
+
+    /**
+     * A rules-of-use row at the defaults; the availability target is left to its column default.
+     */
+    public void rules(UUID org) {
+        fx.system(() ->
+                jdbc.sql(
+                                "INSERT INTO use_rules (organization_id, max_duration_minutes, min_battery_percent, turnaround_minutes, no_show_minutes, version, updated_at)"
+                                        + " VALUES (?, 120, 20, 10, 15, 0, now())")
+                        .param(org)
+                        .update());
+    }
+
+    public void target(UUID org, String percent) {
+        fx.system(() ->
+                jdbc.sql(
+                                "UPDATE use_rules SET availability_target_percent = CAST(? AS numeric) WHERE organization_id = ?")
+                        .params(percent, org)
+                        .update());
     }
 
     /** A vehicle of {@code org} in {@code state}, known from {@code since} on, never changed. */

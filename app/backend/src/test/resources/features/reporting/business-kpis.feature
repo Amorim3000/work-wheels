@@ -11,23 +11,30 @@ Feature: Business KPIs for client managers (WW-90)
 
   @TEST_WW-274 @AC1
   Scenario: Utilization is time in use over active time
-    Given I am signed in as the client manager of A
+    Given I am the KPI client manager of organization A
     When I ask for the business KPIs of the fixture period
     Then the response status is 200
     And utilization is 0.0694
     And utilization is computed from 5.0 over 72.0
 
+  # PO Q-01 and Q-03 (19 Dec): available = active and not in maintenance; the target is per organization, 90 % by default.
   @TEST_WW-275 @AC2
-  Scenario: Availability is available time over active time, and no target is shown as a miss
-    Given I am signed in as the client manager of A
+  Scenario: Availability is serviceable time over active time, next to the organization's target
+    Given I am the KPI client manager of organization A
     When I ask for the business KPIs of the fixture period
-    Then availability is 0.8333
-    And availability is computed from 60.0 over 72.0
-    And the availability target is unavailable, not a miss
+    Then availability is 0.9167
+    And availability is computed from 66.0 over 72.0
+    And the availability target is 0.9 and it is met
+
+  @TEST_WW-275 @AC2
+  Scenario: Without a configured target, no target is shown as 0 % or as a miss
+    Given I am the KPI client manager of organization B
+    When I ask for the business KPIs of the fixture period
+    Then the availability target is unavailable, not a miss
 
   @TEST_WW-276 @AC3
   Scenario: Uses per active vehicle per day and mean time to repair of fault tickets
-    Given I am signed in as the client manager of A
+    Given I am the KPI client manager of organization A
     When I ask for the business KPIs of the fixture period
     Then usesPerVehicleDay is 1.0
     And usesPerVehicleDay is computed from 3.0 over 3.0
@@ -36,7 +43,7 @@ Feature: Business KPIs for client managers (WW-90)
 
   @TEST_WW-277 @AC4
   Scenario Outline: Each organization's values match the hand-computed fixture
-    Given I am signed in as the client manager of <organization>
+    Given I am the KPI client manager of organization <organization>
     When I ask for the business KPIs of the fixture period
     Then utilization is <utilization>
     And usesPerVehicleDay is <uses>
@@ -50,7 +57,7 @@ Feature: Business KPIs for client managers (WW-90)
   @TEST_WW-278 @AC5
   Scenario: Without active time the time KPIs are unavailable, never 0
     Given an organization whose only vehicle was inactive the whole period
-    And I am signed in as the client manager of it
+    And I am the KPI client manager of organization it
     When I ask for the business KPIs of the fixture period
     Then the response status is 200
     And utilization is unavailable because NO_ACTIVE_TIME
@@ -61,7 +68,7 @@ Feature: Business KPIs for client managers (WW-90)
   @TEST_WW-278 @AC5
   Scenario: A period starting before trips were recorded shows the trip KPIs as unavailable
     Given an organization whose vehicle has been available since "2024-12-01"
-    And I am signed in as the client manager of it
+    And I am the KPI client manager of organization it
     When I ask for the business KPIs from 2024-12-30 to 2025-01-02
     Then utilization is unavailable because TRIPS_NOT_RECORDED
     And usesPerVehicleDay is unavailable because TRIPS_NOT_RECORDED
@@ -69,7 +76,7 @@ Feature: Business KPIs for client managers (WW-90)
 
   @TEST_WW-279 @AC6
   Scenario: Naming another organization changes nothing
-    Given I am signed in as the client manager of A
+    Given I am the KPI client manager of organization A
     When I ask for the business KPIs of the fixture period naming organization B
     Then the response status is 200
     And utilization is 0.0694

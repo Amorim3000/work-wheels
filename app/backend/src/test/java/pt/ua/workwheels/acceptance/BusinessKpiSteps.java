@@ -54,7 +54,7 @@ public class BusinessKpiSteps {
         fixture.vehicleSince(empty, Instant.parse(since + "T00:00:00Z"), "AVAILABLE", true);
     }
 
-    @Given("I am signed in as the client manager of {word}")
+    @Given("I am the KPI client manager of organization {word}")
     public void manager(String which) {
         signIn(Role.CLIENT_MANAGER, organization(which), "work-wheels-client-manager");
     }
@@ -113,6 +113,12 @@ public class BusinessKpiSteps {
         assertThat((String) JsonPath.read(body, "$.availability.targetReason"))
                 .isEqualTo("TARGET_NOT_CONFIGURED");
         assertThat((Object) JsonPath.read(body, "$.availability.targetMet")).isNull();
+    }
+
+    @Then("the availability target is {double} and it is met")
+    public void targetMet(double target) {
+        assertThat(number("$.availability.target")).isEqualTo(target);
+        assertThat((Boolean) JsonPath.read(api.last().body(), "$.availability.targetMet")).isTrue();
     }
 
     private UUID organization(String which) {
