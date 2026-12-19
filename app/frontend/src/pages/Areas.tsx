@@ -9,6 +9,7 @@ import { Trips } from "./Trips";
 import { useBusy } from "../useBusy";
 import { DepartmentsPanel } from "./Departments";
 import { DepartmentUsagePanel } from "./DepartmentUsage";
+import { BusinessKpisPanel } from "./BusinessKpis";
 import { useNav } from "../nav";
 import { SectionedArea } from "./Sections";
 import { VehicleInventory, type Vehicle } from "./Vehicles";
@@ -455,6 +456,7 @@ export function ClientArea() {
       <VehicleInventory orgs={orgs} />
       <TechnicalMetricsPanel />
       <Orgs orgs={orgs} error={error} />
+      <BusinessKpisPanel />
       <DepartmentUsagePanel reloadKey={departmentChanges} />
       <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
       <RulesOfUsePanel reloadKey={departmentChanges} />

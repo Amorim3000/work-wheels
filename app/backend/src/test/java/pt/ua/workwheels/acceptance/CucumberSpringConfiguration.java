@@ -23,7 +23,11 @@ import pt.ua.workwheels.telemetry.support.MosquittoBroker;
  * identity provider and the mail sender are doubles ({@link IdentityProviderDoubles}).
  */
 @CucumberContextConfiguration
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// WW-90: trips are recorded in this test database from the start of 2025 (FR-006).
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties =
+                "work-wheels.reporting.business-kpis.trips-recorded-since=2025-01-01T00:00:00Z")
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
 public class CucumberSpringConfiguration implements IdentityProviderDoubles {
     /** WW-87/WW-88: the payment provider; the booking and billing jobs run when a step asks. */
