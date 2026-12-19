@@ -159,6 +159,22 @@ class VehiclePlacementService implements VehicleHubs {
         return ReservationOutcome.APPLIED;
     }
 
+    @Override
+    public ReservationOutcome recoverFromTrip(UUID vehicleId, UUID organizationId) {
+        Optional<Vehicle> locked = lockVehicle(vehicleId);
+        if (locked.isEmpty()) return ReservationOutcome.VEHICLE_NOT_FOUND;
+        Vehicle before = locked.get();
+        if (!organizationId.equals(before.organizationId())
+                || (before.state() != VehicleState.IN_USE
+                        && before.state() != VehicleState.MAINTENANCE)
+                || before.currentHubId() != null
+                || before.relocatingToHubId() != null) return ReservationOutcome.NOT_APPLICABLE;
+        Vehicle after = before.recoveredFromTrip();
+        if (after == before) return ReservationOutcome.UNCHANGED;
+        recordChange(before, vehicles.update(after), LifecycleCause.TRIP_ENDED);
+        return ReservationOutcome.APPLIED;
+    }
+
     private void recordChange(Vehicle before, Vehicle after, LifecycleCause cause) {
         if (LifecycleTransition.recorded(before, after)) {
             history.append(

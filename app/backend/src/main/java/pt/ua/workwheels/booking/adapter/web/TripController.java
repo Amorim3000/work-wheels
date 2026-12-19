@@ -20,6 +20,7 @@ import pt.ua.workwheels.booking.api.TripView;
 import pt.ua.workwheels.booking.application.CreateBooking;
 import pt.ua.workwheels.booking.application.EndTripService;
 import pt.ua.workwheels.booking.application.TripReadService;
+import pt.ua.workwheels.booking.application.TripRecoveryService;
 import pt.ua.workwheels.booking.application.TripStartException;
 import pt.ua.workwheels.booking.application.TripStartService;
 import pt.ua.workwheels.booking.domain.ReturnTiming;
@@ -35,13 +36,16 @@ public class TripController {
     private final EndTripService ends;
     private final Clock clock;
     private final CreateBooking createBooking;
+    private final TripRecoveryService recoveries;
 
     public TripController(
             TripStartService starts,
             TripReadService reads,
             EndTripService ends,
             CreateBooking createBooking,
+            TripRecoveryService recoveries,
             Clock clock) {
+        this.recoveries = recoveries;
         this.starts = starts;
         this.reads = reads;
         this.ends = ends;
@@ -50,6 +54,21 @@ public class TripController {
     }
 
     public record EndRequest(@NotNull UUID hubId) {}
+
+    /** WW-118: whether the operator confirms the user's reported fault caused the recovery. */
+    public record RecoveryRequest(@NotNull Boolean faultConfirmed) {}
+
+    /**
+     * WW-118 FR-006: a fleet manager closes an overdue trip after recovering the vehicle. 200 with
+     * the trip (also on a repeat), 404 for an unknown trip, 409 {@code TRIP_NOT_OVERDUE}.
+     */
+    @PostMapping("/trips/{tripId}/recovery")
+    public ResponseEntity<TripView> recover(
+            @PathVariable UUID tripId,
+            @Valid @org.springframework.web.bind.annotation.RequestBody RecoveryRequest request) {
+        TripRecoveryService.Result result = recoveries.close(tripId, request.faultConfirmed());
+        return ResponseEntity.ok(reads.find(result.trip().id()).orElseThrow());
+    }
 
     public record ImmediateRequest(
             @NotNull UUID hubId, @NotNull String type, @NotNull Integer durationMinutes) {}

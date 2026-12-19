@@ -78,7 +78,14 @@ class ExistenceHidingIT extends RunningServer {
             return jdbc.sql(
                             "INSERT INTO trip (id, organization_id, booking_id, subject, department_id, vehicle_id, status, start_requested_at, actual_start, planned_end, start_hub_id, version)"
                                     + " VALUES (?, ?, ?, ?, ?, ?, 'IN_PROGRESS', now(), now(), now() + interval '30 minutes', ?, 0)")
-                    .params(tripB, orgB.id(), bookingB, memberB, orgB.defaultDepartment(), vehicleB, hubB)
+                    .params(
+                            tripB,
+                            orgB.id(),
+                            bookingB,
+                            memberB,
+                            orgB.defaultDepartment(),
+                            vehicleB,
+                            hubB)
                     .update();
         });
     }
@@ -130,6 +137,7 @@ class ExistenceHidingIT extends RunningServer {
     private static final Map<String, String> VALID_BODIES =
             Map.of(
                     "PUT /api/v1/hubs/{hubId}/rule-capacity", "{\"ruleCapacity\":3}",
+                    "POST /api/v1/trips/{tripId}/recovery", "{\"faultConfirmed\":false}",
                     "PUT /api/v1/departments/{departmentId}/quota", "{\"quota\":1}",
                     "PUT /api/v1/departments/{departmentId}/vehicle-types", "{\"restricted\":[]}",
                     "PUT /api/v1/organizations/{organizationId}/rules",

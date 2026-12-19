@@ -195,9 +195,11 @@ final class RouteRegistry {
                             .answers(404, "BOOKING_NOT_FOUND"),
                     route("POST", "/api/v1/trips", EMPLOYEE).answers(422, "VALIDATION_FAILED"),
                     route("GET", "/api/v1/trips/active", EMPLOYEE).answers(204, null),
-                    route("GET", "/api/v1/trips/{tripId}", EMPLOYEE)
-                            .answers(404, "TRIP_NOT_FOUND"),
+                    route("GET", "/api/v1/trips/{tripId}", EMPLOYEE).answers(404, "TRIP_NOT_FOUND"),
                     route("POST", "/api/v1/trips/{tripId}/end", EMPLOYEE)
+                            .answers(422, "VALIDATION_FAILED"),
+                    // WW-118 FR-006: the operator closes an overdue trip after recovery
+                    route("POST", "/api/v1/trips/{tripId}/recovery", FLEET_MANAGER)
                             .answers(422, "VALIDATION_FAILED"),
                     // WW-24 department-usage-api.md
                     route("GET", "/api/v1/department-usage", CLIENT_MANAGER),

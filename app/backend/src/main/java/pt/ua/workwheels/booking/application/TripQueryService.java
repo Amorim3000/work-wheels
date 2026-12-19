@@ -83,13 +83,13 @@ public class TripQueryService implements TripReads, TripLifecycle, CompletedTrip
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public TransitionOutcome closeAfterRecovery(UUID tripId) {
+    public TransitionOutcome closeAfterRecovery(UUID tripId, Instant closedAt) {
         Optional<Trip> locked = trips.lockByIdForUpdate(tripId);
         if (locked.isEmpty()) return TransitionOutcome.NOT_ACTIVE;
         Trip trip = locked.get();
         if (trip.status() == TripStatus.RECOVERED) return TransitionOutcome.UNCHANGED;
         if (trip.status() != TripStatus.OVERDUE) return TransitionOutcome.NOT_ACTIVE;
-        trips.update(trip.closeAfterRecovery());
+        trips.update(trip.closeAfterRecovery(closedAt));
         return TransitionOutcome.TRANSITIONED;
     }
 

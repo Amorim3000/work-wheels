@@ -327,7 +327,11 @@ public class TicketService implements TicketSummaryQuery {
             // No filter on the snapshot here: the guarded move reads the state itself and leaves
             // IN_USE, MAINTENANCE and RETIRED vehicles alone.
             // Telemetry's tickets have no person behind them: the history records the system.
-            String actor = TelemetryFaultTickets.CREATED_BY.equals(requester) ? null : requester;
+            String actor =
+                    TelemetryFaultTickets.CREATED_BY.equals(requester)
+                                    || SystemMaintenanceApi.RECOVERY_ACTOR.equals(requester)
+                            ? null
+                            : requester;
             fleet.markUnderMaintenanceUnlessInUse(
                     vehicle.id(), new MaintenanceChange(ticket.id(), actor));
         }

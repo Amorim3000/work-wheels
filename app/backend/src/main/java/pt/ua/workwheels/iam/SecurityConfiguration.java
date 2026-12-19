@@ -211,6 +211,9 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/bookings", "/api/v1/bookings/*")
                 .hasRole("EMPLOYEE")
+                // WW-118: the operator closes an overdue trip after recovering the vehicle.
+                .requestMatchers(HttpMethod.POST, "/api/v1/trips/*/recovery")
+                .hasRole("FLEET_MANAGER")
                 // WW-87/WW-88: employee-owned trip start, end and read routes.
                 .requestMatchers(
                         HttpMethod.POST,

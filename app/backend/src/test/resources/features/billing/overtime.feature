@@ -42,3 +42,27 @@ Feature: Overtime charge of a late return (WW-118)
     And the billing job runs
     And the billing job runs
     Then my trip has one overtime charge of 400 cents billed to my department, "SUCCEEDED"
+
+  # Slices 2 and 3 (US2, US3, R-4). The recovery ticket is the operator's alert (FR-008).
+  @TEST_WW-122 @US2 @US3 @BR12 @BR25
+  Scenario: An unreturned trip becomes overdue, gets a recovery ticket and is closed with the deposit captured
+    When the trip is 31 minutes past its planned end and the overdue job runs
+    Then my trip is "OVERDUE" with one open recovery ticket
+    When the fleet manager closes the trip after recovery, confirming the fault: no
+    Then the trip answer is 200 with trip status "RECOVERED"
+    And my trip has one overtime charge of 400 cents billed to my department, "PENDING"
+    And my deposit is captured and not released
+
+  @TEST_WW-122 @US3 @R-4 @Q-05
+  Scenario: A fault the user reported during the trip, confirmed by the operator, releases the deposit
+    Given I reported a fault of the vehicle during the trip
+    When the trip is 31 minutes past its planned end and the overdue job runs
+    And the fleet manager closes the trip after recovery, confirming the fault: yes
+    Then the trip answer is 200 with trip status "RECOVERED"
+    And my deposit is released and not captured
+
+  @TEST_WW-122 @US3 @Q-05
+  Scenario: Confirming a fault nobody reported still captures the deposit
+    When the trip is 31 minutes past its planned end and the overdue job runs
+    And the fleet manager closes the trip after recovery, confirming the fault: yes
+    Then my deposit is captured and not released

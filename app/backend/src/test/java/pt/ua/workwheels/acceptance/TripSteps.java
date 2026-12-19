@@ -22,6 +22,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.billing.application.Reconciler;
 import pt.ua.workwheels.booking.application.BookingClock;
+import pt.ua.workwheels.booking.application.OverdueJob;
 import pt.ua.workwheels.organization.api.Role;
 import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.HubFixtures;
@@ -40,6 +41,7 @@ public class TripSteps {
     private final JdbcClient jdbc;
     private final BookingClock bookingClock;
     private final Reconciler reconciler;
+    private final OverdueJob overdueJob;
     private final OrganizationFixtures organizations;
     private final HubFixtures hubs;
 
@@ -62,7 +64,9 @@ public class TripSteps {
             JdbcClient jdbc,
             TransactionTemplate tx,
             BookingClock bookingClock,
-            Reconciler reconciler) {
+            Reconciler reconciler,
+            OverdueJob overdueJob) {
+        this.overdueJob = overdueJob;
         this.api = api;
         this.jdbc = jdbc;
         this.bookingClock = bookingClock;
@@ -221,6 +225,66 @@ public class TripSteps {
                         .params(minutes, tripId)
                         .update());
         endAt(otherHub);
+    }
+
+    /** WW-118: the planned end moves back, then the overdue job runs once. */
+    @When("the trip is {int} minutes past its planned end and the overdue job runs")
+    public void overdueJobRuns(int minutes) {
+        organizations.system(() ->
+                jdbc.sql(
+                                "UPDATE trip SET planned_end=now() - make_interval(mins => ?) WHERE id=?::uuid")
+                        .params(minutes, tripId)
+                        .update());
+        overdueJob.runOnce();
+    }
+
+    @Given("I reported a fault of the vehicle during the trip")
+    public void faultReportedDuringTrip() {
+        organizations.system(() ->
+                jdbc.sql(
+                                "INSERT INTO maintenance_ticket (id, vehicle_id, organization_id, kind, priority, blocking, fault_category, description, status, created_at, deadline, created_by) VALUES (?, ?, ?, 'REPAIR', 'P2', false, 'BRAKES', 'Synthetic report of the trip user', 'OPEN', now(), now() + interval '1 day', ?)")
+                        .params(UUID.randomUUID(), vehicle, org.id(), person)
+                        .update());
+    }
+
+    @When("the fleet manager closes the trip after recovery, confirming the fault: {word}")
+    public void fleetManagerCloses(String confirmed) {
+        api.signInAs(ApiClient.Persona.FLEET_MANAGER);
+        api.setLast(
+                api.send(
+                        "POST",
+                        "/api/v1/trips/" + tripId + "/recovery",
+                        "{\"faultConfirmed\":" + "yes".equals(confirmed) + "}"));
+    }
+
+    @Then("my trip is {string} with one open recovery ticket")
+    public void overdueWithTicket(String status) {
+        assertThat(one("SELECT status FROM trip WHERE id=?::uuid", tripId)).isEqualTo(status);
+        assertThat(
+                        one(
+                                "SELECT count(*)::text FROM maintenance_ticket WHERE kind='RECOVERY' AND trip_id=?::uuid AND status <> 'RESOLVED'",
+                                tripId))
+                .isEqualTo("1");
+    }
+
+    @Then("my deposit is {word} and not {word}")
+    public void depositOutcome(String done, String notDone) {
+        String kind = "captured".equals(done) ? "DEPOSIT_CAPTURE" : "DEPOSIT_RELEASE";
+        String other = "captured".equals(notDone) ? "DEPOSIT_CAPTURE" : "DEPOSIT_RELEASE";
+        assertThat(
+                        one(
+                                "SELECT count(*)::text FROM ledger_entry WHERE trip_id=?::uuid AND kind='"
+                                        + kind
+                                        + "'",
+                                tripId))
+                .isEqualTo("1");
+        assertThat(
+                        one(
+                                "SELECT count(*)::text FROM ledger_entry WHERE trip_id=?::uuid AND kind='"
+                                        + other
+                                        + "'",
+                                tripId))
+                .isEqualTo("0");
     }
 
     @When("I end the trip at a hub that does not exist")

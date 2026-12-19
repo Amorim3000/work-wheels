@@ -33,6 +33,12 @@ public class TripReadService {
         return trips.findByIdForOwner(tripId, subject).filter(Trip::isProductTrip).map(this::view);
     }
 
+    /** WW-118: an operator's read of any trip in its scope (the recovery closure answer). */
+    @Transactional(readOnly = true)
+    public Optional<TripView> find(UUID tripId) {
+        return trips.findById(tripId).filter(Trip::isProductTrip).map(this::view);
+    }
+
     @Transactional(readOnly = true)
     public Optional<TripView> activeMine(String subject) {
         return trips.findActiveBySubject(subject).map(this::view);

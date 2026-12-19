@@ -118,6 +118,14 @@ public class StripeClient {
         return post("/v1/payment_intents/" + id + "/confirm", form, key + "/confirm");
     }
 
+    /** WW-118: captures an authorised hold (the deposit of an unreturned vehicle). */
+    public Intent capture(String id, String key) {
+        return post(
+                "/v1/payment_intents/" + id + "/capture",
+                new LinkedMultiValueMap<>(),
+                key + "/capture");
+    }
+
     public Intent cancel(String id, String key) {
         return post("/v1/payment_intents/" + id + "/cancel", new LinkedMultiValueMap<>(), key);
     }

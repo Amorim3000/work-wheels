@@ -5,6 +5,7 @@ import java.time.Duration;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import pt.ua.workwheels.billing.api.DepositOutcome;
 import pt.ua.workwheels.billing.api.Deposits;
 import pt.ua.workwheels.billing.api.ReleaseOutcome;
 import pt.ua.workwheels.billing.api.ReleaseReason;
@@ -27,11 +28,17 @@ public class SettlementService implements Settlement {
     private final Deposits deposits;
     private final MeterRegistry meters;
     private final OvertimeCharges overtime;
+    private final DepositCaptures captures;
 
-    public SettlementService(Deposits deposits, MeterRegistry meters, OvertimeCharges overtime) {
+    public SettlementService(
+            Deposits deposits,
+            MeterRegistry meters,
+            OvertimeCharges overtime,
+            DepositCaptures captures) {
         this.deposits = deposits;
         this.meters = meters;
         this.overtime = overtime;
+        this.captures = captures;
     }
 
     /**
@@ -59,5 +66,15 @@ public class SettlementService implements Settlement {
             meters.counter("workwheels.billing.release.nothing_held").increment();
         }
         return outcome;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ReleaseOutcome onTripRecovered(TripEndFacts facts, DepositOutcome outcome) {
+        overtime.record(
+                facts.tripId(), facts.organizationId(), facts.departmentId(), overtimeCents(facts));
+        return outcome == DepositOutcome.RELEASE
+                ? deposits.requestRelease(facts.tripId(), ReleaseReason.TRIP_ENDED)
+                : captures.request(facts.tripId());
     }
 }

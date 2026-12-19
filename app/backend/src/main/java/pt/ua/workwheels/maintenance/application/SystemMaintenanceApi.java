@@ -1,7 +1,11 @@
 package pt.ua.workwheels.maintenance.application;
 
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.maintenance.api.MaintenanceApi;
 import pt.ua.workwheels.organization.api.TenantContext;
 
@@ -12,10 +16,49 @@ import pt.ua.workwheels.organization.api.TenantContext;
  */
 @Service
 class SystemMaintenanceApi implements MaintenanceApi {
-    private final TicketService tickets;
+    /** History actor of recovery tickets: the overdue job, not a person. */
+    public static final String RECOVERY_ACTOR = "overdue-job";
 
-    SystemMaintenanceApi(TicketService tickets) {
+    private final TicketService tickets;
+    private final RecoveryTicketStore recovery;
+    private final TransactionTemplate tx;
+
+    SystemMaintenanceApi(
+            TicketService tickets,
+            RecoveryTicketStore recovery,
+            PlatformTransactionManager transactions) {
         this.tickets = tickets;
+        this.recovery = recovery;
+        this.tx = new TransactionTemplate(transactions);
+    }
+
+    @Override
+    public boolean openRecoveryTicket(UUID vehicleId, UUID tripId) {
+        return Boolean.TRUE.equals(
+                TenantContext.system(() ->
+                        tx.execute(status -> {
+                            if (recovery.existsForTrip(tripId)) return false;
+                            OpenResult opened =
+                                    tickets.open(
+                                            new OpenTicketCommand(
+                                                    vehicleId,
+                                                    "RECOVERY",
+                                                    "P1",
+                                                    true,
+                                                    "RECOVERY",
+                                                    "Overdue trip "
+                                                            + tripId
+                                                            + ": recover the vehicle from the user.",
+                                                    RECOVERY_ACTOR));
+                            recovery.link(opened.ticket().id(), tripId);
+                            return opened.created();
+                        })));
+    }
+
+    @Override
+    public Optional<Instant> firstFaultReportedBy(UUID vehicleId, String subject, Instant from) {
+        return TenantContext.system(() ->
+                tx.execute(status -> recovery.firstFaultReportedBy(vehicleId, subject, from)));
     }
 
     @Override

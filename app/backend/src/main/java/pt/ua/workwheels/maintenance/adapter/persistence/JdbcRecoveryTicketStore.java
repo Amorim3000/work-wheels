@@ -1,0 +1,45 @@
+package pt.ua.workwheels.maintenance.adapter.persistence;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import pt.ua.workwheels.maintenance.application.RecoveryTicketStore;
+
+@Repository
+class JdbcRecoveryTicketStore implements RecoveryTicketStore {
+    private final JdbcClient jdbc;
+
+    JdbcRecoveryTicketStore(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public boolean existsForTrip(UUID tripId) {
+        return Boolean.TRUE.equals(
+                jdbc.sql(
+                                "SELECT EXISTS (SELECT 1 FROM maintenance_ticket WHERE trip_id=? AND kind='RECOVERY')")
+                        .param(tripId)
+                        .query(Boolean.class)
+                        .single());
+    }
+
+    @Override
+    public void link(UUID ticketId, UUID tripId) {
+        jdbc.sql("UPDATE maintenance_ticket SET trip_id=? WHERE id=? AND trip_id IS NULL")
+                .params(tripId, ticketId)
+                .update();
+    }
+
+    @Override
+    public Optional<Instant> firstFaultReportedBy(UUID vehicleId, String reporter, Instant from) {
+        return jdbc.sql(
+                        "SELECT min(created_at) FROM maintenance_ticket WHERE vehicle_id=? AND kind='REPAIR' AND created_by=? AND created_at>=?")
+                .params(vehicleId, reporter, Timestamp.from(from))
+                .query(Timestamp.class)
+                .optional()
+                .map(Timestamp::toInstant);
+    }
+}
