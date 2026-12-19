@@ -23,4 +23,4 @@
 ## Phase 2 — Bookings and alerts
 - [x] T009 AC1: organization minimum battery (needs WW-23) and not offered in search (needs WW-30). Rule already in `Availability`; end-to-end tests `TelemetryBookingIT.ac1…` and feature `@TEST_WW-43` (2026-12-18).
 - [x] T010 AC2/AC3 booking move to an equivalent vehicle, exactly once (needs WW-30). Code from WW-32 (#167, shared path); tests `TelemetryBookingIT.ac2…`/`ac3…` and a feature `@AC2` scenario (2026-12-18).
-- [ ] T011 AC6 alerts (needs W28-D3; movement without a trip needs WW-31).
+- [x] T011 AC6 alerts. Done 19 Dec (draft PR) with the owner's W28-D3 proposal as configurable defaults; the PO's answer may change the values. Movement without a trip uses the fleet state `IN_USE` (WW-87), not WW-31.

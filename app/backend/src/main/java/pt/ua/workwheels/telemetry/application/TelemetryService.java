@@ -13,10 +13,13 @@ import org.slf4j.LoggerFactory;
 import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.MaintenanceChange;
 import pt.ua.workwheels.fleet.api.VehicleRef;
+import pt.ua.workwheels.telemetry.domain.AlertRules;
+import pt.ua.workwheels.telemetry.domain.AlertStore;
 import pt.ua.workwheels.telemetry.domain.FaultCatalog;
 import pt.ua.workwheels.telemetry.domain.FaultOutbox;
 import pt.ua.workwheels.telemetry.domain.IngestOutcome;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
+import pt.ua.workwheels.telemetry.domain.StoredTelemetry;
 import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 
@@ -35,6 +38,8 @@ public class TelemetryService implements TelemetryIngestion {
     private final Clock clock;
     private final Duration maxFutureSkew;
     private final Executor onCommit;
+    private final AlertStore alerts;
+    private final AlertRules.Thresholds thresholds;
 
     public TelemetryService(
             FleetApi fleet,
@@ -44,6 +49,20 @@ public class TelemetryService implements TelemetryIngestion {
             Clock clock,
             Duration maxFutureSkew,
             Executor onCommit) {
+        this(fleet, store, faults, metrics, clock, maxFutureSkew, onCommit, AlertStore.NONE, null);
+    }
+
+    /** With WW-28 AC6 alerts; {@code thresholds} null turns them off. */
+    public TelemetryService(
+            FleetApi fleet,
+            LatestTelemetryStore store,
+            FaultOutbox faults,
+            TelemetryMetrics metrics,
+            Clock clock,
+            Duration maxFutureSkew,
+            Executor onCommit,
+            AlertStore alerts,
+            AlertRules.Thresholds thresholds) {
         this.fleet = fleet;
         this.store = store;
         this.faults = faults;
@@ -51,6 +70,8 @@ public class TelemetryService implements TelemetryIngestion {
         this.clock = clock;
         this.maxFutureSkew = maxFutureSkew;
         this.onCommit = onCommit;
+        this.alerts = alerts;
+        this.thresholds = thresholds;
     }
 
     @Override
@@ -75,6 +96,11 @@ public class TelemetryService implements TelemetryIngestion {
             return IngestOutcome.UNKNOWN_VEHICLE;
         }
         VehicleRef ref = vehicle.get();
+        // WW-28 AC6: the reading this one replaces, read before the upsert overwrites it.
+        VehicleObservation previous =
+                thresholds == null
+                        ? null
+                        : store.find(ref.id()).map(StoredTelemetry::observation).orElse(null);
         return switch (store.upsertIfNewer(ref.id(), observation, now)) {
             case DUPLICATE -> IngestOutcome.DUPLICATE;
             case STALE -> IngestOutcome.STALE;
@@ -108,9 +134,31 @@ public class TelemetryService implements TelemetryIngestion {
                             ref.identifier(),
                             observation.faultCodes());
                 }
+                raiseAlerts(ref, previous, observation, now);
                 yield IngestOutcome.APPLIED;
             }
         };
+    }
+
+    /**
+     * WW-28 AC6. A vehicle in use is in a trip (the trip start moves it to IN_USE, WW-87), so
+     * telemetry needs no booking dependency to tell a trip.
+     */
+    private void raiseAlerts(
+            VehicleRef ref, VehicleObservation previous, VehicleObservation current, Instant now) {
+        if (thresholds == null || previous == null) {
+            return;
+        }
+        boolean inTrip =
+                fleet.findById(ref.id()).map(v -> "IN_USE".equals(v.state())).orElse(false);
+        for (AlertRules.Raised alert : AlertRules.detect(previous, current, inTrip, thresholds)) {
+            alerts.raise(ref.id(), alert.kind(), current.observedAt(), alert.detail(), now);
+            log.info(
+                    "Telemetry alert {} for vehicle {}: {}",
+                    alert.kind(),
+                    ref.identifier(),
+                    alert.detail());
+        }
     }
 
     /**

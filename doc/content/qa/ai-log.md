@@ -454,3 +454,19 @@ Nuno ran the approval and merge of #127 himself. The dispositions below are Nuno
 - 5 code findings on #162, 1 of them reproduced by a probe test.
 - The full read of the test design found 10 oracles contradicted by a contract, a PO decision or the design itself. QA corrected them in #173.
 - 17 Xray Tests were created to replace the umbrellas WW-94 and WW-95.
+
+## 22. WW-28 AC6 implementation before the PO decision W28-D3 (2026-12-19)
+
+Claude Code (Opus 5.5, the same session as §15 to §21) implemented WW-28 AC6 on branch `WW-28-telemetry-alerts` at Nuno's request (19 Dec: "vamos fazer a mesma coisa, temos um precedente"), before the PO answered W28-D3. It uses the owner's proposal of 16 Dec as configurable defaults. §20 and §21 are on the WW-89 (#177) and WW-90 (#179) branches. Human decision is **pending** on every row.
+
+| ID | Finding | Check and evidence | Class | Disposition |
+|---|---|---|---|---|
+| W28-F-20 | The AC6 thresholds (offline 50 s, drop of 15 points in less than 10 min, any movement, 24 h window) are the owner's proposal, not a PO decision | Configuration `work-wheels.telemetry.alerts.*`; `AlertRulesTest.theProposedThresholds…` pins them so a change is deliberate | open decision, not a defect | pending: Afonso (PO, W28-D3) |
+| W28-F-21 | "In a trip" is read as the fleet state `IN_USE`, so telemetry needs no booking dependency; a vehicle moved while `RESERVED` (before the trip start) raises an alert | Design choice; `TelemetryAlertIT.movementWithNoTrip…` covers `RESERVED` | design, for the reviewer | pending |
+| W28-F-22 | Movement compares positions with no tolerance (any change at 6 decimals, about 0.1 m), consistent with W28-D4; a real GPS receiver would raise alerts from jitter | `movement-minimum-meters` (default 0) exists for that; the simulator is exact | known limitation | pending: PO if real hardware is planned |
+| W28-F-23 | The previous reading is read before the conditional upsert in the same transaction; two readings of one vehicle processed concurrently could compare with an older reading than the one replaced | MQTT delivers one vehicle's readings in order on one subscription; the unique key `(vehicle, kind, reading)` keeps any alert single | accepted risk, open | pending |
+| W28-F-24 | The agent's own tests: the first IT run got 403 because the test token had no operator membership; a test with 15-minute-old readings also listed the vehicle as offline (correct behaviour, wrong test) | Fixed in the tests; the controller and rules were not changed | test defects, fixed | pending |
+| W28-F-25 | Negative control: removing the "not in a trip" condition makes the jqwik property `nothingIsRaisedDuringATrip` fail; the hand-written unit cases alone would not have caught it, the IT does | Applied, run, reverted | verified | pending |
+| W28-F-26 | `telemetry_alert` is migration V29 because WW-90 (#179) takes V28; whichever merges second may need to renumber | Checked every remote branch for V28/V29 on 19 Dec | merge note | pending |
+| W28-F-27 | `FlywayUpgradeIT` counts migrations: V29 broke 6 of its tests in the full `verify`; the targeted runs did not include it. The same miss was in WW-90 (#179, V28) and is fixed there in `4e37382e` | Counts updated, one upgrade test per migration added; 18 / 18 on both branches | true (author error, fixed) | pending |
+| W28-F-28 | `PaymentDuplicationIT.forcedFaultsAndRetriesNeverDuplicateAPayment` (SLO7) fails 2 of 3 seeds on a clean `main` at `2691e726`: one `DEPOSIT_RELEASE` stays `PENDING` with no provider reference after the 25-hour settle. Not caused by WW-28 | Run alone on this branch and on a detached checkout of `main`, same failure; report in WW-87's area | possible defect or test issue, open (needs a person to reproduce, D18) | pending |
