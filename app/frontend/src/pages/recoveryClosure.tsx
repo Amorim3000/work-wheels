@@ -78,7 +78,7 @@ export function RecoveryClose({
         className="secondary"
         aria-label={`Close overdue trip of ${vehicleName}`}
         disabled={closing}
-        onClick={close}
+        onClick={() => void close()}
       >
         Close overdue trip
       </button>
