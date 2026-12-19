@@ -138,7 +138,7 @@ export function Trips() {
       immediateKey.current = null;
       applyTrip(result);
     } catch (err) {
-      if (!outcomeUnknown(err)) immediateKey.current = null;
+      if (!keepImmediateKey(err)) immediateKey.current = null;
       setError(err instanceof ApiError ? startMessage(err.code) : "Could not start immediate use.");
     } finally {
       setBusy(false);
@@ -316,6 +316,11 @@ export function Trips() {
       )}
     </section>
   );
+}
+
+/** A refused payment keeps the booking, so the same immediate-use key must be reused for retry. */
+export function keepImmediateKey(error: unknown) {
+  return outcomeUnknown(error) || (error instanceof ApiError && error.code === "PAYMENT_REFUSED");
 }
 
 /** The server may have booked or charged: only a repeat with the same key is safe. */
