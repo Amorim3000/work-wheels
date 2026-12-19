@@ -63,6 +63,14 @@ Drafted by Claude Code at Nuno's request (2026-12-18). It needs human approval o
 - A period longer than 366 days: 422 (Q-04).
 - A period that starts before `tripRecordingSince` and ends after it: utilization and uses per day unavailable ("trips not recorded before <date>"), availability and MTTR computed (FR-006, Q-02).
 
+## Product Specification check (19 Dec)
+
+Checked against the [Product Specification](https://docs.google.com/document/d/18p4Uql2_2QI4oAJW3QtpVEb1s9XcJhCKSQe9QsCZ5wk/edit) (read 19 Dec): FR-C4, §2.5 N6 and US21, §4.2 table 4.3, SLO5, BR16 and BR17.
+
+**Matches:** utilization = time in use ÷ time active; availability = time available ÷ time active, compared with the contract; uses = trips started ÷ active vehicle-days; MTTR = mean opened-to-resolved time of fault tickets, excluding non-fault work (`RELOCATION`, `RECOVERY`); inactive time excluded from the denominators (table 4.3); tenant scope (BR17, N6); a missing source shown as unavailable, not zero (US21); SLO5.
+
+**Not settled by the Product Specification:** whether "time available" counts `RESERVED` and `IN_USE` (Q-01), the SLA percentage and where it is stored (Q-03: BR16 makes SLA hours a contract term, but gives no availability target), and the longest period and the MTTR period rule (Q-04, Q-05). Francisco's source check of 19 Dec (#175) reaches the same result. No difference conflicts with the Product Specification.
+
 ## Open questions
 
 See [review-questions.md](review-questions.md). Q-01 to Q-03 belong to the Product Owner and change the numbers; they must be answered before approval.

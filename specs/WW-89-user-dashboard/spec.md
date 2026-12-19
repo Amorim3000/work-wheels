@@ -22,7 +22,7 @@ Drafted by Claude Code at Nuno's request ("Começa", 2026-12-17). A person must 
 - the overtime calculation itself (WW-118);
 - warnings by push or e-mail (ADR 0017).
 
-**Depends on:** WW-30, WW-87 and WW-88, none of them on `main` yet. The charge line also needs WW-118. Until WW-118 lands, every past trip honestly reads "no charge", because no overtime is computed (Jira: "The overtime line appears once WW-118 is done").
+**Depends on:** WW-30 (#123), WW-87 and WW-88 (#162), all on `main` since 19 Dec. The charge line also needs WW-118. Until WW-118 lands, every past trip honestly reads "no charge", because no overtime is computed (Jira: "The overtime line appears once WW-118 is done").
 
 ## User scenarios & testing
 
@@ -127,6 +127,14 @@ Tags: `@REQ_WW-89`.
 **Contradiction recorded (AGENTS.md):** Jira AC2 says "one charge line", but the PO's Q-02 decision (17 Dec, later) shows both a kept deposit and overtime when both apply. This spec follows the later PO decision; the PO should update AC2 in Jira. Only the charges scenario is affected. Francisco's source check of 19 Dec (#175) confirms that Jira AC2 and ADR 0012 still need to be reconciled with the 17 Dec decisions.
 
 **For #162, not this spec** (Francisco, review of #160, 18 Dec): `TripReads.historyOf` includes active and overdue trips; the completed history read must filter before paging. Owner: Afonso (WW-87/88). Still the case on `main` at `2691e726`: `JdbcTripRepository.history` selects `status IN ('IN_PROGRESS','OVERDUE','COMPLETED','RECOVERED')`.
+
+## Product Specification check (19 Dec)
+
+Checked against the [Product Specification](https://docs.google.com/document/d/18p4Uql2_2QI4oAJW3QtpVEb1s9XcJhCKSQe9QsCZ5wk/edit) (read 19 Dec): FR-U6, §2.5 N3 and US20, BR13, BR15, BR17, BR19, Appendix B historical decision 5, and SLO5.
+
+**Matches:** active and past uses with their charges (FR-U6, N3); "no charge" on a normal trip; overtime on its trip, labelled with the department billed (N3, BR15); the deposit hold and release never shown as lines (N3, ADR 0012); another user's trips never shown (N3, BR17); the department of the booking after a transfer (BR19); SLO5 p95 below 800 ms with 25 users.
+
+**Beyond the Product Specification, from later or other sources:** the kept deposit (Q-02, PO 17 Dec) and the overdue trip in the active section (Q-04, PO 17 Dec) refine N3, which does not cover a capture or an overdue trip; the upcoming bookings come from Jira AC3, which owns the operational criteria (§2.5). No difference conflicts with the Product Specification. The one open contradiction is still Jira AC2 ("one charge line") against Q-02, above.
 
 ## Assumptions
 
