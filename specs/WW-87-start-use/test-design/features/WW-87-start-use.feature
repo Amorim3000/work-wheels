@@ -501,15 +501,15 @@ Feature: Start a trip, from a booking or as an immediate use, with a deposit hol
     And the provider reports funds held for exactly 1 deposit
 
   @behaviour @TEST_WW-251 @AC3 @AC8 @Q-06
-  Scenario: [A3.11] Immediate use whose deposit is refused cancels the booking and frees its reservation
+  Scenario: [A3.11] Immediate use whose deposit is refused keeps the booking for retry
     Given the payment provider refuses every deposit hold
     When marta starts an immediate use at hub "North" of type "ELECTRIC_BIKE" for 30 minutes with idempotency key "00000000-0000-4000-8000-0000000000f5"
-    # PO decision Q-06: immediate-use refusal cancels immediately; future bookings retain the no-show window.
+    # D-03 source reconciliation 2026-12-19: the booking remains for retry until no-show.
     Then the response status is 409
     And the error code is "PAYMENT_REFUSED"
     And the response contains the booking id
-    And that booking has status "CANCELLED" and no active trip
-    And its vehicle reservation is released and its quota slot is free
+    And that booking has status "CONFIRMED" and no active trip
+    And the booking remains available for retry until its no-show deadline
 
   @behaviour @TEST_WW-251 @AC3 @AC6
   Scenario: [A3.12] A future booking whose start never succeeds is released at the no-show limit

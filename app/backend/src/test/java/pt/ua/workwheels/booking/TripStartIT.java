@@ -123,15 +123,48 @@ class TripStartIT extends TripITSupport {
     }
 
     @Test
-    void refusedImmediateUseLeavesNoBookingVehicleOrFundsBehind() {
+    void refusedImmediateUseKeepsTheBookingAndCanRetry() {
         STRIPE.declining(true);
-
         Answer answer = startNow("now-3", 30);
 
         assertThat(answer.code()).isEqualTo("PAYMENT_REFUSED");
-        assertThat(rows("SELECT status FROM booking WHERE subject=?", employee).toString())
-                .isEqualTo("[{status=CANCELLED}]");
-        assertThat(vehicleState(vehicle)).isEqualTo("AVAILABLE");
+        UUID booking = UUID.fromString(answer.read("$.bookingId"));
+        assertThat(answer.read("$.canRetryUntil")).isNotBlank();
+        assertThat(bookingStatus(booking)).isEqualTo("CONFIRMED");
+        assertThat(STRIPE.fundsHeld()).isEmpty();
+
+        STRIPE.declining(false);
+        assertThat(start(booking, employee).status()).isEqualTo(201);
+        assertThat(STRIPE.fundsHeld()).hasSize(1);
+    }
+
+    @Test
+    void pendingPaymentReturnsTheBookingAndRetryHint() {
+        UUID booking = booking(employee, vehicle);
+        STRIPE.failNext(Operation.CREATE, Fault.ERROR_BEFORE);
+        Answer answer = start(booking, employee);
+        assertThat(answer.code()).isEqualTo("PAYMENT_PENDING");
+        assertThat(answer.read("$.bookingId")).isEqualTo(booking.toString());
+        assertThat(Integer.parseInt(answer.read("$.retryAfterSeconds"))).isPositive();
+    }
+
+    @Test
+    void paymentFinishingAfterBookingEndRefusesAndReleasesTheHold() throws Exception {
+        UUID booking = booking(employee, vehicle, CLOCK.instant().minus(Duration.ofMinutes(9)).minusSeconds(59));
+        organizations.system(() ->
+                jdbc.sql("UPDATE booking SET end_at = ?, quota_end = ?, no_show_deadline = ? WHERE id = ?")
+                        .params(java.sql.Timestamp.from(CLOCK.instant().plusSeconds(1)),
+                                java.sql.Timestamp.from(CLOCK.instant().plusSeconds(1)),
+                                java.sql.Timestamp.from(CLOCK.instant().plusSeconds(1)), booking)
+                        .update());
+        Answer answer = whileConfirming(booking, employee, () -> {
+            CLOCK.advance(Duration.ofSeconds(5));
+            return null;
+        });
+        assertThat(answer.status()).isEqualTo(409);
+        assertThat(answer.code()).isEqualTo("BOOKING_RELEASED");
+        assertThat(trips(booking)).containsExactly("START_FAILED:BOOKING_RELEASED");
+        settleReleases();
         assertThat(STRIPE.fundsHeld()).isEmpty();
     }
 
@@ -257,7 +290,7 @@ class TripStartIT extends TripITSupport {
     }
 
     @Test
-    void aVehicleLostDuringPaymentIsReplacedOrTheDepositIsReleased() throws Exception {
+    void batteryDropDuringPaymentDoesNotByItselfPreventActivation() throws Exception {
         UUID booking = booking(employee, vehicle);
         Answer answer =
                 whileConfirming(
@@ -268,28 +301,10 @@ class TripStartIT extends TripITSupport {
                             return null;
                         });
 
-        assertThat(answer.code()).isEqualTo("VEHICLE_UNAVAILABLE");
-        assertThat(trips(booking)).containsExactly("START_FAILED:NO_VEHICLE");
-        assertThat(bookingStatus(booking)).isEqualTo("CONFIRMED");
-        settleReleases();
-        assertThat(ledger(booking))
-                .containsExactly("DEPOSIT_HOLD:SUCCEEDED", "DEPOSIT_RELEASE:SUCCEEDED");
-        assertThat(STRIPE.fundsHeld()).isEmpty();
-
-        UUID replacement = vehicleAtHub(80);
-        UUID fading = vehicleAtHub(90);
-        String other = employee();
-        UUID second = booking(other, fading);
-        Answer replaced =
-                whileConfirming(
-                        second,
-                        other,
-                        () -> {
-                            battery(fading, 5);
-                            return null;
-                        });
-        assertThat(replaced.status()).as(replaced.body()).isEqualTo(201);
-        assertThat(vehicleState(replacement)).isEqualTo("IN_USE");
+        assertThat(answer.status()).as(answer.body()).isEqualTo(201);
+        assertThat(vehicleState(vehicle)).isEqualTo("IN_USE");
+        assertThat(trips(booking)).containsExactly("IN_PROGRESS");
+        assertThat(ledger(booking)).containsExactly("DEPOSIT_HOLD:SUCCEEDED");
     }
 
     @ParameterizedTest

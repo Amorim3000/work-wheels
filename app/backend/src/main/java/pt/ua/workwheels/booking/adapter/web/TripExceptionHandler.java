@@ -69,7 +69,11 @@ public class TripExceptionHandler {
                     case "PAYMENT_NOT_CONFIGURED" -> HttpStatus.SERVICE_UNAVAILABLE;
                     default -> HttpStatus.CONFLICT;
                 };
-        return Problems.response(status, ex.code(), ex.getMessage());
+        ProblemDetail problem = Problems.of(status, ex.code(), ex.getMessage());
+        if (ex.bookingId() != null) problem.setProperty("bookingId", ex.bookingId());
+        if (ex.canRetryUntil() != null) problem.setProperty("canRetryUntil", ex.canRetryUntil());
+        if (ex.retryAfterSeconds() != null) problem.setProperty("retryAfterSeconds", ex.retryAfterSeconds());
+        return ResponseEntity.status(status).body(problem);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
