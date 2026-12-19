@@ -78,7 +78,9 @@ test('a client filter counts only that client and says unallocated vehicles are 
   expect(states.Total).toBe(hospitalTotal?.trim());
 });
 
-test('a type filter is sent to the server and the other type counts zero', async ({ page }) => {
+// WW-248 AC1 (Nuno's manual pass, 2026-12-18): with a type filter "By type" lists only that type; it used to list the other
+// type with 0, which read like a real count of the filtered view.
+test('a type filter is sent to the server and "By type" lists only that type', async ({ page }) => {
   await signInAs(page, 'FLEET_MANAGER');
   await page.goto('/app/fleet');
   await expect(main(page).getByRole('combobox', { name: /^Vehicle type/ }).locator('option', { hasText: 'Cargo bike' })).toHaveCount(1);
@@ -87,7 +89,10 @@ test('a type filter is sent to the server and the other type counts zero', async
   await main(page).getByRole('combobox', { name: /^Vehicle type/ }).selectOption({ label: 'Cargo bike' });
   expect((await filtered).status()).toBe(200);
 
-  await expect(main(page).locator('dl[aria-label="Vehicles by type"] > div', { hasText: 'Electric bike' }).locator('dd')).toHaveText('0');
+  const byType = main(page).locator('dl[aria-label="Vehicles by type"] > div');
+  await expect(byType.filter({ hasText: 'Cargo bike' })).toHaveCount(1);
+  await expect(byType.filter({ hasText: 'Electric bike' })).toHaveCount(0);
+  await expect(byType).toHaveCount(1);
 });
 
 test('a client without an available vehicle is highlighted as a shortage, with text and not colour alone', async ({ page }) => {

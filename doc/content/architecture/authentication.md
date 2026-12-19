@@ -48,17 +48,17 @@ A membership is one row per `(subject, role)` (migration V6): a person may hold 
 | `POST/PUT /api/v1/vehicles`, `GET/HEAD /api/v1/vehicles` | FLEET_MANAGER; read also CLIENT_MANAGER (own organization) |
 | `POST /api/v1/organizations` | FLEET_MANAGER |
 | `GET /api/v1/organizations` | FLEET_MANAGER (all), CLIENT_MANAGER (own) |
-| `POST /api/v1/invitations` | ADMIN, FLEET_MANAGER, CLIENT_MANAGER, then the policy above |
+| `POST /api/v1/invitations` | ADMIN, FLEET_MANAGER, CLIENT_MANAGER, then the policy above. A field other than `email`, `name`, `role`, `organizationId` is 400 |
 | `/actuator/**` (other) | FLEET_MANAGER (PR #43 contract), ADMIN |
 | anything else | denied |
 
 ## Flows
 
-- **Sign in (BFF):** the SPA navigates to `/oauth2/authorization/authentik` (backend; authorization code with PKCE, state, nonce, fixed redirect URI) → redirect to `/application/o/authorize/` → Authentik redirects to `/if/flow/ww-authentication/` (the SPA renders it through the Flow Executor API) → `/login/oauth2/code/authentik` on the backend (code exchange with the client secret, ID token validated) → session cookie → `/app` → `GET /api/v1/me`. A new session id is issued at sign-in (session fixation protection). A failed callback (unknown state, error) lands on `/login?error` with no session.
+- **Sign in (BFF):** the SPA navigates to `/oauth2/authorization/authentik` (backend; authorization code with PKCE, state, nonce, fixed redirect URI) → redirect to `/application/o/authorize/` → Authentik redirects to `/if/flow/ww-authentication/` (the SPA renders it through the Flow Executor API) → `/login/oauth2/code/authentik` on the backend (code exchange with the client secret, ID token validated) → session cookie → `/app` → `GET /api/v1/me`. A new session id is issued at sign-in (session fixation protection). A failed callback (unknown state, error) lands on `/login?error` with no session, and the page says that the sign-in failed. **A deactivated account is refused at the same point** (WW-85), even while Authentik still accepts its password because the deactivation has not been synchronized: the backend asks `MembershipService.isDeactivated`, ends the new session, expires the cookie and sends the browser through Authentik's end-session endpoint, so the next *Sign in* asks who it is instead of silently bringing the same person back (`/login?error` is a registered logout address in the blueprint). If the status cannot be read the sign-in is refused too. The message does not give the reason; it is in the server log.
 - **Invitation:** inviter calls `POST /api/v1/invitations` → backend creates an Authentik invitation and emails `/if/flow/ww-invitation-enrollment/?itoken=…` → invitee sets a password (policy: 12+ chars, upper, lower, digit) → signed in → first `/me` binds the membership.
-- **Recovery:** `/if/flow/ww-recovery/` → email to the account → link → one explicit confirmation → new password → signed in. Spent or expired links restart the flow at the identification step.
+- **Recovery:** `/if/flow/ww-recovery/` → email to the account → link → one explicit confirmation → new password → signed in. Spent or expired links restart the flow at the identification step. Recovery never enables a deactivated account (`activate_user_on_success: false`): the flow ends without a session and the new password is refused.
 - **Sign out:** the SPA posts a form to `/logout` with the CSRF token; the backend invalidates the session and redirects to Authentik's end-session endpoint with the ID-token hint → the `ww-invalidation` flow ends the Authentik session → `/login`. A logout without the CSRF token is refused and leaves the session intact. Other tabs are signed out through a `BroadcastChannel`, and any API call after the session ends returns 401 and sends the user to sign-in.
-- **Session lifetime:** the backend session is idle-limited (`WW_SESSION_TIMEOUT`, default 30 min); the Authentik session lasts 8 hours (`ww-user-login`). After the idle limit the next sign-in is silent while the Authentik session lives. A session also ends 8 hours after its sign-in (`work-wheels.security.browser-session-max-age`), however active: its group and `ww_role` claims are those of the sign-in, so a role removed in Authentik reaches the browser at the latest then. Memberships and account status held by Work Wheels are read on every request.
+- **Session lifetime:** the backend session is idle-limited (`WW_SESSION_TIMEOUT`, default 30 min); the Authentik session lasts 8 hours (`ww-user-login`). After the idle limit the next sign-in is silent while the Authentik session lives. A session also ends 8 hours after its sign-in (`work-wheels.security.browser-session-max-age`, default 8 h), however active, configurable with `WW_SESSION_MAX_AGE`: its group and `ww_role` claims are those of the sign-in, so a role removed in Authentik reaches the browser at the latest then. Memberships and account status held by Work Wheels are read on every request.
 
 ## Acceptance criteria and traceability
 
@@ -75,7 +75,7 @@ Each criterion is covered by an automated test (Playwright `app/e2e/tests/`, bac
 | A7 | Given an existing identity or pending invitation, when inviting the same email, then 409 | `invitations.spec.ts`, `ProvisioningIT` |
 | A8 | Given a signed-in user, when the page is refreshed or a new tab is opened, then the session resumes without a prompt (cookie session) | `session.spec.ts` |
 | A9 | Given a signed-in user, when signing out, then the app and Authentik sessions end, protected routes close, back does not reveal content, other tabs sign out, and another account can sign in | `session.spec.ts` |
-| A10 | Given a signed-in user, when the backend session ends (cookie removed or expired), then the next call returns 401 and the user is sent to sign-in. (Replaces silent token renewal, superseded by ADR 0014.) | `session.spec.ts` |
+| A10 | Given a signed-in user, when the backend session ends (30 min idle, 8 h after sign-in, or cookie removed), then the next call returns 401 and the user is sent to sign-in. (Replaces silent token renewal, superseded by ADR 0014.) | `session-expiry.spec.ts` (real expiry, shortened limits), `SignInAndSessionIT` (configured limits), `session.spec.ts` (cookie removed) |
 | A11 | Given a user who forgot their password, when they follow the emailed link, then they can set a new password, the old one stops working and the link cannot be reused or used after expiry | `recovery.spec.ts` |
 | A12 | Given each role, when calling UI areas or API endpoints of other roles, then 403 (UI: access denied); without or with a forged token, 401 | `authorization.spec.ts`, `SecurityApiTest` |
 | A13 | Given two client organizations, when a manager lists or invites across tenants, then only their own organization is visible/allowed | `authorization.spec.ts`, `ProvisioningIT` |
@@ -93,6 +93,13 @@ Each criterion is covered by an automated test (Playwright `app/e2e/tests/`, bac
 | A25 | Given a session whose membership was revoked, then the next request has no roles | `BrowserSessionTest` |
 | A26 | Given the sign-in start request, then the redirect to Authentik carries PKCE, state, nonce and the fixed redirect URI whatever `Host` the client sent; logout needs the CSRF token and then ends both sessions | `BrowserSessionTest`, `session.spec.ts` |
 | A27 | Given an identity with two roles, then it gets both when Authentik claims both; a claimed role without a membership is not granted; `ADMIN` is never implied by another role; vehicle scope is deterministic | `ProvisionedJwtConverterTest`, `ProvisioningIT`, `VehicleScopeMultiRoleTest`, `SecurityApiTest` |
+| A28 | Given an account deactivated in Work Wheels that Authentik still accepts, when signing in with the right password, then the browser lands on `/login?error` with no session, whatever the synchronization state or the claims of the token; an unreadable status refuses too | `SignInAndSessionIT`, `AccountStatusIT`, `deactivated-sign-in.spec.ts`, `App.test.ts` |
+| A29 | Given the routes the application serves, then each one has a row in the role matrix, and every role, with a session and with a token, gets exactly its rows (403 otherwise, 401 without a credential) | `RouteCoverageIT`, `AccessMatrixIT` |
+| A30 | Given a resource of another organization and one that does not exist, then the answers are the same on every route that takes an id; `POST /api/v1/invitations` answers 403 for both | `ExistenceHidingIT` |
+| A31 | Given a refused call without a session, then no session is created and no cookie is set | `AccessMatrixIT` |
+| A32 | Given a deactivated account and an address that does not exist, when somebody enters a wrong password or asks for recovery, then the public answers are the same, also past the rate limits; and recovery never enables the deactivated account | `deactivated-answers.spec.ts` |
+| A33 | Given an invitation request with a field outside the contract, then it is refused (400) and no invitation, identity or email is created | `ProvisioningControllerTest`, `registration-sign-in-and-access.feature`, `invitations.spec.ts` |
+| A34 | Given a person with one or several roles, when they open the invitation form, then it offers exactly the roles the policy lets them invite | `Areas.test.ts`, `invitations.spec.ts` |
 
 ## Running it
 
@@ -141,7 +148,8 @@ During this run the JDK HTTP client's h2c upgrade made Authentik answer the code
 
 - Rotating `WW_OIDC_CLIENT_SECRET` needs a coordinated restart of the Authentik worker (blueprint) and the backend; sessions survive (they hold tokens already issued). The backend session store is in memory: a backend restart signs browsers out (silently, while the Authentik session lives). Scaling out would need a shared session store.
 - The Authentik session is the long-lived one (8 h); there is no refresh token. The browser session is idle-limited and sign-in is then a silent redirect.
-- Registration by organization e-mail domain (ADR 0014) is not implemented; accounts are created by invitation only.
+- Registration by organization e-mail domain (ADR 0014) is not implemented; accounts are created by invitation only. The PO left it out of the MVP on 2026-12-14 (PR #127).
+- Whoever may invite and already knows an e-mail address can learn that it has an account or a pending invitation somewhere (409, accepted by the PO in W85-Q16). The answer never names the organization.
 
 - The first ADMIN is created in Authentik by the operator (user in the `work-wheels-admin` group); the membership is provisioned on that identity's first token. The operator organization is created by migration V4, independent of the demo seed.
 - The `ww-backend` service account is least-privilege (RBAC role: view flows and users, create, read and delete invitations); verified against Authentik 2026.8.5.

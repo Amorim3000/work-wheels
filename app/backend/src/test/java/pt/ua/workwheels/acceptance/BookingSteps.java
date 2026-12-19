@@ -55,7 +55,9 @@ public class BookingSteps {
             TransactionTemplate tx,
             FleetApi fleet,
             CreateBooking createBooking,
-            MutableClock clock) {
+            MutableClock clock,
+            pt.ua.workwheels.telemetry.domain.TelemetryIngestion ingestion) {
+        this.ingestion = ingestion;
         this.api = api;
         this.jdbc = jdbc;
         this.tx = tx;
@@ -206,6 +208,79 @@ public class BookingSteps {
                         organizationId,
                         hubId)
                 .id();
+    }
+
+    private final pt.ua.workwheels.telemetry.domain.TelemetryIngestion ingestion;
+    private Instant lastReadingAt;
+
+    private String identifierOf(UUID vehicle) {
+        return new OrganizationFixtures(jdbc, tx)
+                .system(() ->
+                        jdbc.sql("SELECT identifier FROM vehicle WHERE id = ?")
+                                .param(vehicle)
+                                .query(String.class)
+                                .single());
+    }
+
+    /** WW-28: a reading through the telemetry ingestion port, one second after the previous one. */
+    private void reading(String identifier, int battery, String... faults) {
+        lastReadingAt =
+                lastReadingAt == null
+                        ? clock.instant().minusSeconds(10)
+                        : lastReadingAt.plusSeconds(1);
+        ingestion.ingest(
+                new pt.ua.workwheels.telemetry.domain.VehicleObservation(
+                        identifier,
+                        lastReadingAt,
+                        battery,
+                        hubId.toString(),
+                        true,
+                        List.of(faults)));
+    }
+
+    @When("telemetry reports the available vehicle at {int} percent battery")
+    public void telemetryReportsBattery(int percent) {
+        reading(identifierOf(vehicleId), percent);
+    }
+
+    @Then("the available vehicle is still {string} and is not offered for a start now")
+    public void availableVehicleNotOffered(String state) {
+        assertThat(
+                        new OrganizationFixtures(jdbc, tx)
+                                .system(() ->
+                                        jdbc.sql("SELECT state FROM vehicle WHERE id = ?")
+                                                .param(vehicleId)
+                                                .query(String.class)
+                                                .single()))
+                .isEqualTo(state);
+        assertThat(offeredNow()).doesNotContain(identifierOf(vehicleId));
+    }
+
+    @Then("the available vehicle is offered for a start now")
+    public void availableVehicleOffered() {
+        assertThat(offeredNow()).contains(identifierOf(vehicleId));
+    }
+
+    private List<String> offeredNow() {
+        api.send(
+                "GET",
+                "/api/v1/availability?hubId="
+                        + hubId
+                        + "&type="
+                        + vehicleType
+                        + "&start=now&durationMinutes=30",
+                null);
+        assertThat(api.last().statusCode()).as(api.last().body()).isEqualTo(200);
+        return JsonPath.read(api.last().body(), "$.vehicles[*].identifier");
+    }
+
+    /** WW-28 AC2: the last answer is my booking; telemetry then reports a blocking fault on it. */
+    @When("telemetry reports a blocking fault on my booked vehicle")
+    public void telemetryReportsBlockingFaultOnBookedVehicle() {
+        assertThat(api.last().statusCode()).as(api.last().body()).isEqualTo(201);
+        faultBookingId = JsonPath.read(api.last().body(), "$.id");
+        faultBookedIdentifier = JsonPath.read(api.last().body(), "$.vehicle.identifier");
+        reading(faultBookedIdentifier, 70, "E10");
     }
 
     private String faultBookingId;

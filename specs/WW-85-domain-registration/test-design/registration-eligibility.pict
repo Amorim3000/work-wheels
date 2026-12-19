@@ -1,0 +1,25 @@
+# OUT OF SCOPE (PO, 2026-12-14): domain registration is not in the MVP; this model is not generated or run.
+# Draft / Pending independent approval.
+# PICT model: domain registration request, WW-85 AC1 (designed, not executed; strength 2, plus the 3-way set below).
+# Expected-outcome rule (the oracle; independent of any implementation, all outcomes @pending_po for the domain path):
+#   Outcome = MAIL_SENT only when ALL of: AddressForm in {Valid, UpperCase, Padded, PlusTag}; DomainState = Allocated;
+#     Account = None; Invitation = None; Switch = On; Throttle = Under; IdP = Up; Mail = Up.
+#   In every other combination: Outcome = NOTHING_CREATED (no account, no invitation, no mail).
+#   AnswerShape (all combinations with Switch=On, Throttle=Under, body well-formed) = identical neutral answer.
+#   Switch=Off -> 404. Throttle=Over -> 429 whatever the address. Malformed body -> 400.
+#   PlusTag: whether "ana+x@a.example" and "ana@a.example" are the same person is NOT decided: PO question (finding F-15).
+AddressForm:  Valid, UpperCase, Padded, PlusTag, TrailingDot, TwoAt, QuotedLocal, Overlong255, HomoglyphDomain, Subdomain
+DomainState:  Allocated, NotAllocated, AllocatedToOtherOrg, DenyListed, Removed
+Account:      None, Active, Deactivated
+Invitation:   None, PendingSameOrgSameRole, PendingOtherRole, PendingOtherOrg, Expired, Used
+Switch:       On, Off
+Throttle:     Under, Over
+IdP:          Up, Down, TimeoutAfterCreate
+Mail:         Up, Down
+
+IF [Switch] = "Off" THEN [Throttle] = "Under";
+IF [DomainState] = "DenyListed" THEN [AddressForm] IN {"Valid", "UpperCase"};
+IF [DomainState] = "Removed" THEN [Invitation] IN {"None", "PendingSameOrgSameRole"};
+IF [IdP] <> "Up" THEN [Mail] = "Up";
+IF [Account] = "Deactivated" THEN [Invitation] IN {"None", "Used", "Expired"};
+IF [Invitation] = "Used" THEN [Account] <> "None";

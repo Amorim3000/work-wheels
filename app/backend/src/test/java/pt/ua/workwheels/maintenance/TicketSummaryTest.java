@@ -43,6 +43,11 @@ class TicketSummaryTest {
                 public Membership requireMembership(String subject, UUID organizationId) {
                     throw new UnsupportedOperationException();
                 }
+
+                @Override
+                public boolean isDeactivated(String subject) {
+                    return false;
+                }
             };
 
     /** No vehicle is known to this fake: the summary must not need one. */

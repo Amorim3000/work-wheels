@@ -14,6 +14,7 @@ import pt.ua.workwheels.support.MutableClock;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.PrometheusStub;
 import pt.ua.workwheels.support.StripeStub;
+import pt.ua.workwheels.support.StubIdentityProvider;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 
@@ -34,6 +35,14 @@ public class CucumberSpringConfiguration implements IdentityProviderDoubles {
         registry.add("work-wheels.billing.stripe.base-url", STRIPE::baseUrl);
         registry.add("work-wheels.billing.stub", () -> "true");
         registry.add("workwheels.booking.clock.interval-ms", () -> "3600000");
+    }
+
+    /** WW-85: the provider side of a browser sign-in, so that scenarios use the real callback. */
+    static final StubIdentityProvider SIGN_IN = new StubIdentityProvider();
+
+    @DynamicPropertySource
+    static void signIn(DynamicPropertyRegistry registry) {
+        SIGN_IN.register(registry);
     }
 
     /** WW-117: the stand-in for the Prometheus API. */

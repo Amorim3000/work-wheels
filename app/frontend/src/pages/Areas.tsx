@@ -71,24 +71,35 @@ function Stats({ path, title }: { path: string; title: string }) {
   );
 }
 
+/** Who may invite whom (the backend's MembershipPolicy decides; this only avoids offering what it would refuse). */
+const INVITES: [role: string, inviters: string[]][] = [
+  ["FLEET_MANAGER", ["ROLE_ADMIN"]],
+  ["CLIENT_MANAGER", ["ROLE_ADMIN", "ROLE_FLEET_MANAGER"]],
+  ["TECHNICIAN", ["ROLE_FLEET_MANAGER"]],
+  ["EMPLOYEE", ["ROLE_CLIENT_MANAGER"]],
+];
+
+/** Offers the union of what every role of the signed-in person may invite, in whichever area it is shown. */
 function InviteForm({
-  roles,
   orgs,
   initialOrganizationId = "",
   onInvited,
 }: {
-  roles: string[];
-  orgs?: Org[];
+  orgs: Org[];
   initialOrganizationId?: string;
   onInvited?: () => void;
 }) {
+  const { hasRole } = useSession();
+  const roles = INVITES.filter(([, inviters]) => hasRole(...inviters)).map(([role]) => role);
   const [busy, run] = useBusy();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
-  const [role, setRole] = useState(roles[0]);
+  const [picked, setRole] = useState("");
+  // The session can be read again while the form is open: a role that is no longer allowed is never kept.
+  const role = roles.includes(picked) ? picked : roles[0];
   const [organizationId, setOrganizationId] = useState(initialOrganizationId);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const needsOrg = role === "CLIENT_MANAGER" && !!orgs;
+  const needsOrg = role === "CLIENT_MANAGER";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -125,6 +136,7 @@ function InviteForm({
     }
   }
 
+  if (!role) return null;
   return (
     <form className="panel" onSubmit={submit} aria-label="Invite a user">
       <h2>Invite a user</h2>
@@ -151,7 +163,7 @@ function InviteForm({
           Organization
           <select value={organizationId} onChange={(e) => setOrganizationId(e.target.value)} required>
             <option value="">Select…</option>
-            {orgs!
+            {orgs
               .filter((o) => o.kind === "CLIENT")
               .map((o) => (
                 <option key={o.id} value={o.id}>
@@ -423,12 +435,7 @@ export function FleetArea() {
           summary: "Invite Client Managers and Technicians. They receive an email to create their account.",
           element: (
             <>
-              <InviteForm
-                key={`invite-${chosen}`}
-                roles={["CLIENT_MANAGER", "TECHNICIAN"]}
-                orgs={orgs}
-                initialOrganizationId={chosen}
-              />
+              <InviteForm key={`invite-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
               {/* An administrator who is also a fleet manager does this from the account list. */}
               <FleetRoleTargets />
             </>
@@ -451,7 +458,7 @@ export function ClientArea() {
       <DepartmentUsagePanel reloadKey={departmentChanges} />
       <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
       <RulesOfUsePanel reloadKey={departmentChanges} />
-      <InviteForm roles={["EMPLOYEE"]} />
+      <InviteForm orgs={orgs} />
     </>
   );
 }
@@ -495,8 +502,8 @@ export function AdminArea() {
   );
 }
 
-// The administrator invites Fleet Managers directly and Client Managers into an organization chosen from the list.
+// Its own component, so that only the invitation form is drawn again when the organization list arrives.
 function AdminInvite({ onInvited }: { onInvited: () => void }) {
   const { orgs } = useOrgs();
-  return <InviteForm roles={["FLEET_MANAGER", "CLIENT_MANAGER"]} orgs={orgs} onInvited={onInvited} />;
+  return <InviteForm orgs={orgs} onInvited={onInvited} />;
 }

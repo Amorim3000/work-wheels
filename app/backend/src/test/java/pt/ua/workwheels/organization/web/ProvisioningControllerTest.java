@@ -3,6 +3,8 @@ package pt.ua.workwheels.organization.web;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -14,8 +16,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -71,6 +76,77 @@ class ProvisioningControllerTest {
                                 .content(BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.role").value("EMPLOYEE"));
+    }
+
+    /**
+     * WW-85 AC1 (PO decision of 2026-12-16): an invitation with a field outside the contract is
+     * refused as a whole, whatever the field and its value.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "\"roles\":[\"ADMIN\"]",
+                "\"status\":\"ACCEPTED\"",
+                "\"inviter\":\"someone\"",
+                "\"status\":null",
+                "\"Role\":\"ADMIN\"",
+                "\"expiresAt\":\"2099-01-01T00:00:00Z\"",
+                "\"nested\":{\"role\":\"ADMIN\"}"
+            })
+    void aFieldOutsideTheContractRefusesTheWholeInvitation(String extra) throws Exception {
+        for (String body :
+                List.of(
+                        BODY.substring(0, BODY.length() - 1) + "," + extra + "}",
+                        "{" + extra + "," + BODY.substring(1))) {
+            mvc.perform(
+                            post("/api/v1/invitations")
+                                    .with(as("cm-1", "work-wheels-client-manager"))
+                                    .with(csrf())
+                                    .contentType("application/json")
+                                    .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        verifyNoInteractions(invitations);
+    }
+
+    @Test
+    void everyFieldOfTheContractReachesTheInvitation() throws Exception {
+        UUID organization = UUID.randomUUID();
+        UUID department = UUID.randomUUID();
+        mvc.perform(
+                        post("/api/v1/invitations")
+                                .with(as("cm-1", "work-wheels-client-manager"))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(
+                                        "{\"email\":\"new@example.test\",\"name\":\"New Person\",\"role\":\"EMPLOYEE\",\"organizationId\":\"%s\",\"departmentId\":\"%s\"}"
+                                                .formatted(organization, department)))
+                .andExpect(status().isCreated());
+        verify(invitations)
+                .invite(
+                        "cm-1",
+                        Set.of(Role.CLIENT_MANAGER),
+                        new InvitationService.Command(
+                                "new@example.test",
+                                "New Person",
+                                Role.EMPLOYEE,
+                                organization,
+                                department));
+    }
+
+    /** The strict reading belongs to the invitation contract; the other routes keep theirs. */
+    @Test
+    void otherRoutesStillIgnoreUnknownFields() throws Exception {
+        mvc.perform(
+                        post("/api/v1/organizations")
+                                .with(as("fm-1", "work-wheels-fleet-manager"))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content("{\"name\":\"Clinic\",\"kind\":\"OPERATOR\"}"))
+                .andExpect(status().isCreated());
+        verify(organizations).createClient("Clinic");
     }
 
     @Test

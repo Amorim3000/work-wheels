@@ -574,6 +574,13 @@ button.small {
   min-width: 0;
   overflow-x: auto;
 }
+/* WW-266: a scroll container clips an absolutely positioned child only when it is that child's containing block. Without this
+   the visually hidden "Actions" header (.sr-only) escaped the table's scroll and widened the page by up to 25 px
+   between 521 and 560 px. */
+.table-wrap,
+.panel:has(table) {
+  position: relative;
+}
 table {
   width: 100%;
   border-collapse: collapse;
@@ -988,19 +995,49 @@ dl.facts dd {
     justify-content: flex-end;
   }
 }
-/* WW-243 review: from a 1280 px laptop up, the actions column is reserved for its buttons on one line (Edit, Activate,
-   Retire); on narrower screens they wrap inside the column instead of widening the table. */
-@media (min-width: 1280px) {
+/* WW-246: a row's actions never split unevenly (Edit and Deactivate on one line, Retire alone below). From 1100 px up
+   they stay on one line whatever their labels (Edit, Deactivate, Retire is longer than Edit, Activate, Retire); the
+   column takes the width its buttons need and the other cells wrap instead. Narrower, seven columns and three buttons
+   do not fit beside the menu, so between a phone and 1100 px the actions stack in one column of equal-width buttons.
+   On a phone each row is a card and its actions wrap at the card's end. */
+@media (min-width: 521px) and (max-width: 1099px) {
+  .table .row-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (min-width: 1100px) {
   .table td.stack-actions {
-    width: 14.5rem;
+    width: 1%;
+    white-space: nowrap;
+  }
+  .table .row-actions {
+    flex-wrap: nowrap;
+  }
+  /* A long identifier (or a long e2e code) yields its width first: it may wrap, after a hyphen where it can, so the
+     one-line actions never push the table past its panel. Found by the WW-246 negative-control runs. */
+  .table td.stack-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+/* WW-247: a note under a panel's actions keeps a normal gap (.hint pulls itself up under a form field). */
+.panel-note {
+  margin: 0.75rem 0 0;
+  font-size: 0.8rem;
+}
+/* WW-248 AC2: on a phone the counts sit two per row, so a dashboard is about half as long. */
+@media (max-width: 520px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 /* Between a phone and a 1280 px laptop, any cell may wrap (badges and buttons keep their own line), so a long
    identifier, type or organization never pushes the actions past the panel edge; from 1280 px up rows stay on one
    line. */
 @media (min-width: 521px) and (max-width: 1279px) {
-  .table td,
-  .table td:not(.can-wrap) {
+  .table td:not(.stack-actions),
+  .table td:not(.can-wrap):not(.stack-actions) {
     white-space: normal;
     overflow-wrap: anywhere;
   }

@@ -167,6 +167,11 @@ class TenantContextFilterTest {
                                     String subject, UUID organizationId) {
                                 throw new UnsupportedOperationException();
                             }
+
+                            @Override
+                            public boolean isDeactivated(String subject) {
+                                throw new UnsupportedOperationException();
+                            }
                         });
         SecurityContextHolder.getContext()
                 .setAuthentication(

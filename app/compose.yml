@@ -156,6 +156,9 @@ services:
       OIDC_TOKEN_URI: http://authentik-server:9000/application/o/token/
       OIDC_CLIENT_SECRET: ${WW_OIDC_CLIENT_SECRET:?Run make setup to generate WW_OIDC_CLIENT_SECRET}
       WW_COOKIE_SECURE: ${WW_COOKIE_SECURE:-true}
+      # Limits of a browser session (WW-85): idle time and age since the sign-in. `make e2e` shortens them for its expiry tests.
+      WW_SESSION_TIMEOUT: ${WW_SESSION_TIMEOUT:-30m}
+      WW_SESSION_MAX_AGE: ${WW_SESSION_MAX_AGE:-8h}
       CORS_ALLOWED_ORIGIN: ${WW_PUBLIC_URL:-http://localhost:3000}
       WW_PUBLIC_URL: ${WW_PUBLIC_URL:-http://localhost:3000}
       WW_AK_URL: http://authentik-server:9000

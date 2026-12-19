@@ -8,6 +8,7 @@ import {
   stateLabel,
   typeLabel,
   unallocatedText,
+  typesShown,
 } from "./dashboardFormat";
 
 // WW-26 helpers behind the operator dashboard (specs/WW-26-operator-dashboard/spec.md). The server counts; the screen only words.
@@ -107,5 +108,18 @@ describe("formatReadTime", () => {
   it("shows the time of the read and n/a for an unreadable value", () => {
     expect(formatReadTime("2026-12-07T10:15:00Z")).toMatch(/\d{2}:\d{2}/);
     expect(formatReadTime("not a date")).toBe("n/a");
+  });
+});
+
+describe("typesShown (WW-248 AC1)", () => {
+  const byType = [
+    { type: "ELECTRIC_BIKE", count: 28 },
+    { type: "CARGO_BIKE", count: 0 },
+  ];
+  it("lists only the filtered type", () => {
+    expect(typesShown(byType, "ELECTRIC_BIKE")).toEqual([{ type: "ELECTRIC_BIKE", count: 28 }]);
+  });
+  it("lists every type, zeros included, without a filter", () => {
+    expect(typesShown(byType, "")).toEqual(byType);
   });
 });
