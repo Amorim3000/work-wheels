@@ -1,5 +1,7 @@
 package pt.ua.workwheels.booking.adapter.web;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.net.URI;
@@ -62,6 +64,21 @@ public class TripController {
      * WW-118 FR-006: a fleet manager closes an overdue trip after recovering the vehicle. 200 with
      * the trip (also on a repeat), 404 for an unknown trip, 409 {@code TRIP_NOT_OVERDUE}.
      */
+    @ApiResponses({
+        @ApiResponse(
+                responseCode = "200",
+                description = "The trip, RECOVERED; the same answer on a repeat"),
+        @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED"),
+        @ApiResponse(responseCode = "403", description = "ACCESS_DENIED: only a fleet manager"),
+        @ApiResponse(responseCode = "404", description = "TRIP_NOT_FOUND"),
+        @ApiResponse(
+                responseCode = "409",
+                description =
+                        "TRIP_NOT_OVERDUE, or VEHICLE_NOT_RECOVERABLE when the vehicle is not away on this trip"),
+        @ApiResponse(
+                responseCode = "422",
+                description = "VALIDATION_FAILED: faultConfirmed missing")
+    })
     @PostMapping("/trips/{tripId}/recovery")
     public ResponseEntity<TripView> recover(
             @PathVariable UUID tripId,

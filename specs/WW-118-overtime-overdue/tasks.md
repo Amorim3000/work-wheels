@@ -37,7 +37,7 @@
 - [x] T036 Cucumber scenarios for US3, US4.5 and US4.6.
 
 ## Phase 4 — Evidence and hand-off
-- [ ] T040 SLO7 run: 100 forced faults and retries over end, closure and provider calls; 0 duplicates; negative control.
+- [x] T040 SLO7 run: 100 forced faults and retries over end, closure and provider calls; 0 duplicates; negative control.
 - [ ] T041 `make verify` and `make e2e` on a fresh stack; record the results in `handoff.md`.
 - [x] T042 AI log rows (author part only); PR with the AI assistance section.
 - [ ] T043 [HUMAN] Recorded Stripe test-mode run for charge and capture (needs a test key).
@@ -51,13 +51,18 @@
   - the migration is V30, because V28 is WW-90 (#179) and V29 is WW-28 (#180).
 - **T024:** two jobs on two threads give one transition and one ticket. The return racing the job is covered by `TripLifecycleIT` (WW-88).
 - **T025 (Q-03):** the return ignores the trip's own RECOVERY ticket when deciding whether the vehicle is blocked, then resolves that ticket. The returning user is the actor in its history.
+- **T040:**
+  - `OvertimeDuplicationIT` uses 2 seeds and 40 trips: 20 late returns and 20 operator closures with capture.
+  - Each run delivers 130 to 135 forced faults (F1 to F8) over create, confirm, retrieve and capture, and more than 2000 reconciler retries.
+  - Result: 0 duplicate ledger rows, one charge and one capture per trip, and every payment settled.
+  - Negative control: when the saved intent is ignored, a trip is charged twice and the test fails.
+  - The run found W118-F-09.
 - **T035:**
   - the ticket list does not carry the trip id yet, so the screen reads it from the fixed description the overdue job writes (`recoveryTripId`);
   - the e2e stubs the list and the closure at the network edge, and the real closure is covered by `OverdueRecoveryIT` and Cucumber;
   - a `tripId` field in the ticket response would remove this coupling.
 - **T031:** no separate fleet IT. `recoverFromTrip` is covered by `VehicleHubTest` and `OverdueRecoveryIT` (MAINTENANCE, no hub, repeat).
 - **Not done:**
-  - T040 (SLO7 100-fault run);
   - T043 (Stripe test mode, human);
   - S is evaluated by the minute job only. A return before the job's next run is charged without S.
 

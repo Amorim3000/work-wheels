@@ -234,6 +234,17 @@ public final class StripeStub implements AutoCloseable {
         return counts;
     }
 
+    /** WW-118: automatic-capture intents (overtime) that moved money, per trip. */
+    public Map<String, Integer> chargesPerTrip() {
+        Map<String, Integer> counts = new TreeMap<>();
+        for (Intent intent : intents.values())
+            synchronized (intent) {
+                if (intent.automaticCapture && "succeeded".equals(intent.status))
+                    counts.merge(intent.trip, 1, Integer::sum);
+            }
+        return counts;
+    }
+
     /** Trips for which funds are authorised now, one element per authorisation. */
     /** WW-118: trips whose deposit hold was captured. */
     public List<String> depositsCaptured() {

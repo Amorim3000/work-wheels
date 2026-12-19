@@ -469,8 +469,10 @@ At Nuno's request, Claude Code (Opus 5.5) implemented WW-118 slices 1 to 3 as a 
 | W118-F-06 | Two WW-88 ITs expected a late return to have no OVERTIME ledger entry; they now expect exactly one | `TripLifecycleIT` 6/6 | test updated with the requirement (not weakened) | pending |
 | W118-F-07 | S is evaluated by the minute job only, so a return before its next run is charged without S | Code read; not covered by a test | known limit, open | pending |
 | W118-F-08 | The first version of the "Close overdue trip" button had an accessible name that did not contain its visible text (axe `label-content-name-mismatch`, WCAG 2.5.3) | The new e2e axe check failed on the first run, the name was fixed, and the second run passed | true (author error, fixed) | pending |
+| W118-F-09 | A create the provider ran but answered with 500 is replayed for its idempotency key. The overtime charge stays PENDING, retried every minute with no backoff, until the provider prunes the key after about a day. Only then is it created again, which leaves an unconfirmed orphan intent. No money moves twice | Found by the T040 run (`OvertimeDuplicationIT`): 3 trips at 500 attempts. With the key pruned (`forgetKeys`), the run settles with one charge per trip | true (latency and noise, not duplication); fix to be decided by the owner (backoff, or a provider search by `metadata[ledger_entry_id]`) | pending |
+| W118-F-10 | The idempotency key is not what prevents a double overtime charge. The `provider_ref` saved before the confirm and the retrieve on retry are | Negative controls: fresh keys alone, `OvertimeDuplicationIT` still green; ignoring the saved intent, a trip is charged twice and the test fails | observation (test design, T004) | pending |
 
 **Measures for §6.6 (this part):**
 - 3 slices implemented, with 4 negative controls run.
 - 3 of the #162 findings fixed (threshold before the limit, `actualEnd` at closure, capture and release exclusive).
-- Not implemented: the SLO7 100-fault run (T040).
+- T040 SLO7 run: 2 seeds, 130 to 135 faults each, 0 duplicates, with a negative control that fails.

@@ -18,7 +18,6 @@ Format: [qa/handoff-contract.md](../../qa/handoff-contract.md). Facts only. The 
   - migration `V30__overdue_recovery.sql`;
   - frontend: closure from the recovery ticket.
 - **Left out:**
-  - T040 (SLO7 100-fault run);
   - T043 (Stripe test-mode run, human);
   - a `tripId` field in the ticket response;
   - evaluating S at the moment of the return.
@@ -34,7 +33,12 @@ Format: [qa/handoff-contract.md](../../qa/handoff-contract.md). Facts only. The 
   - `DepositsContractIT` 27/27;
   - `FlywayUpgradeIT` 18/18.
 - Cucumber: `AcceptanceIT` filtered on `@REQ_WW-118 or @REQ_WW-88`, 17 scenarios, 0 failures. 8 of them are WW-118 scenarios.
+- **SLO7, T040:** `OvertimeDuplicationIT` 2/2.
+  - Each seed delivered 130 to 135 faults and more than 2000 retries.
+  - No duplicate ledger row, charge or capture.
 - **Negative controls (all run, all reverted):**
+  - Ignoring the saved intent (always create, with a fresh key) charges a trip twice, and `OvertimeDuplicationIT` fails.
+  - A fresh idempotency key **alone** did not fail the test: the saved `provider_ref` plus retrieve is what prevents the second charge.
   - Dropping one-block charges makes the 11-minute scenario fail.
   - The old `findOverdue` query starves the overdue trip (`IN_PROGRESS` instead of `OVERDUE`).
   - The old `closeAfterRecovery` leaves `actual_end` null, and the new assertion fails.
@@ -53,12 +57,13 @@ Format: [qa/handoff-contract.md](../../qa/handoff-contract.md). Facts only. The 
   - The ledger index `uq_ledger_deposit_outcome` replaces the plan's `trip.deposit_outcome` column. The owner must confirm this.
   - The migration is V30, after #179 (V28) and #180 (V29). Renumber it if the merge order changes.
   - S is recorded only by the job that runs every minute.
+  - W118-F-09: a create the provider ran but answered with 500 is replayed for its idempotency key for about a day. Until then the overtime stays PENDING and is retried every minute, with no backoff. It is never charged twice, and it leaves an unconfirmed orphan intent. The owner must decide how to handle it.
 - **Open decisions:**
   - T003: the PO approves the spec and plan.
   - T004: someone other than the implementer writes the test design (D16).
   - T006: Afonso confirms the WW-88 changes, which are in their own commit `f31526e1`.
   - Q-07: the PO confirms the state of the vehicle after a recovery without a fault.
-- **AI assistance:** recorded in AI log §23 (W118-F-01..F-07). Every human decision there is pending.
+- **AI assistance:** recorded in AI log §23 (W118-F-01..F-09). Every human decision there is pending.
 
 ## 4. Sign-off
 - **Author handoff:** completed on 2026-12-19, at the PR head.
