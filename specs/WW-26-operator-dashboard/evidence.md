@@ -46,3 +46,27 @@ Second look on 2026-12-08 at http://localhost:3020: the stack was rebuilt from a
 - Local, on `40a86fd` plus this change: `TicketSummaryTest` 5/5, `TicketServiceTest` 44/44, `SlaPolicyTest` 15/15, `FleetDashboardServiceTest` 10/10; `DashboardApiIT` 19/19, `TicketApiIT` 35/35, `AcceptanceIT` 39/39 (feature AC4 now expects 2 more near-deadline tickets).
 - Negative control: with the summary back on the old "unassigned only" rule, `TicketSummaryTest` fails 1 of 5 (expected 3). Code restored.
 - Not run locally: the e2e suite (only the bound in `dashboard.spec.ts` changed: near deadline ≤ open, no longer ≤ unassigned); it runs in CI.
+
+## Manual pass (T014), 2026-12-18
+
+Nuno Costa did this pass himself, as `ines.duarte`. Claude Code wrote the step list beforehand, and Nuno marked each step with what he saw.
+- **Stack:** a fresh local `ww-walk` stack built from `main` at `5c2103e8`, with synthetic data (100 vehicles, 3 organizations).
+- **Viewports:** desktop browser, and 360 px in DevTools.
+
+| Step | What was checked | Result |
+|---|---|---|
+| 1 | Counts by lifecycle state add up to the total (AC1) | pass |
+| 2 | The active/inactive flag is shown apart from the states and adds up to the total (AC1) | pass |
+| 3 | An "Unallocated" row appears without a filter (W26-D6) | pass |
+| 4 | With a client filter, only that client's vehicles count and a note explains that unallocated vehicles are left out (AC2) | pass |
+| 5 | Client and type filters together (AC2) | pass. **Observation:** "By type" still lists the other types with 0. Now WW-248 AC1 |
+| 6 | A shortage is marked with text, not colour alone (AC3) | pass |
+| 7 | The ticket panel counts tickets and links to the ticket list (AC4) | pass |
+| 8 | Refresh | pass |
+| 9 | No horizontal scroll at 360 px | pass. **Observation:** the vertical scroll is very long. Now WW-248 AC2 |
+| 10 | Keyboard only | pass |
+| 11 | `marta.oliveira` (employee) has no fleet area (AC6) | pass |
+
+In the same session Nuno also found two layout defects outside this story's criteria:
+- **WW-246:** the vehicle row actions wrap onto two lines.
+- **WW-247:** in the allocation panel, the note overlaps the buttons.
