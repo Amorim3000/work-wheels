@@ -6,14 +6,30 @@ Feature: Maintenance tickets for telemetry faults (US08)
 
   # Contract: the telemetry ingestion port and the fault outbox (specs/WW-28-telemetry-faults/spec.md, decision E2). The Xray
   # Tests of the criteria are AT-US08-AC1 to AC7 = WW-43 and WW-167 to WW-172, plus AT-US08-R4 = WW-239 (GPS position,
-  # R-4); every scenario carries the @TEST_ key of the
-  # Test of its criterion. This first slice covers AC2 to AC5 and AC7 without bookings: moving a future booking (AC2, AC3)
-  # needs WW-30, AC1 needs WW-23 and AC6 is pending a PO decision (W28-D3), so those parts have no scenario yet. Priorities
+  # R-4); every scenario carries the @TEST_ key of the Test of its criterion. AC1 and the booking move of AC2 run against
+  # the real search and booking (WW-29, WW-30) since 2026-12-18; AC6 is pending a PO decision (W28-D3), so it has no
+  # scenario yet. Priorities
   # follow the owner's proposal W28-D1, pending PO approval. Readings enter through the same inbound port as MQTT, the
   # second-source path of AC7 (ADR 0006); the MQTT path itself is covered by TelemetryFaultTicketIT. Synthetic data only.
 
   Background:
     Given I am signed in as a fleet manager
+
+  @TEST_WW-43 @AC1
+  Scenario: Below the organization's minimum battery the vehicle stays available but is not offered
+    Given a client employee has a hub with an available "ELECTRIC_BIKE" vehicle
+    When telemetry reports the available vehicle at 19 percent battery
+    Then the available vehicle is still "AVAILABLE" and is not offered for a start now
+    When telemetry reports the available vehicle at 20 percent battery
+    Then the available vehicle is offered for a start now
+
+  @TEST_WW-167 @AC2
+  Scenario: A blocking telemetry fault moves a future booking to an equivalent vehicle
+    Given a client employee has a hub with an available "ELECTRIC_BIKE" vehicle
+    And I create a second vehicle for this hub
+    When I request a 60 minute booking at that hub
+    And telemetry reports a blocking fault on my booked vehicle
+    Then my booking is now on another vehicle and shows no warning
 
   @TEST_WW-167 @AC2
   Scenario Outline: A blocking fault takes the vehicle out of service; a cosmetic fault only opens a ticket

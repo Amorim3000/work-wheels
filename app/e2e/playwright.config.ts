@@ -19,5 +19,9 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     video: 'off',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', testIgnore: /session-expiry\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    // Restarts the backend with short session limits, so it runs alone, after every other test.
+    { name: 'session-limits', testMatch: /session-expiry\.spec\.ts/, dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } },
+  ],
 });

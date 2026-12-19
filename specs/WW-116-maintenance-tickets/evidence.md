@@ -42,3 +42,39 @@ Performed by the owner, Nuno Costa, in a browser on the isolated e2e stack (`mak
 - Each of the 19 commits of the first push was checked on its own for backend compile and unit tests, TypeScript and the frontend tests (all green, run in a separate worktree). Integration tests and e2e were run only on the head, not per commit.
 - The new dev dependency `@axe-core/playwright` has `npm audit` 0 vulnerabilities (all dependencies of `app/e2e`); Trivy itself is not installed here and runs in CI.
 - Independent AI review: first review 9 findings (F-01 to F-09); human review of PR #84 (repository owner, Claude Code Opus 5.5 assisted) accepted F-02, F-03 and F-06 and added F-10; a read-only Opus 5.5 review of the corrected branch added F-11 to F-16 a second Opus 5.5 pass added F-17 to F-20 and a third F-21 to F-24 (no important defect in the third). All 25 have a code, test or documentation answer (section 10 of `doc/content/qa/ai-log.md`). D8 was chosen by the agent under the owner's "pick whatever you see most fit" and approved by the Product Owner on 2026-12-07. The human dispositions of the reviewer (2026-12-07) are recorded in `ai-log.md` section 10; F-01, F-04, F-05 and F-07 to F-09 still have none. F-26 (BR18 when the vehicle update fails and nobody retries) is open, for the WW-30 contract.
+
+## Manual pass (T016), 2026-12-18
+
+Nuno Costa carried out this pass himself, on the same `ww-walk` stack as the WW-26 pass: `main` at `5c2103e8`, with synthetic data. Claude Code wrote the list of steps; Nuno marked each one with what he saw.
+
+**As `ines.duarte`:**
+
+| Step | Check | Result |
+|---|---|---|
+| 1 | A Brakes repair ticket comes with Blocking pre-checked and a deadline of 4 h for P1 (US1.1, W116-F-23) | pass |
+| 2 | The vehicle of the blocking ticket goes to Maintenance (US1.2) | pass |
+| 3 | A cosmetic, non-blocking ticket leaves its vehicle Available (US1.3) | pass |
+| 4 | The same vehicle with the same category returns the existing ticket; no second ticket is created (US1.4) | pass |
+| 5 | A double click creates one ticket (W116-F-22) | pass |
+| 6 | The list is ordered by priority, then deadline, and shows the time left (US3.1) | pass |
+| 7 | An unassigned ticket near its deadline is highlighted (US3.2) | **not verified by hand.** No ticket was near its deadline during the session. Covered by `TicketApiIT` and the e2e suite |
+| 8 | Assigning a ticket to `carlos.mendes` shows it as Assigned with his name (US2.1, W116-F-14) | pass |
+| 9 | Repeating the same assignment gives the same result, with no error (US2.2) | pass |
+| 10 | The technician picker lists only operator technicians (W116-F-02/F-11) | pass |
+| 11 | The ticket vehicle picker does not offer retired vehicles (W116-F-07) | pass. Nuno also checked that a retired vehicle whose removal was confirmed stays in the vehicle list as Retired and Inactive, with no organization or hub (XD-12, as designed) |
+| 12 | At 360 px, tickets are shown as cards with no horizontal scroll (WW-243) | pass |
+
+**As `carlos.mendes`:**
+
+| Step | Check | Result |
+|---|---|---|
+| 13 | The technician's list (WW-34) | pass |
+| 14 | The detail panel's focus handling | pass |
+| 15 | Start work, then Resolve (WW-35) | pass |
+| 16 | The technician cannot open or assign tickets (US4.1) | pass |
+
+**As `marta.oliveira`:**
+
+| Step | Check | Result |
+|---|---|---|
+| 17 | The employee has no access to the ticket list (US4.1) | pass |

@@ -112,7 +112,49 @@ public final class TestTokens {
         }
     }
 
-    private static String sign(JWTClaimsSet claims) {
+    /** A token that breaks exactly one validation rule; see {@link Defect}. */
+    public static String defective(String username, Defect defect, String... groups) {
+        Instant now = Instant.now();
+        JWTClaimsSet claims =
+                new JWTClaimsSet.Builder()
+                        .issuer(
+                                defect == Defect.OTHER_ISSUER
+                                        ? "https://other.test/application/o/work-wheels/"
+                                        : ISSUER)
+                        .subject(username)
+                        .audience(defect == Defect.OTHER_AUDIENCE ? "another-api" : AUDIENCE)
+                        .issueTime(Date.from(now.minusSeconds(600)))
+                        // The decoder allows 60 s of clock difference.
+                        .expirationTime(
+                                Date.from(
+                                        defect == Defect.EXPIRED
+                                                ? now.minusSeconds(61)
+                                                : now.plusSeconds(300)))
+                        .claim("groups", List.of(groups))
+                        .claim("scope", "openid profile email")
+                        .build();
+        if (defect == Defect.UNSIGNED) {
+            return new com.nimbusds.jwt.PlainJWT(claims).serialize();
+        }
+        String signed = sign(claims);
+        if (defect == Defect.BAD_SIGNATURE) {
+            int at = signed.lastIndexOf('.') + 1;
+            return signed.substring(0, at)
+                    + (signed.charAt(at) == 'A' ? 'B' : 'A')
+                    + signed.substring(at + 1);
+        }
+        return signed;
+    }
+
+    public enum Defect {
+        EXPIRED,
+        OTHER_ISSUER,
+        OTHER_AUDIENCE,
+        BAD_SIGNATURE,
+        UNSIGNED
+    }
+
+    static String sign(JWTClaimsSet claims) {
         try {
             SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
             jwt.sign(new RSASSASigner(PRIVATE_KEY));

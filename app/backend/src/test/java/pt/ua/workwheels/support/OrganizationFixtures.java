@@ -73,6 +73,32 @@ public final class OrganizationFixtures {
         return subject;
     }
 
+    /** An ACTIVE account that holds only ADMIN (no organization). */
+    public String admin(String subject) {
+        system(() -> {
+            jdbc.sql("INSERT INTO account (subject) VALUES (?)").param(subject).update();
+            jdbc.sql("INSERT INTO membership (subject, role) VALUES (?, 'ADMIN')")
+                    .param(subject)
+                    .update();
+            return null;
+        });
+        return subject;
+    }
+
+    /** One more role for an account; ADMIN has no organization, the others join the account's. */
+    public void addRole(String subject, Role role) {
+        system(() ->
+                role == Role.ADMIN
+                        ? jdbc.sql("INSERT INTO membership (subject, role) VALUES (?, 'ADMIN')")
+                                .param(subject)
+                                .update()
+                        : jdbc.sql(
+                                        "INSERT INTO membership (subject, role, organization_id, department_id)"
+                                                + " SELECT subject, ?, organization_id, department_id FROM membership WHERE subject = ? AND organization_id IS NOT NULL LIMIT 1")
+                                .params(role.name(), subject)
+                                .update());
+    }
+
     public void deactivate(String subject) {
         system(() ->
                 jdbc.sql(

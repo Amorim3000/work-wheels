@@ -20,7 +20,7 @@
 - [x] T015 Review of #154: a gap longer than the BR5 limit restarts `position_since` (W28-D5); `LatestTelemetry.stationaryProofAt` for WW-118; tests for the gap, the exact limit, loss and reacquisition of the fix and the current jitter rule (W28-D4).
 - [x] T014 Unit, parser, simulator and PostgreSQL integration tests; Cucumber scenario with its `@TEST_` key.
 
-## Phase 2 — Blocked
-- [ ] T009 AC1: organization minimum battery (needs WW-23) and not offered in search (needs WW-30).
-- [ ] T010 AC2/AC3 booking move to an equivalent vehicle, exactly once (needs WW-30).
+## Phase 2 — Bookings and alerts
+- [x] T009 AC1: organization minimum battery (needs WW-23) and not offered in search (needs WW-30). Rule already in `Availability`; end-to-end tests `TelemetryBookingIT.ac1…` and feature `@TEST_WW-43` (2026-12-18).
+- [x] T010 AC2/AC3 booking move to an equivalent vehicle, exactly once (needs WW-30). Code from WW-32 (#167, shared path); tests `TelemetryBookingIT.ac2…`/`ac3…` and a feature `@AC2` scenario (2026-12-18).
 - [ ] T011 AC6 alerts (needs W28-D3; movement without a trip needs WW-31).

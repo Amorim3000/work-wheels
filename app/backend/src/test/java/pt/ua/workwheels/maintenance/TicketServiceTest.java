@@ -75,6 +75,11 @@ class TicketServiceTest {
                 }
 
                 @Override
+                public boolean isDeactivated(String subject) {
+                    return false;
+                }
+
+                @Override
                 public Membership requireMembership(String subject, UUID organizationId) {
                     throw new UnsupportedOperationException();
                 }

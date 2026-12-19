@@ -13,6 +13,7 @@ import pt.ua.workwheels.support.FleetTestConfiguration;
 import pt.ua.workwheels.support.MutableClock;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.PrometheusStub;
+import pt.ua.workwheels.support.StubIdentityProvider;
 import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 
@@ -24,6 +25,14 @@ import pt.ua.workwheels.telemetry.support.MosquittoBroker;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
 public class CucumberSpringConfiguration implements IdentityProviderDoubles {
+    /** WW-85: the provider side of a browser sign-in, so that scenarios use the real callback. */
+    static final StubIdentityProvider SIGN_IN = new StubIdentityProvider();
+
+    @DynamicPropertySource
+    static void signIn(DynamicPropertyRegistry registry) {
+        SIGN_IN.register(registry);
+    }
+
     /** WW-117: the stand-in for the Prometheus API. */
     @DynamicPropertySource
     static void prometheus(DynamicPropertyRegistry registry) {

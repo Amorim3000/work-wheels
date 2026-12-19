@@ -15,6 +15,17 @@ public interface MembershipService {
     Membership requireMembership(String subject, UUID organizationId);
 
     /**
+     * WW-85 AC5: whether an account exists for this subject and is deactivated, whatever the state
+     * of its synchronization with the identity provider. False for a subject without an account (an
+     * invited person at the first sign-in). Asked at the sign-in callback, because {@link
+     * #findBySubject} is empty both for a deactivated and for a never provisioned person.
+     *
+     * <p>Abstract on purpose: a default answer of false would let a deactivated person sign in. A
+     * failed read throws, and the caller must then refuse the sign-in.
+     */
+    boolean isDeactivated(String subject);
+
+    /**
      * WW-22, BR19: the department a booking accepted now for this subject is attributed to. Empty
      * when the subject has no EMPLOYEE role. Booking (WW-30) stores it at acceptance and never
      * changes it (contracts/organization-api.md).

@@ -32,8 +32,12 @@ function usePath() {
   return { path, go };
 }
 
+// Where the backend sends a sign-in it refused or could not finish. It never says why: the reason is in the server log.
+const SIGN_IN_FAILED = "We could not sign you in. Please try again, or contact your administrator.";
+
 function LoginPage() {
   const { login, logout, notice, status, signedInWithoutMembership } = useSession();
+  const message = notice ?? (new URLSearchParams(window.location.search).has("error") ? SIGN_IN_FAILED : null);
   useEffect(() => {
     if (status === "authenticated") window.location.replace("/app");
   }, [status]);
@@ -42,9 +46,9 @@ function LoginPage() {
       <section className="card">
         <h1>Work Wheels</h1>
         <p className="muted">Fleet-as-a-Service for institutional service pools.</p>
-        {notice && (
+        {message && (
           <p role="alert" className="error">
-            {notice}
+            {message}
           </p>
         )}
         <button onClick={() => login("/app")}>Sign in</button>

@@ -53,6 +53,11 @@ class FaultReportServiceTest {
                 public Membership requireMembership(String subject, UUID organizationId) {
                     throw new UnsupportedOperationException();
                 }
+
+                @Override
+                public boolean isDeactivated(String subject) {
+                    return false;
+                }
             };
     private final FaultReportService reports =
             new FaultReportService(

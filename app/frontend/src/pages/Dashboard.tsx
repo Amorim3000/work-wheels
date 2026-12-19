@@ -10,6 +10,7 @@ import {
   typeLabel,
   unallocatedText,
   type DashboardFilter,
+  typesShown,
 } from "./dashboardFormat";
 
 interface FleetCounts {
@@ -144,7 +145,9 @@ export function FleetDashboard({ ticketsLink }: { ticketsLink: ReactNode }) {
             <h3>By type</h3>
             <dl className="stats" aria-label="Vehicles by type">
               {counts ? (
-                counts.byType.map((t) => <Count key={t.type} label={typeLabel(t.type)} value={String(t.count)} />)
+                typesShown(counts.byType, filter.type).map((t) => (
+                  <Count key={t.type} label={typeLabel(t.type)} value={String(t.count)} />
+                ))
               ) : (
                 <Count label="All types" value={countText(null)} />
               )}
