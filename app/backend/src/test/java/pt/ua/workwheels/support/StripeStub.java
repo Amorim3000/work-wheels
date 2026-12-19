@@ -67,16 +67,18 @@ public final class StripeStub implements AutoCloseable {
         final String trip;
         final long amount;
         final String currency;
+        final boolean automaticCapture;
         String status = "requires_payment_method";
         boolean declined;
         int confirmations;
         int cancellations;
 
-        Intent(String id, String trip, long amount, String currency) {
+        Intent(String id, String trip, long amount, String currency, boolean automaticCapture) {
             this.id = id;
             this.trip = trip;
             this.amount = amount;
             this.currency = currency;
+            this.automaticCapture = automaticCapture;
         }
 
         String json() {
@@ -350,7 +352,9 @@ public final class StripeStub implements AutoCloseable {
                             "pi_stub_" + sequence.incrementAndGet(),
                             call.trip() == null ? "unknown" : call.trip(),
                             Long.parseLong(form.get("amount")),
-                            form.get("currency"));
+                            form.get("currency"),
+                            // WW-118: an OVERTIME charge captures on confirmation.
+                            "automatic".equals(form.get("capture_method")));
             intents.put(created.id, created);
             return new Saved(parameters, 200, created.json());
         }
@@ -368,7 +372,7 @@ public final class StripeStub implements AutoCloseable {
                         return new Saved(parameters, 402, error("card_error", "card_declined"));
                     }
                     target.declined = false;
-                    target.status = "requires_capture";
+                    target.status = target.automaticCapture ? "succeeded" : "requires_capture";
                 }
                 case CANCEL -> {
                     if ("canceled".equals(target.status))

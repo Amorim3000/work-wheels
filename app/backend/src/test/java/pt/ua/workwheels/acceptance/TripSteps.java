@@ -12,6 +12,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
@@ -70,7 +71,7 @@ public class TripSteps {
         this.hubs = new HubFixtures(jdbc, tx);
     }
 
-    @After("@REQ_WW-87 or @REQ_WW-88")
+    @After("@REQ_WW-87 or @REQ_WW-88 or @REQ_WW-118")
     public void removePayments() {
         CucumberSpringConfiguration.STRIPE.reset();
         if (org == null) return;
@@ -211,6 +212,17 @@ public class TripSteps {
         endAt(otherHub);
     }
 
+    /** WW-118: the planned end moves back, so the return happens that many minutes after it. */
+    @When("I end the trip at the other hub {int} minutes after the planned end")
+    public void endLate(int minutes) {
+        organizations.system(() ->
+                jdbc.sql(
+                                "UPDATE trip SET planned_end=now() - make_interval(mins => ?) WHERE id=?::uuid")
+                        .params(minutes, tripId)
+                        .update());
+        endAt(otherHub);
+    }
+
     @When("I end the trip at a hub that does not exist")
     public void endAtUnknownHub() {
         endAt(UUID.randomUUID());
@@ -336,6 +348,35 @@ public class TripSteps {
                                 "SELECT count(*)::text FROM ledger_entry WHERE trip_id=?::uuid AND kind='DEPOSIT_RELEASE'",
                                 tripId))
                 .isEqualTo(Integer.toString(count));
+    }
+
+    @Then("my trip has no overtime charge")
+    public void noOvertime() {
+        assertThat(
+                        one(
+                                "SELECT count(*)::text FROM ledger_entry WHERE trip_id=?::uuid AND kind='OVERTIME'",
+                                tripId))
+                .isEqualTo("0");
+    }
+
+    @Then("my trip has one overtime charge of {int} cents billed to my department, {string}")
+    public void overtimeCharge(int cents, String status) {
+        List<Map<String, Object>> rows =
+                organizations.system(() ->
+                        jdbc.sql(
+                                        "SELECT l.amount_cents, l.status, l.idempotency_key, l.department_id = t.department_id AS same_department FROM ledger_entry l JOIN trip t ON t.id=l.trip_id WHERE l.trip_id=?::uuid AND l.kind='OVERTIME'")
+                                .param(tripId)
+                                .query()
+                                .listOfRows());
+        assertThat(rows)
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(((Number) row.get("amount_cents")).intValue()).isEqualTo(cents);
+                    assertThat(row.get("status")).isEqualTo(status);
+                    assertThat(row.get("idempotency_key"))
+                            .isEqualTo("trip:" + tripId + ":OVERTIME");
+                    assertThat(row.get("same_department")).isEqualTo(true);
+                });
     }
 
     @Then("the vehicle is {string} at the other hub")

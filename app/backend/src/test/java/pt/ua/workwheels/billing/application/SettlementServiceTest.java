@@ -31,7 +31,8 @@ class SettlementServiceTest {
         when(deposits.requestRelease(
                         facts.tripId(), pt.ua.workwheels.billing.api.ReleaseReason.TRIP_ENDED))
                 .thenReturn(ReleaseOutcome.NOTHING_HELD);
-        SettlementService service = new SettlementService(deposits, meters);
+        SettlementService service =
+                new SettlementService(deposits, meters, mock(OvertimeCharges.class));
 
         assertThat(service.onTripEnded(facts)).isEqualTo(ReleaseOutcome.NOTHING_HELD);
         assertThat(meters.counter("workwheels.billing.release.nothing_held").count()).isEqualTo(1);
