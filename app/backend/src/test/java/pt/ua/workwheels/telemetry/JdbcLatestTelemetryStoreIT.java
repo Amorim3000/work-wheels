@@ -3,6 +3,7 @@ package pt.ua.workwheels.telemetry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import pt.ua.workwheels.fleet.api.VehicleRef;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.PostgresTestConfiguration;
 import pt.ua.workwheels.support.TestJwtConfiguration;
+import pt.ua.workwheels.telemetry.api.GeoPosition;
 import pt.ua.workwheels.telemetry.api.LatestTelemetry;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
@@ -158,5 +160,150 @@ class JdbcLatestTelemetryStoreIT {
                                 .param("id", v.id())
                                 .update()));
         assertThat(find(v)).isEmpty();
+    }
+
+    // ---- WW-28, R-4: GPS position and since when the vehicle has been there ----
+
+    private static final GeoPosition HUB =
+            new GeoPosition(new BigDecimal("40.6303"), new BigDecimal("-8.6575"));
+    private static final GeoPosition ELSEWHERE =
+            new GeoPosition(new BigDecimal("40.6310"), new BigDecimal("-8.6575"));
+
+    private static VehicleObservation at(VehicleRef v, Instant when, GeoPosition position) {
+        return new VehicleObservation(
+                v.identifier(), when, 50, "hub-001", true, List.of(), position);
+    }
+
+    @Test
+    void ww28PositionSinceStaysWhileThePositionIsUnchanged() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(30), HUB), T.plusSeconds(30));
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(61), HUB), T.plusSeconds(61));
+        var stored = find(v).orElseThrow();
+        assertThat(stored.observation().position()).isEqualTo(HUB);
+        assertThat(stored.positionSince()).isEqualTo(T);
+        assertThat(stored.observation().observedAt()).isEqualTo(T.plusSeconds(61));
+    }
+
+    @Test
+    void ww28MovingRestartsPositionSince() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(30), ELSEWHERE), T.plusSeconds(30));
+        var stored = find(v).orElseThrow();
+        assertThat(stored.observation().position()).isEqualTo(ELSEWHERE);
+        assertThat(stored.positionSince()).isEqualTo(T.plusSeconds(30));
+    }
+
+    @Test
+    void ww28AReadingWithoutAFixClearsThePositionAndTheNextFixStartsAgain() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(10), null), T.plusSeconds(10));
+        var lost = find(v).orElseThrow();
+        assertThat(lost.observation().gpsPosition()).isEmpty();
+        assertThat(lost.positionSince()).isNull();
+
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(20), HUB), T.plusSeconds(20));
+        assertThat(find(v).orElseThrow().positionSince()).isEqualTo(T.plusSeconds(20));
+    }
+
+    @Test
+    void ww28DuplicateAndStaleReadingsLeavePositionAndSinceUntouched() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        assertThat(store.upsertIfNewer(v.id(), at(v, T, ELSEWHERE), T.plusSeconds(1)))
+                .isEqualTo(Write.DUPLICATE);
+        assertThat(
+                        store.upsertIfNewer(
+                                v.id(), at(v, T.minusSeconds(5), ELSEWHERE), T.plusSeconds(2)))
+                .isEqualTo(Write.STALE);
+        var stored = find(v).orElseThrow();
+        assertThat(stored.observation().position()).isEqualTo(HUB);
+        assertThat(stored.positionSince()).isEqualTo(T);
+    }
+
+    @Test
+    void ww28TheDatabaseRefusesHalfAPosition() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        "UPDATE vehicle_telemetry_state SET longitude = NULL WHERE vehicle_id = :id")
+                                .param("id", v.id())
+                                .update())
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void ww28TheQueryExposesPositionAndStationaryProof() {
+        VehicleRef v = vehicle();
+        // Readings 30 s apart, within the BR5 limit, so the proof is not broken by a gap.
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(30), HUB), T.plusSeconds(30));
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(60), HUB), T.plusSeconds(60));
+        var latest =
+                TenantContext.system(() -> tx.execute(status -> query.findByVehicleId(v.id())))
+                        .orElseThrow();
+        assertThat(latest.position()).isEqualTo(HUB);
+        assertThat(latest.positionSince()).isEqualTo(T);
+        assertThat(latest.stationaryFor(java.time.Duration.ofMinutes(1), T)).isTrue();
+        assertThat(latest.stationaryProofAt(java.time.Duration.ofMinutes(1), T))
+                .contains(T.plusSeconds(60));
+    }
+
+    @Test
+    void ww28TheBatchReadCarriesPositionAndStationaryProofLikeTheSingleRead() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(30), HUB), T.plusSeconds(30));
+        Map<UUID, LatestTelemetry> batch =
+                TenantContext.system(() -> query.findByVehicleIds(List.of(v.id())));
+        assertThat(batch.get(v.id()).position()).isEqualTo(HUB);
+        assertThat(batch.get(v.id()).positionSince()).isEqualTo(T);
+        var single = TenantContext.system(() -> query.findByVehicleId(v.id())).orElseThrow();
+        assertThat(batch.get(v.id())).isEqualTo(single);
+    }
+
+    @Test
+    void ww28AGapLongerThanTheStalenessLimitRestartsPositionSince() {
+        // Nobody saw the vehicle for 51 s (BR5 limit PT50S): it may have moved and come back.
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(51), HUB), T.plusSeconds(51));
+        assertThat(find(v).orElseThrow().positionSince()).isEqualTo(T.plusSeconds(51));
+    }
+
+    @Test
+    void ww28AGapExactlyAtTheStalenessLimitKeepsPositionSince() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(50), HUB), T.plusSeconds(50));
+        assertThat(find(v).orElseThrow().positionSince()).isEqualTo(T);
+    }
+
+    @Test
+    void ww28LosingTheFixAndReacquiringTheSamePositionRestartsTheProof() {
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(10), null), T.plusSeconds(10));
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(20), HUB), T.plusSeconds(20));
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(30), HUB), T.plusSeconds(30));
+        assertThat(find(v).orElseThrow().positionSince()).isEqualTo(T.plusSeconds(20));
+    }
+
+    @Test
+    void w28d4AJitterOfOneMicrodegreeRestartsTheProof() {
+        // W28-D4: the specification requires an unchanged position and gives no tolerance, so any
+        // change of the stored coordinates restarts the proof. A tolerance would be a new PO
+        // requirement; this test would then change and compare against a fixed reference.
+        VehicleRef v = vehicle();
+        store.upsertIfNewer(v.id(), at(v, T, HUB), T);
+        var jitter =
+                new pt.ua.workwheels.telemetry.api.GeoPosition(
+                        HUB.latitude().add(new java.math.BigDecimal("0.000001")), HUB.longitude());
+        store.upsertIfNewer(v.id(), at(v, T.plusSeconds(10), jitter), T.plusSeconds(10));
+        assertThat(find(v).orElseThrow().positionSince()).isEqualTo(T.plusSeconds(10));
     }
 }

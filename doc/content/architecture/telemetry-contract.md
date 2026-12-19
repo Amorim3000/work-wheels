@@ -19,8 +19,13 @@ How a simulator message becomes a vehicle's latest state. Decisions: [ADR 0005](
 | `hub_id` | string, 1..64 | |
 | `locked` | boolean | |
 | `fault_codes` | array of string | at most 16 entries, each 1..64 characters; empty means healthy |
+| `position` | object, **optional** (WW-28, R-4) | `{"latitude": number, "longitude": number}`, decimal degrees (WGS84), latitude −90..90, longitude −180..180, rounded to 6 decimals (about 0.1 m). Absent or `null` means **no GPS fix**: the position is unknown, never 0,0 (US07). A malformed position is logged and treated as no fix; the rest of the reading is still applied, so a bad GPS field never drops a fault |
 
-Unknown extra fields are ignored, so a later `schema_version` 1 producer may add fields without breaking the consumer.
+Unknown extra fields are ignored, so a later `schema_version` 1 producer may add fields without breaking the consumer. `position` was added this way: producers that do not send it stay valid.
+
+### Position and stationary proof (WW-28, R-4)
+
+The recovery flow (WW-32) may stop overtime only once a fault is reported **and** the vehicle has stayed at the same GPS position for at least one minute (R-4, [I4 product decisions](../requirements/product-decisions-i4.md#r-4-faults-during-a-trip-recovery-overtime-and-future-bookings)). Telemetry stores, per vehicle, the latest position and `position_since`: the device time of the first consecutive reading at that exact (6-decimal) position. A different position, a reading without a fix, or a gap between two readings longer than the BR5 staleness limit (`stale-after`, PT50S) restarts it. `LatestTelemetry.stationaryFor(minimum, from)` answers the R-4 question from readings only: it counts from the later of `from` (the fault report) and `position_since`, up to the **last reading**, never up to "now", so a vehicle that stops reporting proves nothing more. `stationaryProofAt(minimum, from)` returns the instant the proof was reached, `max(from, position_since) + minimum`, which is the earliest instant an overtime stop may take effect (no backdating).
 
 ## Time and ordering
 
@@ -39,7 +44,7 @@ Zero rows affected means duplicate or stale; one extra read tells the two apart 
 
 ## Storage
 
-Table `vehicle_telemetry_state` (migration `V2__telemetry_state.sql`): `vehicle_id` uuid primary key and foreign key to `vehicle(id)`, `battery_percent`, `hub_id`, `locked`, `fault_codes text[]`, `observed_at`, `received_at`. It is its own row, not columns of `vehicle`, so a telemetry upsert never overwrites a concurrent vehicle edit. An unknown vehicle is **dropped and counted, never created**.
+Table `vehicle_telemetry_state` (migration `V2__telemetry_state.sql`): `vehicle_id` uuid primary key and foreign key to `vehicle(id)`, `battery_percent`, `hub_id`, `locked`, `fault_codes text[]`, `observed_at`, `received_at`; since `V26__telemetry_position.sql` also `latitude`, `longitude` and `position_since`, all three NULL or all three set. It is its own row, not columns of `vehicle`, so a telemetry upsert never overwrites a concurrent vehicle edit. An unknown vehicle is **dropped and counted, never created**.
 
 ## What a message causes
 

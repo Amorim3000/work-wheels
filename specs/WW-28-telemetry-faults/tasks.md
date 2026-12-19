@@ -14,6 +14,12 @@
 - [x] T007 Unit and integration tests, negative control.
 - [x] T008 Cucumber scenarios with `@TEST_` keys (after T002): `features/telemetry/telemetry-faults.feature`, 11 scenarios for AC2 (WW-167), AC3 (WW-168), AC4 (WW-169), AC5 (WW-170) and AC7 (WW-172), without bookings. AC1 (WW-43) and AC6 (WW-171) have no scenario yet.
 
+## Phase 1b — GPS position (R-4)
+- [x] T012 Optional `position` in the contract, parser, `VehicleObservation`; simulator sends it (`GPS=0` turns it off).
+- [x] T013 V27 migration (renumbered after WW-87/88 merged with V24–V26), conditional upsert keeps `position_since`; `LatestTelemetry.stationaryFor`.
+- [x] T015 Review of #154: a gap longer than the BR5 limit restarts `position_since` (W28-D5); `LatestTelemetry.stationaryProofAt` for WW-118; tests for the gap, the exact limit, loss and reacquisition of the fix and the current jitter rule (W28-D4).
+- [x] T014 Unit, parser, simulator and PostgreSQL integration tests; Cucumber scenario with its `@TEST_` key.
+
 ## Phase 2 — Bookings and alerts
 - [x] T009 AC1: organization minimum battery (needs WW-23) and not offered in search (needs WW-30). Rule already in `Availability`; end-to-end tests `TelemetryBookingIT.ac1…` and feature `@TEST_WW-43` (2026-12-18).
 - [x] T010 AC2/AC3 booking move to an equivalent vehicle, exactly once (needs WW-30). Code from WW-32 (#167, shared path); tests `TelemetryBookingIT.ac2…`/`ac3…` and a feature `@AC2` scenario (2026-12-18).

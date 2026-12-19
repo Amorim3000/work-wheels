@@ -104,7 +104,17 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(26);
+        assertThat(result.migrationsExecuted).isEqualTo(27);
+    }
+
+    @Test
+    void gpsMigrationUpgradesTheIntegratedV26Schema() throws Exception {
+        assertThat(flyway("gps_upgrade", "26").migrate().migrationsExecuted).isEqualTo(26);
+        var result = flyway("gps_upgrade", "latest").migrate();
+        assertThat(result.success).isTrue();
+        assertThat(result.migrationsExecuted).isEqualTo(1);
+        assertThat(scalar("gps_upgrade", "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'gps_upgrade' AND table_name = 'vehicle_telemetry_state' AND column_name IN ('latitude', 'longitude', 'position_since')"))
+                .isEqualTo("3");
     }
 
     @Test
@@ -186,7 +196,7 @@ class FlywayUpgradeIT {
         var result = flywayAs(user, password, schema, "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(17); // V10 to V26
+        assertThat(result.migrationsExecuted).isEqualTo(18); // V10 to V27
         assertThat(
                         scalar(
                                 schema,
@@ -200,7 +210,7 @@ class FlywayUpgradeIT {
     }
 
     @Test
-    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV26() throws Exception {
+    void upgradeFromTheSchemaBeforeAlignmentKeepsDataAndAppliesV5ToV27() throws Exception {
         flyway("upgrade", "4").migrate();
         sql(
                 "upgrade",
@@ -223,7 +233,7 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(22); // V5 to V26
+        assertThat(result.migrationsExecuted).isEqualTo(23); // V5 to V27
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -294,7 +304,7 @@ class FlywayUpgradeIT {
         var result = flyway("relocation_upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(7); // V20 to V26
+        assertThat(result.migrationsExecuted).isEqualTo(8); // V20 to V27
         assertThat(
                         scalar(
                                 "relocation_upgrade",

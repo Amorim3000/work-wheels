@@ -6,6 +6,8 @@ import com.jayway.jsonpath.JsonPath;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -14,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -21,6 +24,9 @@ import pt.ua.workwheels.acceptance.ApiClient.Persona;
 import pt.ua.workwheels.maintenance.application.TelemetryFaultTickets;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.support.FleetTestConfiguration.VehicleFixtures;
+import pt.ua.workwheels.telemetry.adapter.mqtt.TelemetryMessageParser;
+import pt.ua.workwheels.telemetry.api.GeoPosition;
+import pt.ua.workwheels.telemetry.api.LatestTelemetry;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 import pt.ua.workwheels.telemetry.domain.IngestOutcome;
 import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
@@ -202,5 +208,84 @@ public class TelemetryFaultSteps {
         var reading = TenantContext.system(() -> latest.findByVehicleId(id)).orElseThrow();
         assertThat(reading.observedAt()).isEqualTo(base.plusSeconds(second));
         assertThat(reading.faultCodes()).containsExactlyElementsOf(codes);
+    }
+
+    // --- GPS position (R-4): readings go through the contract parser, then the same inbound port
+    // ---
+
+    private static final TelemetryMessageParser CONTRACT = new TelemetryMessageParser(4096);
+
+    private void deliverMessage(String identifier, int second, String codes, String positionJson) {
+        String faults =
+                codes(codes).stream()
+                        .map(c -> "\"" + c + "\"")
+                        .collect(Collectors.joining(",", "[", "]"));
+        String position = positionJson == null ? "" : ", \"position\": " + positionJson;
+        String json =
+                """
+                {"schema_version": 1, "vehicle_id": "%s", "observed_at": "%s", "battery_percent": 80, \
+                "hub_id": "hub-001", "locked": true, "fault_codes": %s%s}\
+                """
+                        .formatted(identifier, base.plusSeconds(second), faults, position);
+        lastReading =
+                CONTRACT.parse(
+                        "fleet/" + identifier + "/telemetry",
+                        json.getBytes(StandardCharsets.UTF_8));
+        assertThat(ingestion.ingest(lastReading)).isEqualTo(IngestOutcome.APPLIED);
+    }
+
+    @When(
+            "a telemetry message for vehicle {string} at second {int} reports fault codes {string} and position {string}")
+    public void messageWithPosition(String identifier, int second, String codes, String position) {
+        String[] latLon = position.split(",");
+        deliverMessage(
+                identifier,
+                second,
+                codes,
+                "{\"latitude\": %s, \"longitude\": %s}"
+                        .formatted(latLon[0].strip(), latLon[1].strip()));
+    }
+
+    @When(
+            "a telemetry message for vehicle {string} at second {int} reports fault codes {string} and raw position {}")
+    public void messageWithRawPosition(String identifier, int second, String codes, String raw) {
+        deliverMessage(
+                identifier, second, codes, raw.strip().equals("absent") ? null : raw.strip());
+    }
+
+    private LatestTelemetry latestOf(String identifier) {
+        UUID id = vehicles.stored(identifier).getId();
+        return TenantContext.system(() -> latest.findByVehicleId(id)).orElseThrow();
+    }
+
+    @Then("the stored position of vehicle {string} is {string}")
+    public void storedPosition(String identifier, String position) {
+        String[] latLon = position.split(",");
+        assertThat(latestOf(identifier).position())
+                .isEqualTo(
+                        new GeoPosition(
+                                new BigDecimal(latLon[0].strip()),
+                                new BigDecimal(latLon[1].strip())));
+    }
+
+    @Then("the stored position of vehicle {string} is unknown")
+    public void storedPositionUnknown(String identifier) {
+        assertThat(latestOf(identifier).position()).isNull();
+    }
+
+    @Then("vehicle {string} is stationary for {int} seconds after second {int}")
+    public void stationary(String identifier, int seconds, int from) {
+        assertThat(
+                        latestOf(identifier)
+                                .stationaryFor(Duration.ofSeconds(seconds), base.plusSeconds(from)))
+                .isTrue();
+    }
+
+    @Then("vehicle {string} is not yet stationary for {int} seconds after second {int}")
+    public void notStationary(String identifier, int seconds, int from) {
+        assertThat(
+                        latestOf(identifier)
+                                .stationaryFor(Duration.ofSeconds(seconds), base.plusSeconds(from)))
+                .isFalse();
     }
 }

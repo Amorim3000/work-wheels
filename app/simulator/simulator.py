@@ -25,6 +25,8 @@ class Fleet:
         fault_at=None,
         fault_code="E42",
         fault_vehicle="bike-001",
+        hub_position=(40.6303, -8.6575),
+        gps=True,
     ):
         self.rng = random.Random(seed)
         self.ids = [f"bike-{i:03d}" for i in range(1, count + 1)]
@@ -35,6 +37,15 @@ class Fleet:
         self.fault_code = fault_code
         self.fault_vehicle = fault_vehicle
         self.ticks = 0
+        # Parked and locked at the hub, a few metres apart: the position never changes (WW-28, R-4).
+        self.positions = {
+            vehicle: {
+                "latitude": round(hub_position[0] + 0.0001 * i, 6),
+                "longitude": round(hub_position[1], 6),
+            }
+            for i, vehicle in enumerate(self.ids)
+        }
+        self.gps = gps
 
     def tick(self, now):
         """One message per vehicle. A fault, once started, persists on that vehicle."""
@@ -52,6 +63,8 @@ class Fleet:
                 "locked": True,
                 "fault_codes": [self.fault_code] if faulty else [],
             }
+            if self.gps:
+                payload["position"] = dict(self.positions[vehicle])
             messages.append((f"fleet/{vehicle}/telemetry", payload))
         return messages
 
@@ -70,6 +83,8 @@ def fleet_from_env():
         fault_at=_optional_int("FAULT_AT"),
         fault_code=os.getenv("FAULT_CODE", "E42"),
         fault_vehicle=os.getenv("FAULT_VEHICLE", "bike-001"),
+        hub_position=(float(os.getenv("HUB_LATITUDE", "40.6303")), float(os.getenv("HUB_LONGITUDE", "-8.6575"))),
+        gps=os.getenv("GPS", "1") != "0",
     )
 
 

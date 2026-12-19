@@ -5,9 +5,10 @@ Feature: Maintenance tickets for telemetry faults (US08)
   So that no unsafe vehicle is offered and every fault is followed up within its deadline
 
   # Contract: the telemetry ingestion port and the fault outbox (specs/WW-28-telemetry-faults/spec.md, decision E2). The Xray
-  # Tests of the criteria are AT-US08-AC1 to AC7 = WW-43 and WW-167 to WW-172; every scenario carries the @TEST_ key of the
-  # Test of its criterion. AC1 and the booking move of AC2 run against the real search and booking (WW-29, WW-30) since
-  # 2026-12-18; AC6 is pending a PO decision (W28-D3), so it has no scenario yet. Priorities
+  # Tests of the criteria are AT-US08-AC1 to AC7 = WW-43 and WW-167 to WW-172, plus AT-US08-R4 = WW-239 (GPS position,
+  # R-4); every scenario carries the @TEST_ key of the Test of its criterion. AC1 and the booking move of AC2 run against
+  # the real search and booking (WW-29, WW-30) since 2026-12-18; AC6 is pending a PO decision (W28-D3), so it has no
+  # scenario yet. Priorities
   # follow the owner's proposal W28-D1, pending PO approval. Readings enter through the same inbound port as MQTT, the
   # second-source path of AC7 (ADR 0006); the MQTT path itself is covered by TelemetryFaultTicketIT. Synthetic data only.
 
@@ -107,3 +108,42 @@ Feature: Maintenance tickets for telemetry faults (US08)
     And maintenance picks up the waiting telemetry faults
     Then vehicle "WW-TLM-0041" has exactly one unresolved ticket, opened by telemetry
     And the stored vehicle "WW-TLM-0041" has state "MAINTENANCE"
+
+  # R-4 (WW-107 / PR #80): telemetry v1 gains an optional GPS position; the recovery flow (WW-32) needs to know that a
+  # vehicle stayed at one position for at least a minute after its fault was reported. These readings go through the
+  # MQTT contract parser before the inbound port, so the JSON field itself is covered. Precision: W28-D4 (unchanged position, no tolerance in the specification).
+
+  @TEST_WW-239 @R4
+  Scenario: A vehicle that keeps reporting the same position counts as stationary a minute after the fault report
+    Given a registered vehicle with identifier "WW-TLM-0051", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
+    When a telemetry message for vehicle "WW-TLM-0051" at second 0 reports fault codes "E10" and position "40.6303,-8.6575"
+    And a telemetry message for vehicle "WW-TLM-0051" at second 30 reports fault codes "E10" and position "40.6303,-8.6575"
+    Then vehicle "WW-TLM-0051" is not yet stationary for 60 seconds after second 0
+    When a telemetry message for vehicle "WW-TLM-0051" at second 60 reports fault codes "E10" and position "40.6303,-8.6575"
+    Then the stored position of vehicle "WW-TLM-0051" is "40.6303,-8.6575"
+    And vehicle "WW-TLM-0051" is stationary for 60 seconds after second 0
+
+  @TEST_WW-239 @R4
+  Scenario: Moving restarts the stationary time
+    Given a registered vehicle with identifier "WW-TLM-0052", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
+    When a telemetry message for vehicle "WW-TLM-0052" at second 0 reports fault codes "E10" and position "40.6303,-8.6575"
+    And a telemetry message for vehicle "WW-TLM-0052" at second 40 reports fault codes "E10" and position "40.6310,-8.6575"
+    And a telemetry message for vehicle "WW-TLM-0052" at second 70 reports fault codes "E10" and position "40.6310,-8.6575"
+    Then vehicle "WW-TLM-0052" is not yet stationary for 60 seconds after second 0
+    When a telemetry message for vehicle "WW-TLM-0052" at second 100 reports fault codes "E10" and position "40.6310,-8.6575"
+    Then vehicle "WW-TLM-0052" is stationary for 60 seconds after second 0
+
+  @TEST_WW-239 @R4
+  Scenario Outline: Without a usable position the reading still counts, the position is unknown and nothing is stationary
+    Given a registered vehicle with identifier "<vehicle>", type "ELECTRIC_BIKE" and attributes "model=Test-E1"
+    When a telemetry message for vehicle "<vehicle>" at second 0 reports fault codes "E10" and position "40.6303,-8.6575"
+    And a telemetry message for vehicle "<vehicle>" at second 70 reports fault codes "E10" and raw position <position>
+    Then the stored reading of vehicle "<vehicle>" is the one at second 70 with fault codes "E10"
+    And the stored position of vehicle "<vehicle>" is unknown
+    And vehicle "<vehicle>" is not yet stationary for 60 seconds after second 0
+    Examples:
+      | vehicle     | position                                      |
+      | WW-TLM-0053 | absent                                        |
+      | WW-TLM-0054 | null                                          |
+      | WW-TLM-0055 | {"latitude": 91, "longitude": -8.6575}        |
+      | WW-TLM-0056 | {"latitude": "40.6303", "longitude": -8.6575} |
