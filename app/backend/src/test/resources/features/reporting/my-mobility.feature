@@ -10,11 +10,19 @@ Feature: My trips and charges (WW-89)
     Given an employee with an open booking for a vehicle at the hub
 
   @TEST_WW-269 @AC3
-  Scenario: A booking whose window is open is listed as upcoming until it starts
+  Scenario: A confirmed booking that starts later is listed as upcoming
+    Given my booking starts in 3 hours instead
     When I open my mobility
     Then the response status is 200
     And my upcoming bookings list 1 booking at "Campus" for "ELECTRIC_BIKE"
     And I have no active trip and no past trips
+
+  # PO Q-05 (19 Dec): "upcoming" means a start still in the future.
+  @TEST_WW-269 @AC3
+  Scenario: A booking whose start time has passed is no longer upcoming
+    When I open my mobility
+    Then the response status is 200
+    And my upcoming bookings list 0 bookings
 
   @TEST_WW-267 @AC1
   Scenario: A started trip is my active trip, with its start hub and return-by time

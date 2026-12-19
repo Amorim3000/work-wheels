@@ -84,6 +84,8 @@ class MyMobilityIT extends TripITSupport {
         UUID soon = upcoming(marta, base.plus(Duration.ofHours(3)), "CONFIRMED");
         UUID later = upcoming(marta, base.plus(Duration.ofHours(30)), "CONFIRMED");
         upcoming(marta, base.plus(Duration.ofHours(5)), "CANCELLED");
+        // PO Q-05 (19 Dec): only bookings whose start is still in the future are upcoming.
+        upcoming(marta, base.minus(Duration.ofMinutes(5)), "CONFIRMED");
 
         Answer page = mobility(marta);
 

@@ -9,7 +9,10 @@ import java.util.UUID;
  * tenant scope and filters by the subject; the subject always comes from the session.
  */
 public interface MyBookings {
-    /** {@code CONFIRMED} bookings that have not ended yet, soonest first, at most {@code limit}. */
+    /**
+     * {@code CONFIRMED} bookings that start in the future (PO Q-05, 19 Dec), soonest first, at most
+     * {@code limit}.
+     */
     List<Upcoming> upcoming(String subject, int limit);
 
     record Upcoming(UUID id, UUID hubId, String vehicleType, Instant start, Instant end) {}

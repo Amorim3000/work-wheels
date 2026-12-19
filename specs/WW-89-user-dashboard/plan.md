@@ -1,6 +1,6 @@
 # Implementation Plan: WW-89 — My trips and charges dashboard
 
-**Spec:** [spec.md](spec.md) | **Status:** Draft for approval (not approved) | **Written:** 2026-12-18, against the code of #162 at `f0273984` and WW-30 on `main`. **Rechecked:** 2026-12-19 against `main` at `2691e726`: every read in the table below is unchanged.
+**Spec:** [spec.md](spec.md) | **Status:** Draft for approval (not approved); Q-01 and Q-05 decided by the PO on 19 Dec as proposed | **Written:** 2026-12-18, against the code of #162 at `f0273984` and WW-30 on `main`. **Rechecked:** 2026-12-19 against `main` at `2691e726`: every read in the table below is unchanged.
 
 Drafted by Claude Code at Nuno's request, so the plan is ready when the spec is approved. Implementation starts only after human approval of the spec and of this plan (QA Manual §2.3); #162 is on `main`. WW-89 is not labelled critical, so the oracles need a review, not an independent design. Every interface named below was read at `f0273984` and again on `main` at `2691e726`; none changed.
 
@@ -60,6 +60,6 @@ Negative controls:
 
 ## Risks
 
-- **Interfaces not agreed yet.** Q-01 (one combined read) and Q-05 (`MyBookings`) wait for Afonso. If he prefers the page to call the existing endpoints, the reporting query shrinks to history plus charges, and the frontend makes three calls.
+- **Interfaces agreed on 19 Dec (PO).** Q-01 (one combined read) and Q-05 (`MyBookings`, start in the future) were decided as proposed. If he prefers the page to call the existing endpoints, the reporting query shrinks to history plus charges, and the frontend makes three calls.
 - **ADR 0012 and `completed-trip-facts.md` must be amended** for the kept deposit (FR-005). This is a team change, on the PO's decision.
 - **Part 2 depends on WW-118.** If WW-118 slips, part 1 still meets AC1, AC3 to AC6, and AC2 for "No charge".

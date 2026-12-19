@@ -21,7 +21,7 @@ The spec and plan are **not approved** (QA Manual §2.3; tasks T003 and T004 are
   - T021 (acceptance of real WW-118 charges), T031 (k6 SLO5).
   - ADR 0012 and `completed-trip-facts.md` amendments (T006, team).
 - **Choices for the reviewer (also in the AI log, §20):**
-  - "Upcoming" = `CONFIRMED` bookings that have not **ended** (the plan said "not started"), so a booking whose window is open stays visible until started or released.
+  - "Upcoming" = `CONFIRMED` bookings whose start is in the future: PO decision Q-05 (19 Dec, #175). The first draft used "not ended"; changed the same day.
   - An `OVERTIME` row shows its amount in any state but `CLOSED`; a capture is "kept" only when `SUCCEEDED`, "in progress" when `PENDING` or `FAILED`, and hidden when `CLOSED`.
   - The active trip stays with `TripReadService` (WW-88); the existing "Trips" panel below still ends the trip.
 
@@ -49,7 +49,8 @@ Negative controls (each applied, run with `MyMobilityIT`, then reverted; `git di
 ## 3. Evidence, risks and decisions
 
 - **Risks:**
-  - Q-01 and Q-05 are proposals that Afonso has not answered. If he prefers separate calls, `MobilityQuery` shrinks; `MyBookings` and `TripReads.activeTripViewOf` are new booking API that he owns and should review.
+  - Q-01 and Q-05 were decided by the PO on 19 Dec as proposed. `MyBookings` and `TripReads.activeTripViewOf` are new booking API that Afonso owns and should still review in code.
+  - A booking whose start time has passed but has not been started is in neither "Active trip" nor "Upcoming" (consequence of Q-05); the existing Bookings panel still lists it.
   - The cursor key is random per start unless configured, so a restart or two backend instances make open cursors fail with 400 (the page then asks to reload). Set `work-wheels.reporting.cursor-key` in a multi-instance deployment.
   - The query-count check for the charge read was not written (one query by construction).
 - **AI assistance:** Claude Code (Opus 5.5) wrote the code, tests and documents. Every test value comes from the spec's fixture rules, written before the run. The access matrix, which a person wrote earlier (WW-85), found one defect of the agent's (AI log W89-F-01).

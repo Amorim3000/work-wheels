@@ -49,7 +49,9 @@ public interface BookingStore {
 
     long countMine(UUID organizationId, String subject, BookingStatus status);
 
-    /** WW-89: the owner's {@code CONFIRMED} bookings that have not ended, soonest first. */
+    /**
+     * WW-89: the owner's {@code CONFIRMED} bookings that start after {@code now}, soonest first.
+     */
     List<Booking> upcomingMine(UUID organizationId, String subject, Instant now, int limit);
 
     boolean hasActiveTrip(String subject);
