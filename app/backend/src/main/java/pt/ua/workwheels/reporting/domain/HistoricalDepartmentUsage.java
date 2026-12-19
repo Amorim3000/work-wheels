@@ -2,7 +2,6 @@ package pt.ua.workwheels.reporting.domain;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,14 +24,14 @@ public record HistoricalDepartmentUsage(
             if (!trip.departmentId().equals(departmentId)) {
                 continue;
             }
-            Instant start = trip.actualStart().truncatedTo(ChronoUnit.SECONDS);
-            Instant end = trip.actualEnd().truncatedTo(ChronoUnit.SECONDS);
+            Instant start = trip.actualStart();
+            Instant end = trip.actualEnd();
             long clipped =
                     Duration.between(
                                     start.isAfter(from) ? start : from, end.isBefore(to) ? end : to)
                             .toSeconds();
             seconds += Math.max(0, clipped);
-            if (!end.isBefore(from) && end.isBefore(to)) {
+            if (!trip.actualEnd().isBefore(from) && trip.actualEnd().isBefore(to)) {
                 completed++;
             }
         }

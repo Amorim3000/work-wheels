@@ -58,7 +58,7 @@ class TenantContextFilter extends OncePerRequestFilter {
             reportingAccessOf(authentication)
                     .ifPresent(access -> request.setAttribute(ReportingAccess.ATTRIBUTE, access));
         }
-        if (request.getRequestURI().contains("/api/v1/department-usage")) {
+        if (request.getRequestURI().equals("/api/v1/department-usage")) {
             managedOrganizationOf(authentication)
                     .ifPresent(
                             id -> request.setAttribute(ReportingAccess.MANAGED_ORGANIZATION, id));

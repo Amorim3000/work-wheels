@@ -76,7 +76,6 @@ class DashboardSnapshotIT {
         }
     }
 
-    @Autowired private org.springframework.transaction.support.TransactionTemplate transaction;
     @Autowired private MockMvc mvc;
     @Autowired private VehicleFixtures vehicles;
     @Autowired private JdbcClient jdbcClient;

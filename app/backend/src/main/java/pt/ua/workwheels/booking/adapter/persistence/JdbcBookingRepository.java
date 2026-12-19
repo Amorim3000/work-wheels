@@ -191,6 +191,24 @@ public class JdbcBookingRepository implements BookingStore {
         return count > 0;
     }
 
+    @Override
+    public boolean hasVisibleOverlapExcept(
+            UUID vehicleId, BookingInterval blocked, UUID excludedBookingId) {
+        Integer count =
+                jdbc.sql(
+                                "SELECT COUNT(*) FROM booking WHERE vehicle_id=? AND id<>? "
+                                        + "AND status IN ('CONFIRMED','STARTED') "
+                                        + "AND tstzrange(start_at, blocked_until, '[)') && tstzrange(?, ?, '[)')")
+                        .params(
+                                vehicleId,
+                                excludedBookingId,
+                                Timestamp.from(blocked.start()),
+                                Timestamp.from(blocked.end()))
+                        .query(Integer.class)
+                        .single();
+        return count > 0;
+    }
+
     // Row-level security: a range && is not leakproof, so PostgreSQL evaluates it after the policy
     // and never in the index,
     // and the read grows with the history. Comparing the two ends is the same half-open overlap,
@@ -338,16 +356,19 @@ public class JdbcBookingRepository implements BookingStore {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public int cancelAllWithoutTrip(String subject, Instant now) {
-        List<UUID> bookingIds =
-                jdbc.sql(
-                                "SELECT id FROM booking WHERE subject = ? AND status = 'CONFIRMED' ORDER BY id FOR UPDATE")
-                        .param(subject)
-                        .query(UUID.class)
-                        .list();
-        if (bookingIds.isEmpty()) {
-            return 0;
-        }
+    @Override
+    public List<Booking> lockConfirmedForSubject(String subject) {
+        return jdbc.sql(
+                        SELECT_BOOKING
+                                + " WHERE b.subject = ? AND b.status = 'CONFIRMED' ORDER BY b.id FOR UPDATE OF b")
+                .param(subject)
+                .query(MAPPER)
+                .list();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int cancelConfirmed(UUID bookingId, Instant now) {
         return jdbc.sql(
                         """
                         UPDATE booking
@@ -355,9 +376,9 @@ public class JdbcBookingRepository implements BookingStore {
                             cancel_reason = 'PERSON_UNAVAILABLE',
                             status_changed_at = ?,
                             version = version + 1
-                        WHERE id = ANY(?) AND status = 'CONFIRMED'
+                        WHERE id = ? AND status = 'CONFIRMED'
                         """)
-                .params(Timestamp.from(now), bookingIds.toArray(UUID[]::new))
+                .params(Timestamp.from(now), bookingId)
                 .update();
     }
 
@@ -396,6 +417,15 @@ public class JdbcBookingRepository implements BookingStore {
                 .param(bookingId)
                 .query(MAPPER)
                 .optional();
+    }
+
+    @Override
+    public int releaseQuotaAtReturn(UUID bookingId, Instant actualEnd) {
+        return jdbc.sql(
+                        "UPDATE booking SET quota_end=LEAST(quota_end, ?), version=version+1 "
+                                + "WHERE id=? AND status='STARTED' AND quota_end>? ")
+                .params(Timestamp.from(actualEnd), bookingId, Timestamp.from(actualEnd))
+                .update();
     }
 
     @Override

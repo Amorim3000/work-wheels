@@ -5,6 +5,7 @@ import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
 import { AllocationPanel } from "./Allocation";
 import { Bookings, type BookingPrefill } from "./Bookings";
 import { Availability } from "./Availability";
+import { Trips } from "./Trips";
 import { useBusy } from "../useBusy";
 import { DepartmentsPanel } from "./Departments";
 import { DepartmentUsagePanel } from "./DepartmentUsage";
@@ -469,6 +470,7 @@ export function EmployeeArea() {
       <Stats path="/api/v1/demo/employee" title="Available vehicles" />
       <Availability onBook={setPrefill} />
       <Bookings prefill={prefill} />
+      <Trips />
       <FaultReportForm />
     </>
   );

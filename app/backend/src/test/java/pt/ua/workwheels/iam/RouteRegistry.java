@@ -190,6 +190,15 @@ final class RouteRegistry {
                     route("GET", "/api/v1/bookings", EMPLOYEE),
                     route("GET", "/api/v1/bookings/{id}", EMPLOYEE)
                             .answers(404, "BOOKING_NOT_FOUND"),
+                    // WW-87/WW-88 trip-start-api.md, trip-lifecycle.md: the employee's own trips
+                    route("POST", "/api/v1/bookings/{bookingId}/trip", EMPLOYEE)
+                            .answers(404, "BOOKING_NOT_FOUND"),
+                    route("POST", "/api/v1/trips", EMPLOYEE).answers(422, "VALIDATION_FAILED"),
+                    route("GET", "/api/v1/trips/active", EMPLOYEE).answers(204, null),
+                    route("GET", "/api/v1/trips/{tripId}", EMPLOYEE)
+                            .answers(404, "TRIP_NOT_FOUND"),
+                    route("POST", "/api/v1/trips/{tripId}/end", EMPLOYEE)
+                            .answers(422, "VALIDATION_FAILED"),
                     // WW-24 department-usage-api.md
                     route("GET", "/api/v1/department-usage", CLIENT_MANAGER),
                     // WW-117 FR-009 (Jira AC4), baseline FR-M3: the admin monitors platform health

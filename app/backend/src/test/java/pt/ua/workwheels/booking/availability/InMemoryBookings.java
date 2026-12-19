@@ -183,7 +183,23 @@ class InMemoryBookings implements BookingStore {
     }
 
     @Override
-    public int cancelAllWithoutTrip(String subject, Instant now) {
+    public int releaseQuotaAtReturn(UUID bookingId, Instant actualEnd) {
+        throw unused();
+    }
+
+    @Override
+    public List<Booking> lockConfirmedForSubject(String subject) {
+        throw unused();
+    }
+
+    @Override
+    public int cancelConfirmed(UUID bookingId, Instant now) {
+        throw unused();
+    }
+
+    @Override
+    public boolean hasVisibleOverlapExcept(
+            UUID vehicleId, BookingInterval blocked, UUID excludedBookingId) {
         throw unused();
     }
 

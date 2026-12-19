@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAs } from './support/app';
 
-// WW-24 (specs/WW-24-department-usage/contracts/department-usage-api.md). Booking is not built, so the real backend can
-// only answer "unavailable"; the other states are shown by replacing the JSON in the browser, which checks the
+// WW-24 (specs/WW-24-department-usage/contracts/department-usage-api.md). Completed trips (WW-88) feed the
+// historical section; nothing feeds the current one yet, so the real backend answers "unavailable" for it. The other states are shown by replacing the JSON in the browser, which checks the
 // presentation only, not any figure.
 const panel = (page: Page) => page.getByRole('region', { name: 'Department usage' });
 
@@ -15,14 +15,16 @@ async function accessible(page: Page) {
   expect(result.violations).toEqual([]);
 }
 
-test('without bookings the client manager sees both sections as unavailable, never as zero', async ({ page }) => {
+test('the client manager sees the section without a source as unavailable, never as zero', async ({ page }) => {
   await signInAs(page, 'CLIENT_MANAGER');
   const answer = page.waitForResponse((r) => r.url().includes('/api/v1/department-usage'));
   await page.goto('/app/client');
 
   expect((await answer).status()).toBe(200);
-  await expect(panel(page).getByText('Unavailable — try again later.')).toHaveCount(2);
-  await expect(panel(page).getByRole('table')).toHaveCount(0);
+  await expect(panel(page).getByText('Unavailable — try again later.')).toHaveCount(1);
+  // Only the historical section has a table: the unavailable one shows no figure at all.
+  await expect(panel(page).getByRole('table')).toHaveCount(1);
+  await expect(panel(page).getByRole('columnheader', { name: 'Completed trips' })).toBeVisible();
   await accessible(page);
 });
 

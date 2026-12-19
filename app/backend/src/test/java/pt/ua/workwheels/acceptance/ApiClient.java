@@ -63,7 +63,8 @@ public class ApiClient {
         this.token = token;
     }
 
-    HttpResponse<String> send(String method, String path, String jsonBody) {
+    /** {@code headers}: extra name and value pairs. */
+    HttpResponse<String> send(String method, String path, String jsonBody, String... headers) {
         String port = environment.getProperty("local.server.port");
         HttpRequest.Builder request =
                 HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
@@ -73,6 +74,7 @@ public class ApiClient {
         } else if (persona != null) {
             request.header("Authorization", "Bearer " + persona.token());
         }
+        if (headers.length > 0) request.headers(headers);
         if (jsonBody == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
         } else {

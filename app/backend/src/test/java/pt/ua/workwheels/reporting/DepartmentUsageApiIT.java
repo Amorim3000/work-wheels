@@ -24,6 +24,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
@@ -81,6 +82,7 @@ class DepartmentUsageApiIT {
     @TestConfiguration(proxyBeanMethods = false)
     static class FakeBooking {
         @Bean
+        @Primary
         FakeSources fakeSources() {
             return new FakeSources();
         }

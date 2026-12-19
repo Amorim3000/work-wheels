@@ -22,7 +22,7 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
 import pt.ua.workwheels.support.TestTokens;
 
 /** The application as it is wired today: no booking source, so no section may show a number. */
-@SpringBootTest
+@SpringBootTest(properties = "work-wheels.reporting.booking-completed-trip-source.enabled=false")
 @AutoConfigureMockMvc
 @Import({PostgresTestConfiguration.class, TestJwtConfiguration.class, FleetTestConfiguration.class})
 class DepartmentUsageWithoutBookingIT {

@@ -351,7 +351,7 @@ Feature: Configure quotas and rules of use (WW-23)
       | a client manager of "Client B"  | read the rules                                        | 404    |
       | an employee of "Client A"       | set the quota of "Administration" to 1                | 403    |
       | an employee of "Client A"       | read the rules                                        | 403    |
-      | an operator technician                    | change the maximum duration to 90 minutes             | 403    |
+      | a technician                    | change the maximum duration to 90 minutes             | 403    |
       | a fleet manager                 | set the rule capacity of the hub "North" to 5         | 403    |
       | a fleet manager                 | set the quota of "Administration" to 1                | 403    |
       | a platform admin only           | change the maximum duration to 90 minutes             | 403    |
