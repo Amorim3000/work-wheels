@@ -9,7 +9,7 @@
 - [ ] T004 [HUMAN, Afonso] Answer Q-01 (one combined read) and Q-05 (`booking.api.MyBookings`).
 - [ ] T005 [HUMAN] Split the umbrella Xray Test WW-96 into the per-criterion Tests of the spec and add the keys here.
 - [ ] T006 [HUMAN, team] Amend ADR 0012 and `completed-trip-facts.md` for the kept deposit (FR-005).
-- [ ] T007 Wait for #162 on `main`; rebase this branch.
+- [x] T007 Wait for #162 on `main`. Merged; spec and plan rechecked against `main` at `2691e726` on 19 Dec.
 
 ## Phase 1 — Part 1: trips and bookings, "No charge" (US1, US2 without amounts, US3, US4)
 - [ ] T010 `TripReads.activeTripViewOf` and `completedHistoryOf` (status filter in SQL before the limit); IT with active, overdue and completed trips. Negative control: the pagination test fails with `historyOf`.

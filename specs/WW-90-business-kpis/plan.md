@@ -29,7 +29,7 @@ The answers to the open questions change one place each, so they do not block th
 | | C: none | the tile shows no target | none |
 | Q-05 MTTR | resolved / opened | the `RepairTimes` query filters on the `RESOLVED` or the `OPENED` event | the fixture row for a repair that crosses the period edge |
 
-#162 may merge before the PO answers Q-02. In that case, option A's "unavailable" branch is not needed, and only the history path is built.
+#162 merged on 19 Dec, before the PO answered Q-02. So option A's "unavailable until trips ship" branch and its feature flag are not needed: only the history path is built. Q-02 still decides the source (lifecycle history or trip records).
 
 ## Module boundaries
 
