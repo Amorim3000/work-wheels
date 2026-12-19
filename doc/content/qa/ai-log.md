@@ -454,3 +454,23 @@ Nuno ran the approval and merge of #127 himself. The dispositions below are Nuno
 - 5 code findings on #162, 1 of them reproduced by a probe test.
 - The full read of the test design found 10 oracles contradicted by a contract, a PO decision or the design itself. QA corrected them in #173.
 - 17 Xray Tests were created to replace the umbrellas WW-94 and WW-95.
+
+## 23. WW-118 implementation draft: overtime, overdue and recovery (2026-12-19)
+
+At Nuno's request, Claude Code (Opus 5.5) implemented WW-118 slices 1 to 3 as a draft, on top of the specs of #175, before the T003 approval and the T004 independent test design. Nuno accepted this, following the precedent of WW-89 and WW-90. The draft is not mergeable until a human approves the spec and plan, someone other than the implementer writes the test design (D16), and Afonso confirms the WW-88 changes. Every human decision below is pending.
+
+| ID | Finding | Check and evidence | Class | Disposition |
+|---|---|---|---|---|
+| W118-F-01 | The overtime of a late return was never charged on `main`: `onTripEnded` only released the deposit | `OvertimeChargeIT` 5/5 and 5 Cucumber scenarios. Negative control: with one-block charges dropped, the 11-minute example fails | true (missing feature) | pending |
+| W118-F-02 | `findOverdue` limited to 200 trips past their planned end **before** applying the overdue threshold, so trips not yet overdue could starve one that is (Francisco, point 1 of #162) | `OverdueRecoveryIT` starvation test with 250 trips. It fails on the old query (`IN_PROGRESS` instead of `OVERDUE`) and passes with the threshold in SQL | true | pending |
+| W118-F-03 | `closeAfterRecovery` left `actualEnd` null (Francisco, point 3) | An assertion added to `TripLifecycleIT` failed on the old code and passes now | true | pending |
+| W118-F-04 | Without Q-03, a user returning an overdue trip would park the vehicle in MAINTENANCE, because its own blocking RECOVERY ticket counted | Negative control: with that ticket counted, the new return test fails (`MAINTENANCE` instead of `AVAILABLE`) | true (prevented) | pending |
+| W118-F-05 | Release and capture of one deposit are now exclusive in the database (`uq_ledger_deposit_outcome`), instead of the plan's `trip.deposit_outcome` column | `OverdueRecoveryIT`: a second outcome is refused by the index | design deviation, owner to confirm | pending |
+| W118-F-06 | Two WW-88 ITs expected a late return to have no OVERTIME ledger entry; they now expect exactly one | `TripLifecycleIT` 6/6 | test updated with the requirement (not weakened) | pending |
+| W118-F-07 | S is evaluated by the minute job only, so a return before its next run is charged without S | Code read; not covered by a test | known limit, open | pending |
+| W118-F-08 | The first version of the "Close overdue trip" button had an accessible name that did not contain its visible text (axe `label-content-name-mismatch`, WCAG 2.5.3) | The new e2e axe check failed on the first run, the name was fixed, and the second run passed | true (author error, fixed) | pending |
+
+**Measures for §6.6 (this part):**
+- 3 slices implemented, with 4 negative controls run.
+- 3 of the #162 findings fixed (threshold before the limit, `actualEnd` at closure, capture and release exclusive).
+- Not implemented: the SLO7 100-fault run (T040).
