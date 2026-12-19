@@ -230,6 +230,16 @@ public class TicketService implements TicketSummaryQuery {
     /**
      * For trip end (WW-88) and ticket resolution (WW-35): does this vehicle still have to stay out?
      */
+    /** WW-118 Q-03: see {@code MaintenanceApi.closeRecoveryTicketOnReturn}. */
+    public boolean closeRecoveryOnReturn(java.util.Optional<UUID> ticketId, String returnedBy) {
+        if (ticketId.isEmpty()) return false;
+        Ticket ticket = tickets.findById(ticketId.get()).orElse(null);
+        if (ticket == null || !ticket.isUnresolved()) return false;
+        var transition = ticket.closeOnReturn(returnedBy, clock.instant());
+        tickets.update(transition.ticket(), transition.change());
+        return true;
+    }
+
     public boolean hasUnresolvedBlockingTicket(UUID vehicleId) {
         return tickets.existsUnresolvedBlocking(vehicleId);
     }

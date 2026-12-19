@@ -265,6 +265,31 @@ class OverdueRecoveryIT extends TripITSupport {
         }
     }
 
+    @Test
+    void aUserReturnFromOverdueResolvesTheRecoveryTicketAndFreesTheVehicle() {
+        // Q-03: the trip's own RECOVERY ticket ends with the return and does not block the vehicle.
+        Started trip = started();
+        toPlannedEndPlus(31);
+        job.runOnce();
+        assertThat(recoveryTickets(trip)).singleElement();
+
+        Answer ended = end(trip.id(), otherHub, trip.subject());
+        assertThat(ended.status()).as(ended.body()).isEqualTo(200);
+        assertThat(status(trip)).isEqualTo("COMPLETED");
+        assertThat(vehicleState(trip.vehicle())).isEqualTo("AVAILABLE");
+        assertThat(recoveryTickets(trip))
+                .singleElement()
+                .satisfies(t -> assertThat(t.get("status")).isEqualTo("RESOLVED"));
+        assertThat(
+                        one(
+                                "SELECT e.actor_subject FROM ticket_event e JOIN maintenance_ticket t ON t.id=e.ticket_id WHERE t.trip_id=?::uuid AND e.event_type='RESOLVED'",
+                                trip.id()))
+                .isEqualTo(trip.subject());
+        // The job does not open a second ticket for a trip that already had one.
+        job.runOnce();
+        assertThat(recoveryTickets(trip)).hasSize(1);
+    }
+
     // ---- slice 3: closure by the operator ------------------------------------------------------
 
     private Started overdue() {

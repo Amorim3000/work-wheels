@@ -56,6 +56,23 @@ class SystemMaintenanceApi implements MaintenanceApi {
     }
 
     @Override
+    public boolean hasUnresolvedBlockingTicketOtherThanRecoveryOf(UUID vehicleId, UUID tripId) {
+        return Boolean.TRUE.equals(
+                TenantContext.system(() ->
+                        tx.execute(
+                                status -> recovery.blockedOtherThanRecoveryOf(vehicleId, tripId))));
+    }
+
+    @Override
+    public boolean closeRecoveryTicketOnReturn(UUID tripId, String returnedBy) {
+        return Boolean.TRUE.equals(
+                TenantContext.system(() ->
+                        tx.execute(status ->
+                                tickets.closeRecoveryOnReturn(
+                                        recovery.unresolvedForTrip(tripId), returnedBy))));
+    }
+
+    @Override
     public Optional<Instant> firstFaultReportedBy(UUID vehicleId, String subject, Instant from) {
         return TenantContext.system(() ->
                 tx.execute(status -> recovery.firstFaultReportedBy(vehicleId, subject, from)));

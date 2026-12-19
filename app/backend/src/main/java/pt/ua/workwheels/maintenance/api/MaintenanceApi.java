@@ -28,4 +28,17 @@ public interface MaintenanceApi {
      * from} (the WW-32 report opens a REPAIR ticket created by the reporter).
      */
     Optional<Instant> firstFaultReportedBy(UUID vehicleId, String subject, Instant from);
+
+    /**
+     * WW-118 Q-03: the user returned an overdue trip, so its RECOVERY ticket is resolved, with the
+     * returning user in its history. Called after the vehicle is parked, in the same transaction.
+     * False when there is none.
+     */
+    boolean closeRecoveryTicketOnReturn(UUID tripId, String returnedBy);
+
+    /**
+     * WW-118 Q-03: like {@link #hasUnresolvedBlockingTicket}, ignoring the RECOVERY ticket of the
+     * trip being returned, which the return itself resolves.
+     */
+    boolean hasUnresolvedBlockingTicketOtherThanRecoveryOf(UUID vehicleId, UUID tripId);
 }

@@ -27,6 +27,25 @@ class JdbcRecoveryTicketStore implements RecoveryTicketStore {
     }
 
     @Override
+    public boolean blockedOtherThanRecoveryOf(UUID vehicleId, UUID tripId) {
+        return Boolean.TRUE.equals(
+                jdbc.sql(
+                                "SELECT EXISTS (SELECT 1 FROM maintenance_ticket WHERE vehicle_id=? AND blocking AND status <> 'RESOLVED' AND NOT (kind='RECOVERY' AND trip_id IS NOT DISTINCT FROM ?))")
+                        .params(vehicleId, tripId)
+                        .query(Boolean.class)
+                        .single());
+    }
+
+    @Override
+    public Optional<UUID> unresolvedForTrip(UUID tripId) {
+        return jdbc.sql(
+                        "SELECT id FROM maintenance_ticket WHERE trip_id=? AND kind='RECOVERY' AND status <> 'RESOLVED'")
+                .param(tripId)
+                .query(UUID.class)
+                .optional();
+    }
+
+    @Override
     public void link(UUID ticketId, UUID tripId) {
         jdbc.sql("UPDATE maintenance_ticket SET trip_id=? WHERE id=? AND trip_id IS NULL")
                 .params(tripId, ticketId)

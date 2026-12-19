@@ -9,6 +9,12 @@ public interface RecoveryTicketStore {
     /** True when a RECOVERY ticket, resolved or not, was ever opened for this trip. */
     boolean existsForTrip(UUID tripId);
 
+    /** Any unresolved blocking ticket of the vehicle other than the RECOVERY ticket of the trip. */
+    boolean blockedOtherThanRecoveryOf(UUID vehicleId, UUID tripId);
+
+    /** The unresolved RECOVERY ticket of the trip, if any. */
+    Optional<UUID> unresolvedForTrip(UUID tripId);
+
     /**
      * Links the ticket to the trip once; a second link of the same trip is refused by the index.
      */

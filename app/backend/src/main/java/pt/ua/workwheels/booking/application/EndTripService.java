@@ -128,8 +128,15 @@ public class EndTripService {
                         trip.vehicleId(),
                         destination.id(),
                         () -> {
+                            // WW-118 Q-03: the overdue trip's own RECOVERY ticket ends with
+                            // this return, so it does not keep the vehicle in maintenance.
                             boolean ticketBlocked =
-                                    maintenance.hasUnresolvedBlockingTicket(trip.vehicleId());
+                                    trip.status() == TripStatus.OVERDUE
+                                            ? maintenance
+                                                    .hasUnresolvedBlockingTicketOtherThanRecoveryOf(
+                                                            trip.vehicleId(), trip.id())
+                                            : maintenance.hasUnresolvedBlockingTicket(
+                                                    trip.vehicleId());
                             boolean faultBlocked =
                                     telemetry
                                             .findByVehicleId(trip.vehicleId())
@@ -165,6 +172,8 @@ public class EndTripService {
                         trip.status() == TripStatus.OVERDUE,
                         trips.overtimeStoppedAt(trip.id()).orElse(null)));
         trips.update(completed);
+        if (trip.status() == TripStatus.OVERDUE)
+            maintenance.closeRecoveryTicketOnReturn(trip.id(), trip.subject());
         // PO decision XD-22: free only the counted quota interval on early return. The booking's
         // blocked_until remains unchanged so vehicle availability still follows the planned buffer.
         bookings.releaseQuotaAtReturn(trip.bookingId(), completed.actualEnd());
