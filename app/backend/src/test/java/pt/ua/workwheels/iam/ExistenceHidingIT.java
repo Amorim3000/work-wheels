@@ -33,6 +33,7 @@ class ExistenceHidingIT extends RunningServer {
     private String memberB;
     private UUID ticketB;
     private UUID bookingB;
+    private UUID tripB;
 
     @BeforeAll
     void resourcesOfBothOrganizations() {
@@ -48,6 +49,7 @@ class ExistenceHidingIT extends RunningServer {
         memberB = db.member(orgB.id(), orgB.defaultDepartment(), Role.EMPLOYEE);
         ticketB = UUID.randomUUID();
         bookingB = UUID.randomUUID();
+        tripB = UUID.randomUUID();
         Instant start = Instant.now().plus(Duration.ofDays(1));
         Instant end = start.plus(Duration.ofMinutes(30));
         db.system(() -> {
@@ -56,7 +58,7 @@ class ExistenceHidingIT extends RunningServer {
                                     + " VALUES (?, ?, 'REPAIR', 'P3', false, 'BRAKES', 'Hidden hub ticket', 'OPEN', 'test', now(), now() + interval '1 day')")
                     .params(ticketB, vehicleB)
                     .update();
-            return jdbc.sql(
+            jdbc.sql(
                             "INSERT INTO booking (id, organization_id, department_id, subject, hub_id, destination_hub_id, vehicle_id, vehicle_type, status, cancel_reason, start_at, end_at, quota_end, blocked_until, no_show_deadline, rules_version, max_duration_min, min_battery_pct, no_show_min, deposit_cents, deposit_currency, client_request_id, request_fingerprint, created_at, status_changed_at, version)"
                                     + " VALUES (?, ?, ?, ?, ?, NULL, ?, 'ELECTRIC_BIKE', 'CONFIRMED', NULL, ?, ?, ?, ?, ?, 0, 240, 20, 15, 0, 'EUR', NULL, NULL, now(), NULL, 0)")
                     .params(
@@ -71,6 +73,12 @@ class ExistenceHidingIT extends RunningServer {
                             Timestamp.from(end),
                             Timestamp.from(end.plus(Duration.ofMinutes(10))),
                             Timestamp.from(start.plus(Duration.ofMinutes(15))))
+                    .update();
+            // WW-87/WW-88: a trip of B, for the routes that take a trip id
+            return jdbc.sql(
+                            "INSERT INTO trip (id, organization_id, booking_id, subject, department_id, vehicle_id, status, start_requested_at, actual_start, planned_end, start_hub_id, version)"
+                                    + " VALUES (?, ?, ?, ?, ?, ?, 'IN_PROGRESS', now(), now(), now() + interval '30 minutes', ?, 0)")
+                    .params(tripB, orgB.id(), bookingB, memberB, orgB.defaultDepartment(), vehicleB, hubB)
                     .update();
         });
     }
@@ -96,6 +104,9 @@ class ExistenceHidingIT extends RunningServer {
         }
         if (route.pattern().startsWith("/api/v1/bookings/")) {
             return bookingB.toString();
+        }
+        if (route.pattern().startsWith("/api/v1/trips/")) {
+            return tripB.toString();
         }
         if (route.pattern().contains("{subject}")) {
             return memberB;
