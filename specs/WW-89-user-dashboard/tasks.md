@@ -19,7 +19,7 @@
 - [x] T014 Signed cursor (HMAC, subject and organization bound); unit tests for a tampered cursor and a foreign cursor.
 - [x] T015 `GET /api/v1/me/mobility`, `GET /api/v1/me/trips`, security rule, problem+json `INVALID_CURSOR`, OpenAPI; privacy IT with three users (SC-002); RLS IT; jqwik pagination property (SC-003). **The pagination property is a fixed walk** (45 trips with tied starts, pages of 20, a trip ending between pages) in `MyMobilityIT`, not jqwik.
 - [x] T016 Frontend `/app/employee`: sections, empty state, live elapsed time, money helper; vitest.
-- [ ] T017 Playwright at 360 px and on a desktop with axe; Cucumber `@REQ_WW-89`.
+- [x] T017 Playwright at 360 px and on a desktop with axe; Cucumber `@REQ_WW-89`.
 
 ## Phase 2 — Part 2: charges (US2.1 amounts, US2.3), after WW-118 slice 1
 - [x] T020 `TripCharges` reads the real `OVERTIME` and `DEPOSIT_CAPTURE` rows; IT with WW-118's ledger. **The ledger rows come from the test fixture**, since WW-118 does not write `OVERTIME` or `DEPOSIT_CAPTURE` yet.

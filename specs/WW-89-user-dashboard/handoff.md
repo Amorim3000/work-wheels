@@ -37,7 +37,7 @@ The spec and plan are **not approved** (QA Manual §2.3; tasks T003 and T004 are
 | full `./mvnw verify` (other Maven runs sharing the machine) | unit 1418/1418; integration and Cucumber 3536/3537: one failure in `TripDeadlineRaceIT` (not WW-89 code), which then passed alone twice (8/8); AI log W89-F-06 |
 | `./mvnw verify -Dit.test=AcceptanceIT -Dcucumber.filter.tags=@REQ_WW-89` (`features/reporting/my-mobility.feature`, real start and end of a trip) | PASS 5/5 |
 | `npm run lint` (frontend) | PASS |
-| `make e2e` | E2E_RESULT |
+| `make e2e` | `make e2e BASE_PROJECT=ww89 PORT_OFFSET=70`: 179/179 PASS, including the 3 tests of `my-mobility.spec.ts` (360 px, desktop, empty state; axe); the stack was removed afterwards |
 
 Negative controls (each applied, run with `MyMobilityIT`, then reverted; `git diff` confirmed the revert):
 
