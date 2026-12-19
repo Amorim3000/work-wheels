@@ -1,7 +1,7 @@
 # Feature Specification: WW-118 — Overtime charges and overdue trips
 
 **Feature branch:** `WW-118-overtime-overdue`
-**Created:** 2026-12-17 | **Updated:** 2026-12-18 (PO decisions of 17 Dec, Francisco's technical review and source check of 18 Dec) | **Status:** Draft for approval (not approved) | **Assignee:** Nuno Costa | **Oracle reviewer:** Afonso Amorim (Jira: "Test oracles reviewed by Afonso", QA Manual D16)
+**Created:** 2026-12-17 | **Updated:** 2026-12-19 (dependencies checked against `main` at `2691e726`, after #162, #174 and #154 merged; earlier: PO decisions of 17 Dec, Francisco's technical review and source check of 18 Dec) | **Status:** Draft for approval (not approved) | **Assignee:** Nuno Costa | **Oracle reviewer:** Afonso Amorim (Jira: "Test oracles reviewed by Afonso", QA Manual D16)
 **Input:** [WW-118](https://work-wheels-tqs.atlassian.net/browse/WW-118) (read 2026-12-17, last updated 2026-12-16): description, acceptance criteria and *Implementation details*. Decisions: [ADR 0012](../../doc/content/architecture/decisions/0012-deposit-overtime-and-overdue-trips.md), [I4 product decisions](../../doc/content/requirements/product-decisions-i4.md) D-06, D-08, P-1, P-2, R-2, R-3, R-4. Defaults: `organization.api.RuleDefaults` (on `main` since #111). Hand-off proposals written by the WW-87/WW-88 developer, **not on `main`, not agreed yet**: branch `WW-87-88-implementation`, `specs/WW-87-start-use/contracts/trip-lifecycle.md`, `billing-ledger-and-deposits.md` and `specs/WW-88-end-use/contracts/ww118-handoff.md`.
 
 Drafted by Claude Code at Nuno's request ("Começa", 2026-12-17). It needs human approval of this spec and its plan before `/speckit-implement` (QA Manual §2.3, D01/D05/D16). It is a **critical feature** (Jira label `critical-feature`), so it also needs a test design by someone other than the implementer: Afonso reviews the oracles below.
@@ -18,13 +18,13 @@ Drafted by Claude Code at Nuno's request ("Começa", 2026-12-17). It needs human
 - remote shutdown, which is never done (ADR 0012);
 - an invoice to the client (BR15).
 
-**Depends on (state on 2026-12-18):**
-- WW-87 and WW-88: the trip aggregate, `TripReads`, `TripLifecycle`, `Settlement.onTripEnded`, the ledger and Stripe client, in draft PR #162 (branch `WW-87-88-implementation`), not on `main`.
-- WW-30: bookings, in PR #123, not on `main`.
+**Depends on (state on 2026-12-19, `main` at `2691e726`):**
+- WW-87 and WW-88: the trip aggregate, `TripReads`, `TripLifecycle`, `Settlement.onTripEnded`, the ledger and Stripe client, on `main` since #162 (with #174).
+- WW-30: bookings, on `main` since #123.
 - WW-32: the fault report, on `main` since #128.
-- WW-28: the GPS position, `stationaryFor` and `stationaryProofAt`, in PR #154, not on `main`.
+- WW-28: the GPS position, `stationaryFor` and `stationaryProofAt` (`telemetry.api.LatestTelemetry`), on `main` since #154.
 
-WW-116 (tickets) is on `main`. Implementation can start only after WW-87/88 reach `main`. This spec can be approved before that.
+WW-116 (tickets) is on `main`. Every code dependency is now on `main`; implementation waits only for the approvals and the independent test design.
 
 ## Terms
 
@@ -103,7 +103,7 @@ From R-4 (decided 2026-12-14). It needs WW-32 (fault report) and WW-28 (GPS posi
 - **FR-004** An overdue job runs every minute with an injected `Clock`. It lists candidates in system scope (`TripReads.overdueCandidates`) and processes each row in its own transaction under that row's organization scope, the pattern requested in `ww118-handoff.md`. For each candidate whose delay is ≥ `(F − 1) × D`, it calls `TripLifecycle.markOverdue`. A `TRANSITIONED` outcome opens one `RECOVERY` ticket; `UNCHANGED` and `NOT_ACTIVE` do nothing. The candidate query applies the real threshold (`now ≥ T`) **in SQL, before any limit**, and pages through all of them, so a long list of not-yet-overdue trips cannot starve the real ones (Francisco, point 5; the query in #162 limits to 200 rows first). Lock order: trip row, then vehicle row, then ticket (Francisco, point 5).
 - **FR-004a** The same job also evaluates `S` for each active or overdue trip with a fault reported during the trip, through `LatestTelemetry.stationaryProofAt`, and persists it on the trip once (`overtime_stopped_at`), in the trip row's transaction. A persisted `S` is never changed or cleared.
 - **FR-005** The recovery ticket is opened by the system actor (like the WW-28 telemetry tickets): kind `RECOVERY`, **P1, blocking, SLA 4 hours from ticket creation** (PO, Q-04, 2026-12-17; global defaults, client-configurable recovery SLAs are deferred). The SLA is separate from the trip's overdue threshold (BR25). The ticket names the trip and is correlated to it by trip id, so a later trip on the same vehicle never touches it. At most one unresolved `RECOVERY` ticket exists per vehicle, using the existing per-vehicle-and-category uniqueness of WW-116.
-- **FR-006** Closure of an `OVERDUE` trip by a fleet manager. In one transaction, it applies `TripLifecycle.closeAfterRecovery`, which **records the closing instant as the trip's actual end** (the version in #162 keeps the previous, normally null, `actualEnd`: Francisco, point 3), and records the `OVERTIME` intent (`C` = the earliest of the closing instant, `T` and `S`), plus exactly one deposit outcome: `DEPOSIT_CAPTURE` for an unreturned vehicle or `DEPOSIT_RELEASE` for a confirmed fault recovery (FR-007). Capture goes through its own settlement operation: `Settlement.onTripEnded` requests a release and is not reused for a capture. It is idempotent, and a stale retry cannot act on a later trip of the same vehicle.
+- **FR-006** Closure of an `OVERDUE` trip by a fleet manager. In one transaction, it applies `TripLifecycle.closeAfterRecovery`, which **records the closing instant as the trip's actual end** (the version on `main` at `2691e726` still keeps the previous, normally null, `actualEnd`: Francisco, point 3), and records the `OVERTIME` intent (`C` = the earliest of the closing instant, `T` and `S`), plus exactly one deposit outcome: `DEPOSIT_CAPTURE` for an unreturned vehicle or `DEPOSIT_RELEASE` for a confirmed fault recovery (FR-007). Capture goes through its own settlement operation: `Settlement.onTripEnded` requests a release and is not reused for a capture. It is idempotent, and a stale retry cannot act on a later trip of the same vehicle.
 - **FR-007** A fault recovery needs **both** a fault reported by the trip's user during the trip (WW-32) **and the operator's confirmation, at closure, that this fault caused the recovery** (PO, Q-05 option B, 2026-12-17). Confirmed: the deposit is released. Not confirmed, or no fault: the deposit is captured under BR12. The overtime stop `S` (R-4) does not depend on this confirmation: it follows from the fault report and the GPS proof alone, and is never retroactive.
 - **FR-008** The in-app operator alert for an overdue trip is the recovery ticket itself: it appears in the fleet ticket list and in the dashboard's ticket panel (WW-26 AC4). No separate alert channel (PO, Q-06, 2026-12-17).
 - **FR-009** The vehicle is never commanded remotely (no such operation exists, and none is added).
@@ -157,6 +157,12 @@ Tags: `@REQ_WW-118`, plus one `@TEST_` per scenario once the keys exist.
 | Q-10 | The shape of `OverdueCandidate` and `TransitionOutcome` (both pending Nuno in WW-87/88) | Nuno | Proposal: accept both, with the candidate query fixed as in FR-004 |
 
 **Findings from #162 to fix there, not here** (Francisco, review of #159, 18 Dec): `closeAfterRecovery` must set the closing instant as `actualEnd`; capture and release must be exclusive per trip; the overdue candidate query must not limit before the threshold; `TripEndFacts` must carry the extension instant. These are owned by Afonso (WW-87/88).
+
+**Still open on `main` at `2691e726`** (code read on 19 Dec, after #162 and #174 merged):
+- `Trip.closeAfterRecovery()` copies the previous `actualEnd`; `TripLifecycle.closeAfterRecovery(UUID)` takes no closing instant.
+- `JdbcTripRepository.findOverdue` selects `status='IN_PROGRESS' AND planned_end<now ORDER BY planned_end,id LIMIT 200`, so the overdue threshold is applied after the limit (SC-006 starvation).
+- `billing.api.TripEndFacts` still has `boolean fullHubExtensionGranted`. The instant already exists inside booking: `TripFacts.fullHubExtensionAt` and `OverdueCandidate.fullHubExtensionGrantedAt`.
+- `DEPOSIT_CAPTURE` is declared in `EntryKind` but never written, so capture/release exclusivity is still to build (WW-118 slice 3, SC-007).
 
 ## Assumptions
 

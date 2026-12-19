@@ -1,7 +1,7 @@
 # Feature Specification: WW-90 — Business KPIs for client managers
 
 **Feature branch:** `WW-90-business-kpis`
-**Created:** 2026-12-18 | **Status:** Draft for approval (not approved) | **Assignee:** Nuno Costa
+**Created:** 2026-12-18 | **Updated:** 2026-12-19 (dependencies checked against `main` at `2691e726`) | **Status:** Draft for approval (not approved) | **Assignee:** Nuno Costa
 **Input:** [WW-90](https://work-wheels-tqs.atlassian.net/browse/WW-90) (read 2026-12-18, last updated 2026-12-16): description, six acceptance criteria and *Implementation details*. Requirements: [product baseline](../../doc/content/requirements/product-baseline.md) FR-C4, FR-O5, BR17, SLO5; gap N6. Definitions: [ADR 0013](../../doc/content/architecture/decisions/0013-vehicle-availability-faults-and-maintenance.md) (KPI formulas, active-time denominators). Product Specification §4.2 Table 4.3 is cited by Jira; check the numbering against the Google Doc before quoting it.
 
 Drafted by Claude Code at Nuno's request (2026-12-18). It needs human approval of this spec and of [plan.md](plan.md) before `/speckit-implement` (QA Manual §2.3, D01/D05/D16). Jira asks for an independent oracle: a hand-computed fixture reviewed by QA ([test design](test-design/README.md)), reviewed by someone other than the implementer.
@@ -10,10 +10,10 @@ Drafted by Claude Code at Nuno's request (2026-12-18). It needs human approval o
 
 **Not in scope:** an operator view across organizations, export, alerts on the KPIs, and any change to how states are recorded.
 
-**Depends on (state on 2026-12-18):**
+**Depends on (state on 2026-12-19, `main` at `2691e726`):**
 - WW-91 vehicle lifecycle history: on `main` (#114). `fleet.api.VehicleLifecycleHistory` ("C3: read-only history for WW-90").
 - WW-116/WW-35 tickets with their `RESOLVED` events: on `main`.
-- WW-87/WW-88 trips: draft PR #162, not on `main`. Until a trip moves a vehicle to `IN_USE`, no vehicle is ever in use; see Q-02 for what is shown meanwhile.
+- WW-87/WW-88 trips: on `main` since #162. A trip start now records an `IN_USE` transition with cause `TRIP_STARTED` and a trip end one with `TRIP_ENDED` (`fleet.application.VehiclePlacementService`), so the history has `IN_USE` intervals from the first trip on. Periods before the release still have none (Q-02).
 - WW-24 reporting conventions (period, access, "unavailable"): on `main` (#115).
 
 ## Terms
@@ -47,7 +47,7 @@ Drafted by Claude Code at Nuno's request (2026-12-18). It needs human approval o
 - **FR-003** Utilization (AC1) and availability (AC2) as fractions with 4 decimals (shown as % with 1 decimal). Availability also carries `target` (Q-03) and whether it is met.
 - **FR-004** Uses per active vehicle per day (AC3) = trip starts ÷ active vehicle-days, 2 decimals.
 - **FR-005** Mean time to repair (AC3) = average repair time, in hours with 1 decimal, plus the number of tickets it averages.
-- **FR-006** "Unavailable", never 0 (AC5): a KPI is unavailable when its denominator is 0 (no active time, no resolved fault ticket), when its source cannot be read (exception or timeout), or, for utilization and uses per day, while trips are not on `main` (Q-02). A real 0 (active vehicles, none used) is shown as 0 only once trips exist.
+- **FR-006** "Unavailable", never 0 (AC5): a KPI is unavailable when its denominator is 0 (no active time, no resolved fault ticket), when its source cannot be read (exception or timeout), or, for utilization and uses per day, while trips are not on `main` (Q-02; no longer applies since #162 merged on 19 Dec, see Q-02). A real 0 (active vehicles, none used) is shown as 0 only once trips exist.
 - **FR-007** Tenant isolation (AC6, BR17): every read runs in the caller's organization scope; history entries, tickets and vehicles of another organization never count. A vehicle that changed organization in the period counts only for the time it was mine.
 - **FR-008** Time before a vehicle's first history entry is unknown and is not counted as active (C3 contract: no earlier state is invented).
 - **FR-009** The page "Business KPIs" in the client manager's area: period picker, four tiles, the target next to availability, "unavailable" with its reason, keyboard and axe clean.

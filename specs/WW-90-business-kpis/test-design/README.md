@@ -50,7 +50,7 @@ The same data seen by a manager of organization B (only V4 and T6): utilization 
 | AC5 | no active time (all vehicles inactive) | utilization, availability, uses per day: unavailable (reason "no active time"), never 0 |
 | AC5 | no resolved repair in the period | MTTR unavailable (reason "no resolved repair") |
 | AC5 | history read fails (forced exception) | the three time KPIs unavailable, MTTR still shown |
-| AC5 | trips not on `main` (Q-02 A) | utilization and uses per day unavailable ("trips not recorded yet") |
+| AC5 | trips not on `main` (Q-02 A) | utilization and uses per day unavailable ("trips not recorded yet"). **Overtaken on 19 Dec:** trips are on `main` since #162; the row is dropped if the PO confirms in Q-02 |
 | AC6 | employee, technician, operator without membership, anonymous | 403 / 401 |
 | AC6 | manager of A | B's vehicles and tickets never counted (row-level security; the IT also checks with the filter forgotten) |
 | SLO5 | 25 users, k6 | p95 < 800 ms |
