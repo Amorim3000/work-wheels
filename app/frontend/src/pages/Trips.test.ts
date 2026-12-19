@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
-import { outcomeUnknown } from "./Trips";
+import { keepImmediateKey, outcomeUnknown } from "./Trips";
 
 const refused = (status: number, code: string) => new ApiError(status, code);
 
@@ -14,8 +14,12 @@ describe("the key of an immediate use", () => {
     expect(outcomeUnknown(error)).toBe(true);
   });
 
+  it("keeps the key after a refused payment so a retry uses the same booking", () => {
+    expect(keepImmediateKey(refused(409, "PAYMENT_REFUSED"))).toBe(true);
+    expect(outcomeUnknown(refused(409, "PAYMENT_REFUSED"))).toBe(false);
+  });
+
   it.each([
-    ["PAYMENT_REFUSED", 409],
     ["VEHICLE_UNAVAILABLE", 409],
     ["MAX_DURATION", 422],
   ])("is replaced after the definitive refusal %s", (code, status) => {

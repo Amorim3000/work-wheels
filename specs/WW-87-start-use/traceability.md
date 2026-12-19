@@ -10,7 +10,7 @@ WW-94 "AT-US18 — Start a use: battery, ownership, idempotent deposit hold" is 
 |---|---|
 | 1 accepted hold before activation | AC1 |
 | 2 battery below minimum, unknown or stale; equivalent vehicle tried, otherwise refused | AC2 |
-| 3 refused hold: `PAYMENT_REFUSED`, no trip; immediate-use booking is cancelled, future booking remains until no-show limit | AC8a |
+| 3 refused hold: `PAYMENT_REFUSED`, no trip; booking (immediate use too) remains until the no-show limit for retry (D-03; supersedes Q-06) | AC8a |
 | 4 timeout: no trip, entry `PENDING`, retry with the same key | AC8b |
 | 5 pending hold reconciliation when the booking ends without a trip | AC8c |
 | 6 idempotency: duplicate starts or retries create one trip and one hold | AC4 |
