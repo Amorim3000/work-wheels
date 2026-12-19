@@ -13,7 +13,7 @@ Drafted by Claude Code at Nuno's request (2026-12-18). It needs human approval o
 **Depends on (state on 2026-12-19, `main` at `2691e726`):**
 - WW-91 vehicle lifecycle history: on `main` (#114). `fleet.api.VehicleLifecycleHistory` ("C3: read-only history for WW-90").
 - WW-116/WW-35 tickets with their `RESOLVED` events: on `main`.
-- WW-87/WW-88 trips: on `main` since #162. A trip start now records an `IN_USE` transition with cause `TRIP_STARTED` and a trip end one with `TRIP_ENDED` (`fleet.application.VehiclePlacementService`), so the history has `IN_USE` intervals from the first trip on. Periods before the release still have none (Q-02).
+- WW-87/WW-88 trips: on `main` since #162. A trip start now records an `IN_USE` transition with cause `TRIP_STARTED` and a trip end one with `TRIP_ENDED` (`fleet.application.VehiclePlacementService`), so the history has `IN_USE` intervals from the first trip on. Periods before trip recording started still have none; FR-006 shows them as unavailable, never as 0 (Q-02).
 - WW-24 reporting conventions (period, access, "unavailable"): on `main` (#115).
 
 ## Terms
@@ -44,10 +44,10 @@ Drafted by Claude Code at Nuno's request (2026-12-18). It needs human approval o
 
 - **FR-001** `GET /api/v1/business-kpis?from=&to=` for `CLIENT_MANAGER` of an organization (the `ReportingAccess.MANAGED_ORGANIZATION` attribute, as WW-24). Any other role or no membership: 403. Invalid period: 422 `VALIDATION_FAILED` with the field.
 - **FR-002** The answer has the period, and per KPI: `available` (boolean), `value` (number, null when unavailable), `unit`, and the inputs that produced it (numerator, denominator), so the screen and a tester can check the formula.
-- **FR-003** Utilization (AC1) and availability (AC2) as fractions with 4 decimals (shown as % with 1 decimal). Availability also carries `target` (Q-03) and whether it is met.
+- **FR-003** Utilization (AC1) and availability (AC2) as fractions with 4 decimals (shown as % with 1 decimal). Availability also carries `target` (Q-03) and whether it is met. When no target is configured, `target` is null with the reason "target unavailable", and "met" is not computed: a missing target is never shown as 0 % or as a miss (Francisco's review of 19 Dec, #175).
 - **FR-004** Uses per active vehicle per day (AC3) = trip starts ÷ active vehicle-days, 2 decimals.
 - **FR-005** Mean time to repair (AC3) = average repair time, in hours with 1 decimal, plus the number of tickets it averages.
-- **FR-006** "Unavailable", never 0 (AC5): a KPI is unavailable when its denominator is 0 (no active time, no resolved fault ticket), when its source cannot be read (exception or timeout), or, for utilization and uses per day, while trips are not on `main` (Q-02; no longer applies since #162 merged on 19 Dec, see Q-02). A real 0 (active vehicles, none used) is shown as 0 only once trips exist.
+- **FR-006** "Unavailable", never 0 (AC5): a KPI is unavailable when its denominator is 0 (no active time, no resolved fault ticket), when its source cannot be read (exception or timeout), or, for utilization and uses per day, when the period starts before trip recording started (proposal for Q-02, below). Trip recording starts at one configured instant, `tripRecordingSince` (the deployment of the #162 code; until it is set, no period is complete). A period that starts at or after it shows a real 0 as 0 (active vehicles, none used). A period that starts before it, even partly, shows utilization and uses per day as unavailable with the reason "trips not recorded before <date>"; availability and MTTR do not depend on trips and are still computed. The missing recording is never presented as zero usage (Francisco's review of 19 Dec, #175).
 - **FR-007** Tenant isolation (AC6, BR17): every read runs in the caller's organization scope; history entries, tickets and vehicles of another organization never count. A vehicle that changed organization in the period counts only for the time it was mine.
 - **FR-008** Time before a vehicle's first history entry is unknown and is not counted as active (C3 contract: no earlier state is invented).
 - **FR-009** The page "Business KPIs" in the client manager's area: period picker, four tiles, the target next to availability, "unavailable" with its reason, keyboard and axe clean.
@@ -61,6 +61,7 @@ Drafted by Claude Code at Nuno's request (2026-12-18). It needs human approval o
 - A ticket opened before the period and resolved inside it: counted (resolution date decides); opened inside and still unresolved: not counted.
 - A ticket resolved, reopened? Not possible today (`RESOLVED` is final, WW-35).
 - A period longer than 366 days: 422 (Q-04).
+- A period that starts before `tripRecordingSince` and ends after it: utilization and uses per day unavailable ("trips not recorded before <date>"), availability and MTTR computed (FR-006, Q-02).
 
 ## Open questions
 
