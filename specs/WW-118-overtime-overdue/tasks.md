@@ -38,7 +38,7 @@
 
 ## Phase 4 — Evidence and hand-off
 - [x] T040 SLO7 run: 100 forced faults and retries over end, closure and provider calls; 0 duplicates; negative control.
-- [ ] T041 `make verify` and `make e2e` on a fresh stack; record the results in `handoff.md`.
+- [x] T041 `make verify` and `make e2e` on a fresh stack; record the results in `handoff.md`.
 - [x] T042 AI log rows (author part only); PR with the AI assistance section.
 - [ ] T043 [HUMAN] Recorded Stripe test-mode run for charge and capture (needs a test key).
 

@@ -51,6 +51,12 @@ Format: [qa/handoff-contract.md](../../qa/handoff-contract.md). Facts only. The 
   - first run: 176 passed, 1 failed (the new axe check found W118-F-08);
   - after the fix: **179 passed**.
 
+- **T041, CI on `461d03f4`:** every check of the PR run passed:
+  - backend unit, integration and Cucumber tests, JaCoCo and the Sonar quality gate;
+  - the Playwright e2e on a real stack;
+  - frontend build, security scan and MkDocs.
+- The local full `verify` and `make e2e` above ran on the earlier head. The later commits touched only tests, the `onClick` handler and the `Optional` claim, and CI covers them.
+
 ## 3. Evidence, risks and decisions
 - **Risks:**
   - The oracle values come from the spec examples, not from an independent design (T004).
