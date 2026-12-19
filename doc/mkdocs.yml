@@ -55,6 +55,7 @@ nav:
       - WW-25 vehicle contract: requirements/vehicle-contract.md
   - Quality:
       - QA strategy and evidence: qa/index.md
+      - Quality manual v2 (final, 19 Dec): qa/quality-manual-v2.md
       - Quality manual v1 (snapshot): qa/quality-manual.md
       - Story and Test review: qa/story-review.md
       - Gap register: qa/gap-register.md
