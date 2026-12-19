@@ -32,7 +32,7 @@ The spec and plan are **not formally approved** (QA Manual §2.3; T005 is open).
 | `AccessMatrixIT`, `ExistenceHidingIT`, `RouteCoverageIT`, `TenantContextFilterTest`, `TripDeadlineRaceIT` | 1449, 179, 1, 6, 8 — all pass |
 | Full `./mvnw -o verify` (before the PO changes) | unit all pass; IT 3521/3523: the Cucumber step clash (fixed above) and one `TripDeadlineRaceIT` failure under load that passed 8/8 alone (same flake as W89-F-06) |
 | frontend `vitest`, `lint`, `tsc -b` | pass |
-| `make e2e BASE_PROJECT=ww90` | see the PR |
+| `make e2e BASE_PROJECT=ww90 PORT_OFFSET=80` | 180/180 (first run 177/178: my keyboard test pressed ArrowDown from "Last month", which selects "Custom"; Custom waits for the date form by design, so the test was wrong, not the page; fixed to ArrowUp as in WW-24) |
 
 **Negative controls** (each applied, run, reverted): counting inactive time → 5 unit + 3 IT failures; counting `RELOCATION` tickets → MTTR assertions fail; removing the application's organization filter → IT still green (RLS alone isolates; kept as defence in depth).
 

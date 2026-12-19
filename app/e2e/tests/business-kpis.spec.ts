@@ -151,7 +151,9 @@ test("the period is chosen by keyboard and each choice asks again", async ({
   const before = asked.length;
   const period = panel(page).getByRole("combobox", { name: /^Period/ });
   await period.focus();
-  await page.keyboard.press("ArrowDown");
-  await expect.poll(() => asked.length).toBeGreaterThan(before);
+  await page.keyboard.press("ArrowUp"); // Last month -> This month
+  await expect(period).toHaveValue("THIS_MONTH");
+  await expect.poll(() => asked.length).toBe(before + 1);
+  expect(asked[before]).not.toBe(asked[before - 1]);
   await accessible(page);
 });
