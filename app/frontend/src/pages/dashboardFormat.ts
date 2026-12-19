@@ -75,3 +75,8 @@ export function formatReadTime(iso: string): string {
   if (Number.isNaN(date.getTime())) return "n/a";
   return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
+
+/** WW-248 AC1: with a type filter only that type is listed under "By type"; without one every type is, zeros included. */
+export function typesShown<T extends { type: string }>(byType: T[], typeFilter: string): T[] {
+  return typeFilter ? byType.filter((t) => t.type === typeFilter) : byType;
+}

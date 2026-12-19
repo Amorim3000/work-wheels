@@ -196,19 +196,22 @@ export function AllocationPanel({
             {result.text}
           </p>
         )}
-        <button disabled={busy || !current}>{busy ? "Allocating…" : "Allocate"}</button>
-      </form>
-      {organization && (
+        {/* WW-247: one row of actions; the two secondary buttons are type="button", so they never submit the form. */}
         <div className="actions">
-          <button type="button" className="secondary" disabled={busy} onClick={() => onHubs(organization.id)}>
-            Register its hubs
-          </button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => onInvite(organization.id)}>
-            Invite a Client Manager
-          </button>
+          <button disabled={busy || !current}>{busy ? "Allocating…" : "Allocate"}</button>
+          {organization && (
+            <>
+              <button type="button" className="secondary" disabled={busy} onClick={() => onHubs(organization.id)}>
+                Register its hubs
+              </button>
+              <button type="button" className="secondary" disabled={busy} onClick={() => onInvite(organization.id)}>
+                Invite a Client Manager
+              </button>
+            </>
+          )}
         </div>
-      )}
-      <p className="muted hint">
+      </form>
+      <p className="muted panel-note">
         Counted when the figures were read, without vehicles that have an unresolved maintenance ticket. The server
         decides again when you allocate.
       </p>

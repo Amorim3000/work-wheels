@@ -24,6 +24,25 @@ async function vehicleWithTicket(request: any, token: string) {
   return identifier;
 }
 
+
+// WW-247: the allocation panel's actions share one row (when the width allows) and the note never sits under them.
+async function allocationPanelIsTidy(page: Page, oneRow: boolean) {
+  await page.goto('/app/fleet/organizations');
+  const panel = page.getByRole('region', { name: 'Allocate vehicles' });
+  const picker = panel.getByLabel('Client organization');
+  await picker.selectOption({ index: 1 });
+  const invite = panel.getByRole('button', { name: 'Invite a Client Manager' });
+  await expect(invite).toBeVisible();
+  const boxes = await Promise.all(
+    ['Allocate', 'Register its hubs', 'Invite a Client Manager'].map(async (name) =>
+      (await panel.getByRole('button', { name, exact: true }).boundingBox())!),
+  );
+  if (oneRow) expect(new Set(boxes.map((b) => Math.round(b.y))).size, 'the three actions share one row').toBe(1);
+  const note = (await panel.getByText('Counted when the figures were read').boundingBox())!;
+  const lowest = Math.max(...boxes.map((b) => b.y + b.height));
+  expect(note.y, 'the note starts below the buttons, not under their borders').toBeGreaterThanOrEqual(lowest);
+}
+
 test.describe('on a 360 px phone', () => {
   test.use({ viewport: PHONE });
 
@@ -50,6 +69,19 @@ test.describe('on a 360 px phone', () => {
       const box = (await picker.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
     }
+  });
+
+
+  test('WW-248 AC2: the dashboard counts sit two per row, and WW-247 AC2: the allocation note clears its buttons', async ({ page }) => {
+    await signInAs(page, 'FLEET_MANAGER');
+    await page.goto('/app/fleet');
+    const states = page.getByRole('main').getByLabel('Vehicles by lifecycle state');
+    await expect(states.locator('dd').nth(1)).toBeVisible();
+    const [first, second] = [(await states.locator('dt').nth(0).boundingBox())!, (await states.locator('dt').nth(1).boundingBox())!];
+    expect(Math.round(second.y), 'the second count sits beside the first, not under it').toBe(Math.round(first.y));
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await allocationPanelIsTidy(page, false);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
 
   for (const role of ['CLIENT_MANAGER', 'EMPLOYEE', 'TECHNICIAN', 'ADMIN'] as RoleName[]) {
@@ -137,12 +169,34 @@ test.describe('on a desktop', () => {
     );
     expect((await new AxeBuilder({ page }).include('nav[aria-label="Fleet sections"]').withTags(TAGS).analyze()).violations).toEqual([]);
   });
+  test('WW-246: a row whose actions are Edit, Activate or Deactivate, and Retire keeps them on one line, and WW-247 AC1: the allocation actions share one row', async ({ browser, page, request }) => {
+    // A new vehicle is registered inactive, so its row offers "Activate"; the synthetic inventory's active vehicles offer "Deactivate".
+    const manager = await personaSession(browser, 'FLEET_MANAGER');
+    const inactive = await vehicleWithTicket(request, manager.token);
+    await manager.context.close();
+    await signInAs(page, 'FLEET_MANAGER');
+    await page.goto('/app/fleet/vehicles');
+    const rows = page.getByRole('main').getByRole('row');
+    for (const [what, row] of [
+      ['Activate', rows.filter({ hasText: inactive }).filter({ has: page.getByRole('button', { name: /^Activate / }) })],
+      ['Deactivate', rows.filter({ has: page.getByRole('button', { name: /^Deactivate / }) }).first()],
+    ] as const) {
+      await expect(row, `a row with ${what}`).toBeVisible();
+      const buttons = await row.getByRole('button').all();
+      expect(buttons.length, `Edit, ${what} and Retire`).toBeGreaterThanOrEqual(3);
+      const tops = await Promise.all(buttons.map(async (b) => Math.round((await b.boundingBox())!.y)));
+      expect(new Set(tops).size, `${what}: every action on the same line`).toBe(1);
+      const wrap = page.getByRole('main').locator('.table-wrap').filter({ has: page.getByRole('button', { name: new RegExp(`^${what} `) }) });
+      expect(await wrap.evaluate((d) => d.scrollWidth - d.clientWidth), `${what}: the table does not scroll sideways`).toBeLessThanOrEqual(0);
+    }
+    await allocationPanelIsTidy(page, true);
+  });
 });
 
 test.describe('on a small laptop', () => {
   test.use({ viewport: { width: 1024, height: 768 } });
 
-  test('WW-241: with several row actions (Edit, Activate, Retire) the vehicle table still fits its panel', async ({ browser, page, request }) => {
+  test('WW-241: with several row actions (Edit, Activate, Retire) the vehicle table still fits its panel, and WW-246: they stack evenly', async ({ browser, page, request }) => {
     const manager = await personaSession(browser, 'FLEET_MANAGER');
     const identifier = await vehicleWithTicket(request, manager.token);
     await manager.context.close();
@@ -152,5 +206,31 @@ test.describe('on a small laptop', () => {
     await expect(wrap).toBeVisible();
     expect(await wrap.evaluate((d) => d.scrollWidth - d.clientWidth), 'the table does not scroll sideways').toBeLessThanOrEqual(0);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
+    // WW-246: too narrow for one line, so the actions stack in one column of equal-width buttons, never split unevenly.
+    const boxes = await Promise.all((await page.getByRole('main').getByRole('row').filter({ hasText: identifier }).getByRole('button').all())
+      .map(async (b) => (await b.boundingBox())!));
+    expect(boxes.length, 'Edit, Activate and Retire').toBeGreaterThanOrEqual(3);
+    expect(new Set(boxes.map((b) => Math.round(b.y))).size, 'one button per line').toBe(boxes.length);
+    expect(new Set(boxes.map((b) => `${Math.round(b.x)}:${Math.round(b.width)}`)).size, 'same left edge and width').toBe(1);
   });
+});
+
+// WW-266: the visually hidden "Actions" header (.sr-only, absolutely positioned) escaped the table's scroll container
+// and widened the page between 521 and 560 px. Reproduced by Nuno Costa on 2026-12-18.
+test.describe('between a phone and a tablet', () => {
+  for (const width of [521, 540, 600, 768]) {
+    test(`WW-266 AC1: at ${width} px no fleet section scrolls sideways`, async ({ browser, page, request }) => {
+      const manager = await personaSession(browser, 'FLEET_MANAGER');
+      await vehicleWithTicket(request, manager.token);
+      await manager.context.close();
+      await page.setViewportSize({ width, height: 900 });
+      await signInAs(page, 'FLEET_MANAGER');
+      for (const section of ['vehicles', 'maintenance', 'organizations', 'people']) {
+        await page.goto(`/app/fleet/${section}`);
+        await page.waitForLoadState('networkidle');
+        await expect(page.getByRole('main')).toBeVisible();
+        expect(await overflow(page), `${section} at ${width} px`).toBe(0);
+      }
+    });
+  }
 });
