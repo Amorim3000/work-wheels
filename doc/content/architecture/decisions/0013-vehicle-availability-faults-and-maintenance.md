@@ -16,7 +16,7 @@
 - **Latest state** stays in its own PostgreSQL table, separate from the history, as ADR 0005 decided. It holds the last reading, the last-seen time used to ignore old messages (BR7), active faults and the derived blocking state.
 - **Business KPIs**, computed over vehicles while active and per period:
   - utilization = time in use (trips) ÷ time active;
-  - availability = time available ÷ time active;
+  - availability = time available ÷ time active, where **time available is active time not in `MAINTENANCE`** (`AVAILABLE`, `RESERVED` and `IN_USE` count), shown next to the client's contract target (amended 2026-12-19, PO decision WW-90 Q-01 and Q-03: the literal reading, only `AVAILABLE`, would fall as utilization rises; the target is per organization, 90 % by default);
   - uses per vehicle per day = trips started ÷ active vehicle-days;
   - mean time to repair = average time from ticket opened to resolved, for fault tickets.
   Inactive time is excluded, so deactivation does not distort them. A source that cannot be read is shown as unavailable, never as 0.

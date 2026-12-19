@@ -1,6 +1,6 @@
 # Implementation Plan: WW-118 — Overtime charges and overdue trips
 
-**Spec:** [spec.md](spec.md) | **Status:** Draft for approval (not approved) | **Written:** 2026-12-18, against the code of #162 at `f0273984`. **Rechecked:** 2026-12-19 against `main` at `2691e726` (#162, #174 and #154 merged): every interface in the table below is unchanged.
+**Spec:** [spec.md](spec.md) | **Status:** Draft for approval (not approved); PO decisions of 19 Dec (Q-01 `fullHubExtensionAt`, Q-07 `VehicleHubs.recoverFromTrip`, Q-11 no minimum cap) applied to the spec | **Written:** 2026-12-18, against the code of #162 at `f0273984`. **Rechecked:** 2026-12-19 against `main` at `2691e726` (#162, #174 and #154 merged): every interface in the table below is unchanged.
 
 Drafted by Claude Code at Nuno's request, so the plan is ready when the spec is approved. Implementation starts only after:
 - human approval of the spec and of this plan (QA Manual §2.3);
