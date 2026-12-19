@@ -5,6 +5,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -92,29 +93,32 @@ public class DepositCaptures {
         if (!stripe.configured()) return;
         UUID owner = UUID.randomUUID();
         Work work =
-                tx.execute(status -> {
-                    int claimed =
-                            jdbc.sql(
-                                            "UPDATE ledger_entry SET lease_owner=?, lease_until=?, attempts=attempts+1 WHERE trip_id=? AND kind='DEPOSIT_CAPTURE' AND status='PENDING' AND (lease_until IS NULL OR lease_until<=?)")
-                                    .params(
-                                            owner,
-                                            Timestamp.from(clock.instant().plus(lease)),
-                                            tripId,
-                                            Timestamp.from(clock.instant()))
-                                    .update();
-                    if (claimed == 0) return null;
-                    return jdbc.sql(
-                                    "SELECT c.id, c.idempotency_key, c.amount_cents, h.status AS hold_status, h.provider_ref FROM ledger_entry c JOIN ledger_entry h ON h.trip_id=c.trip_id AND h.kind='DEPOSIT_HOLD' WHERE c.trip_id=? AND c.kind='DEPOSIT_CAPTURE'")
-                            .param(tripId)
-                            .query((rs, n) ->
-                                    new Work(
-                                            rs.getObject("id", UUID.class),
-                                            rs.getString("idempotency_key"),
-                                            rs.getLong("amount_cents"),
-                                            rs.getString("hold_status"),
-                                            rs.getString("provider_ref")))
-                            .single();
-                });
+                tx.execute(
+                                status -> {
+                                    int claimed =
+                                            jdbc.sql(
+                                                            "UPDATE ledger_entry SET lease_owner=?, lease_until=?, attempts=attempts+1 WHERE trip_id=? AND kind='DEPOSIT_CAPTURE' AND status='PENDING' AND (lease_until IS NULL OR lease_until<=?)")
+                                                    .params(
+                                                            owner,
+                                                            Timestamp.from(
+                                                                    clock.instant().plus(lease)),
+                                                            tripId,
+                                                            Timestamp.from(clock.instant()))
+                                                    .update();
+                                    if (claimed == 0) return Optional.<Work>empty();
+                                    return jdbc.sql(
+                                                    "SELECT c.id, c.idempotency_key, c.amount_cents, h.status AS hold_status, h.provider_ref FROM ledger_entry c JOIN ledger_entry h ON h.trip_id=c.trip_id AND h.kind='DEPOSIT_HOLD' WHERE c.trip_id=? AND c.kind='DEPOSIT_CAPTURE'")
+                                            .param(tripId)
+                                            .query((rs, n) ->
+                                                    new Work(
+                                                            rs.getObject("id", UUID.class),
+                                                            rs.getString("idempotency_key"),
+                                                            rs.getLong("amount_cents"),
+                                                            rs.getString("hold_status"),
+                                                            rs.getString("provider_ref")))
+                                            .optional();
+                                })
+                        .orElse(null);
         if (work == null) return;
         if ("FAILED".equals(work.holdStatus()) || "CLOSED".equals(work.holdStatus())) {
             settle(work, owner, "CLOSED", null, "nothing_held");

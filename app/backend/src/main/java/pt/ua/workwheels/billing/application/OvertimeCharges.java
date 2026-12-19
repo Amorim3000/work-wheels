@@ -4,6 +4,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -98,34 +99,37 @@ public class OvertimeCharges {
         if (!stripe.configured()) return;
         UUID owner = UUID.randomUUID();
         Charge charge =
-                tx.execute(status -> {
-                    int claimed =
-                            jdbc.sql(
-                                            "UPDATE ledger_entry SET lease_owner=?, lease_until=?, attempts=attempts+1"
-                                                    + " WHERE trip_id=? AND kind='OVERTIME' AND status='PENDING'"
-                                                    + " AND (lease_until IS NULL OR lease_until<=?)")
-                                    .params(
-                                            owner,
-                                            Timestamp.from(clock.instant().plus(lease)),
-                                            tripId,
-                                            Timestamp.from(clock.instant()))
-                                    .update();
-                    if (claimed == 0) return null;
-                    return jdbc.sql(
-                                    "SELECT id, trip_id, amount_cents, currency, payment_method_ref, idempotency_key, provider_ref"
-                                            + " FROM ledger_entry WHERE trip_id=? AND kind='OVERTIME'")
-                            .param(tripId)
-                            .query((rs, n) ->
-                                    new Charge(
-                                            rs.getObject("id", UUID.class),
-                                            rs.getObject("trip_id", UUID.class),
-                                            rs.getLong("amount_cents"),
-                                            rs.getString("currency"),
-                                            rs.getString("payment_method_ref"),
-                                            rs.getString("idempotency_key"),
-                                            rs.getString("provider_ref")))
-                            .single();
-                });
+                tx.execute(
+                                status -> {
+                                    int claimed =
+                                            jdbc.sql(
+                                                            "UPDATE ledger_entry SET lease_owner=?, lease_until=?, attempts=attempts+1"
+                                                                    + " WHERE trip_id=? AND kind='OVERTIME' AND status='PENDING'"
+                                                                    + " AND (lease_until IS NULL OR lease_until<=?)")
+                                                    .params(
+                                                            owner,
+                                                            Timestamp.from(
+                                                                    clock.instant().plus(lease)),
+                                                            tripId,
+                                                            Timestamp.from(clock.instant()))
+                                                    .update();
+                                    if (claimed == 0) return Optional.<Charge>empty();
+                                    return jdbc.sql(
+                                                    "SELECT id, trip_id, amount_cents, currency, payment_method_ref, idempotency_key, provider_ref"
+                                                            + " FROM ledger_entry WHERE trip_id=? AND kind='OVERTIME'")
+                                            .param(tripId)
+                                            .query((rs, n) ->
+                                                    new Charge(
+                                                            rs.getObject("id", UUID.class),
+                                                            rs.getObject("trip_id", UUID.class),
+                                                            rs.getLong("amount_cents"),
+                                                            rs.getString("currency"),
+                                                            rs.getString("payment_method_ref"),
+                                                            rs.getString("idempotency_key"),
+                                                            rs.getString("provider_ref")))
+                                            .optional();
+                                })
+                        .orElse(null);
         if (charge == null) return;
         try {
             StripeClient.Intent intent =
