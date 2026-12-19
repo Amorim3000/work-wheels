@@ -22,6 +22,8 @@ Other applicable published WW-87 decisions incorporated from [PR #125](https://g
 
 ## Decisions confirmed for this implementation continuation
 
+- **D-03 over Q-06 (2026-12-19, confirmed by the user):** a refused deposit keeps the booking `CONFIRMED` until the no-show limit, for immediate use as well. This replaces the earlier Q-06 answer (cancel the immediate-use booking). Code, UI (same `Idempotency-Key` after `PAYMENT_REFUSED`), tests and contract follow D-03.
+
 - **Q-21:** at most 10 start requests per employee subject in a rolling 60-second window, shared by `POST /bookings/{id}/trip` and `POST /trips`. Configure the request count and window. The MVP limiter is in backend memory for one application instance. Retain the separate maximum of three refused payment attempts per booking.
 - **XD-22:** an early completed return releases counted quota by shrinking `quota_end` to `min(quota_end, actual_end)`. Do not change `blocked_until`.
 

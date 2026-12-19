@@ -37,7 +37,7 @@ Layer: B behaviour (provider-neutral), S HTTP stub, T Stripe test mode, E accept
 | quota | AC3 | A3.05 | `-AC3` | A | B | quota 3, 3 overlapping | BR2 | `QUOTA_EXCEEDED`; nothing persisted |
 | immediate use validation | AC3 | A3.06 | `-AC3` | A | B | unknown hub, other-org hub, bad type, no key, bad key | XD-14; contract | 404 `HUB_NOT_FOUND` / 422; no side effect |
 | immediate use idempotency | AC3, AC4 | A3.07, A3.08, A3.09, A3.10 | `-AC3` | A, I | B | same key repeated, different body, two users, 20 parallel | Jira AC4; contract | same booking and trip; 409 `IDEMPOTENCY_KEY_REUSED` (contract); independent per user; 1 hold |
-| immediate use refused | AC3, AC8 | A3.11, A3.12 | `-AC3` | A | B | provider refuses | D-03 literal | **PO/Af** (Q-06 of the spec): booking kept; released at limit |
+| immediate use refused | AC3, AC8 | A3.11, A3.12 | `-AC3` | A | B | provider refuses | D-03 literal | D-03 (supersedes Q-06): booking kept; retry with same key; released at limit |
 | D-08 / AC4 double tap | AC4 | A4.01, A4.01b, A4.02, A4.03, A4.04, A4.08, A4.09 | WW-94 item 6 / `-AC4` | I, A | B, S | 2, 20, 100 parallel; restart | D-08; BR14; SLO7 | all 2xx or `PAYMENT_PENDING`, same trip id; 1 trip, 1 ledger entry, 1 PaymentIntent |
 | retry after lost response | AC4, AC8b | A4.05 | `-AC4` | I | S | provider executes then drops | D-03; D-08 | one trip, one hold |
 | start after the trip ended | AC4 | A4.06 | `-AC4` | A | B | trip `COMPLETED` | none (F-14) | **PO**: 4xx; nothing new created |

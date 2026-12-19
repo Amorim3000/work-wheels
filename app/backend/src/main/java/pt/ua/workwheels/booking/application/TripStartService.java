@@ -47,7 +47,8 @@ public class TripStartService {
             Set.of("VEHICLE_UNAVAILABLE", "ACTIVE_TRIP_EXISTS", "BOOKING_RELEASED");
 
     /**
-     * Q-06: these also cancel the booking an immediate use created; no-show belongs to the clock.
+     * These also cancel the booking an immediate use created, because no vehicle can serve it. A
+     * refused deposit is not here: D-03 keeps the booking for retry until no-show (supersedes Q-06).
      */
     private static final Set<String> CANCELS_IMMEDIATE =
             Set.of("VEHICLE_UNAVAILABLE", "ACTIVE_TRIP_EXISTS");
@@ -102,7 +103,7 @@ public class TripStartService {
         try {
             state = tx.execute(status -> prepare(bookingId, subject, immediate));
         } catch (TripStartException e) {
-            // Q-06: a refused immediate use leaves no booking, quota or reserved vehicle behind.
+            // No vehicle for an immediate use: no booking, quota or reservation is left behind.
             if (immediate && CANCELS_IMMEDIATE.contains(e.code()))
                 endAttempt(bookingId, null, subject, e.code(), true);
             throw e;

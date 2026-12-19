@@ -8,7 +8,7 @@
 
 **Q-01 No-show deadline and what is frozen at acceptance (BR21 and Jira AC6 against XD-09). Answered by PO:** use the stored deadline `min(start + no_show, end)`; equality is released, subject to the 45-second grace for an operation admitted before the deadline. The booking snapshot is owned by WW-30; WW-87 reads its stored deadline. Source and exact oracle are in `decisions.md` and the feature file.
 
-**Q-06 Refused deposit on an immediate use. Answered by PO:** cancel the just-created immediate-use booking on refusal and release its reservation/quota immediately. A refused start against a future booking leaves that booking confirmed until its no-show deadline. Source: PR #125 comment 7698131072, recorded in `decisions.md`.
+**Q-06 Refused deposit on an immediate use. Superseded 2026-12-19 by Product Specification D-03 (booking kept for retry until no-show, immediate use included; confirmed by the user, not a new PO approval). Earlier PO answer, no longer applied:** cancel the just-created immediate-use booking on refusal and release its reservation/quota immediately. A refused start against a future booking leaves that booking confirmed until its no-show deadline. Source: PR #125 comment 7698131072, recorded in `decisions.md`.
 
 **Q-07 Whose payment method holds the deposit.** Staff do not pay (ADR 0007), yet a PaymentIntent needs a PaymentMethod. Options: one configured test PaymentMethod per environment; one per department/organization. *Recommendation:* per environment in I4 (`pm_card_visa`), explicitly "test mode only". *Consequence:* nothing in production-like use exists; the real source of a payment method is a later decision.
 

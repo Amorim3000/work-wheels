@@ -133,8 +133,11 @@ class TripStartIT extends TripITSupport {
         assertThat(bookingStatus(booking)).isEqualTo("CONFIRMED");
         assertThat(STRIPE.fundsHeld()).isEmpty();
 
+        // Same Idempotency-Key: same booking, a new attempt, one deposit, no second booking.
         STRIPE.declining(false);
-        assertThat(start(booking, employee).status()).isEqualTo(201);
+        Answer retry = startNow("now-3", 30);
+        assertThat(retry.status()).as(retry.body()).isEqualTo(201);
+        assertThat(rows("SELECT id FROM booking WHERE subject=?", employee)).hasSize(1);
         assertThat(STRIPE.fundsHeld()).hasSize(1);
     }
 

@@ -262,11 +262,11 @@ test("employee starts immediate use with an idempotency key and sees the active 
   await expect(panel(page).getByRole("alert")).toContainText("was refused");
   await startNow.click();
   await expect(panel(page).getByText(/Vehicle WW-E2E-01/)).toBeVisible();
-  // Unknown outcome: same key. Definitive refusal: a new request, a new key.
+  // D-03: pending and refused both keep the booking, so all three attempts reuse one key.
   expect(observedKeys).toHaveLength(3);
   expect(observedKeys[0]).toMatch(/^[0-9a-f-]{36}$/i);
   expect(observedKeys[1]).toBe(observedKeys[0]);
-  expect(observedKeys[2]).not.toBe(observedKeys[0]);
+  expect(observedKeys[2]).toBe(observedKeys[0]);
   await accessible(page);
 });
 
