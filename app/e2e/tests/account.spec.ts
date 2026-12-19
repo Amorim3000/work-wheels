@@ -27,7 +27,7 @@ test('the primary navigation takes the person back from the account page to thei
   await openAccount(page);
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Fleet' }).click();
   await expect(page).toHaveURL(/\/app\/fleet$/);
-  await expect(page.getByRole('region', { name: 'Account' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Account', exact: true })).toHaveCount(0);
 });
 
 test('the user menu is the one control for account and sign out, and closes with Escape or a click elsewhere', async ({ page }) => {

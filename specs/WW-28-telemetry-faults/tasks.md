@@ -16,7 +16,7 @@
 
 ## Phase 1b — GPS position (R-4)
 - [x] T012 Optional `position` in the contract, parser, `VehicleObservation`; simulator sends it (`GPS=0` turns it off).
-- [x] T013 V26 migration (renumbered from V23 on 18 Dec, after the versions claimed by open PRs), conditional upsert keeps `position_since`; `LatestTelemetry.stationaryFor`.
+- [x] T013 V27 migration (renumbered after WW-87/88 merged with V24–V26), conditional upsert keeps `position_since`; `LatestTelemetry.stationaryFor`.
 - [x] T015 Review of #154: a gap longer than the BR5 limit restarts `position_since` (W28-D5); `LatestTelemetry.stationaryProofAt` for WW-118; tests for the gap, the exact limit, loss and reacquisition of the fix and the current jitter rule (W28-D4).
 - [x] T014 Unit, parser, simulator and PostgreSQL integration tests; Cucumber scenario with its `@TEST_` key.
 

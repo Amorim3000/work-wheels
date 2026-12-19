@@ -98,6 +98,40 @@ class TenantContextFilterTest {
         assertThat(scopeFor(oidc("nobody"), "ROLE_CLIENT_MANAGER")).isNull();
     }
 
+    @Test
+    void departmentUsageGetsTheClientManagersResolvedOrganization() throws Exception {
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new TestingAuthenticationToken(
+                                jwt(InMemoryMemberships.FLEET_AND_CLIENT_MANAGER),
+                                "n/a",
+                                List.of(new SimpleGrantedAuthority("ROLE_CLIENT_MANAGER"))));
+        var request = new MockHttpServletRequest("GET", "/api/v1/department-usage");
+        AtomicReference<Object> managedOrganization = new AtomicReference<>();
+
+        filter.doFilter(
+                request,
+                new MockHttpServletResponse(),
+                new MockFilterChain() {
+                    @Override
+                    public void doFilter(
+                            jakarta.servlet.ServletRequest request,
+                            jakarta.servlet.ServletResponse response) {
+                        managedOrganization.set(
+                                request.getAttribute(ReportingAccess.MANAGED_ORGANIZATION));
+                    }
+                });
+
+        assertThat(managedOrganization.get())
+                .isEqualTo(
+                        new InMemoryMemberships()
+                                .findBySubjectAndRole(
+                                        InMemoryMemberships.FLEET_AND_CLIENT_MANAGER,
+                                        Role.CLIENT_MANAGER)
+                                .orElseThrow()
+                                .organizationId());
+    }
+
     /**
      * Product rule: an account belongs to at most one client organization. If data ever says
      * otherwise, no tenant rows are visible.

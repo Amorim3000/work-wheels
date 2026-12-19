@@ -179,7 +179,8 @@ test.describe('on a desktop', () => {
     const rows = page.getByRole('main').getByRole('row');
     for (const [what, row] of [
       ['Activate', rows.filter({ hasText: inactive }).filter({ has: page.getByRole('button', { name: /^Activate / }) })],
-      ['Deactivate', rows.filter({ has: page.getByRole('button', { name: /^Deactivate / }) }).first()],
+      // Retire is offered only to available or in-maintenance vehicles; a reserved one (left by other specs) has no Retire.
+      ['Deactivate', rows.filter({ has: page.getByRole('button', { name: /^Deactivate / }) }).filter({ has: page.getByRole('button', { name: /^Retire / }) }).first()],
     ] as const) {
       await expect(row, `a row with ${what}`).toBeVisible();
       const buttons = await row.getByRole('button').all();

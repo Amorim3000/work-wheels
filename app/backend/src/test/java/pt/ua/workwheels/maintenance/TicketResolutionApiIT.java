@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetApi;
+import pt.ua.workwheels.fleet.api.MaintenanceChange;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventEntity;
 import pt.ua.workwheels.maintenance.adapter.persistence.TicketEventJpaRepository;
 import pt.ua.workwheels.maintenance.application.TicketKindEffects;
@@ -594,7 +595,8 @@ class TicketResolutionApiIT {
                                                         false,
                                                         List.of("E10")),
                                                 Instant.now());
-                                        fleetApi.markUnderMaintenanceUnlessInUse(vehicleId);
+                                        fleetApi.markUnderMaintenanceUnlessInUse(
+                                                vehicleId, new MaintenanceChange(null, null));
                                         telemetryHoldsTheFault.countDown();
                                         await(commitTelemetry);
                                         return null;

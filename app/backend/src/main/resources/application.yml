@@ -32,6 +32,18 @@ work-wheels:
   public-url: ${WW_PUBLIC_URL:http://localhost:3000}
   mail:
     from: ${WW_MAIL_FROM:Work Wheels <no-reply@workwheels.test>}
+  booking:
+    start-rate-limit:
+      requests: ${WW_TRIP_START_REQUEST_LIMIT:10}
+      window: ${WW_TRIP_START_REQUEST_WINDOW:PT60S}
+  billing:
+    # Stripe test mode only: a live key stops the start-up; without a key every start answers 503 PAYMENT_NOT_CONFIGURED.
+    # A host other than api.stripe.com is used only with stub: true, so the key never reaches an arbitrary server.
+    stub: ${WW_BILLING_STUB:false}
+    stripe:
+      secret-key: ${STRIPE_SECRET_KEY:}
+      base-url: ${STRIPE_BASE_URL:https://api.stripe.com}
+      deposit-payment-method: ${STRIPE_DEPOSIT_PAYMENT_METHOD:pm_card_visa}
   authentik:
     url: ${WW_AK_URL:http://localhost:9000}
     token: ${WW_AK_TOKEN:unset}

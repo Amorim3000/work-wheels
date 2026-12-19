@@ -1,0 +1,22 @@
+# Overlay of the isolated E2E stack (`make e2e`, `make up ENV=e2e`): the payment provider is the same stateful stub the
+# integration tests use (contract: specs/WW-87-start-use/contracts/stripe-usage-and-test-layers.md section 5).
+services:
+  stripe-stub:
+    profiles: ["app"]
+    image: maven:3.9-eclipse-temurin-21
+    command: ["java", "/stub/StripeStub.java", "12111"]
+    volumes:
+      - ./backend/src/test/java/pt/ua/workwheels/support/StripeStub.java:/stub/StripeStub.java:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/12111 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200'"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  backend:
+    environment:
+      STRIPE_SECRET_KEY: sk_test_e2e_stub
+      STRIPE_BASE_URL: http://stripe-stub:12111
+      WW_BILLING_STUB: "true"
+    depends_on:
+      stripe-stub:
+        condition: service_healthy

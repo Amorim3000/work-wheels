@@ -116,6 +116,49 @@ class OpenApiConfiguration {
                                     });
                         }
                     });
+            // WW-87/WW-88: trip start/read/end and immediate use use stable problem codes.
+            openApi.getPaths()
+                    .forEach((route, path) -> {
+                        if (route.startsWith("/api/v1/trips")
+                                || route.matches("/api/v1/bookings/[^/]+/trip")) {
+                            path.readOperations()
+                                    .forEach(operation -> {
+                                        operation
+                                                .getResponses()
+                                                .addApiResponse(
+                                                        "404",
+                                                        problem(
+                                                                "Not found or not visible (code TRIP_NOT_FOUND, BOOKING_NOT_FOUND, HUB_NOT_FOUND)"));
+                                        operation
+                                                .getResponses()
+                                                .addApiResponse(
+                                                        "409",
+                                                        problem(
+                                                                "Trip refusal or concurrent change (code START_WINDOW_NOT_OPEN, BOOKING_CANCELLED, BOOKING_RELEASED, ACCOUNT_DEACTIVATED, ACTIVE_TRIP_EXISTS, PAYMENT_REFUSED, PAYMENT_PENDING, VEHICLE_UNAVAILABLE, VEHICLE_BUSY, HUB_FULL, TRIP_NOT_ACTIVE, TRIP_COMPLETED_AT_OTHER_HUB)"));
+                                        operation
+                                                .getResponses()
+                                                .addApiResponse(
+                                                        "422",
+                                                        problem(
+                                                                "Invalid request (code VALIDATION_FAILED)"));
+                                        if (route.equals("/api/v1/trips")
+                                                || route.matches("/api/v1/bookings/[^/]+/trip")) {
+                                            operation
+                                                    .getResponses()
+                                                    .addApiResponse(
+                                                            "429",
+                                                            problem(
+                                                                    "Per-employee start request quota exceeded (code TOO_MANY_REQUESTS)"));
+                                        }
+                                        operation
+                                                .getResponses()
+                                                .addApiResponse(
+                                                        "503",
+                                                        problem(
+                                                                "Temporarily unavailable (code BOOKING_BUSY, PAYMENT_NOT_CONFIGURED)"));
+                                    });
+                        }
+                    });
             // WW-23: rules of use, quotas and vehicle types (contracts/rules-http-api.md).
             openApi.getPaths()
                     .forEach((route, path) -> {

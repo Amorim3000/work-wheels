@@ -30,6 +30,9 @@ public interface BookingStore {
 
     boolean hasVisibleOverlap(UUID vehicleId, BookingInterval blocked);
 
+    boolean hasVisibleOverlapExcept(
+            UUID vehicleId, BookingInterval blocked, UUID excludedBookingId);
+
     Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
             UUID organizationId, List<UUID> vehicleIds, BookingInterval blocked);
 
@@ -48,13 +51,18 @@ public interface BookingStore {
 
     boolean hasActiveTrip(String subject);
 
-    int cancelAllWithoutTrip(String subject, Instant now);
+    List<Booking> lockConfirmedForSubject(String subject);
+
+    int cancelConfirmed(UUID bookingId, Instant now);
 
     boolean hasUnfinishedBooking(UUID vehicleId, Instant now);
 
     Map<UUID, Integer> usageAt(UUID organizationId, Instant asOf);
 
     Optional<Booking> lockByIdForUpdate(UUID bookingId);
+
+    /** Frees counted quota on an early completed return without changing vehicle blocking time. */
+    int releaseQuotaAtReturn(UUID bookingId, Instant actualEnd);
 
     /** Locks current confirmed bookings of one vehicle in ascending booking id order. */
     List<Booking> lockConfirmedForVehicle(UUID organizationId, UUID vehicleId, Instant after);
