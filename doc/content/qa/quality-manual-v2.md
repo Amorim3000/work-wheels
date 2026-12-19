@@ -1,7 +1,7 @@
 # Work Wheels: quality manual (v2, I5)
 
 !!! note "Dated snapshot (v2, 2026-12-19): not the authority"
-    The current QA Manual is the Google Doc linked from the [information ownership](../development/information-ownership.md) page. This page is a one-way Markdown export of that document on 19 December 2026, made for search and review in the repository; the matching PDF is [`docs/TQS26-Quality-Manual-v2.pdf`](https://github.com/Amorim3000/work-wheels/blob/main/docs/TQS26-Quality-Manual-v2.pdf). Do not edit it as policy: change the Google Doc and export again. The [v1 snapshot](quality-manual.md) of 25 November stays unchanged because ADRs and older pages link to its sections.
+    The current QA Manual is the [Google Doc](https://docs.google.com/document/d/1pk6avKXwXixY2oFsnq31O88akmcvGH-KMkrFohSYmrk/edit), also linked from the [information ownership](../development/information-ownership.md) page. This page is a one-way Markdown export of that document on 19 December 2026, made for search and review in the repository; the matching PDF is [`docs/TQS26-Quality-Manual-v2.pdf`](https://github.com/Amorim3000/work-wheels/blob/main/docs/TQS26-Quality-Manual-v2.pdf). Do not edit it as policy: change the Google Doc and export again. The [v1 snapshot](quality-manual.md) of 25 November stays unchanged because ADRs and older pages link to its sections.
 
 *Afonso Santos, Nuno Costa, Francisco Correia*
 
