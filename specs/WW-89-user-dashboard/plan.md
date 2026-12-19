@@ -1,8 +1,8 @@
 # Implementation Plan: WW-89 — My trips and charges dashboard
 
-**Spec:** [spec.md](spec.md) | **Status:** Draft for approval (not approved) | **Written:** 2026-12-18, against the code of #162 at `f0273984` (branch `WW-87-88-implementation`, not on `main`) and WW-30 on `main`
+**Spec:** [spec.md](spec.md) | **Status:** Draft for approval (not approved) | **Written:** 2026-12-18, against the code of #162 at `f0273984` and WW-30 on `main`. **Rechecked:** 2026-12-19 against `main` at `2691e726`: every read in the table below is unchanged.
 
-Drafted by Claude Code at Nuno's request, so the plan is ready when the spec is approved. Implementation starts only after human approval of the spec and of this plan (QA Manual §2.3) and after #162 reaches `main`. WW-89 is not labelled critical, so the oracles need a review, not an independent design. Every #162 interface named below was read at `f0273984`; the plan follows the merged version if it changes.
+Drafted by Claude Code at Nuno's request, so the plan is ready when the spec is approved. Implementation starts only after human approval of the spec and of this plan (QA Manual §2.3); #162 is on `main`. WW-89 is not labelled critical, so the oracles need a review, not an independent design. Every interface named below was read at `f0273984` and again on `main` at `2691e726`; none changed.
 
 ## Approach
 
@@ -12,9 +12,9 @@ Two parts, so the first can ship without WW-118:
 1. **Active trip, upcoming bookings, history with "No charge"** (US1, US2.1 first bullet, US2.2, US2.4–US2.6, US3, US4). Until WW-118 lands, the charge read returns nothing, so every trip honestly reads "No charge" (spec, Depends on).
 2. **Charges** (US2.1 second bullet, US2.3). This needs the `OVERTIME` and `DEPOSIT_CAPTURE` operations of WW-118. Only the billing adapter of `TripCharges` changes.
 
-## What exists in #162 and what is added
+## What exists on `main` and what is added
 
-| Read | In #162 / `main` | Added for WW-89 | Owner |
+| Read | On `main` (`2691e726`) | Added for WW-89 | Owner |
 |---|---|---|---|
 | Active trip with `returnBy` and warnings | `booking.application.TripReadService.activeMine(subject)` returning `booking.api.TripView`, behind `GET /api/v1/trips/active`; `TripReads.activeTripOf` returns `TripFacts`, without `returnBy` or warnings | `TripReads.activeTripViewOf(String subject)` returning `Optional<TripView>`, delegating to `activeMine` (no timing rule repeated) | WW-89; Afonso reviews (booking) |
 | Completed history | `TripReads.historyOf(subject, cursorActualStart, cursorTripId, limit)`, which also returns `IN_PROGRESS` and `OVERDUE` | `TripReads.completedHistoryOf(subject, cursorActualStart, cursorTripId, limit)` with `status IN ('COMPLETED','RECOVERED')` in SQL before the limit, keyset `(actual_start DESC, id DESC)` | WW-89 (Francisco's point; the `historyOf` fix itself is Afonso's) |

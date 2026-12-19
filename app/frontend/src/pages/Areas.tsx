@@ -20,6 +20,7 @@ import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
 import { FaultReportForm } from "./FaultReport";
+import { MyMobility } from "./MyMobility";
 
 interface Org {
   id: string;
@@ -467,7 +468,7 @@ export function EmployeeArea() {
   return (
     <>
       <h1>My mobility</h1>
-      <Stats path="/api/v1/demo/employee" title="Available vehicles" />
+      <MyMobility />
       <Availability onBook={setPrefill} />
       <Bookings prefill={prefill} />
       <Trips />

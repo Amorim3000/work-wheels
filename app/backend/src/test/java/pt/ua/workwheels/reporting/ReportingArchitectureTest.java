@@ -65,7 +65,13 @@ class ReportingArchitectureTest {
                             "pt.ua.workwheels.telemetry.domain..",
                             "pt.ua.workwheels.telemetry.application..",
                             "pt.ua.workwheels.telemetry.adapter..",
-                            "pt.ua.workwheels.organization");
+                            "pt.ua.workwheels.organization",
+                            "pt.ua.workwheels.booking.domain..",
+                            "pt.ua.workwheels.booking.application..",
+                            "pt.ua.workwheels.booking.adapter..",
+                            "pt.ua.workwheels.billing.domain..",
+                            "pt.ua.workwheels.billing.application..",
+                            "pt.ua.workwheels.billing.adapter..");
 
     /** Read-only: the interfaces that carry writes or system-scope operations are off limits. */
     @ArchTest
