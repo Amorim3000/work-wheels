@@ -121,6 +121,11 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.GET, "/api/v1/demo/technician")
                 .hasRole("TECHNICIAN")
+                // WW-90 business KPIs: the client manager's own organization only.
+                .requestMatchers(HttpMethod.GET, "/api/v1/business-kpis")
+                .hasRole("CLIENT_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/business-kpis")
+                .hasRole("CLIENT_MANAGER")
                 // WW-24 department usage is backed by WW-87/WW-88 completed-trip facts.
                 .requestMatchers(HttpMethod.GET, "/api/v1/department-usage")
                 .hasRole("CLIENT_MANAGER")

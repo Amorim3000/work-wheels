@@ -195,10 +195,11 @@ final class RouteRegistry {
                             .answers(404, "BOOKING_NOT_FOUND"),
                     route("POST", "/api/v1/trips", EMPLOYEE).answers(422, "VALIDATION_FAILED"),
                     route("GET", "/api/v1/trips/active", EMPLOYEE).answers(204, null),
-                    route("GET", "/api/v1/trips/{tripId}", EMPLOYEE)
-                            .answers(404, "TRIP_NOT_FOUND"),
+                    route("GET", "/api/v1/trips/{tripId}", EMPLOYEE).answers(404, "TRIP_NOT_FOUND"),
                     route("POST", "/api/v1/trips/{tripId}/end", EMPLOYEE)
                             .answers(422, "VALIDATION_FAILED"),
+                    // WW-90 FR-001
+                    route("GET", "/api/v1/business-kpis", CLIENT_MANAGER),
                     // WW-24 department-usage-api.md
                     route("GET", "/api/v1/department-usage", CLIENT_MANAGER),
                     // WW-117 FR-009 (Jira AC4), baseline FR-M3: the admin monitors platform health

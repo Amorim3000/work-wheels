@@ -8,6 +8,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -98,15 +100,16 @@ class TenantContextFilterTest {
         assertThat(scopeFor(oidc("nobody"), "ROLE_CLIENT_MANAGER")).isNull();
     }
 
-    @Test
-    void departmentUsageGetsTheClientManagersResolvedOrganization() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/department-usage", "/api/v1/business-kpis"})
+    void clientManagerReportsGetTheResolvedOrganization(String route) throws Exception {
         SecurityContextHolder.getContext()
                 .setAuthentication(
                         new TestingAuthenticationToken(
                                 jwt(InMemoryMemberships.FLEET_AND_CLIENT_MANAGER),
                                 "n/a",
                                 List.of(new SimpleGrantedAuthority("ROLE_CLIENT_MANAGER"))));
-        var request = new MockHttpServletRequest("GET", "/api/v1/department-usage");
+        var request = new MockHttpServletRequest("GET", route);
         AtomicReference<Object> managedOrganization = new AtomicReference<>();
 
         filter.doFilter(

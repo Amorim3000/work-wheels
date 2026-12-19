@@ -9,10 +9,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.fleet.api.FleetInventoryQuery;
+import pt.ua.workwheels.fleet.api.VehicleLifecycleHistory;
+import pt.ua.workwheels.maintenance.api.RepairTimes;
 import pt.ua.workwheels.maintenance.api.TicketSummaryQuery;
 import pt.ua.workwheels.organization.api.ClientDirectory;
 import pt.ua.workwheels.organization.api.DepartmentQuery;
 import pt.ua.workwheels.organization.api.DepartmentQuotaQuery;
+import pt.ua.workwheels.reporting.application.BusinessKpiQuery;
 import pt.ua.workwheels.reporting.application.DepartmentUsageQuery;
 import pt.ua.workwheels.reporting.application.FleetDashboardService;
 import pt.ua.workwheels.reporting.domain.CompletedTripSource;
@@ -20,7 +23,7 @@ import pt.ua.workwheels.reporting.domain.QuotaUsageSource;
 import pt.ua.workwheels.reporting.domain.ShortagePolicy;
 
 @Configuration
-@EnableConfigurationProperties(ReportingProperties.class)
+@EnableConfigurationProperties({ReportingProperties.class, BusinessKpiProperties.class})
 class ReportingConfiguration {
     /** A negative threshold stops the application at startup. */
     @Bean
@@ -54,6 +57,23 @@ class ReportingConfiguration {
             PlatformTransactionManager transactions) {
         return new DepartmentUsageQuery(
                 departments, quotas, usage, trips, clock, snapshot(transactions));
+    }
+
+    /** WW-90: decisions still open with the Product Owner come from configuration. */
+    @Bean
+    BusinessKpiQuery businessKpiQuery(
+            VehicleLifecycleHistory history,
+            RepairTimes repairs,
+            Clock clock,
+            PlatformTransactionManager transactions,
+            BusinessKpiProperties properties) {
+        return new BusinessKpiQuery(
+                history,
+                repairs,
+                clock,
+                snapshot(transactions),
+                properties.availabilityRule(),
+                properties.tripsRecordedSince());
     }
 
     /**

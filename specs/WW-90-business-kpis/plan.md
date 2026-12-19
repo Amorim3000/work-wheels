@@ -22,14 +22,17 @@ The answers to the open questions change one place each, so they do not block th
 |---|---|---|---|
 | Q-01 "time available" | A: literal `AVAILABLE` | `BusinessKpis.AvailabilityRule.LITERAL`: count only `AVAILABLE` intervals | the fixture expects 83.3 % |
 | | B: serviceable (active, not `MAINTENANCE`) | `AvailabilityRule.SERVICEABLE`, plus ADR 0013 amended (team) | the fixture expects 91.7 % |
-| Q-02 utilization before trips | A: history; "unavailable" until trips ship | `BusinessKpiQuery` marks utilization and uses per day unavailable when the period has no `IN_USE` interval and trips are not deployed (a feature flag removed when #162 merges) | a Cucumber row for "unavailable (trips not recorded yet)" |
+| Q-02 utilization before trips | A: history; "unavailable" for a period that starts before trip recording | `BusinessKpiQuery` marks utilization and uses per day unavailable when `from` is before the configured `tripRecordingSince` instant (FR-006); no feature flag | a Cucumber row for "trips not recorded before <date>" and one for a real 0 after it |
 | | B: trips module | `reporting` reads `booking.api.TripReads` for those two KPIs | a consistency IT: trip count equals the `IN_USE` entries |
 | Q-03 target | A: per organization | migration: `use_rules.availability_target_percent` (nullable, default from the PO); `UseRulesApi` getter; WW-23 form field | an IT reads the default and an organization's value |
 | | B: global | `RuleDefaults.AVAILABILITY_TARGET_PERCENT`; no migration | a unit test reads the constant |
 | | C: none | the tile shows no target | none |
 | Q-05 MTTR | resolved / opened | the `RepairTimes` query filters on the `RESOLVED` or the `OPENED` event | the fixture row for a repair that crosses the period edge |
 
-#162 may merge before the PO answers Q-02. In that case, option A's "unavailable" branch is not needed, and only the history path is built.
+#162 merged on 19 Dec, before the PO answered Q-02. Two parts of Q-02 are now separate:
+
+- **Source of the trip KPIs (still open).** The plan builds the lifecycle-history reader (option A), which Francisco recommends (19 Dec, #175) with a consistency test against the trip records. If the reviewer chooses the trip records (option B) instead, `BusinessKpiQuery` reads `CompletedTripSource` for utilization and uses per day; the formulas, the fixture and the oracle do not change, only the adapter. Nothing in the source is built before Q-02 is answered.
+- **Periods before trip recording.** The feature flag for "trips not deployed" is no longer needed. In its place, a period that starts before `tripRecordingSince` shows utilization and uses per day as unavailable, never 0 (FR-006). The PO owns this rule (Q-02); the proposal follows Francisco's review.
 
 ## Module boundaries
 
