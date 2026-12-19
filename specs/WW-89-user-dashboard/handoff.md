@@ -15,9 +15,9 @@ The spec and plan are **not approved** (QA Manual §2.3; tasks T003 and T004 are
   - billing: `billing.api.TripCharges.summaryOf`, one query per page, `OVERTIME` and `DEPOSIT_CAPTURE` only.
   - reporting: `MobilityQuery`, the pure `ChargeLine` rule, the HMAC cursor `MobilityCursors` (key `work-wheels.reporting.cursor-key`, random per start when unset), `GET /api/v1/me/mobility` and `GET /api/v1/me/trips?cursor=` (`EMPLOYEE` only, 400 `INVALID_CURSOR`).
   - frontend: `MyMobility` replaces the "Available vehicles" placeholder in `/app/employee`; `mobilityFormat.ts`.
+  - Xray Tests WW-267 to WW-272 (T005) and `features/reporting/my-mobility.feature` tagged with them.
   - tests: `MyMobilityIT`, `MobilityCursorsTest`, `ChargeLineTest`, `mobilityFormat.test.ts`, `app/e2e/tests/my-mobility.spec.ts`; route rows in `RouteRegistry`; `ReportingArchitectureTest` now also forbids booking and billing internals.
 - **Left out:**
-  - Cucumber `@REQ_WW-89` scenarios: they need the per-criterion Xray keys (T005, a human task); the Xray workflow guard refuses scenarios without `@TEST_` tags.
   - T021 (acceptance of real WW-118 charges), T031 (k6 SLO5).
   - ADR 0012 and `completed-trip-facts.md` amendments (T006, team).
 - **Choices for the reviewer (also in the AI log, §20):**
@@ -34,7 +34,9 @@ The spec and plan are **not approved** (QA Manual §2.3; tasks T003 and T004 are
 | unit: `ChargeLineTest`, `MobilityCursorsTest`, `TripQueryServiceTest`, the ArchUnit suites | PASS |
 | `npm test` and `npm run build` (frontend) | PASS 321/321; build OK |
 | `npx playwright test --list tests/my-mobility.spec.ts` | 3 tests listed (parses) |
-| full `./mvnw verify` | VERIFY_RESULT |
+| full `./mvnw verify` (other Maven runs sharing the machine) | unit 1418/1418; integration and Cucumber 3536/3537: one failure in `TripDeadlineRaceIT` (not WW-89 code), which then passed alone twice (8/8); AI log W89-F-06 |
+| `./mvnw verify -Dit.test=AcceptanceIT -Dcucumber.filter.tags=@REQ_WW-89` (`features/reporting/my-mobility.feature`, real start and end of a trip) | PASS 5/5 |
+| `npm run lint` (frontend) | PASS |
 | `make e2e` | E2E_RESULT |
 
 Negative controls (each applied, run with `MyMobilityIT`, then reverted; `git diff` confirmed the revert):

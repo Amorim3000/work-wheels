@@ -70,7 +70,7 @@ public class TripSteps {
         this.hubs = new HubFixtures(jdbc, tx);
     }
 
-    @After("@REQ_WW-87 or @REQ_WW-88")
+    @After("@REQ_WW-87 or @REQ_WW-88 or @REQ_WW-89")
     public void removePayments() {
         CucumberSpringConfiguration.STRIPE.reset();
         if (org == null) return;

@@ -7,7 +7,7 @@
 - [x] T002 Plan and tasks drafted against #162 at `f0273984`.
 - [ ] T003 [HUMAN, PO] Approve the spec and this plan; update Jira AC2 for the kept deposit (contradiction in the spec).
 - [ ] T004 [HUMAN, Afonso] Answer Q-01 (one combined read) and Q-05 (`booking.api.MyBookings`).
-- [ ] T005 [HUMAN] Split the umbrella Xray Test WW-96 into the per-criterion Tests of the spec and add the keys here.
+- [x] T005 [HUMAN] Split the umbrella Xray Test WW-96 into the per-criterion Tests of the spec and add the keys here. Done 19 Dec at Nuno's request: WW-267 (AC1), WW-268 (AC2), WW-269 (AC3), WW-270 (AC4), WW-271 (AC5), WW-272 (AC6), linked to WW-89.
 - [ ] T006 [HUMAN, team] Amend ADR 0012 and `completed-trip-facts.md` for the kept deposit (FR-005).
 - [x] T007 Wait for #162 on `main`. Merged; spec and plan rechecked against `main` at `2691e726` on 19 Dec.
 
