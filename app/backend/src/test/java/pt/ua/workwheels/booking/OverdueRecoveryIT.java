@@ -2,6 +2,7 @@ package pt.ua.workwheels.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.sql.Timestamp;
@@ -288,6 +289,31 @@ class OverdueRecoveryIT extends TripITSupport {
         // The job does not open a second ticket for a trip that already had one.
         job.runOnce();
         assertThat(recoveryTickets(trip)).hasSize(1);
+    }
+
+    @Test
+    void theOperatorListCarriesTheTripOfTheRecoveryTicket() throws Exception {
+        Started trip = started();
+        toPlannedEndPlus(40);
+        job.runOnce();
+        String manager = organizations.member(OPERATOR, FLEET_OPERATIONS, Role.FLEET_MANAGER);
+        MockHttpServletResponse list =
+                mvc.perform(
+                                get("/api/v1/tickets")
+                                        .header(
+                                                HttpHeaders.AUTHORIZATION,
+                                                "Bearer "
+                                                        + TestTokens.token(
+                                                                manager,
+                                                                "work-wheels-fleet-manager")))
+                        .andReturn()
+                        .getResponse();
+        assertThat(list.getStatus()).as(list.getContentAsString()).isEqualTo(200);
+        List<String> trips =
+                com.jayway.jsonpath.JsonPath.read(
+                        list.getContentAsString(),
+                        "$[?(@.vehicleId=='" + trip.vehicle() + "' && @.kind=='RECOVERY')].tripId");
+        assertThat(trips).containsExactly(trip.id());
     }
 
     // ---- slice 3: closure by the operator ------------------------------------------------------

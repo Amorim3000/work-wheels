@@ -2,15 +2,11 @@ import { useState } from "react";
 import { api, ApiError } from "../api";
 
 /**
- * WW-118 T035: the overdue job opens a RECOVERY ticket whose description names the trip
- * ("Overdue trip <id>: recover the vehicle from the user.", SystemMaintenanceApi). The ticket list does not
- * carry the trip id yet, so it is read from that fixed text; a ticket opened by hand has none and shows no action.
+ * WW-118 T035: the overdue job opens a RECOVERY ticket linked to its trip; the ticket list carries that trip as
+ * `tripId` (stable correlation, Francisco's review of #181). A ticket opened by hand has none and shows no action.
  */
-const OVERDUE_TRIP = /^Overdue trip ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):/i;
-
-export function recoveryTripId(kind: string, description: string): string | null {
-  if (kind !== "RECOVERY") return null;
-  return OVERDUE_TRIP.exec(description)?.[1] ?? null;
+export function recoveryTripId(kind: string, tripId: string | null | undefined): string | null {
+  return kind === "RECOVERY" && tripId ? tripId : null;
 }
 
 export function recoveryErrorMessage(code: string | undefined): string {

@@ -20,6 +20,9 @@ public interface RecoveryTicketStore {
      */
     void link(UUID ticketId, UUID tripId);
 
+    /** WW-118: the trip each of these tickets is linked to, for the ones that have one. */
+    java.util.Map<UUID, UUID> tripsOf(java.util.Collection<UUID> ticketIds);
+
     /**
      * The first REPAIR ticket opened by {@code reporter} for the vehicle at or after {@code from}
      * (the WW-32 fault report of the trip's user, whose {@code created_by} is the reporter).

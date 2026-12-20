@@ -55,6 +55,7 @@ public class TicketService implements TicketSummaryQuery {
     private final Clock clock;
     private final SlaPolicy sla;
     private final double nearDeadlineFraction;
+    private final RecoveryTicketStore recoveries;
 
     public TicketService(
             TicketRepository tickets,
@@ -63,6 +64,19 @@ public class TicketService implements TicketSummaryQuery {
             Clock clock,
             SlaPolicy sla,
             double nearDeadlineFraction) {
+        this(tickets, fleet, memberships, clock, sla, nearDeadlineFraction, null);
+    }
+
+    /** With {@code recoveries}, each view carries the overdue trip of its recovery ticket. */
+    public TicketService(
+            TicketRepository tickets,
+            FleetApi fleet,
+            MembershipService memberships,
+            Clock clock,
+            SlaPolicy sla,
+            double nearDeadlineFraction,
+            RecoveryTicketStore recoveries) {
+        this.recoveries = recoveries;
         this.tickets = tickets;
         this.fleet = fleet;
         this.memberships = memberships;
@@ -164,12 +178,14 @@ public class TicketService implements TicketSummaryQuery {
         List<Ticket> unresolved = new ArrayList<>(tickets.findAllUnresolved());
         unresolved.sort(TicketOrder.forTechnician());
         Map<UUID, String> identifiers = new HashMap<>();
+        Map<UUID, UUID> trips = tripsOf(unresolved.stream().map(Ticket::id).toList());
         return unresolved.stream()
                 .map(t ->
                         viewOf(
                                 t,
                                 identifiers.computeIfAbsent(t.vehicleId(), this::identifierOf),
-                                now))
+                                now,
+                                trips.get(t.id())))
                 .toList();
     }
 
@@ -179,12 +195,20 @@ public class TicketService implements TicketSummaryQuery {
      * highlight as {@link #listUnresolved()}.
      */
     public TicketView view(Ticket ticket) {
-        return viewOf(ticket, identifierOf(ticket.vehicleId()), clock.instant());
+        return viewOf(
+                ticket,
+                identifierOf(ticket.vehicleId()),
+                clock.instant(),
+                tripsOf(List.of(ticket.id())).get(ticket.id()));
     }
 
-    private TicketView viewOf(Ticket t, String identifier, Instant now) {
+    private Map<UUID, UUID> tripsOf(List<UUID> ticketIds) {
+        return recoveries == null || ticketIds.isEmpty() ? Map.of() : recoveries.tripsOf(ticketIds);
+    }
+
+    private TicketView viewOf(Ticket t, String identifier, Instant now, UUID tripId) {
         return new TicketView(
-                t, identifier, Duration.between(now, t.deadline()), isNearDeadline(t, now));
+                t, identifier, Duration.between(now, t.deadline()), isNearDeadline(t, now), tripId);
     }
 
     private String identifierOf(UUID vehicleId) {

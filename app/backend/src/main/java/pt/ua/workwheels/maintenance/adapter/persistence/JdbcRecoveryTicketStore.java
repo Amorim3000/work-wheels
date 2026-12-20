@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import pt.ua.workwheels.maintenance.application.RecoveryTicketStore;
 
 @Repository
@@ -43,6 +44,21 @@ class JdbcRecoveryTicketStore implements RecoveryTicketStore {
                 .param(tripId)
                 .query(UUID.class)
                 .optional();
+    }
+
+    /** Read in the caller's scope; its own read-only transaction when the caller has none. */
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<UUID, UUID> tripsOf(java.util.Collection<UUID> ticketIds) {
+        java.util.Map<UUID, UUID> trips = new java.util.HashMap<>();
+        if (ticketIds.isEmpty()) return trips;
+        jdbc.sql(
+                        "SELECT id, trip_id FROM maintenance_ticket WHERE id = ANY(?) AND trip_id IS NOT NULL")
+                .param(ticketIds.toArray(new UUID[0]))
+                .query((rs, n) ->
+                        trips.put(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)))
+                .list();
+        return trips;
     }
 
     @Override

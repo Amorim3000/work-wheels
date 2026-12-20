@@ -35,6 +35,8 @@ interface Ticket {
   nearDeadline: boolean | null;
   version: number;
   outcome?: string;
+  /** WW-118: the overdue trip of a recovery ticket opened by the overdue job. */
+  tripId?: string | null;
 }
 interface Vehicle {
   id: string;
@@ -369,7 +371,7 @@ function TicketRow({
   const [assigning, setAssigning] = useState(false);
   const assignable = ticket.status === "OPEN" || ticket.status === "ASSIGNED";
   const name = rowName(ticket.vehicleIdentifier ?? ticket.vehicleId, ticket.kind, ticket.faultCategory);
-  const overdueTrip = recoveryTripId(ticket.kind, ticket.description);
+  const overdueTrip = recoveryTripId(ticket.kind, ticket.tripId);
 
   async function assign() {
     if (assigning) return;

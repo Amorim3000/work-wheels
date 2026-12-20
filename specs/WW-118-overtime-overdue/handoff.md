@@ -19,7 +19,6 @@ Format: [qa/handoff-contract.md](../../qa/handoff-contract.md). Facts only. The 
   - frontend: closure from the recovery ticket.
 - **Left out:**
   - T043 (Stripe test-mode run, human);
-  - a `tripId` field in the ticket response;
   - evaluating S at the moment of the return.
 
 ## 2. Verification (commands as run, 19 Dec, local)

@@ -13,7 +13,7 @@ async function withRecoveryTicket(page: Page) {
   await page.route('**/api/v1/tickets', (r) => (r.request().method() === 'GET'
     ? r.fulfill({ json: [{ id: '11111111-1111-1111-1111-111111111111', vehicleId: '22222222-2222-2222-2222-222222222222',
         vehicleIdentifier: 'E2E-OVERDUE', kind: 'RECOVERY', priority: 'P1', blocking: true, faultCategory: 'RECOVERY',
-        description: `Overdue trip ${TRIP}: recover the vehicle from the user.`, status: 'OPEN', assignee: null,
+        description: `Overdue trip ${TRIP}: recover the vehicle from the user.`, status: 'OPEN', assignee: null, tripId: TRIP,
         createdAt: new Date(now - 600_000).toISOString(), deadline: new Date(now + 4 * 3600_000).toISOString(),
         timeLeftSeconds: 14_000, nearDeadline: false, version: 0 }] })
     : r.continue()));

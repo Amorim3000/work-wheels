@@ -58,9 +58,9 @@
   - Negative control: when the saved intent is ignored, a trip is charged twice and the test fails.
   - The run found W118-F-09.
 - **T035:**
-  - the ticket list does not carry the trip id yet, so the screen reads it from the fixed description the overdue job writes (`recoveryTripId`);
+  - the ticket list carries the overdue trip as `tripId` (from `maintenance_ticket.trip_id`), and the screen uses it. Until 20 Dec the screen parsed the trip from the ticket description; the field replaced that, after Francisco's review of #181;
   - the e2e stubs the list and the closure at the network edge, and the real closure is covered by `OverdueRecoveryIT` and Cucumber;
-  - a `tripId` field in the ticket response would remove this coupling.
+  - `OverdueRecoveryIT.theOperatorListCarriesTheTripOfTheRecoveryTicket` checks the field.
 - **T031:** no separate fleet IT. `recoverFromTrip` is covered by `VehicleHubTest` and `OverdueRecoveryIT` (MAINTENANCE, no hub, repeat).
 - **Not done:**
   - T043 (Stripe test mode, human);
