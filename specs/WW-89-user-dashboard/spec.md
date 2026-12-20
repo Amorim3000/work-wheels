@@ -43,9 +43,9 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
 
 1. *(Jira AC2)* **Given** past trips, **Then** each one shows its start and end hubs and times, and its charges:
    - "No charge", when there is neither an overtime charge nor a kept deposit;
-   - the overtime amount and the department billed, for example "€4.00, billed to Logistics" (Q-03).
+   - the overtime amount due and the department billed, with its payment state (PO, W89-F-05, 20 Dec): "Overtime €4.00, paid, billed to Logistics", "…, payment in progress, …" while the provider has not confirmed it, or "…, payment failed, …" when the provider refused it (terminal, never shown as paid or in progress) (Q-03).
 2. *(Jira AC2, ADR 0012)* **Given** any trip, **Then** the deposit hold and its release are **never** shown.
-3. *(PO, Q-02, 2026-12-17)* **Given** a trip whose deposit was **actually captured** (WW-118, vehicle not returned), **Then** it shows "Deposit kept, €X, billed to <department>", **and** the overtime line too when there is one. A capture that is still pending or has failed is **never** shown as kept: it reads "Deposit capture in progress".
+3. *(PO, Q-02, 2026-12-17)* **Given** a trip whose deposit was **actually captured** (WW-118, vehicle not returned), **Then** it shows "Deposit kept, €X, billed to <department>", **and** the overtime line too when there is one. A capture that is still pending is **never** shown as kept: it reads "Deposit capture in progress". A capture that failed (terminal) kept no deposit and is not shown (PO, W89-F-05, 20 Dec).
 4. *(Jira AC6)* **Given** more trips than a page holds, **Then** the history is newest first, by actual start, and the next page continues without repeating or skipping any trip, even when a new trip ends in between (cursor, not offset).
 5. **Given** a `RECOVERED` trip (closed by the operator, WW-118), **Then** it is listed with "Closed by the operator" instead of an end hub, and its charges follow scenarios 1 to 3.
 6. **Given** a trip that is still `IN_PROGRESS` or `OVERDUE`, **Then** it is not in the history (it is the active trip, US1).
@@ -63,8 +63,8 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
 ## Edge cases
 
 - **Department transfer (BR19, PO Q-03, 2026-12-17):** the label names the department of the trip's booking, which is the one billed, never my current department after a transfer.
-- **Overtime still being sent to Stripe** (ledger row `PENDING`): the line shows the amount, because the ledger row is the record of the charge to the department (WW-118 FR-002). The provider state is not shown (`TripView`: "provider data never appear here").
-- **Deposit capture still pending or failed:** never shown as kept (Francisco, review of #160). It reads "Deposit capture in progress" until the capture succeeds; a capture that is abandoned shows nothing.
+- **Overtime payment states (PO, W89-F-05, 20 Dec):** the line always shows the amount due, because the ledger row is the record of the charge to the department (WW-118 FR-002). `SUCCEEDED` reads "paid", `PENDING` "payment in progress", and `FAILED`, which is terminal in WW-118, "payment failed".
+- **Deposit capture states:** never shown as kept before the provider confirms it (Francisco, review of #160). `PENDING` reads "Deposit capture in progress"; `FAILED` (terminal) and `CLOSED` (abandoned) show nothing, because no deposit was kept.
 - **"No charge"** is shown only when the trip has neither an `OVERTIME` operation nor a `DEPOSIT_CAPTURE` operation. A trip with 0 blocks has no `OVERTIME` row (WW-118 FR-002).
 - **A hub deleted or renamed later:** the hub name is read at display time. A missing hub shows "Unknown hub", as the technician list already does for an unknown location.
 - **Clock skew:** elapsed time is computed from the server's `actualStart` and the browser clock. The server's `returnBy` is the authority for the deadline.
@@ -76,13 +76,13 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
   - `booking.api.TripReads.activeTripOf`, returning the `TripView` of WW-88 with `returnBy` and the warnings (reporting reuses them and does not repeat the WW-88 timing rules; `TripFacts` does not carry them);
   - a **completed history** read, `TripReads.completedHistoryOf(subject, cursor, limit)`, with `COMPLETED` and `RECOVERED` trips only, filtered **in SQL before the limit**. The `historyOf` in #162 also returns `IN_PROGRESS` and `OVERDUE` trips, so filtering after the page would give short or empty pages (Francisco, review of #160);
   - a booking read of the subject's upcoming bookings, to be added to `booking.api` because WW-30's list is a controller, not an `api` (Q-05);
-  - a new billing read, `billing.api.TripCharges.summaryOf(Collection<UUID> tripIds)`, **batched** (one query per page), that returns per trip the `OVERTIME` amount and the `DEPOSIT_CAPTURE` amount with its state (`SUCCEEDED`, or pending or failed). Holds and releases are never returned (WW-118/WW-89);
+  - a new billing read, `billing.api.TripCharges.summaryOf(Collection<UUID> tripIds)`, **batched** (one query per page), that returns per trip the `OVERTIME` amount with its payment state (paid, in progress, failed) and the `DEPOSIT_CAPTURE` amount with its state (kept when `SUCCEEDED`, in progress when `PENDING`; a `FAILED` capture is not returned) (PO, W89-F-05, 20 Dec). Holds and releases are never returned (WW-118/WW-89);
   - the billed department's name, by the department id of the trip's booking, through `organization.api`;
   - hub names through `organization.api`.
 - **FR-003** The owner is always the authenticated subject, never a parameter, and every query keeps the existing owner and tenant filters (RLS). The cursor is opaque: actual start, trip id, and the subject and organization it was issued for, signed with an HMAC by the server. A cursor that fails the signature, or was issued for another subject or organization, gives **400** (problem+json) and no data. The cursor is only a position: even if it were forged, the query still filters by the caller.
 - **FR-003a** Pagination under concurrent changes: keyset on `(actual_start DESC, id DESC)`, both immutable. A user has at most one active trip at a time (unique index `uq_trip_active_subject`, `V25__one_active_trip_per_subject.sql`), so a trip that completes while I page through started after every trip already in my history: it appears at the top, never between pages. Walking the pages therefore never repeats or skips a trip.
 - **FR-004** Page size 20, newest first by `actual_start DESC, id DESC` (the order of `historyOf`).
-- **FR-005** The charges come **only** from the `OVERTIME` and `DEPOSIT_CAPTURE` operations of the trip (PO, Q-02 B). Holds and releases are never read for this page. ADR 0012 ("always shows charges, minimally") and `completed-trip-facts.md` must be amended to say that an actually captured deposit is shown; owner of the ADR change: the team, on the PO's decision.
+- **FR-005** The charges come **only** from the `OVERTIME` and `DEPOSIT_CAPTURE` operations of the trip (PO, Q-02 B). Holds and releases are never read for this page. ADR 0012 ("always shows charges, minimally") and `completed-trip-facts.md` now say that an actually captured deposit is shown (amended 20 Dec, at the PO's request of 19 Dec in #175).
 - **FR-006** UI:
   - the employee area replaces today's "Available vehicles" placeholder;
   - phone first; state is shown by text and not by colour alone;
@@ -97,7 +97,7 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
 - **SC-001** Every AC holds in API tests and in Playwright with axe, on the independent fixture.
 - **SC-002** The privacy test: with three users' data loaded, every response contains only the caller's trips and bookings, including when the request carries a cursor from someone else.
 - **SC-003** Pagination property: for any number of trips and any page size, walking every page returns each trip exactly once, newest first, even with trips completed between pages.
-- **SC-005** A pending or failed deposit capture is never shown as "Deposit kept"; a trip with both a kept deposit and overtime shows both.
+- **SC-005** A pending or failed deposit capture is never shown as "Deposit kept"; a failed overtime payment is never shown as paid or in progress; a trip with both a kept deposit and overtime shows both.
 - **SC-004** SLO5 as above, in WW-84.
 
 ## Proposed Xray Tests

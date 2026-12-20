@@ -34,12 +34,12 @@ Slice 1 is useful on its own, because WW-89 can show the charge. If time runs sh
 
 ## Data
 
-One migration, `V28` (the last on `main` is `V27__telemetry_position.sql`; renumber if another migration lands first):
+One migration, `V30__overdue_recovery.sql` (merge order agreed in the review of 20 Dec: V28 is WW-90 #179, V29 is WW-28 #180, V30 is this story #181):
 - `trip.overtime_stopped_at timestamptz NULL`, written once (FR-004a).
-- ~~`trip.deposit_outcome`~~ Replaced in implementation by `uq_ledger_deposit_outcome`, a partial unique index on `ledger_entry (trip_id)` for `DEPOSIT_RELEASE` and `DEPOSIT_CAPTURE`: a second outcome of the other kind is refused (SC-007, Francisco's point 3). Confirmed by the PO in the review of 20 Dec (W118-F-05).
-- `ticket_report` (review of 20 Dec, R-4/Q-05): a deduplicated fault report of the trip's user, with RLS following its ticket.
+- Exclusive deposit outcome: a partial unique index `uq_ledger_deposit_outcome` on `ledger_entry (trip_id)` for `DEPOSIT_RELEASE` and `DEPOSIT_CAPTURE`, so the ledger refuses a second outcome of the other kind (SC-007, Francisco's point 3). It replaced the first draft's `trip.deposit_outcome` column; the PO confirmed it on 20 Dec (W118-F-05).
+- `ticket_report`: a user's fault report deduplicated into another reporter's unresolved ticket, so R-4 and Q-05 still see that this user reported the fault (review of #181, 20 Dec).
 - `maintenance_ticket.trip_id uuid NULL` with a unique partial index on unresolved `RECOVERY` tickets per trip. This correlates the ticket to the trip (FR-005). The existing per-vehicle-and-category uniqueness of WW-116 still applies.
-- RLS: the new columns inherit the policies of their tables; `ticket_report` follows its ticket like `ticket_event`.
+- RLS: the new columns inherit the policies of their tables; `ticket_report` follows its ticket, like `ticket_event`.
 
 ## Module boundaries and lock order
 
