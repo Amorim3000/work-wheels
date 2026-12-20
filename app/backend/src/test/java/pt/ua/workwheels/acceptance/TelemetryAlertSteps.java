@@ -27,7 +27,7 @@ import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 /**
  * WW-28 AC6 (Test WW-171). Readings go through the real ingestion port; the alerts are read through
  * the API as a fleet manager. Each scenario names its vehicles; the real identifiers are unique per
- * run. Thresholds are the defaults, the owner's proposal pending the PO (W28-D3).
+ * run. Thresholds are the defaults, approved by the PO on 2026-12-20 (W28-D3).
  */
 public class TelemetryAlertSteps {
     private static final String ALERTS = "/api/v1/telemetry-alerts";

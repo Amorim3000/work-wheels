@@ -155,17 +155,28 @@ class TripStartIT extends TripITSupport {
 
     @Test
     void paymentFinishingAfterBookingEndRefusesAndReleasesTheHold() throws Exception {
-        UUID booking = booking(employee, vehicle, CLOCK.instant().minus(Duration.ofMinutes(9)).minusSeconds(59));
+        UUID booking =
+                booking(
+                        employee,
+                        vehicle,
+                        CLOCK.instant().minus(Duration.ofMinutes(9)).minusSeconds(59));
         organizations.system(() ->
-                jdbc.sql("UPDATE booking SET end_at = ?, quota_end = ?, no_show_deadline = ? WHERE id = ?")
-                        .params(java.sql.Timestamp.from(CLOCK.instant().plusSeconds(1)),
+                jdbc.sql(
+                                "UPDATE booking SET end_at = ?, quota_end = ?, no_show_deadline = ? WHERE id = ?")
+                        .params(
                                 java.sql.Timestamp.from(CLOCK.instant().plusSeconds(1)),
-                                java.sql.Timestamp.from(CLOCK.instant().plusSeconds(1)), booking)
+                                java.sql.Timestamp.from(CLOCK.instant().plusSeconds(1)),
+                                java.sql.Timestamp.from(CLOCK.instant().plusSeconds(1)),
+                                booking)
                         .update());
-        Answer answer = whileConfirming(booking, employee, () -> {
-            CLOCK.advance(Duration.ofSeconds(5));
-            return null;
-        });
+        Answer answer =
+                whileConfirming(
+                        booking,
+                        employee,
+                        () -> {
+                            CLOCK.advance(Duration.ofSeconds(5));
+                            return null;
+                        });
         assertThat(answer.status()).isEqualTo(409);
         assertThat(answer.code()).isEqualTo("BOOKING_RELEASED");
         assertThat(trips(booking)).containsExactly("START_FAILED:BOOKING_RELEASED");

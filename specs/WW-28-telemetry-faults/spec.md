@@ -15,7 +15,7 @@
 | AC3 — same message, redelivery or same timestamp has no second effect | **done**, booking half included (T010) | `TelemetryFaultTicketIT.ac3…`, `TelemetryServiceTest.ww28ARe…`, `TelemetryBookingIT.ac3…` |
 | AC4 — a message older than the stored reading is ignored | **done** | `TelemetryFaultTicketIT.ac4…` |
 | AC5 — a fault that disappears keeps the vehicle restricted until its ticket is resolved | **done** (release rule of WW-35) | `TelemetryFaultTicketIT.ac5…` |
-| AC6 — offline vehicle, battery-drop and movement-without-trip alerts | **third slice, implemented (draft PR), thresholds pending the PO** (FR-010..FR-013, W28-D3) | `AlertRulesTest`, `TelemetryAlertServiceTest`, `TelemetryAlertIT`, `features/telemetry/telemetry-alerts.feature` (WW-171), `vehicle-alerts.spec.ts` |
+| AC6 — offline vehicle, battery-drop and movement-without-trip alerts | **third slice, implemented (PR #180); thresholds approved by the PO on 20 Dec as configurable defaults** (FR-010..FR-013, W28-D3) | `AlertRulesTest`, `TelemetryAlertServiceTest`, `TelemetryAlertIT`, `features/telemetry/telemetry-alerts.feature` (WW-171), `vehicle-alerts.spec.ts` |
 | AC7 — a second telemetry source passes the same contract with no business-code change | **done** | `TelemetryFaultTicketIT.ac7…` |
 | AC-GPS (R-4) — telemetry v1 carries the GPS position additively; the latest position and the stationary proof are available to the trip/recovery flow | **second slice, implemented, awaiting approval** (FR-007..FR-009) | `GeoPositionTest`, `TelemetryMessageParserTest.ww28…`, `LatestTelemetryStationaryTest`, `JdbcLatestTelemetryStoreIT.ww28…`, simulator `test_position…` |
 
@@ -36,7 +36,14 @@
 
 ### Third slice: operator alerts (AC6, 19 Dec 2026)
 
-Implemented before the PO answered W28-D3, at the story owner's request, with the owner's proposal of 16 Dec as configurable defaults (`work-wheels.telemetry.alerts.*`); a different PO answer changes configuration, not code.
+Implemented on 19 Dec, at the story owner's request, with the owner's proposal of 16 Dec as configurable defaults (`work-wheels.telemetry.alerts.*`). **PO decision, 20 Dec 2026 (Afonso, #180):** the proposed values are approved as **configurable defaults**:
+  - a battery drop of at least 15 percentage points in under 10 minutes, outside a trip;
+  - movement between readings with no active trip;
+  - offline after 5 publish intervals (50 s only when the interval is 10 s);
+  - a 24 h alert window;
+  - readings with an equal timestamp stay deduplicated.
+
+  They are defaults that can be adjusted, not fixed constants.
 
 - **FR-010 Offline:** a vehicle that is active and not retired, with a latest reading older than the BR5 limit (`stale-after`, 50 s; `alerts.offline-after` overrides it) by the worse of the device and server clocks (`FreshnessPolicy`), is listed as offline. Derived when alerts are read, never stored; a fresh reading clears it; it cannot be dismissed.
 - **FR-011 Battery drop:** a newly applied reading whose battery is at least `battery-drop-points` (15) below the reading it replaces, less than `battery-drop-window` (10 min) after it, while the vehicle is not `IN_USE`, raises `BATTERY_DROP`.
@@ -50,7 +57,7 @@ Implemented before the PO answered W28-D3, at the story owner's request, with th
 - **W28-D1 (owner's proposal, 2026-12-11; pending the Product Owner):** priority of a telemetry ticket by category: BRAKES, SAFETY, UNKNOWN → P1 (4 h); BATTERY, MOTOR → P2 (24 h); COSMETIC_BODY, COSMETIC_SADDLE → P3 (72 h). No document sets it; BR16 gives only the hours per priority. Pinned by `TelemetryFaultTicketsTest.w28d1…`.
 - **W28-D4 (answered by the official text, 2026-12-18; source check by Francisco on #154):** the Product Specification (§3.2.6 BR13, Appendix C.1 D-04/R-4) requires the reported GPS position to stay **unchanged** for at least one minute after the fault, and BR5 does not let evidence bridge a gap (W28-D5). No source gives a tolerance in metres, so none is invented: "unchanged" is implemented as equal stored coordinates (6 decimals). The 6 decimals are the **storage precision**, not an approved distance tolerance. Known limit: a real receiver jitters by metres and could not prove it is stationary; the simulator reports an exact fixed position, so the MVP and the demo are not affected. A tolerance radius would be a new requirement for the PO, and its comparison must then use a fixed reference position (the first reading of the period), not the previous reading, so small steps cannot add up to a drift. Pinned by `JdbcLatestTelemetryStoreIT.w28d4…`.
 - **W28-D5 (owner, 2026-12-18, review of #154):** the longest gap between two readings that keeps the stationary proof is the BR5 staleness limit (PT50S, five 10-second publish intervals). Reason: BR5 already defines when a reading stops being evidence; a second parameter would let the two disagree.
-- **W28-D3 (pending, Product Owner; implemented with the owner's proposal on 19 Dec, see the third slice):** AC6 thresholds: the staleness limit for "offline" (WW-34 uses 50 s for display), what counts as an abnormal battery drop, and where the operator sees the alerts.
+- **W28-D3 (decided 20 Dec 2026 by the PO, #180: the proposal, as configurable defaults):** AC6 thresholds: the staleness limit for "offline" (WW-34 uses 50 s for display), what counts as an abnormal battery drop, and where the operator sees the alerts.
 - **Open question to the PO (PR #106, 2026-12-10, unanswered):** must a vehicle blocked by telemetry show a fresh reading without the fault before it is released? Today WW-35 keeps it in maintenance only while the latest reading still has a blocking fault.
 
 ## Edge cases

@@ -5,7 +5,7 @@
 ## Phase 0 — Agreement
 - [x] T001 Decisions E2 and W28-D2 recorded (owner, 2026-12-11).
 - [x] T002 [HUMAN] Split umbrella Xray Test WW-43 into one Test per criterion (AT-US08-AC1 to AC7, drafted in the owner's import files). Done by the owner on 2026-12-13: AC1 = WW-43, AC2 to AC7 = WW-167 to WW-172.
-- [ ] T003 [HUMAN, PO] Confirm W28-D1 (priority by category) and decide W28-D3 (AC6 thresholds).
+- [ ] T003 [HUMAN, PO] Confirm W28-D1 (priority by category) and decide W28-D3 (AC6 thresholds). W28-D3 was decided on 20 Dec (#180): the proposal, as configurable defaults. W28-D1 is still open.
 - [ ] T004 Reviewer approves spec and plan.
 
 ## Phase 1 — First slice (AC2 without the booking move, AC3, AC4, AC5, AC7)
@@ -23,4 +23,4 @@
 ## Phase 2 — Bookings and alerts
 - [x] T009 AC1: organization minimum battery (needs WW-23) and not offered in search (needs WW-30). Rule already in `Availability`; end-to-end tests `TelemetryBookingIT.ac1…` and feature `@TEST_WW-43` (2026-12-18).
 - [x] T010 AC2/AC3 booking move to an equivalent vehicle, exactly once (needs WW-30). Code from WW-32 (#167, shared path); tests `TelemetryBookingIT.ac2…`/`ac3…` and a feature `@AC2` scenario (2026-12-18).
-- [x] T011 AC6 alerts. Done 19 Dec (draft PR) with the owner's W28-D3 proposal as configurable defaults; the PO's answer may change the values. Movement without a trip uses the fleet state `IN_USE` (WW-87), not WW-31.
+- [x] T011 AC6 alerts. Done 19 Dec (draft PR) with the owner's W28-D3 proposal as configurable defaults, which the PO approved on 20 Dec. Movement without a trip uses the fleet state `IN_USE` (WW-87), not WW-31.

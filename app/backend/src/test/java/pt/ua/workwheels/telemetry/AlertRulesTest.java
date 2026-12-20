@@ -19,9 +19,9 @@ import pt.ua.workwheels.telemetry.domain.AlertRules.Thresholds;
 import pt.ua.workwheels.telemetry.domain.VehicleObservation;
 
 /**
- * WW-28 AC6 rules with the proposed thresholds (W28-D3): a drop of at least 15 points in less than
- * 10 minutes, any movement, and nothing while the vehicle is in a trip. Expected values are written
- * out by hand, not computed with the rule.
+ * WW-28 AC6 rules with the default thresholds (W28-D3, approved 20 Dec): a drop of at least 15
+ * points in less than 10 minutes, any movement, and nothing while the vehicle is in a trip.
+ * Expected values are written out by hand, not computed with the rule.
  */
 class AlertRulesTest {
     private static final Instant T0 = Instant.parse("2026-12-19T10:00:00Z");

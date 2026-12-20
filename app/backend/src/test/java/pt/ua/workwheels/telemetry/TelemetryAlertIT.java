@@ -42,7 +42,7 @@ import pt.ua.workwheels.telemetry.support.MosquittoBroker;
  * WW-28 AC6 through the real ingestion port and the HTTP API: a battery drop or a movement with no
  * trip raises one alert per reading, a vehicle in a trip raises none, a silent vehicle shows as
  * offline until a fresh reading arrives, and only a fleet manager reads or dismisses alerts.
- * Thresholds are the defaults (proposal W28-D3): 15 points within 10 min; any movement.
+ * Thresholds are the defaults (W28-D3, approved 20 Dec): 15 points within 10 min; any movement.
  */
 @SpringBootTest(properties = "work-wheels.booking.reassignment-sweep-ms=86400000")
 @AutoConfigureMockMvc

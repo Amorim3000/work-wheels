@@ -12,7 +12,7 @@ public record TelemetryProperties(
         @DefaultValue Alerts alerts) {
 
     /**
-     * WW-28 AC6 thresholds: the owner's proposal of 2026-12-16 (W28-D3), pending the PO. {@code
+     * WW-28 AC6 thresholds: configurable defaults approved by the PO on 2026-12-20 (W28-D3). {@code
      * offlineAfter} unset means the BR5 staleness limit ({@code
      * work-wheels.telemetry.stale-after}).
      */

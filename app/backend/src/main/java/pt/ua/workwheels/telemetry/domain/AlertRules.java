@@ -7,7 +7,8 @@ import pt.ua.workwheels.telemetry.api.GeoPosition;
 
 /**
  * WW-28 AC6: which operator alerts a newly applied reading raises, compared with the reading it
- * replaces. Pure; the thresholds are the owner's proposal of 2026-12-16, pending the PO (W28-D3).
+ * replaces. Pure; the thresholds are configurable defaults approved by the PO on 2026-12-20
+ * (W28-D3).
  *
  * <ul>
  *   <li>{@code BATTERY_DROP}: the battery fell by at least {@code batteryDropPoints} percentage
@@ -38,7 +39,9 @@ public final class AlertRules {
             }
         }
 
-        /** The owner's proposal (W28-D3), until the PO answers. */
+        /**
+         * The defaults approved by the PO on 2026-12-20 (W28-D3); configuration may change them.
+         */
         public static Thresholds proposed() {
             return new Thresholds(15, Duration.ofMinutes(10), 0);
         }

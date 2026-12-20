@@ -4,8 +4,9 @@ Feature: Operator alerts from telemetry (US08 AC6)
   I want to see which vehicles are offline, lose battery abnormally or move without a trip
   So that I can check on them before they cause a problem
 
-  # Test WW-171 (AT-US08-AC6). Thresholds are configuration with the owner's proposal of 2026-12-16 (W28-D3), pending
-  # the PO: offline after the BR5 limit (50 s), a drop of 15 points or more in under 10 minutes, any position change,
+  # Test WW-171 (AT-US08-AC6). Thresholds are configurable defaults, approved by the PO on 2026-12-20 (W28-D3,
+  # #180): offline after the BR5 limit (5 publish intervals, 50 s at 10 s), a drop of 15 points or more in under
+  # 10 minutes, any position change,
   # and nothing while the vehicle is in a trip. Alerts are in-app only, on the fleet dashboard. Synthetic data only.
 
   Background:
