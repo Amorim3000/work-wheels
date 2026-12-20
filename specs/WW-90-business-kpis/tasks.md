@@ -6,8 +6,8 @@
 - [x] T001 Spec, plan and test design drafted from the Jira text read on 2026-12-18 (Claude Code at Nuno's request).
 - [x] T002 [HUMAN] Split the umbrella Xray Test WW-97 (KPI part) into one Test per criterion and add the keys to this spec. Done 19 Dec at Nuno's request: WW-274 (AC1) to WW-279 (AC6), linked to WW-90.
 - [x] T003 [HUMAN, PO] Answer Q-01, Q-02, Q-03 and Q-05 ([review-questions.md](review-questions.md)). Answered by Afonso on 19 Dec (#175); new Q-06 open (who edits the target).
-- [ ] T004 [HUMAN] Someone other than the implementer checks the fixture's expected values by hand (D16).
-- [ ] T005 [HUMAN] Reviewer approves spec and plan.
+- [x] T004 [HUMAN] Someone other than the implementer checks the fixture's expected values by hand (D16). Afonso checked the fixture's arithmetic (#175, 19 Dec) and approved it by direct message to Nuno on 20 Dec 2026 (reported by Nuno; to be confirmed with his GitHub Approve, which the ruleset requires).
+- [x] T005 [HUMAN] Reviewer approves spec and plan. Approved by Afonso by direct message to Nuno on 20 Dec 2026 (reported by Nuno; to be confirmed with his GitHub Approve, which the ruleset requires).
 
 ## Phase 1 — Implementation (after Phase 0)
 - [x] T006 Domain `BusinessKpis` and `VehicleTimeline` with the fixture and edge-case unit tests, jqwik properties.
@@ -29,4 +29,4 @@
   - tests: `AvailabilityTargetIT` 11/11, with a negative control on the two-decimal rule; vitest for `availabilityTarget.test.ts`; the Playwright test `availability-target.spec.ts`, with axe.
 - T009: no OpenAPI file change beyond the controller annotations.
 - T011: vitest and Playwright written; the Playwright run result is in the handoff.
-- T013: `BusinessKpiTripConsistencyIT` (real trips vs history). T004 (independent hand check of the fixture), T005 (approval) and T012 (k6) stay open.
+- T013: `BusinessKpiTripConsistencyIT` (real trips vs history). T004 and T005: approved by Afonso by message on 20 Dec (see above). T012 (k6) stays open.
