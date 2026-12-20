@@ -8,7 +8,7 @@
 - [ ] T003 [HUMAN, PO] Approve the spec and this plan. Decide whether slices 2 and 3 fit I5 or move to the next iteration.
 - [ ] T004 [HUMAN, not the implementer] Independent test design (critical feature, D16): oracle values for US1–US4, reviewed by Afonso as the Jira says.
 - [ ] T005 [HUMAN] Split the umbrella Xray Test WW-122 into the per-criterion Tests of the spec and add the keys here.
-- [ ] T006 [HUMAN, Afonso] Confirm Q-01 (`fullHubExtensionAt`) and Q-07 (`recoverFromTrip`) for WW-88.
+- [x] T006 [HUMAN, Afonso] Confirm Q-01 (`fullHubExtensionAt`) and Q-07 (`recoverFromTrip`) for WW-88. Confirmed by Afonso in #175 on 19 Dec.
 - [x] T007 Wait for #162 (WW-87/88) and #154 (WW-28 GPS) on `main`. Both merged; spec and plan rechecked against `main` at `2691e726` on 19 Dec.
 
 ## Phase 1 — Slice 1: overtime at the end of a trip (US1, US2.1)
