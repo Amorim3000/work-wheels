@@ -5,7 +5,7 @@
 ## Phase 0 — Agreement
 - [x] T001 Decisions E2 and W28-D2 recorded (owner, 2026-12-11).
 - [x] T002 [HUMAN] Split umbrella Xray Test WW-43 into one Test per criterion (AT-US08-AC1 to AC7, drafted in the owner's import files). Done by the owner on 2026-12-13: AC1 = WW-43, AC2 to AC7 = WW-167 to WW-172.
-- [ ] T003 [HUMAN, PO] Confirm W28-D1 (priority by category) and decide W28-D3 (AC6 thresholds). W28-D3 was decided on 20 Dec (#180): the proposal, as configurable defaults. W28-D1 is still open.
+- [x] T003 [HUMAN, PO] Confirm W28-D1 (priority by category) and decide W28-D3 (AC6 thresholds). Both decided by the PO on 20 Dec in #180 (W28-D3: the proposal, as configurable defaults; W28-D1: confirmed in the approving review).
 - [ ] T004 Reviewer approves spec and plan.
 
 ## Phase 1 — First slice (AC2 without the booking move, AC3, AC4, AC5, AC7)
