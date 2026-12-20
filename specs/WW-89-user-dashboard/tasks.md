@@ -6,9 +6,9 @@
 - [x] T001 Spec drafted and updated with the PO decisions of 17 Dec and Francisco's review of 18 Dec.
 - [x] T002 Plan and tasks drafted against #162 at `f0273984`.
 - [x] T003 [HUMAN, PO] Approve the spec and this plan; update Jira AC2 for the kept deposit (contradiction in the spec). Jira AC2 updated on 19 Dec; spec and plan approved by Afonso by direct message to Nuno on 20 Dec 2026 (reported by Nuno; to be confirmed with his GitHub Approve, which the ruleset requires).
-- [ ] T004 [HUMAN, Afonso] Answer Q-01 (one combined read) and Q-05 (`booking.api.MyBookings`).
+- [x] T004 [HUMAN, Afonso] Answer Q-01 (one combined read) and Q-05 (`booking.api.MyBookings`). Answered by Afonso in #175 on 19 Dec.
 - [x] T005 [HUMAN] Split the umbrella Xray Test WW-96 into the per-criterion Tests of the spec and add the keys here. Done 19 Dec at Nuno's request: WW-267 (AC1), WW-268 (AC2), WW-269 (AC3), WW-270 (AC4), WW-271 (AC5), WW-272 (AC6), linked to WW-89.
-- [ ] T006 [HUMAN, team] Amend ADR 0012 and `completed-trip-facts.md` for the kept deposit (FR-005).
+- [x] T006 [HUMAN, team] Amend ADR 0012 and `completed-trip-facts.md` for the kept deposit (FR-005). Done in #175 (`863739d3`, 20 Dec) at Afonso's request.
 - [x] T007 Wait for #162 on `main`. Merged; spec and plan rechecked against `main` at `2691e726` on 19 Dec.
 
 ## Phase 1 — Part 1: trips and bookings, "No charge" (US1, US2 without amounts, US3, US4)
@@ -23,7 +23,7 @@
 
 ## Phase 2 — Part 2: charges (US2.1 amounts, US2.3), after WW-118 slice 1
 - [x] T020 `TripCharges` reads the real `OVERTIME` and `DEPOSIT_CAPTURE` rows; IT with WW-118's ledger. **The ledger rows come from the test fixture**, since WW-118 does not write `OVERTIME` or `DEPOSIT_CAPTURE` yet.
-- [ ] T021 Acceptance and e2e for "€4.00, billed to Logistics", "Deposit kept" and "Deposit capture in progress".
+- [ ] T021 (after #181 merges; Jira: the overtime line appears once WW-118 is done) Acceptance and e2e for "€4.00, billed to Logistics", "Deposit kept" and "Deposit capture in progress".
 
 ## Phase 3 — Evidence and hand-off
 - [ ] T030 `make verify` and `make e2e` on a fresh stack; record the results in `handoff.md`.
