@@ -182,6 +182,17 @@ final class RouteRegistry {
                     route("GET", "/api/v1/vehicle-pool", FLEET_MANAGER),
                     route("POST", "/api/v1/organizations/{id}/vehicle-allocations", FLEET_MANAGER)
                             .answers(422, "VALIDATION_FAILED"),
+                    // WW-90 Q-06: the fixture organizations have no rules of use
+                    route(
+                                    "GET",
+                                    "/api/v1/organizations/{organizationId}/availability-target",
+                                    FLEET_MANAGER)
+                            .answers(404, "ORGANIZATION_NOT_FOUND"),
+                    route(
+                                    "PUT",
+                                    "/api/v1/organizations/{organizationId}/availability-target",
+                                    FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
                     // WW-29 availability-search-rest-api.md, WW-30 rest-bookings.md
                     route("GET", "/api/v1/availability", EMPLOYEE)
                             .answers(422, "VALIDATION_FAILED"),
@@ -201,6 +212,8 @@ final class RouteRegistry {
                     // WW-118 FR-006: the operator closes an overdue trip after recovery
                     route("POST", "/api/v1/trips/{tripId}/recovery", FLEET_MANAGER)
                             .answers(422, "VALIDATION_FAILED"),
+                    // WW-90 FR-001
+                    route("GET", "/api/v1/business-kpis", CLIENT_MANAGER),
                     // WW-24 department-usage-api.md
                     route("GET", "/api/v1/department-usage", CLIENT_MANAGER),
                     // WW-117 FR-009 (Jira AC4), baseline FR-M3: the admin monitors platform health
@@ -222,6 +235,10 @@ final class RouteRegistry {
                             .answers(404, "TICKET_NOT_FOUND"),
                     route("GET", "/api/v1/dashboard/fleet", FLEET_MANAGER),
                     route("GET", "/api/v1/dashboard/tickets", FLEET_MANAGER),
+                    // WW-28 AC6 vehicle alerts: fleet manager only
+                    route("GET", "/api/v1/telemetry-alerts", FLEET_MANAGER),
+                    route("POST", "/api/v1/telemetry-alerts/{id}/dismiss", FLEET_MANAGER)
+                            .answers(404, "ALERT_NOT_FOUND"),
                     // WW-32 fault report: employee only
                     route("POST", "/api/v1/fault-reports", EMPLOYEE)
                             .answers(422, "VALIDATION_FAILED"),

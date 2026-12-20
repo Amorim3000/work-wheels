@@ -24,12 +24,17 @@ import pt.ua.workwheels.telemetry.adapter.mqtt.MqttTelemetryConsumer;
 import pt.ua.workwheels.telemetry.adapter.mqtt.TelemetryMessageParser;
 import pt.ua.workwheels.telemetry.adapter.persistence.JdbcFaultOutbox;
 import pt.ua.workwheels.telemetry.adapter.persistence.JdbcLatestTelemetryStore;
+import pt.ua.workwheels.telemetry.adapter.persistence.JdbcTelemetryAlerts;
 import pt.ua.workwheels.telemetry.api.FreshnessPolicy;
 import pt.ua.workwheels.telemetry.api.LatestTelemetry;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
+import pt.ua.workwheels.telemetry.api.TelemetryAlerts;
 import pt.ua.workwheels.telemetry.application.LatestTelemetryService;
+import pt.ua.workwheels.telemetry.application.TelemetryAlertService;
 import pt.ua.workwheels.telemetry.application.TelemetryMetrics;
 import pt.ua.workwheels.telemetry.application.TelemetryService;
+import pt.ua.workwheels.telemetry.domain.AlertRules;
+import pt.ua.workwheels.telemetry.domain.AlertStore;
 import pt.ua.workwheels.telemetry.domain.FaultOutbox;
 import pt.ua.workwheels.telemetry.domain.LatestTelemetryStore;
 import pt.ua.workwheels.telemetry.domain.TelemetryIngestion;
@@ -95,6 +100,54 @@ class TelemetryConfiguration {
         return new FreshnessPolicy(staleAfter);
     }
 
+    /** WW-28 AC6. */
+    @Bean
+    AlertStore telemetryAlertStore(JdbcClient jdbc) {
+        return new JdbcTelemetryAlerts(jdbc);
+    }
+
+    /**
+     * WW-28 AC6: read and dismissed by a fleet manager's request, which already carries the
+     * operator scope; one transaction per call.
+     */
+    @Bean
+    TelemetryAlerts telemetryAlerts(
+            AlertStore store,
+            TelemetryProperties properties,
+            FreshnessPolicy freshness,
+            TransactionTemplate transaction) {
+        TelemetryProperties.Alerts config = properties.alerts();
+        FreshnessPolicy offline =
+                config.offlineAfter() == null
+                        ? freshness
+                        : new FreshnessPolicy(config.offlineAfter());
+        TelemetryAlertService service =
+                new TelemetryAlertService(store, offline, config.window(), Clock.systemUTC());
+        return new TelemetryAlerts() {
+            @Override
+            public Current current() {
+                return transaction.execute(status -> service.current());
+            }
+
+            @Override
+            public boolean dismiss(UUID alertId, String subject) {
+                return Boolean.TRUE.equals(
+                        transaction.execute(status -> service.dismiss(alertId, subject)));
+            }
+        };
+    }
+
+    /** WW-28 AC6 thresholds, or null when the alerts are switched off. */
+    static AlertRules.Thresholds thresholds(TelemetryProperties properties) {
+        TelemetryProperties.Alerts config = properties.alerts();
+        return config.enabled()
+                ? new AlertRules.Thresholds(
+                        config.batteryDropPoints(),
+                        config.batteryDropWindow(),
+                        config.movementMinimumMeters())
+                : null;
+    }
+
     @Bean
     TelemetryMetrics telemetryMetrics(MeterRegistry registry) {
         return new TelemetryMetrics(registry);
@@ -113,7 +166,8 @@ class TelemetryConfiguration {
                 FaultOutbox faults,
                 TelemetryMetrics metrics,
                 TelemetryProperties properties,
-                TransactionTemplate transaction) {
+                TransactionTemplate transaction,
+                AlertStore alerts) {
             TelemetryService service =
                     new TelemetryService(
                             fleet,
@@ -122,7 +176,9 @@ class TelemetryConfiguration {
                             metrics,
                             Clock.systemUTC(),
                             properties.maxFutureSkew(),
-                            MqttIngestion::afterCommit);
+                            MqttIngestion::afterCommit,
+                            alerts,
+                            thresholds(properties));
             // The upsert, the fault outbox rows and the vehicle block commit or roll back together.
             // The MQTT thread has no caller, so it states its scope explicitly (ADR 0016); it must
             // be bound before the transaction begins.

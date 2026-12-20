@@ -104,8 +104,7 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted)
-                .isEqualTo(28); // V1 to V27, V30 (V28, V29 are WW-90, WW-28)
+        assertThat(result.migrationsExecuted).isEqualTo(30);
     }
 
     @Test
@@ -113,7 +112,7 @@ class FlywayUpgradeIT {
         assertThat(flyway("gps_upgrade", "26").migrate().migrationsExecuted).isEqualTo(26);
         var result = flyway("gps_upgrade", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(2); // V27, V30
+        assertThat(result.migrationsExecuted).isEqualTo(4); // V27 to V30
         assertThat(
                         scalar(
                                 "gps_upgrade",
@@ -136,6 +135,26 @@ class FlywayUpgradeIT {
                         scalar(
                                 "recovery_upgrade",
                                 "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'recovery_upgrade' AND ((table_name = 'trip' AND column_name = 'overtime_stopped_at') OR (table_name = 'maintenance_ticket' AND column_name = 'trip_id'))"))
+                .isEqualTo("2");
+    }
+
+    /** WW-90 (ADR 0013): existing organizations get the 90 % availability target by default. */
+    @Test
+    void availabilityTargetMigrationDefaultsExistingRulesToNinetyPercent() throws Exception {
+        assertThat(flyway("target_upgrade", "27").migrate().migrationsExecuted).isEqualTo(27);
+        var result = flyway("target_upgrade", "latest").migrate();
+        assertThat(result.success).isTrue();
+        assertThat(scalar("target_upgrade", "SELECT column_default FROM information_schema.columns WHERE table_schema = 'target_upgrade' AND table_name = 'use_rules' AND column_name = 'availability_target_percent'"))
+                .isEqualTo("90");
+    }
+
+    /** WW-28 AC6: one alert per vehicle, kind and reading; a dismissal names who dismissed it. */
+    @Test
+    void telemetryAlertMigrationUpgradesTheV27Schema() throws Exception {
+        assertThat(flyway("alert_upgrade", "27").migrate().migrationsExecuted).isEqualTo(27);
+        var result = flyway("alert_upgrade", "latest").migrate();
+        assertThat(result.success).isTrue();
+        assertThat(scalar("alert_upgrade", "SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'alert_upgrade' AND c.conname IN ('uq_telemetry_alert_reading', 'ck_telemetry_alert_dismissal')"))
                 .isEqualTo("2");
     }
 
@@ -218,7 +237,7 @@ class FlywayUpgradeIT {
         var result = flywayAs(user, password, schema, "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(19); // V10 to V27, V30
+        assertThat(result.migrationsExecuted).isEqualTo(21); // V10 to V30
         assertThat(
                         scalar(
                                 schema,
@@ -255,7 +274,7 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(24); // V5 to V27, V30
+        assertThat(result.migrationsExecuted).isEqualTo(26); // V5 to V30
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -326,7 +345,7 @@ class FlywayUpgradeIT {
         var result = flyway("relocation_upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(9); // V20 to V27, V30
+        assertThat(result.migrationsExecuted).isEqualTo(11); // V20 to V30
         assertThat(
                         scalar(
                                 "relocation_upgrade",

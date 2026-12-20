@@ -34,6 +34,7 @@ class ExistenceHidingIT extends RunningServer {
     private UUID ticketB;
     private UUID bookingB;
     private UUID tripB;
+    private UUID alertB;
 
     @BeforeAll
     void resourcesOfBothOrganizations() {
@@ -50,6 +51,7 @@ class ExistenceHidingIT extends RunningServer {
         ticketB = UUID.randomUUID();
         bookingB = UUID.randomUUID();
         tripB = UUID.randomUUID();
+        alertB = UUID.randomUUID();
         Instant start = Instant.now().plus(Duration.ofDays(1));
         Instant end = start.plus(Duration.ofMinutes(30));
         db.system(() -> {
@@ -73,6 +75,12 @@ class ExistenceHidingIT extends RunningServer {
                             Timestamp.from(end),
                             Timestamp.from(end.plus(Duration.ofMinutes(10))),
                             Timestamp.from(start.plus(Duration.ofMinutes(15))))
+                    .update();
+            // WW-28 AC6: an alert about B's vehicle (operator-only route)
+            jdbc.sql(
+                            "INSERT INTO telemetry_alert (id, vehicle_id, kind, observed_at, detail, raised_at)"
+                                    + " VALUES (?, ?, 'BATTERY_DROP', now(), 'Hidden alert', now())")
+                    .params(alertB, vehicleB)
                     .update();
             // WW-87/WW-88: a trip of B, for the routes that take a trip id
             return jdbc.sql(
@@ -114,6 +122,9 @@ class ExistenceHidingIT extends RunningServer {
         }
         if (route.pattern().startsWith("/api/v1/trips/")) {
             return tripB.toString();
+        }
+        if (route.pattern().startsWith("/api/v1/telemetry-alerts/")) {
+            return alertB.toString();
         }
         if (route.pattern().contains("{subject}")) {
             return memberB;

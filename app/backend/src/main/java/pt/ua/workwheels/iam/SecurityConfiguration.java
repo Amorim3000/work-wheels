@@ -121,6 +121,11 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.GET, "/api/v1/demo/technician")
                 .hasRole("TECHNICIAN")
+                // WW-90 business KPIs: the client manager's own organization only.
+                .requestMatchers(HttpMethod.GET, "/api/v1/business-kpis")
+                .hasRole("CLIENT_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/business-kpis")
+                .hasRole("CLIENT_MANAGER")
                 // WW-24 department usage is backed by WW-87/WW-88 completed-trip facts.
                 .requestMatchers(HttpMethod.GET, "/api/v1/department-usage")
                 .hasRole("CLIENT_MANAGER")
@@ -163,6 +168,13 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/fault-reports/categories")
                 .hasRole("EMPLOYEE")
+                // WW-28 AC6 vehicle alerts: fleet manager only, like the dashboard (W26-D7).
+                .requestMatchers(HttpMethod.GET, "/api/v1/telemetry-alerts")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/telemetry-alerts")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/telemetry-alerts/*/dismiss")
+                .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/vehicles")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
@@ -304,6 +316,10 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/vehicle-pool")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/organizations/*/vehicle-allocations")
+                .hasRole("FLEET_MANAGER")
+                // WW-90 Q-06 (PO, 20 Dec 2026): the operator sets each client's contract
+                // availability target. No method given, so GET, HEAD and PUT are covered.
+                .requestMatchers("/api/v1/organizations/*/availability-target")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.GET, "/api/v1/organizations")
                 .hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
