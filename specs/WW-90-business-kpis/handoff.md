@@ -18,7 +18,7 @@ The spec and plan are **not formally approved** (QA Manual §2.3; T005 is open).
   - web: `GET /api/v1/business-kpis?from=&to=` (`CLIENT_MANAGER`, managed organization from `TenantContextFilter`, 422 `VALIDATION_FAILED`).
   - iam: `TenantContextFilter` resolves the managed organization for both reporting routes (defect W90-F-01).
   - frontend: `BusinessKpisPanel` in the client area; `businessKpiFormat.ts`.
-  - config: `work-wheels.reporting.business-kpis.trips-recorded-since` (unset → trip KPIs "unavailable"; **must be set at deployment**, W90-F-04).
+  - config: `work-wheels.reporting.business-kpis.trips-recorded-since`. Unset, it is the instant the V24 migration (trip table) ran in the deployment's database, so it is never earlier than the first trip (review of 20 Dec, W90-F-04 closed by design).
 - **Left out:** T004 (independent hand check of the fixture), T005 (approval), T012 (k6 SLO5). Q-06 is answered (PO, 20 Dec): the operator edits the target (FR-008).
 
 ## 2. Verification (19 Dec 2026, local, Testcontainers)
@@ -44,5 +44,5 @@ The spec and plan are **not formally approved** (QA Manual §2.3; T005 is open).
 
 ## 3. Open for humans
 - T004: someone other than the implementer recomputes `test-design/README.md` by hand.
-- W90-F-02 (reviewer): "no active time" takes precedence over "trips not recorded".
-- W90-F-04 (DevOps): set `trips-recorded-since` in deployment.
+- W90-F-02: "no active time" takes precedence over "trips not recorded". Confirmed by the PO in the review of 20 Dec.
+- W90-F-04: closed by design (default from the V24 migration instant); DevOps may set a later instant.

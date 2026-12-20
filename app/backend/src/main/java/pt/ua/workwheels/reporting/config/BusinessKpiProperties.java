@@ -11,7 +11,9 @@ import pt.ua.workwheels.reporting.domain.AvailabilityRule;
  * @param availabilityRule Q-01, decided by the PO on 19 Dec 2026: SERVICEABLE (active and not in
  *     maintenance, so RESERVED and IN_USE count). LITERAL is kept for comparison only
  * @param tripsRecordedSince Q-02 / FR-006: when trip recording started in this deployment (the #162
- *     release). Unset means unknown: utilization and uses per day stay unavailable.
+ *     release). Unset: the instant the migration that created the trip table (V24) ran in this
+ *     deployment's database, never earlier than the first recorded trip (review of 20 Dec, #179).
+ *     Set it only to a later instant.
  */
 @ConfigurationProperties("work-wheels.reporting.business-kpis")
 public record BusinessKpiProperties(

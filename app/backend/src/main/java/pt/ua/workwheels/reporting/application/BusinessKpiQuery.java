@@ -36,10 +36,14 @@ public class BusinessKpiQuery {
     private final VehicleLifecycleHistory history;
     private final RepairTimes repairs;
     private final AvailabilityTargets targets;
+
+    /** PO decision Q-04 (19 Dec): the longest period is 366 days. */
+    public static final int MAX_PERIOD_DAYS = 366;
+
     private final Clock clock;
     private final TransactionOperations snapshot;
     private final AvailabilityRule rule;
-    private final Instant tripsRecordedSince;
+    private final java.util.function.Supplier<Instant> tripsRecordedSince;
 
     public BusinessKpiQuery(
             VehicleLifecycleHistory history,
@@ -49,6 +53,18 @@ public class BusinessKpiQuery {
             TransactionOperations snapshot,
             AvailabilityRule rule,
             Instant tripsRecordedSince) {
+        this(history, repairs, targets, clock, snapshot, rule, () -> tripsRecordedSince);
+    }
+
+    /** {@code tripsRecordedSince} is read when a report is asked, not at start-up. */
+    public BusinessKpiQuery(
+            VehicleLifecycleHistory history,
+            RepairTimes repairs,
+            AvailabilityTargets targets,
+            Clock clock,
+            TransactionOperations snapshot,
+            AvailabilityRule rule,
+            java.util.function.Supplier<Instant> tripsRecordedSince) {
         this.history = history;
         this.repairs = repairs;
         this.targets = targets;
@@ -63,9 +79,11 @@ public class BusinessKpiQuery {
     /** {@code organizationId} is the managed organization iam resolved; nothing here widens it. */
     public Report report(UUID organizationId, String from, String to) {
         Instant asOf = clock.instant();
-        UsagePeriod period = UsagePeriod.of(from, to, asOf);
+        UsagePeriod period = UsagePeriod.of(from, to, asOf, MAX_PERIOD_DAYS);
         Instant start = period.fromInstant();
-        Instant end = period.toInstant();
+        // Review of 20 Dec (#179): a period that ends in the future is measured up to now only,
+        // so future time never enters a denominator.
+        Instant end = period.toInstant().isAfter(asOf) ? asOf : period.toInstant();
         Optional<List<VehicleTime>> time =
                 section("history", () -> vehicleTime(organizationId, start, end));
         Optional<List<RepairSpan>> spans =
@@ -85,7 +103,7 @@ public class BusinessKpiQuery {
         return new Report(
                 asOf,
                 period,
-                BusinessKpis.of(time, spans, start, tripsRecordedSince, rule, target));
+                BusinessKpis.of(time, spans, start, tripsRecordedSince.get(), rule, target));
     }
 
     private List<VehicleTime> vehicleTime(UUID organizationId, Instant from, Instant to) {

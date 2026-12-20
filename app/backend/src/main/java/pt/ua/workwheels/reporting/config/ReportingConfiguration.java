@@ -5,6 +5,7 @@ import java.util.Optional;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -68,7 +69,8 @@ class ReportingConfiguration {
             AvailabilityTargets targets,
             Clock clock,
             PlatformTransactionManager transactions,
-            BusinessKpiProperties properties) {
+            BusinessKpiProperties properties,
+            JdbcClient jdbc) {
         return new BusinessKpiQuery(
                 history,
                 repairs,
@@ -76,7 +78,34 @@ class ReportingConfiguration {
                 clock,
                 snapshot(transactions),
                 properties.availabilityRule(),
-                properties.tripsRecordedSince());
+                properties.tripsRecordedSince() != null
+                        ? properties::tripsRecordedSince
+                        : tripTableInstalledAt(jdbc));
+    }
+
+    /**
+     * Review of 20 Dec (#179): unless configured, trip recording started in this deployment when
+     * the migration that created the trip table ran there, so the instant is never earlier than the
+     * first recorded trip. Read once, at the first report; null (unavailable) if unknown.
+     */
+    static java.util.function.Supplier<java.time.Instant> tripTableInstalledAt(JdbcClient jdbc) {
+        java.util.concurrent.atomic.AtomicReference<java.time.Instant> found =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        return () -> {
+            if (found.get() == null) {
+                try {
+                    jdbc.sql(
+                                    "SELECT installed_on FROM flyway_schema_history WHERE version = '24' AND success")
+                            .query(java.sql.Timestamp.class)
+                            .optional()
+                            .map(java.sql.Timestamp::toInstant)
+                            .ifPresent(found::set);
+                } catch (org.springframework.dao.DataAccessException unknown) {
+                    return null;
+                }
+            }
+            return found.get();
+        };
     }
 
     /**

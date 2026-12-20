@@ -170,4 +170,73 @@ class BusinessKpiQueryTest {
         assertThat(none.targetMet()).isNull();
         assertThat(none.kpi().available()).isTrue();
     }
+
+    /**
+     * Review of 20 Dec (#179): a period that ends after now is measured up to now. The vehicle is
+     * active from 00:00 and in use from 04:00; at 10:00 utilization is 6 h / 10 h, not 20 h / 24 h.
+     */
+    @Test
+    void aPeriodEndingInTheFutureCountsOnlyUpToNow() {
+        UUID vehicle = UUID.randomUUID();
+        VehicleLifecycleHistory inUseFromFour =
+                new VehicleLifecycleHistory() {
+                    final VehicleLifecycleChange inUse =
+                            new VehicleLifecycleChange(
+                                    vehicle,
+                                    ORG,
+                                    2,
+                                    Instant.parse("2025-12-20T04:00:00Z"),
+                                    VehicleLifecycleChange.ActorKind.SYSTEM,
+                                    null,
+                                    null,
+                                    "TRIP_START",
+                                    "AVAILABLE",
+                                    "IN_USE",
+                                    null,
+                                    true);
+
+                    @Override
+                    public List<VehicleLifecycleChange> changesBetween(Instant from, Instant to) {
+                        return inUse.changedAt().isBefore(to) && !inUse.changedAt().isBefore(from)
+                                ? List.of(inUse)
+                                : List.of();
+                    }
+
+                    @Override
+                    public List<VehicleLifecycleChange> latestBefore(Instant at) {
+                        return List.of(
+                                new VehicleLifecycleChange(
+                                        vehicle,
+                                        ORG,
+                                        1,
+                                        Instant.parse("2025-01-01T00:00:00Z"),
+                                        VehicleLifecycleChange.ActorKind.SYSTEM,
+                                        null,
+                                        null,
+                                        "BASELINE",
+                                        null,
+                                        "AVAILABLE",
+                                        null,
+                                        true));
+                    }
+                };
+        var kpis =
+                query(inUseFromFour, (from, to) -> List.of())
+                        .report(ORG, "2025-12-20", "2025-12-21")
+                        .kpis();
+
+        assertThat(kpis.utilization().value().doubleValue())
+                .as("6 h in use over the 10 h active until now")
+                .isCloseTo(0.6, org.assertj.core.data.Offset.offset(0.001));
+    }
+
+    @Test
+    void theLongestPeriodIs366Days() {
+        BusinessKpiQuery q = query(ONE_ACTIVE_VEHICLE, (from, to) -> List.of());
+        assertThat(q.report(ORG, "2024-12-01", "2025-12-02").period().to())
+                .hasToString("2025-12-02");
+        org.junit.jupiter.api.Assertions.assertThrows(
+                pt.ua.workwheels.reporting.domain.DashboardValidationException.class,
+                () -> q.report(ORG, "2024-12-01", "2025-12-03"));
+    }
 }

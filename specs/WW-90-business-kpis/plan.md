@@ -11,7 +11,7 @@ Everything is read-only and lives in `reporting`, which reads other modules only
 3. **Repair spans:** a new read port in maintenance, `maintenance.api.RepairTimes.resolvedBetween(from, to)` returns `(ticketId, openedAt, resolvedAt)` for `REPAIR` tickets whose `RESOLVED` event is inside the period, in the caller's scope (RLS). JDBC adapter on `maintenance_ticket` and `ticket_event` (the V10 comment already names this read).
 4. **Application** `reporting.application.BusinessKpiQuery`: parses the period like `DepartmentUsageQuery` (same `UsagePeriod`), opens one read-only transaction in the caller's tenant scope, reads both sources, and turns a source failure into "unavailable" for the KPIs that need it (the WW-24 pattern).
 5. **Web** `GET /api/v1/business-kpis` in `reporting.adapter.web`, gated like `/api/v1/department-usage` (`ReportingAccess.MANAGED_ORGANIZATION`), problem+json for 403/422, OpenAPI annotations.
-6. **Target (Q-03):** if option A, a nullable `availability_target_percent` in `use_rules` with the PO's default, read through `organization.api.UseRulesApi`. The migration number is taken at implementation time, after the versions open PRs claim.
+6. **Target (Q-03):** if option A, a nullable `availability_target_percent` in `use_rules` with the PO's default, read through `organization.api.AvailabilityTargets` (the `UseRules` record and its API are not changed; review of 20 Dec). The migration number is taken at implementation time, after the versions open PRs claim.
 7. **Frontend:** "Business KPIs" section in the client manager area (same sectioned layout as Department usage), four tiles, period picker, "unavailable" with its reason, target next to availability.
 
 ## Decisions (PO, 19 Dec 2026)
@@ -28,7 +28,7 @@ The answers to the open questions change one place each, so they do not block th
 | | B: serviceable (active, not `MAINTENANCE`) | `AvailabilityRule.SERVICEABLE`, plus ADR 0013 amended (team) | the fixture expects 91.7 % |
 | Q-02 utilization before trips | A: history; "unavailable" for a period that starts before trip recording | `BusinessKpiQuery` marks utilization and uses per day unavailable when `from` is before the configured `tripRecordingSince` instant (FR-006); no feature flag | a Cucumber row for "trips not recorded before <date>" and one for a real 0 after it |
 | | B: trips module | `reporting` reads `booking.api.TripReads` for those two KPIs | a consistency IT: trip count equals the `IN_USE` entries |
-| Q-03 target | A: per organization | migration: `use_rules.availability_target_percent` (nullable, default from the PO); `UseRulesApi` getter; WW-23 form field | an IT reads the default and an organization's value |
+| Q-03 target | A: per organization | migration: `use_rules.availability_target_percent` (nullable, default from the PO); `organization.api.AvailabilityTargets` (not `UseRules`); edited by the operator (Q-06) | an IT reads the default and an organization's value |
 | | B: global | `RuleDefaults.AVAILABILITY_TARGET_PERCENT`; no migration | a unit test reads the constant |
 | | C: none | the tile shows no target | none |
 | Q-05 MTTR | resolved / opened | the `RepairTimes` query filters on the `RESOLVED` or the `OPENED` event | the fixture row for a repair that crosses the period edge |
@@ -40,7 +40,7 @@ The answers to the open questions change one place each, so they do not block th
 
 ## Module boundaries
 
-`reporting` → `fleet.api.VehicleLifecycleHistory`, `maintenance.api.RepairTimes` (new), `organization.api.UseRulesApi`. Nothing else reaches into `reporting`. ArchUnit (`ReportingArchitectureTest`) already enforces it.
+`reporting` → `fleet.api.VehicleLifecycleHistory`, `maintenance.api.RepairTimes` (new), `organization.api.AvailabilityTargets`. Nothing else reaches into `reporting`. ArchUnit (`ReportingArchitectureTest`) already enforces it.
 
 ## Performance (SLO5)
 

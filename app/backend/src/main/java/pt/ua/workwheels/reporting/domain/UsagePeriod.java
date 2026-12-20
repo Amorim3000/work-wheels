@@ -14,6 +14,14 @@ public record UsagePeriod(LocalDate from, LocalDate to) {
 
     /** Both dates or neither; neither means the last full calendar month. */
     public static UsagePeriod of(String from, String to, Instant now) {
+        return of(from, to, now, 0);
+    }
+
+    /**
+     * As {@link #of(String, String, Instant)}, but at most {@code maxDays} days long when it is
+     * positive (WW-90 Q-04: 366 days, whatever the year).
+     */
+    public static UsagePeriod of(String from, String to, Instant now, int maxDays) {
         LocalDate today = LocalDate.ofInstant(now, ZONE);
         boolean noFrom = from == null || from.isBlank();
         boolean noTo = to == null || to.isBlank();
@@ -26,7 +34,11 @@ public record UsagePeriod(LocalDate from, LocalDate to) {
         if (!start.isBefore(end)) {
             throw new DashboardValidationException("to", "must be after from");
         }
-        if (end.isAfter(start.plusYears(1))) {
+        if (maxDays > 0 && end.isAfter(start.plusDays(maxDays))) {
+            throw new DashboardValidationException(
+                    "to", "must be at most " + maxDays + " days after from");
+        }
+        if (maxDays <= 0 && end.isAfter(start.plusYears(1))) {
             throw new DashboardValidationException("to", "must be at most one year after from");
         }
         if (start.isAfter(today)) {
