@@ -48,8 +48,7 @@ public class TripStartService {
 
     /**
      * These also cancel the booking an immediate use created, because no vehicle can serve it. A
-     * refused deposit is not here: D-03 keeps the booking for retry until no-show (supersedes
-     * Q-06).
+     * refused deposit is not here: D-03 keeps the booking for retry until no-show (supersedes Q-06).
      */
     private static final Set<String> CANCELS_IMMEDIATE =
             Set.of("VEHICLE_UNAVAILABLE", "ACTIVE_TRIP_EXISTS");
@@ -111,7 +110,8 @@ public class TripStartService {
         }
         if (state.existingTrip() != null) return new Result(state.existingTrip(), false);
         if (state.paymentAlreadyFailed()) throw refused(state);
-        if (state.claim() == null && !state.paymentAlreadySucceeded()) throw pending(state);
+        if (state.claim() == null && !state.paymentAlreadySucceeded())
+            throw pending(state);
         HoldExecutionOutcome payment =
                 state.paymentAlreadySucceeded()
                         ? HoldExecutionOutcome.SUCCEEDED
@@ -122,7 +122,8 @@ public class TripStartService {
         if (payment == HoldExecutionOutcome.UNRESOLVED)
             endAttempt(
                     state.booking().id(), state.trip().id(), subject, "PAYMENT_UNRESOLVED", false);
-        if (payment != HoldExecutionOutcome.SUCCEEDED) throw pending(state);
+        if (payment != HoldExecutionOutcome.SUCCEEDED)
+            throw pending(state);
         try {
             ActivationOutcome activated = tx.execute(status -> activate(state, subject));
             return new Result(activated.trip(), activated.created());
@@ -353,14 +354,7 @@ public class TripStartService {
                         .filter(v -> v.id().equals(booking.vehicleId()))
                         .findFirst()
                         .orElse(null);
-        if (assigned != null
-                && eligible(
-                        assigned,
-                        booking,
-                        interval,
-                        true,
-                        activating && assigned.id().equals(attempt.vehicleId())))
-            return assigned.id();
+        if (assigned != null && eligible(assigned, booking, interval, true, activating && assigned.id().equals(attempt.vehicleId()))) return assigned.id();
         List<CandidateVehicle> eligible =
                 locked.stream()
                         .filter(v -> !v.id().equals(booking.vehicleId()))
@@ -394,11 +388,7 @@ public class TripStartService {
     }
 
     private boolean eligible(
-            CandidateVehicle v,
-            Booking booking,
-            BookingInterval interval,
-            boolean allowReserved,
-            boolean batteryCheckedBeforeHold) {
+            CandidateVehicle v, Booking booking, BookingInterval interval, boolean allowReserved, boolean batteryCheckedBeforeHold) {
         if (!booking.organizationId().equals(v.organizationId())
                 || !booking.hubId().equals(v.currentHubId())
                 || !booking.vehicleType().equals(v.type())

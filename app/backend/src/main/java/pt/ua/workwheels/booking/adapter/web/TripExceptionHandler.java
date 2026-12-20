@@ -72,8 +72,7 @@ public class TripExceptionHandler {
         ProblemDetail problem = Problems.of(status, ex.code(), ex.getMessage());
         if (ex.bookingId() != null) problem.setProperty("bookingId", ex.bookingId());
         if (ex.canRetryUntil() != null) problem.setProperty("canRetryUntil", ex.canRetryUntil());
-        if (ex.retryAfterSeconds() != null)
-            problem.setProperty("retryAfterSeconds", ex.retryAfterSeconds());
+        if (ex.retryAfterSeconds() != null) problem.setProperty("retryAfterSeconds", ex.retryAfterSeconds());
         return ResponseEntity.status(status).body(problem);
     }
 

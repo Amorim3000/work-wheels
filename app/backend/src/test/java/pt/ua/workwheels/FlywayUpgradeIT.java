@@ -113,10 +113,7 @@ class FlywayUpgradeIT {
         var result = flyway("gps_upgrade", "latest").migrate();
         assertThat(result.success).isTrue();
         assertThat(result.migrationsExecuted).isEqualTo(2); // V27, V29
-        assertThat(
-                        scalar(
-                                "gps_upgrade",
-                                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'gps_upgrade' AND table_name = 'vehicle_telemetry_state' AND column_name IN ('latitude', 'longitude', 'position_since')"))
+        assertThat(scalar("gps_upgrade", "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'gps_upgrade' AND table_name = 'vehicle_telemetry_state' AND column_name IN ('latitude', 'longitude', 'position_since')"))
                 .isEqualTo("3");
     }
 
@@ -126,10 +123,7 @@ class FlywayUpgradeIT {
         assertThat(flyway("alert_upgrade", "27").migrate().migrationsExecuted).isEqualTo(27);
         var result = flyway("alert_upgrade", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(
-                        scalar(
-                                "alert_upgrade",
-                                "SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'alert_upgrade' AND c.conname IN ('uq_telemetry_alert_reading', 'ck_telemetry_alert_dismissal')"))
+        assertThat(scalar("alert_upgrade", "SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'alert_upgrade' AND c.conname IN ('uq_telemetry_alert_reading', 'ck_telemetry_alert_dismissal')"))
                 .isEqualTo("2");
     }
 
