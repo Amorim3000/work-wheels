@@ -9,11 +9,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.workwheels.billing.api.TripCharges;
+import pt.ua.workwheels.billing.api.TripCharges.PaymentState;
 
 /**
  * WW-89 read of the ledger. A {@code CLOSED} row was abandoned and is not shown. An {@code
- * OVERTIME} row is the record of the charge to the department, so it is shown whatever the provider
- * state (spec WW-89, edge cases); a capture is "kept" only once the provider confirmed it.
+ * OVERTIME} row is the amount due by the department, shown with its payment state: paid, in
+ * progress or failed (PO, W89-F-05, 20 Dec). A capture is "kept" only once the provider confirmed
+ * it, "in progress" while pending, and a failed capture (terminal) is not shown: no deposit was
+ * kept.
  */
 @Service
 public class TripChargesService implements TripCharges {
@@ -38,7 +41,8 @@ public class TripChargesService implements TripCharges {
                 jdbc.sql(
                                 "SELECT trip_id, kind, amount_cents, currency, status FROM ledger_entry"
                                         + " WHERE trip_id = ANY(?) AND kind IN ('OVERTIME','DEPOSIT_CAPTURE')"
-                                        + " AND status <> 'CLOSED'")
+                                        + " AND status <> 'CLOSED'"
+                                        + " AND NOT (kind = 'DEPOSIT_CAPTURE' AND status = 'FAILED')")
                         .param(tripIds.toArray(UUID[]::new))
                         .query((rs, n) ->
                                 new Row(
@@ -53,19 +57,21 @@ public class TripChargesService implements TripCharges {
             Summary before =
                     result.getOrDefault(
                             row.tripId(),
-                            new Summary(row.tripId(), row.currency(), null, null, null));
+                            new Summary(row.tripId(), row.currency(), null, null, null, null));
             Summary after =
                     "OVERTIME".equals(row.kind())
                             ? new Summary(
                                     row.tripId(),
                                     row.currency(),
                                     row.amountCents(),
+                                    payment(row.status()),
                                     before.depositCaptureCents(),
                                     before.capture())
                             : new Summary(
                                     row.tripId(),
                                     row.currency(),
                                     before.overtimeCents(),
+                                    before.overtime(),
                                     row.amountCents(),
                                     "SUCCEEDED".equals(row.status())
                                             ? CaptureState.KEPT
@@ -73,5 +79,13 @@ public class TripChargesService implements TripCharges {
             result.put(row.tripId(), after);
         }
         return Map.copyOf(result);
+    }
+
+    private static PaymentState payment(String status) {
+        return switch (status) {
+            case "SUCCEEDED" -> PaymentState.PAID;
+            case "FAILED" -> PaymentState.FAILED;
+            default -> PaymentState.PROCESSING;
+        };
     }
 }

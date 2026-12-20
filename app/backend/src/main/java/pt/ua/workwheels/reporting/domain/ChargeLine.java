@@ -12,7 +12,12 @@ import java.util.List;
  */
 public record ChargeLine(Kind kind, long amountCents, String currency, String departmentName) {
     public enum Kind {
-        OVERTIME,
+        /** Overtime the provider confirmed as paid. */
+        OVERTIME_PAID,
+        /** Overtime recorded, payment not confirmed yet. */
+        OVERTIME_PROCESSING,
+        /** Overtime due whose payment failed (terminal): never shown as paid or in progress. */
+        OVERTIME_FAILED,
         /** The provider confirmed the capture. */
         DEPOSIT_KEPT,
         /** Requested, not confirmed: never shown as kept (SC-005). */
@@ -23,17 +28,28 @@ public record ChargeLine(Kind kind, long amountCents, String currency, String de
      * The lines of one trip. An empty list is the "No charge" line: only a trip with neither an
      * overtime operation nor a deposit capture reads "No charge".
      *
+     * @param overtimePayment PAID, PROCESSING or FAILED; ignored without overtime
      * @param captureKept whether the provider confirmed the capture; ignored without a capture
      */
     public static List<ChargeLine> of(
             Long overtimeCents,
+            String overtimePayment,
             Long depositCaptureCents,
             boolean captureKept,
             String currency,
             String departmentName) {
         List<ChargeLine> lines = new ArrayList<>(2);
         if (overtimeCents != null && overtimeCents > 0)
-            lines.add(new ChargeLine(Kind.OVERTIME, overtimeCents, currency, departmentName));
+            lines.add(
+                    new ChargeLine(
+                            switch (overtimePayment == null ? "PROCESSING" : overtimePayment) {
+                                case "PAID" -> Kind.OVERTIME_PAID;
+                                case "FAILED" -> Kind.OVERTIME_FAILED;
+                                default -> Kind.OVERTIME_PROCESSING;
+                            },
+                            overtimeCents,
+                            currency,
+                            departmentName));
         if (depositCaptureCents != null && depositCaptureCents > 0)
             lines.add(
                     new ChargeLine(

@@ -1,7 +1,13 @@
 /** Wording for "My mobility" (WW-89). The server decides the charges; the screen only formats them. */
 
 export interface ChargeLine {
-  kind: "OVERTIME" | "DEPOSIT_KEPT" | "DEPOSIT_CAPTURE_IN_PROGRESS" | string;
+  kind:
+    | "OVERTIME_PAID"
+    | "OVERTIME_PROCESSING"
+    | "OVERTIME_FAILED"
+    | "DEPOSIT_KEPT"
+    | "DEPOSIT_CAPTURE_IN_PROGRESS"
+    | string;
   amountCents: number;
   currency: string;
   departmentName: string | null;
@@ -20,8 +26,13 @@ export function chargeTexts(lines: ChargeLine[]): string[] {
   return lines.map((line) => {
     const amount = money(line.amountCents, line.currency);
     switch (line.kind) {
-      case "OVERTIME":
-        return `Overtime ${amount}, ${billedTo(line.departmentName)}`;
+      // PO, W89-F-05 (20 Dec): the amount due, with its payment state.
+      case "OVERTIME_PAID":
+        return `Overtime ${amount}, paid, ${billedTo(line.departmentName)}`;
+      case "OVERTIME_PROCESSING":
+        return `Overtime ${amount}, payment in progress, ${billedTo(line.departmentName)}`;
+      case "OVERTIME_FAILED":
+        return `Overtime ${amount}, payment failed, ${billedTo(line.departmentName)}`;
       case "DEPOSIT_KEPT":
         return `Deposit kept, ${amount}, ${billedTo(line.departmentName)}`;
       default:

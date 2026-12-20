@@ -5,7 +5,7 @@
 ## Phase 0 — Agreement
 - [x] T001 Spec drafted and updated with the PO decisions of 17 Dec and Francisco's review of 18 Dec.
 - [x] T002 Plan and tasks drafted against #162 at `f0273984`.
-- [x] T003 [HUMAN, PO] Approve the spec and this plan; update Jira AC2 for the kept deposit (contradiction in the spec). Jira AC2 updated on 19 Dec; spec and plan approved by Afonso by direct message to Nuno on 20 Dec 2026 (reported by Nuno; to be confirmed with his GitHub Approve, which the ruleset requires).
+- [ ] T003 [HUMAN, PO] Approve the spec and this plan; update Jira AC2 for the kept deposit (contradiction in the spec). Jira AC2 updated on 19 Dec. Afonso's review of 20 Dec (#177, changes requested): formal approval after the review's corrections, aligned with #175.
 - [x] T004 [HUMAN, Afonso] Answer Q-01 (one combined read) and Q-05 (`booking.api.MyBookings`). Answered by Afonso in #175 on 19 Dec.
 - [x] T005 [HUMAN] Split the umbrella Xray Test WW-96 into the per-criterion Tests of the spec and add the keys here. Done 19 Dec at Nuno's request: WW-267 (AC1), WW-268 (AC2), WW-269 (AC3), WW-270 (AC4), WW-271 (AC5), WW-272 (AC6), linked to WW-89.
 - [x] T006 [HUMAN, team] Amend ADR 0012 and `completed-trip-facts.md` for the kept deposit (FR-005). Done in #175 (`863739d3`, 20 Dec) at Afonso's request.
@@ -29,3 +29,9 @@
 - [ ] T030 `make verify` and `make e2e` on a fresh stack; record the results in `handoff.md`.
 - [ ] T031 k6 SLO5 scenario added to WW-84 and run once (or recorded as NOT_RUN with the reason).
 - [ ] T032 AI log rows (author part only); PR with the AI assistance section.
+
+## Review of 20 Dec (Afonso, #177, changes requested)
+- [x] R1 W89-F-05 (PO decision): overtime shows the amount due as paid, payment in progress or payment failed (`FAILED` is terminal in WW-118); a deposit is kept only when the capture `SUCCEEDED`, a `PENDING` capture reads "in progress", and a failed capture is not shown. `TripCharges.PaymentState`, `ChargeLine.Kind.OVERTIME_PAID|PROCESSING|FAILED`; `ChargeLineTest`, `MyMobilityIT` (failed overtime, failed capture), vitest, Playwright stub.
+- [x] R2 Spec, plan and tasks aligned with #175 (Q-01, Q-05 answered; ADR 0012 and the contract amended).
+- Follow-ups (PO: not blocking): T021 with the real charges of #181, k6 (T031).
+

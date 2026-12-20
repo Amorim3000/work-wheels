@@ -43,9 +43,9 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
 
 1. *(Jira AC2)* **Given** past trips, **Then** each one shows its start and end hubs and times, and its charges:
    - "No charge", when there is neither an overtime charge nor a kept deposit;
-   - the overtime amount and the department billed, for example "€4.00, billed to Logistics" (Q-03).
+   - the overtime amount due and the department billed, with its payment state (PO, W89-F-05, 20 Dec): "Overtime €4.00, paid, billed to Logistics", "…, payment in progress, …" while the provider has not confirmed it, or "…, payment failed, …" when the provider refused it (terminal, never shown as paid or in progress) (Q-03).
 2. *(Jira AC2, ADR 0012)* **Given** any trip, **Then** the deposit hold and its release are **never** shown.
-3. *(PO, Q-02, 2026-12-17)* **Given** a trip whose deposit was **actually captured** (WW-118, vehicle not returned), **Then** it shows "Deposit kept, €X, billed to <department>", **and** the overtime line too when there is one. A capture that is still pending or has failed is **never** shown as kept: it reads "Deposit capture in progress".
+3. *(PO, Q-02, 2026-12-17)* **Given** a trip whose deposit was **actually captured** (WW-118, vehicle not returned), **Then** it shows "Deposit kept, €X, billed to <department>", **and** the overtime line too when there is one. A capture that is still pending is **never** shown as kept: it reads "Deposit capture in progress". A capture that failed (terminal) kept no deposit and is not shown (PO, W89-F-05, 20 Dec).
 4. *(Jira AC6)* **Given** more trips than a page holds, **Then** the history is newest first, by actual start, and the next page continues without repeating or skipping any trip, even when a new trip ends in between (cursor, not offset).
 5. **Given** a `RECOVERED` trip (closed by the operator, WW-118), **Then** it is listed with "Closed by the operator" instead of an end hub, and its charges follow scenarios 1 to 3.
 6. **Given** a trip that is still `IN_PROGRESS` or `OVERDUE`, **Then** it is not in the history (it is the active trip, US1).
@@ -63,8 +63,8 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
 ## Edge cases
 
 - **Department transfer (BR19, PO Q-03, 2026-12-17):** the label names the department of the trip's booking, which is the one billed, never my current department after a transfer.
-- **Overtime still being sent to Stripe** (ledger row `PENDING`): the line shows the amount, because the ledger row is the record of the charge to the department (WW-118 FR-002). The provider state is not shown (`TripView`: "provider data never appear here").
-- **Deposit capture still pending or failed:** never shown as kept (Francisco, review of #160). It reads "Deposit capture in progress" until the capture succeeds; a capture that is abandoned shows nothing.
+- **Overtime payment states (PO, W89-F-05, 20 Dec):** the line always shows the amount due, because the ledger row is the record of the charge to the department (WW-118 FR-002). `SUCCEEDED` reads "paid", `PENDING` "payment in progress", and `FAILED`, which is terminal in WW-118, "payment failed".
+- **Deposit capture states:** never shown as kept before the provider confirms it (Francisco, review of #160). `PENDING` reads "Deposit capture in progress"; `FAILED` (terminal) and `CLOSED` (abandoned) show nothing, because no deposit was kept.
 - **"No charge"** is shown only when the trip has neither an `OVERTIME` operation nor a `DEPOSIT_CAPTURE` operation. A trip with 0 blocks has no `OVERTIME` row (WW-118 FR-002).
 - **A hub deleted or renamed later:** the hub name is read at display time. A missing hub shows "Unknown hub", as the technician list already does for an unknown location.
 - **Clock skew:** elapsed time is computed from the server's `actualStart` and the browser clock. The server's `returnBy` is the authority for the deadline.

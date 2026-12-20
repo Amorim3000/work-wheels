@@ -80,6 +80,13 @@ class MyMobilityIT extends TripITSupport {
         ledger(capturing, "DEPOSIT_CAPTURE", 1000, "PENDING");
         UUID abandoned = trip(marta, logistics, "COMPLETED", base.minus(Duration.ofHours(10)), hub);
         ledger(abandoned, "DEPOSIT_CAPTURE", 1000, "CLOSED");
+        // PO, W89-F-05 (20 Dec): a failed overtime payment is told apart; a failed capture
+        // (terminal) kept no deposit and is not shown.
+        UUID refused = trip(marta, logistics, "COMPLETED", base.minus(Duration.ofHours(60)), hub);
+        ledger(refused, "OVERTIME", 400, "FAILED");
+        UUID notKept = trip(marta, logistics, "RECOVERED", base.minus(Duration.ofHours(70)), null);
+        ledger(notKept, "OVERTIME", 200, "SUCCEEDED");
+        ledger(notKept, "DEPOSIT_CAPTURE", 1000, "FAILED");
         UUID active = activeTrip(marta, facilities, base.minus(Duration.ofMinutes(10)));
         UUID soon = upcoming(marta, base.plus(Duration.ofHours(3)), "CONFIRMED");
         UUID later = upcoming(marta, base.plus(Duration.ofHours(30)), "CONFIRMED");
@@ -103,7 +110,9 @@ class MyMobilityIT extends TripITSupport {
                         capturing.toString(),
                         recovered.toString(),
                         late.toString(),
-                        plain.toString());
+                        plain.toString(),
+                        refused.toString(),
+                        notKept.toString());
         assertThat(page.read("$.history.nextCursor")).isNull();
         // An abandoned capture and a hold with its release are "No charge".
         assertThat(charges(page, 0)).isEmpty();
@@ -111,12 +120,15 @@ class MyMobilityIT extends TripITSupport {
         assertThat(charges(page, 1))
                 .containsExactly("DEPOSIT_CAPTURE_IN_PROGRESS:1000:EUR:Logistics");
         assertThat(charges(page, 2))
-                .containsExactly("OVERTIME:400:EUR:Logistics", "DEPOSIT_KEPT:1000:EUR:Logistics");
+                .containsExactly(
+                        "OVERTIME_PAID:400:EUR:Logistics", "DEPOSIT_KEPT:1000:EUR:Logistics");
         assertThat(page.read("$.history.items[2].endHubName")).isNull();
         assertThat(page.read("$.history.items[2].status")).isEqualTo("RECOVERED");
         // A pending overtime is still the department's charge; the booking's department is
         // named, not Marta's current one (Facilities).
-        assertThat(charges(page, 3)).containsExactly("OVERTIME:400:EUR:Logistics");
+        assertThat(charges(page, 3)).containsExactly("OVERTIME_PROCESSING:400:EUR:Logistics");
+        assertThat(charges(page, 5)).containsExactly("OVERTIME_FAILED:400:EUR:Logistics");
+        assertThat(charges(page, 6)).containsExactly("OVERTIME_PAID:200:EUR:Logistics");
         assertThat(page.read("$.history.items[3].startHubName")).isEqualTo("Campus");
         assertThat(page.read("$.history.items[3].endHubName")).isEqualTo("Campus");
     }

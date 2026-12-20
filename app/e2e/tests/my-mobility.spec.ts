@@ -40,7 +40,7 @@ const mobility = {
         actualEnd: "2026-12-18T11:00:00Z",
         charges: [
           {
-            kind: "OVERTIME",
+            kind: "OVERTIME_PAID",
             amountCents: 400,
             currency: "EUR",
             departmentName: "Logistics",
@@ -132,7 +132,9 @@ for (const viewport of [
     ).toContainText("Cargo bike");
     const past = region.getByRole("list", { name: "Past trips" });
     await expect(past).toContainText("Closed by the operator");
-    await expect(past).toContainText("Overtime €4.00, billed to Logistics");
+    await expect(past).toContainText(
+      "Overtime €4.00, paid, billed to Logistics",
+    );
     await expect(past).toContainText(
       "Deposit kept, €10.00, billed to Logistics",
     );

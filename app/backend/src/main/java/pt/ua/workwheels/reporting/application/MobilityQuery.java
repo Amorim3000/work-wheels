@@ -164,6 +164,7 @@ public class MobilityQuery {
                         ? List.of()
                         : ChargeLine.of(
                                 summary.overtimeCents(),
+                                summary.overtime() == null ? null : summary.overtime().name(),
                                 summary.depositCaptureCents(),
                                 summary.capture() == TripCharges.CaptureState.KEPT,
                                 summary.currency(),
