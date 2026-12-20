@@ -3,12 +3,14 @@ import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
 import { AllocationPanel } from "./Allocation";
+import { AvailabilityTargetPanel } from "./availabilityTarget";
 import { Bookings, type BookingPrefill } from "./Bookings";
 import { Availability } from "./Availability";
 import { Trips } from "./Trips";
 import { useBusy } from "../useBusy";
 import { DepartmentsPanel } from "./Departments";
 import { DepartmentUsagePanel } from "./DepartmentUsage";
+import { BusinessKpisPanel } from "./BusinessKpis";
 import { useNav } from "../nav";
 import { SectionedArea } from "./Sections";
 import { VehicleInventory, type Vehicle } from "./Vehicles";
@@ -426,6 +428,7 @@ export function FleetArea() {
                 }}
                 onSavingChange={setSaving}
               />
+              <AvailabilityTargetPanel orgs={orgs} selected={chosen} />
               <HubsPanel key={`hubs-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
             </>
           ),
@@ -456,6 +459,7 @@ export function ClientArea() {
       <VehicleInventory orgs={orgs} />
       <TechnicalMetricsPanel />
       <Orgs orgs={orgs} error={error} />
+      <BusinessKpisPanel />
       <DepartmentUsagePanel reloadKey={departmentChanges} />
       <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
       <RulesOfUsePanel reloadKey={departmentChanges} />
