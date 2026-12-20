@@ -1,6 +1,6 @@
 # Implementation Plan: WW-90 — Business KPIs for client managers
 
-**Spec:** [spec.md](spec.md) | **Status:** Draft for approval (not approved) | **Date:** 2026-12-18
+**Spec:** [spec.md](spec.md) | **Status:** Draft for approval (not approved); PO decisions of 19 Dec 2026 applied | **Date:** 2026-12-18
 
 ## Approach
 
@@ -11,8 +11,12 @@ Everything is read-only and lives in `reporting`, which reads other modules only
 3. **Repair spans:** a new read port in maintenance, `maintenance.api.RepairTimes.resolvedBetween(from, to)` returns `(ticketId, openedAt, resolvedAt)` for `REPAIR` tickets whose `RESOLVED` event is inside the period, in the caller's scope (RLS). JDBC adapter on `maintenance_ticket` and `ticket_event` (the V10 comment already names this read).
 4. **Application** `reporting.application.BusinessKpiQuery`: parses the period like `DepartmentUsageQuery` (same `UsagePeriod`), opens one read-only transaction in the caller's tenant scope, reads both sources, and turns a source failure into "unavailable" for the KPIs that need it (the WW-24 pattern).
 5. **Web** `GET /api/v1/business-kpis` in `reporting.adapter.web`, gated like `/api/v1/department-usage` (`ReportingAccess.MANAGED_ORGANIZATION`), problem+json for 403/422, OpenAPI annotations.
-6. **Target (Q-03):** if option A, a nullable `availability_target_percent` in `use_rules` with the PO's default, read through `organization.api.UseRulesApi`. The migration number is taken at implementation time, after the versions open PRs claim.
+6. **Target (Q-03):** if option A, a nullable `availability_target_percent` in `use_rules` with the PO's default, read through `organization.api.AvailabilityTargets` (the `UseRules` record and `UseRulesApi` are not changed; review of 20 Dec). The migration number is taken at implementation time, after the versions open PRs claim.
 7. **Frontend:** "Business KPIs" section in the client manager area (same sectioned layout as Department usage), four tiles, period picker, "unavailable" with its reason, target next to availability.
+
+## Decisions (PO, 19 Dec 2026)
+
+Q-01 B (`AvailabilityRule.SERVICEABLE`, ADR 0013 amended), Q-02 A (history, `BusinessKpiTripConsistencyIT`), Q-03 A (`use_rules.availability_target_percent`, V28, default 90, read through `organization.api.AvailabilityTargets` so the published `UseRules` contract does not change), Q-04 366 days, Q-05 resolved. The table below is kept as the record of the options.
 
 ## What each answer changes (prepared 2026-12-18, so the work starts as soon as the PO answers)
 
@@ -22,18 +26,21 @@ The answers to the open questions change one place each, so they do not block th
 |---|---|---|---|
 | Q-01 "time available" | A: literal `AVAILABLE` | `BusinessKpis.AvailabilityRule.LITERAL`: count only `AVAILABLE` intervals | the fixture expects 83.3 % |
 | | B: serviceable (active, not `MAINTENANCE`) | `AvailabilityRule.SERVICEABLE`, plus ADR 0013 amended (team) | the fixture expects 91.7 % |
-| Q-02 utilization before trips | A: history; "unavailable" until trips ship | `BusinessKpiQuery` marks utilization and uses per day unavailable when the period has no `IN_USE` interval and trips are not deployed (a feature flag removed when #162 merges) | a Cucumber row for "unavailable (trips not recorded yet)" |
+| Q-02 utilization before trips | A: history; "unavailable" for a period that starts before trip recording | `BusinessKpiQuery` marks utilization and uses per day unavailable when `from` is before the configured `tripRecordingSince` instant (FR-006); no feature flag | a Cucumber row for "trips not recorded before <date>" and one for a real 0 after it |
 | | B: trips module | `reporting` reads `booking.api.TripReads` for those two KPIs | a consistency IT: trip count equals the `IN_USE` entries |
-| Q-03 target | A: per organization | migration: `use_rules.availability_target_percent` (nullable, default from the PO); `UseRulesApi` getter; WW-23 form field | an IT reads the default and an organization's value |
+| Q-03 target | A: per organization | migration: `use_rules.availability_target_percent` (nullable, default from the PO); `organization.api.AvailabilityTargets` (not `UseRules`); the operator edits it (Q-06) | an IT reads the default and an organization's value |
 | | B: global | `RuleDefaults.AVAILABILITY_TARGET_PERCENT`; no migration | a unit test reads the constant |
 | | C: none | the tile shows no target | none |
 | Q-05 MTTR | resolved / opened | the `RepairTimes` query filters on the `RESOLVED` or the `OPENED` event | the fixture row for a repair that crosses the period edge |
 
-#162 may merge before the PO answers Q-02. In that case, option A's "unavailable" branch is not needed, and only the history path is built.
+#162 merged on 19 Dec, before the PO answered Q-02. Two parts of Q-02 are now separate:
+
+- **Source of the trip KPIs (decided 19 Dec: option A).** The plan builds the lifecycle-history reader (option A), which Francisco recommends (19 Dec, #175) with a consistency test against the trip records. If the reviewer chooses the trip records (option B) instead, `BusinessKpiQuery` reads `CompletedTripSource` for utilization and uses per day; the formulas, the fixture and the oracle do not change, only the adapter. Nothing in the source is built before Q-02 is answered.
+- **Periods before trip recording.** The feature flag for "trips not deployed" is no longer needed. In its place, a period that starts before `tripRecordingSince` shows utilization and uses per day as unavailable, never 0 (FR-006). The PO owns this rule (Q-02); the proposal follows Francisco's review.
 
 ## Module boundaries
 
-`reporting` → `fleet.api.VehicleLifecycleHistory`, `maintenance.api.RepairTimes` (new), `organization.api.UseRulesApi`. Nothing else reaches into `reporting`. ArchUnit (`ReportingArchitectureTest`) already enforces it.
+`reporting` → `fleet.api.VehicleLifecycleHistory`, `maintenance.api.RepairTimes` (new), `organization.api.AvailabilityTargets`. Nothing else reaches into `reporting`. ArchUnit (`ReportingArchitectureTest`) already enforces it.
 
 ## Performance (SLO5)
 
@@ -45,5 +52,6 @@ See [test-design/README.md](test-design/README.md). The order of work: domain te
 
 ## Risks
 
-- Q-01 and Q-02 change the numbers; implementing before they are answered means rewriting the oracle.
+- Q-01 and Q-02 were answered on 19 Dec 2026; the oracle's availability is now 91.7 % (the serviceable row of the fixture).
+- Q-06 (who edits the target): decided by the PO on 20 Dec (#179): the operator (fleet manager) sets each client's target, 0–100 % or none.
 - Trips do not exist on `main`: the utilization path can be tested only with history rows written by the test, until WW-87/88 land.
