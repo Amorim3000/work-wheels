@@ -25,7 +25,7 @@ Two parts, so the first can ship without WW-118:
 
 ## API
 
-- `GET /api/v1/me/mobility` (`EMPLOYEE`). It returns `{ activeTrip, upcoming[≤10], history: { items[≤20], nextCursor } }` (FR-001, pending Q-01).
+- `GET /api/v1/me/mobility` (`EMPLOYEE`). It returns `{ activeTrip, upcoming[≤10], history: { items[≤20], nextCursor } }` (FR-001, Q-01 decided by the PO on 19 Dec).
 - `GET /api/v1/me/trips?cursor=…` returns the next history page.
 - The cursor is base64url of `{actualStart, tripId, subject, organizationId}` with an HMAC-SHA256 over it. The key comes from configuration (`work-wheels.reporting.cursor-key`), generated at start when absent, so a restart only invalidates open cursors. A bad signature, or another subject or organization, gives 400 problem+json `INVALID_CURSOR` (FR-003).
 - Security rule: `EMPLOYEE` only; 401 without a session, 403 for other roles. OpenAPI updated.

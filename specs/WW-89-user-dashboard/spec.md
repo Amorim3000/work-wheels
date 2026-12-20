@@ -76,13 +76,13 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
   - `booking.api.TripReads.activeTripOf`, returning the `TripView` of WW-88 with `returnBy` and the warnings (reporting reuses them and does not repeat the WW-88 timing rules; `TripFacts` does not carry them);
   - a **completed history** read, `TripReads.completedHistoryOf(subject, cursor, limit)`, with `COMPLETED` and `RECOVERED` trips only, filtered **in SQL before the limit**. The `historyOf` in #162 also returns `IN_PROGRESS` and `OVERDUE` trips, so filtering after the page would give short or empty pages (Francisco, review of #160);
   - a booking read of the subject's upcoming bookings, to be added to `booking.api` because WW-30's list is a controller, not an `api` (Q-05);
-  - a new billing read, `billing.api.TripCharges.summaryOf(Collection<UUID> tripIds)`, **batched** (one query per page), that returns per trip the `OVERTIME` amount and the `DEPOSIT_CAPTURE` amount with its state (`SUCCEEDED`, or pending or failed). Holds and releases are never returned (WW-118/WW-89);
+  - a new billing read, `billing.api.TripCharges.summaryOf(Collection<UUID> tripIds)`, **batched** (one query per page), that returns per trip the `OVERTIME` amount with its payment state (paid, in progress, failed) and the `DEPOSIT_CAPTURE` amount with its state (kept when `SUCCEEDED`, in progress when `PENDING`; a `FAILED` capture is not returned) (PO, W89-F-05, 20 Dec). Holds and releases are never returned (WW-118/WW-89);
   - the billed department's name, by the department id of the trip's booking, through `organization.api`;
   - hub names through `organization.api`.
 - **FR-003** The owner is always the authenticated subject, never a parameter, and every query keeps the existing owner and tenant filters (RLS). The cursor is opaque: actual start, trip id, and the subject and organization it was issued for, signed with an HMAC by the server. A cursor that fails the signature, or was issued for another subject or organization, gives **400** (problem+json) and no data. The cursor is only a position: even if it were forged, the query still filters by the caller.
 - **FR-003a** Pagination under concurrent changes: keyset on `(actual_start DESC, id DESC)`, both immutable. A user has at most one active trip at a time (unique index `uq_trip_active_subject`, `V25__one_active_trip_per_subject.sql`), so a trip that completes while I page through started after every trip already in my history: it appears at the top, never between pages. Walking the pages therefore never repeats or skips a trip.
 - **FR-004** Page size 20, newest first by `actual_start DESC, id DESC` (the order of `historyOf`).
-- **FR-005** The charges come **only** from the `OVERTIME` and `DEPOSIT_CAPTURE` operations of the trip (PO, Q-02 B). Holds and releases are never read for this page. ADR 0012 ("always shows charges, minimally") and `completed-trip-facts.md` must be amended to say that an actually captured deposit is shown; owner of the ADR change: the team, on the PO's decision.
+- **FR-005** The charges come **only** from the `OVERTIME` and `DEPOSIT_CAPTURE` operations of the trip (PO, Q-02 B). Holds and releases are never read for this page. ADR 0012 ("always shows charges, minimally") and `completed-trip-facts.md` now say that an actually captured deposit is shown (amended 20 Dec, at the PO's request of 19 Dec in #175).
 - **FR-006** UI:
   - the employee area replaces today's "Available vehicles" placeholder;
   - phone first; state is shown by text and not by colour alone;
@@ -97,7 +97,7 @@ Every scenario runs as an `EMPLOYEE`, on a phone-sized screen first. The indepen
 - **SC-001** Every AC holds in API tests and in Playwright with axe, on the independent fixture.
 - **SC-002** The privacy test: with three users' data loaded, every response contains only the caller's trips and bookings, including when the request carries a cursor from someone else.
 - **SC-003** Pagination property: for any number of trips and any page size, walking every page returns each trip exactly once, newest first, even with trips completed between pages.
-- **SC-005** A pending or failed deposit capture is never shown as "Deposit kept"; a trip with both a kept deposit and overtime shows both.
+- **SC-005** A pending or failed deposit capture is never shown as "Deposit kept"; a failed overtime payment is never shown as paid or in progress; a trip with both a kept deposit and overtime shows both.
 - **SC-004** SLO5 as above, in WW-84.
 
 ## Proposed Xray Tests
