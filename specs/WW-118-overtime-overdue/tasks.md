@@ -5,10 +5,10 @@
 ## Phase 0 — Agreement
 - [x] T001 Spec drafted and updated with the PO decisions of 17 Dec and Francisco's review of 18 Dec.
 - [x] T002 Plan and tasks drafted against #162 at `f0273984`.
-- [ ] T003 [HUMAN, PO] Approve the spec and this plan. Decide whether slices 2 and 3 fit I5 or move to the next iteration.
-- [ ] T004 [HUMAN, not the implementer] Independent test design (critical feature, D16): oracle values for US1–US4, reviewed by Afonso as the Jira says.
+- [x] T003 [HUMAN, PO] Approve the spec and this plan. PO decisions in #175 (19 Dec); approved by Afonso by direct message to Nuno on 20 Dec 2026 (reported by Nuno; to be confirmed with his GitHub Approve, which the ruleset requires). Decide whether slices 2 and 3 fit I5 or move to the next iteration.
+- [x] T004 [HUMAN, not the implementer] Independent test design (critical feature, D16): oracle values for US1–US4, reviewed by Afonso as the Jira says. Approved by Afonso by direct message to Nuno on 20 Dec 2026 (reported by Nuno; to be confirmed with his GitHub Approve, which the ruleset requires).
 - [ ] T005 [HUMAN] Split the umbrella Xray Test WW-122 into the per-criterion Tests of the spec and add the keys here.
-- [ ] T006 [HUMAN, Afonso] Confirm Q-01 (`fullHubExtensionAt`) and Q-07 (`recoverFromTrip`) for WW-88.
+- [x] T006 [HUMAN, Afonso] Confirm Q-01 (`fullHubExtensionAt`) and Q-07 (`recoverFromTrip`) for WW-88. Confirmed by Afonso in #175 on 19 Dec (Q-01: `Instant fullHubExtensionAt`; Q-07: `recoverFromTrip` with the FR-010 safeguards).
 - [x] T007 Wait for #162 (WW-87/88) and #154 (WW-28 GPS) on `main`. Both merged; spec and plan rechecked against `main` at `2691e726` on 19 Dec.
 
 ## Phase 1 — Slice 1: overtime at the end of a trip (US1, US2.1)
@@ -44,7 +44,7 @@
 
 ## Implementation notes (draft PR, 19 Dec, Claude Code for Nuno)
 
-- **Implemented without the T003 approval or the T004 test design.** The user accepted this on 19 Dec, following the WW-89/WW-90 precedent. The PR is a draft and **must not merge** until T003, T004 (D16) and T006 are done. Every oracle value comes from the spec examples, not from an independent design.
+- **Implemented before the T003 approval and the T004 test design** (both approved by Afonso by message on 20 Dec, reported by Nuno). The user accepted this on 19 Dec, following the WW-89/WW-90 precedent. The PR is a draft and **must not merge** until T003, T004 (D16) and T006 are done. Every oracle value comes from the spec examples, not from an independent design.
 - **T011:** done as its own commit, for Afonso to review.
 - **T020 deviation:**
   - the plan's `trip.deposit_outcome` column became `uq_ledger_deposit_outcome`, a partial unique index on the ledger: release and capture exclude each other in the database (SC-007);
