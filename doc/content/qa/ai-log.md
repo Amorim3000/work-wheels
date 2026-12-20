@@ -455,6 +455,21 @@ Nuno ran the approval and merge of #127 himself. The dispositions below are Nuno
 - The full read of the test design found 10 oracles contradicted by a contract, a PO decision or the design itself. QA corrected them in #173.
 - 17 Xray Tests were created to replace the umbrellas WW-94 and WW-95.
 
+## 21. WW-90 implementation before formal approval (2026-12-19)
+
+Claude Code (Opus 5.5, the same session as §15 to §19) implemented WW-90 on branch `WW-90-implementation`, at Nuno's request and with his explicit authorization (19 Dec), before the formal approval of spec and plan, following the WW-117 and WW-89 precedent. The PO answered Q-01 to Q-05 during the work (Afonso, #175, 17:48); the code follows those answers. The PR is a draft and is not for merge until the spec and plan are approved and someone other than the implementer has checked the fixture by hand (D16). Human decision is **pending** on every row.
+
+| ID | Finding | Check and evidence | Class | Disposition |
+|---|---|---|---|---|
+| W90-F-01 | `GET /api/v1/business-kpis` answered 403 to a client manager: `TenantContextFilter` resolved the managed organization only for `/api/v1/department-usage` | `BusinessKpiApiIT` failed with 403 on its first run; the filter now serves both routes; `TenantContextFilterTest` parameterized over both | true, fixed | pending |
+| W90-F-02 | The agent's own test expected "trips not recorded" for a period in which the organization had no active time; "no active time" is reported first when both apply | The test was rewritten with an organization that has active time before trip recording (FR-006), plus a separate "no active time" case; the precedence is a choice for the reviewer | test defect, fixed; precedence open | pending |
+| W90-F-03 | Negative controls: counting inactive time as active fails 5 unit and 3 integration tests; counting `RELOCATION` tickets fails the MTTR checks; removing the application's organization filter leaves the IT green because row-level security alone keeps B out | Each applied, run and reverted; the two new files were reverted by hand (untracked files are not restored by `git checkout`) and the tests rerun green | verified | pending |
+| W90-F-04 | Trip KPIs need `work-wheels.reporting.business-kpis.trips-recorded-since` (the deployment time of #162). Unset, utilization and uses per day are always "unavailable" | By design (FR-006, PO Q-02); the deployment must set it (DevOps) | open action, not a defect | pending: Francisco (deployment) |
+| W90-F-05 | The availability target (PO Q-03) is stored per organization (V28, default 90) but nothing edits it; who sets a contract term is not decided | Raised as Q-06 in the spec; not invented | open decision, PO | pending: Afonso (PO) |
+| W90-F-06 | The target is read through a new `organization.api.AvailabilityTargets` instead of adding a field to the published `UseRules` record, so WW-23's contract and its consumers do not change | Design choice in the organization module (Francisco's) | design, for the module owner | pending: Francisco |
+| W90-F-07 | V28 changed the number of migrations `FlywayUpgradeIT` expects. My targeted runs after adding V28 did not include it; the full `verify` of WW-28 found the same miss | Counts updated and a V28 upgrade test added in `4e37382e`; `FlywayUpgradeIT` 18/18 | true (author error, fixed) | pending |
+| W90-F-08 | PO answered Q-06 on 20 Dec (the operator sets the target). The operator's edit route and panel close the gap of W90-F-05 | `AvailabilityTargetIT` 11/11. Negative control: without the two-decimal rule, 90.125 is stored as 90.13 and the test fails. `AccessMatrixIT`, `ExistenceHidingIT` and `RouteCoverageIT` pass; vitest 323/323 | follow-up to a PO decision | pending |
+
 ## 22. WW-28 AC6 implementation before the PO decision W28-D3 (2026-12-19)
 
 Claude Code (Opus 5.5, the same session as §15 to §21) implemented WW-28 AC6 on branch `WW-28-telemetry-alerts` at Nuno's request (19 Dec: "vamos fazer a mesma coisa, temos um precedente"), before the PO answered W28-D3. It uses the owner's proposal of 16 Dec as configurable defaults. §20 and §21 are on the WW-89 (#177) and WW-90 (#179) branches. Human decision is **pending** on every row.

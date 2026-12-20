@@ -182,6 +182,17 @@ final class RouteRegistry {
                     route("GET", "/api/v1/vehicle-pool", FLEET_MANAGER),
                     route("POST", "/api/v1/organizations/{id}/vehicle-allocations", FLEET_MANAGER)
                             .answers(422, "VALIDATION_FAILED"),
+                    // WW-90 Q-06: the fixture organizations have no rules of use
+                    route(
+                                    "GET",
+                                    "/api/v1/organizations/{organizationId}/availability-target",
+                                    FLEET_MANAGER)
+                            .answers(404, "ORGANIZATION_NOT_FOUND"),
+                    route(
+                                    "PUT",
+                                    "/api/v1/organizations/{organizationId}/availability-target",
+                                    FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
                     // WW-29 availability-search-rest-api.md, WW-30 rest-bookings.md
                     route("GET", "/api/v1/availability", EMPLOYEE)
                             .answers(422, "VALIDATION_FAILED"),
@@ -198,6 +209,8 @@ final class RouteRegistry {
                     route("GET", "/api/v1/trips/{tripId}", EMPLOYEE).answers(404, "TRIP_NOT_FOUND"),
                     route("POST", "/api/v1/trips/{tripId}/end", EMPLOYEE)
                             .answers(422, "VALIDATION_FAILED"),
+                    // WW-90 FR-001
+                    route("GET", "/api/v1/business-kpis", CLIENT_MANAGER),
                     // WW-24 department-usage-api.md
                     route("GET", "/api/v1/department-usage", CLIENT_MANAGER),
                     // WW-117 FR-009 (Jira AC4), baseline FR-M3: the admin monitors platform health
