@@ -3,6 +3,7 @@ import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
 import { AllocationPanel } from "./Allocation";
+import { AvailabilityTargetPanel } from "./availabilityTarget";
 import { Bookings, type BookingPrefill } from "./Bookings";
 import { Availability } from "./Availability";
 import { Trips } from "./Trips";
@@ -426,6 +427,7 @@ export function FleetArea() {
                 }}
                 onSavingChange={setSaving}
               />
+              <AvailabilityTargetPanel orgs={orgs} selected={chosen} />
               <HubsPanel key={`hubs-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
             </>
           ),

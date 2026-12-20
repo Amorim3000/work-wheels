@@ -53,5 +53,5 @@ See [test-design/README.md](test-design/README.md). The order of work: domain te
 ## Risks
 
 - Q-01 and Q-02 were answered on 19 Dec 2026; the oracle's availability is now 91.7 % (the serviceable row of the fixture).
-- Q-06 (who edits the target) is open; the target has no edit screen yet.
+- Q-06, answered 20 Dec: the operator edits the target. This adds `AvailabilityTargetService`, the FLEET_MANAGER route `/api/v1/organizations/{id}/availability-target` and the Availability target panel in Fleet → Organizations.
 - Trips do not exist on `main`: the utilization path can be tested only with history rows written by the test, until WW-87/88 land.

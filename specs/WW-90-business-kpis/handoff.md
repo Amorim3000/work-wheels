@@ -19,7 +19,7 @@ The spec and plan are **not formally approved** (QA Manual §2.3; T005 is open).
   - iam: `TenantContextFilter` resolves the managed organization for both reporting routes (defect W90-F-01).
   - frontend: `BusinessKpisPanel` in the client area; `businessKpiFormat.ts`.
   - config: `work-wheels.reporting.business-kpis.trips-recorded-since` (unset → trip KPIs "unavailable"; **must be set at deployment**, W90-F-04).
-- **Left out:** T004 (independent hand check of the fixture), T005 (approval), T012 (k6 SLO5), an edit screen for the target (Q-06 open).
+- **Left out:** T004 (independent hand check of the fixture), T005 (approval), T012 (k6 SLO5). Q-06 is answered (PO, 20 Dec): the operator edits the target (FR-008).
 
 ## 2. Verification (19 Dec 2026, local, Testcontainers)
 
@@ -36,8 +36,13 @@ The spec and plan are **not formally approved** (QA Manual §2.3; T005 is open).
 
 **Negative controls** (each applied, run, reverted): counting inactive time → 5 unit + 3 IT failures; counting `RELOCATION` tickets → MTTR assertions fail; removing the application's organization filter → IT still green (RLS alone isolates; kept as defence in depth).
 
+- **Q-06 follow-up (20 Dec):**
+  - `AvailabilityTargetIT` 11/11, with a negative control on the two-decimal rule;
+  - `AccessMatrixIT`, `ExistenceHidingIT` and `RouteCoverageIT` pass;
+  - unit tests 1428/1428 and vitest 323/323;
+  - `make e2e BASE_PROJECT=ww90 PORT_OFFSET=85`: 182 passed, including both `availability-target.spec.ts` tests.
+
 ## 3. Open for humans
 - T004: someone other than the implementer recomputes `test-design/README.md` by hand.
-- Q-06 (PO): who sets an organization's target.
 - W90-F-02 (reviewer): "no active time" takes precedence over "trips not recorded".
 - W90-F-04 (DevOps): set `trips-recorded-since` in deployment.

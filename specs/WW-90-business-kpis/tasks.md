@@ -24,7 +24,9 @@
 ## Notes on the ticked tasks (19 Dec 2026, draft PR, before formal approval of spec and plan)
 - T006: `BusinessKpis`, `VehicleTime` (the plan's `VehicleTimeline`), oracle and edge-case tests, one jqwik property (fractions in [0, 1]).
 - T007: `maintenance.api.RepairTimes` + `JdbcRepairTimes`; checked under RLS in `BusinessKpiApiIT`.
-- T008: Q-03 option A: `use_rules.availability_target_percent` (V28, default 90) read through `organization.api.AvailabilityTargets`; no edit screen until Q-06 is answered.
+- T008: Q-03 option A: `use_rules.availability_target_percent` (V28, default 90) read through `organization.api.AvailabilityTargets`. Q-06 (PO, 20 Dec) is done:
+  - the operator edits the target (FR-008);
+  - tests: `AvailabilityTargetIT` 11/11, with a negative control on the two-decimal rule; vitest for `availabilityTarget.test.ts`; the Playwright test `availability-target.spec.ts`, with axe.
 - T009: no OpenAPI file change beyond the controller annotations.
 - T011: vitest and Playwright written; the Playwright run result is in the handoff.
 - T013: `BusinessKpiTripConsistencyIT` (real trips vs history). T004 (independent hand check of the fixture), T005 (approval) and T012 (k6) stay open.

@@ -307,6 +307,10 @@ public class SecurityConfiguration {
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/organizations/*/vehicle-allocations")
                 .hasRole("FLEET_MANAGER")
+                // WW-90 Q-06 (PO, 20 Dec 2026): the operator sets each client's contract
+                // availability target. No method given, so GET, HEAD and PUT are covered.
+                .requestMatchers("/api/v1/organizations/*/availability-target")
+                .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.GET, "/api/v1/organizations")
                 .hasAnyRole("ADMIN", "FLEET_MANAGER", "CLIENT_MANAGER")
                 .anyRequest()
