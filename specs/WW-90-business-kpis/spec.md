@@ -71,7 +71,7 @@ Checked against the [Product Specification](https://docs.google.com/document/d/1
 
 **Not settled by the Product Specification:** whether "time available" counts `RESERVED` and `IN_USE` (Q-01), the SLA percentage and where it is stored (Q-03: BR16 makes SLA hours a contract term, but gives no availability target), and the longest period and the MTTR period rule (Q-04, Q-05). Francisco's source check of 19 Dec (#175) reaches the same result. No difference conflicts with the Product Specification.
 
-## Open questions
+## Decisions (PO)
 
 See [review-questions.md](review-questions.md). The PO answered Q-01 to Q-05 on 19 Dec 2026 ([#175](https://github.com/Amorim3000/work-wheels/pull/175)):
 
@@ -82,6 +82,8 @@ See [review-questions.md](review-questions.md). The PO answered Q-01 to Q-05 on 
 | Q-03 target | option A: per organization, from each client's contract; **90 %** initial default; without a target, "target unavailable" |
 | Q-04 longest period | 366 days |
 | Q-05 MTTR | `REPAIR` tickets **resolved** in the period |
+| Q-06 who sets the target | the operator (fleet manager), per client, 0–100 % or none (PO, 20 Dec, #179) |
+| W90-F-02 | "no active time" takes precedence over "trips not recorded" (PO, review of 20 Dec) |
 
 The PO's comment approves these decisions and the direction, not this file: formal approval of spec and plan and the independent check of the fixture by someone other than the implementer (D16) are still pending.
 
