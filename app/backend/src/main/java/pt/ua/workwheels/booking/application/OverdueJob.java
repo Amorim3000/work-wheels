@@ -16,6 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.booking.api.TransitionOutcome;
 import pt.ua.workwheels.booking.api.TripLifecycle;
 import pt.ua.workwheels.booking.domain.Trip;
+import pt.ua.workwheels.booking.domain.TripStatus;
 import pt.ua.workwheels.maintenance.api.MaintenanceApi;
 import pt.ua.workwheels.organization.api.TenantContext;
 import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
@@ -36,7 +37,7 @@ import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 @Component
 public class OverdueJob {
     /** R-4 (WW-118 Q-05): one minute at one position after the fault report. */
-    static final Duration STATIONARY_PROOF = Duration.ofMinutes(1);
+    static final Duration STATIONARY_PROOF = OvertimeStops.STATIONARY_PROOF;
 
     private static final Logger LOG = LoggerFactory.getLogger(OverdueJob.class);
     private static final int BATCH = 200;
@@ -93,12 +94,29 @@ public class OverdueJob {
     void openRecoveryTickets() {
         for (Trip trip : system(() -> trips.findOverdueStatus(BATCH))) {
             try {
-                if (maintenance.openRecoveryTicket(trip.vehicleId(), trip.id()))
+                if (openIfStillOverdue(trip.id()))
                     LOG.info("Recovery ticket opened for overdue trip {}", trip.id());
             } catch (RuntimeException e) {
                 LOG.warn("Recovery ticket of trip {} not opened yet ({})", trip.id(), e.toString());
             }
         }
+    }
+
+    /**
+     * Review of 20 Dec (#181): the trip is locked and read again before its recovery ticket opens,
+     * so a return that wins the race never leaves a blocking ticket behind. The ticket joins this
+     * transaction; the return waits for it and then closes it.
+     */
+    private boolean openIfStillOverdue(UUID tripId) {
+        return Boolean.TRUE.equals(
+                TenantContext.system(() ->
+                        tx.execute(status ->
+                                trips.lockByIdForUpdate(tripId)
+                                        .filter(t -> t.status() == TripStatus.OVERDUE)
+                                        .map(t ->
+                                                maintenance.openRecoveryTicket(
+                                                        t.vehicleId(), t.id()))
+                                        .orElse(false))));
     }
 
     void recordOvertimeStops(Instant now) {
@@ -107,17 +125,7 @@ public class OverdueJob {
                 Optional<Trip> found = system(() -> trips.findById(id));
                 if (found.isEmpty() || found.get().actualStart() == null) continue;
                 Trip trip = found.get();
-                Optional<Instant> stop =
-                        maintenance
-                                .firstFaultReportedBy(
-                                        trip.vehicleId(), trip.subject(), trip.actualStart())
-                                .flatMap(reported ->
-                                        telemetry
-                                                .findByVehicleId(trip.vehicleId())
-                                                .flatMap(latest ->
-                                                        latest.stationaryProofAt(
-                                                                STATIONARY_PROOF, reported)))
-                                .filter(s -> !s.isAfter(now));
+                Optional<Instant> stop = OvertimeStops.evaluate(maintenance, telemetry, trip, now);
                 if (stop.isPresent()
                         && Boolean.TRUE.equals(
                                 inTrip(

@@ -5,8 +5,8 @@
 ## Phase 0 — Agreement
 - [x] T001 Spec drafted and updated with the PO decisions of 17 Dec and Francisco's review of 18 Dec.
 - [x] T002 Plan and tasks drafted against #162 at `f0273984`.
-- [x] T003 [HUMAN, PO] Approve the spec and this plan. PO decisions in #175 (19 Dec); approved by Afonso by direct message to Nuno on 20 Dec 2026 (reported by Nuno; to be confirmed with his GitHub Approve, which the ruleset requires). Decide whether slices 2 and 3 fit I5 or move to the next iteration.
-- [x] T004 [HUMAN, not the implementer] Independent test design (critical feature, D16): oracle values for US1–US4, reviewed by Afonso as the Jira says. Approved by Afonso by direct message to Nuno on 20 Dec 2026 (reported by Nuno; to be confirmed with his GitHub Approve, which the ruleset requires).
+- [ ] T003 [HUMAN, PO] Approve the spec and this plan. PO decisions in #175 (19 Dec). Afonso's review of 20 Dec (#181, changes requested): formal approval after the review's corrections.
+- [ ] T004 [HUMAN, not the implementer] Independent test design (critical feature, D16): oracle values for US1–US4, reviewed by Afonso as the Jira says. Afonso's review of 20 Dec: the human D16 check stays open; his AI-assisted review does not certify it.
 - [ ] T005 [HUMAN] Split the umbrella Xray Test WW-122 into the per-criterion Tests of the spec and add the keys here.
 - [x] T006 [HUMAN, Afonso] Confirm Q-01 (`fullHubExtensionAt`) and Q-07 (`recoverFromTrip`) for WW-88. Confirmed by Afonso in #175 on 19 Dec (Q-01: `Instant fullHubExtensionAt`; Q-07: `recoverFromTrip` with the FR-010 safeguards).
 - [x] T007 Wait for #162 (WW-87/88) and #154 (WW-28 GPS) on `main`. Both merged; spec and plan rechecked against `main` at `2691e726` on 19 Dec.
@@ -44,7 +44,7 @@
 
 ## Implementation notes (draft PR, 19 Dec, Claude Code for Nuno)
 
-- **Implemented before the T003 approval and the T004 test design** (both approved by Afonso by message on 20 Dec, reported by Nuno). The user accepted this on 19 Dec, following the WW-89/WW-90 precedent. The PR is a draft and **must not merge** until T003, T004 (D16) and T006 are done. Every oracle value comes from the spec examples, not from an independent design.
+- **Implemented before the T003 approval and the T004 test design** (both still open after Afonso's review of 20 Dec). The user accepted this on 19 Dec, following the WW-89/WW-90 precedent. The PR is a draft and **must not merge** until T003, T004 (D16) and T006 are done. Every oracle value comes from the spec examples, not from an independent design.
 - **T011:** done as its own commit, for Afonso to review.
 - **T020 deviation:**
   - the plan's `trip.deposit_outcome` column became `uq_ledger_deposit_outcome`, a partial unique index on the ledger: release and capture exclude each other in the database (SC-007);
@@ -65,4 +65,12 @@
 - **Not done:**
   - T043 (Stripe test mode, human);
   - S is evaluated by the minute job only. A return before the job's next run is charged without S.
+
+## Review of 20 Dec (Afonso, #181, changes requested)
+- [x] R1 R-4 / Q-05: a user's fault report deduplicated into another reporter's unresolved ticket is kept (`ticket_report`, V30) and found by `firstFaultReportedBy`; `OverdueRecoveryIT.aDeduplicatedReportOfTheTripUserStillReleasesTheDeposit` through the real `/api/v1/fault-reports` (negative control: without the record the deposit is captured and the test fails).
+- [x] R2 `OverdueJob` locks the trip and checks it is still `OVERDUE` before opening the recovery ticket, in one transaction; `OverdueTicketRaceIT` returns the vehicle in the middle (negative control: without the lock an unresolved ticket stays and the test fails).
+- [x] R3 `OvertimeCharges` does not confirm when `saveRef` lost the lease (0 rows); `OvertimeLeaseIT` (negative control: the old code confirms and the test fails). W118-F-10 corrected. W118-F-09: the ~24 h delay is accepted for the MVP (PO); the idempotency key stays stable; counters `workwheels.billing.overtime.retried` and `.lease_lost` for monitoring. Progressive backoff is a follow-up.
+- [x] R4 W118-F-07 (PO): S is also evaluated at the return and at the operator's closure (`OvertimeStops`); `OverdueRecoveryIT.aReturnBeforeTheNextJobRunIsChargedOnlyUpToTheProvenStop` (negative control: without it the return is charged 2 blocks and the test fails).
+- [x] R5 W118-F-05 confirmed by the PO: keep the ledger index; the plan is updated.
+- Open: T043 Stripe test mode; T003/T004 (human); scale limits documented post-MVP.
 

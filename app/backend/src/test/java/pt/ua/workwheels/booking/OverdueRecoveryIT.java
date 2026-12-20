@@ -217,6 +217,39 @@ class OverdueRecoveryIT extends TripITSupport {
         }
     }
 
+    /**
+     * Review of 20 Dec (#181), W118-F-07: the proof exists but the job has not run since. The
+     * return evaluates S itself, so it is not charged past S.
+     */
+    @Test
+    void aReturnBeforeTheNextJobRunIsChargedOnlyUpToTheProvenStop() {
+        // Report at E + 20, one position since E + 5, last reading E + 28: S = E + 21.
+        Started trip = started();
+        Instant plannedEnd = CLOCK.instant().plus(Duration.ofMinutes(29));
+        try {
+            toPlannedEndPlus(28);
+            faultReportedBy(trip, plannedEnd.plus(Duration.ofMinutes(20)));
+            readingsAtOnePosition(
+                    trip,
+                    plannedEnd.plus(Duration.ofMinutes(5)),
+                    plannedEnd.plus(Duration.ofMinutes(28)));
+            assertThat(end(trip.id(), otherHub, trip.subject()).status()).isEqualTo(200);
+            assertThat(
+                            rows("SELECT overtime_stopped_at FROM trip WHERE id=?::uuid", trip.id())
+                                    .getFirst()
+                                    .get("overtime_stopped_at"))
+                    .isEqualTo(Timestamp.from(plannedEnd.plus(Duration.ofMinutes(21))));
+            assertThat(
+                            one(
+                                    "SELECT amount_cents::text FROM ledger_entry WHERE trip_id=?::uuid AND kind='OVERTIME'",
+                                    trip.id()))
+                    .as("11 minutes after the grace: one block, not the two of E + 28")
+                    .isEqualTo("200");
+        } finally {
+            cleanTickets();
+        }
+    }
+
     @Test
     void aFaultReportedDuringTheTripStopsTheOvertimeOnceTheReadingsProveAMinuteStill() {
         // Spec US4.1: report at E + 20, one position since E + 5, last reading E + 22: S = E + 21.
@@ -374,6 +407,45 @@ class OverdueRecoveryIT extends TripITSupport {
         Started trip = overdue();
         try {
             faultReportedBy(trip, CLOCK.instant().minus(Duration.ofMinutes(5)));
+            Answer closed = recoverAsFleetManager(trip, true);
+            assertThat(closed.status()).as(closed.body()).isEqualTo(200);
+            assertThat(ledger(trip.booking()))
+                    .contains("DEPOSIT_RELEASE:PENDING")
+                    .noneMatch(l -> l.startsWith("DEPOSIT_CAPTURE"));
+        } finally {
+            cleanTickets();
+        }
+    }
+
+    private int reportThroughTheApi(String subject, UUID vehicle) throws Exception {
+        String identifier = one("SELECT identifier FROM vehicle WHERE id=?", vehicle);
+        return mvc.perform(
+                        post("/api/v1/fault-reports")
+                                .header(
+                                        HttpHeaders.AUTHORIZATION,
+                                        "Bearer "
+                                                + TestTokens.token(subject, "work-wheels-employee"))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"vehicleIdentifier\":\"%s\",\"faultCategory\":\"BRAKES\"}"
+                                                .formatted(identifier)))
+                .andReturn()
+                .getResponse()
+                .getStatus();
+    }
+
+    /**
+     * Review of 20 Dec (#181), R-4 and Q-05: another user reported the same fault first, so the
+     * trip user's report is deduplicated into that ticket. It still counts as their report.
+     */
+    @Test
+    void aDeduplicatedReportOfTheTripUserStillReleasesTheDeposit() throws Exception {
+        Started trip = overdue();
+        try {
+            assertThat(reportThroughTheApi(employee(), trip.vehicle())).isEqualTo(201);
+            assertThat(reportThroughTheApi(trip.subject(), trip.vehicle()))
+                    .as("the same unresolved fault: deduplicated")
+                    .isEqualTo(200);
             Answer closed = recoverAsFleetManager(trip, true);
             assertThat(closed.status()).as(closed.body()).isEqualTo(200);
             assertThat(ledger(trip.booking()))

@@ -36,9 +36,10 @@ Slice 1 is useful on its own, because WW-89 can show the charge. If time runs sh
 
 One migration, `V28` (the last on `main` is `V27__telemetry_position.sql`; renumber if another migration lands first):
 - `trip.overtime_stopped_at timestamptz NULL`, written once (FR-004a).
-- `trip.deposit_outcome text NULL CHECK (deposit_outcome IN ('RELEASE','CAPTURE'))`, set in the transaction that records the outcome. A second outcome of the other kind is refused (SC-007, Francisco's point 3).
+- ~~`trip.deposit_outcome`~~ Replaced in implementation by `uq_ledger_deposit_outcome`, a partial unique index on `ledger_entry (trip_id)` for `DEPOSIT_RELEASE` and `DEPOSIT_CAPTURE`: a second outcome of the other kind is refused (SC-007, Francisco's point 3). Confirmed by the PO in the review of 20 Dec (W118-F-05).
+- `ticket_report` (review of 20 Dec, R-4/Q-05): a deduplicated fault report of the trip's user, with RLS following its ticket.
 - `maintenance_ticket.trip_id uuid NULL` with a unique partial index on unresolved `RECOVERY` tickets per trip. This correlates the ticket to the trip (FR-005). The existing per-vehicle-and-category uniqueness of WW-116 still applies.
-- RLS: the new columns inherit the policies of their tables. No new table.
+- RLS: the new columns inherit the policies of their tables; `ticket_report` follows its ticket like `ticket_event`.
 
 ## Module boundaries and lock order
 

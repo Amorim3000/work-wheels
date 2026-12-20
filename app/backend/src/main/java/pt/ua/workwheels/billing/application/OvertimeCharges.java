@@ -143,7 +143,12 @@ public class OvertimeCharges {
                             : stripe.retrieve(charge.providerRef());
             if (intent.amountCents() != charge.amount())
                 throw new IllegalStateException("Stripe amount did not match the ledger");
-            if (charge.providerRef() == null) saveRef(charge, owner, intent);
+            if (charge.providerRef() == null && !saveRef(charge, owner, intent)) {
+                // The lease was lost while the provider answered: another attempt owns the row now.
+                // Do not confirm; the owner, or the next attempt with the same key, finishes it.
+                meters.counter("workwheels.billing.overtime.lease_lost").increment();
+                return;
+            }
             if (intent.unconfirmed() && !intent.declined()) {
                 intent = stripe.confirm(intent.id(), charge.method(), charge.key());
             }
@@ -165,12 +170,15 @@ public class OvertimeCharges {
         }
     }
 
-    private void saveRef(Charge charge, UUID owner, StripeClient.Intent intent) {
-        tx.executeWithoutResult(status ->
-                jdbc.sql(
-                                "UPDATE ledger_entry SET provider_ref=?, provider_status=? WHERE id=? AND lease_owner=? AND provider_ref IS NULL")
-                        .params(intent.id(), intent.status(), charge.id(), owner)
-                        .update());
+    /** Saves the intent while this attempt still holds the lease; false when it was lost. */
+    private boolean saveRef(Charge charge, UUID owner, StripeClient.Intent intent) {
+        return Boolean.TRUE.equals(
+                tx.execute(status ->
+                        jdbc.sql(
+                                                "UPDATE ledger_entry SET provider_ref=?, provider_status=? WHERE id=? AND lease_owner=? AND provider_ref IS NULL")
+                                        .params(intent.id(), intent.status(), charge.id(), owner)
+                                        .update()
+                                == 1));
     }
 
     private void settle(Charge charge, UUID owner, String status, String providerStatus) {
@@ -189,6 +197,7 @@ public class OvertimeCharges {
     }
 
     private void unlease(Charge charge, UUID owner) {
+        meters.counter("workwheels.billing.overtime.retried").increment();
         tx.executeWithoutResult(s ->
                 jdbc.sql(
                                 "UPDATE ledger_entry SET lease_owner=NULL, lease_until=NULL WHERE id=? AND lease_owner=?")

@@ -17,6 +17,7 @@ import pt.ua.workwheels.booking.domain.TripStatus;
 import pt.ua.workwheels.fleet.api.ReservationOutcome;
 import pt.ua.workwheels.fleet.api.VehicleHubs;
 import pt.ua.workwheels.maintenance.api.MaintenanceApi;
+import pt.ua.workwheels.telemetry.api.LatestTelemetryQuery;
 
 /**
  * WW-118 FR-006, FR-007, FR-010: a fleet manager closes an overdue trip after recovering the
@@ -38,6 +39,7 @@ public class TripRecoveryService {
     private final TransactionTemplate tx;
     private final TransactionTemplate read;
     private final MeterRegistry meters;
+    private final LatestTelemetryQuery telemetry;
 
     public TripRecoveryService(
             TripStore trips,
@@ -46,7 +48,9 @@ public class TripRecoveryService {
             MaintenanceApi maintenance,
             Clock clock,
             PlatformTransactionManager transactions,
-            MeterRegistry meters) {
+            MeterRegistry meters,
+            LatestTelemetryQuery telemetry) {
+        this.telemetry = telemetry;
         this.trips = trips;
         this.vehicles = vehicles;
         this.settlement = settlement;
@@ -76,6 +80,9 @@ public class TripRecoveryService {
                         ? Optional.empty()
                         : maintenance.firstFaultReportedBy(
                                 seen.vehicleId(), seen.subject(), seen.actualStart());
+        // W118-F-07: S is evaluated at the closure too, so the charge stops at S if it was reached.
+        Optional<Instant> stop =
+                OvertimeStops.evaluate(maintenance, telemetry, seen, clock.instant());
         DepositOutcome deposit =
                 faultConfirmed && faultReported.isPresent()
                         ? DepositOutcome.RELEASE
@@ -108,7 +115,7 @@ public class TripRecoveryService {
                             Math.toIntExact(bookedMinutes),
                             trip.fullHubExtensionAt(),
                             true,
-                            trips.overtimeStoppedAt(trip.id()).orElse(null)),
+                            OvertimeStops.settle(trips, trip, stop)),
                     deposit);
             trips.update(closed);
             meters.counter("workwheels.trip.recovery", "deposit", deposit.name()).increment();

@@ -8,7 +8,7 @@ Format: [qa/handoff-contract.md](../../qa/handoff-contract.md). Facts only. The 
   - The PR is a draft. Its head SHA is the one CI reports on the PR.
 - **Approved input:**
   - `spec.md`, `plan.md` and `tasks.md` of this folder, as recorded in #175, with the PO decisions of 17 and 19 Dec.
-  - **T003 (spec and plan approval) and T004 (independent test design, D16) are not done.** Nuno accepted implementing first, following the WW-89/WW-90 precedent, so the PR must not merge before both.
+  - **T003 (spec and plan approval) and T004 (independent test design, D16) are not done** (Afonso's review of 20 Dec: formal approval after its corrections; D16 stays human). Nuno accepted implementing first, following the WW-89/WW-90 precedent, so the PR must not merge before both.
 - **Author / agent:** Claude Code (Opus 5.5) for Nuno Costa, 19 Dec 2026.
 - **Changed scope:**
   - billing: `OvertimePolicy`, `OvertimeCharges`, `DepositCaptures`, `Settlement.onTripRecovered`, `Reconciler`, `StripeClient.createCharge/capture`;
@@ -59,14 +59,15 @@ Format: [qa/handoff-contract.md](../../qa/handoff-contract.md). Facts only. The 
 ## 3. Evidence, risks and decisions
 - **Risks:**
   - The oracle values come from the spec examples, not from an independent design (T004).
-  - The ledger index `uq_ledger_deposit_outcome` replaces the plan's `trip.deposit_outcome` column. The owner must confirm this.
+  - The ledger index `uq_ledger_deposit_outcome` replaces the plan's `trip.deposit_outcome` column. Confirmed by the PO on 20 Dec.
   - The migration is V30, after #179 (V28) and #180 (V29). Renumber it if the merge order changes.
   - S is recorded only by the job that runs every minute.
   - W118-F-09: a create the provider ran but answered with 500 is replayed for its idempotency key for about a day. Until then the overtime stays PENDING and is retried every minute, with no backoff. It is never charged twice, and it leaves an unconfirmed orphan intent. The owner must decide how to handle it.
 - **Open decisions:**
   - T003: the PO approves the spec and plan.
   - T004: someone other than the implementer writes the test design (D16).
-  - T006: Afonso confirms the WW-88 changes, which are in their own commit `f31526e1`.
+  - T006: done (Q-01 and Q-07 confirmed in #175).
+- **Review of 20 Dec (#181):** R1 to R5 in `tasks.md`. Full suite: unit 1422; integration 3529/3531, the 2 failures are the known payment flakes (`PaymentDuplicationIT`, `TripDeadlineRaceIT`), which also fail on WW-90 without these changes and on a clean `main` (W28-F-28).
   - Q-07: the PO confirms the state of the vehicle after a recovery without a fault.
 - **AI assistance:** recorded in AI log §23 (W118-F-01..F-09). Every human decision there is pending.
 

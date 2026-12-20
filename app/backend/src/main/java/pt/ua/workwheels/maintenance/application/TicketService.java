@@ -20,6 +20,7 @@ import pt.ua.workwheels.maintenance.domain.SlaPolicy;
 import pt.ua.workwheels.maintenance.domain.Ticket;
 import pt.ua.workwheels.maintenance.domain.TicketChange;
 import pt.ua.workwheels.maintenance.domain.TicketEventType;
+import pt.ua.workwheels.maintenance.domain.TicketKind;
 import pt.ua.workwheels.maintenance.domain.TicketNotFoundException;
 import pt.ua.workwheels.maintenance.domain.TicketOrder;
 import pt.ua.workwheels.maintenance.domain.TicketRepository;
@@ -321,6 +322,11 @@ public class TicketService implements TicketSummaryQuery {
      * success that dropped the stricter request.
      */
     private OpenResult existing(Ticket stored, Ticket asked, VehicleSnapshot vehicle) {
+        if (recoveries != null && stored.kind() == TicketKind.REPAIR) {
+            // R-4, Q-05: the deduplicated report still counts as this user's fault report.
+            recoveries.recordReport(
+                    stored.id(), asked.vehicleId(), asked.createdBy(), clock.instant());
+        }
         Ticket current = stored;
         for (int attempt = 0; attempt < ESCALATION_ATTEMPTS; attempt++) {
             Instant now = clock.instant();

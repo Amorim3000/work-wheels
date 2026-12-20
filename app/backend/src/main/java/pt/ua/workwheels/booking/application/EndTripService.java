@@ -82,7 +82,12 @@ public class EndTripService {
                                 .orElseThrow(() -> new TripStartException("HUB_NOT_FOUND")));
         if (!destination.organizationId().equals(visible.organizationId()))
             throw new TripStartException("HUB_NOT_FOUND");
-        Result result = tx.execute(status -> finish(visible, destination, subject));
+        // W118-F-07: S is evaluated at the return too, before the transaction (ADR 0016).
+        java.util.Optional<java.time.Instant> stop =
+                visible.isActive()
+                        ? OvertimeStops.evaluate(maintenance, telemetry, visible, clock.instant())
+                        : java.util.Optional.<java.time.Instant>empty();
+        Result result = tx.execute(status -> finish(visible, destination, subject, stop));
         if (result.full()) {
             HubView origin = destination;
             List<NearestHubs.Hub> candidates =
@@ -108,7 +113,11 @@ public class EndTripService {
         return result;
     }
 
-    private Result finish(Trip visible, HubView destination, String subject) {
+    private Result finish(
+            Trip visible,
+            HubView destination,
+            String subject,
+            java.util.Optional<java.time.Instant> stop) {
         Booking booking =
                 bookings.lockByIdForUpdate(visible.bookingId())
                         .orElseThrow(() -> new TripStartException("TRIP_NOT_FOUND"));
@@ -170,7 +179,7 @@ public class EndTripService {
                                 Duration.between(booking.startAt(), booking.endAt()).toMinutes()),
                         trip.fullHubExtensionAt(),
                         trip.status() == TripStatus.OVERDUE,
-                        trips.overtimeStoppedAt(trip.id()).orElse(null)));
+                        OvertimeStops.settle(trips, trip, stop)));
         trips.update(completed);
         if (trip.status() == TripStatus.OVERDUE)
             maintenance.closeRecoveryTicketOnReturn(trip.id(), trip.subject());

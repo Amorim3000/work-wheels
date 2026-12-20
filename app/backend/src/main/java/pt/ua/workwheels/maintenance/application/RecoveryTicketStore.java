@@ -24,8 +24,14 @@ public interface RecoveryTicketStore {
     java.util.Map<UUID, UUID> tripsOf(java.util.Collection<UUID> ticketIds);
 
     /**
-     * The first REPAIR ticket opened by {@code reporter} for the vehicle at or after {@code from}
-     * (the WW-32 fault report of the trip's user, whose {@code created_by} is the reporter).
+     * Keeps a fault report that was deduplicated into an existing REPAIR ticket of the vehicle, so
+     * {@link #firstFaultReportedBy} still finds the reporter (R-4, Q-05).
+     */
+    void recordReport(UUID ticketId, UUID vehicleId, String reporter, Instant at);
+
+    /**
+     * The first fault report of {@code reporter} for the vehicle at or after {@code from}: a REPAIR
+     * ticket they opened (WW-32, {@code created_by}) or one their report was deduplicated into.
      */
     Optional<Instant> firstFaultReportedBy(UUID vehicleId, String reporter, Instant from);
 }

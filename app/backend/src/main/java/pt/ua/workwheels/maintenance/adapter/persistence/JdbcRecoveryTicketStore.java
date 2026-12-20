@@ -69,10 +69,21 @@ class JdbcRecoveryTicketStore implements RecoveryTicketStore {
     }
 
     @Override
+    public void recordReport(UUID ticketId, UUID vehicleId, String reporter, Instant at) {
+        jdbc.sql(
+                        "INSERT INTO ticket_report (id, ticket_id, vehicle_id, reporter, reported_at) VALUES (?, ?, ?, ?, ?)")
+                .params(UUID.randomUUID(), ticketId, vehicleId, reporter, Timestamp.from(at))
+                .update();
+    }
+
+    @Override
     public Optional<Instant> firstFaultReportedBy(UUID vehicleId, String reporter, Instant from) {
+        Timestamp since = Timestamp.from(from);
         return jdbc.sql(
-                        "SELECT min(created_at) FROM maintenance_ticket WHERE vehicle_id=? AND kind='REPAIR' AND created_by=? AND created_at>=?")
-                .params(vehicleId, reporter, Timestamp.from(from))
+                        "SELECT min(t) FROM ("
+                                + "SELECT created_at AS t FROM maintenance_ticket WHERE vehicle_id=? AND kind='REPAIR' AND created_by=? AND created_at>=?"
+                                + " UNION ALL SELECT reported_at FROM ticket_report WHERE vehicle_id=? AND reporter=? AND reported_at>=?) r")
+                .params(vehicleId, reporter, since, vehicleId, reporter, since)
                 .query(Timestamp.class)
                 .optional()
                 .map(Timestamp::toInstant);
