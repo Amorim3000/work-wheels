@@ -100,7 +100,7 @@ export function Availability({
   const resultMatchesInputs = matchesSearchRequest(searchedRequest, currentRequest);
 
   return (
-    <section className="panel" aria-label="Search available vehicles">
+    <section className="panel" id="availability" aria-label="Search available vehicles">
       <h2>Search available vehicles</h2>
       <p>This search is advice, not a reservation. Availability is checked again when you book.</p>
       <form onSubmit={(event) => void search(event)}>

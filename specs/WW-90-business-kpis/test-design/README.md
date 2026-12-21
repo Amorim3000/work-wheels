@@ -30,11 +30,11 @@ Expected values for organization A:
 | KPI | Formula | Expected |
 |---|---|---|
 | Utilization | 5 h ÷ 72 h | **0.0694** (6.9 %) |
-| Availability, Q-01 A (literal) | 60 h ÷ 72 h | **0.8333** (83.3 %) |
-| Availability, Q-01 B (serviceable) | 66 h ÷ 72 h | **0.9167** (91.7 %) |
+| Availability, Q-01 A (literal, not chosen) | 60 h ÷ 72 h | 0.8333 (83.3 %) |
+| Availability, Q-01 B (serviceable, **PO decision 19 Dec**) | 66 h ÷ 72 h | **0.9167** (91.7 %); target 90 % (Q-03 default) is met |
 | Uses per active vehicle per day | 3 ÷ (72 h ÷ 24 h = 3) | **1.00** |
 | Mean time to repair, Q-05 resolved | (6 + 24 + 13) ÷ 3 | **14.3 h** (3 tickets) |
-| Mean time to repair, Q-05 opened (alternative) | (6 + 24) ÷ 2 | 15.0 h (2 tickets) |
+| Mean time to repair, Q-05 opened (alternative, not chosen) | (6 + 24) ÷ 2 | 15.0 h (2 tickets) |
 
 The same data seen by a manager of organization B (only V4 and T6): utilization 1.0000, uses per day 0.00 (no start inside the period), MTTR 1.0 h. A manager of A never sees V4 or T6 (AC6).
 
@@ -50,7 +50,8 @@ The same data seen by a manager of organization B (only V4 and T6): utilization 
 | AC5 | no active time (all vehicles inactive) | utilization, availability, uses per day: unavailable (reason "no active time"), never 0 |
 | AC5 | no resolved repair in the period | MTTR unavailable (reason "no resolved repair") |
 | AC5 | history read fails (forced exception) | the three time KPIs unavailable, MTTR still shown |
-| AC5 | trips not on `main` (Q-02 A) | utilization and uses per day unavailable ("trips not recorded yet") |
+| AC5 | period starts before `tripRecordingSince` (Q-02, FR-006); replaces the "trips not on `main`" row, overtaken when #162 merged on 19 Dec | utilization and uses per day unavailable ("trips not recorded before <date>"); availability and MTTR computed |
+| AC5 | period starts at or after `tripRecordingSince`, active vehicles, no trip | utilization 0 and uses per day 0, shown as 0 (a real zero) |
 | AC6 | employee, technician, operator without membership, anonymous | 403 / 401 |
 | AC6 | manager of A | B's vehicles and tickets never counted (row-level security; the IT also checks with the filter forgotten) |
 | SLO5 | 25 users, k6 | p95 < 800 ms |

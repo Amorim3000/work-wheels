@@ -331,6 +331,17 @@ public class JdbcBookingRepository implements BookingStore {
     }
 
     @Transactional(readOnly = true)
+    @Override
+    public List<Booking> upcomingMine(UUID organizationId, String subject, Instant now, int limit) {
+        return jdbc.sql(
+                        SELECT_BOOKING
+                                + " WHERE b.organization_id = ? AND b.subject = ? AND b.status = 'CONFIRMED' AND b.start_at > ? ORDER BY b.start_at, b.id LIMIT ?")
+                .params(organizationId, subject, Timestamp.from(now), limit)
+                .query(MAPPER)
+                .list();
+    }
+
+    @Transactional(readOnly = true)
     public long countMine(UUID organizationId, String subject, BookingStatus status) {
         if (status == null) {
             return jdbc.sql(
