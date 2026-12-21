@@ -104,7 +104,7 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(27);
+        assertThat(result.migrationsExecuted).isEqualTo(29);
     }
 
     @Test
@@ -112,9 +112,29 @@ class FlywayUpgradeIT {
         assertThat(flyway("gps_upgrade", "26").migrate().migrationsExecuted).isEqualTo(26);
         var result = flyway("gps_upgrade", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(1);
+        assertThat(result.migrationsExecuted).isEqualTo(3); // V27, V28, V29
         assertThat(scalar("gps_upgrade", "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'gps_upgrade' AND table_name = 'vehicle_telemetry_state' AND column_name IN ('latitude', 'longitude', 'position_since')"))
                 .isEqualTo("3");
+    }
+
+    /** WW-90 (ADR 0013): existing organizations get the 90 % availability target by default. */
+    @Test
+    void availabilityTargetMigrationDefaultsExistingRulesToNinetyPercent() throws Exception {
+        assertThat(flyway("target_upgrade", "27").migrate().migrationsExecuted).isEqualTo(27);
+        var result = flyway("target_upgrade", "latest").migrate();
+        assertThat(result.success).isTrue();
+        assertThat(scalar("target_upgrade", "SELECT column_default FROM information_schema.columns WHERE table_schema = 'target_upgrade' AND table_name = 'use_rules' AND column_name = 'availability_target_percent'"))
+                .isEqualTo("90");
+    }
+
+    /** WW-28 AC6: one alert per vehicle, kind and reading; a dismissal names who dismissed it. */
+    @Test
+    void telemetryAlertMigrationUpgradesTheV27Schema() throws Exception {
+        assertThat(flyway("alert_upgrade", "27").migrate().migrationsExecuted).isEqualTo(27);
+        var result = flyway("alert_upgrade", "latest").migrate();
+        assertThat(result.success).isTrue();
+        assertThat(scalar("alert_upgrade", "SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'alert_upgrade' AND c.conname IN ('uq_telemetry_alert_reading', 'ck_telemetry_alert_dismissal')"))
+                .isEqualTo("2");
     }
 
     @Test
@@ -196,7 +216,7 @@ class FlywayUpgradeIT {
         var result = flywayAs(user, password, schema, "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(18); // V10 to V27
+        assertThat(result.migrationsExecuted).isEqualTo(20); // V10 to V29
         assertThat(
                         scalar(
                                 schema,
@@ -233,7 +253,7 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(23); // V5 to V27
+        assertThat(result.migrationsExecuted).isEqualTo(25); // V5 to V29
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -304,7 +324,7 @@ class FlywayUpgradeIT {
         var result = flyway("relocation_upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(8); // V20 to V27
+        assertThat(result.migrationsExecuted).isEqualTo(10); // V20 to V29
         assertThat(
                         scalar(
                                 "relocation_upgrade",

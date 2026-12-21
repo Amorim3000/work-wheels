@@ -21,7 +21,7 @@ import pt.ua.workwheels.organization.domain.UseRulesVersionConflictException;
  * RFC 9457 Problem Details with the XD-14 codes of contracts/rules-http-api.md. Unknown, malformed
  * and other-organization ids get the same body.
  */
-@RestControllerAdvice(assignableTypes = RulesController.class)
+@RestControllerAdvice(assignableTypes = {RulesController.class, AvailabilityTargetController.class})
 class RulesExceptionHandler {
     @ExceptionHandler(UseRulesValidationException.class)
     ResponseEntity<ProblemDetail> validation(UseRulesValidationException e) {

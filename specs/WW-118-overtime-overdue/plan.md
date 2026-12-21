@@ -1,13 +1,12 @@
 # Implementation Plan: WW-118 — Overtime charges and overdue trips
 
-**Spec:** [spec.md](spec.md) | **Status:** Draft for approval (not approved) | **Written:** 2026-12-18, against the code of #162 at `f0273984` (branch `WW-87-88-implementation`, not on `main`)
+**Spec:** [spec.md](spec.md) | **Status:** Draft for approval (not approved); PO decisions of 19 Dec (Q-01 `fullHubExtensionAt`, Q-07 `VehicleHubs.recoverFromTrip`, Q-11 no minimum cap) applied to the spec | **Written:** 2026-12-18, against the code of #162 at `f0273984`. **Rechecked:** 2026-12-19 against `main` at `2691e726` (#162, #174 and #154 merged): every interface in the table below is unchanged.
 
 Drafted by Claude Code at Nuno's request, so the plan is ready when the spec is approved. Implementation starts only after:
 - human approval of the spec and of this plan (QA Manual §2.3);
-- the independent test design (critical feature, D16);
-- #162 (WW-87/88) on `main`.
+- the independent test design (critical feature, D16).
 
-Every interface of #162 named below was read at `f0273984`. If Afonso changes it before the merge, this plan follows the merged version.
+#162 (WW-87/88) and #154 (WW-28) are on `main`. Every interface named below was read at `f0273984` and read again on `main` at `2691e726`; none changed.
 
 ## Approach
 
@@ -18,9 +17,9 @@ Three slices, each with its own tests, in this order:
 
 Slice 1 is useful on its own, because WW-89 can show the charge. If time runs short, slices 2 and 3 are the parts the PO can defer.
 
-## What exists in #162 and what changes
+## What exists on `main` and what changes
 
-| Element (module) | In #162 | Change for WW-118 | Owner of the change |
+| Element (module) | On `main` (`2691e726`) | Change for WW-118 | Owner of the change |
 |---|---|---|---|
 | `billing.api.TripEndFacts` | `boolean fullHubExtensionGranted`, `boolean wasOverdue` | replace the boolean with `Instant fullHubExtensionAt` (nullable). Add `Instant overdueThreshold` and `Instant overtimeStoppedAt` (nullable) | Afonso for the record, as Q-01 asks; WW-118 adds the two fields |
 | `billing.api.Settlement` | `ReleaseOutcome onTripEnded(TripEndFacts)` (release only) | `onTripEnded` also records the `OVERTIME` intent when the amount is above 0. New method `onTripRecovered(TripRecoveryFacts)` that records `OVERTIME` plus exactly one of `DEPOSIT_CAPTURE` or `DEPOSIT_RELEASE` | WW-118 |
@@ -31,15 +30,16 @@ Slice 1 is useful on its own, because WW-89 can show the charge. If time runs sh
 | `booking.domain.Trip` | `markOverdue()`, `closeAfterRecovery()` | `recordOvertimeStop(Instant s)`, set once (FR-004a). `closeAfterRecovery(closedAt)` | WW-118 |
 | `fleet.api.VehicleHubs` | no recovery operation | `recoverFromTrip(UUID vehicleId)`, implemented by `VehiclePlacementService` with the conditions of FR-010 | WW-118, agreed with Francisco (Q-07) |
 | `maintenance.api.MaintenanceApi` | `hasUnresolvedBlockingTicket` | `openRecoveryTicket(UUID vehicleId, UUID tripId)` (system actor, P1, blocking, 4 h). `closeRecoveryTicketOnReturn(UUID tripId)` (Q-03). `firstFaultReportedBy(UUID vehicleId, String subject, Instant from)` returning `Optional<Instant>`, read from the `REPAIR` tickets that the WW-32 fault report opens, whose `created_by` is the reporter | WW-118 |
-| `telemetry.api.LatestTelemetry.stationaryProofAt` | in #154 (WW-28), not on `main` | used as is | — (WW-28 must merge first) |
+| `telemetry.api.LatestTelemetry.stationaryProofAt` | on `main` (#154) | used as is | — |
 
 ## Data
 
-One migration, numbered after the telemetry position migration (expected `V28`; the number is fixed when written, after #162 and #154 merge):
+One migration, `V30__overdue_recovery.sql` (merge order agreed in the review of 20 Dec: V28 is WW-90 #179, V29 is WW-28 #180, V30 is this story #181):
 - `trip.overtime_stopped_at timestamptz NULL`, written once (FR-004a).
-- `trip.deposit_outcome text NULL CHECK (deposit_outcome IN ('RELEASE','CAPTURE'))`, set in the transaction that records the outcome. A second outcome of the other kind is refused (SC-007, Francisco's point 3).
+- Exclusive deposit outcome: a partial unique index `uq_ledger_deposit_outcome` on `ledger_entry (trip_id)` for `DEPOSIT_RELEASE` and `DEPOSIT_CAPTURE`, so the ledger refuses a second outcome of the other kind (SC-007, Francisco's point 3). It replaced the first draft's `trip.deposit_outcome` column; the PO confirmed it on 20 Dec (W118-F-05).
+- `ticket_report`: a user's fault report deduplicated into another reporter's unresolved ticket, so R-4 and Q-05 still see that this user reported the fault (review of #181, 20 Dec).
 - `maintenance_ticket.trip_id uuid NULL` with a unique partial index on unresolved `RECOVERY` tickets per trip. This correlates the ticket to the trip (FR-005). The existing per-vehicle-and-category uniqueness of WW-116 still applies.
-- RLS: the new columns inherit the policies of their tables. No new table.
+- RLS: the new columns inherit the policies of their tables; `ticket_report` follows its ticket, like `ticket_event`.
 
 ## Module boundaries and lock order
 
@@ -76,6 +76,6 @@ Negative controls: for each fix of a #162 finding (capture/release exclusivity, 
 
 ## Risks
 
-- **Two unmerged dependencies.** #162 and #154 must be on `main`, and the `TripEndFacts` change touches WW-88's code. Mitigation: do the slice 1 changes to WW-88 as one small first commit, so Afonso can review them separately.
+- **Changes to WW-88's code.** #162 and #154 are on `main`, but the `TripEndFacts` change touches WW-88's code. Mitigation: do the slice 1 changes to WW-88 as one small first commit, so Afonso can review them separately.
 - **Time.** The sprint ends on 22 Dec. Slice 1 is the minimum useful part; the PO decides whether slices 2 and 3 move to the next iteration.
 - **Stripe test mode.** Capture and charge are designed against the stub only. One recorded run with a test key, by a person, stays open, as for WW-87 (T053).

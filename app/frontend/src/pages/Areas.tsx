@@ -3,23 +3,27 @@ import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { AccountsPanel, RoleTargetsPanel } from "./Accounts";
 import { AllocationPanel } from "./Allocation";
+import { AvailabilityTargetPanel } from "./availabilityTarget";
 import { Bookings, type BookingPrefill } from "./Bookings";
 import { Availability } from "./Availability";
 import { Trips } from "./Trips";
 import { useBusy } from "../useBusy";
 import { DepartmentsPanel } from "./Departments";
 import { DepartmentUsagePanel } from "./DepartmentUsage";
+import { BusinessKpisPanel } from "./BusinessKpis";
 import { useNav } from "../nav";
 import { SectionedArea } from "./Sections";
 import { VehicleInventory, type Vehicle } from "./Vehicles";
 import { HubsPanel } from "./Hubs";
 import { RulesOfUsePanel } from "./RulesOfUse";
 import { FleetDashboard } from "./Dashboard";
+import { VehicleAlertsPanel } from "./VehicleAlerts";
 import { isPlainClick } from "../links";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
 import { FaultReportForm } from "./FaultReport";
+import { MyMobility } from "./MyMobility";
 
 interface Org {
   id: string;
@@ -384,6 +388,7 @@ export function FleetArea() {
                   </SectionLink>
                 }
               />
+              <VehicleAlertsPanel />
               <TechnicalMetricsPanel />
               <FleetOverview orgs={orgs} orgsError={orgsError} />
             </>
@@ -425,6 +430,7 @@ export function FleetArea() {
                 }}
                 onSavingChange={setSaving}
               />
+              <AvailabilityTargetPanel orgs={orgs} selected={chosen} />
               <HubsPanel key={`hubs-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
             </>
           ),
@@ -455,6 +461,7 @@ export function ClientArea() {
       <VehicleInventory orgs={orgs} />
       <TechnicalMetricsPanel />
       <Orgs orgs={orgs} error={error} />
+      <BusinessKpisPanel />
       <DepartmentUsagePanel reloadKey={departmentChanges} />
       <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
       <RulesOfUsePanel reloadKey={departmentChanges} />
@@ -467,7 +474,7 @@ export function EmployeeArea() {
   return (
     <>
       <h1>My mobility</h1>
-      <Stats path="/api/v1/demo/employee" title="Available vehicles" />
+      <MyMobility />
       <Availability onBook={setPrefill} />
       <Bookings prefill={prefill} />
       <Trips />

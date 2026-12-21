@@ -288,6 +288,12 @@ class BookingClockIT {
         ExecutorService callers = Executors.newFixedThreadPool(2);
         try {
             organizations.system(() -> {
+                // Same lock order as BookingClock (booking, then trip) so a scheduled clock run
+                // cannot deadlock the cleanup.
+                jdbc.sql("SELECT id FROM booking WHERE id=? FOR UPDATE")
+                        .param(bookingId)
+                        .query(UUID.class)
+                        .optional();
                 jdbc.sql("DELETE FROM ledger_entry WHERE trip_id=?").param(tripId).update();
                 jdbc.sql("DELETE FROM trip WHERE id=?").param(tripId).update();
                 jdbc.sql("DELETE FROM booking WHERE id=?").param(bookingId).update();
@@ -399,6 +405,12 @@ class BookingClockIT {
                                 "AVAILABLE",
                                 "PENDING");
                 organizations.system(() -> {
+                    // Same lock order as BookingClock (booking, then trip) so a scheduled clock run
+                    // cannot deadlock the cleanup.
+                    jdbc.sql("SELECT id FROM booking WHERE id=? FOR UPDATE")
+                            .param(racingBooking)
+                            .query(UUID.class)
+                            .optional();
                     jdbc.sql("DELETE FROM ledger_entry WHERE trip_id=?").param(racingTrip).update();
                     jdbc.sql("DELETE FROM trip WHERE id=?").param(racingTrip).update();
                     jdbc.sql("DELETE FROM booking WHERE id=?").param(racingBooking).update();
