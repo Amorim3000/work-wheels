@@ -171,6 +171,17 @@ public record Ticket(
         return moveTo(TicketStatus.RESOLVED, TicketEventType.RESOLVED, actor, at);
     }
 
+    /**
+     * WW-118 Q-03: the user returned the overdue trip's vehicle, so its RECOVERY ticket has nothing
+     * left to recover. Only an unresolved RECOVERY ticket; the history names who returned it.
+     */
+    public TicketTransition closeOnReturn(String returnedBy, Instant at) {
+        if (kind != TicketKind.RECOVERY || !isUnresolved()) {
+            throw new TicketTransitionException(status, TicketStatus.RESOLVED);
+        }
+        return moveTo(TicketStatus.RESOLVED, TicketEventType.RESOLVED, returnedBy, at);
+    }
+
     private void requireAssignee(String actor) {
         if (!isAssignedTo(actor)) {
             throw new TicketNotFoundException();

@@ -11,6 +11,7 @@ import pt.ua.workwheels.fleet.api.FleetApi;
 import pt.ua.workwheels.fleet.api.VehicleHubs;
 import pt.ua.workwheels.maintenance.api.VehicleBookingsQuery;
 import pt.ua.workwheels.maintenance.application.FaultReportService;
+import pt.ua.workwheels.maintenance.application.RecoveryTicketStore;
 import pt.ua.workwheels.maintenance.application.RelocationService;
 import pt.ua.workwheels.maintenance.application.TechnicianTicketService;
 import pt.ua.workwheels.maintenance.application.TelemetryFaultTickets;
@@ -39,9 +40,16 @@ class MaintenanceConfiguration {
             MembershipService memberships,
             Clock clock,
             SlaPolicy sla,
-            MaintenanceProperties properties) {
+            MaintenanceProperties properties,
+            RecoveryTicketStore recoveries) {
         return new TicketService(
-                tickets, fleet, memberships, clock, sla, properties.nearDeadlineFraction());
+                tickets,
+                fleet,
+                memberships,
+                clock,
+                sla,
+                properties.nearDeadlineFraction(),
+                recoveries);
     }
 
     @Bean

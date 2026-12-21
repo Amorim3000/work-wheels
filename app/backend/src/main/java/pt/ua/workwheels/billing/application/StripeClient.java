@@ -26,6 +26,11 @@ public class StripeClient {
                     "succeeded");
 
     public record Intent(String id, String status, long amountCents, boolean declined) {
+        /** WW-118: a charge captured on confirmation has been paid. */
+        boolean charged() {
+            return "succeeded".equals(status);
+        }
+
         /** Funds are authorised: the hold exists whatever happened to the answer that said so. */
         boolean held() {
             return "requires_capture".equals(status) || "succeeded".equals(status);
@@ -89,11 +94,36 @@ public class StripeClient {
         return post("/v1/payment_intents", form, key + "/create", amountCents);
     }
 
+    /**
+     * WW-118: the OVERTIME charge, captured when confirmed. One PaymentIntent per trip, keyed by
+     * the ledger key, so a retried creation returns the same intent.
+     */
+    public Intent createCharge(
+            long amountCents, String currency, String tripId, String ledgerEntryId, String key) {
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add("amount", Long.toString(amountCents));
+        form.add("currency", currency.toLowerCase(java.util.Locale.ROOT));
+        form.add("capture_method", "automatic");
+        form.add("payment_method_types[]", "card");
+        form.add("metadata[trip_id]", tripId);
+        form.add("metadata[kind]", "OVERTIME");
+        form.add("metadata[ledger_entry_id]", ledgerEntryId);
+        return post("/v1/payment_intents", form, key + "/create", amountCents);
+    }
+
     public Intent confirm(String id, String paymentMethod, String key) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("payment_method", paymentMethod);
         form.add("error_on_requires_action", "true");
         return post("/v1/payment_intents/" + id + "/confirm", form, key + "/confirm");
+    }
+
+    /** WW-118: captures an authorised hold (the deposit of an unreturned vehicle). */
+    public Intent capture(String id, String key) {
+        return post(
+                "/v1/payment_intents/" + id + "/capture",
+                new LinkedMultiValueMap<>(),
+                key + "/capture");
     }
 
     public Intent cancel(String id, String key) {
