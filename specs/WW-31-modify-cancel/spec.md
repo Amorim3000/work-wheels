@@ -1,4 +1,4 @@
-> Status: **Draft / Pending independent approval.** Original preparation: Francisco Correia, 2026-12-13. Updated 2026-12-18. Individual PO decisions on PR #124 are approved; this spec, the plan and the QA oracles are **not**. Implemented on 2026-12-18 under an explicit development authorization from Francisco (see [handoff.md](handoff.md)); that authorization is **not** PO, oracle or QA approval.
+> Status: **PO approved.** Afonso Amorim approved the specification on 2026-12-21, after PR #192 merged. [PR #192](https://github.com/Amorim3000/work-wheels/pull/192#issuecomment-7915951182). Francisco Correia prepared this specification on 2026-12-13 and authorized implementation on 2026-12-18, before formal approval. See [handoff.md](handoff.md).
 
 # Feature Specification: WW-31 — Modify or cancel a booking
 
@@ -9,7 +9,7 @@ Employees can change the start or duration of a future booking, or cancel it, to
 
 ## How to read the labels
 
-Each statement carries one provenance. **Official**: Product Specification, accepted ADR on main, Jira AC. **Recorded PO decision**: D-xx/P-x written in Jira WW-107 by Afonso Amorim and in PR #80, merged 2026-12-15. **Proposal**: XD-xx in PR #102, "pending PO approval". **Engineering (Proposed)**: written here, needs the owner named next to it. **Contract**: developer-to-developer, needs the other developer's agreement. The PO decisions recorded in [review-questions.md](review-questions.md) are approved individually; formal spec/plan and independent QA approval remain pending.
+Each statement carries one provenance. **Official**: Product Specification, accepted ADR on main, Jira AC. **Recorded PO decision**: D-xx/P-x written in Jira WW-107 by Afonso Amorim and in PR #80, merged 2026-12-15. **Proposal**: XD-xx in PR #102, "pending PO approval". **Engineering (Proposed)**: written here, needs the owner named next to it. **Contract**: developer-to-developer, needs the other developer's agreement.
 
 ## Actors and permissions
 
@@ -94,7 +94,7 @@ Francisco's account administration (WW-86 deactivation, WW-22 removal of `EMPLOY
 - **FR-003** Cancelling an already `CANCELLED` booking returns 200 with the same body and has no effect (AC5).
 - **FR-004** A booking whose trip is in progress cannot be cancelled or changed; the answer tells the user to end the trip (BR9, AC3).
 - **FR-005** Cancel is allowed until the trip starts, including the open start window (PO decision, Q1; BR9 only forbids cancelling a booking in progress, "free before start" is Jira AC1/UC5).
-- **FR-006** An owner may change `start`, `durationMinutes` or both of a `CONFIRMED` booking whose start has not been reached; the new start is strictly in the future (Proposed, Engineering).
+- **FR-006** An owner may change `start`, `durationMinutes` or both of a `CONFIRMED` booking whose start has not been reached; a changed start must be at least five minutes ahead of the time read after locking the booking. Shortening or lengthening with the same future start has no minimum lead (Q12, WW-295).
 - **FR-007** A change re-validates the **entire** new interval as a new booking would, excluding the booking itself: vehicle availability including the turnaround buffer, department quota by maximum simultaneity (except a contained interval, Q6), maximum duration, 30-day horizon (D-09, BR1, BR2, BR3, BR22, BR26).
 - **FR-008** A change is atomic: if any check fails, nothing is written and the original booking is unchanged (D-09, AC2).
 - **FR-009** A change keeps the current vehicle when it is free for the new interval; otherwise it selects the best equivalent vehicle of the same hub and type by BR20 and D-17, or refuses (BR20).
@@ -196,7 +196,7 @@ Every booking row has row-level security (ENABLE and FORCE, policy `booking_tena
 | Q9 | Francisco | Cause parameter on `PersonBookingsPort` (the adapter is WW-30's) | add `cause`, else `PERSON_UNAVAILABLE` only |
 | Q10 | Afonso (WW-87) | `requestRelease` covers holds already `SUCCEEDED` | Confirm |
 | Q11 | Francisco (fleet) | A2 `releaseReservation(vehicleId)`, tolerant outcome | Confirm |
-| Q12 | Afonso (WW-30) | `Availability` and quota SQL accept `excludeBookingId`; list shows cancelled | Confirm |
+| Q12 | PO and WW-30 | Five-minute lead for PATCH, shared availability and quota SQL | PO approved the lead only when the start changes. See [review-questions.md](review-questions.md) for technical details. |
 | Q13 | Afonso (WW-87) | `TripReads.productTripStatusOfBooking`; code `BOOKING_ALREADY_USED` | Confirm |
 | Q14 | QA | Split WW-46; fix its wording | the 13 in-scope atomic Tests of [traceability.md](traceability.md) |
 | Q15 | Afonso | Cancel account lock and modify organization lock | Q15(a) approved: no account lock on cancel; Q15(b) technical alignment pending |
@@ -264,7 +264,7 @@ Cucumber scenarios per Jira AC with `@REQ_WW-31`; unit tests on the pure domain 
 
 | Item | State |
 |---|---|
-| This spec and plan | Draft / Pending independent approval; approver: none. Checkpoint 1 (QA Manual §2.3): the Product Owner approves spec.md and plan.md; QA approves the test oracles; the AI author, the story assignee approving their own proposals, and the co-preparing developer do not count as approval. Who the independent Product Owner is: pending. |
+| This spec and plan | Approved by Afonso Amorim (PO) on 2026-12-21, after PR #192 merged. [PR #192](https://github.com/Amorim3000/work-wheels/pull/192#issuecomment-7915951182). |
 | D-09, D-10, P-4, D-14, D-17 | Recorded in PR #80, merged |
 | XD-09, XD-15b, XD-15c; Q1, Q2, Q6–Q8, Q15(a), Q17–Q20 | Individual PO decisions recorded; QA approval still pending |
-| Q9–Q13, Q15(b), Q16, Q21 (engineering); Q14, Q22 (QA) | **Open.** The implementation follows the proposals in [review-questions.md](review-questions.md); none is approved |
+| Q9–Q13, Q15(b), Q16, Q21 (engineering); Q14, Q22 (QA) | **Open.** The implementation follows the proposals in [review-questions.md](review-questions.md); the Q12 lead decision is recorded above |

@@ -82,7 +82,7 @@
 | ID | Objective | Target | Load profile |
 | --- | --- | --- | --- |
 | SLO1 | Booking is fast | p95 latency of POST /api/v1/bookings below 500 ms and error rate below 1 percent | 50 concurrent virtual users for 5 minutes, mixed organizations |
-| SLO2 | Search is fast | p95 latency of GET /api/v1/vehicles (hub, type, start, duration) below 300 ms | 50 concurrent users, 60 vehicles, 10 000 bookings |
+| SLO2 | Search is fast | p95 latency of GET /api/v1/availability (hub, type, start, duration) below 300 ms | 50 concurrent users, 60 vehicles, 10 000 bookings |
 | SLO3 | Telemetry is processed promptly | p95 lag from observed_at to the latest-state update below 5 s | 100 simulated vehicles, 10 messages per second sustained for 5 minutes |
 | SLO4 | No double booking and no quota overrun under concurrency | 0 overlapping bookings and 0 quota overruns | 200 concurrent attempts on the last slot of one vehicle and of one department |
 | SLO5 | The dashboard loads quickly | p95 of the user dashboard and KPI endpoints below 800 ms | 25 concurrent users |

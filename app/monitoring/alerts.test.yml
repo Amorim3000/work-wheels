@@ -29,3 +29,123 @@ tests:
             exp_annotations:
               summary: "Backend metrics endpoint is down"
               description: "Prometheus cannot scrape the backend. Check `docker compose ps` and the backend logs (Loki: service=backend)."
+  # WW-131: BookingLatencyHigh (sustained violation with >=20 samples fires, brief spike does not, recovery clears)
+  - interval: 15s
+    input_series:
+      # 2 requests/15s = 40 requests/5m; for samples 0..20 fast (<=0.3s), 21..80 slow (all >0.5s), 81..160 fast again
+      - series: 'http_server_requests_seconds_bucket{job="backend",method="POST",uri="/api/v1/bookings",le="0.3"}'
+        values: '0+2x20 40+0x60 40+2x80'
+      - series: 'http_server_requests_seconds_bucket{job="backend",method="POST",uri="/api/v1/bookings",le="0.5"}'
+        values: '0+2x20 40+0x60 40+2x80'
+      - series: 'http_server_requests_seconds_bucket{job="backend",method="POST",uri="/api/v1/bookings",le="1.0"}'
+        values: '0+2x20 40+2x60 160+2x80'
+      - series: 'http_server_requests_seconds_bucket{job="backend",method="POST",uri="/api/v1/bookings",le="+Inf"}'
+        values: '0+2x160'
+      - series: 'http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings"}'
+        values: '0+2x160'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: BookingLatencyHigh, exp_alerts: []}
+      - {eval_time: 8m, alertname: BookingLatencyHigh, exp_alerts: []}
+      - eval_time: 16m
+        alertname: BookingLatencyHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, slo: "SLO1"}
+            exp_annotations:
+              summary: "Booking POST p95 latency exceeds 500 ms (SLO1)"
+              description: "5-minute p95 latency on POST /api/v1/bookings stayed above 500 ms with at least 20 requests."
+      - {eval_time: 32m, alertname: BookingLatencyHigh, exp_alerts: []}
+  # WW-131: BookingLatencyHigh stays silent when sample count is below 20
+  - interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="backend",method="POST",uri="/api/v1/bookings",le="0.5"}'
+        values: '0x80'
+      - series: 'http_server_requests_seconds_bucket{job="backend",method="POST",uri="/api/v1/bookings",le="1.0"}'
+        values: '0+0.5x80'
+      - series: 'http_server_requests_seconds_bucket{job="backend",method="POST",uri="/api/v1/bookings",le="+Inf"}'
+        values: '0+0.5x80'
+      - series: 'http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings"}'
+        values: '0+0.5x80'
+    alert_rule_test:
+      - {eval_time: 15m, alertname: BookingLatencyHigh, exp_alerts: []}
+  # WW-131: TelemetryLagHigh (sustained >5s fires, recovery clears)
+  - interval: 15s
+    input_series:
+      - series: 'telemetry_lag_seconds_bucket{job="backend",le="5.0"}'
+        values: '0+2x20 40+0x60 40+2x80'
+      - series: 'telemetry_lag_seconds_bucket{job="backend",le="10.0"}'
+        values: '0+2x20 40+2x60 160+2x80'
+      - series: 'telemetry_lag_seconds_bucket{job="backend",le="+Inf"}'
+        values: '0+2x160'
+      - series: 'telemetry_lag_seconds_count{job="backend"}'
+        values: '0+2x160'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: TelemetryLagHigh, exp_alerts: []}
+      - eval_time: 16m
+        alertname: TelemetryLagHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, slo: "SLO3"}
+            exp_annotations:
+              summary: "Telemetry ingestion lag p95 exceeds 5 s (SLO3)"
+              description: "5-minute p95 telemetry_lag_seconds stayed above 5 s with at least 20 persisted updates."
+      - {eval_time: 32m, alertname: TelemetryLagHigh, exp_alerts: []}
+  # WW-131: ApiErrorRateHigh (5xx > 1% on booking POST fires, 4xx alone does not, recovery clears)
+  - interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings",outcome="SUCCESS"}'
+        values: '0+2x160'
+      - series: 'http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings",outcome="CLIENT_ERROR"}'
+        values: '0+1x160'
+      - series: 'http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings",outcome="SERVER_ERROR"}'
+        values: '0+0x20 0+1x60 60+0x80'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: ApiErrorRateHigh, exp_alerts: []}
+      - eval_time: 16m
+        alertname: ApiErrorRateHigh
+        exp_alerts:
+          - exp_labels: {severity: critical, slo: "SLO1"}
+            exp_annotations:
+              summary: "Booking technical error rate exceeds 1% (SLO1)"
+              description: "5-minute 5xx SERVER_ERROR ratio on POST /api/v1/bookings stayed above 1% with at least 20 requests (business 409/422 refusals excluded)."
+      - {eval_time: 32m, alertname: ApiErrorRateHigh, exp_alerts: []}
+  # WW-131: boundary equality (exact 0.5s, 5.0s, 1% error rate) and empty series must NOT fire
+  - interval: 15s
+    input_series:
+      # Exact p95 == 0.5s (19 of 20 requests <= 0.5s, 1 in 0.5s bucket = 100% <= 0.5s)
+      - series: 'http_server_requests_seconds_bucket{job="backend",method="POST",uri="/api/v1/bookings",le="0.5"}'
+        values: '0+2x80'
+      - series: 'http_server_requests_seconds_bucket{job="backend",method="POST",uri="/api/v1/bookings",le="+Inf"}'
+        values: '0+2x80'
+      - series: 'http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings"}'
+        values: '0+2x80'
+      # Exact p95 == 5.0s
+      - series: 'telemetry_lag_seconds_bucket{job="backend",le="5.0"}'
+        values: '0+2x80'
+      - series: 'telemetry_lag_seconds_bucket{job="backend",le="+Inf"}'
+        values: '0+2x80'
+      - series: 'telemetry_lag_seconds_count{job="backend"}'
+        values: '0+2x80'
+      # Exact 1% server error rate (1 server error per 100 requests)
+      - series: 'http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings",outcome="SUCCESS"}'
+        values: '0+99x80'
+      - series: 'http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings",outcome="SERVER_ERROR"}'
+        values: '0+1x80'
+    alert_rule_test:
+      - {eval_time: 16m, alertname: BookingLatencyHigh, exp_alerts: []}
+      - {eval_time: 16m, alertname: TelemetryLagHigh, exp_alerts: []}
+      - {eval_time: 16m, alertname: ApiErrorRateHigh, exp_alerts: []}
+  # WW-131: brief spike (< 5m `for` window) and completely empty series must NOT fire
+  - interval: 15s
+    input_series:
+      - series: 'telemetry_lag_seconds_bucket{job="backend",le="5.0"}'
+        values: '0+2x20 40+0x8 40+2x40'
+      - series: 'telemetry_lag_seconds_bucket{job="backend",le="10.0"}'
+        values: '0+2x20 40+2x8 56+2x40'
+      - series: 'telemetry_lag_seconds_bucket{job="backend",le="+Inf"}'
+        values: '0+2x68'
+      - series: 'telemetry_lag_seconds_count{job="backend"}'
+        values: '0+2x68'
+    alert_rule_test:
+      - {eval_time: 6m, alertname: TelemetryLagHigh, exp_alerts: []}
+      - {eval_time: 10m, alertname: TelemetryLagHigh, exp_alerts: []}
+      - {eval_time: 15m, alertname: BookingLatencyHigh, exp_alerts: []}
+      - {eval_time: 15m, alertname: ApiErrorRateHigh, exp_alerts: []}

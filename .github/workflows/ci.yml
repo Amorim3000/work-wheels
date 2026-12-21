@@ -327,6 +327,13 @@ jobs:
       - run: python3 -W error::SyntaxWarning .github/scripts/test_traceability_matrix.py
       # C3 producer (quality-passport.py) against the real consumer (app/deploy/verify-passport.sh, run by delivery.yml).
       - run: python3 -W error::SyntaxWarning .github/scripts/test_passport_verifier_contract.py
+      # WW-131 (AC01-AC04): trusted main delivery caller, runner labels and disabled-state guards.
+      - run: python3 -W error::SyntaxWarning .github/scripts/test-delivery-trigger.py
+      # WW-131 offline regression suites (no VM, no secrets, no Docker needed).
+      - run: bash app/deploy/test/run.sh
+      - run: python3 -W error::SyntaxWarning -m unittest app/deploy/test_slo_runner.py app/deploy/test_k6_adapter.py app/deploy/test_prepare_load_fixture.py app/monitoring/test_monitoring_config.py
+      - run: python3 -W error::SyntaxWarning -m unittest discover -s docs/evidence/final
+      - run: python3 -W error::SyntaxWarning -m unittest discover -s .github/labels
 
   quality-gate:
     name: SonarQube quality gate
@@ -389,12 +396,14 @@ jobs:
           mapfile -t results < <(jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<<"$NEEDS")
           .github/scripts/quality-gate.sh "${results[@]}"
 
-  # WW-77 delivery (contract C4): the trusted, same-run callable workflow. Runs only for a push to main after the aggregate
-  # gate succeeded; delivery.yml re-checks the trigger, the run identity and the Quality Passport before it builds anything.
+  # WW-77/WW-131 delivery (contract C4): the trusted, same-run callable workflow. Runs only for a non-cancelled push to main
+  # after the aggregate gate succeeded. `!cancelled()` replaces GitHub's implicit `success()`, which evaluated to false
+  # whenever the transitive `e2e` job was legitimately skipped on push (runs 50677078718, 50705648917).
+  # delivery.yml re-checks the trigger, the run identity and the Quality Passport before it builds anything.
   delivery:
     name: Delivery
     needs: quality-gate
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.quality-gate.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.quality-gate.result == 'success' }}
     uses: ./.github/workflows/delivery.yml  # zizmor: ignore[self-repository] actionlint rejects the $/ form; same-repo callable, no ref to pin
     with:
       source_sha: ${{ github.sha }}

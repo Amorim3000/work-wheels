@@ -28,6 +28,10 @@ services:
       MANAGEMENT_SERVER_PORT: "8081"
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,metrics,prometheus
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+      # Billing (ADR 0020): forward Stripe test-mode configuration explicitly so compose.deploy.yml matches deploy.env.example.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_BASE_URL: ${STRIPE_BASE_URL:-https://api.stripe.com}
+      WW_BILLING_STUB: ${WW_BILLING_STUB:-false}
   frontend:
     image: ${WW_FRONTEND_IMAGE:?Set WW_FRONTEND_IMAGE to ghcr.io/<owner>/work-wheels-frontend@sha256:<digest>}
     build: !reset null
