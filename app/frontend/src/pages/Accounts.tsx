@@ -167,26 +167,49 @@ export function AccountsPanel({ reloadKey }: { reloadKey?: number }) {
       {data && data.items.length > 0 && (
         // WW-241: the table scrolls inside its panel on a phone instead of widening the page.
         <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">E-mail</th>
-                <th scope="col">Organization</th>
-                <th scope="col">Roles</th>
-                <th scope="col">Status</th>
-                <th scope="col">Actions</th>
+          {/* Below 520 px each account is a labelled card (WW-302); the roles keep the table semantics. */}
+          <table className="stack-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">
+                  Name
+                </th>
+                <th scope="col" role="columnheader">
+                  E-mail
+                </th>
+                <th scope="col" role="columnheader">
+                  Organization
+                </th>
+                <th scope="col" role="columnheader">
+                  Roles
+                </th>
+                <th scope="col" role="columnheader">
+                  Status
+                </th>
+                <th scope="col" role="columnheader">
+                  Actions
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {data.items.map((entry) => (
-                <tr key={`${entry.kind}-${keyOf(entry)}`}>
-                  <th scope="row">{entry.name ?? entry.email ?? keyOf(entry)}</th>
-                  <td>{entry.email ?? ""}</td>
-                  <td>{entry.organizationName ?? ""}</td>
-                  <td>{entry.roles.join(", ")}</td>
-                  <td>{statusText(entry.status)}</td>
-                  <td>
+                <tr key={`${entry.kind}-${keyOf(entry)}`} role="row">
+                  <th scope="row" role="rowheader" className="stack-title">
+                    {entry.name ?? entry.email ?? keyOf(entry)}
+                  </th>
+                  <td role="cell" data-label="E-mail">
+                    {entry.email ?? ""}
+                  </td>
+                  <td role="cell" data-label="Organization">
+                    {entry.organizationName ?? ""}
+                  </td>
+                  <td role="cell" data-label="Roles">
+                    {entry.roles.join(", ")}
+                  </td>
+                  <td role="cell" data-label="Status">
+                    {statusText(entry.status)}
+                  </td>
+                  <td role="cell" className="stack-actions">
                     {entry.kind === "ACCOUNT" && entry.subject !== me?.subject && !entry.roles.includes("ADMIN") && (
                       <AccountActions entry={entry} manageable={manageable} onChanged={changed} />
                     )}
@@ -375,24 +398,43 @@ export function RoleTargetsPanel() {
       {data && data.items.length > 0 && (
         // WW-241: the table scrolls inside its panel on a phone instead of widening the page.
         <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">E-mail</th>
-                <th scope="col">Organization</th>
-                <th scope="col">Roles</th>
-                <th scope="col">Actions</th>
+          {/* Below 520 px each account is a labelled card (WW-302); the roles keep the table semantics. */}
+          <table className="stack-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">
+                  Name
+                </th>
+                <th scope="col" role="columnheader">
+                  E-mail
+                </th>
+                <th scope="col" role="columnheader">
+                  Organization
+                </th>
+                <th scope="col" role="columnheader">
+                  Roles
+                </th>
+                <th scope="col" role="columnheader">
+                  Actions
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {data.items.map((entry) => (
-                <tr key={keyOf(entry)}>
-                  <th scope="row">{entry.name ?? entry.email ?? keyOf(entry)}</th>
-                  <td>{entry.email ?? ""}</td>
-                  <td>{entry.organizationName ?? ""}</td>
-                  <td>{entry.roles.join(", ")}</td>
-                  <td>
+                <tr key={keyOf(entry)} role="row">
+                  <th scope="row" role="rowheader" className="stack-title">
+                    {entry.name ?? entry.email ?? keyOf(entry)}
+                  </th>
+                  <td role="cell" data-label="E-mail">
+                    {entry.email ?? ""}
+                  </td>
+                  <td role="cell" data-label="Organization">
+                    {entry.organizationName ?? ""}
+                  </td>
+                  <td role="cell" data-label="Roles">
+                    {entry.roles.join(", ")}
+                  </td>
+                  <td role="cell" className="stack-actions">
                     <AccountActions
                       entry={entry}
                       manageable={manageableRoles(false, true)}

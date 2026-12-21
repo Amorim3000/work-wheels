@@ -2265,3 +2265,16 @@ td.code {
   max-width: 44rem;
   width: 100%;
 }
+@media (max-width: 520px) {
+  /* A cell with several parts (kind and fault, assignee and its picker) keeps them all in the value column. */
+  .stack-table td[data-label] > * {
+    grid-column: 2;
+  }
+  .stack-table td.stack-actions > div {
+    width: 100%;
+  }
+  .stack-table .assign select {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
