@@ -1,7 +1,7 @@
 # Work Wheels: quality manual (v2, I5)
 
 !!! note "Dated snapshot (v2, 2026-12-19): not the authority"
-    The current QA Manual is the [Google Doc](https://docs.google.com/document/d/1pk6avKXwXixY2oFsnq31O88akmcvGH-KMkrFohSYmrk/edit), also linked from the [information ownership](../development/information-ownership.md) page. This page is a one-way Markdown export of that document on 19 December 2026, made for search and review in the repository; the matching PDF is [`docs/TQS26-Quality-Manual-v2.pdf`](https://github.com/Amorim3000/work-wheels/blob/main/docs/TQS26-Quality-Manual-v2.pdf). Do not edit it as policy: change the Google Doc and export again. The [v1 snapshot](quality-manual.md) of 25 November stays unchanged because ADRs and older pages link to its sections.
+    The current QA Manual is the [Google Doc](https://docs.google.com/document/d/1pk6avKXwXixY2oFsnq31O88akmcvGH-KMkrFohSYmrk/edit), also linked from the [information ownership](../development/information-ownership.md) page. This page is a one-way Markdown export of that document on 19 December 2026 (corrected on 21 December 2026 in §6.4 and the open items, after the review of #176), made for search and review in the repository; the matching PDF is [`docs/TQS26-Quality-Manual-v2.pdf`](https://github.com/Amorim3000/work-wheels/blob/main/docs/TQS26-Quality-Manual-v2.pdf). Do not edit it as policy: change the Google Doc and export again. The [v1 snapshot](quality-manual.md) of 25 November stays unchanged because ADRs and older pages link to its sections.
 
 *Afonso Santos, Nuno Costa, Francisco Correia*
 
@@ -575,9 +575,9 @@ Course AI4 needs spec-driven generation for at least two stories. The specificat
 
 **Case A, Fleet Telemetry and US05.**  [WW-25](https://work-wheels-tqs.atlassian.net/browse/WW-25): PR #39 supplied Gherkin and Xray mappings, and PR #43 merged fleet CRUD and the telemetry slice. WW-102 holds 13 imported scenarios. Per-Test readback and acceptance were pending at I3. The relevant stories still have to show replay, stale state, fault handling, recovery and SLO3 (BR5 to BR7, BR18).
 
-**Case B, Booking/Quotas (US10).** The rules are approved before implementation: half-open intervals with turnaround (BR1, BR22), quotas including lowering (BR2), battery checks at start (BR4), system assignment (BR20), no-show, extension and tenant access. Evidence covers Cucumber, the PostgreSQL race test, PIT and jqwik, PICT, metamorphic and stateful tests, bounded TLC where justified, and SLO1 and SLO4.
+**Case B, Booking/Quotas (US10).** The rules are approved before implementation: half-open intervals with turnaround (BR1, BR22), quotas including lowering (BR2), battery checks at start (BR4), system assignment (BR20), no-show, extension and tenant access. Executed on main: Cucumber, the PostgreSQL race test, jqwik and PICT. Planned, not yet executed: PIT in CI (configured in the backend build), metamorphic and stateful tests, and bounded TLC where justified. SLO1 and SLO4 are targets without measured evidence yet.
 
-**Evidence on main.** WW-105, WW-117, WW-22 and WW-23 each have a full chain of approved spec, test design, implementation and handoff. They are the AI4 evidence so far. WW-30 (US10) is still an open PR.
+**Evidence on main.** WW-105, WW-117, WW-22 and WW-23 each have a full chain of approved spec, test design, implementation and handoff. They are the AI4 evidence so far. WW-30 (US10) is on main since #123.
 
 The reviewer maps every criterion to a test and its real run. A missing, skipped or failing mandatory test blocks acceptance. No completed comparison is claimed.
 
@@ -688,4 +688,4 @@ Evidence cutoff: main 398cc349, CI run 50099512730, 17 December 2026. This recor
 
 **Defects found by QA in I5.** Two defects reached the WW-22 stack because tests ran in a scope production never has. A role lookup read the membership table outside a transaction, so under row-level security it saw no rows. A test fixture used a plain insert that row-level security refused. Both were fixed in #157, with a test that failed before the fix. Two e2e locators and three e2e tests matched names by substring and were fixed with exact names (#141, #161).
 
-**Open items.** Delivery has not run on main (WW-131). No SLO has measured evidence. The scheduled image scan of 14 December failed. The WW-91 stack conflicts with main and blocks the booking stories. PIT and jqwik wait for WW-30.
+**Open items.** Delivery has not run on main (WW-131). No SLO has measured evidence. The scheduled image scan of 14 December failed. The WW-91 stack conflicts with main and blocks the booking stories. jqwik runs in CI since WW-30 (#123); PIT is configured but does not run in CI yet.
