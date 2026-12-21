@@ -17,6 +17,7 @@ import { VehicleInventory, type Vehicle } from "./Vehicles";
 import { HubsPanel } from "./Hubs";
 import { RulesOfUsePanel } from "./RulesOfUse";
 import { FleetDashboard } from "./Dashboard";
+import { VehicleAlertsPanel } from "./VehicleAlerts";
 import { isPlainClick } from "../links";
 import { TechnicalMetricsPanel } from "./TechnicalMetricsPanel";
 import { MaintenanceTickets } from "./Tickets";
@@ -386,6 +387,7 @@ export function FleetArea() {
                   </SectionLink>
                 }
               />
+              <VehicleAlertsPanel />
               <TechnicalMetricsPanel />
               <FleetOverview orgs={orgs} orgsError={orgsError} />
             </>
