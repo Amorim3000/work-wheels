@@ -3,7 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "../auth/session";
 import { NavContext } from "../nav";
-import { AdminArea, ClientArea, FleetArea } from "./Areas";
+import { FleetArea } from "./Areas";
+import { ClientArea } from "./ClientArea";
+import { AdminArea } from "./AdminArea";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

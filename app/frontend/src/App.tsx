@@ -3,21 +3,18 @@ import { SessionProvider, useSession } from "./auth/session";
 import { NavContext, within } from "./nav";
 import FlowPage from "./flow/FlowPage";
 import { isPlainClick } from "./links";
-import { AdminArea, ClientArea, EmployeeArea, FleetArea, TechnicianArea } from "./pages/Areas";
+import { FleetArea } from "./pages/Areas";
+import { ClientArea } from "./pages/ClientArea";
+import { EmployeeArea } from "./pages/EmployeeArea";
+import { TechnicianArea } from "./pages/TechnicianArea";
+import { AdminArea } from "./pages/AdminArea";
 import { AuthLayout, BrandMark } from "./brand";
 import { Bike, Building2, Compass, LoaderCircle, LogOut, ShieldCheck, UserRound, Wrench } from "lucide-react";
 import "./styles.css";
 
 const AREAS = [
-  // `sectioned` areas own the sub-paths under them (/app/fleet/vehicles); the others answer only their exact path.
-  {
-    path: "/app/fleet",
-    role: "ROLE_FLEET_MANAGER",
-    label: "Fleet",
-    icon: Bike,
-    element: <FleetArea />,
-    sectioned: true,
-  },
+  // Every area owns the sub-paths under it (/app/fleet/vehicles): each is one page of its side menu.
+  { path: "/app/fleet", role: "ROLE_FLEET_MANAGER", label: "Fleet", icon: Bike, element: <FleetArea /> },
   { path: "/app/client", role: "ROLE_CLIENT_MANAGER", label: "Organization", icon: Building2, element: <ClientArea /> },
   { path: "/app/employee", role: "ROLE_EMPLOYEE", label: "My mobility", icon: Compass, element: <EmployeeArea /> },
   {
@@ -250,7 +247,7 @@ function Authenticated({ path, go }: { path: string; go: (to: string, replace?: 
   useEffect(() => {
     if ((path === "/app" || path === "/") && home) go(home.path, true);
   }, [path, home, go]);
-  const area = AREAS.find((a) => ("sectioned" in a ? within(path, a.path) : path === a.path));
+  const area = AREAS.find((a) => within(path, a.path));
   let content: ReactNode;
   if (path === ACCOUNT_PATH) content = <AccountPage />;
   else if (area && hasRole(area.role)) content = area.element;

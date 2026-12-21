@@ -6,7 +6,10 @@ export interface Section {
   /** Path segment under the area; "" is the area's landing page. */
   slug: string;
   label: string;
-  summary: string;
+  /** One line under the title, only when the title alone does not say what the page is for. */
+  summary?: string;
+  /** The page's main action, beside its title. */
+  action?: ReactNode;
   /** Decorative icon beside the label in the side menu. */
   icon?: LucideIcon;
   element: ReactNode;
@@ -43,6 +46,10 @@ export function SectionedArea({
     if (first.current) first.current = false;
     else heading.current?.focus();
   }, [path]);
+  // The browser tab and history entries name the page, so back/forward lists stay readable.
+  useEffect(() => {
+    document.title = current ? `${current.label} · ${title} · Work Wheels` : "Work Wheels";
+  }, [current, title]);
 
   return (
     <div className="workspace">
@@ -91,11 +98,14 @@ export function SectionedArea({
       <div className="workspace-main">
         {current ? (
           <>
-            <header className="section-head">
-              <h1 ref={heading} tabIndex={-1}>
-                {current.label}
-              </h1>
-              <p className="muted">{current.summary}</p>
+            <header className={current.action ? "section-head with-action" : "section-head"}>
+              <div>
+                <h1 ref={heading} tabIndex={-1}>
+                  {current.label}
+                </h1>
+                {current.summary && <p className="muted">{current.summary}</p>}
+              </div>
+              {current.action}
             </header>
             {current.element}
           </>

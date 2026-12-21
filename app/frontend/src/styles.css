@@ -2349,3 +2349,81 @@ nav.pager {
     min-height: 44px;
   }
 }
+
+/* ---- iteration 2: info tips, page actions --------------------------------------------------------------------- */
+/* Secondary guidance behind an Info icon (InfoTip). The 24 px icon keeps a 44 px hit area through its padding. */
+.infotip {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+.infotip-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  margin: -6px -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: help;
+}
+.infotip-trigger:hover {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.infotip-trigger:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+@media (pointer: coarse) {
+  .infotip-trigger {
+    width: 44px;
+    height: 44px;
+    margin: -14px -12px;
+  }
+}
+.infotip-bubble {
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(18rem, 80vw);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r);
+  background: var(--night);
+  color: var(--night-text);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.4;
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+}
+.infotip-bubble[hidden] {
+  display: none;
+}
+/* A label with a tip: the text and the icon on one line. */
+.label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+/* A page title with its main action on the right; the action wraps under the title on a phone. */
+.section-head.with-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s3) var(--s4);
+}
+.section-head.with-action > div {
+  display: grid;
+  gap: var(--s1);
+}
