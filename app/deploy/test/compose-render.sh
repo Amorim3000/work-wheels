@@ -84,6 +84,10 @@ assert be_env["WORK_WHEELS_REPORTING_PROMETHEUS_BASE_URL"] == "http://prometheus
 assert be_env["MQTT_CLIENT_ID"] == f"ww-{env_name}-backend"
 assert be_env["WW_ENVIRONMENT"] == env_name
 assert "prometheus" in be_env["MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE"]
+# Stripe billing configuration forwarded explicitly from deploy env to backend
+assert be_env["STRIPE_SECRET_KEY"].startswith("sk_test_disposable_")
+assert be_env["STRIPE_BASE_URL"] == "https://api.stripe.com"
+assert be_env["WW_BILLING_STUB"] == "false"
 
 # Distinct volumes/project
 assert m["name"] == f"work-wheels-{env_name}"

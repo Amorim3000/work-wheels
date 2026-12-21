@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC1090,SC1091
 # Read-only readiness check for a DETI VM self-hosted deployment host (usable offline with disposable fixtures).
-# Checks tools, disk space, optional clock sync, env file permissions/isolation (never prints secret values) and
-# optional GitHub Actions runner `.runner` labels (must include deti-vm + staging or demo).
-# Usage: vm-readiness.sh <stage|demo> <env-file> [other-env-file] [runner-config-json]
+# Checks tools, disk space, optional clock sync, env file permissions/isolation (supports non-secret .meta.json peer files)
+# and optional GitHub Actions runner `.runner` labels (must include deti-vm + staging or demo).
+# Usage: vm-readiness.sh <stage|demo> <env-file> [other-env-or-meta] [runner-config-json]
 set -uo pipefail
 env_name=${1:-}; env_file=${2:-}; other=${3:-}; runner_json=${4:-}
 errs=()
@@ -36,6 +36,11 @@ else
   [[ $mode =~ ^[46]00$ ]] || fail "env file must be mode 600 or 400 (is $mode)"
   [ "$(stat -c '%u' "$env_file")" = "$(id -u)" ] || fail "env file must be owned by the current user"
   get() { ( set -a; . "$env_file" >/dev/null 2>&1; printf '%s' "${!1:-}" ); }
+  fp() {
+    local name=$1 val
+    val=$(get "$name")
+    [ -n "$val" ] && printf '%s:%s' "$name" "$val" | sha256sum | cut -d' ' -f1 || printf ''
+  }
   for v in WW_ENVIRONMENT WW_PUBLIC_URL FRONTEND_HOST_PORT DB_PASSWORD AUTHENTIK_SECRET_KEY WW_OIDC_CLIENT_SECRET MQTT_PUB_PASSWORD MQTT_SUB_PASSWORD WW_BROKER_PASSWD_FILE; do
     val=$(get "$v")
     [ -n "$val" ] || fail "$v is empty or missing in env file"
@@ -45,9 +50,16 @@ else
   pub=$(get WW_PUBLIC_URL)
   [[ $pub =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?$ ]] || fail "WW_PUBLIC_URL must be an https origin without path or credentials"
   [[ $pub =~ \.invalid|example\.|TBD ]] && fail "WW_PUBLIC_URL is a placeholder"
+  if [ "$env_name" = "demo" ] && [ "$(get WW_BILLING_STUB)" = "true" ]; then
+    fail "WW_BILLING_STUB=true is not permitted on demo"
+  fi
   stripe_key=$(get STRIPE_SECRET_KEY)
-  if [ -n "$stripe_key" ] && [[ ! $stripe_key =~ ^sk_test_ ]]; then
-    fail "STRIPE_SECRET_KEY must be a test key (sk_test_*)"
+  if [ -n "$stripe_key" ]; then
+    if [[ ! $stripe_key =~ ^sk_test_ ]]; then
+      fail "STRIPE_SECRET_KEY must be a test key (sk_test_*)"
+    elif [[ $stripe_key =~ (replace-with|REPLACE|placeholder|PLACEHOLDER|example|dummy) ]] || [ "${#stripe_key}" -lt 16 ]; then
+      fail "STRIPE_SECRET_KEY holds a placeholder or invalid test key"
+    fi
   fi
   if [ "$(get WW_MONITORING_ENABLED)" = "true" ]; then
     for v in GRAFANA_ADMIN_PASSWORD GRAFANA_HOST_PORT WW_ALERTMANAGER_CONFIG; do
@@ -56,13 +68,33 @@ else
     done
     [ -r "$(get WW_ALERTMANAGER_CONFIG)" ] || fail "WW_ALERTMANAGER_CONFIG is missing or unreadable"
   fi
-  if [ -n "$other" ] && [ -f "$other" ]; then
-    oget() { ( set -a; . "$other" >/dev/null 2>&1; printf '%s' "${!1:-}" ); }
-    for v in FRONTEND_HOST_PORT DB_PASSWORD AUTHENTIK_POSTGRES_PASSWORD MQTT_PUB_PASSWORD MQTT_SUB_PASSWORD WW_OIDC_CLIENT_SECRET WW_BROKER_PASSWD_FILE; do
-      [ "$(get "$v")" != "$(oget "$v")" ] || fail "$v is shared with the other environment"
-    done
-    if [ "$(get WW_MONITORING_ENABLED)" = "true" ] && [ -n "$(oget GRAFANA_HOST_PORT)" ]; then
-      [ "$(get GRAFANA_HOST_PORT)" != "$(oget GRAFANA_HOST_PORT)" ] || fail "GRAFANA_HOST_PORT is shared with the other environment"
+  if [ -n "$other" ]; then
+    if [ ! -e "$other" ]; then
+      :
+    elif [ ! -r "$other" ]; then
+      fail "peer isolation file $other exists but is unreadable (export non-secret metadata with export-env-meta.sh)"
+    elif [[ $other == *.json ]]; then
+      jq -e '.schema_version == 1' "$other" >/dev/null 2>&1 || fail "peer metadata file $other is invalid JSON or wrong schema"
+      for v in FRONTEND_HOST_PORT WW_BROKER_PASSWD_FILE; do
+        oval=$(jq -r --arg k "$v" '.[$k] // ""' "$other")
+        [ -z "$oval" ] || [ "$(get "$v")" != "$oval" ] || fail "$v is shared with the other environment"
+      done
+      for v in DB_PASSWORD AUTHENTIK_POSTGRES_PASSWORD MQTT_PUB_PASSWORD MQTT_SUB_PASSWORD WW_OIDC_CLIENT_SECRET; do
+        ofp=$(jq -r --arg k "$v" '.secret_fingerprints[$k] // ""' "$other")
+        [ -z "$ofp" ] || [ "$(fp "$v")" != "$ofp" ] || fail "$v is shared with the other environment"
+      done
+      if [ "$(get WW_MONITORING_ENABLED)" = "true" ]; then
+        ogport=$(jq -r '.GRAFANA_HOST_PORT // ""' "$other")
+        [ -z "$ogport" ] || [ "$(get GRAFANA_HOST_PORT)" != "$ogport" ] || fail "GRAFANA_HOST_PORT is shared with the other environment"
+      fi
+    else
+      oget() { ( set -a; . "$other" >/dev/null 2>&1; printf '%s' "${!1:-}" ); }
+      for v in FRONTEND_HOST_PORT DB_PASSWORD AUTHENTIK_POSTGRES_PASSWORD MQTT_PUB_PASSWORD MQTT_SUB_PASSWORD WW_OIDC_CLIENT_SECRET WW_BROKER_PASSWD_FILE; do
+        [ "$(get "$v")" != "$(oget "$v")" ] || fail "$v is shared with the other environment"
+      done
+      if [ "$(get WW_MONITORING_ENABLED)" = "true" ] && [ -n "$(oget GRAFANA_HOST_PORT)" ]; then
+        [ "$(get GRAFANA_HOST_PORT)" != "$(oget GRAFANA_HOST_PORT)" ] || fail "GRAFANA_HOST_PORT is shared with the other environment"
+      fi
     fi
   fi
 fi

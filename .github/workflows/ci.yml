@@ -311,6 +311,11 @@ jobs:
       - run: python3 -W error::SyntaxWarning .github/scripts/test_passport_verifier_contract.py
       # WW-131 (AC01-AC04): trusted main delivery caller, runner labels and disabled-state guards.
       - run: python3 -W error::SyntaxWarning .github/scripts/test-delivery-trigger.py
+      # WW-131 offline regression suites (no VM, no secrets, no Docker needed).
+      - run: bash app/deploy/test/run.sh
+      - run: python3 -W error::SyntaxWarning -m unittest app/deploy/test_slo_runner.py app/deploy/test_k6_adapter.py app/deploy/test_prepare_load_fixture.py app/monitoring/test_monitoring_config.py
+      - run: python3 -W error::SyntaxWarning -m unittest discover -s docs/evidence/final
+      - run: python3 -W error::SyntaxWarning -m unittest discover -s .github/labels
 
   quality-gate:
     name: SonarQube quality gate

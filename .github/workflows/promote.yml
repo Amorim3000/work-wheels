@@ -106,7 +106,7 @@ jobs:
           mkdir -p manifest
           gh api "repos/$REPO/actions/artifacts/$id/zip" > manifest.zip
           unzip -o -q manifest.zip -d manifest
-      - name: Promote the same digests (no rebuild)
+      - name: Verify staging handoff, deploy identical digests to demo, then record qualification
         env:
           SHA: ${{ inputs.source_sha }}
           DEMO_URL: ${{ vars.DEMO_URL }}
@@ -114,7 +114,14 @@ jobs:
           GHCR_USER: ${{ github.actor }}
           RUN_ID: ${{ github.run_id }}
         run: |
-          stage=/var/lib/work-wheels/stage
-          app/deploy/build-promotion-qual.sh "$stage/qualified.json" "$stage/deployed.json" manifest/release-manifest.json "$SHA" "$RUN_ID" promotion.json >/dev/null
-          app/deploy/deploy.sh demo /etc/work-wheels/demo.env manifest/release-manifest.json "$DEMO_URL" /etc/work-wheels/stage.env
+          handoff=/var/lib/work-wheels/handoff/stage
+          # Phase 1: verify staging qualification & handoff integrity BEFORE touching demo (no pre-recorded smoke PASS).
+          app/deploy/build-promotion-qual.sh --verify-only \
+            "$handoff/qualified.json" "$handoff/deployed.json" manifest/release-manifest.json "$SHA" >/dev/null
+          # Phase 2: deploy identical digests using non-secret peer metadata for isolation checks.
+          app/deploy/deploy.sh demo /etc/work-wheels/demo.env manifest/release-manifest.json "$DEMO_URL" /var/lib/work-wheels/shared/stage.meta.json
+          # Phase 3: only AFTER demo deploy & smoke pass, build and record demo qualification.
+          app/deploy/build-promotion-qual.sh --record \
+            "$handoff/qualified.json" "$handoff/deployed.json" /var/lib/work-wheels/demo/deployed.json \
+            manifest/release-manifest.json "$SHA" "$RUN_ID" promotion.json >/dev/null
           app/deploy/qualify.sh demo manifest/release-manifest.json promotion.json

@@ -307,9 +307,10 @@ jobs:
           SHA: ${{ github.sha }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
+          WW_HANDOFF_DIR: /var/lib/work-wheels/handoff/stage
         run: |
           app/deploy/validate-manifest.sh release-manifest.json "$SHA" >/dev/null
-          app/deploy/deploy.sh stage /etc/work-wheels/stage.env release-manifest.json "$STAGING_URL" /etc/work-wheels/demo.env
+          app/deploy/deploy.sh stage /etc/work-wheels/stage.env release-manifest.json "$STAGING_URL" /var/lib/work-wheels/shared/demo.meta.json
       - name: Qualification status
         env:
           SHA: ${{ github.sha }}

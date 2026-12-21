@@ -138,7 +138,8 @@ rm -f "$T/st/qualified.json"
 FAKE_PULL_FAIL=1 expect_fail "pull failure fails and asks for manual recovery" "manual recovery needed" dep
 if [ -f "$T/st/failed.json" ]; then ok; else bad "failed.json recorded"; fi
 # qualify, then fail the next candidate: compatible schema restores the qualified release but the run stays failed
-printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"NOT_RUN","reason":"interface pending"}},"scope":"baseline","baseline_approval":{"approved_by":"PO","reference":"JIRA-1"}}' > "$T/q.json"
+NOW_TS=$(date -u +%FT%TZ)
+printf '{"source_sha":"%s","environment":"stage","executed_at":"%s","checks":{"smoke":{"status":"PASS","evidence":"smoke ok","executed_at":"%s"},"security":{"status":"PASS","evidence":"trivy ok","executed_at":"%s"},"e2e":{"status":"NOT_RUN","reason":"interface pending"}},"scope":"baseline","baseline_approval":{"approved_by":"PO","reference":"JIRA-1"}}' "$SHA" "$NOW_TS" "$NOW_TS" "$NOW_TS" > "$T/q.json"
 q() { WW_STATE_DIR="$T/st" "$here/qualify.sh" stage "${QM:-$T/m.json}" "${QQ:-$T/q.json}"; }
 dep   # a healthy deploy of m.json so deployed.json matches what is qualified
 expect_ok "qualify the deployed release" q
@@ -146,6 +147,7 @@ manifest "$T/m2.json" '.source_sha="fedcba9876543210fedcba9876543210fedcba98" | 
 dep2() { rm -f "$FAKE_LOG" "$T/state/up"; WW_STATE_DIR="$T/st" "$here/deploy.sh" stage "$T/stage.env" "$T/m2.json" "$URL"; }
 FAKE_UP_FAIL_FIRST=1 expect_fail "unhealthy candidate fails the run" "DEPLOY FAILED: services did not become healthy" dep2
 if grep -q "restored to qualified release 0123456789ab" "$T/out"; then ok; else bad "compatible schema restores the qualified release"; fi
+if [ "$(jq -r .source_sha "$T/st/deployed.json")" = "$SHA" ] && [ "$(jq -r .restored_from_rollback "$T/st/deployed.json")" = "true" ]; then ok; else bad "deployed.json updated after rollback"; fi
 if [ "$(calls ' up ')" = 2 ]; then ok; else bad "exactly one recovery up (got $(calls ' up '))"; fi
 FAKE_UP_FAIL_FIRST=1 FAKE_DB_VERSION=9 expect_fail "incompatible migration refuses automatic rollback" "Automatic rollback refused: database schema is at V9" dep2
 if [ "$(calls ' up ')" = 1 ]; then ok; else bad "images not reverted when the schema is incompatible"; fi
@@ -162,13 +164,22 @@ if [ -f "$T/st2/deployed.json" ] && [ ! -f "$T/st2/qualified.json" ]; then ok; e
 
 # --- qualify ------------------------------------------------------------------------------------------------------------
 QM=$T/m2.json expect_fail "qualify refuses other digests" "differ from the manifest" q
-printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"FAIL"}},"scope":"baseline"}' > "$T/qf.json"; QQ=$T/qf.json expect_fail "qualify refuses a failing check" "e2e=FAIL" q
-printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"PASS"},"slo":{"status":"NOT_RUN"}},"scope":"baseline","baseline_approval":{"approved_by":"PO","reference":"x"}}' > "$T/qn.json"; QQ=$T/qn.json expect_fail "qualify refuses NOT_RUN without reason" "NOT_RUN check needs a reason" q
-printf '{"checks":{"e2e":{"status":"PASS"},"security":{"status":"PASS"}},"scope":"baseline"}' > "$T/qs.json"; QQ=$T/qs.json expect_fail "qualify requires smoke" "required checks absent: smoke" q
-printf '{"checks":{"smoke":{"status":"PASS"}},"scope":"baseline"}' > "$T/qo.json"; QQ=$T/qo.json expect_fail "qualify rejects smoke-only" "absent: security, e2e" q
-printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"PASS"}}}' > "$T/qc.json"; QQ=$T/qc.json expect_fail "qualify requires a stated scope" "scope must be stated" q
-printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"NOT_RUN","reason":"r"}},"scope":"baseline"}' > "$T/qa.json"; QQ=$T/qa.json expect_fail "qualify NOT_RUN needs recorded approval" "baseline_approval" q
-printf '{"checks":{"smoke":{"status":"PASS"},"security":{"status":"FAIL"},"e2e":{"status":"PASS"}},"scope":"b"}' > "$T/qx.json"; QQ=$T/qx.json expect_fail "qualify refuses failing security" "security=FAIL" q
+printf '{"checks":{"smoke":{"status":"PASS","evidence":"s","executed_at":"%s"},"security":{"status":"PASS","evidence":"t","executed_at":"%s"},"e2e":{"status":"FAIL"}},"scope":"baseline"}' "$NOW_TS" "$NOW_TS" > "$T/qf.json"; QQ=$T/qf.json expect_fail "qualify refuses a failing check" "e2e=FAIL" q
+printf '{"checks":{"smoke":{"status":"PASS","evidence":"s","executed_at":"%s"},"security":{"status":"PASS","evidence":"t","executed_at":"%s"},"e2e":{"status":"PASS","evidence":"e","executed_at":"%s"},"slo":{"status":"NOT_RUN"}},"scope":"baseline","baseline_approval":{"approved_by":"PO","reference":"x"}}' "$NOW_TS" "$NOW_TS" "$NOW_TS" > "$T/qn.json"; QQ=$T/qn.json expect_fail "qualify refuses NOT_RUN without reason" "NOT_RUN check needs a reason" q
+printf '{"checks":{"e2e":{"status":"PASS","evidence":"e","executed_at":"%s"},"security":{"status":"PASS","evidence":"t","executed_at":"%s"}},"scope":"baseline"}' "$NOW_TS" "$NOW_TS" > "$T/qs.json"; QQ=$T/qs.json expect_fail "qualify requires smoke" "required checks absent: smoke" q
+printf '{"checks":{"smoke":{"status":"PASS","evidence":"s","executed_at":"%s"}},"scope":"baseline"}' "$NOW_TS" > "$T/qo.json"; QQ=$T/qo.json expect_fail "qualify rejects smoke-only" "absent: security, e2e" q
+printf '{"checks":{"smoke":{"status":"PASS","evidence":"s","executed_at":"%s"},"security":{"status":"PASS","evidence":"t","executed_at":"%s"},"e2e":{"status":"PASS","evidence":"e","executed_at":"%s"}}}' "$NOW_TS" "$NOW_TS" "$NOW_TS" > "$T/qc.json"; QQ=$T/qc.json expect_fail "qualify requires a stated scope" "scope must be stated" q
+printf '{"checks":{"smoke":{"status":"PASS","evidence":"s","executed_at":"%s"},"security":{"status":"PASS","evidence":"t","executed_at":"%s"},"e2e":{"status":"NOT_RUN","reason":"r"}},"scope":"baseline"}' "$NOW_TS" "$NOW_TS" > "$T/qa.json"; QQ=$T/qa.json expect_fail "qualify NOT_RUN needs recorded approval" "baseline_approval" q
+printf '{"checks":{"smoke":{"status":"PASS","evidence":"s","executed_at":"%s"},"security":{"status":"FAIL"},"e2e":{"status":"PASS","evidence":"e","executed_at":"%s"}},"scope":"b"}' "$NOW_TS" "$NOW_TS" > "$T/qx.json"; QQ=$T/qx.json expect_fail "qualify refuses failing security" "security=FAIL" q
+# Independent review regression: evidence-less final qualification MUST fail
+printf '{"scope":"final","checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"PASS"}}}' > "$T/qfinal_bad.json"
+QQ=$T/qfinal_bad.json expect_fail "qualify rejects evidence-less final scope" "required checks absent: slo" q
+printf '{"scope":"final","checks":{"smoke":{"status":"PASS"},"security":{"status":"PASS"},"e2e":{"status":"PASS"},"slo":{"status":"PASS"}}}' > "$T/qfinal_noev.json"
+QQ=$T/qfinal_noev.json expect_fail "qualify rejects final PASS without evidence/timestamp" "missing evidence or executed_at" q
+printf '{"scope":"final","checks":{"smoke":{"status":"PASS","evidence":"s","executed_at":"%s"},"security":{"status":"PASS","evidence":"t","executed_at":"%s"},"e2e":{"status":"PASS","evidence":"e","executed_at":"%s"},"slo":{"status":"NOT_RUN","reason":"no vm"}},"baseline_approval":{"approved_by":"PO","reference":"J-1"}}' "$NOW_TS" "$NOW_TS" "$NOW_TS" > "$T/qfinal_nr.json"
+QQ=$T/qfinal_nr.json expect_fail "qualify rejects NOT_RUN in final scope" "all checks must PASS" q
+printf '{"scope":"final","checks":{"smoke":{"status":"PASS","evidence":"s","executed_at":"%s"},"security":{"status":"PASS","evidence":"t","executed_at":"%s"},"e2e":{"status":"PASS","evidence":"e","executed_at":"%s"},"slo":{"status":"PASS","evidence":"sl","executed_at":"%s"}}}' "$NOW_TS" "$NOW_TS" "$NOW_TS" "$NOW_TS" > "$T/qfinal_ok.json"
+QQ=$T/qfinal_ok.json expect_ok "qualify accepts complete final scope with evidence and timestamps" q
 expect_ok   "qualify records the release" q
 if [ "$(jq -r .manifest_sha256 "$T/st/qualified.json")" = "$(sha256sum "$T/m.json" | cut -d' ' -f1)" ]; then ok; else bad "qualification binds the manifest hash"; fi
 
@@ -250,18 +261,37 @@ WW_MONITORING_ENABLED=true
 GRAFANA_ADMIN_PASSWORD=gpass1
 GRAFANA_HOST_PORT=3201
 WW_ALERTMANAGER_CONFIG=$T/am.yml
-STRIPE_SECRET_KEY=sk_test_ok
+STRIPE_SECRET_KEY=sk_test_51DisposableKeyForTestsOnly
 MONEOF
 chmod 600 "$T/mon.env"
 E=$T/mon.env expect_ok "preflight ok with monitoring enabled" pf
+sed 's/^STRIPE_SECRET_KEY=.*/STRIPE_SECRET_KEY=sk_test_replace-with-test-key/' "$T/mon.env" > "$T/ph_stripe.env"; chmod 600 "$T/ph_stripe.env"
+E=$T/ph_stripe.env expect_fail "preflight rejects placeholder Stripe test key" "placeholder" pf
+sed 's/^WW_ENVIRONMENT=.*/WW_ENVIRONMENT=demo/;s/$/\nWW_BILLING_STUB=true/' "$T/mon.env" > "$T/demo_stub.env"; chmod 600 "$T/demo_stub.env"
+expect_fail "preflight rejects WW_BILLING_STUB=true on demo" "not permitted on demo" "$here/preflight.sh" demo "$T/demo_stub.env" "$T/m.json" "$URL"
+
+# Two-runner non-secret .meta.json isolation & fail-closed unreadable peer
+expect_ok "export-env-meta exports non-secret metadata" "$here/export-env-meta.sh" "$T/mon.env" "$T/stage.meta.json"
+if grep -q '"d1"' "$T/stage.meta.json"; then bad "export-env-meta leaked plaintext secret"; else ok; fi
+O=$T/stage.meta.json E=$T/mon.env expect_fail "preflight detects shared secret via .meta.json" "is shared" pf
+cp "$T/demo.env" "$T/unreadable.env"; chmod 000 "$T/unreadable.env"
+# Skip unreadable test only when running as root (where chmod 000 is still readable)
+if [ "$(id -u)" -ne 0 ]; then
+  O=$T/unreadable.env expect_fail "preflight fails closed on unreadable peer env" "unreadable" pf
+else
+  ok
+fi
+chmod 600 "$T/unreadable.env"
+
 sed 's/^WW_ALERTMANAGER_CONFIG=.*/WW_ALERTMANAGER_CONFIG=\/nonexistent\/am.yml/' "$T/mon.env" > "$T/monbad.env"; chmod 600 "$T/monbad.env"
 E=$T/monbad.env expect_fail "preflight rejects missing alertmanager config" "WW_ALERTMANAGER_CONFIG" pf
 
-# Monitoring overlay included and image vars passed BEFORE db inspection
-dep_mon() { rm -f "$FAKE_LOG" "$T/state/up"; WW_STATE_DIR="$T/st_mon" "$here/deploy.sh" stage "$T/mon.env" "$T/m.json" "$URL"; }
+# Monitoring overlay included, image vars passed BEFORE db inspection, and handoff published
+dep_mon() { rm -f "$FAKE_LOG" "$T/state/up"; WW_STATE_DIR="$T/st_mon" WW_HANDOFF_DIR="$T/handoff_stage" "$here/deploy.sh" stage "$T/mon.env" "$T/m.json" "$URL"; }
 FAKE_DB_EXISTS="" expect_ok "deploy with monitoring overlay succeeds" dep_mon
 if grep -q "compose.monitoring.yml" "$FAKE_LOG"; then ok; else bad "deploy passes compose.monitoring.yml when enabled"; fi
 if grep -q "DOCKER_CONFIG=/tmp/" "$FAKE_LOG"; then ok; else bad "deploy uses isolated temp DOCKER_CONFIG"; fi
+if [ -f "$T/handoff_stage/deployed.json" ] && [ -f "$T/handoff_stage/handoff.sha256" ]; then ok; else bad "deploy publishes non-secret handoff"; fi
 
 # Temp DOCKER_CONFIG removed even on failure
 GHCR_TOKEN=fake_tok GHCR_USER=bot FAKE_PULL_FAIL=1 expect_fail "deploy pull fail with token" "image pull failed" dep_mon
@@ -279,20 +309,34 @@ jq -n '{labels:[{name:"self-hosted"},{name:"staging"}]}' > "$T/runner-bad.json"
 expect_ok   "vm-readiness ok with complete runner labels" "$here/vm-readiness.sh" stage "$T/mon.env" "" "$T/runner-ok.json"
 expect_fail "vm-readiness rejects missing deti-vm label" "missing required label: deti-vm" "$here/vm-readiness.sh" stage "$T/mon.env" "" "$T/runner-bad.json"
 
-# build-promotion-qual.sh positive & negative controls (AC11)
-bpq() { "$here/build-promotion-qual.sh" "${SQ:-$T/st/qualified.json}" "${SD:-$T/st/deployed.json}" "${PM:-$T/m.json}" "${PSHA:-$SHA}" 999 "$T/promo.json"; }
+# build-promotion-qual.sh two-phase positive & negative controls (AC11)
 dep   # ensure st/deployed.json matches m.json and st/qualified.json
-expect_ok "build-promotion-qual builds valid promotion payload" bpq
-if jq -e '.promoted_from == "stage" and .checks.smoke.status == "PASS" and .checks.security.status == "PASS" and .checks.e2e.status == "NOT_RUN"' "$T/promo.json" >/dev/null; then ok; else bad "promotion payload carries staging checks"; fi
-cp "$T/st/deployed.json" "$T/stale-deployed.json"
-jq '.source_sha="fedcba9876543210fedcba9876543210fedcba98"' "$T/stale-deployed.json" > "$T/stale-deployed2.json"
-SD=$T/stale-deployed2.json expect_fail "build-promotion-qual rejects stale deployed stage" "stale qualification" bpq
-PM=$T/m2.json expect_fail "build-promotion-qual rejects mixed manifest digests" "does not match|differ" bpq
+WW_STATE_DIR="$T/st" WW_HANDOFF_DIR="$T/handoff_q" "$here/qualify.sh" stage "$T/m.json" "$T/q.json" >/dev/null
+cp -f "$T/st/deployed.json" "$T/handoff_q/deployed.json"
+(cd "$T/handoff_q" && sha256sum deployed.json qualified.json > handoff.sha256)
+bpq_verify() { "$here/build-promotion-qual.sh" --verify-only "${SQ:-$T/handoff_q/qualified.json}" "${SD:-$T/handoff_q/deployed.json}" "${PM:-$T/m.json}" "${PSHA:-$SHA}" "${PATT:-1}"; }
+expect_ok "build-promotion-qual --verify-only accepts valid handoff" bpq_verify
+PATT=2 expect_fail "build-promotion-qual rejects run_attempt mismatch" "run_attempt mismatch" bpq_verify
+expect_fail "build-promotion-qual --record refuses missing demo deployed.json" "demo deployed.json missing" \
+  "$here/build-promotion-qual.sh" --record "$T/handoff_q/qualified.json" "$T/handoff_q/deployed.json" "$T/no-demo.json" "$T/m.json" "$SHA" 999 "$T/promo.json"
+expect_ok "build-promotion-qual --record builds payload after demo deploy" \
+  "$here/build-promotion-qual.sh" --record "$T/handoff_q/qualified.json" "$T/handoff_q/deployed.json" "$T/st2/deployed.json" "$T/m.json" "$SHA" 999 "$T/promo.json"
+if jq -e '.promoted_from == "stage" and .checks.smoke.status == "PASS" and (.checks.smoke.executed_at != null) and .checks.security.status == "PASS" and .checks.e2e.status == "NOT_RUN"' "$T/promo.json" >/dev/null; then ok; else bad "promotion payload carries staging checks and timestamped demo smoke"; fi
+# Tampered handoff checksum fails closed
+cp -R "$T/handoff_q" "$T/handoff_bad"
+echo " " >> "$T/handoff_bad/deployed.json"
+SQ=$T/handoff_bad/qualified.json SD=$T/handoff_bad/deployed.json expect_fail "build-promotion-qual rejects tampered handoff checksum" "checksum verification failed" bpq_verify
+# Expired qualification fails closed
+jq '.qualified_at="2020-01-01T00:00:00Z"' "$T/st/qualified.json" > "$T/expired_qual.json"
+SQ=$T/expired_qual.json SD=$T/st/deployed.json expect_fail "build-promotion-qual rejects expired qualification" "expired" bpq_verify
+jq '.source_sha="fedcba9876543210fedcba9876543210fedcba98"' "$T/st/deployed.json" > "$T/stale-deployed2.json"
+SQ=$T/st/qualified.json SD=$T/stale-deployed2.json expect_fail "build-promotion-qual rejects stale deployed stage" "stale qualification" bpq_verify
+SQ=$T/st/qualified.json SD=$T/st/deployed.json PM=$T/m2.json expect_fail "build-promotion-qual rejects mixed manifest digests" "does not match|differ" bpq_verify
 jq '.qualification.checks.security.status="FAIL"' "$T/st/qualified.json" > "$T/bad-qual.json"
-SQ=$T/bad-qual.json expect_fail "build-promotion-qual rejects failed stage check" "non-passing checks" bpq
+SQ=$T/bad-qual.json SD=$T/st/deployed.json expect_fail "build-promotion-qual rejects failed stage check" "non-passing checks" bpq_verify
 jq 'del(.qualification.checks.e2e)' "$T/st/qualified.json" > "$T/miss-qual.json"
-SQ=$T/miss-qual.json expect_fail "build-promotion-qual rejects missing mandatory check" "missing required checks: e2e" bpq
-PSHA=fedcba9876543210fedcba9876543210fedcba98 expect_fail "build-promotion-qual rejects wrong SHA" "does not match" bpq
+SQ=$T/miss-qual.json SD=$T/st/deployed.json expect_fail "build-promotion-qual rejects missing mandatory check" "missing required checks: e2e" bpq_verify
+SQ=$T/st/qualified.json SD=$T/st/deployed.json PSHA=fedcba9876543210fedcba9876543210fedcba98 expect_fail "build-promotion-qual rejects wrong SHA" "does not match" bpq_verify
 
 echo "delivery scripts: $pass passed, $failed failed"
 [ "$failed" = 0 ]
