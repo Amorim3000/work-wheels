@@ -103,26 +103,45 @@ export function DepartmentsPanel({ onChanged }: { onChanged?: () => void }) {
       <section className="panel members" aria-label="Members">
         <h2>Members</h2>
         {!members && !error && <p className="muted">Loading members…</p>}
-        {/* Five columns with a form in each row are wider than a phone; scroll inside the panel like the other tables. */}
+        {/* Five columns with a form in each row are wider than a phone: below 520 px each member is a labelled card
+            (WW-302, the .stack-table pattern of WW-243); the explicit roles keep the table semantics display:block drops. */}
         <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">E-mail</th>
-                <th scope="col">Roles</th>
-                <th scope="col">Status</th>
-                <th scope="col">Department and employee role</th>
+          <table className="stack-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">
+                  Name
+                </th>
+                <th scope="col" role="columnheader">
+                  E-mail
+                </th>
+                <th scope="col" role="columnheader">
+                  Roles
+                </th>
+                <th scope="col" role="columnheader">
+                  Status
+                </th>
+                <th scope="col" role="columnheader">
+                  Department and employee role
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {members?.map((m) => (
-                <tr key={m.subject}>
-                  <th scope="row">{label(m)}</th>
-                  <td>{m.email ?? ""}</td>
-                  <td>{m.roles.join(", ")}</td>
-                  <td>{m.status.toLowerCase()}</td>
-                  <td>
+                <tr key={m.subject} role="row">
+                  <th scope="row" role="rowheader" className="stack-title">
+                    {label(m)}
+                  </th>
+                  <td role="cell" data-label="E-mail">
+                    {m.email ?? ""}
+                  </td>
+                  <td role="cell" data-label="Roles">
+                    {m.roles.join(", ")}
+                  </td>
+                  <td role="cell" data-label="Status">
+                    {m.status.toLowerCase()}
+                  </td>
+                  <td role="cell" className="stack-actions">
                     <Placement member={m} departments={departments ?? []} onSaved={saved} />
                   </td>
                 </tr>

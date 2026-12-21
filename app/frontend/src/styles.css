@@ -562,8 +562,8 @@ p[role="status"]:empty {
 .auth-brand::after {
   content: "";
   position: absolute;
-  inset: auto -10% -30% 20%;
-  height: 70%;
+  inset: 12% -45% auto 45%;
+  height: 60%;
   border: 1px solid var(--night-line);
   border-radius: 50% 50% 0 0;
   pointer-events: none;
@@ -648,6 +648,9 @@ p[role="status"]:empty {
   }
   .auth-pitch p {
     margin: 0;
+  }
+  .auth-pitch p + p {
+    display: none;
   }
   .auth-main {
     place-items: start center;
@@ -2224,4 +2227,41 @@ td.code {
   form[aria-label="Register a hub"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+.auth-card ul.errors {
+  margin: 0 0 var(--s4);
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--danger-line);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--r);
+  background: var(--danger-bg);
+  color: #8a1c13;
+}
+/* The members table as cards on a phone (same pattern as the vehicle table): the name heads the card, the placement form
+   takes the full width at its end. */
+@media (max-width: 520px) {
+  .stack-table th.stack-title {
+    display: block;
+    width: 100%;
+    padding: 0 0 var(--s2);
+    margin-bottom: var(--s1);
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+  }
+  .stack-table td:not([data-label]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stack-table td.stack-actions form {
+    width: 100%;
+  }
+  .stack-table td[data-label=""]::before,
+  .stack-table td[data-label="E-mail"]:empty {
+    display: none;
+  }
+}
+.panel:has(.account-head),
+.section-head:has(+ .panel .account-head) {
+  max-width: 44rem;
+  width: 100%;
 }
