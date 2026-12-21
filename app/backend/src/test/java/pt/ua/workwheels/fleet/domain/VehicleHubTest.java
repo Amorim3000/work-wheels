@@ -102,4 +102,29 @@ class VehicleHubTest {
         assertThat(vehicle(VehicleState.AVAILABLE, null, null).allocatedTo(ORG).organizationId())
                 .isEqualTo(ORG);
     }
+
+    /** WW-118 FR-010: the vehicle of an overdue trip closed by the operator. */
+    @Test
+    void aVehicleRecoveredFromATripIsInMaintenanceAtNoHubAndKeepsItsOrganization() {
+        Vehicle away = vehicle(VehicleState.IN_USE, ORG, null);
+        Vehicle recovered = away.recoveredFromTrip();
+        assertThat(recovered.state()).isEqualTo(VehicleState.MAINTENANCE);
+        assertThat(recovered.currentHubId()).isNull();
+        assertThat(recovered.organizationId()).isEqualTo(ORG);
+        assertThat(recovered.active()).isEqualTo(away.active());
+        assertThat(recovered.recoveredFromTrip()).isSameAs(recovered);
+    }
+
+    @Test
+    void onlyAVehicleAwayOnATripCanBeRecovered() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> vehicle(VehicleState.IN_USE, ORG, HUB).recoveredFromTrip())
+                .isInstanceOf(IllegalStateException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> vehicle(VehicleState.AVAILABLE, ORG, null).recoveredFromTrip())
+                .isInstanceOf(IllegalStateException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> vehicle(VehicleState.IN_USE, null, null).recoveredFromTrip())
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

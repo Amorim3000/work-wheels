@@ -9,7 +9,8 @@ import pt.ua.workwheels.maintenance.domain.Ticket;
  * A ticket as the operator sees it. Every answer (list, open, assign, status change) is built from
  * a {@link TicketView}, so {@code vehicleIdentifier}, {@code timeLeftSeconds} and {@code
  * nearDeadline} are always filled (WW-240); {@code vehicleIdentifier} is null only if the vehicle
- * no longer exists. {@code outcome} is set only in the answer to open.
+ * no longer exists. {@code outcome} is set only in the answer to open. {@code tripId} is the
+ * overdue trip of a RECOVERY ticket opened by the overdue job (WW-118), null otherwise.
  */
 record TicketResponse(
         UUID id,
@@ -27,7 +28,8 @@ record TicketResponse(
         Long timeLeftSeconds,
         Boolean nearDeadline,
         long version,
-        String outcome) {
+        String outcome,
+        UUID tripId) {
     TicketResponse withOutcome(String outcome) {
         return new TicketResponse(
                 id,
@@ -45,7 +47,8 @@ record TicketResponse(
                 timeLeftSeconds,
                 nearDeadline,
                 version,
-                outcome);
+                outcome,
+                tripId);
     }
 
     static TicketResponse of(TicketView view) {
@@ -66,6 +69,7 @@ record TicketResponse(
                 view.timeLeft().toSeconds(),
                 view.nearDeadline(),
                 t.version(),
-                null);
+                null,
+                view.tripId());
     }
 }

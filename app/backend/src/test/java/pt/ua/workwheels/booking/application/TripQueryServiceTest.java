@@ -38,9 +38,10 @@ class TripQueryServiceTest {
         assertEquals(TransitionOutcome.TRANSITIONED, service.markOverdue(inProgress.id()));
         assertEquals(TripStatus.OVERDUE, current.get().status());
         assertEquals(TransitionOutcome.UNCHANGED, service.markOverdue(inProgress.id()));
-        assertEquals(TransitionOutcome.TRANSITIONED, service.closeAfterRecovery(inProgress.id()));
+        assertEquals(
+                TransitionOutcome.TRANSITIONED, service.closeAfterRecovery(inProgress.id(), NOW));
         assertEquals(TripStatus.RECOVERED, current.get().status());
-        assertEquals(TransitionOutcome.UNCHANGED, service.closeAfterRecovery(inProgress.id()));
+        assertEquals(TransitionOutcome.UNCHANGED, service.closeAfterRecovery(inProgress.id(), NOW));
         verify(store, times(2)).update(any());
     }
 

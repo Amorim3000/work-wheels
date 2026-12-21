@@ -11,6 +11,6 @@ Evidence is required for compliance with TQS 2026/27. A test specification, a wo
 
 ## TQS practice matrix
 
-The 34-practice matrix (PM, T, Q, D, AI) with level, status, evidence, owner and missing work is section 1 of the [quality manual v1](quality-manual.md). Unresolved items are in the [gap register](gap-register.md); stories and Tests are reviewed in the [story and Test review](story-review.md); AI use and review dispositions are in the [AI review log](ai-log.md).
+The 34-practice matrix (PM, T, Q, D, AI) with level, status, evidence, owner and missing work is section 1 of the [quality manual v2](quality-manual-v2.md) (19 December; the [v1 snapshot](quality-manual.md) keeps the November matrix). Unresolved items are in the [gap register](gap-register.md); stories and Tests are reviewed in the [story and Test review](story-review.md); AI use and review dispositions are in the [AI review log](ai-log.md).
 
 Do not mark any requirement complete without a link to a real check, Xray execution, PR review, report or deployed environment. Submission PDF files live in [`docs/`](https://github.com/Amorim3000/work-wheels/tree/main/docs) **after they are created**.

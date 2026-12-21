@@ -342,7 +342,7 @@ public class DepositsService implements Deposits {
         boolean exists =
                 Boolean.TRUE.equals(
                         jdbc.sql(
-                                        "SELECT EXISTS(SELECT 1 FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE')")
+                                        "SELECT EXISTS(SELECT 1 FROM ledger_entry WHERE trip_id=? AND kind IN ('DEPOSIT_RELEASE','DEPOSIT_CAPTURE'))")
                                 .param(tripId)
                                 .query(Boolean.class)
                                 .single());
@@ -392,8 +392,9 @@ public class DepositsService implements Deposits {
                                             .toInstant()
                                             .isAfter(clock.instant().minus(Duration.ofHours(24)));
                     if (releaseId == null && unresolvedForADay) {
+                        // WW-118 SC-007: never a release next to a recorded capture.
                         jdbc.sql(
-                                        "INSERT INTO ledger_entry (id, organization_id, department_id, trip_id, kind, idempotency_key, amount_cents, currency, payment_method_ref, status) VALUES (:id,:org,:dept,:trip,'DEPOSIT_RELEASE',:key,:amount,:currency,:method,'PENDING') ON CONFLICT (trip_id, kind) DO NOTHING")
+                                        "INSERT INTO ledger_entry (id, organization_id, department_id, trip_id, kind, idempotency_key, amount_cents, currency, payment_method_ref, status) SELECT :id,:org,:dept,:trip,'DEPOSIT_RELEASE',:key,:amount,:currency,:method,'PENDING' WHERE NOT EXISTS (SELECT 1 FROM ledger_entry WHERE trip_id=:trip AND kind='DEPOSIT_CAPTURE') ON CONFLICT (trip_id, kind) DO NOTHING")
                                 .param("id", UUID.randomUUID())
                                 .param("org", hold.organizationId())
                                 .param("dept", hold.departmentId())
@@ -408,7 +409,8 @@ public class DepositsService implements Deposits {
                                                 "SELECT id FROM ledger_entry WHERE trip_id=? AND kind='DEPOSIT_RELEASE'")
                                         .param(tripId)
                                         .query(UUID.class)
-                                        .single();
+                                        .optional()
+                                        .orElse(null);
                     }
                     if (releaseId == null) return null;
                     String releaseStatus =
