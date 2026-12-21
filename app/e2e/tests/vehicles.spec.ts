@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { asBearer, dbSql, personaSession, signInAs } from './support/app';
+import { asBearer, dbSql, filterList, personaSession, signInAs } from './support/app';
 
 // US05 / WW-25 through the real UI: frontend, backend, PostgreSQL and Authentik (no mocks). These tests prove only that the
 // pieces work together. Business rules (initial state, uniqueness, version conflicts, validation) belong to the backend tests
@@ -57,9 +57,11 @@ test('a Fleet Manager registers a vehicle and it is still listed after a reload'
   await form.getByLabel('Name').fill('colour');
   await form.getByLabel('Value').fill('teal');
   await form.getByRole('button', { name: 'Save vehicle' }).click();
+  await filterList(page, 'Filter by identifier', id);
   await expect(row(page, id)).toHaveCount(1);
 
   await page.reload();
+  await filterList(page, 'Filter by identifier', id);
   await expect(row(page, id)).toHaveCount(1);
   await expect(row(page, id).getByRole('cell').nth(2)).toHaveText('Urban 500');
 });
@@ -69,6 +71,7 @@ test('a Fleet Manager edits a vehicle and the changes come back from the server'
   await signInAs(page, 'FLEET_MANAGER');
   await openVehicles(page);
   await (await register(page, id, 'Urban 500')).getByRole('button', { name: 'Save vehicle' }).click();
+  await filterList(page, 'Filter by identifier', id);
   await expect(row(page, id)).toHaveCount(1);
 
   await page.getByRole('button', { name: `Edit ${id}` }).click();
@@ -85,6 +88,7 @@ test('a Fleet Manager edits a vehicle and the changes come back from the server'
   await expect(page.getByRole('region', { name: 'Vehicles' }).getByRole('status')).toHaveText(`Vehicle ${id} updated.`);
 
   await page.reload();
+  await filterList(page, 'Filter by identifier', id);
   await expect(row(page, id).getByRole('cell').nth(1)).toHaveText('Cargo bike');
   await expect(row(page, id).getByRole('cell').nth(2)).toHaveText('Cargo 2');
   await page.getByRole('button', { name: `Edit ${id}` }).click();
@@ -100,6 +104,7 @@ test('backend refusals reach the user as readable messages', async ({ page }) =>
   await signInAs(page, 'FLEET_MANAGER');
   await openVehicles(page);
   await (await register(page, id, 'Original')).getByRole('button', { name: 'Save vehicle' }).click();
+  await filterList(page, 'Filter by identifier', id);
   await expect(row(page, id)).toHaveCount(1);
 
   const form = await register(page, id, 'Duplicate');
@@ -121,6 +126,7 @@ test('a Fleet Manager activates, deactivates and retires a vehicle', async ({ pa
   await signInAs(page, 'FLEET_MANAGER');
   await openVehicles(page);
   await (await register(page, id, 'Urban 500')).getByRole('button', { name: 'Save vehicle' }).click();
+  await filterList(page, 'Filter by identifier', id);
   const activation = row(page, id).getByRole('cell').nth(4);
   await expect(activation).toHaveText('Inactive');
 
@@ -136,6 +142,7 @@ test('a Fleet Manager activates, deactivates and retires a vehicle', async ({ pa
   }
 
   await page.reload();
+  await filterList(page, 'Filter by identifier', id);
   await expect(row(page, id).getByRole('cell').nth(3)).toHaveText('Retired');
   // An unallocated retired vehicle has nothing left to do.
   await expect(row(page, id).getByRole('button')).toHaveCount(0);
@@ -163,7 +170,10 @@ test('a Client Manager sees only their own organization\'s vehicles', async ({ b
 
   await signInAs(page, 'CLIENT_MANAGER'); // Rui Tavares, Hospital da Ria
   const inventory = page.getByRole('region', { name: 'Vehicles' });
+  await filterList(page, 'Filter by identifier', own);
   await expect(inventory.getByRole('row').filter({ hasText: own })).toHaveCount(1);
+  await filterList(page, 'Filter by identifier', other);
   await expect(inventory.getByRole('row').filter({ hasText: other })).toHaveCount(0);
+  await filterList(page, 'Filter by identifier', pool);
   await expect(inventory.getByRole('row').filter({ hasText: pool })).toHaveCount(0);
 });

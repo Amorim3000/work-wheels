@@ -2214,7 +2214,8 @@ button.danger-text:hover {
   background: var(--danger-bg);
 }
 nav[aria-label="Pages"],
-nav[aria-label="Result pages"] {
+nav[aria-label="Result pages"],
+nav.pager {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -2326,5 +2327,25 @@ p.ok::before {
 @media (max-width: 520px) {
   .panel {
     scroll-margin-top: 8rem;
+  }
+}
+
+/* WW-302: a long list is paged (nav.pager shares the account pager style above) and has a filter on top. */
+nav.pager {
+  margin-top: var(--s3);
+  flex-wrap: wrap;
+}
+.panel .list-filter {
+  max-width: 22rem;
+}
+@media (max-width: 520px) {
+  .panel .list-filter {
+    max-width: none;
+  }
+  nav.pager {
+    justify-content: space-between;
+  }
+  nav.pager button {
+    min-height: 44px;
   }
 }

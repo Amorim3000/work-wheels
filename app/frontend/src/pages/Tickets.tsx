@@ -1,3 +1,4 @@
+import { ListFilter, Pager, usePagedList } from "./paging";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import {
@@ -292,6 +293,7 @@ function TicketList({
   onChanged: () => void;
 }) {
   const relocations = useRelocations(tickets);
+  const list = usePagedList(tickets ?? [], (t) => t.vehicleIdentifier ?? t.vehicleId);
   if (loadError)
     return (
       <p role="alert" className="error">
@@ -306,52 +308,66 @@ function TicketList({
     );
   if (tickets.length === 0) return <p className="empty">No open tickets</p>;
   return (
-    <div className="table-wrap">
+    <>
       {techniciansFailed && (
         <p role="alert" className="error">
           The technicians could not be loaded, so tickets cannot be assigned. Reload the page to try again.
         </p>
       )}
-      {/* WW-243: below 520 px each row is a card; the roles keep it a table for screen readers. */}
-      <table aria-label="Open tickets" className="stack-table" role="table">
-        <thead role="rowgroup">
-          <tr role="row">
-            <th scope="col" role="columnheader">
-              Vehicle
-            </th>
-            <th scope="col" role="columnheader">
-              Priority
-            </th>
-            <th scope="col" role="columnheader">
-              Kind
-            </th>
-            <th scope="col" role="columnheader">
-              Status
-            </th>
-            <th scope="col" role="columnheader">
-              Deadline
-            </th>
-            <th scope="col" role="columnheader">
-              Time left
-            </th>
-            <th scope="col" role="columnheader">
-              Assignee
-            </th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          {tickets.map((t) => (
-            <TicketRow
-              key={t.id}
-              ticket={t}
-              relocation={relocations[t.id]}
-              technicians={technicians}
-              onChanged={onChanged}
-            />
-          ))}
-        </tbody>
-      </table>
-    </div>
+      <ListFilter label="Filter by vehicle" value={list.query} onChange={list.setQuery} />
+      {list.matching === 0 && <p className="muted">No ticket matches this vehicle.</p>}
+      {list.matching > 0 && (
+        <div className="table-wrap">
+          {/* WW-243: below 520 px each row is a card; the roles keep it a table for screen readers. */}
+          <table aria-label="Open tickets" className="stack-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">
+                  Vehicle
+                </th>
+                <th scope="col" role="columnheader">
+                  Priority
+                </th>
+                <th scope="col" role="columnheader">
+                  Kind
+                </th>
+                <th scope="col" role="columnheader">
+                  Status
+                </th>
+                <th scope="col" role="columnheader">
+                  Deadline
+                </th>
+                <th scope="col" role="columnheader">
+                  Time left
+                </th>
+                <th scope="col" role="columnheader">
+                  Assignee
+                </th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              {list.rows.map((t) => (
+                <TicketRow
+                  key={t.id}
+                  ticket={t}
+                  relocation={relocations[t.id]}
+                  technicians={technicians}
+                  onChanged={onChanged}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Pager
+        label="Ticket pages"
+        page={list.page}
+        pages={list.pages}
+        total={list.matching}
+        noun="tickets"
+        onChange={list.setPage}
+      />
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { asBearer, personaSession } from './support/app';
+import { asBearer, filterList, personaSession } from './support/app';
 
 // WW-33 through the real stack: the fleet manager moves a vehicle between two hubs of a client organization, the
 // technician starts it, is refused while the destination is full and completes it once there is a place. The in-transit
@@ -84,6 +84,7 @@ test('a vehicle is relocated between two hubs, waiting while the destination is 
   await form.getByLabel('Reason for the move').fill('Rebalance the hubs');
   await form.getByRole('button', { name: 'Create relocation' }).press('Enter');
   await expect(form.getByRole('status')).toContainText(`Relocation of ${identifier}`);
+  await filterList(manager.page, 'Filter by vehicle', identifier);
   const row = panel(manager.page).getByRole('table', { name: 'Open tickets' }).getByRole('row').filter({ hasText: origin.name });
   await expect(row).toContainText(`${origin.name} → ${destination.name}`);
   await row.getByLabel(`Technician for ${identifier}, Relocation`).selectOption(me);

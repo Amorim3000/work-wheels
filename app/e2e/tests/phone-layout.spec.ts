@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { asBearer, personaSession, signInAs } from './support/app';
+import { asBearer, filterList, personaSession, signInAs } from './support/app';
 import { PERSONAS, type RoleName } from './support/env';
 
 // WW-241 (F-02 of EXP-I5-MAINT-02), WW-242 (O-01) and WW-243 (O-02): the areas on a 360 px phone. Found in the exploratory
@@ -101,6 +101,7 @@ test.describe('on a 360 px phone', () => {
     await signInAs(page, 'FLEET_MANAGER');
 
     await page.goto('/app/fleet/vehicles');
+    await filterList(page, 'Filter by identifier', identifier);
     const row = page.getByRole('main').getByRole('row').filter({ hasText: identifier });
     await expect(row).toHaveCount(1);
     const card = (await row.boundingBox())!;
@@ -120,6 +121,7 @@ test.describe('on a 360 px phone', () => {
     expect((await new AxeBuilder({ page }).include('main').withTags(TAGS).analyze()).violations).toEqual([]);
 
     await page.goto('/app/fleet/tickets');
+    await filterList(page, 'Filter by vehicle', identifier);
     const ticket = page.getByRole('table', { name: 'Open tickets' }).getByRole('row').filter({ hasText: identifier });
     await expect(ticket).toHaveCount(1);
     const box = (await ticket.boundingBox())!;
@@ -144,6 +146,7 @@ test.describe('on a desktop', () => {
     await manager.context.close();
     await signInAs(page, 'FLEET_MANAGER');
     await page.goto('/app/fleet/vehicles');
+    await filterList(page, 'Filter by identifier', identifier);
 
     await expect(page.getByRole('main').getByRole('columnheader', { name: 'Model' })).toBeVisible();
     const row = page.getByRole('main').getByRole('row').filter({ hasText: identifier });
@@ -182,6 +185,8 @@ test.describe('on a desktop', () => {
       // Retire is offered only to available or in-maintenance vehicles; a reserved one (left by other specs) has no Retire.
       ['Deactivate', rows.filter({ has: page.getByRole('button', { name: /^Deactivate / }) }).filter({ has: page.getByRole('button', { name: /^Retire / }) }).first()],
     ] as const) {
+      // WW-302: the new inactive vehicle is found through the filter; the synthetic rows are on the first page.
+      await filterList(page, 'Filter by identifier', what === 'Activate' ? inactive : '');
       await expect(row, `a row with ${what}`).toBeVisible();
       const buttons = await row.getByRole('button').all();
       expect(buttons.length, `Edit, ${what} and Retire`).toBeGreaterThanOrEqual(3);
@@ -203,6 +208,7 @@ test.describe('on a small laptop', () => {
     await manager.context.close();
     await signInAs(page, 'FLEET_MANAGER');
     await page.goto('/app/fleet/vehicles');
+    await filterList(page, 'Filter by identifier', identifier);
     const wrap = page.getByRole('main').locator('.table-wrap').filter({ hasText: identifier });
     await expect(wrap).toBeVisible();
     expect(await wrap.evaluate((d) => d.scrollWidth - d.clientWidth), 'the table does not scroll sideways').toBeLessThanOrEqual(0);

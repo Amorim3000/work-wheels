@@ -1,3 +1,4 @@
+import { ListFilter, Pager, usePagedList } from "./paging";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, type FieldError } from "../api";
 
@@ -382,81 +383,96 @@ function VehicleTable({
   onAction?: (v: Vehicle, action: Action) => void;
   editLocked?: boolean;
 }) {
+  const list = usePagedList(vehicles, (v) => v.identifier);
   if (vehicles.length === 0) return <p className="muted">No vehicles yet.</p>;
   return (
-    <div className="table-wrap">
-      {/* WW-243: below 520 px each row is a card. display:block drops table semantics in some browsers, so the roles are explicit. */}
-      <table className="table stack-table" role="table">
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader">Identifier</th>
-            <th role="columnheader">Type</th>
-            <th role="columnheader">Model</th>
-            <th role="columnheader">State</th>
-            <th role="columnheader">Activation status</th>
-            {orgName && <th role="columnheader">Organization</th>}
-            {onEdit && (
-              <th role="columnheader">
-                <span className="sr-only">Actions</span>
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          {vehicles.map((v) => (
-            <tr key={v.id} role="row">
-              <td role="cell" className="stack-title">
-                {v.identifier}
-              </td>
-              <td role="cell" data-label="Type">
-                {own(VEHICLE_TYPES, v.type) ?? label(v.type)}
-              </td>
-              <td role="cell" data-label="Model" className="can-wrap">
-                {v.attributes[MODEL]}
-              </td>
-              <td role="cell" data-label="State">
-                <span className={`badge state-${v.state.toLowerCase()}`}>{label(v.state)}</span>
-              </td>
-              <td role="cell" data-label="Activation status">
-                {v.active ? "Active" : "Inactive"}
-              </td>
-              {orgName && (
-                <td role="cell" data-label="Organization" className="can-wrap">
-                  {orgName(v.organizationId)}
-                </td>
-              )}
-              {onEdit && (
-                <td role="cell" className="stack-actions">
-                  <div className="row-actions">
-                    {v.state !== "RETIRED" && (
-                      <button
-                        className="secondary small"
-                        aria-label={`Edit ${v.identifier}`}
-                        onClick={() => onEdit(v)}
-                        disabled={editLocked}
-                      >
-                        Edit
-                      </button>
-                    )}
-                    {ACTIONS.filter((action) => action.allowed(v)).map((action) => (
-                      <button
-                        key={action.path}
-                        className={action.path === "retire" ? "secondary small danger-text" : "secondary small"}
-                        aria-label={`${action.button} ${v.identifier}`}
-                        onClick={() => onAction?.(v, action)}
-                        disabled={editLocked}
-                      >
-                        {action.button}
-                      </button>
-                    ))}
-                  </div>
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <ListFilter label="Filter by identifier" value={list.query} onChange={list.setQuery} />
+      {list.matching === 0 && <p className="muted">No vehicle matches this identifier.</p>}
+      {list.matching > 0 && (
+        <div className="table-wrap">
+          {/* WW-243: below 520 px each row is a card. display:block drops table semantics in some browsers, so the roles are explicit. */}
+          <table className="table stack-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">Identifier</th>
+                <th role="columnheader">Type</th>
+                <th role="columnheader">Model</th>
+                <th role="columnheader">State</th>
+                <th role="columnheader">Activation status</th>
+                {orgName && <th role="columnheader">Organization</th>}
+                {onEdit && (
+                  <th role="columnheader">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              {list.rows.map((v) => (
+                <tr key={v.id} role="row">
+                  <td role="cell" className="stack-title">
+                    {v.identifier}
+                  </td>
+                  <td role="cell" data-label="Type">
+                    {own(VEHICLE_TYPES, v.type) ?? label(v.type)}
+                  </td>
+                  <td role="cell" data-label="Model" className="can-wrap">
+                    {v.attributes[MODEL]}
+                  </td>
+                  <td role="cell" data-label="State">
+                    <span className={`badge state-${v.state.toLowerCase()}`}>{label(v.state)}</span>
+                  </td>
+                  <td role="cell" data-label="Activation status">
+                    {v.active ? "Active" : "Inactive"}
+                  </td>
+                  {orgName && (
+                    <td role="cell" data-label="Organization" className="can-wrap">
+                      {orgName(v.organizationId)}
+                    </td>
+                  )}
+                  {onEdit && (
+                    <td role="cell" className="stack-actions">
+                      <div className="row-actions">
+                        {v.state !== "RETIRED" && (
+                          <button
+                            className="secondary small"
+                            aria-label={`Edit ${v.identifier}`}
+                            onClick={() => onEdit(v)}
+                            disabled={editLocked}
+                          >
+                            Edit
+                          </button>
+                        )}
+                        {ACTIONS.filter((action) => action.allowed(v)).map((action) => (
+                          <button
+                            key={action.path}
+                            className={action.path === "retire" ? "secondary small danger-text" : "secondary small"}
+                            aria-label={`${action.button} ${v.identifier}`}
+                            onClick={() => onAction?.(v, action)}
+                            disabled={editLocked}
+                          >
+                            {action.button}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Pager
+        label="Vehicle pages"
+        page={list.page}
+        pages={list.pages}
+        total={list.matching}
+        noun="vehicles"
+        onChange={list.setPage}
+      />
+    </>
   );
 }
 
