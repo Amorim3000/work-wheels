@@ -71,7 +71,8 @@ test('employee sees validation errors beside the invalid field', async ({ page }
   await bookingForm(page).getByRole('button', { name: 'Check availability' }).click();
   const time = bookingForm(page).getByRole('textbox', { name: /^Time/ });
   await expect(
-    bookingForm(page).locator('.field', { has: time }).getByRole('alert').filter({ hasText: 'Start must include a UTC offset.' }),
+    // `has` is resolved inside each field, so its locator starts at the page, not at the form.
+    bookingForm(page).locator('.field', { has: page.getByRole('textbox', { name: /^Time/ }) }).getByRole('alert').filter({ hasText: 'Start must include a UTC offset.' }),
   ).toBeVisible();
   await expect(time).toHaveAttribute('aria-invalid', 'true');
   await expect(time).toHaveAccessibleDescription(/Start must include a UTC offset\./);

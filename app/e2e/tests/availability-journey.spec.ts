@@ -187,8 +187,9 @@ test('a refused search explains the field and stays accessible', async ({ page }
   await search(page, { hub: site.home, start: '2030-01-01T10:00:00Z', minutes: 5000 });
   await expect(panel.getByRole('alert').filter({ hasText: 'Check the highlighted fields.' })).toBeVisible();
   const form = bookingPanel(page);
-  await expect(form.locator('.field', { has: form.getByRole('textbox', { name: /^Time/ }) }).getByRole('alert')).toBeVisible();
-  await expect(form.locator('.field', { has: form.getByLabel('Duration (minutes)') }).getByRole('alert')).toBeVisible();
+  // `has` is resolved inside each field, so its locators start at the page, not at the form.
+  await expect(form.locator('.field', { has: page.getByRole('textbox', { name: /^Time/ }) }).getByRole('alert')).toBeVisible();
+  await expect(form.locator('.field', { has: page.getByLabel('Duration (minutes)') }).getByRole('alert')).toBeVisible();
   await expect(panel.getByRole('heading', { name: /vehicles? available/i })).toBeHidden();
   await accessible(page);
 });

@@ -86,7 +86,7 @@ export function FaultReportForm() {
         <div className="field">
           <div className="label-row">
             <label htmlFor="fault-vehicle">Vehicle identifier</label>
-            <InfoTip id="vehicle-hint" label="About the vehicle identifier">
+            <InfoTip id="vehicle-hint" label="Where to find the code">
               The code printed on the vehicle, for example bike-001.
             </InfoTip>
           </div>

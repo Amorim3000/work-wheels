@@ -46,9 +46,11 @@ export function FleetArea() {
   const [saving, setSaving] = useState(false);
   // The organization being set up (created, allocated to): kept across the sections that act on it.
   const [chosen, setChosen] = useState("");
+  // A new client is set up next on Allocation (hubs, vehicles, availability target), so it opens there, selected.
   const created = (organization: Org) => {
     setChosen(organization.id);
     reload();
+    go("/app/fleet/allocation");
   };
   return (
     <SectionedArea

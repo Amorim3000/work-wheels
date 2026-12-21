@@ -30,7 +30,7 @@ export async function filterList(page: Page, label: 'Filter by identifier' | 'Fi
 /** The account details are their own page, opened from the person's name in the bar. */
 export async function openAccount(page: Page) {
   await page.getByTestId('who').click();
-  await page.getByRole('link', { name: 'Account' }).click();
+  await page.getByRole('link', { name: 'Account', exact: true }).click(); // not the admin's "Accounts" page
   await expect(page).toHaveURL(/\/app\/account$/);
 }
 

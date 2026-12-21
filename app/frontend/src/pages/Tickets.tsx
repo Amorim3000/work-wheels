@@ -251,7 +251,7 @@ function OpenTicketForm({
           <input type="checkbox" checked={blocking} onChange={(e) => setBlockingChoice(e.target.checked)} />
           Blocking
         </label>
-        <InfoTip label="About blocking tickets">
+        <InfoTip label="About out-of-service tickets">
           A blocking ticket takes an available vehicle out of service until it is resolved.
         </InfoTip>
       </div>

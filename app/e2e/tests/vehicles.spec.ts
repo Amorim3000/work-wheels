@@ -169,6 +169,7 @@ test('a Client Manager sees only their own organization\'s vehicles', async ({ b
   }
 
   await signInAs(page, 'CLIENT_MANAGER'); // Rui Tavares, Hospital da Ria
+  await page.goto('/app/client/vehicles'); // WW-302: the organization's vehicles have their own page
   const inventory = page.getByRole('region', { name: 'Vehicles' });
   await filterList(page, 'Filter by identifier', own);
   await expect(inventory.getByRole('row').filter({ hasText: own })).toHaveCount(1);

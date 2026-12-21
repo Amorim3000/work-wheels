@@ -45,8 +45,8 @@ test('the client manager area has no automatically detectable barriers', async (
 
 test('the operator hub screen has no automatically detectable barriers', async ({ page }) => {
   await signInAs(page, 'FLEET_MANAGER');
-  // Hubs are registered in the Organizations section of the sectioned fleet area (hubs.spec.ts).
-  await page.goto('/app/fleet/organizations');
+  // Hubs are registered on their own page of the fleet area (hubs.spec.ts).
+  await page.goto('/app/fleet/hubs');
   await expect(page.getByRole('form', { name: 'Register a hub' })).toBeVisible();
   await accessible(page);
 });

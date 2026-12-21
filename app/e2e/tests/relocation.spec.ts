@@ -101,6 +101,7 @@ test('a vehicle is relocated between two hubs, waiting while the destination is 
   await expect(panel(tech.page).getByRole('status').filter({ hasText: 'is in transit' })).toBeFocused();
   await expect(card).toContainText(`In transit to ${destination.name}`);
   await manager.page.reload();
+  await filterList(manager.page, 'Filter by vehicle', identifier); // a reload clears the filter; the row may be on a later page
   await expect(row).toContainText(`In transit to ${destination.name}`);
   expect(await count(request, manager.token, origin.id)).toBe(0);
   expect(await count(request, manager.token, destination.id)).toBe(1);

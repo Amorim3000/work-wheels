@@ -62,6 +62,7 @@ test("employee confirms trip return accessibly and sees completion", async ({
       new Intl.DateTimeFormat(undefined, {
         hour: "2-digit",
         minute: "2-digit",
+        hourCycle: "h23", // WW-302: times read hh:mm, 24-hour, as everywhere else in the app
       }).format(new Date(instant)),
     activeTrip.plannedEnd,
   );

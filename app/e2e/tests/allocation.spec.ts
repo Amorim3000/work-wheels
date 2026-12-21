@@ -17,10 +17,12 @@ test('the fleet manager sets up a new client organization and allocates vehicles
   }
   await operator.context.close();
   await signInAs(page, 'FLEET_MANAGER');
-  await page.goto('/app/fleet/allocation');
+  // WW-302: organizations are created on their own page, which then opens Allocation with the new one selected.
+  await page.goto('/app/fleet/organizations');
   const create = page.getByRole('form', { name: 'Create organization' });
   await create.getByLabel('Name').fill(name);
   await create.getByRole('button', { name: 'Create' }).click();
+  await expect(page).toHaveURL(/\/app\/fleet\/allocation$/);
 
   // The new organization is selected, and without hubs no vehicle can be allocated to it (BR23).
   const panel = page.getByRole('region', { name: 'Allocate vehicles' });

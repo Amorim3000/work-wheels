@@ -24,8 +24,8 @@ test('a client manager creates a department, sees a duplicate refused and moves 
   const employee = await personaSession(browser, 'EMPLOYEE');
   const me = await (await request.get('/api/v1/me', asBearer(employee.token))).json();
   // WW-302: the members are paged; the filter also matches the account id, whether or not the name could be read.
-  await filterList(page, 'Filter by name or e-mail', me.subject);
   await page.goto('/app/client/members');
+  await filterList(page, 'Filter by name or e-mail', me.subject);
   const placement = page.getByRole('form', { name: new RegExp(`^Placement of (Marta Oliveira|${me.subject})$`) });
   await placement.getByLabel('Department').selectOption({ label: name });
   await placement.getByRole('button', { name: 'Save' }).click();
