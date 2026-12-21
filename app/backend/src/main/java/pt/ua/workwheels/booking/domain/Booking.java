@@ -67,6 +67,63 @@ public record Booking(
                 Math.incrementExact(version));
     }
 
+    /** The values a booking is admitted under; a successful change takes them again (D-09). */
+    public record Terms(
+            long rulesVersion,
+            int maxDurationMin,
+            int minBatteryPercent,
+            int noShowMin,
+            long depositCents,
+            String depositCurrency) {}
+
+    /**
+     * WW-31: the same booking on a new interval, possibly on an equivalent vehicle. Identity,
+     * owner, department, hub and type never change, and it counts as one version.
+     */
+    public Booking reschedule(
+            UUID chosenVehicleId,
+            String chosenVehicleIdentifier,
+            BookingInterval usage,
+            Instant newBlockedUntil,
+            Instant newNoShowDeadline,
+            Terms terms) {
+        Objects.requireNonNull(chosenVehicleId, "chosenVehicleId");
+        Objects.requireNonNull(usage, "usage");
+        Objects.requireNonNull(terms, "terms");
+        requireConfirmed("reschedule");
+        if (newBlockedUntil.isBefore(usage.end())) {
+            throw new IllegalArgumentException("turnaround cannot be negative");
+        }
+        return new Booking(
+                id,
+                organizationId,
+                departmentId,
+                subject,
+                hubId,
+                destinationHubId,
+                chosenVehicleId,
+                chosenVehicleIdentifier,
+                vehicleType,
+                status,
+                cancelReason,
+                usage.start(),
+                usage.end(),
+                usage.end(),
+                newBlockedUntil,
+                newNoShowDeadline,
+                terms.rulesVersion(),
+                terms.maxDurationMin(),
+                terms.minBatteryPercent(),
+                terms.noShowMin(),
+                terms.depositCents(),
+                terms.depositCurrency(),
+                clientRequestId,
+                requestFingerprint,
+                createdAt,
+                statusChangedAt,
+                Math.incrementExact(version));
+    }
+
     public Booking swapVehicle(
             UUID replacementId, String replacementIdentifier, String replacementType) {
         Objects.requireNonNull(replacementId, "replacementId");
