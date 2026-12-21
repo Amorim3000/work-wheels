@@ -152,6 +152,7 @@ monitoring-test: ## promtool: alert rules and the technical-metrics PromQL on de
 scripts-test: ## setup-env.sh (Docker stubbed), product-baseline generator and load-evidence (server_p95.py) tests
 	app/scripts/setup-env.test.sh
 	cd doc/tools && python3 -m unittest -q
+	python3 .github/scripts/test_traceability_matrix.py
 	cd app/load && python3 -m unittest -q
 
 format: ## apply mechanical formatting: Java (Spotless), TypeScript (Prettier), Python (Ruff); never changes behaviour
@@ -198,6 +199,7 @@ e2e: ## isolated Playwright run (own stack, started and removed automatically); 
 
 # ---- documentation --------------------------------------------------------------------------------------------------
 docs: ## serve MkDocs with live reload on http://localhost:8000
+	python3 .github/scripts/traceability-matrix.py
 ifneq ($(shell command -v mkdocs >/dev/null 2>&1 && python3 -c 'import material' 2>/dev/null && echo y),)
 	mkdocs serve -f doc/mkdocs.yml
 else
@@ -206,6 +208,7 @@ else
 endif
 
 docs-build: ## strict MkDocs build (local mkdocs-material, else Docker)
+	python3 .github/scripts/traceability-matrix.py
 ifneq ($(shell command -v mkdocs >/dev/null 2>&1 && python3 -c 'import material' 2>/dev/null && echo y),)
 	mkdocs build -f doc/mkdocs.yml --strict
 else

@@ -210,6 +210,7 @@ jobs:
           cache: pip
           cache-dependency-path: doc/requirements.txt
       - run: python -m pip install -r doc/requirements.txt
+      - run: python3 .github/scripts/traceability-matrix.py  # generated page and dashboard; gaps are warnings
       - run: mkdocs build -f doc/mkdocs.yml --strict
 
   # Q3 (mandatory dependency scanning). Q6 (voluntary image scan) lives in image-scan.yml and is not a required check.
@@ -307,6 +308,7 @@ jobs:
       - run: .github/scripts/test-e2e-risk.sh
       - run: .github/scripts/test-latest-artifact-id.sh
       - run: python3 -W error::SyntaxWarning .github/scripts/test_xray_preflight.py
+      - run: python3 -W error::SyntaxWarning .github/scripts/test_traceability_matrix.py
       # C3 producer (quality-passport.py) against the real consumer (app/deploy/verify-passport.sh, run by delivery.yml).
       - run: python3 -W error::SyntaxWarning .github/scripts/test_passport_verifier_contract.py
 
