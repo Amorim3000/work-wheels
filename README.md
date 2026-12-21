@@ -174,7 +174,7 @@ Automated verification covers unit and integration tests, Cucumber, frontend tes
 | Resource | Link |
 | --- | --- |
 | Product requirements | [Specification PDF](docs/TQS26-Product-Specification-v1.pdf) · [Snapshot](doc/content/requirements/product-specification.md) · [Product baseline](doc/content/requirements/product-baseline.md) · [Who owns what](doc/content/development/information-ownership.md) |
-| Quality strategy | [QA Manual PDF](docs/TQS26-Quality-Manual-v1.pdf) · [Snapshot](doc/content/qa/quality-manual.md) |
+| Quality strategy | [QA Manual (Google Doc)](https://docs.google.com/document/d/1pk6avKXwXixY2oFsnq31O88akmcvGH-KMkrFohSYmrk/edit) · [QA Manual v2 PDF](docs/TQS26-Quality-Manual-v2.pdf) · [Snapshot v2](doc/content/qa/quality-manual-v2.md) (19 Dec) · [v1 PDF](docs/TQS26-Quality-Manual-v1.pdf) · [Snapshot v1](doc/content/qa/quality-manual.md) |
 | Sprint planning | [Jira Scrum board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) |
 | User stories | [Jira stories](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Story) |
 | Acceptance tests | [Jira/Xray tests](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Test) · [Dashboard](https://work-wheels-tqs.atlassian.net/jira/dashboards/10001) |

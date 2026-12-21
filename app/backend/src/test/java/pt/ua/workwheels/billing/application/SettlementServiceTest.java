@@ -25,12 +25,15 @@ class SettlementServiceTest {
                         Instant.parse("2026-12-17T10:00:00Z"),
                         Instant.parse("2026-12-17T09:30:00Z"),
                         60,
+                        null,
                         false,
-                        false);
+                        null);
         when(deposits.requestRelease(
                         facts.tripId(), pt.ua.workwheels.billing.api.ReleaseReason.TRIP_ENDED))
                 .thenReturn(ReleaseOutcome.NOTHING_HELD);
-        SettlementService service = new SettlementService(deposits, meters);
+        SettlementService service =
+                new SettlementService(
+                        deposits, meters, mock(OvertimeCharges.class), mock(DepositCaptures.class));
 
         assertThat(service.onTripEnded(facts)).isEqualTo(ReleaseOutcome.NOTHING_HELD);
         assertThat(meters.counter("workwheels.billing.release.nothing_held").count()).isEqualTo(1);

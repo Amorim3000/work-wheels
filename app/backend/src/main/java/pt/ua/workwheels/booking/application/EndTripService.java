@@ -82,7 +82,12 @@ public class EndTripService {
                                 .orElseThrow(() -> new TripStartException("HUB_NOT_FOUND")));
         if (!destination.organizationId().equals(visible.organizationId()))
             throw new TripStartException("HUB_NOT_FOUND");
-        Result result = tx.execute(status -> finish(visible, destination, subject));
+        // W118-F-07: S is evaluated at the return too, before the transaction (ADR 0016).
+        java.util.Optional<java.time.Instant> stop =
+                visible.isActive()
+                        ? OvertimeStops.evaluate(maintenance, telemetry, visible, clock.instant())
+                        : java.util.Optional.<java.time.Instant>empty();
+        Result result = tx.execute(status -> finish(visible, destination, subject, stop));
         if (result.full()) {
             HubView origin = destination;
             List<NearestHubs.Hub> candidates =
@@ -108,7 +113,11 @@ public class EndTripService {
         return result;
     }
 
-    private Result finish(Trip visible, HubView destination, String subject) {
+    private Result finish(
+            Trip visible,
+            HubView destination,
+            String subject,
+            java.util.Optional<java.time.Instant> stop) {
         Booking booking =
                 bookings.lockByIdForUpdate(visible.bookingId())
                         .orElseThrow(() -> new TripStartException("TRIP_NOT_FOUND"));
@@ -128,8 +137,15 @@ public class EndTripService {
                         trip.vehicleId(),
                         destination.id(),
                         () -> {
+                            // WW-118 Q-03: the overdue trip's own RECOVERY ticket ends with
+                            // this return, so it does not keep the vehicle in maintenance.
                             boolean ticketBlocked =
-                                    maintenance.hasUnresolvedBlockingTicket(trip.vehicleId());
+                                    trip.status() == TripStatus.OVERDUE
+                                            ? maintenance
+                                                    .hasUnresolvedBlockingTicketOtherThanRecoveryOf(
+                                                            trip.vehicleId(), trip.id())
+                                            : maintenance.hasUnresolvedBlockingTicket(
+                                                    trip.vehicleId());
                             boolean faultBlocked =
                                     telemetry
                                             .findByVehicleId(trip.vehicleId())
@@ -161,9 +177,12 @@ public class EndTripService {
                         completed.actualEnd(),
                         Math.toIntExact(
                                 Duration.between(booking.startAt(), booking.endAt()).toMinutes()),
-                        trip.fullHubExtensionAt() != null,
-                        trip.status() == TripStatus.OVERDUE));
+                        trip.fullHubExtensionAt(),
+                        trip.status() == TripStatus.OVERDUE,
+                        OvertimeStops.settle(trips, trip, stop)));
         trips.update(completed);
+        if (trip.status() == TripStatus.OVERDUE)
+            maintenance.closeRecoveryTicketOnReturn(trip.id(), trip.subject());
         // PO decision XD-22: free only the counted quota interval on early return. The booking's
         // blocked_until remains unchanged so vehicle availability still follows the planned buffer.
         bookings.releaseQuotaAtReturn(trip.bookingId(), completed.actualEnd());

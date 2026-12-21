@@ -100,11 +100,12 @@ class TripTest {
         assertThat(overdue.status()).isEqualTo(TripStatus.OVERDUE);
         assertThat(overdue.version()).isEqualTo(active.version() + 1);
         assertThat(overdue.markOverdue()).isSameAs(overdue);
-        var recovered = overdue.closeAfterRecovery();
+        var recovered = overdue.closeAfterRecovery(REQUESTED.plusSeconds(9000));
         assertThat(recovered.status()).isEqualTo(TripStatus.RECOVERED);
+        assertThat(recovered.actualEnd()).isEqualTo(REQUESTED.plusSeconds(9000));
         assertThat(recovered.version()).isEqualTo(overdue.version() + 1);
         assertThat(recovered.isProductTrip()).isTrue();
-        assertThat(recovered.closeAfterRecovery()).isSameAs(recovered);
+        assertThat(recovered.closeAfterRecovery(REQUESTED.plusSeconds(9999))).isSameAs(recovered);
     }
 
     @Test

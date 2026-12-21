@@ -209,6 +209,12 @@ final class RouteRegistry {
                     route("GET", "/api/v1/trips/{tripId}", EMPLOYEE).answers(404, "TRIP_NOT_FOUND"),
                     route("POST", "/api/v1/trips/{tripId}/end", EMPLOYEE)
                             .answers(422, "VALIDATION_FAILED"),
+                    // WW-118 FR-006: the operator closes an overdue trip after recovery
+                    route("POST", "/api/v1/trips/{tripId}/recovery", FLEET_MANAGER)
+                            .answers(422, "VALIDATION_FAILED"),
+                    // WW-89 spec FR-001/FR-003: the employee's own trips, bookings and charges
+                    route("GET", "/api/v1/me/mobility", EMPLOYEE),
+                    route("GET", "/api/v1/me/trips", EMPLOYEE).answers(400, "INVALID_CURSOR"),
                     // WW-90 FR-001
                     route("GET", "/api/v1/business-kpis", CLIENT_MANAGER),
                     // WW-24 department-usage-api.md
@@ -232,6 +238,10 @@ final class RouteRegistry {
                             .answers(404, "TICKET_NOT_FOUND"),
                     route("GET", "/api/v1/dashboard/fleet", FLEET_MANAGER),
                     route("GET", "/api/v1/dashboard/tickets", FLEET_MANAGER),
+                    // WW-28 AC6 vehicle alerts: fleet manager only
+                    route("GET", "/api/v1/telemetry-alerts", FLEET_MANAGER),
+                    route("POST", "/api/v1/telemetry-alerts/{id}/dismiss", FLEET_MANAGER)
+                            .answers(404, "ALERT_NOT_FOUND"),
                     // WW-32 fault report: employee only
                     route("POST", "/api/v1/fault-reports", EMPLOYEE)
                             .answers(422, "VALIDATION_FAILED"),

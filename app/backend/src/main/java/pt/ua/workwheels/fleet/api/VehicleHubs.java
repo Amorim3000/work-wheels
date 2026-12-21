@@ -19,6 +19,14 @@ public interface VehicleHubs {
     ReservationOutcome leaveHubForTrip(UUID vehicleId);
 
     /**
+     * WW-118 FR-010: the vehicle of an overdue trip closed by the operator goes to MAINTENANCE with
+     * no hub. In the caller's transaction and tenant scope, under the vehicle lock. Refused ({@code
+     * NOT_APPLICABLE}) for a vehicle at a hub, relocating, retired or of another organization;
+     * {@code UNCHANGED} when it is already recovered.
+     */
+    ReservationOutcome recoverFromTrip(UUID vehicleId, UUID organizationId);
+
+    /**
      * Atomically parks a returned in-use vehicle and restores it unless a blocker requires
      * maintenance.
      */

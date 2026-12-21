@@ -121,6 +121,11 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.GET, "/api/v1/demo/technician")
                 .hasRole("TECHNICIAN")
+                // WW-89 "My mobility": the employee's own trips, bookings and charges.
+                .requestMatchers(HttpMethod.GET, "/api/v1/me/mobility", "/api/v1/me/trips")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/me/mobility", "/api/v1/me/trips")
+                .hasRole("EMPLOYEE")
                 // WW-90 business KPIs: the client manager's own organization only.
                 .requestMatchers(HttpMethod.GET, "/api/v1/business-kpis")
                 .hasRole("CLIENT_MANAGER")
@@ -168,6 +173,13 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/fault-reports/categories")
                 .hasRole("EMPLOYEE")
+                // WW-28 AC6 vehicle alerts: fleet manager only, like the dashboard (W26-D7).
+                .requestMatchers(HttpMethod.GET, "/api/v1/telemetry-alerts")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/telemetry-alerts")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/telemetry-alerts/*/dismiss")
+                .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/vehicles")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")
@@ -216,6 +228,9 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/bookings", "/api/v1/bookings/*")
                 .hasRole("EMPLOYEE")
+                // WW-118: the operator closes an overdue trip after recovering the vehicle.
+                .requestMatchers(HttpMethod.POST, "/api/v1/trips/*/recovery")
+                .hasRole("FLEET_MANAGER")
                 // WW-87/WW-88: employee-owned trip start, end and read routes.
                 .requestMatchers(
                         HttpMethod.POST,

@@ -276,6 +276,32 @@ public record Vehicle(
                 version);
     }
 
+    /**
+     * WW-118 FR-010: an overdue trip closed by the operator. The vehicle is with the operator, not
+     * at a hub: it goes to MAINTENANCE with no hub and no relocation, keeping its organization and
+     * active flag. Repeating it on a recovered vehicle changes nothing.
+     */
+    public Vehicle recoveredFromTrip() {
+        if ((state != VehicleState.IN_USE && state != VehicleState.MAINTENANCE)
+                || organizationId == null
+                || currentHubId != null
+                || relocatingToHubId != null) {
+            throw new IllegalStateException("vehicle is not away on a trip");
+        }
+        if (state == VehicleState.MAINTENANCE) return this;
+        return new Vehicle(
+                id,
+                identifier,
+                type,
+                VehicleState.MAINTENANCE,
+                active,
+                attributes,
+                organizationId,
+                null,
+                null,
+                version);
+    }
+
     /** Parks a returned vehicle; a blocker takes precedence over its previous in-use state. */
     public Vehicle returnedToHub(UUID hubId, boolean blocked) {
         if ((state != VehicleState.IN_USE && state != VehicleState.MAINTENANCE)

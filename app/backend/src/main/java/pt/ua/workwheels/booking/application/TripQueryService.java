@@ -15,6 +15,7 @@ import pt.ua.workwheels.booking.api.TripFacts;
 import pt.ua.workwheels.booking.api.TripHistoryPage;
 import pt.ua.workwheels.booking.api.TripLifecycle;
 import pt.ua.workwheels.booking.api.TripReads;
+import pt.ua.workwheels.booking.api.TripView;
 import pt.ua.workwheels.booking.domain.Trip;
 import pt.ua.workwheels.booking.domain.TripStatus;
 
@@ -22,10 +23,12 @@ import pt.ua.workwheels.booking.domain.TripStatus;
 public class TripQueryService implements TripReads, TripLifecycle, CompletedTrips {
     private final TripStore trips;
     private final Clock clock;
+    private final TripReadService views;
 
-    public TripQueryService(TripStore trips, Clock clock) {
+    public TripQueryService(TripStore trips, Clock clock, TripReadService views) {
         this.trips = trips;
         this.clock = clock;
+        this.views = views;
     }
 
     @Override
@@ -70,6 +73,24 @@ public class TripQueryService implements TripReads, TripLifecycle, CompletedTrip
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<TripView> activeTripViewOf(String subject) {
+        return views.activeMine(subject);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TripHistoryPage completedHistoryOf(
+            String subject, Instant cursorActualStart, UUID cursorTripId, int limit) {
+        if (limit < 1 || limit > 100) throw new IllegalArgumentException("limit must be 1..100");
+        List<Trip> rows =
+                trips.completedHistory(subject, cursorActualStart, cursorTripId, limit + 1);
+        return new TripHistoryPage(
+                rows.stream().limit(limit).map(TripQueryService::facts).toList(),
+                rows.size() > limit);
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public TransitionOutcome markOverdue(UUID tripId) {
         Optional<Trip> locked = trips.lockByIdForUpdate(tripId);
@@ -83,13 +104,13 @@ public class TripQueryService implements TripReads, TripLifecycle, CompletedTrip
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public TransitionOutcome closeAfterRecovery(UUID tripId) {
+    public TransitionOutcome closeAfterRecovery(UUID tripId, Instant closedAt) {
         Optional<Trip> locked = trips.lockByIdForUpdate(tripId);
         if (locked.isEmpty()) return TransitionOutcome.NOT_ACTIVE;
         Trip trip = locked.get();
         if (trip.status() == TripStatus.RECOVERED) return TransitionOutcome.UNCHANGED;
         if (trip.status() != TripStatus.OVERDUE) return TransitionOutcome.NOT_ACTIVE;
-        trips.update(trip.closeAfterRecovery());
+        trips.update(trip.closeAfterRecovery(closedAt));
         return TransitionOutcome.TRANSITIONED;
     }
 
