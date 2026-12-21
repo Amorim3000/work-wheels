@@ -38,6 +38,11 @@ class TenantContextFilter extends OncePerRequestFilter {
             Set.of(Role.FLEET_MANAGER.authority(), Role.TECHNICIAN.authority());
     private static final Set<String> ORGANIZATION =
             Set.of(Role.CLIENT_MANAGER.authority(), Role.EMPLOYEE.authority());
+
+    /** Client-manager reports of their own organization: WW-24 and WW-90. */
+    private static final Set<String> MANAGED_ORGANIZATION_ROUTES =
+            Set.of("/api/v1/department-usage", "/api/v1/business-kpis");
+
     private final MembershipService memberships;
 
     TenantContextFilter(MembershipService memberships) {
@@ -58,7 +63,7 @@ class TenantContextFilter extends OncePerRequestFilter {
             reportingAccessOf(authentication)
                     .ifPresent(access -> request.setAttribute(ReportingAccess.ATTRIBUTE, access));
         }
-        if (request.getRequestURI().equals("/api/v1/department-usage")) {
+        if (MANAGED_ORGANIZATION_ROUTES.contains(request.getRequestURI())) {
             managedOrganizationOf(authentication)
                     .ifPresent(
                             id -> request.setAttribute(ReportingAccess.MANAGED_ORGANIZATION, id));

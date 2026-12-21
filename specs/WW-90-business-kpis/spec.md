@@ -87,4 +87,8 @@ See [review-questions.md](review-questions.md). The PO answered Q-01 to Q-05 on 
 
 The PO's comment approves these decisions and the direction, not this file: formal approval of spec and plan and the independent check of the fixture by someone other than the implementer (D16) are still pending.
 
-Q-06 was answered on 20 Dec ([#179](https://github.com/Amorim3000/work-wheels/pull/179)): the operator edits each client's target.
+**Q-06, answered by the PO on 20 Dec 2026 (#179):** the target is set per client in its contract, 90 % by default, and the **operator** configures and changes it in the application.
+- **FR-008** The fleet manager reads and sets a client organization's target: `GET` and `PUT /api/v1/organizations/{id}/availability-target`, through the Availability target panel in Fleet → Organizations.
+  - The target is a percentage from 0 to 100 with at most two decimals.
+  - `null` removes the target, and the client's KPI page then says "target unavailable".
+  - Client managers and every other role are refused (403).
