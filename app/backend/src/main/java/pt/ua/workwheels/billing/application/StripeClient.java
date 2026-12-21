@@ -87,7 +87,8 @@ public class StripeClient {
         form.add("amount", Long.toString(amountCents));
         form.add("currency", currency.toLowerCase(java.util.Locale.ROOT));
         form.add("capture_method", "manual");
-        form.add("payment_method_types[]", "card");
+        form.add("automatic_payment_methods[enabled]", "true");
+        form.add("automatic_payment_methods[allow_redirects]", "never");
         form.add("metadata[trip_id]", tripId);
         form.add("metadata[kind]", "DEPOSIT_HOLD");
         form.add("metadata[ledger_entry_id]", ledgerEntryId);
@@ -104,7 +105,8 @@ public class StripeClient {
         form.add("amount", Long.toString(amountCents));
         form.add("currency", currency.toLowerCase(java.util.Locale.ROOT));
         form.add("capture_method", "automatic");
-        form.add("payment_method_types[]", "card");
+        form.add("automatic_payment_methods[enabled]", "true");
+        form.add("automatic_payment_methods[allow_redirects]", "never");
         form.add("metadata[trip_id]", tripId);
         form.add("metadata[kind]", "OVERTIME");
         form.add("metadata[ledger_entry_id]", ledgerEntryId);
