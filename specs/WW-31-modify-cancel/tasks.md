@@ -4,7 +4,7 @@
 
 ## Phase 0: gates (no code)
 - [ ] T001 Answer outstanding Q9–Q13, Q15(b), Q21; Q15(a) and Q19 recorded with Afonso, Francisco; record SHAs of WW-30, WW-105, WW-23, WW-22, WW-86 heads used — open: proposals recorded, owners have not answered
-- [ ] T002 [P] Oracles by the independent designer in `test-design/` and QA approval of C1–C8 (QA Manual §2.3) — open: QA approval of the oracles
+- [x] T002 [P] Oracles by the independent designer in `test-design/` and QA approval of C1–C8 (QA Manual §2.3) — done: Nuno (QA) approved C1–C8 in his PR #192 review on 21 Dec 2026 ([review 6442147003](https://github.com/Amorim3000/work-wheels/pull/192#pullrequestreview-6442147003)). That was after the implementation, so it is not a pre-implementation gate
 
 ## Phase 1: foundation (after WW-30 core)
 - [x] T010 Confirm WW-30's booking columns match data-model.md (no migration here) — done: WW-30 columns reused; no migration added
@@ -50,6 +50,6 @@
 - [ ] T071 [P] Update register text (XD-17 modify organization lock; cancel has no account lock, Q15) via PR to the decisions owner
 - [ ] T072 PIT on `booking.domain` (goal at least 80%, every survivor classified); `make verify` — open: PIT not run
 - [ ] T073 AI declaration (tool, model, what it produced) in the PR; handoff-contract §3
-- [ ] T074 Independent AI review of the PR against the approved criteria; human disposition of each finding (finding, severity, file/line, evidence, accepted/rejected/false positive, verification) recorded in the PR
+- [ ] T074 Independent AI review of the PR against the approved criteria; human disposition of each finding (finding, severity, file/line, evidence, accepted/rejected/false positive, verification) recorded in the PR Findings and their verification: `doc/content/qa/ai-log.md` §24 (WW-294); human disposition per row pending.
 - [ ] T075 Xray: QA creates the 13 in-scope Tests of the WW-46 split (exclude historical split 7); replace every `TBD-new-split-of-WW-46-n` tag by the real key, then import the execution on the integrated revision (`xray-preflight.py` needs real keys before merge to main) Mapping done in WW-294 (21 Dec): 6 scenarios tagged WW-281/283/285/286/287/291; import and readback pending a main run.
 - [ ] T076 PO and QA acceptance; a merge alone does not close the story

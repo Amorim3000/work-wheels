@@ -527,3 +527,31 @@ At Nuno's request, Claude Code (Opus 5.5) implemented WW-118 slices 1 to 3 as a 
 - 3 slices implemented, with 4 negative controls run.
 - 3 of the #162 findings fixed (threshold before the limit, `actualEnd` at closure, capture and release exclusive).
 - T040 SLO7 run: 2 seeds, 130 to 135 faults each, 0 duplicates, with a negative control that fails.
+
+## 24. WW-31 integration, reviews and the Xray mapping of WW-29/WW-31 (2026-12-21)
+
+Claude Code (Opus 5.5), at Nuno's request:
+- merged `main` into #192 on Afonso's branch and resolved the conflicts, at his request;
+- reviewed #192;
+- under WW-294, mapped the WW-29 and WW-31 scenarios to Xray Tests and added the Q12 lengthening test ([#193](https://github.com/Amorim3000/work-wheels/pull/193)).
+
+Two other AI reviews of #192 are included: Codex (Afonso's session) and Francisco's (Antigravity/Gemini). The PO's decisions of 21 Dec are in [#192](https://github.com/Amorim3000/work-wheels/pull/192#issuecomment-7915951182).
+
+| ID | Finding | Check and evidence | Class | Disposition |
+|---|---|---|---|---|
+| W31-F-01 | Codex (P1): replacement vehicles are not considered when a change needs another vehicle | `lockByIds` locks the whole hub/type set plus the given ids; `anEquivalentVehicleTakesOverWhenTheCurrentOneIsTaken` passes (`handoff.md`) | false positive | pending |
+| W31-F-02 | Francisco: #192 conflicted with `main` in `SecurityConfiguration` (WW-118 routes) | Resolved in `a6c997fc` by keeping both route blocks; `RouteRegistry` and `ExistenceHidingIT` green; CI green on `a6c997fc` | true, fixed | pending |
+| W31-F-03 | Francisco: a changed start can reach `start == now` between `parseChange` and the booking lock, and the request is then treated as an immediate start; there should be one clock reading after the lock | Code read; the PO accepted it as a low-risk follow-up, **WW-295** (Francisco). Claude Code's #192 review checked the 5-minute lead but missed this race | true, open (WW-295) | pending |
+| W31-F-04 | Francisco: Q12 appeared as approved in the Product Specification but pending in `review-questions.md` and the PR, and lengthening was undecided | PO decision on 21 Dec: shortening and lengthening are both allowed with an unchanged start. Lengthening had no test: added in #193 (W31-F-07) | true (documentation drift) | pending |
+| W31-F-05 | Francisco: 4 commits on the #192 branch carry `Co-Authored-By` trailers, against the team convention | Commits already on `main` through the merge; history is not rewritten | true, accepted as is | pending |
+| W31-F-06 | SonarCloud: 2 new issues on #192 (quality gate passed) | NOT_RUN: the PR analysis cannot be read without a SonarCloud login (private project), and the PR was merged | open | pending |
+| W31-F-07 | Q12 lengthening with an unchanged start inside the 5-minute lead had no test | `anUnchangedStartCanBeLengthenedInsideTheFiveMinuteLead`. Negative control: with the lead also applied to an unchanged start, it fails with 422 instead of 200 | true (missing test), fixed in #193 | pending |
+| W31-F-08 | The WW-31 `@AC2` scenario covered two Tests of the split, WW-281 and WW-283, but the preflight allows one key per scenario | Split into two scenarios with unchanged steps; local preflight exit 0 | true, fixed in #193 | pending |
+| W31-F-09 | 7 of the 13 WW-46 split Tests (WW-282, 284, 288, 289, 290, 292, 293) have only JUnit coverage, which is never imported, so Xray will show them as not executed | `traceability.md` rows 3, 4, 6, 11 to 14 | open decision (PO), not a defect | pending |
+| W29-F-01 | WW-29 had no atomic Xray Tests: all 33 scenarios had `@TEST_pending` or no key, which blocks the preflight | Created WW-296 to WW-301 (AC1 to AC6), each linked to WW-29; every scenario has one key; local Cucumber 33/33 and preflight exit 0 | true, fixed in #193 | pending |
+
+**Measures (this part):**
+- 3 AI reviews of #192: 1 false positive and 4 true findings (1 open, WW-295). The defect that reached `main` (W31-F-03) was found by Francisco's review (Antigravity/Gemini), not by Claude Code's QA review.
+- 12 Xray Tests mapped, 6 of them new. 1 negative control run (Q12 lengthening).
+- No Xray import, Test Run or Test Plan membership is claimed. They wait for a push run on `main` (D07).
+
