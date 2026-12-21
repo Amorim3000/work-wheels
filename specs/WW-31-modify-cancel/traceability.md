@@ -7,7 +7,7 @@
 | 1 | Free cancel before start releases vehicle and quota: WW-285, from WW-46 sc1 | AC1 | FR-001, FR-002, BR9, BR22, BR2 | Cucumber `@TEST_WW-285` (AC1); integration + API |
 | 2 | Valid change is saved: WW-281, from sc2 | AC2 | FR-006..FR-011, D-09, BR19 | Cucumber `@TEST_WW-281` (AC2, valid change); integration + API |
 | 3 | Vehicle conflict incl. buffer, swap: WW-284, from sc3 | AC2 | FR-007, FR-009, BR1, BR20, BR22 | no Cucumber scenario (JUnit only, never imported; Xray result NOT_RUN); integration + property. Oracle correction pending (QA): time-blocked refusal is `OVERLAP` (BR1), the matrix says `VEHICLE_UNAVAILABLE` |
-| 4 | Quota exceeded leaves original: WW-292 | AC2 | FR-007, BR2, Q6 | no Cucumber scenario (JUnit only, never imported; Xray result NOT_RUN); integration + property |
+| 4 | Quota exceeded leaves original: WW-292 | AC2 | FR-007, BR2, Q6 | Cucumber `@TEST_WW-292` (AC2, quota refusal; PO approved Gherkin on 21 Dec); integration + property |
 | 5 | Maximum duration exceeded leaves original: WW-283 | AC2 | FR-007, BR3 | Cucumber `@TEST_WW-283` (AC2, maximum duration); unit + API |
 | 6 | Horizon and invalid input rejected: WW-288 | AC2 | FR-006, BR26 first sentence | no Cucumber scenario (JUnit only, never imported; Xray result NOT_RUN); unit + API |
 | 7 | Extension of a trip in progress: out of I4/MVP, no AC | none | BR26 second sentence (Q2) | no key; historical, not executable (`@out_of_scope @wip`); no Xray Test |
@@ -65,3 +65,24 @@ JUnit is never imported (it would create new Tests), so only a Gherkin scenario 
 | WW-290 pending deposit reconciliation | Later | needs the Stripe stub steps of WW-87. |
 
 Decision for the PO (Q: "Gherkin or another record?"): Gherkin for WW-292 now and for WW-288 and WW-284 after Nuno splits them; the rest stay NOT_RUN with this reason, or get a human-entered manual execution with evidence. Not checked: whether Xray accepts a Cucumber import on a Test of another Test Type (the type is not readable through the Jira API); Nuno should open one Test in Xray before the first import. The generated traceability matrix (MkDocs page `qa/traceability-matrix.md`, built in CI) lists these Tests as NOT_RUN with a link here.
+
+## Follow-up of the PO decision (WW-294, 21 Dec 2026, AI-assisted; proposals are not decisions)
+
+**Done: WW-292.** The PO approved Gherkin for it. The scenario "A change into an interval the department quota has filled keeps the original booking" shortens the booking to 30 minutes, books an adjacent 30 minutes on another vehicle (quota 1, no overlap, so accepted), then lengthens the first booking into that slot: `409 QUOTA_EXCEEDED` and the booking still lasts 30 minutes. It repeats `extendingIntoAFullSlotIsRefused` at the HTTP level and uses only existing steps. It is a new oracle for QA to review; the Test stays unexecuted in Xray until a push run on `main` imports it. WW-292 is no longer NOT_RUN by design, so six Tests (not seven) stay JUnit-only.
+
+**Proposal, not applied: split WW-288 and WW-284.** Jira Tests are Nuno's and nothing was changed there. Under one key a Gherkin scenario for one criterion would turn the whole Test PASSED, so a split has to come first.
+
+| Test today | Proposed atomic Tests | Level that fits | Existing automation to point at |
+|---|---|---|---|
+| WW-288 | (a) a moved start must be a future instant at least 5 minutes ahead and within 30 days inclusive | Gherkin outline over the boundaries (4, 5 minutes; day 30, day 31) | `theHorizonIsThirtyDays`, `BookingChangeDomainTest.refusesAStartThat...` |
+| | (b) malformed input names its field and changes nothing (`VALIDATION_FAILED`) | Gherkin outline over bodies | `invalidRequestsNameTheirFieldAndChangeNothing`, `otherFieldsInTheBodyAreNeverApplied` |
+| | (c) Q12: with the start unchanged, shortening or lengthening inside the lead is allowed | Gherkin, two examples | `theFiveMinuteLeadAppliesToAMovedStartOnly`, `anUnchangedStartCanBeLengthenedInsideTheFiveMinuteLead` |
+| WW-284 | (a) a change into another booking's blocking interval with no equivalent vehicle is refused and the original is unchanged (`OVERLAP`, or `VEHICLE_UNAVAILABLE` for non-time causes; quota wins when both apply) | Gherkin | `theBufferAfterAnotherBookingIsKept`, `theBufferBeforeTheNextBookingIsKept` |
+| | (b) exactly end plus buffer is eligible | Gherkin outline at the boundary | same, parameterised |
+| | (c) with an equivalent eligible vehicle the change swaps and warns `VEHICLE_CHANGED`, atomically | JUnit and property; Gherkin only for the visible warning | `anEquivalentVehicleTakesOverWhenTheCurrentOneIsTaken`, `ChangeCancelConcurrencyIT` |
+
+Concurrency (WW-289, WW-293: cancel against start, change against create, 50-way cancel) and the property and PICT tests stay at their level: a race is not deterministic in Gherkin, and a property is not an example. WW-284 criterion (a) still carries the open oracle correction (`OVERLAP`, not `VEHICLE_UNAVAILABLE`, for a time-only conflict) that QA must settle before anyone writes the scenario.
+
+**WW-290 and the WW-87 stubs.** The stub is ready: `StripeStub` is wired into the Cucumber context (`CucumberSpringConfiguration.STRIPE`), with steps for a declined deposit, a lost answer and "my booking has exactly N deposit release(s)". A WW-290 scenario still needs two steps that do not exist: cancelling a booking whose start is stuck in `STARTING` (the cancel step lives in `BookingChangeSteps`, the trip state in `TripSteps`) and a provider that is unavailable at cancel time (`Fault.ERROR_BEFORE`). So it can reuse the stub, but not without new steps and a PO decision for this Test, which was not given. Left as it is: NOT_RUN, JUnit `cancellingAStartingAttemptReleasesItsDepositExactlyOnce` and `anUnavailableProviderNeverPreventsTheCancel`.
+
+**Test type in Xray.** The Jira API shows WW-292, WW-288, WW-284 and WW-290 as issue type Test with labels `qa-review-pending`, `test-design`, `xray`; the Xray Test Type (Manual, Generic or Cucumber) is not a field the available access returns (only Rank appears as a custom field), and no Xray credentials are available to this session. It is therefore still unconfirmed, and nothing here claims it. A human with Xray access must open one Test before the first import.

@@ -1,5 +1,5 @@
 # Xray (WW-294, T075): one Test of the WW-46 split per scenario. The other Tests of the split (WW-282,
-# WW-284, WW-288 to WW-290, WW-292, WW-293) are covered by JUnit tests only; see specs/WW-31-modify-cancel/traceability.md.
+# WW-284, WW-288 to WW-290, WW-293) are covered by JUnit tests only; see specs/WW-31-modify-cancel/traceability.md.
 @REQ_WW-31
 Feature: Modify or cancel a booking (WW-31)
   As an employee
@@ -32,6 +32,18 @@ Feature: Modify or cancel a booking (WW-31)
     When I change that booking to 91 minutes
     Then the booking response is 422 with code "MAX_DURATION"
     And that booking lasts 45 minutes
+
+  # WW-292 (PO approval, 21 Dec): the quota refusal of a change. The booking is shortened first so that another booking
+  # on a different vehicle can sit right after it; lengthening it back into that slot would exceed the quota of 1.
+  @AC2 @TEST_WW-292
+  Scenario: A change into an interval the department quota has filled keeps the original booking
+    When I change that booking to 30 minutes
+    Then the booking response is 200 and has status "CONFIRMED"
+    When I request another booking 0 minutes after the first booking ends on a different vehicle
+    Then the booking response is 201 and has status "CONFIRMED"
+    When I change that booking to 45 minutes
+    Then the booking response is 409 with code "QUOTA_EXCEEDED"
+    And that booking lasts 30 minutes
 
   @AC3 @TEST_WW-287
   Scenario: A booking with a started trip cannot be changed or cancelled
