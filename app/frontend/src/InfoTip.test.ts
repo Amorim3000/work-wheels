@@ -14,7 +14,9 @@ afterEach(() => {
 function render() {
   const host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
-  act(() => root!.render(createElement(InfoTip, { label: "About start times", children: "At least 5 minutes ahead." })));
+  act(() =>
+    root!.render(createElement(InfoTip, { label: "About start times", children: "At least 5 minutes ahead." })),
+  );
   const button = host.querySelector("button")!;
   const tip = host.querySelector('[role="tooltip"]') as HTMLElement;
   return { host, button, tip };

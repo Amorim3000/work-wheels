@@ -1,19 +1,43 @@
-import { useState } from "react";
-import { Availability } from "./Availability";
-import { Bookings, type BookingPrefill } from "./Bookings";
+import { CalendarPlus, History, LayoutDashboard, Route, TriangleAlert } from "lucide-react";
+import { RouteLink } from "../RouteLink";
+import { BookVehicle } from "./Bookings";
 import { FaultReportForm } from "./FaultReport";
-import { MyMobility } from "./MyMobility";
+import { EmployeeOverview, TripHistory } from "./MyMobility";
+import { SectionedArea } from "./Sections";
 import { Trips } from "./Trips";
+import "./employee.css";
 
+const BASE = "/app/employee";
+
+/** Marta's area: one page per task, each with its own address (refresh, deep links, back and forward). */
 export function EmployeeArea() {
-  const [prefill, setPrefill] = useState<BookingPrefill | null>(null);
   return (
-    <>
-      <MyMobility />
-      <Availability onBook={setPrefill} />
-      <Bookings prefill={prefill} />
-      <Trips />
-      <FaultReportForm />
-    </>
+    <SectionedArea
+      base={BASE}
+      title="My mobility"
+      navLabel="My mobility sections"
+      sections={[
+        {
+          slug: "",
+          label: "Overview",
+          icon: LayoutDashboard,
+          action: (
+            <div className="actions">
+              <RouteLink to={`${BASE}/book`} className="button">
+                Book a vehicle
+              </RouteLink>
+              <RouteLink to={`${BASE}/trips`} className="button secondary">
+                Use a vehicle now
+              </RouteLink>
+            </div>
+          ),
+          element: <EmployeeOverview />,
+        },
+        { slug: "book", label: "Book a vehicle", icon: CalendarPlus, element: <BookVehicle /> },
+        { slug: "trips", label: "Trips", icon: Route, element: <Trips /> },
+        { slug: "history", label: "Trip history", icon: History, element: <TripHistory /> },
+        { slug: "report", label: "Report an issue", icon: TriangleAlert, element: <FaultReportForm /> },
+      ]}
+    />
   );
 }

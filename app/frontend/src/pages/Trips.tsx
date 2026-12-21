@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
+import { InfoTip } from "../InfoTip";
+import { fromInstant, msUntilNextBoundary, startWindow } from "./bookingTime";
+import { vehicleTypeLabel } from "./mobilityFormat";
 import {
   dismiss,
   loadReminderState,
@@ -20,7 +23,11 @@ interface Booking {
   start: string;
   end: string;
   hubId: string;
+  type?: string;
   vehicle: { identifier: string };
+  warnings?: string[];
+  /** End of the start window (BR21); older answers may lack it. */
+  noShowDeadline?: string | null;
 }
 interface TripWarning {
   code: string;
@@ -46,7 +53,9 @@ interface Alternative {
 const sessionStore = () => (typeof window === "undefined" ? undefined : window.sessionStorage);
 
 const localTime = (instant: string) =>
-  new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(instant));
+  new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
+    new Date(instant),
+  );
 
 export function Trips() {
   const [hubs, setHubs] = useState<Hub[]>([]);
@@ -59,6 +68,7 @@ export function Trips() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reminder, setReminder] = useState(() => loadReminderState(sessionStore()));
+  const [now, setNow] = useState(() => Date.now());
   // One key per request the employee means: repeating it resumes the same booking and deposit.
   const immediateKey = useRef<string | null>(null);
 
@@ -82,7 +92,11 @@ export function Trips() {
         api<Trip | null>("/api/v1/trips/active"),
       ]);
       setHubs(hubRows);
-      setBookings(bookingRows.items.filter((b) => b.status === "CONFIRMED"));
+      setBookings(
+        bookingRows.items
+          .filter((b) => b.status === "CONFIRMED")
+          .sort((a, b) => Date.parse(a.start) - Date.parse(b.start)),
+      );
       applyTrip(active);
       if (hubRows.length && !hubId) setHubId(hubRows[0].id);
     } catch {
@@ -107,6 +121,14 @@ export function Trips() {
   }, [reminder.current, refreshTrip]);
 
   useEffect(() => saveReminderState(sessionStore(), reminder), [reminder]);
+
+  // Start trip appears when a booking's window opens and goes when it closes, without a reload.
+  useEffect(() => {
+    const wait = msUntilNextBoundary(bookings, now);
+    if (wait === null) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(wait + 50, 2 ** 31 - 1));
+    return () => window.clearTimeout(timer);
+  }, [bookings, now]);
 
   async function start(bookingId: string) {
     setBusy(true);
@@ -172,26 +194,45 @@ export function Trips() {
   }
 
   const shownReminder = trip ? visibleReminder(reminder) : null;
+  const hubName = (id: string) => hubs.find((h) => h.id === id)?.name ?? "Unknown hub";
 
   return (
-    <section className="panel" aria-label="Trips">
-      <h2>Trips</h2>
+    <section className="trips" aria-label="Trips">
       {message && (
-        <p className="ok" role="status">
+        <p className="callout ok" role="status">
           {message}
         </p>
       )}
       {error && (
-        <p className="error" role="alert">
+        <p className="callout danger" role="alert">
           {error}
         </p>
       )}
       {trip ? (
-        <div className="stack">
-          <h3>Trip in progress</h3>
-          <p>
-            Vehicle {trip.vehicleIdentifier}. Planned end {localTime(trip.plannedEnd)}.
-          </p>
+        <section
+          className={`panel trip-active${trip.status === "OVERDUE" ? " overdue" : ""}`}
+          aria-label="Trip in progress"
+        >
+          <div className="panel-head">
+            <h2>Trip in progress</h2>
+            <span className="badge status status-started">{trip.status === "OVERDUE" ? "Overdue" : "In use"}</span>
+          </div>
+          <dl className="details inline">
+            <div>
+              <dt>Vehicle</dt>
+              <dd className="code">{trip.vehicleIdentifier}</dd>
+            </div>
+            <div>
+              <dt>Planned end</dt>
+              <dd>{localTime(trip.plannedEnd)}</dd>
+            </div>
+            {trip.returnBy && (
+              <div>
+                <dt>Return by</dt>
+                <dd>{localTime(trip.returnBy)}</dd>
+              </div>
+            )}
+          </dl>
           {shownReminder && (
             <div className="trip-warning overtime-reminder" role="alert">
               <p>
@@ -200,7 +241,7 @@ export function Trips() {
                   : `Overtime reminder: your return was due at ${trip.returnBy ? localTime(trip.returnBy) : localTime(trip.plannedEnd)}, ${overtimeMinutes(shownReminder, trip.returnBy)} minutes ago.`}{" "}
                 Please return the vehicle as soon as possible.
               </p>
-              <button type="button" className="secondary" onClick={() => setReminder(dismiss)}>
+              <button type="button" className="secondary small" onClick={() => setReminder(dismiss)}>
                 Dismiss reminder
               </button>
             </div>
@@ -214,21 +255,24 @@ export function Trips() {
                   : "Your return is overdue. Please return the vehicle now."}
             </p>
           ))}
-          <label>
-            Return hub
-            <select value={hubId} onChange={(e) => setHubId(e.target.value)}>
-              {hubs.map((hub) => (
-                <option value={hub.id} key={hub.id}>
-                  {hub.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" onClick={() => setConfirmingEnd(true)} disabled={busy || !hubId}>
-            {busy ? "Ending…" : "End trip"}
-          </button>
+          <div className="end-trip">
+            <label>
+              Return hub
+              <select value={hubId} onChange={(e) => setHubId(e.target.value)}>
+                {hubs.map((hub) => (
+                  <option value={hub.id} key={hub.id}>
+                    {hub.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" onClick={() => setConfirmingEnd(true)} disabled={busy || !hubId}>
+              {busy ? "Ending…" : "End trip"}
+            </button>
+          </div>
           {confirmingEnd && (
             <div
+              className="confirm"
               role="alertdialog"
               aria-modal="true"
               aria-labelledby="end-trip-title"
@@ -239,83 +283,146 @@ export function Trips() {
                 Return vehicle {trip.vehicleIdentifier} to{" "}
                 {hubs.find((hub) => hub.id === hubId)?.name ?? "the selected hub"}?
               </p>
-              <button type="button" onClick={() => void end()} disabled={busy}>
-                {busy ? "Ending…" : "Confirm return"}
-              </button>
-              <button type="button" autoFocus onClick={() => setConfirmingEnd(false)} disabled={busy}>
-                Cancel
-              </button>
+              <div className="actions">
+                <button type="button" onClick={() => void end()} disabled={busy}>
+                  {busy ? "Ending…" : "Confirm return"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  autoFocus
+                  onClick={() => setConfirmingEnd(false)}
+                  disabled={busy}
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           )}
           {alternatives.length > 0 && (
-            <div aria-label="Nearby hubs with space">
+            <div aria-label="Nearby hubs with space" role="group">
               <h3>Nearby hubs with space</h3>
-              <ul>
+              <div className="actions">
                 {alternatives.map((hub) => (
-                  <li key={hub.hubId}>
-                    <button className="secondary" type="button" onClick={() => setHubId(hub.hubId)}>
-                      {hub.name} — {hub.freePlaces} places, {hub.distanceMeters} m
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      ) : (
-        <>
-          <h3>Start a booked trip</h3>
-          {bookings.length === 0 ? (
-            <p className="muted">No confirmed bookings are ready to start.</p>
-          ) : (
-            <ul>
-              {bookings.map((booking) => (
-                <li key={booking.id} className="trip-booking">
-                  {booking.vehicle.identifier} at {localTime(booking.start)}
-                  <button type="button" onClick={() => void start(booking.id)} disabled={busy}>
-                    Start trip
+                  <button key={hub.hubId} className="secondary small" type="button" onClick={() => setHubId(hub.hubId)}>
+                    {hub.name} — {hub.freePlaces} places, {hub.distanceMeters} m
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <h3>Use a vehicle now</h3>
-          <form
-            className="stack"
-            onSubmit={(e) => void immediate(e)}
-            onChange={() => {
-              immediateKey.current = null;
-            }}
-          >
-            <div className="field-row">
-              <label>
-                Hub
-                <select value={hubId} onChange={(e) => setHubId(e.target.value)}>
-                  {hubs.map((hub) => (
-                    <option value={hub.id} key={hub.id}>
-                      {hub.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Vehicle type
-                <select name="type">
-                  <option value="ELECTRIC_BIKE">Electric bike</option>
-                  <option value="CARGO_BIKE">Cargo bike</option>
-                </select>
-              </label>
-              <label>
-                Duration in minutes
-                <input name="duration" type="number" min="1" defaultValue="30" required />
-              </label>
+                ))}
+              </div>
             </div>
+          )}
+        </section>
+      ) : (
+        <form
+          className="panel use-now"
+          aria-label="Use a vehicle now"
+          onSubmit={(e) => void immediate(e)}
+          onChange={() => {
+            immediateKey.current = null;
+          }}
+        >
+          <h2 className="label-row">
+            Use a vehicle now
+            <InfoTip label="About immediate use">
+              Takes a free vehicle at the hub straight away; the deposit is held when the trip starts.
+            </InfoTip>
+          </h2>
+          <div className="use-now-row">
+            <label>
+              Hub
+              <select value={hubId} onChange={(e) => setHubId(e.target.value)}>
+                {hubs.map((hub) => (
+                  <option value={hub.id} key={hub.id}>
+                    {hub.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Vehicle type
+              <select name="type">
+                <option value="ELECTRIC_BIKE">Electric bike</option>
+                <option value="CARGO_BIKE">Cargo bike</option>
+              </select>
+            </label>
+            <label>
+              Duration in minutes
+              <input name="duration" type="number" min="1" defaultValue="30" required />
+            </label>
             <button type="submit" disabled={busy || !hubId}>
               {busy ? "Starting…" : "Start immediate use"}
             </button>
-          </form>
-        </>
+          </div>
+        </form>
       )}
+      <section className="panel" aria-labelledby="upcoming-title">
+        <h2 id="upcoming-title">Upcoming bookings</h2>
+        {bookings.length === 0 ? (
+          <p className="muted empty-line">No confirmed bookings.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="table stack-table" role="table" aria-labelledby="upcoming-title">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">Date</th>
+                  <th role="columnheader">Time</th>
+                  <th role="columnheader">Hub</th>
+                  <th role="columnheader">Vehicle</th>
+                  <th role="columnheader">Status</th>
+                  <th role="columnheader">
+                    <span className="sr-only">Action</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                {bookings.map((booking) => {
+                  const window = startWindow(booking, now);
+                  return (
+                    <tr key={booking.id} role="row">
+                      <td role="cell" className="stack-title">
+                        {fromInstant(booking.start).date}
+                      </td>
+                      <td role="cell" data-label="Time">
+                        {localTime(booking.start)}–{localTime(booking.end)}
+                      </td>
+                      <td role="cell" data-label="Hub">
+                        {hubName(booking.hubId)}
+                      </td>
+                      <td role="cell" data-label="Vehicle">
+                        <span className="code">{booking.vehicle.identifier}</span>
+                        {booking.type && <span className="muted"> · {vehicleTypeLabel(booking.type)}</span>}
+                      </td>
+                      <td role="cell" data-label="Status">
+                        {booking.warnings?.includes("VEHICLE_WITHDRAWN") ? (
+                          <span className="error">Vehicle withdrawn, a replacement is being searched</span>
+                        ) : window === "open" ? (
+                          <span className="badge status status-confirmed">Ready to start</span>
+                        ) : window === "closed" ? (
+                          <span className="badge">Start window closed</span>
+                        ) : (
+                          <span className="muted">Confirmed</span>
+                        )}
+                      </td>
+                      <td role="cell" className="row-action">
+                        {window === "open" && !trip && (
+                          <button
+                            type="button"
+                            className="small"
+                            onClick={() => void start(booking.id)}
+                            disabled={busy}
+                          >
+                            Start trip
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </section>
   );
 }

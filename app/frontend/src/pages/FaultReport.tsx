@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
+import { InfoTip } from "../InfoTip";
 import { categoryLabel } from "./ticketFormat";
 
 type Category = { category: string; blocking: boolean };
@@ -80,19 +81,24 @@ export function FaultReportForm() {
   }
 
   return (
-    <form onSubmit={submit} aria-label="Report a fault" className="panel">
-      <h2>Report a fault</h2>
+    <form onSubmit={submit} aria-label="Report a fault" className="panel fault-form">
       <div className="form-grid">
-        <label>
-          Vehicle identifier
+        <div className="field">
+          <div className="label-row">
+            <label htmlFor="fault-vehicle">Vehicle identifier</label>
+            <InfoTip id="vehicle-hint" label="About the vehicle identifier">
+              The code printed on the vehicle, for example bike-001.
+            </InfoTip>
+          </div>
           <input
+            id="fault-vehicle"
             value={vehicle}
             onChange={(e) => setVehicle(e.target.value)}
             autoComplete="off"
             aria-describedby="vehicle-hint"
             required
           />
-        </label>
+        </div>
         <label>
           What is wrong
           <select value={category} onChange={(e) => setCategory(e.target.value)} required>
@@ -105,11 +111,8 @@ export function FaultReportForm() {
           </select>
         </label>
       </div>
-      <p id="vehicle-hint" className="muted hint">
-        The code printed on the vehicle, for example bike-001.
-      </p>
       {selected && (
-        <p className="muted hint" role="note">
+        <p className={selected.blocking ? "callout warn" : "callout"} role="note">
           {selected.blocking
             ? "This fault is unsafe: the vehicle will be taken out of service. A trip in progress is not interrupted."
             : "This fault is not unsafe: the vehicle stays available while it waits for repair."}

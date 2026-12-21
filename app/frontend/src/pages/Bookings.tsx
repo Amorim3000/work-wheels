@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CalendarDays, CheckCircle2 } from "lucide-react";
 import { ApiError, api } from "../api";
+import { InfoTip } from "../InfoTip";
+import { useNav } from "../nav";
+import { AvailabilityCheck } from "./Availability";
+import { dayTime, defaultScheduled, fromInstant, fromIsoDay, toApiStart, toIsoDay } from "./bookingTime";
 import { vehicleTypeLabel } from "./mobilityFormat";
+import { outcomeUnknown } from "./Trips";
 
 interface HubOption {
   id: string;
@@ -18,6 +24,8 @@ export interface BookingView {
   end: string;
   version: number;
   warnings?: string[];
+  /** End of the start window (BR21), sent by the server since WW-302. */
+  noShowDeadline?: string | null;
 }
 
 export interface BookingAlternatives {
@@ -59,11 +67,6 @@ export function bookingAlternatives(err: unknown): BookingAlternatives | null {
   return next || hubs.length > 0 ? { nextFreeStart: next, otherHubs: hubs } : null;
 }
 
-function formatInstant(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
-
 export function formatBookingError(err: unknown): string {
   if (!(err instanceof ApiError)) return "Could not complete the booking request.";
   switch (err.code) {
@@ -86,82 +89,157 @@ export function formatBookingError(err: unknown): string {
   }
 }
 
-export type BookingPrefill = { hubId: string; type: string; start: string; durationMinutes: number };
+type When = "now" | "scheduled";
+interface Draft {
+  when: When;
+  hubId: string;
+  type: string;
+  date: string;
+  time: string;
+  durationMinutes: number;
+  /** An exact instant offered by the server (an alternative): kept until the date or time is edited. */
+  exact: string | null;
+}
+const DEFAULTS: Omit<Draft, "hubId"> = {
+  when: "now",
+  type: VEHICLE_TYPES[0],
+  date: "",
+  time: "",
+  durationMinutes: 30,
+  exact: null,
+};
 
-export function Bookings({ prefill }: { prefill?: BookingPrefill | null }) {
+/** The start the API takes for this draft: "now", an ISO instant, or null while the date or time is not valid. */
+export function draftStart(d: Pick<Draft, "when" | "date" | "time" | "exact">): string | null {
+  if (d.when === "now") return "now";
+  return d.exact ?? toApiStart(d.date, d.time);
+}
+
+/**
+ * WW-30 / WW-29: one form books a vehicle of a type at a hub, now or at a chosen time; the server picks the vehicle
+ * (BR20). Checking availability first is optional and uses the same fields.
+ */
+export function BookVehicle() {
+  const { go } = useNav();
   const [hubs, setHubs] = useState<HubOption[]>([]);
-  const [bookings, setBookings] = useState<BookingView[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [hubId, setHubId] = useState("");
-  const [type, setType] = useState<string>(VEHICLE_TYPES[0]);
-  const [start, setStart] = useState("now");
-  const [durationMinutes, setDurationMinutes] = useState(30);
+  const [hubsFailed, setHubsFailed] = useState(false);
+  const [draft, setDraft] = useState<Draft>({ ...DEFAULTS, hubId: "" });
   const [submitting, setSubmitting] = useState(false);
+  const [dateError, setDateError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [alternatives, setAlternatives] = useState<BookingAlternatives | null>(null);
   const [confirmed, setConfirmed] = useState<BookingView | null>(null);
+  // One key per booking the employee means: a retry after an unknown outcome repeats it, any edit starts a new one.
+  const key = useRef<string | null>(null);
+  const inFlight = useRef(false);
+  const calendar = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!prefill) return;
-    setHubId(prefill.hubId);
-    setType(prefill.type);
-    setStart(prefill.start);
-    setDurationMinutes(prefill.durationMinutes);
-  }, [prefill]);
+    api<HubOption[]>("/api/v1/hubs")
+      .then((list) => {
+        setHubs(list);
+        setDraft((d) => (d.hubId || !list.length ? d : { ...d, hubId: list[0].id }));
+      })
+      .catch(() => setHubsFailed(true));
+  }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [h, b] = await Promise.all([
-        api<HubOption[]>("/api/v1/hubs"),
-        api<{ items: BookingView[]; total: number }>("/api/v1/bookings"),
-      ]);
-      setHubs(h);
-      setBookings(b.items);
-      if (h.length > 0 && !hubId) setHubId(h[0].id);
-    } catch {
-      setError("Could not load hubs or bookings.");
-    } finally {
-      setLoading(false);
-    }
-  }, [hubId]);
+  function edit(change: Partial<Draft>) {
+    key.current = null;
+    setDraft((d) => ({ ...d, ...change }));
+  }
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  function chooseWhen(when: When) {
+    if (when === "scheduled" && !draft.date) edit({ when, ...defaultScheduled(Date.now()) });
+    else edit({ when });
+  }
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    if (submitting || !hubId) return;
+    if (inFlight.current || !draft.hubId) return;
+    const start = draftStart(draft);
+    if (start === null) {
+      setDateError("Enter a date as dd/mm/yyyy and a time as hh:mm.");
+      return;
+    }
+    inFlight.current = true;
     setSubmitting(true);
+    setDateError(null);
     setError(null);
     setAlternatives(null);
     setConfirmed(null);
     try {
-      const key = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `bk-${Date.now()}`;
+      key.current ??= crypto.randomUUID();
       const created = await api<BookingView>("/api/v1/bookings", {
         method: "POST",
-        headers: { "Idempotency-Key": key },
-        body: { hubId, type, start, durationMinutes },
+        headers: { "Idempotency-Key": key.current },
+        body: { hubId: draft.hubId, type: draft.type, start, durationMinutes: draft.durationMinutes },
       });
+      key.current = null;
       setConfirmed(created);
-      await load();
+      setDraft((d) => ({ ...DEFAULTS, hubId: hubs[0]?.id ?? d.hubId }));
     } catch (err) {
+      // The server may have booked: only a repeat with the same key is safe. Otherwise the next try is a new booking.
+      if (!outcomeUnknown(err)) key.current = null;
       setError(formatBookingError(err));
       setAlternatives(bookingAlternatives(err));
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   }
 
+  function apply(change: Partial<Draft>) {
+    edit(change);
+    setError(null);
+    setAlternatives(null);
+  }
+
+  const hubName = (id: string) => hubs.find((h) => h.id === id)?.name ?? "the hub";
+  const start = draftStart(draft);
+  const today = new Date();
+  const horizon = new Date(today.getTime() + 30 * 86_400_000);
+  const isoDay = (d: Date) => toIsoDay(fromInstant(d.toISOString()).date);
+
   return (
-    <section className="panel" aria-label="Bookings">
-      <h2>Book a vehicle</h2>
-      <form onSubmit={submit} className="stack">
-        <div className="field-row">
+    <div className="book">
+      {confirmed && (
+        <section className="confirmation" aria-label="Booking confirmation">
+          <CheckCircle2 size={22} aria-hidden="true" />
+          <div>
+            <p role="status" className="confirmation-title">
+              Booking confirmed on {confirmed.vehicle.identifier} ({confirmed.status}).
+            </p>
+            <p className="muted">
+              {confirmed.type ? `${vehicleTypeLabel(confirmed.type)} · ` : ""}
+              {hubName(confirmed.hubId)} · {dayTime(confirmed.start)} to {fromInstant(confirmed.end).time}
+            </p>
+          </div>
+          <button type="button" className="secondary small" onClick={() => go("/app/employee/trips")}>
+            View my trips
+          </button>
+        </section>
+      )}
+      <form className="panel booking-form" onSubmit={(e) => void submit(e)} aria-label="Book a vehicle" noValidate>
+        <fieldset className="when">
+          <legend>When</legend>
+          <div className="segmented">
+            {(["now", "scheduled"] as const).map((w) => (
+              <label key={w}>
+                <input type="radio" name="when" value={w} checked={draft.when === w} onChange={() => chooseWhen(w)} />
+                {w === "now" ? "Now" : "Scheduled"}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="form-grid">
           <label>
             Hub
-            <select value={hubId} onChange={(e) => setHubId(e.target.value)} disabled={loading}>
+            <select
+              value={draft.hubId}
+              onChange={(e) => edit({ hubId: e.target.value })}
+              disabled={!hubs.length}
+              required
+            >
               {hubs.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.name}
@@ -171,7 +249,7 @@ export function Bookings({ prefill }: { prefill?: BookingPrefill | null }) {
           </label>
           <label>
             Vehicle type
-            <select value={type} onChange={(e) => setType(e.target.value)}>
+            <select value={draft.type} onChange={(e) => edit({ type: e.target.value })}>
               {VEHICLE_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {vehicleTypeLabel(t)}
@@ -179,136 +257,152 @@ export function Bookings({ prefill }: { prefill?: BookingPrefill | null }) {
               ))}
             </select>
           </label>
-          <label>
-            Start (now or ISO-8601)
-            <input value={start} onChange={(e) => setStart(e.target.value)} aria-describedby="booking-start-help" />
-          </label>
-          <label>
-            Duration (minutes)
+          {draft.when === "scheduled" && (
+            <>
+              <div className="field">
+                <div className="label-row">
+                  <label htmlFor="booking-date">
+                    Date <span className="muted format">dd/mm/yyyy</span>
+                  </label>
+                  <InfoTip id="booking-date-tip" label="About scheduled starts">
+                    A scheduled start is at least 5 minutes and at most 30 days ahead.
+                  </InfoTip>
+                </div>
+                <div className="date-field">
+                  <input
+                    id="booking-date"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="dd/mm/yyyy"
+                    value={draft.date}
+                    aria-invalid={dateError ? true : undefined}
+                    aria-describedby={dateError ? "booking-date-tip booking-date-error" : "booking-date-tip"}
+                    onChange={(e) => edit({ date: e.target.value, exact: null })}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Choose the date on a calendar"
+                    onClick={() => {
+                      const picker = calendar.current;
+                      if (!picker) return;
+                      picker.value = toIsoDay(draft.date);
+                      if (typeof picker.showPicker === "function") picker.showPicker();
+                      else picker.click();
+                    }}
+                  >
+                    <CalendarDays size={18} aria-hidden="true" />
+                  </button>
+                  {/* The browser's own calendar (keyboard and screen reader ready); the text field stays the value. */}
+                  <input
+                    ref={calendar}
+                    type="date"
+                    className="date-proxy"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    min={isoDay(today)}
+                    max={isoDay(horizon)}
+                    onChange={(e) => edit({ date: fromIsoDay(e.target.value), exact: null })}
+                  />
+                </div>
+              </div>
+              <label>
+                <span>
+                  Time <span className="muted format">hh:mm</span>
+                </span>
+                <input
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="hh:mm"
+                  value={draft.time}
+                  aria-invalid={dateError ? true : undefined}
+                  aria-describedby={dateError ? "booking-date-error" : undefined}
+                  onChange={(e) => edit({ time: e.target.value, exact: null })}
+                  required
+                />
+              </label>
+            </>
+          )}
+          <div className="field">
+            <div className="label-row">
+              <label htmlFor="booking-duration">Duration (minutes)</label>
+              <InfoTip id="booking-duration-tip" label="About the duration">
+                Your organization sets the longest booking it allows.
+              </InfoTip>
+            </div>
             <input
+              id="booking-duration"
               type="number"
               min={1}
-              value={durationMinutes}
-              onChange={(e) => setDurationMinutes(Number(e.target.value))}
+              inputMode="numeric"
+              value={draft.durationMinutes}
+              aria-describedby="booking-duration-tip"
+              onChange={(e) => edit({ durationMinutes: Number(e.target.value) })}
+              required
             />
-          </label>
+          </div>
         </div>
-        <small id="booking-start-help" className="field-help">
-          Future starts must be at least 5 minutes away and no more than 30 days ahead.
-        </small>
-        <button type="submit" aria-disabled={submitting || !hubId}>
-          {submitting ? "Booking…" : "Confirm booking"}
-        </button>
-      </form>
-      {error && (
-        <div className="stack">
-          <p className="error" role="alert">
-            {error}
+        {dateError && (
+          <p id="booking-date-error" className="error" role="alert">
+            {dateError}
           </p>
-          {alternatives && (
-            <div className="stack" aria-label="Booking alternatives">
-              {alternatives.nextFreeStart && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStart(alternatives.nextFreeStart!.start);
-                    setError(null);
-                    setAlternatives(null);
-                  }}
-                >
-                  Try {formatInstant(alternatives.nextFreeStart.start)} at this hub (
-                  {alternatives.nextFreeStart.vehicleCount} available)
-                </button>
-              )}
-              {alternatives.otherHubs.map((hub) => (
-                <button
-                  key={hub.hubId}
-                  type="button"
-                  onClick={() => {
-                    setHubId(hub.hubId);
-                    setError(null);
-                    setAlternatives(null);
-                  }}
-                >
-                  Try {hub.name} at the same time ({hub.vehicleCount} available)
-                </button>
-              ))}
-              {!alternatives.nextFreeStart && alternatives.otherHubs.length === 0 && (
-                <p className="muted">No alternative time or hub was found within 30 days.</p>
-              )}
-            </div>
-          )}
+        )}
+        {hubsFailed && (
+          <p className="error" role="alert">
+            The hubs could not be loaded. Reload the page to try again.
+          </p>
+        )}
+        {error && (
+          <div className="callout danger" role="alert">
+            <p>{error}</p>
+            {alternatives && (
+              <div className="actions" aria-label="Booking alternatives" role="group">
+                {alternatives.nextFreeStart && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      const at = alternatives.nextFreeStart!.start;
+                      apply({ when: "scheduled", ...fromInstant(at), exact: at });
+                    }}
+                  >
+                    Use {dayTime(alternatives.nextFreeStart.start)} at this hub (
+                    {alternatives.nextFreeStart.vehicleCount} available)
+                  </button>
+                )}
+                {alternatives.otherHubs.map((hub) => (
+                  <button
+                    key={hub.hubId}
+                    type="button"
+                    className="secondary"
+                    onClick={() => apply({ hubId: hub.hubId })}
+                  >
+                    Use {hub.name} at the same time ({hub.vehicleCount} available)
+                  </button>
+                ))}
+                {!alternatives.nextFreeStart && alternatives.otherHubs.length === 0 && (
+                  <p className="muted">No alternative time or hub was found within 30 days.</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="form-actions">
+          <button type="submit" aria-disabled={submitting || !draft.hubId}>
+            {submitting ? "Booking…" : "Confirm booking"}
+          </button>
+          <AvailabilityCheck
+            request={
+              draft.hubId && start
+                ? { hubId: draft.hubId, type: draft.type, start, durationMinutes: draft.durationMinutes }
+                : null
+            }
+            onUseHub={(hubId) => apply({ hubId })}
+            onUseStart={(at) => apply({ when: "scheduled", ...fromInstant(at), exact: at })}
+          />
         </div>
-      )}
-      {alternatives && (
-        <div aria-label="Booking alternatives" className="stack">
-          {alternatives.nextFreeStart && (
-            <p>
-              Next available time: {alternatives.nextFreeStart.start}.
-              <button type="button" onClick={() => setStart(alternatives.nextFreeStart!.start)}>
-                Use this time
-              </button>
-            </p>
-          )}
-          {alternatives.otherHubs.map((hub) => (
-            <p key={hub.hubId}>
-              {hub.name} ({hub.vehicleCount} vehicle{hub.vehicleCount === 1 ? "" : "s"} available)
-              <button type="button" onClick={() => setHubId(hub.hubId)}>
-                Use this hub
-              </button>
-            </p>
-          ))}
-        </div>
-      )}
-      {confirmed && (
-        <p role="status">
-          Booking confirmed on {confirmed.vehicle.identifier} ({confirmed.status}).
-        </p>
-      )}
-      <h3>My bookings</h3>
-      {loading ? (
-        <p className="muted">Loading bookings…</p>
-      ) : bookings.length === 0 ? (
-        <p className="muted">No bookings yet.</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="stack-table" role="table">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th role="columnheader">Vehicle</th>
-                <th role="columnheader">Type</th>
-                <th role="columnheader">Start</th>
-                <th role="columnheader">End</th>
-                <th role="columnheader">Status</th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              {bookings.map((b) => (
-                <tr key={b.id} role="row">
-                  <td role="cell" className="code stack-title">
-                    {b.vehicle.identifier}
-                  </td>
-                  <td role="cell" data-label="Type">
-                    {b.type && vehicleTypeLabel(b.type)}
-                  </td>
-                  <td role="cell" data-label="Start">
-                    {b.start}
-                  </td>
-                  <td role="cell" data-label="End">
-                    {b.end}
-                  </td>
-                  <td role="cell" data-label="Status">
-                    <span className={`badge status status-${b.status.toLowerCase()}`}>{b.status}</span>
-                    {b.warnings?.includes("VEHICLE_WITHDRAWN") && (
-                      <span className="error"> — vehicle withdrawn, a replacement is being searched</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+      </form>
+    </div>
   );
 }

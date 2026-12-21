@@ -4,10 +4,21 @@ import { Info } from "lucide-react";
 /**
  * Secondary guidance behind a small Info icon (WAI-ARIA APG tooltip pattern): shown on hover, keyboard focus or a tap, and
  * hidden again by Escape, blur or moving the pointer away. The text is the trigger's description, so a screen reader reads
- * it even while it is hidden. Never use it for errors, warnings, payment duties or anything needed to act.
+ * it even while it is hidden. Place it beside a label, never inside one (it would join the field's name), and give the field
+ * `aria-describedby` with the tip's `id`. Never use it for errors, warnings, payment duties or anything needed to act.
  */
-export function InfoTip({ children, label = "More information" }: { children: ReactNode; label?: string }) {
-  const id = useId();
+export function InfoTip({
+  children,
+  label = "More information",
+  id: given,
+}: {
+  children: ReactNode;
+  label?: string;
+  /** Id of the tip's text, so the field it explains can also point at it (aria-describedby). */
+  id?: string;
+}) {
+  const generated = useId();
+  const id = given ?? generated;
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
