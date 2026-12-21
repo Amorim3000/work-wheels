@@ -2219,3 +2219,9 @@ nav[aria-label="Result pages"] button {
 td.code {
   white-space: nowrap;
 }
+/* A new hub: three fields per row on a laptop, so the six fields make two even rows. */
+@media (min-width: 900px) {
+  form[aria-label="Register a hub"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
