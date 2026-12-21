@@ -102,7 +102,7 @@ Repository-side only, on the branch head (no deployment): delivery-script tests 
 | `K6_EMPLOYEE_TOKENS` | Repo/Env secret | Optional synthetic EMPLOYEE tokens for `load-test.yml` (`slo5-dashboards`: `GET /api/v1/me/mobility`). |
 | `K6_CLIENT_MANAGER_TOKENS` | Repo/Env secret | Optional synthetic CLIENT_MANAGER tokens for `load-test.yml` (`slo5-dashboards`: `GET /api/v1/business-kpis`). |
 
-### Host Provisioning Checklist (execute when DETI VM access returns)
+### Host Provisioning Checklist (DETI VM `deti-tqs-05.ua.pt`)
 
 1. **System prerequisites:** Docker + Compose v2, `jq`, `curl`, `flock`, `openssl`, `python3`, NTP clock sync (`timedatectl status`), ≥ 20 GiB free disk, outbound HTTPS (443) to `github.com`, `api.github.com`, `ghcr.io`, and `objects.githubusercontent.com` (no inbound SSH from Actions required).
 2. **Firewall & TLS reverse proxy:** Expose only `80/443` publicly via reverse proxy (Caddy/Nginx with TLS) forwarding `STAGING_URL` → `127.0.0.1:3101` and `DEMO_URL` → `127.0.0.1:3102`. Keep ports `5432`, `1883`, `8080`, `8081`, `9000`, `1025`, `8025`, `9090`, `3100` unpublished. Protect Grafana (`127.0.0.1:3201` / `3202`) behind proxy authentication.
@@ -131,7 +131,7 @@ Repository-side only, on the branch head (no deployment): delivery-script tests 
      sudo install -d -o ww-stage -g ww-stage -m 0700 /etc/work-wheels/stage
      sudo install -d -o ww-demo  -g ww-demo  -m 0700 /etc/work-wheels/demo
      ```
-   - Copy `app/deploy.env.example` to `/etc/work-wheels/stage.env` (owner `ww-stage:ww-stage`, `0600`) and `/etc/work-wheels/demo.env` (owner `ww-demo:ww-demo`, `0600`) with distinct secrets, ports, Stripe test keys (never placeholder `sk_test_replace-*`, never `WW_BILLING_STUB=true` on `demo`), and `WW_BROKER_PASSWD_FILE` paths (`/etc/work-wheels/stage/passwd`, `/etc/work-wheels/demo/passwd`).
+   - Copy `app/deploy.env.example` to `/etc/work-wheels/stage.env` (owner `ww-stage:ww-stage`, `0600`) and `/etc/work-wheels/demo.env` (owner `ww-demo:ww-demo`, `0600`) with distinct secrets, single-quoted `'...'` around `AUTHENTIK_BOOTSTRAP_PASSWORD_HASH` (because PBKDF2 hashes contain `$`), ports, Stripe test keys (never placeholder `sk_test_replace-*`, never `WW_BILLING_STUB=true` on `demo`), and `WW_BROKER_PASSWD_FILE` paths (`/etc/work-wheels/stage/passwd`, `/etc/work-wheels/demo/passwd`).
    - Generate Mosquitto passwd files as root (keeps `passwd` at `0600` UID `1883:1883` inside the `0700` `ww-stage`/`ww-demo` directory):
      ```sh
      sudo app/deploy/broker-auth.sh /etc/work-wheels/stage.env /etc/work-wheels/stage/passwd
@@ -153,7 +153,7 @@ Repository-side only, on the branch head (no deployment): delivery-script tests 
    - *Single-environment fallback (PO decision, 21 Dec):* If only staging is provisioned to protect delivery timelines, omit `ww-demo` / `demo.env` and record promotion & handoff steps as `NOT_RUN`.
 5. **Qualification, remote E2E, k6 adapter & SLOs:**
    - Remote smoke (checks JSON/HTML/OIDC + `/actuator/prometheus` not exposed): `app/deploy/smoke.sh "$STAGING_URL"`
-   - Opt-in deployed Playwright journey (full booking→trip→deposit→return→cross-tenant→WW-89 check; resolves JUnit path absolutely). Provide `WW_REMOTE_FOREIGN_HUB_ID` pointing to a **real hub UUID from another organization** to prove cross-tenant denial (when omitted, cross-tenant is reported `NOT_RUN`):
+   - Opt-in deployed Playwright journey (full booking→trip→deposit→return→cross-tenant→WW-89 check; resolves JUnit path absolutely). On a fresh seeded database where `DevSeeder` created `Rehabilitation` before vehicles were allocated, first enable a non-zero department quota as `rui.tavares` (`PUT /api/v1/departments/<dept-id>/quota` `{"quota": 10}`). Provide `WW_REMOTE_FOREIGN_HUB_ID` pointing to a **real hub UUID from another organization** to prove cross-tenant denial (when omitted, cross-tenant is reported `NOT_RUN`):
      ```sh
      WW_REMOTE_ALLOWED_ORIGINS="$STAGING_URL" WW_REMOTE_EXPECTED_SHA="<40-hex>" \
        WW_REMOTE_USER="<synthetic-user>" WW_REMOTE_PASSWORD="<synthetic-pass>" \
@@ -165,17 +165,31 @@ Repository-side only, on the branch head (no deployment): delivery-script tests 
      python3 app/deploy/prepare-load-fixture.py --dry-run
      WW_OPERATOR_TOKEN="<operator-token>" python3 app/deploy/prepare-load-fixture.py --base-url "$STAGING_URL" --check
      ```
-   - k6 → adapter → strict SLO evaluator (SLO1/SLO2 and SLO5 with role-appropriate tokens; SLO2 confirmed on `GET /api/v1/availability` by PO on 2026-12-21):
+   - k6 → adapter → strict SLO evaluator (capture the **real k6 exit code**, evaluate each normalized file individually, and pass a consolidated 8-SLO file to `--mode qualify`; SLO2 confirmed on `GET /api/v1/availability` by PO on 2026-12-21):
      ```sh
-     # SLO1 (booking flow counters)
+     # SLO1 (booking flow counters — preserve real exit code)
+     set +e
+     BASE_URL="$STAGING_URL" TOKENS="$K6_TOKENS" k6 run --summary-export=k6-slo1.json app/deploy/k6-slo1-booking.js
+     rc_slo1=$?
+     set -e
      python3 app/deploy/k6-adapter.py --summary k6-slo1.json --scenario slo1-booking \
-       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 50 --duration-s 300 --exit-code 0 --out slo1-input.json
+       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 50 --duration-s 300 \
+       --exit-code "$rc_slo1" --out slo1-input.json
+     python3 app/deploy/slo-runner.py --input slo1-input.json --mode exploratory --strict --out slo1-report.json
+
      # SLO5 (personal /api/v1/me/mobility as EMPLOYEE + /api/v1/business-kpis as CLIENT_MANAGER)
+     set +e
      BASE_URL="$STAGING_URL" EMPLOYEE_TOKENS="$EMP_TOK" CLIENT_MANAGER_TOKENS="$CM_TOK" \
        k6 run --summary-export=k6-slo5.json app/deploy/k6-slo5-dashboards.js
+     rc_slo5=$?
+     set -e
      python3 app/deploy/k6-adapter.py --summary k6-slo5.json --scenario slo5-dashboards \
-       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 25 --duration-s 180 --exit-code 0 --out slo5-input.json
-     python3 app/deploy/slo-runner.py --input slo-input.json --mode qualify --out slo-report.json
+       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 25 --duration-s 180 \
+       --exit-code "$rc_slo5" --out slo5-input.json
+     python3 app/deploy/slo-runner.py --input slo5-input.json --mode exploratory --strict --out slo5-report.json
+
+     # Final release qualification over the consolidated 8-SLO payload:
+     python3 app/deploy/slo-runner.py --input slo-all-input.json --mode qualify --out slo-report.json
      ```
    - Record staging qualification (`scope: "final"` requires `smoke`, `security`, `e2e` and `slo` all `PASS` with `evidence` and `executed_at`):
      ```sh

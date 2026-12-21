@@ -1,6 +1,6 @@
 # Work Wheels — Final Delivery Evidence Index (`WW-131`)
 
-**Snapshot date:** 2026-12-21 · **Base `main` SHA:** [`50de37dc`](https://github.com/Amorim3000/work-wheels/commit/50de37dc) (includes merged PRs #176, #177, #178, #179, #180, #181) · **Branch:** `WW-131-final-delivery`
+**Snapshot date:** 2026-12-21 · **Base `main` SHA:** [`dece20be`](https://github.com/Amorim3000/work-wheels/commit/dece20be) (includes merged PRs #176–#181, #183–#192) · **Branch:** `WW-131-final-delivery`
 **Related documents:** [34-practice compliance matrix](compliance-matrix.md) · [3-minute DevOps demo script](demo-script.md) · [Delivery & rollback runbook](../../../doc/content/development/delivery-rollback.md) · [Product Specification v2 PDF](../../TQS26-Product-Specification-v2.pdf) · [QA Manual v2 PDF](../../TQS26-Quality-Manual-v2.pdf)
 
 > **Evidence integrity rule:** Every row distinguishes **CI hosted**, **local isolated**, **fixture/simulation**, **deployed environment** and **NOT_RUN**. No VM, staging or demo deployment has occurred yet, so no deployed qualification, SLO attainment or promotion is claimed.
@@ -67,8 +67,8 @@
 
 ## 6. Recently Merged PRs & Pending Human Actions
 
-- **Merged on `main` (`50de37dc`):** PR #176 (`WW-81` QA Manual v2), PR #177 (`WW-89` personal mobility dashboard), PR #178 (`WW-83` 40 AI log human dispositions), PR #179 (`WW-90` business KPIs), PR #180 (`WW-28` telemetry operator alerts), and PR #181 (`WW-118` overtime charges & overdue recovery).
-- **VM / Delivery / Observability:** All repo scripts, guards, runner labels (`deti-vm`), two-user permissions (validated in a disposable container with `ww-stage` and `ww-demo`), alerts and runbooks are prepared; live execution awaits DETI VM access (`H01–H06` in [delivery-rollback.md](../../../doc/content/development/delivery-rollback.md)).
+- **Merged on `main` (`dece20be`):** PR #176 (`WW-81` QA Manual v2), PR #177 (`WW-89` personal mobility dashboard), PR #178 (`WW-83` 40 AI log human dispositions), PR #179 (`WW-90` business KPIs), PR #180 (`WW-28` telemetry operator alerts), PR #181 (`WW-118` overtime charges & overdue recovery), and PR #192 (`WW-31` modify & cancel booking).
+- **VM / Delivery / Observability:** The DETI VM (`deti-tqs-05.ua.pt`) is available. All repo scripts, guards, runner labels (`deti-vm`), two-user permissions, alerts and runbooks are prepared; live deployment and reference SLO execution remain `NOT_RUN` until post-merge checklist `H01–H06` in [delivery-rollback.md](../../../doc/content/development/delivery-rollback.md).
 - **Jira:** No Jira CLI/MCP access in this session; update `WW-131` status/links manually.
 
 ## 7. Regenerating & Archiving the Final Run Index
@@ -100,3 +100,4 @@ Independent review of PR #182 (`394ca55a`) caught real defects in AI-authored De
 | `W131-F-02` (`79ed3ecb`): `k6-adapter.py` failed healthy SLO1 runs | Real `k6 --summary-export` omits zero-sample counters and exports `Rate` as `value`, not `rate`. | Added `count>=0` thresholds in `k6-slo1-booking.js`, read `value` (fallback `rate`) in `k6-adapter.py`, verified against real `grafana/k6:1.3.0 --summary-export` fixture. |
 | `W131-F-03` (`79ed3ecb`): VM runbook two-user permissions & `.runner` label check | `shared/` `0750` wasn't writable, `handoff/stage` lacked setgid, root `broker-auth.sh` created `0700` dir, official `.runner` stores no labels. | Fixed to `2770`/`2750`, pre-created `0700` per-env dir owned by runner user (`passwd` stays `0600` UID 1883), dropped `.labels` from `.runner` (check via GitHub UI/API). Validated with real `ww-stage` & `ww-demo` users in Alpine container. |
 | `W131-F-04` (`79ed3ecb`): Remote SHA, fake foreign hub & SLO5 | `/api/v1/status` lacked `release`, foreign hub defaulted to fake UUID, SLO5 mapped `fleet` as `client_kpis` and dropped exit code. | Exposed `release` in `StatusController`/`StatusResponse`, removed fake UUID default (`NOT_RUN` if `WW_REMOTE_FOREIGN_HUB_ID` unset), added `k6-slo5-dashboards.js` (`/api/v1/me/mobility` + `/api/v1/business-kpis`) with role tokens and exit-code propagation. |
+| `W131-F-05` (`bd943f0e`): Remote journey date offset & mobility history shape | `startIso.slice(0, 16)` stripped `Z` (rejected by search form) and `GET /api/v1/me/mobility` returns `history: { items, nextCursor }`, not a top-level array. | Filled full `startIso` (with `Z`), checked `mobilityBody.history.items` & `mobilityBody.history.nextCursor`, and executed `remote-e2e.sh` against an isolated full stack (`WW_REMOTE_ALLOW_HTTP=1`). |

@@ -94,31 +94,41 @@ def adapt(
         out["deployed_release"] = deployed_release
 
     if scenario in {"slo1-booking", "booking-flow"}:
-        entry: dict = {
-            "environment": environment,
-            "vus": vus,
-            "duration_s": duration_s,
-            "exit_code": exit_code,
-        }
-        p95 = _value(metrics, "http_req_duration{name:book}", "p(95)")
-        if p95 is not None:
-            entry["p95_ms"] = p95
         created = _int_or_none(_value(metrics, "booking_created_201", "count"))
         refused = _int_or_none(_value(metrics, "booking_business_refused", "count"))
         tech_err = _int_or_none(_value(metrics, "booking_technical_errors", "count"))
-        if created is not None:
-            entry["created_201"] = created
-        if refused is not None:
-            entry["business_refusals"] = refused
-        if tech_err is not None:
-            entry["technical_errors"] = tech_err
-        book_reqs = _int_or_none(_value(metrics, "http_reqs{name:book}", "count"))
-        if book_reqs is not None:
-            entry["total_requests"] = book_reqs
         body_rate = _rate_value(metrics, "booking_body_valid")
-        if body_rate is not None:
-            entry["body_validation_passed"] = body_rate == 1.0
-        out["SLO1"] = entry
+        has_slo1_counters = (
+            created is not None and refused is not None and tech_err is not None and body_rate is not None
+        )
+        # QA's plain `booking-flow` script does not emit WW-131 per-outcome counters: when k6 itself succeeded (rc=0),
+        # leave SLO1 as NOT_RUN rather than forcing a synthetic FAIL, while still failing if k6 exited non-zero.
+        if scenario == "booking-flow" and exit_code == 0 and not has_slo1_counters:
+            out["scenario_note"] = (
+                "booking-flow does not emit per-outcome SLO1 counters; SLO1 stays NOT_RUN (use slo1-booking to evaluate SLO1)"
+            )
+        else:
+            entry: dict = {
+                "environment": environment,
+                "vus": vus,
+                "duration_s": duration_s,
+                "exit_code": exit_code,
+            }
+            p95 = _value(metrics, "http_req_duration{name:book}", "p(95)")
+            if p95 is not None:
+                entry["p95_ms"] = p95
+            if created is not None:
+                entry["created_201"] = created
+            if refused is not None:
+                entry["business_refusals"] = refused
+            if tech_err is not None:
+                entry["technical_errors"] = tech_err
+            book_reqs = _int_or_none(_value(metrics, "http_reqs{name:book}", "count"))
+            if book_reqs is not None:
+                entry["total_requests"] = book_reqs
+            if body_rate is not None:
+                entry["body_validation_passed"] = body_rate == 1.0
+            out["SLO1"] = entry
 
     elif scenario == "availability":
         ds = dataset or {}

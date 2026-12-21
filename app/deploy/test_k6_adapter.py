@@ -129,14 +129,15 @@ class K6AdapterTest(unittest.TestCase):
         self.assertNotIn("body_validation_passed", norm_zero["SLO1"])
         self.assertEqual(slo.evaluate_all(norm_zero)["slos"]["SLO1"]["status"], "FAIL")
 
-    def test_plain_booking_flow_omits_missing_counters_and_fails_closed(self):
+    def test_plain_booking_flow_reports_not_run_when_k6_passes_and_fails_on_k6_error_or_slo1_scenario(self):
         summary = {
             "metrics": {
                 "http_req_duration{name:book}": {"p(95)": 80.0},
                 "http_reqs{name:book}": {"count": 50},
             }
         }
-        norm = adapter.adapt(
+        # N2: healthy plain `booking-flow` (rc=0) keeps SLO1 NOT_RUN so load-test.yml stays green while qualify still rejects it.
+        norm_bf_ok = adapter.adapt(
             summary,
             scenario="booking-flow",
             source_sha=SHA,
@@ -147,8 +148,43 @@ class K6AdapterTest(unittest.TestCase):
             exit_code=0,
             raw_summary_path="k6-summary.json",
         )
-        self.assertNotIn("created_201", norm["SLO1"])
-        self.assertEqual(slo.evaluate_all(norm)["slos"]["SLO1"]["status"], "FAIL")
+        self.assertNotIn("SLO1", norm_bf_ok)
+        rep_bf_ok = slo.evaluate_all(norm_bf_ok)
+        self.assertEqual(rep_bf_ok["slos"]["SLO1"]["status"], "NOT_RUN")
+        self.assertFalse(slo.evaluate_all(norm_bf_ok, mode="qualify")["qualified"])
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "bf-ok.json"
+            p.write_text(json.dumps(rep_bf_ok), encoding="utf-8")
+            self.assertEqual(gate.main(["--exit-code", "0", "--report", str(p)]), 0)
+
+        # Failing plain `booking-flow` (rc=99) reports SLO1 FAIL and fails the gate.
+        norm_bf_fail = adapter.adapt(
+            summary,
+            scenario="booking-flow",
+            source_sha=SHA,
+            origin="https://stage.test",
+            environment="reference",
+            vus=50,
+            duration_s=300,
+            exit_code=99,
+            raw_summary_path="k6-summary.json",
+        )
+        self.assertEqual(slo.evaluate_all(norm_bf_fail)["slos"]["SLO1"]["status"], "FAIL")
+
+        # `slo1-booking` scenario without counters ALWAYS fails closed even if exit_code=0.
+        norm_slo1_missing = adapter.adapt(
+            summary,
+            scenario="slo1-booking",
+            source_sha=SHA,
+            origin="https://stage.test",
+            environment="reference",
+            vus=50,
+            duration_s=300,
+            exit_code=0,
+            raw_summary_path="k6-summary.json",
+        )
+        self.assertNotIn("created_201", norm_slo1_missing["SLO1"])
+        self.assertEqual(slo.evaluate_all(norm_slo1_missing)["slos"]["SLO1"]["status"], "FAIL")
 
     # --- B4(c): SLO5 must measure BOTH /api/v1/me/mobility AND /api/v1/business-kpis and propagate exit_code ---
     def test_real_k6_slo5_both_endpoints_pass(self):
