@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { ListFilter, Pager, usePagedList } from "./paging";
 import { api, ApiError } from "../api";
 import { useBusy } from "../useBusy";
 
@@ -65,6 +66,8 @@ export function DepartmentsPanel({ onChanged }: { onChanged?: () => void }) {
   const [departments, setDepartments] = useState<Department[] | null>(null);
   const [members, setMembers] = useState<Member[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // WW-302: a large organization's members are shown 25 at a time; the filter also matches the account id.
+  const list = usePagedList(members ?? [], (m) => `${label(m)} ${m.email ?? ""} ${m.subject}`);
 
   const reload = () => {
     Promise.all([api<Department[]>("/api/v1/departments"), api<Member[]>("/api/v1/memberships")])
@@ -103,6 +106,12 @@ export function DepartmentsPanel({ onChanged }: { onChanged?: () => void }) {
       <section className="panel members" aria-label="Members">
         <h2>Members</h2>
         {!members && !error && <p className="muted">Loading members…</p>}
+        {members && members.length > 0 && (
+          <ListFilter label="Filter by name or e-mail" value={list.query} onChange={list.setQuery} />
+        )}
+        {members && members.length > 0 && list.matching === 0 && (
+          <p className="muted">No member matches this name or e-mail.</p>
+        )}
         {/* Five columns with a form in each row are wider than a phone: below 520 px each member is a labelled card
             (WW-302, the .stack-table pattern of WW-243); the explicit roles keep the table semantics display:block drops. */}
         <div className="table-wrap">
@@ -127,7 +136,7 @@ export function DepartmentsPanel({ onChanged }: { onChanged?: () => void }) {
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {members?.map((m) => (
+              {list.rows.map((m) => (
                 <tr key={m.subject} role="row">
                   <th scope="row" role="rowheader" className="stack-title">
                     {label(m)}
@@ -149,6 +158,14 @@ export function DepartmentsPanel({ onChanged }: { onChanged?: () => void }) {
             </tbody>
           </table>
         </div>
+        <Pager
+          label="Member pages"
+          page={list.page}
+          pages={list.pages}
+          total={list.matching}
+          noun="members"
+          onChange={list.setPage}
+        />
       </section>
     </>
   );
