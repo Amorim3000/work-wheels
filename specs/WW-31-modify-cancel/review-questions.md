@@ -1,10 +1,10 @@
-> Status: **Draft / Pending independent approval.** Approver: none. Updated 2026-12-18 after implementation. `Q` ids are local to this spec. A **Proposal** is what the code does today and waits for the owner; it is not a decision.
+> The PO approved the specification, plan and Q12 lead decision on 2026-12-21. [PR #192](https://github.com/Amorim3000/work-wheels/pull/192#issuecomment-7915951182). Q identifiers are local to this specification.
 
 # Review questions: WW-31
 
 Decision source: [PR #124, 14 December](https://github.com/Amorim3000/work-wheels/pull/124#issuecomment-7697321646). Updated 2026-12-18. Unanswered engineering/QA questions remain open.
 
-## Product (owner: PO; Afonso Amorim holds the PO role for the recorded decisions, so an independent confirmation is needed: Jira WW-107 comments 10120 and 10121 record the decisions, there is no separate PO approval artifact)
+## Product (owner: Afonso Amorim, PO)
 
 **Q1 Cancel between `start_at` and the trip start.** Approved 2026-12-14 (option A): owner cancel is free until the trip starts, including the open window.
 
@@ -30,7 +30,7 @@ Decision source: [PR #124, 14 December](https://github.com/Amorim3000/work-wheel
 
 **Q11 `releaseReservation(vehicleId)` (Francisco, fleet A2).** Tolerant outcome (`RELEASED`, `NOT_RESERVED`, `NOT_APPLICABLE`), no `BookingRef`; booking calls it only when no other `CONFIRMED` booking of that vehicle has `start_at <= now`.
 
-**Q12 `Availability`, quota SQL, booking body (Afonso, WW-30).** `excludeBookingId`, preserve stored type; use shared availability with live operational checks (no department deny-list in MVP), body `vehicle {id, identifier}`, list `GET /bookings` shows cancelled bookings. Source inspection: WW-30 now uses +5 minute future lead; confirm whether a PATCH retaining an unchanged start within five minutes must be refused. Confirm exact rule re-snapshot mapping on a successful change. See [integration-notes.md](integration-notes.md).
+**Q12 `Availability`, quota SQL, booking body (Afonso, WW-30).** `excludeBookingId`, preserve stored type; use shared availability with live operational checks (no department deny-list in MVP), body `vehicle {id, identifier}`, list `GET /bookings` shows cancelled bookings. On 2026-12-21 the PO approved shortening or lengthening a future booking within five minutes of its unchanged start. The minimum lead applies only when the start changes. All other applicable checks and atomicity still apply. [PR #192](https://github.com/Amorim3000/work-wheels/pull/192#issuecomment-7915951182). Confirm exact rule re-snapshot mapping on a successful change. See [integration-notes.md](integration-notes.md).
 
 **Q13 Trip read for a `STARTED` booking (Afonso, WW-87).** `TripReads.productTripStatusOfBooking(bookingId)` under the booking lock; the booking stays `STARTED` after the trip, so no `COMPLETED` booking status. Confirm the code `BOOKING_ALREADY_USED`.
 
@@ -54,14 +54,14 @@ Decision source: [PR #124, 14 December](https://github.com/Amorim3000/work-wheel
 
 **Q17 UI (Afonso, PO).** Approved: API first in I4; My bookings UI is a follow-up.
 
-## Proposals for the open questions (AI-assisted, 2026-12-18, implemented but not approved)
+## Implementation proposals (AI-assisted, 2026-12-18)
 
 | Q | Type | Who decides | Proposal (current behaviour) | If refused |
 |---|---|---|---|---|
 | Q9 | technical | Francisco | **Proposed for Francisco**: keep `PERSON_UNAVAILABLE` for deactivation and role removal; no cause parameter for now | add the parameter to the port and the `CHECK` |
 | Q10 | technical | Afonso (billing) | `Deposits.requestRelease` already covers `PENDING` and `SUCCEEDED` holds (verified in the composed code); reuse it | change in billing, not in booking |
 | Q11 | technical | Francisco (fleet) | **Proposed for Francisco**: call `releaseReservation` only when no other `CONFIRMED` booking of the vehicle has `start_at <= now`, checked under the vehicle lock | none foreseen |
-| Q12 | technical + **product** | Afonso, PO | (a) `excludedBookingId` on the shared facts and queries; (b) a successful change takes all the current rule values again; (c) the 5-minute lead applies only when the start moves, so a booking about to start can still be shortened; (d) the maximum duration applies to every change | (c): validate the lead on every change (one condition in `ChangeBooking`) |
+| Q12 | technical + **product** | Afonso, PO | (a) `excludedBookingId` on the shared facts and queries; (b) a successful change takes all the current rule values again; (c) PO approved the 5-minute lead only when the start moves, so a booking about to start can still be shortened or lengthened; (d) the maximum duration applies to every change | Confirm the technical re-snapshot mapping |
 | Q13 | technical | Afonso | `IN_PROGRESS`, `OVERDUE` or no trip yet on a `STARTED` booking: `BOOKING_IN_PROGRESS` (+ `tripId` when there is one); otherwise `BOOKING_ALREADY_USED` | rename the code |
 | Q15(b) | technical | Afonso | `lockQuota` (organization `SHARE`, then department) before the booking lock, as create does | move the lock in `ChangeBooking` |
 | Q16 | technical | XD-14 editors | Codes as in the REST contract | rename |

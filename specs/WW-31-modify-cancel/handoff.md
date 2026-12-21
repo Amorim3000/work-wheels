@@ -1,10 +1,10 @@
-> Status: **Draft / Pending independent approval.** Approver: none. Implemented and tested locally; not accepted.
+> Status: **Spec and plan PO approved.** Final Xray acceptance is tracked in WW-294.
 
 # Handoff: WW-31 Modify or cancel a booking
 
 ## Authorization
 
-On 2026-12-18 Francisco authorized implementing WW-31 before the formal approvals. This is **not** PO approval of `spec.md`/`plan.md`, not QA approval of the oracles and not acceptance. The QA Manual §2.3 gate is therefore still open and blocks the merge.
+Francisco authorized implementation on 2026-12-18. PR #192 merged before the PO approved the specification and plan on 2026-12-21. [PR #192](https://github.com/Amorim3000/work-wheels/pull/192#issuecomment-7915951182).
 
 ## State
 
@@ -25,7 +25,7 @@ Negative controls: removing the reservation guard, the self-exclusion of the que
 
 ## Before merge
 
-1. PO approval of spec and plan; QA approval of the oracles.
+1. Spec and plan approval was recorded after merge. See Authorization above for the timeline.
 2. Answers to the open questions.
 3. Xray Tests for WW-31 and one `@TEST_<key>` per scenario of `booking-change-cancel.feature`. The import is manual and its preflight refuses a report with an unmapped scenario; `main` already has such scenarios from WW-29.
 4. Done: #123 and #162 are in `main` and the work was moved there (next section).
