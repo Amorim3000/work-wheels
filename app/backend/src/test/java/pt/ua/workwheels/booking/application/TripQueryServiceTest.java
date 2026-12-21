@@ -32,7 +32,8 @@ class TripQueryServiceTest {
                         })
                 .when(store)
                 .update(any());
-        TripQueryService service = new TripQueryService(store, Clock.fixed(NOW, ZoneOffset.UTC));
+        TripQueryService service =
+                new TripQueryService(store, Clock.fixed(NOW, ZoneOffset.UTC), null);
 
         assertEquals(TransitionOutcome.TRANSITIONED, service.markOverdue(inProgress.id()));
         assertEquals(TripStatus.OVERDUE, current.get().status());
@@ -51,7 +52,8 @@ class TripQueryServiceTest {
         UUID organization = completed.organizationId();
         Instant from = NOW.minusSeconds(60), to = NOW;
         when(store.completedBetween(organization, from, to)).thenReturn(List.of(completed));
-        TripQueryService service = new TripQueryService(store, Clock.fixed(NOW, ZoneOffset.UTC));
+        TripQueryService service =
+                new TripQueryService(store, Clock.fixed(NOW, ZoneOffset.UTC), null);
 
         var facts = service.between(organization, from, to);
 
@@ -66,7 +68,8 @@ class TripQueryServiceTest {
         TripStore store = mock(TripStore.class);
         Trip trip = activeTrip();
         when(store.history("subject", null, null, 3)).thenReturn(List.of(trip, trip, trip));
-        TripQueryService service = new TripQueryService(store, Clock.fixed(NOW, ZoneOffset.UTC));
+        TripQueryService service =
+                new TripQueryService(store, Clock.fixed(NOW, ZoneOffset.UTC), null);
 
         var page = service.historyOf("subject", null, null, 2);
 

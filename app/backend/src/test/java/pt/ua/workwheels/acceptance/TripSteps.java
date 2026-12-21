@@ -75,7 +75,7 @@ public class TripSteps {
         this.hubs = new HubFixtures(jdbc, tx);
     }
 
-    @After("@REQ_WW-87 or @REQ_WW-88 or @REQ_WW-118")
+    @After("@REQ_WW-87 or @REQ_WW-88 or @REQ_WW-89 or @REQ_WW-118")
     public void removePayments() {
         CucumberSpringConfiguration.STRIPE.reset();
         if (org == null) return;
@@ -141,6 +141,20 @@ public class TripSteps {
                     .params(minutes, booking)
                     .update();
         });
+    }
+
+    /** WW-89: moves the whole booking window later, so its start is in the future. */
+    @Given("my booking starts in {int} hours instead")
+    public void bookingStartsLater(int hours) {
+        organizations.system(() ->
+                jdbc.sql(
+                                """
+                                UPDATE booking SET start_at=start_at + d, end_at=end_at + d, quota_end=quota_end + d,
+                                  blocked_until=blocked_until + d, no_show_deadline=no_show_deadline + d
+                                FROM (SELECT make_interval(hours => ?) AS d) shift WHERE id=?\
+                                """)
+                        .params(hours, booking)
+                        .update());
     }
 
     @Given("the provider declines the deposit")

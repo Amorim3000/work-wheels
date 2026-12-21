@@ -44,6 +44,13 @@ public interface TripStore {
     List<Trip> history(
             String subject, Instant cursorActualStart, UUID cursorTripId, int limitPlusOne);
 
+    /**
+     * WW-89: the owner's finished trips only ({@code COMPLETED}, {@code RECOVERED}), newest first
+     * by {@code (actual_start, id)}, filtered in SQL before the limit so a page is never short.
+     */
+    List<Trip> completedHistory(
+            String subject, Instant cursorActualStart, UUID cursorTripId, int limitPlusOne);
+
     List<Trip> completedBetween(UUID organizationId, Instant from, Instant to);
 
     /** Attempts the provider refused: the only ones that count towards the cap of three (Q-21). */
