@@ -146,7 +146,10 @@ simulator-test: ## telemetry simulator unit tests
 
 monitoring-test: ## promtool: alert rules and the technical-metrics PromQL on deterministic series (needs Docker)
 	docker run --rm --entrypoint promtool -v $(CURDIR)/app/monitoring:/m:ro -w /m prom/prometheus:v3.16.0 \
+	  check rules alerts.yml
+	docker run --rm --entrypoint promtool -v $(CURDIR)/app/monitoring:/m:ro -w /m prom/prometheus:v3.16.0 \
 	  test rules alerts.test.yml technical-metrics.test.yml
+	python3 -m unittest app/monitoring/test_monitoring_config.py
 	app/scripts/monitoring-overlay.test.sh
 
 scripts-test: ## setup-env.sh (Docker stubbed), product-baseline generator and load-evidence (server_p95.py) tests

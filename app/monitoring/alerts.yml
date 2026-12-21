@@ -29,3 +29,48 @@ groups:
         annotations:
           summary: "Telemetry messages are being rejected"
           description: "More than 0.5 messages/s rejected as invalid or failed for 5 minutes."
+      # WW-131 SLO alerts (5m window, minimum sample guards >= 20, low-cardinality labels — no tenant/user labels).
+      - alert: BookingLatencyHigh
+        expr: |
+          (
+            histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="backend",method="POST",uri="/api/v1/bookings"}[5m]))) > 0.5
+          )
+          and on()
+          (
+            sum(increase(http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings"}[5m])) >= 20
+          )
+        for: 5m
+        labels: {severity: warning, slo: "SLO1"}
+        annotations:
+          summary: "Booking POST p95 latency exceeds 500 ms (SLO1)"
+          description: "5-minute p95 latency on POST /api/v1/bookings stayed above 500 ms with at least 20 requests."
+      - alert: TelemetryLagHigh
+        expr: |
+          (
+            histogram_quantile(0.95, sum by (le) (rate(telemetry_lag_seconds_bucket{job="backend"}[5m]))) > 5
+          )
+          and on()
+          (
+            sum(increase(telemetry_lag_seconds_count{job="backend"}[5m])) >= 20
+          )
+        for: 5m
+        labels: {severity: warning, slo: "SLO3"}
+        annotations:
+          summary: "Telemetry ingestion lag p95 exceeds 5 s (SLO3)"
+          description: "5-minute p95 telemetry_lag_seconds stayed above 5 s with at least 20 persisted updates."
+      - alert: ApiErrorRateHigh
+        expr: |
+          (
+            (sum(increase(http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings",outcome="SERVER_ERROR"}[5m])) or vector(0))
+            /
+            sum(increase(http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings"}[5m]))
+          ) > 0.01
+          and on()
+          (
+            sum(increase(http_server_requests_seconds_count{job="backend",method="POST",uri="/api/v1/bookings"}[5m])) >= 20
+          )
+        for: 5m
+        labels: {severity: critical, slo: "SLO1"}
+        annotations:
+          summary: "Booking technical error rate exceeds 1% (SLO1)"
+          description: "5-minute 5xx SERVER_ERROR ratio on POST /api/v1/bookings stayed above 1% with at least 20 requests (business 409/422 refusals excluded)."
