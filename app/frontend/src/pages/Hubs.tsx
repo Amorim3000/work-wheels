@@ -249,7 +249,8 @@ export function HubsPanel({ orgs, initialOrganizationId = "" }: { orgs: Org[]; i
         )}
         {hubs && hubs.length === 0 && <p className="muted">No hubs registered yet.</p>}
         {hubs && hubs.length > 0 && (
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="group" aria-label="Hubs and their capacity">
+            {/* Scrolls sideways on a phone: focusable so a keyboard can scroll it (WCAG 2.1.1). */}
             <table>
               <caption className="muted">Places in use against the effective capacity of each hub</caption>
               <thead>

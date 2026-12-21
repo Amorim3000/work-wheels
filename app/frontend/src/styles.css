@@ -167,7 +167,10 @@ select:focus-visible,
 textarea:focus-visible {
   outline: none;
   border-color: var(--brand);
-  box-shadow: 0 0 0 3px rgb(10 107 77 / 22%);
+  /* A solid 2 px edge (border + 1 px ring) carries the contrast; the soft halo only adds presence. */
+  box-shadow:
+    0 0 0 1px var(--brand),
+    0 0 0 4px rgb(10 107 77 / 22%);
 }
 /* A heading that takes the focus after navigation is a landmark for screen readers, not a control. */
 h1[tabindex="-1"]:focus,
@@ -608,7 +611,7 @@ p[role="status"]:empty {
 .auth-card form button,
 .auth-card > button {
   width: 100%;
-  min-height: 2.75rem;
+  min-height: 44px;
 }
 .auth-card > button + button {
   margin-top: var(--s3);
@@ -904,7 +907,7 @@ p[role="status"]:empty {
   .user-button {
     max-width: 100%;
     min-width: 0;
-    min-height: 2.75rem;
+    min-height: 44px;
   }
   .user-button .avatar {
     flex: none;
@@ -919,7 +922,7 @@ p[role="status"]:empty {
   .bar nav {
     order: 3;
     flex: 1 0 100%;
-    min-height: 2.75rem;
+    min-height: 44px;
     margin: 0 calc(-1 * var(--s3));
     gap: 0;
     overflow-x: auto;
@@ -1080,7 +1083,7 @@ p[role="status"]:empty {
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  min-height: 2.75rem;
+  min-height: 44px;
   padding: 0.5rem 0.85rem;
   border-radius: var(--r);
   text-decoration: none;
@@ -1135,7 +1138,7 @@ p[role="status"]:empty {
 }
 .section-picker select {
   width: 100%;
-  min-height: 2.75rem;
+  min-height: 44px;
   margin: 0;
   font-weight: 600;
   color: var(--ink);
@@ -1633,7 +1636,7 @@ h2 > .badge.state-maintenance {
   color: var(--ink);
 }
 .ticket-cards button {
-  min-height: 2.75rem;
+  min-height: 44px;
 }
 /* Alerts list: two columns of cards from a laptop up. */
 @media (min-width: 900px) {
@@ -1691,7 +1694,7 @@ dl.facts dd {
 }
 .ticket-actions button {
   width: 100%;
-  min-height: 2.75rem;
+  min-height: 44px;
 }
 /* WW-35: an action button stays focusable while its request runs (review L2), so it is marked aria-disabled. */
 .ticket-actions button[aria-disabled="true"] {
@@ -1911,7 +1914,7 @@ ul:has(> .trip-booking) {
   .panel > form > button:last-child,
   form.panel > button:last-child,
   .panel > form > .actions > button {
-    min-height: 2.75rem;
+    min-height: 44px;
   }
 }
 

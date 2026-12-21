@@ -382,7 +382,8 @@ export function RulesOfUsePanel({ reloadKey }: { reloadKey?: number }) {
             never more than the allocated vehicles.
           </p>
         )}
-        <div className="table-wrap">
+        {/* Scrolls sideways on a phone: focusable so a keyboard can scroll it (WCAG 2.1.1). */}
+        <div className="table-wrap" tabIndex={0} role="group" aria-label="Department quotas">
           <table>
             <caption className="muted">Configured and effective quota of each department</caption>
             <thead>
