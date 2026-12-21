@@ -133,7 +133,8 @@ test.describe('Deployed candidate journey (WW-131, opt-in)', () => {
     const startDate = new Date(Date.now() + 48 * 3600_000);
     startDate.setUTCSeconds(0, 0);
     const startIso = startDate.toISOString().replace('.000Z', 'Z');
-    await searchPanel.getByLabel('Start').fill(startIso.slice(0, 16));
+    // The search form needs a UTC offset (Availability.tsx), so the full ISO instant with its Z is entered.
+    await searchPanel.getByLabel('Start').fill(startIso);
     await searchPanel.getByLabel('Duration (minutes)').fill('45');
     await searchPanel.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(searchPanel.getByRole('heading', { name: /\d+ vehicles? available/i })).toBeVisible({
@@ -199,10 +200,12 @@ test.describe('Deployed candidate journey (WW-131, opt-in)', () => {
     expect(mobilityResp.status(), `/api/v1/me/mobility must return 200 (got ${mobilityResp.status()})`).toBe(200);
     expect(mobilityResp.headers()['content-type'] ?? '').toContain('application/json');
     const mobilityBody = await mobilityResp.json();
-    expect(Array.isArray(mobilityBody.history)).toBe(true);
-    if (typeof mobilityBody.nextCursor === 'string' && mobilityBody.nextCursor.length > 0) {
+    // MobilityQuery.History: the first page of trips is history.items, the next page cursor is history.nextCursor.
+    expect(Array.isArray(mobilityBody.history?.items)).toBe(true);
+    const nextCursor = mobilityBody.history?.nextCursor;
+    if (typeof nextCursor === 'string' && nextCursor.length > 0) {
       const nextResp = await page.request.get(
-        `${base}/api/v1/me/trips?cursor=${encodeURIComponent(mobilityBody.nextCursor)}`,
+        `${base}/api/v1/me/trips?cursor=${encodeURIComponent(nextCursor)}`,
       );
       expect(nextResp.status(), `/api/v1/me/trips with nextCursor must return 200 (got ${nextResp.status()})`).toBe(200);
       expect(nextResp.headers()['content-type'] ?? '').toContain('application/json');

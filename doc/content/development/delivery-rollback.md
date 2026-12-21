@@ -98,11 +98,11 @@ Repository-side only, on the branch head (no deployment): delivery-script tests 
 | `DEMO_URL` | Repo variable | Public HTTPS origin for the isolated demo environment. |
 | Environment `staging` | GitHub Environment | Restricts deployment secrets/vars to `main` pushes. |
 | Environment `demo` | GitHub Environment | Require **human reviewer approval** before promotion executes. |
-| `K6_BEARER_TOKENS` | Repo/Env secret | Optional synthetic EMPLOYEE tokens for `load-test.yml` (`booking-flow` / `slo1-booking`, origin-restricted). |
+| `K6_BEARER_TOKENS` | Repo/Env secret | Optional synthetic EMPLOYEE tokens for `load-test.yml` (`slo1-booking`, origin-restricted). |
 | `K6_EMPLOYEE_TOKENS` | Repo/Env secret | Optional synthetic EMPLOYEE tokens for `load-test.yml` (`slo5-dashboards`: `GET /api/v1/me/mobility`). |
 | `K6_CLIENT_MANAGER_TOKENS` | Repo/Env secret | Optional synthetic CLIENT_MANAGER tokens for `load-test.yml` (`slo5-dashboards`: `GET /api/v1/business-kpis`). |
 
-### Host Provisioning Checklist (execute when DETI VM access returns)
+### Host Provisioning Checklist (execute on the DETI VM)
 
 1. **System prerequisites:** Docker + Compose v2, `jq`, `curl`, `flock`, `openssl`, `python3`, NTP clock sync (`timedatectl status`), ≥ 20 GiB free disk, outbound HTTPS (443) to `github.com`, `api.github.com`, `ghcr.io`, and `objects.githubusercontent.com` (no inbound SSH from Actions required).
 2. **Firewall & TLS reverse proxy:** Expose only `80/443` publicly via reverse proxy (Caddy/Nginx with TLS) forwarding `STAGING_URL` → `127.0.0.1:3101` and `DEMO_URL` → `127.0.0.1:3102`. Keep ports `5432`, `1883`, `8080`, `8081`, `9000`, `1025`, `8025`, `9090`, `3100` unpublished. Protect Grafana (`127.0.0.1:3201` / `3202`) behind proxy authentication.
@@ -167,15 +167,21 @@ Repository-side only, on the branch head (no deployment): delivery-script tests 
      ```
    - k6 → adapter → strict SLO evaluator (SLO1/SLO2 and SLO5 with role-appropriate tokens; SLO2 confirmed on `GET /api/v1/availability` by PO on 2026-12-21):
      ```sh
-     # SLO1 (booking flow counters)
+     # SLO1 (booking flow counters); keep k6's real exit code, never a hard-coded 0
+     BASE_URL="$STAGING_URL" TOKENS="$K6_BEARER_TOKENS" \
+       k6 run --summary-export=k6-slo1.json app/deploy/k6-slo1-booking.js; slo1_rc=$?
      python3 app/deploy/k6-adapter.py --summary k6-slo1.json --scenario slo1-booking \
-       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 50 --duration-s 300 --exit-code 0 --out slo1-input.json
+       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 50 --duration-s 300 --exit-code "$slo1_rc" --out slo1-input.json
+     python3 app/deploy/slo-runner.py --input slo1-input.json --mode exploratory --out slo1-report.json
+     python3 app/deploy/check-load-result.py --exit-code "$slo1_rc" --report slo1-report.json
      # SLO5 (personal /api/v1/me/mobility as EMPLOYEE + /api/v1/business-kpis as CLIENT_MANAGER)
      BASE_URL="$STAGING_URL" EMPLOYEE_TOKENS="$EMP_TOK" CLIENT_MANAGER_TOKENS="$CM_TOK" \
-       k6 run --summary-export=k6-slo5.json app/deploy/k6-slo5-dashboards.js
+       k6 run --summary-export=k6-slo5.json app/deploy/k6-slo5-dashboards.js; slo5_rc=$?
      python3 app/deploy/k6-adapter.py --summary k6-slo5.json --scenario slo5-dashboards \
-       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 25 --duration-s 180 --exit-code 0 --out slo5-input.json
-     python3 app/deploy/slo-runner.py --input slo-input.json --mode qualify --out slo-report.json
+       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 25 --duration-s 180 --exit-code "$slo5_rc" --out slo5-input.json
+     python3 app/deploy/slo-runner.py --input slo5-input.json --mode exploratory --out slo5-report.json
+     python3 app/deploy/check-load-result.py --exit-code "$slo5_rc" --report slo5-report.json
+     # `--mode qualify` needs all 8 SLOs in one input file; with only SLO1 and SLO5 measured it fails by design.
      ```
    - Record staging qualification (`scope: "final"` requires `smoke`, `security`, `e2e` and `slo` all `PASS` with `evidence` and `executed_at`):
      ```sh
