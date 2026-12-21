@@ -488,11 +488,6 @@ public class HubSteps {
         api.send("GET", HUBS, null);
     }
 
-    @When("I list hubs with organizationId of {string}")
-    public void listFiltered(String organization) {
-        api.send("GET", HUBS + "?organizationId=" + org(organization), null);
-    }
-
     @Then(
             "^(a client manager|an employee) of \"([^\"]*)\" (sees|does not see) the hub \"([^\"]*)\" in the hub list$")
     public void clientSees(String role, String organization, String verb, String hub) {

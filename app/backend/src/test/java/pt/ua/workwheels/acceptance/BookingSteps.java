@@ -166,23 +166,6 @@ public class BookingSteps {
         api.send("POST", "/api/v1/bookings", body);
     }
 
-    @When("the department quota is zero and I request a {int} minute booking at that hub")
-    public void requestWithZeroQuota(int duration) {
-        new OrganizationFixtures(jdbc, tx)
-                .system(() -> {
-                    jdbc.sql("UPDATE department SET quota = 0 WHERE id = ?")
-                            .param(departmentId)
-                            .update();
-                    return null;
-                });
-        requestBooking(duration);
-    }
-
-    @When("I request another {int} minute booking after the turnaround at that hub")
-    public void requestAfterTurnaround(int duration) {
-        sendBooking(start.plus(Duration.ofMinutes(40)), duration);
-    }
-
     @When("I request another booking {int} minutes after the first booking ends")
     public void requestAfterTurnaroundMinutes(int minutes) {
         sendBooking(start.plus(Duration.ofMinutes(30L + minutes)), 30);
@@ -433,11 +416,6 @@ public class BookingSteps {
                     jdbc.sql(sql).params(params).update();
                     return null;
                 });
-    }
-
-    @When("I lower the department quota to {int}")
-    public void lowerQuota(int quota) {
-        setDepartmentQuota(quota);
     }
 
     @When("two requests race for the last quota slot")
