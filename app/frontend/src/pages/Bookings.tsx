@@ -272,24 +272,32 @@ export function Bookings({ prefill }: { prefill?: BookingPrefill | null }) {
         <p className="muted">No bookings yet.</p>
       ) : (
         <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Vehicle</th>
-                <th>Type</th>
-                <th>Start</th>
-                <th>End</th>
-                <th>Status</th>
+          <table className="stack-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">Vehicle</th>
+                <th role="columnheader">Type</th>
+                <th role="columnheader">Start</th>
+                <th role="columnheader">End</th>
+                <th role="columnheader">Status</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {bookings.map((b) => (
-                <tr key={b.id}>
-                  <td className="code">{b.vehicle.identifier}</td>
-                  <td>{vehicleTypeLabel(b.type)}</td>
-                  <td>{b.start}</td>
-                  <td>{b.end}</td>
-                  <td>
+                <tr key={b.id} role="row">
+                  <td role="cell" className="code stack-title">
+                    {b.vehicle.identifier}
+                  </td>
+                  <td role="cell" data-label="Type">
+                    {vehicleTypeLabel(b.type)}
+                  </td>
+                  <td role="cell" data-label="Start">
+                    {b.start}
+                  </td>
+                  <td role="cell" data-label="End">
+                    {b.end}
+                  </td>
+                  <td role="cell" data-label="Status">
                     <span className={`badge status status-${b.status.toLowerCase()}`}>{b.status}</span>
                     {b.warnings?.includes("VEHICLE_WITHDRAWN") && (
                       <span className="error"> — vehicle withdrawn, a replacement is being searched</span>
