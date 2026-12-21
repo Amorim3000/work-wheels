@@ -69,24 +69,49 @@ class DeliveryTriggerTest(unittest.TestCase):
         for label, case in [
             (
                 "pull_request",
-                dict(cancelled=False, event_name="pull_request", ref="refs/heads/main", gate_result="success"),
+                {"cancelled": False, "event_name": "pull_request", "ref": "refs/heads/main", "gate_result": "success"},
             ),
             (
                 "workflow_dispatch",
-                dict(cancelled=False, event_name="workflow_dispatch", ref="refs/heads/main", gate_result="success"),
+                {
+                    "cancelled": False,
+                    "event_name": "workflow_dispatch",
+                    "ref": "refs/heads/main",
+                    "gate_result": "success",
+                },
             ),
-            ("schedule", dict(cancelled=False, event_name="schedule", ref="refs/heads/main", gate_result="success")),
-            ("tag push", dict(cancelled=False, event_name="push", ref="refs/tags/v1.0.0", gate_result="success")),
+            (
+                "schedule",
+                {"cancelled": False, "event_name": "schedule", "ref": "refs/heads/main", "gate_result": "success"},
+            ),
+            (
+                "tag push",
+                {"cancelled": False, "event_name": "push", "ref": "refs/tags/v1.0.0", "gate_result": "success"},
+            ),
             (
                 "other branch",
-                dict(cancelled=False, event_name="push", ref="refs/heads/WW-131-final-delivery", gate_result="success"),
+                {
+                    "cancelled": False,
+                    "event_name": "push",
+                    "ref": "refs/heads/WW-131-final-delivery",
+                    "gate_result": "success",
+                },
             ),
-            ("cancelled main", dict(cancelled=True, event_name="push", ref="refs/heads/main", gate_result="success")),
-            ("failed gate", dict(cancelled=False, event_name="push", ref="refs/heads/main", gate_result="failure")),
-            ("skipped gate", dict(cancelled=False, event_name="push", ref="refs/heads/main", gate_result="skipped")),
+            (
+                "cancelled main",
+                {"cancelled": True, "event_name": "push", "ref": "refs/heads/main", "gate_result": "success"},
+            ),
+            (
+                "failed gate",
+                {"cancelled": False, "event_name": "push", "ref": "refs/heads/main", "gate_result": "failure"},
+            ),
+            (
+                "skipped gate",
+                {"cancelled": False, "event_name": "push", "ref": "refs/heads/main", "gate_result": "skipped"},
+            ),
             (
                 "cancelled gate",
-                dict(cancelled=False, event_name="push", ref="refs/heads/main", gate_result="cancelled"),
+                {"cancelled": False, "event_name": "push", "ref": "refs/heads/main", "gate_result": "cancelled"},
             ),
         ]:
             with self.subTest(case=label):
@@ -122,10 +147,17 @@ class DeliveryTriggerTest(unittest.TestCase):
         self.assertIn("build-promotion-qual.sh", promote)
         self.assertNotIn("always()", promote)
 
-    def test_load_test_restricts_target_origin(self):
+    def test_load_test_restricts_target_origin_and_enforces_result_gate(self):
         self.assertIn("STAGING_URL", self.load_test)
         self.assertIn("DEMO_URL", self.load_test)
         self.assertIn("refusing to dispatch load or send credentials", self.load_test)
+        # B1: final gate step must run after artifact upload and propagate k6 / SLO failures.
+        upload_pos = self.load_test.find("actions/upload-artifact@")
+        gate_pos = self.load_test.find("check-load-result.py")
+        self.assertGreater(upload_pos, 0)
+        self.assertGreater(gate_pos, upload_pos)
+        self.assertIn("slo5-dashboards", self.load_test)
+        self.assertIn("deployed_release", self.load_test)
 
     def test_actionlint_declares_deti_vm_labels(self):
         for label in ("deti-vm", "staging", "demo"):

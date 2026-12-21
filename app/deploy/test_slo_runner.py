@@ -78,8 +78,9 @@ def valid_slo4(**over):
 def valid_slo5(**over):
     d = {
         "users": 25,
+        "exit_code": 0,
         "personal_dashboard": {"route": "/api/v1/me/mobility", "samples": 10, "p95_ms": 799},
-        "client_kpis": {"samples": 10, "p95_ms": 400},
+        "client_kpis": {"route": "/api/v1/business-kpis", "samples": 10, "p95_ms": 400},
         "environment": "reference",
     }
     d.update(over)
@@ -192,7 +193,23 @@ class SloRunnerRegressionTest(unittest.TestCase):
         self.assertEqual(slo.evaluate_slo4(valid_slo4())["status"], "PASS")
 
         self.assertEqual(
-            slo.evaluate_slo5({"users": 25, "client_kpis": {"samples": 10, "p95_ms": 100}})["status"], "NOT_RUN"
+            slo.evaluate_slo5(
+                {"users": 25, "exit_code": 0, "client_kpis": {"route": "/api/v1/business-kpis", "samples": 10, "p95_ms": 100}}
+            )["status"],
+            "NOT_RUN",
+        )
+        self.assertEqual(
+            slo.evaluate_slo5(
+                {"users": 25, "exit_code": 0, "personal_dashboard": {"route": "/api/v1/me/mobility", "samples": 10, "p95_ms": 100}}
+            )["status"],
+            "NOT_RUN",
+        )
+        self.assertEqual(slo.evaluate_slo5(valid_slo5(exit_code=99))["status"], "FAIL")
+        self.assertEqual(
+            slo.evaluate_slo5(
+                valid_slo5(client_kpis={"route": "/api/v1/dashboard/fleet", "samples": 10, "p95_ms": 100})
+            )["status"],
+            "FAIL",
         )
         self.assertEqual(
             slo.evaluate_slo5(

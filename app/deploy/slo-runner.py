@@ -60,6 +60,7 @@ THRESHOLDS = {
 }
 
 PERSONAL_DASHBOARD_ROUTES = {"/api/v1/me/mobility", "/api/v1/me/trips"}
+CLIENT_KPI_ROUTES = {"/api/v1/business-kpis"}
 PROTECTED_HEALTH_ENDPOINTS = {"/actuator/health", "internal-health-probe"}
 
 
@@ -108,7 +109,7 @@ def _parse_iso_ts(val: object) -> bool:
     if not isinstance(val, str) or not val.strip():
         return False
     try:
-        datetime.fromisoformat(val.replace("Z", "+00:00"))
+        datetime.fromisoformat(val)
         return True
     except ValueError:
         return False
@@ -193,10 +194,14 @@ def evaluate_slo1(data: dict | None, *, default_env: str = "unspecified") -> dic
             f"business_refusals ({refusals}) + technical_errors ({tech_errors})",
         )
     error_rate = tech_errors / total
+    created_ratio = created / total
+    refusal_ratio = refusals / total
     env = _env_value(data, default_env)
     details = {
         "p95_ms": p95,
         "tech_error_rate": round(error_rate, 6),
+        "created_ratio": round(created_ratio, 6),
+        "refusal_ratio": round(refusal_ratio, 6),
         "created_201": created,
         "business_refusals": refusals,
         "technical_errors": tech_errors,
@@ -237,8 +242,8 @@ def evaluate_slo2(data: dict | None, *, default_env: str = "unspecified") -> dic
 
     route = data.get("route")
     route_note = (
-        "WW-29 exposes GET /api/v1/availability; Product Spec §4.2 table still mentions "
-        "/vehicles (PO reconciliation pending)"
+        "Confirmed by PO on 2026-12-21: SLO2 measures GET /api/v1/availability "
+        "(300 ms p95 threshold unchanged; Product Spec Google Doc sync owned by PO)"
     )
     if route != "/api/v1/availability":
         return _verdict(
@@ -442,21 +447,41 @@ def evaluate_slo5(data: dict | None, *, default_env: str = "unspecified") -> dic
     if na:
         return na
 
-    errors: list[str] = []
-    users, err = _parse_int(data, "users", allow_zero=False)
-    if err:
-        errors.append(err)
+    # Propagate generator failure immediately so a failed or aborted k6 run never appears as NOT_RUN or PASS.
+    if "exit_code" in data and data["exit_code"] is not None:
+        exit_err = _validate_exit_code(data, required=True)
+        if exit_err:
+            return _verdict("FAIL", exit_err, {"environment": _env_value(data, default_env)})
+
     personal = data.get("personal_dashboard")
     kpis = data.get("client_kpis")
+    if not isinstance(personal, dict) and not isinstance(kpis, dict):
+        return _verdict(
+            "NOT_RUN",
+            "neither personal dashboard (GET /api/v1/me/mobility) nor client KPIs (GET /api/v1/business-kpis) measured",
+        )
     if not isinstance(personal, dict):
         return _verdict(
             "NOT_RUN",
-            "personal dashboard (WW-89: /api/v1/me/mobility or /api/v1/me/trips) not measured; "
+            "personal dashboard (WW-89: GET /api/v1/me/mobility) not measured; "
             "client KPIs alone cannot establish SLO5",
             {"client_kpis": kpis},
         )
     if not isinstance(kpis, dict):
-        return _verdict("NOT_RUN", "client KPIs (WW-90) not measured")
+        return _verdict(
+            "NOT_RUN",
+            "client KPIs (WW-90: GET /api/v1/business-kpis) not measured; "
+            "personal dashboard alone cannot establish SLO5",
+            {"personal_dashboard": personal},
+        )
+
+    errors: list[str] = []
+    users, err = _parse_int(data, "users", allow_zero=False)
+    if err:
+        errors.append(err)
+    err = _validate_exit_code(data, required=True)
+    if err:
+        errors.append(err)
     p_samples, err = _parse_int(personal, "samples", allow_zero=False)
     if err:
         errors.append(f"personal_dashboard.{err}")
@@ -471,6 +496,8 @@ def evaluate_slo5(data: dict | None, *, default_env: str = "unspecified") -> dic
     k_p95, err = _parse_num(kpis, "p95_ms")
     if err:
         errors.append(f"client_kpis.{err}")
+    if kpis.get("route") not in CLIENT_KPI_ROUTES:
+        errors.append(f"client_kpis.route must be one of {sorted(CLIENT_KPI_ROUTES)}")
     if errors:
         return _verdict("FAIL", "; ".join(errors))
 
@@ -595,7 +622,10 @@ def evaluate_slo7(data: dict | None, *, default_env: str = "unspecified") -> dic
         "retries": retries,
         "duplicates": duplicates,
         "source": data.get("source", "PaymentDuplicationIT"),
-        "overtime_status": data.get("overtime_status", "NOT_RUN (WW-118 PR #181 pending merge)"),
+        "overtime_status": data.get(
+            "overtime_status",
+            "covered by OvertimeDuplicationIT on main (WW-118 #181 merged)",
+        ),
         "environment": _env_value(data, default_env),
     }
     if retries < THRESHOLDS["SLO7"]["min_retries"]:
@@ -648,7 +678,7 @@ def evaluate_slo8(data: dict | None, *, default_env: str = "unspecified") -> dic
 
 def evaluate_all(payload: dict, *, mode: str = "exploratory") -> dict:
     if not isinstance(payload, dict):
-        raise ValueError("input payload must be a JSON object")
+        raise TypeError("input payload must be a JSON object")
     default_env = _env_value(payload, "unspecified")
     evaluators = {
         "SLO1": evaluate_slo1,

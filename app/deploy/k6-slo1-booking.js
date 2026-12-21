@@ -37,6 +37,8 @@ export const options = {
     'http_reqs{name:book}': ['count>0'],
     'http_reqs{name:search}': ['count>0'],
     booking_created_201: ['count>0'],
+    booking_business_refused: ['count>=0'],
+    booking_technical_errors: ['count>=0'],
     booking_body_valid: ['rate==1'],
     http_req_failed: ['rate<0.01'],
   },
