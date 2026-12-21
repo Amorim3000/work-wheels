@@ -144,7 +144,8 @@ function ConfirmAction({
       </h2>
       <p>{action.explain}</p>
       <div className="actions">
-        <button onClick={onConfirm} disabled={busy}>
+        {/* Retiring cannot be undone: its confirmation reads as destructive. */}
+        <button className={action.path === "retire" ? "danger" : undefined} onClick={onConfirm} disabled={busy}>
           {action.button}
         </button>
         <button type="button" className="secondary" onClick={onCancel} disabled={busy}>

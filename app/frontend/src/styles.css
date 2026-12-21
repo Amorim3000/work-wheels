@@ -2166,3 +2166,56 @@ form[aria-label="Register a hub"] > div {
   font-size: 0.8125rem;
   border-bottom: 1px solid var(--line);
 }
+
+/* ---- accounts (administration, fleet role changes) --------------------------------------------------------------- */
+/* A search over a list is a filter bar: the fields and the button on one line. */
+form[aria-label="Search accounts"],
+form[aria-label="Find a person"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2) var(--s3);
+  margin-bottom: var(--s4);
+}
+form[aria-label="Search accounts"] > label,
+form[aria-label="Find a person"] > label {
+  flex: 1 1 12rem;
+  max-width: 22rem;
+  margin: 0;
+}
+form[aria-label^="Roles of"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  margin-bottom: var(--s2);
+}
+form[aria-label^="Roles of"] > label {
+  margin: 0;
+  white-space: nowrap;
+}
+button.danger-text {
+  color: var(--danger);
+}
+button.danger-text:hover {
+  border-color: var(--danger-line);
+  background: var(--danger-bg);
+}
+nav[aria-label="Pages"],
+nav[aria-label="Result pages"] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s3);
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+nav[aria-label="Pages"] button,
+nav[aria-label="Result pages"] button {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+td.code {
+  white-space: nowrap;
+}

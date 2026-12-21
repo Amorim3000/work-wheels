@@ -283,12 +283,15 @@ function AccountActions({
               {role.replace("_", " ").toLowerCase()}
             </label>
           ))}
-          <button aria-disabled={busy}>Save roles</button>
+          <button className="secondary small" aria-disabled={busy}>
+            Save roles
+          </button>
         </form>
       )}
       {canDeactivate && active && !confirming && (
         <button
           type="button"
+          className="secondary small danger-text"
           aria-disabled={busy}
           aria-label={`Deactivate ${label}`}
           onClick={() => setConfirming(true)}
@@ -302,7 +305,7 @@ function AccountActions({
             Deactivate {label}? They lose access on their next request and their bookings without a trip are cancelled.
             The account and its history are kept.
           </p>
-          <button type="button" onClick={deactivate}>
+          <button type="button" className="danger" onClick={deactivate}>
             Confirm deactivation
           </button>
           {/* Focus moves into the dialog, on the choice that changes nothing. */}
