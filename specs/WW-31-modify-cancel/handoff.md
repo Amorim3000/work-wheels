@@ -35,7 +35,7 @@ The Jira issue was not read in these sessions (no Jira access); the sources were
 
 ## Integration into main (2026-12-21)
 
-PR #124 was approved by Afonso and merged into `WW-31-integration-base` on 2026-12-18, which never reached `main`. Its 17 commits were cherry-picked (`-x`, author kept) onto `main` `0127df3d`; the temporary composition merge `efc94ca0` was left out.
+PR #124 was approved by Afonso and merged into `WW-31-integration-base` on 2026-12-18, which never reached `main`. Its 17 commits were cherry-picked (`-x`, author kept) onto `main` `0127df3d`; the temporary composition merge `efc94ca0` was left out. `main` `b1a5d815` (WW-89, #177) was merged afterwards without conflicts.
 
 | Point | Resolution |
 |---|---|
