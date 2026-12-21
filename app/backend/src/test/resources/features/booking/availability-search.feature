@@ -3,6 +3,8 @@
 # the Product Owner; it is implemented behind that documented proposal.
 # Xray (WW-294): umbrella WW-44 split into one Test per criterion, WW-296 (AC1) to WW-301 (AC6); one
 # @TEST_ key per scenario, the preflight aggregates scenarios that share a key.
+# Eligibility (AC1) and the ten-minute turnaround (AC2) are asserted once, in availability.feature, which
+# also covers retired vehicles, other hubs and the booking outcome; they are not repeated here (WW-294).
 @REQ_WW-29
 Feature: Search available vehicles by hub, type and time (WW-29)
   As an employee
@@ -13,33 +15,6 @@ Feature: Search available vehicles by hub, type and time (WW-29)
     Given a WW-29 search organization with a hub and an employee
     And the department quota of the WW-29 organization is 5
     And the WW-29 search times start at now plus 2 hours
-
-  @AC1 @TEST_WW-296
-  Scenario: Only an active, eligible vehicle at the requested hub is listed with its battery
-    Given the WW-29 vehicle "A1" of type "ELECTRIC_BIKE" at the searched hub with fresh battery 80
-    And the WW-29 vehicle "A2" of type "ELECTRIC_BIKE" at the searched hub with fresh battery 80
-    And the WW-29 vehicle "A2" is inactive
-    And the WW-29 vehicle "A3" of type "ELECTRIC_BIKE" at the searched hub with fresh battery 80
-    And the WW-29 vehicle "A3" is in maintenance
-    And the WW-29 vehicle "C1" of type "CARGO_BIKE" at the searched hub with fresh battery 80
-    When I search availability for type "ELECTRIC_BIKE" at the base time plus 0 minutes for 60 minutes
-    Then the availability response status is 200
-    And the listed availability identifiers are exactly "A1"
-    And the availability vehicle "A1" shows battery 80
-    And the availability response reason is empty
-
-  @AC2 @TEST_WW-297
-  Scenario: Eleven oh nine is inside the turnaround and eleven ten is free
-    Given the WW-29 vehicle "B1" of type "ELECTRIC_BIKE" at the searched hub with fresh battery 80
-    And the WW-29 vehicle "B2" of type "ELECTRIC_BIKE" at another WW-29 hub with fresh battery 80
-    And the WW-29 employee books the searched hub type "ELECTRIC_BIKE" at the base time for 60 minutes
-    When I search availability for type "ELECTRIC_BIKE" at the base time plus 69 minutes for 30 minutes
-    Then the availability response status is 200
-    And the listed availability identifiers are none
-    And the availability response reason is "NO_VEHICLE_AVAILABLE"
-    And the availability next free start is the base time plus 70 minutes
-    When I search availability for type "ELECTRIC_BIKE" at the base time plus 70 minutes for 30 minutes
-    Then the listed availability identifiers are exactly "B1"
 
   @AC3 @pending_po @TEST_WW-298
   Scenario: Stale and never-reported batteries are unknown for later and refused for now
