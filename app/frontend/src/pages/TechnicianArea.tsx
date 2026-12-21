@@ -1,18 +1,12 @@
+import "./ops.css";
 import { MyTickets } from "./MyTickets";
 
-/** The title of an area that is one page (no side menu): what it is for, in one line. */
-function AreaHeader({ title, summary, narrow = false }: { title: string; summary: string; narrow?: boolean }) {
-  return (
-    <header className={narrow ? "section-head area-narrow" : "section-head"}>
-      <h1>{title}</h1>
-      <p className="muted">{summary}</p>
-    </header>
-  );
-}
-
+// One page: the work is a single queue, so a side menu would only hide it. The title names the task.
 export const TechnicianArea = () => (
   <>
-    <AreaHeader narrow title="Field service" summary="The maintenance and relocation tickets assigned to you." />
+    <header className="section-head area-narrow">
+      <h1>My tickets</h1>
+    </header>
     <MyTickets />
   </>
 );

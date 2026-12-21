@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { InfoTip } from "../InfoTip";
 import { useRead } from "./Dashboard";
 import {
   healthLabel,
@@ -32,17 +33,27 @@ export function TechnicalMetricsPanel() {
   const health = data?.platformHealth ? healthLabel(data.platformHealth) : null;
   return (
     <section className="panel technical-metrics" aria-label="Technical metrics">
-      <h2>Technical metrics</h2>
-      <label>
-        Period
-        <select value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
-          {Object.entries(PERIODS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="panel-head">
+        <h2>
+          <span className="label-row">
+            Technical metrics
+            <InfoTip label="About the technical metrics">
+              The error rate counts server errors (5xx) seen by the backend, not network failures seen by clients. The
+              latency figure is an aggregate and does not show per-endpoint service levels.
+            </InfoTip>
+          </span>
+        </h2>
+        <label className="period-field">
+          Period
+          <select value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
+            {Object.entries(PERIODS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <p role="status">{loading ? "Loading…" : data ? `Scope: ${scopeLabel(data.scope)}` : ""}</p>
       {error && (
         <p role="alert" className="error">
@@ -57,10 +68,6 @@ export function TechnicalMetricsPanel() {
           <Metric label="Telemetry lag (p95)" metric={data.telemetryLagP95} />
         </dl>
       )}
-      <p className="muted">
-        The error rate counts server errors (5xx) seen by the backend, not network failures seen by clients. The latency
-        figure is an aggregate and does not show per-endpoint service levels.
-      </p>
     </section>
   );
 }

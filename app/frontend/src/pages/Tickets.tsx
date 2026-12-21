@@ -1,6 +1,7 @@
 import { ListFilter, Pager, usePagedList } from "./paging";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
+import { InfoTip } from "../InfoTip";
 import {
   assigneeLabel,
   blockingDefault,
@@ -97,18 +98,6 @@ export function MaintenanceTickets() {
 
   return (
     <>
-      <section className="panel">
-        <OpenTicketForm
-          vehicles={vehicles}
-          categories={categories}
-          categoriesFailed={categoriesFailed}
-          vehiclesFailed={vehiclesFailed}
-          onChanged={reload}
-        />
-      </section>
-      <section className="panel">
-        <RelocationForm onChanged={reload} />
-      </section>
       <section className="panel" aria-labelledby="ticket-list-heading">
         <h2 id="ticket-list-heading">Open tickets</h2>
         <TicketList
@@ -119,6 +108,20 @@ export function MaintenanceTickets() {
           onChanged={reload}
         />
       </section>
+      <div className="split ops-forms">
+        <section className="panel">
+          <OpenTicketForm
+            vehicles={vehicles}
+            categories={categories}
+            categoriesFailed={categoriesFailed}
+            vehiclesFailed={vehiclesFailed}
+            onChanged={reload}
+          />
+        </section>
+        <section className="panel">
+          <RelocationForm onChanged={reload} />
+        </section>
+      </div>
     </>
   );
 }
@@ -243,18 +246,15 @@ function OpenTicketForm({
           </label>
         )}
       </div>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={blocking}
-          onChange={(e) => setBlockingChoice(e.target.checked)}
-          aria-describedby="blocking-hint"
-        />
-        Blocking
-      </label>
-      <p id="blocking-hint" className="muted hint">
-        A blocking ticket takes an available vehicle out of service until it is resolved.
-      </p>
+      <div className="label-row">
+        <label className="check">
+          <input type="checkbox" checked={blocking} onChange={(e) => setBlockingChoice(e.target.checked)} />
+          Blocking
+        </label>
+        <InfoTip label="About blocking tickets">
+          A blocking ticket takes an available vehicle out of service until it is resolved.
+        </InfoTip>
+      </div>
       <label>
         Description
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={2000} />

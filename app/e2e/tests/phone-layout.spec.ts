@@ -6,7 +6,7 @@ import { PERSONAS, type RoleName } from './support/env';
 // WW-241 (F-02 of EXP-I5-MAINT-02), WW-242 (O-01) and WW-243 (O-02): the areas on a 360 px phone. Found in the exploratory
 // session and reproduced by Nuno Costa on 2026-12-18. Layout only; the screens' behaviour is covered by their own specs.
 const PHONE = { width: 360, height: 740 };
-const FLEET_SECTIONS = ['Overview', 'Vehicles', 'Maintenance', 'Organizations', 'People'];
+const FLEET_SECTIONS = ['Overview', 'Vehicles', 'Maintenance', 'Organizations', 'Allocation', 'Hubs', 'People'];
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 const overflow = (page: Page) =>
@@ -27,7 +27,7 @@ async function vehicleWithTicket(request: any, token: string) {
 
 // WW-247: the allocation panel's actions share one row (when the width allows) and the note never sits under them.
 async function allocationPanelIsTidy(page: Page, oneRow: boolean) {
-  await page.goto('/app/fleet/organizations');
+  await page.goto('/app/fleet/allocation');
   const panel = page.getByRole('region', { name: 'Allocate vehicles' });
   const picker = panel.getByLabel('Client organization');
   await picker.selectOption({ index: 1 });
@@ -232,7 +232,7 @@ test.describe('between a phone and a tablet', () => {
       await manager.context.close();
       await page.setViewportSize({ width, height: 900 });
       await signInAs(page, 'FLEET_MANAGER');
-      for (const section of ['vehicles', 'maintenance', 'organizations', 'people']) {
+      for (const section of ['vehicles', 'tickets', 'organizations', 'allocation', 'hubs', 'people']) {
         await page.goto(`/app/fleet/${section}`);
         await page.waitForLoadState('networkidle');
         await expect(page.getByRole('main')).toBeVisible();

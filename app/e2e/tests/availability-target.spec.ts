@@ -6,7 +6,7 @@ import { asBearer, personaSession, signInAs } from './support/app';
 test('the fleet manager sees the 90 % default of a new client and changes its target', async ({ page }) => {
   const name = `E2E Target ${Date.now().toString(36)}`;
   await signInAs(page, 'FLEET_MANAGER');
-  await page.goto('/app/fleet/organizations');
+  await page.goto('/app/fleet/allocation');
   const create = page.getByRole('form', { name: 'Create organization' });
   await create.getByLabel('Name').fill(name);
   await create.getByRole('button', { name: 'Create' }).click();

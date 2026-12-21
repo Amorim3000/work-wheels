@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { api, ApiError } from "../api";
 import { useSession } from "../auth/session";
 import { useBusy } from "../useBusy";
+import { InfoTip } from "../InfoTip";
 
 // WW-86: the administrator's account list, deactivation and role change (contracts/admin-accounts.md). The list is one
 // backend query per page; Authentik is never asked per row.
@@ -138,7 +139,7 @@ export function AccountsPanel({ reloadKey }: { reloadKey?: number }) {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
 
   return (
-    <section className="panel" aria-label="Accounts">
+    <section className="panel ops-accounts" aria-label="Accounts">
       <h2>Accounts and invitations</h2>
       <form onSubmit={search} aria-label="Search accounts">
         <label>
@@ -379,14 +380,26 @@ export function RoleTargetsPanel() {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
 
   return (
-    <section className="panel" aria-label="Change roles">
+    <section className="panel ops-accounts" aria-label="Change roles">
       <h2>Change someone's roles</h2>
-      <p className="muted">Find the person by name or e-mail (at least 3 characters).</p>
       <form onSubmit={search} aria-label="Find a person">
-        <label>
-          Name or e-mail of the person
-          <input value={query} onChange={(e) => setQuery(e.target.value)} required minLength={3} maxLength={200} />
-        </label>
+        <div className="field">
+          <div className="label-row">
+            <label htmlFor="role-target-query">Name or e-mail of the person</label>
+            <InfoTip id="role-target-tip" label="About the search">
+              Type at least 3 characters of the name or e-mail.
+            </InfoTip>
+          </div>
+          <input
+            id="role-target-query"
+            aria-describedby="role-target-tip"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            required
+            minLength={3}
+            maxLength={200}
+          />
+        </div>
         <button>Find</button>
       </form>
       {error && (

@@ -1,5 +1,6 @@
 import { ListFilter, Pager, usePagedList } from "./paging";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { InfoTip } from "../InfoTip";
 import { api, ApiError, type FieldError } from "../api";
 
 // Fleet inventory (US05 / WW-25): Fleet Managers register, edit and list vehicles; Client Managers only list the vehicles
@@ -581,7 +582,15 @@ export function VehicleInventory({
       )}
       <section className="panel" aria-label="Vehicles">
         <div className="panel-head">
-          <h2>Inventory{vehicles ? ` (${vehicles.length})` : ""}</h2>
+          <div className="head-title">
+            <h2>Inventory{vehicles ? ` (${vehicles.length})` : ""}</h2>
+            {canManage && (
+              <InfoTip label="About new vehicles">
+                New vehicles are registered inactive. Activate them when they are ready, and allocate them to client
+                organizations in Allocation.
+              </InfoTip>
+            )}
+          </div>
           {canManage && !registering && (
             <button
               onClick={() => {
@@ -621,12 +630,6 @@ export function VehicleInventory({
             }}
             editLocked={isSaving}
           />
-        )}
-        {canManage && (
-          <p className="muted">
-            New vehicles are registered inactive. Activate them when they are ready, and allocate them to client
-            organizations in Organizations.
-          </p>
         )}
       </section>
       {canManage && pending && (

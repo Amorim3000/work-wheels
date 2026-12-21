@@ -5,7 +5,7 @@ import { asBearer, personaSession, signInAs } from './support/app';
 test('the fleet manager registers a hub, sees refusals as alerts and changes its capacity', async ({ page }) => {
   const name = `E2E Hub ${Date.now().toString(36)}`;
   await signInAs(page, 'FLEET_MANAGER');
-  await page.goto('/app/fleet/organizations');
+  await page.goto('/app/fleet/hubs');
   const form = page.getByRole('form', { name: 'Register a hub' });
 
   // Every invalid field is reported at once, in an alert, and the inputs are marked.

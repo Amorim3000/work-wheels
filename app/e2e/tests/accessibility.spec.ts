@@ -30,7 +30,15 @@ test('the account list and its confirmation dialog have no automatically detecta
 test('the client manager area has no automatically detectable barriers', async ({ page }) => {
   await signInAs(page, 'CLIENT_MANAGER');
   await page.goto('/app/client');
+  await expect(page.getByRole('region', { name: 'Department usage' })).toBeVisible();
+  await accessible(page);
+  await page.goto('/app/client/departments');
   await expect(page.getByRole('region', { name: 'Departments' })).toBeVisible();
+  await accessible(page);
+  await page.goto('/app/client/members');
+  await expect(page.getByRole('region', { name: 'Members' })).toBeVisible();
+  await accessible(page);
+  await page.goto('/app/client/rules');
   await expect(page.getByRole('form', { name: 'Rules of use' })).toBeVisible();
   await accessible(page);
 });

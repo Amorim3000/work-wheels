@@ -1,3 +1,4 @@
+import { InfoTip } from "../InfoTip";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 
@@ -85,10 +86,14 @@ export function AvailabilityTargetPanel({ orgs, selected }: { orgs: Org[]; selec
   if (!organization) return null;
   return (
     <section className="panel" aria-label="Availability target">
-      <h2>Availability target</h2>
-      <p className="muted">
-        The availability the contract with {organization.name} promises. Empty means no target is configured.
-      </p>
+      <h2>
+        <span className="label-row">
+          Availability target
+          <InfoTip label="About the availability target">
+            The availability the contract with {organization.name} promises. Empty means no target is configured.
+          </InfoTip>
+        </span>
+      </h2>
       {target && (
         <p>
           Current: <strong>{targetText(target.targetPercent)}</strong>

@@ -17,7 +17,7 @@ test('the fleet manager sets up a new client organization and allocates vehicles
   }
   await operator.context.close();
   await signInAs(page, 'FLEET_MANAGER');
-  await page.goto('/app/fleet/organizations');
+  await page.goto('/app/fleet/allocation');
   const create = page.getByRole('form', { name: 'Create organization' });
   await create.getByLabel('Name').fill(name);
   await create.getByRole('button', { name: 'Create' }).click();
@@ -45,7 +45,7 @@ test('the fleet manager sets up a new client organization and allocates vehicles
   await expect(hub.getByRole('status')).toContainText('Main');
 
   // Keyboard only from the count to the submission.
-  await page.goto('/app/fleet/organizations');
+  await page.goto('/app/fleet/allocation');
   await panel.getByLabel('Client organization').selectOption({ label: name });
   await expect(panel).toContainText('200 in 1 hub');
   await count.fill('1');
