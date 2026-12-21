@@ -7,7 +7,7 @@ Jira is the canonical backlog for the TQS course. Each story should have a Jira 
 1. Create the Jira story (or link the existing Jira story) and add its key to the GitHub issue.
 2. Rename development branches to `<JIRA-KEY>-short-description`; include the key in commits and PR title.
 3. Create Xray Tests from accepted Gherkin scenarios and link them to the Jira story.
-4. Run Cucumber and JUnit in CI and keep both reports as artifacts. JUnit is CI evidence only and is **never** imported into Xray (it creates new Tests). Xray receives only the Cucumber JSON of a successful `push` run on `main`, through `.github/workflows/xray-import.yml`, whose preflight (`.github/scripts/xray-preflight.py`) rejects any scenario that does not map to exactly one existing `@TEST_` key.
+4. Run Cucumber and JUnit in CI and keep both reports as artifacts. JUnit is CI evidence only and is **never** imported into Xray (it creates new Tests). Xray receives only the Cucumber JSON of a successful `push` run on `main`, through `.github/workflows/xray-import.yml`, whose preflight (`.github/scripts/xray-preflight.py`) rejects any scenario that does not map to exactly one existing `@TEST_` key. The generated [traceability matrix and dashboard](../qa/traceability-matrix.md) (built from these tags by `.github/scripts/traceability-matrix.py`) shows story, criterion, Test, scenarios and result.
    Three steps are separate and each needs its own evidence (QA Manual §2.3, D07): the import succeeded; the Test Run outcomes were read back in Xray; the Tests belong to the iteration's Test Plan. Remaining automation and readback: WW-76.
 5. Record the Xray Test Execution links in the PR and QA Manual compliance matrix.
 

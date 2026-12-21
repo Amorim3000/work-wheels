@@ -50,3 +50,18 @@ Not automated: the full PICT matrix, designed scenarios beyond these (the 85-sce
 - Q12 (PO, 21 Dec): with the start unchanged, shortening is checked by `theFiveMinuteLeadAppliesToAMovedStartOnly` and lengthening by the new `anUnchangedStartCanBeLengthenedInsideTheFiveMinuteLead`. Negative control: when the lead check also runs for an unchanged start, that test fails with 422 instead of 200.
 - Local Cucumber run of the three booking features: 39 scenarios, 0 failures. `xray-preflight.py` on that report: exit 0, 12 Tests mapped. This is a local run with a dummy run identity: no Xray import was done and no Test Run result is claimed. The import runs only from a push run on `main` (D07).
 
+
+## The seven JUnit-only Tests: why they stay NOT_RUN for now (WW-294, 21 Dec 2026, AI-assisted, to be decided by the PO and QA)
+
+JUnit is never imported (it would create new Tests), so only a Gherkin scenario under the Test's key can move a Test from NOT_RUN. A scenario that covers only part of a Test must not give it a PASS, so nothing was added without a decision. Per Test:
+
+| Test | Can Gherkin carry it? | What is missing |
+|---|---|---|
+| WW-292 quota overflow on a change | Yes, one criterion | a step that moves the start of a booking, plus a second department booking. Best first candidate. |
+| WW-288 horizon, invalid input, unchanged-start lengthening | Only after a split | three criteria under one key: a scenario for one of them would turn the whole Test PASSED. |
+| WW-284 overlap and turnaround refusal or swap | Only after a split | the refusal is expressible; atomic swap is asserted by property and concurrency tests. |
+| WW-282 deactivation or role removal cancels bookings | No | it is a port from the iam module; WW-93 covers the admin side. |
+| WW-289, WW-293 races and concurrency pairs | No | a race cannot be asserted deterministically in Gherkin; `ChangeCancelConcurrencyIT` is the right level. |
+| WW-290 pending deposit reconciliation | Later | needs the Stripe stub steps of WW-87. |
+
+Decision for the PO (Q: "Gherkin or another record?"): Gherkin for WW-292 now and for WW-288 and WW-284 after Nuno splits them; the rest stay NOT_RUN with this reason, or get a human-entered manual execution with evidence. Not checked: whether Xray accepts a Cucumber import on a Test of another Test Type (the type is not readable through the Jira API); Nuno should open one Test in Xray before the first import. The generated traceability matrix (MkDocs page `qa/traceability-matrix.md`, built in CI) lists these Tests as NOT_RUN with a link here.
