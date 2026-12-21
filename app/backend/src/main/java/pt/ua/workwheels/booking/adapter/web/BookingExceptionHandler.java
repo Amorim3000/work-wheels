@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import pt.ua.workwheels.api.Problems;
 import pt.ua.workwheels.booking.application.BookingNotFoundException;
 import pt.ua.workwheels.booking.application.BookingRefusalException;
+import pt.ua.workwheels.booking.application.BookingStateException;
 import pt.ua.workwheels.booking.application.BookingValidationException;
 import pt.ua.workwheels.booking.application.IdempotencyKeyReusedException;
 import pt.ua.workwheels.organization.api.AccountDeactivatedException;
@@ -54,6 +55,15 @@ public class BookingExceptionHandler {
     public ResponseEntity<ProblemDetail> refusal(BookingRefusalException ex) {
         ProblemDetail detail = Problems.of(HttpStatus.CONFLICT, ex.code().name(), ex.getMessage());
         detail.setProperty("alternatives", ex.alternatives());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(detail);
+    }
+
+    @ExceptionHandler(BookingStateException.class)
+    public ResponseEntity<ProblemDetail> state(BookingStateException ex) {
+        ProblemDetail detail = Problems.of(HttpStatus.CONFLICT, ex.code(), ex.getMessage());
+        if (ex.tripId() != null) {
+            detail.setProperty("tripId", ex.tripId());
+        }
         return ResponseEntity.status(HttpStatus.CONFLICT).body(detail);
     }
 

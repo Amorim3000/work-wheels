@@ -93,14 +93,27 @@ public class AvailabilityService {
             BookingInterval blockedInterval,
             Instant start,
             boolean loadTelemetry) {
+        return toVehicleFacts(
+                organizationId, candidates, blockedInterval, start, loadTelemetry, null);
+    }
+
+    /** The same facts without one booking: a change never conflicts with its own old interval. */
+    public List<Availability.VehicleFacts> toVehicleFacts(
+            UUID organizationId,
+            List<CandidateVehicle> candidates,
+            BookingInterval blockedInterval,
+            Instant start,
+            boolean loadTelemetry,
+            UUID excludedBookingId) {
         if (candidates.isEmpty()) {
             return List.of();
         }
         List<UUID> ids = candidates.stream().map(CandidateVehicle::id).toList();
         Map<UUID, List<BookingInterval>> overlaps =
-                repository.overlappingBlockedByVehicle(organizationId, ids, blockedInterval);
+                repository.overlappingBlockedByVehicle(
+                        organizationId, ids, blockedInterval, excludedBookingId);
         Map<UUID, Availability.PreviousBookingFacts> previousBookings =
-                repository.previousBookingByVehicle(organizationId, ids, start);
+                repository.previousBookingByVehicle(organizationId, ids, start, excludedBookingId);
         Map<UUID, LatestTelemetry> telByVehicle =
                 loadTelemetry ? telemetry.findByVehicleIds(ids) : Map.of();
 

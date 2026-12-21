@@ -201,6 +201,11 @@ final class RouteRegistry {
                     route("GET", "/api/v1/bookings", EMPLOYEE),
                     route("GET", "/api/v1/bookings/{id}", EMPLOYEE)
                             .answers(404, "BOOKING_NOT_FOUND"),
+                    // WW-31 bookings-change-cancel-rest.md: the owner of the booking
+                    route("PATCH", "/api/v1/bookings/{id}", EMPLOYEE)
+                            .answers(422, "VALIDATION_FAILED"),
+                    route("POST", "/api/v1/bookings/{id}/cancel", EMPLOYEE)
+                            .answers(404, "BOOKING_NOT_FOUND"),
                     // WW-87/WW-88 trip-start-api.md, trip-lifecycle.md: the employee's own trips
                     route("POST", "/api/v1/bookings/{bookingId}/trip", EMPLOYEE)
                             .answers(404, "BOOKING_NOT_FOUND"),

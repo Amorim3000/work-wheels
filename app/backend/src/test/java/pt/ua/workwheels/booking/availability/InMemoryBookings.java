@@ -16,6 +16,7 @@ import pt.ua.workwheels.booking.domain.Availability;
 import pt.ua.workwheels.booking.domain.Booking;
 import pt.ua.workwheels.booking.domain.BookingInterval;
 import pt.ua.workwheels.booking.domain.BookingStatus;
+import pt.ua.workwheels.booking.domain.CancelReason;
 import pt.ua.workwheels.fleet.api.CandidateVehicle;
 
 /**
@@ -49,7 +50,17 @@ class InMemoryBookings implements BookingStore {
     @Override
     public Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
             UUID organizationId, List<UUID> vehicleIds, BookingInterval blocked) {
+        return overlappingBlockedByVehicle(organizationId, vehicleIds, blocked, null);
+    }
+
+    @Override
+    public Map<UUID, List<BookingInterval>> overlappingBlockedByVehicle(
+            UUID organizationId,
+            List<UUID> vehicleIds,
+            BookingInterval blocked,
+            UUID excludedBookingId) {
         return blocking(organizationId)
+                .filter(b -> !b.id().equals(excludedBookingId))
                 .filter(b -> vehicleIds.contains(b.vehicleId()))
                 .filter(b -> meets(b.startAt(), b.blockedUntil(), blocked))
                 .collect(
@@ -63,7 +74,14 @@ class InMemoryBookings implements BookingStore {
     @Override
     public Map<UUID, Availability.PreviousBookingFacts> previousBookingByVehicle(
             UUID organizationId, List<UUID> vehicleIds, Instant start) {
+        return previousBookingByVehicle(organizationId, vehicleIds, start, null);
+    }
+
+    @Override
+    public Map<UUID, Availability.PreviousBookingFacts> previousBookingByVehicle(
+            UUID organizationId, List<UUID> vehicleIds, Instant start, UUID excludedBookingId) {
         return blocking(organizationId)
+                .filter(b -> !b.id().equals(excludedBookingId))
                 .filter(b -> vehicleIds.contains(b.vehicleId()))
                 .filter(b -> !b.blockedUntil().isAfter(start))
                 .collect(
@@ -78,7 +96,14 @@ class InMemoryBookings implements BookingStore {
     @Override
     public List<BookingInterval> overlappingQuotaIntervals(
             UUID organizationId, UUID departmentId, BookingInterval usage) {
+        return overlappingQuotaIntervals(organizationId, departmentId, usage, null);
+    }
+
+    @Override
+    public List<BookingInterval> overlappingQuotaIntervals(
+            UUID organizationId, UUID departmentId, BookingInterval usage, UUID excludedBookingId) {
         return blocking(organizationId)
+                .filter(b -> !b.id().equals(excludedBookingId))
                 .filter(b -> b.departmentId().equals(departmentId))
                 .filter(b -> meets(b.startAt(), b.quotaEnd(), usage))
                 .map(b -> BookingInterval.of(b.startAt(), b.quotaEnd()))
@@ -198,7 +223,22 @@ class InMemoryBookings implements BookingStore {
     }
 
     @Override
-    public int cancelConfirmed(UUID bookingId, Instant now) {
+    public int cancelConfirmed(UUID bookingId, CancelReason reason, Instant now) {
+        throw unused();
+    }
+
+    @Override
+    public boolean hasOpenConfirmedBooking(UUID vehicleId, Instant now) {
+        throw unused();
+    }
+
+    @Override
+    public Optional<Booking> lockByIdForOwner(UUID id, String subject) {
+        throw unused();
+    }
+
+    @Override
+    public boolean rescheduleWithSavepoint(Booking changed) {
         throw unused();
     }
 
