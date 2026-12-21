@@ -14,7 +14,12 @@ SCHEMA_VERSION = 1
 
 
 class Fleet:
-    """Deterministic for a given seed: same seed, same battery curve and fault timing."""
+    """Deterministic for a given seed: same seed, same battery curve and fault timing.
+
+    recharge_below: when a battery would fall to this level or lower, the vehicle is recharged to start_battery, so a
+    long-running demo never runs out of usable vehicles (WW-309). None keeps the old drain-to-zero curve. The
+    low-battery vehicle (low_battery_start) is never recharged, so the WW-28 low-battery demo still works.
+    """
 
     def __init__(
         self,
@@ -27,12 +32,17 @@ class Fleet:
         fault_vehicle="bike-001",
         hub_position=(40.6303, -8.6575),
         gps=True,
+        recharge_below=None,
     ):
         self.rng = random.Random(seed)
         self.ids = [f"bike-{i:03d}" for i in range(1, count + 1)]
+        self.start_battery = start_battery
         self.batteries = {vehicle: start_battery for vehicle in self.ids}
+        self.never_recharged = set()
         if low_battery_start is not None:
             self.batteries[self.ids[0]] = low_battery_start
+            self.never_recharged.add(self.ids[0])
+        self.recharge_below = recharge_below
         self.fault_at = fault_at
         self.fault_code = fault_code
         self.fault_vehicle = fault_vehicle
@@ -53,6 +63,12 @@ class Fleet:
         messages = []
         for vehicle in self.ids:
             self.batteries[vehicle] = max(0, self.batteries[vehicle] - self.rng.choice((0, 0, 1)))
+            if (
+                self.recharge_below is not None
+                and vehicle not in self.never_recharged
+                and self.batteries[vehicle] <= self.recharge_below
+            ):
+                self.batteries[vehicle] = self.start_battery
             faulty = self.fault_at is not None and vehicle == self.fault_vehicle and self.ticks >= self.fault_at
             payload = {
                 "schema_version": SCHEMA_VERSION,
@@ -85,6 +101,7 @@ def fleet_from_env():
         fault_vehicle=os.getenv("FAULT_VEHICLE", "bike-001"),
         hub_position=(float(os.getenv("HUB_LATITUDE", "40.6303")), float(os.getenv("HUB_LONGITUDE", "-8.6575"))),
         gps=os.getenv("GPS", "1") != "0",
+        recharge_below=_optional_int("RECHARGE_BELOW"),
     )
 
 
