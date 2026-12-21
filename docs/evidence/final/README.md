@@ -33,7 +33,7 @@ Five consecutive automatic CD runs succeeded on `main` via self-hosted runner `d
 | --- | --- | --- | --- |
 | Backend unit (Surefire, Docker-free guard) | **1,478** tests (123 files, 0 fail, 0 skip) | PASS (CI) | [Run 50886810905](https://github.com/Amorim3000/work-wheels/actions/runs/50886810905) |
 | Backend integration (Failsafe + Testcontainers) | **3,879** tests (112 files, 0 fail, 0 skip; **5,357 total**) | PASS (CI) | [Run 50886810905](https://github.com/Amorim3000/work-wheels/actions/runs/50886810905) |
-| Cucumber BDD | **603/603** scenarios (27 `.feature` files, **154** distinct Xray keys) | PASS (CI) | [Run 50886810905](https://github.com/Amorim3000/work-wheels/actions/runs/50886810905) |
+| Cucumber BDD | **603/603** scenarios (27 `.feature` files, **129** distinct `@TEST_` keys + 25 `@REQ_` story keys; 11 scenarios still `@TEST_pending`, keyed by PR #193 → 148 Test keys) | PASS (CI) | [Run 50886810905](https://github.com/Amorim3000/work-wheels/actions/runs/50886810905) |
 | JaCoCo coverage | Line **96.0%** (`10,767/11,211`) | PASS (CI) | Quality Passport `50886810905` |
 | SonarCloud Quality Gate | **PASSED** (`SonarQube quality gate` aggregate required) | PASS (CI) | [Run 50886810905](https://github.com/Amorim3000/work-wheels/actions/runs/50886810905) · [SonarCloud](https://sonarcloud.io/project/overview?id=Amorim3000_work-wheels) |
 | Dependency scan (`Q3`) | Trivy FS + CycloneDX Maven SBOM; `.trivyignore.yaml` empty | PASS (CI) | [Run 50886810905](https://github.com/Amorim3000/work-wheels/actions/runs/50886810905) |
@@ -42,7 +42,7 @@ Five consecutive automatic CD runs succeeded on `main` via self-hosted runner `d
 | Accessibility (`T8`) | **22** Playwright specs invoke `AxeBuilder` (`@axe-core/playwright`) | PASS (auto) | `app/e2e/tests/*.spec.ts` (manual WCAG pending) |
 | PICT pairwise (`T7`) & jqwik | **9** `.pict` models (`BookingPictApiIT` 6/6) · **9** `@Property` classes | PASS (CI) | [Run 50886810905](https://github.com/Amorim3000/work-wheels/actions/runs/50886810905) |
 | Key SLO ITs (not remote load) | `BookingConcurrencyIT` **5/5** (`75.6s`) · `PaymentDuplicationIT` **17/17** (`322.7s`) · `OvertimeDuplicationIT` **2/2** (`260.7s`) · `StripeClientTest` **9/9** (`0.3s`) | PASS (CI IT/UT) | [Run 50886810905](https://github.com/Amorim3000/work-wheels/actions/runs/50886810905) |
-| Xray import (`PM5`) | Last green import 18 Dec (`WW-178`, `WW-193`, `WW-245`); PR #193 adds WW-29/WW-31 keys | PASS (18 Dec) / re-import pending | [Xray run 50332295195](https://github.com/Amorim3000/work-wheels/actions/runs/50332295195) |
+| Xray import (`PM5`) | Last green import 18 Dec (`WW-178`, `WW-193`, `WW-245`); PR #193 adds WW-29/WW-31 keys; WW-130 holds 147 Tests and Test Execution WW-308 (readback [run 50885367258](https://github.com/Amorim3000/work-wheels/actions/runs/50885367258), 21 Dec); final import on the release candidate pending | PASS (18 Dec) / re-import pending | [Xray run 50332295195](https://github.com/Amorim3000/work-wheels/actions/runs/50332295195) |
 
 ## 3. Live Observability & Staging-Only Broker Drill (`D6`)
 
