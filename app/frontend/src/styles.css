@@ -225,7 +225,8 @@ select {
 }
 input::placeholder,
 textarea::placeholder {
-  color: var(--faint);
+  /* Placeholder text is still text: --muted keeps 4.5:1 on white (--faint is for borders and icons). */
+  color: var(--muted);
 }
 input:disabled,
 select:disabled,
@@ -417,6 +418,11 @@ button[aria-disabled="true"] {
 }
 button[aria-disabled="true"] {
   cursor: progress;
+}
+/* The button keeps the keyboard focus while its request runs: its focus stays visible. */
+button[aria-disabled="true"]:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 button svg {
   flex: none;
@@ -982,7 +988,7 @@ p[role="status"]:empty {
 /* Two related panels side by side when there is room; one column otherwise. */
 .split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: var(--s4);
   align-items: start;
 }
@@ -2310,5 +2316,15 @@ p.ok::before {
 @media (max-width: 520px) {
   .stats > div:last-child:nth-child(odd) {
     grid-column: 1 / -1;
+  }
+}
+
+/* A panel scrolled into view (Continue to booking) starts below the sticky bar, which is two rows on a phone. */
+.panel {
+  scroll-margin-top: 5rem;
+}
+@media (max-width: 520px) {
+  .panel {
+    scroll-margin-top: 8rem;
   }
 }
