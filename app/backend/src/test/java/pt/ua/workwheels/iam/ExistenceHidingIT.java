@@ -34,6 +34,7 @@ class ExistenceHidingIT extends RunningServer {
     private UUID ticketB;
     private UUID bookingB;
     private UUID tripB;
+    private UUID alertB;
 
     @BeforeAll
     void resourcesOfBothOrganizations() {
@@ -50,6 +51,7 @@ class ExistenceHidingIT extends RunningServer {
         ticketB = UUID.randomUUID();
         bookingB = UUID.randomUUID();
         tripB = UUID.randomUUID();
+        alertB = UUID.randomUUID();
         Instant start = Instant.now().plus(Duration.ofDays(1));
         Instant end = start.plus(Duration.ofMinutes(30));
         db.system(() -> {
@@ -74,11 +76,24 @@ class ExistenceHidingIT extends RunningServer {
                             Timestamp.from(end.plus(Duration.ofMinutes(10))),
                             Timestamp.from(start.plus(Duration.ofMinutes(15))))
                     .update();
+            // WW-28 AC6: an alert about B's vehicle (operator-only route)
+            jdbc.sql(
+                            "INSERT INTO telemetry_alert (id, vehicle_id, kind, observed_at, detail, raised_at)"
+                                    + " VALUES (?, ?, 'BATTERY_DROP', now(), 'Hidden alert', now())")
+                    .params(alertB, vehicleB)
+                    .update();
             // WW-87/WW-88: a trip of B, for the routes that take a trip id
             return jdbc.sql(
                             "INSERT INTO trip (id, organization_id, booking_id, subject, department_id, vehicle_id, status, start_requested_at, actual_start, planned_end, start_hub_id, version)"
                                     + " VALUES (?, ?, ?, ?, ?, ?, 'IN_PROGRESS', now(), now(), now() + interval '30 minutes', ?, 0)")
-                    .params(tripB, orgB.id(), bookingB, memberB, orgB.defaultDepartment(), vehicleB, hubB)
+                    .params(
+                            tripB,
+                            orgB.id(),
+                            bookingB,
+                            memberB,
+                            orgB.defaultDepartment(),
+                            vehicleB,
+                            hubB)
                     .update();
         });
     }
@@ -108,6 +123,9 @@ class ExistenceHidingIT extends RunningServer {
         if (route.pattern().startsWith("/api/v1/trips/")) {
             return tripB.toString();
         }
+        if (route.pattern().startsWith("/api/v1/telemetry-alerts/")) {
+            return alertB.toString();
+        }
         if (route.pattern().contains("{subject}")) {
             return memberB;
         }
@@ -130,6 +148,7 @@ class ExistenceHidingIT extends RunningServer {
     private static final Map<String, String> VALID_BODIES =
             Map.of(
                     "PUT /api/v1/hubs/{hubId}/rule-capacity", "{\"ruleCapacity\":3}",
+                    "POST /api/v1/trips/{tripId}/recovery", "{\"faultConfirmed\":false}",
                     "PUT /api/v1/departments/{departmentId}/quota", "{\"quota\":1}",
                     "PUT /api/v1/departments/{departmentId}/vehicle-types", "{\"restricted\":[]}",
                     "PUT /api/v1/organizations/{organizationId}/rules",

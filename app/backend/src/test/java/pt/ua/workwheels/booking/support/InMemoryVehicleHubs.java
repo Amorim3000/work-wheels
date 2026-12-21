@@ -89,6 +89,26 @@ public final class InMemoryVehicleHubs implements VehicleHubs {
     }
 
     @Override
+    public ReservationOutcome recoverFromTrip(UUID vehicleId, UUID organizationId) {
+        State current = vehicles.get(vehicleId);
+        if (current == null) return ReservationOutcome.VEHICLE_NOT_FOUND;
+        if (!organizationId.equals(current.organizationId()) || current.hubId() != null)
+            return ReservationOutcome.NOT_APPLICABLE;
+        if ("MAINTENANCE".equals(current.status())) return ReservationOutcome.UNCHANGED;
+        if (!"IN_USE".equals(current.status())) return ReservationOutcome.NOT_APPLICABLE;
+        vehicles.put(
+                vehicleId,
+                new State(
+                        current.organizationId(),
+                        null,
+                        null,
+                        current.name(),
+                        "MAINTENANCE",
+                        current.active()));
+        return ReservationOutcome.APPLIED;
+    }
+
+    @Override
     public ReturnResult parkAtReturn(
             UUID vehicleId, UUID hubId, BooleanSupplier blockedWhileVehicleLocked) {
         State current = vehicles.get(vehicleId);

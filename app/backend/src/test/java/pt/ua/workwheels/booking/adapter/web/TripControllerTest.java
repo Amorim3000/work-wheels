@@ -27,6 +27,7 @@ class TripControllerTest {
                         mock(TripReadService.class),
                         mock(EndTripService.class),
                         create,
+                        mock(pt.ua.workwheels.booking.application.TripRecoveryService.class),
                         Clock.systemUTC());
 
         assertThrows(

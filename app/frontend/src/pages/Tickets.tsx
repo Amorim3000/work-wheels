@@ -16,6 +16,7 @@ import {
   technicianLabel,
   ticketErrorMessage,
 } from "./ticketFormat";
+import { RecoveryClose, recoveryTripId } from "./recoveryClosure";
 import { RelocationForm, relocationLocation, routeText, useRelocations, type Relocation } from "./relocation";
 
 interface Ticket {
@@ -34,6 +35,8 @@ interface Ticket {
   nearDeadline: boolean | null;
   version: number;
   outcome?: string;
+  /** WW-118: the overdue trip of a recovery ticket opened by the overdue job. */
+  tripId?: string | null;
 }
 interface Vehicle {
   id: string;
@@ -368,6 +371,7 @@ function TicketRow({
   const [assigning, setAssigning] = useState(false);
   const assignable = ticket.status === "OPEN" || ticket.status === "ASSIGNED";
   const name = rowName(ticket.vehicleIdentifier ?? ticket.vehicleId, ticket.kind, ticket.faultCategory);
+  const overdueTrip = recoveryTripId(ticket.kind, ticket.tripId);
 
   async function assign() {
     if (assigning) return;
@@ -409,6 +413,13 @@ function TicketRow({
             <br />
             {relocationLocation(relocation)}
           </div>
+        )}
+        {overdueTrip && (
+          <RecoveryClose
+            tripId={overdueTrip}
+            vehicleName={ticket.vehicleIdentifier ?? ticket.vehicleId}
+            onClosed={onChanged}
+          />
         )}
       </td>
       <td role="cell" data-label="Status">

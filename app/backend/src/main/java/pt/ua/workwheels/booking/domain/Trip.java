@@ -246,7 +246,11 @@ public record Trip(
                 version + 1);
     }
 
-    public Trip closeAfterRecovery() {
+    /**
+     * WW-118 FR-006: the operator closes an overdue trip; the closing instant is its actual end
+     * (Francisco, point 3), so the overtime and the history have an end.
+     */
+    public Trip closeAfterRecovery(Instant closedAt) {
         if (status == TripStatus.RECOVERED) return this;
         if (status != TripStatus.OVERDUE) throw new IllegalStateException("trip is not overdue");
         return new Trip(
@@ -262,7 +266,7 @@ public record Trip(
                 actualStart,
                 plannedEnd,
                 startHubId,
-                actualEnd,
+                closedAt,
                 endHubId,
                 fullHubExtensionAt,
                 overdueExtensionUsed,

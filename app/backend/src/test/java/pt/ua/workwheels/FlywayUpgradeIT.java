@@ -104,7 +104,7 @@ class FlywayUpgradeIT {
     void cleanDatabaseMigratesToTheLatestVersion() {
         var result = flyway("clean_boot", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(28);
+        assertThat(result.migrationsExecuted).isEqualTo(30);
     }
 
     @Test
@@ -112,9 +112,30 @@ class FlywayUpgradeIT {
         assertThat(flyway("gps_upgrade", "26").migrate().migrationsExecuted).isEqualTo(26);
         var result = flyway("gps_upgrade", "latest").migrate();
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(2); // V27, V28
-        assertThat(scalar("gps_upgrade", "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'gps_upgrade' AND table_name = 'vehicle_telemetry_state' AND column_name IN ('latitude', 'longitude', 'position_since')"))
+        assertThat(result.migrationsExecuted).isEqualTo(4); // V27 to V30
+        assertThat(
+                        scalar(
+                                "gps_upgrade",
+                                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'gps_upgrade' AND table_name = 'vehicle_telemetry_state' AND column_name IN ('latitude', 'longitude', 'position_since')"))
                 .isEqualTo("3");
+    }
+
+    /** WW-118: S on the trip, the recovery ticket's trip, and one deposit outcome per trip. */
+    @Test
+    void overdueRecoveryMigrationUpgradesTheV27Schema() throws Exception {
+        assertThat(flyway("recovery_upgrade", "27").migrate().migrationsExecuted).isEqualTo(27);
+        var result = flyway("recovery_upgrade", "latest").migrate();
+        assertThat(result.success).isTrue();
+        assertThat(
+                        scalar(
+                                "recovery_upgrade",
+                                "SELECT count(*) FROM pg_indexes WHERE schemaname = 'recovery_upgrade' AND indexname IN ('uq_ticket_recovery_trip', 'uq_ledger_deposit_outcome')"))
+                .isEqualTo("2");
+        assertThat(
+                        scalar(
+                                "recovery_upgrade",
+                                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'recovery_upgrade' AND ((table_name = 'trip' AND column_name = 'overtime_stopped_at') OR (table_name = 'maintenance_ticket' AND column_name = 'trip_id'))"))
+                .isEqualTo("2");
     }
 
     /** WW-90 (ADR 0013): existing organizations get the 90 % availability target by default. */
@@ -125,6 +146,16 @@ class FlywayUpgradeIT {
         assertThat(result.success).isTrue();
         assertThat(scalar("target_upgrade", "SELECT column_default FROM information_schema.columns WHERE table_schema = 'target_upgrade' AND table_name = 'use_rules' AND column_name = 'availability_target_percent'"))
                 .isEqualTo("90");
+    }
+
+    /** WW-28 AC6: one alert per vehicle, kind and reading; a dismissal names who dismissed it. */
+    @Test
+    void telemetryAlertMigrationUpgradesTheV27Schema() throws Exception {
+        assertThat(flyway("alert_upgrade", "27").migrate().migrationsExecuted).isEqualTo(27);
+        var result = flyway("alert_upgrade", "latest").migrate();
+        assertThat(result.success).isTrue();
+        assertThat(scalar("alert_upgrade", "SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'alert_upgrade' AND c.conname IN ('uq_telemetry_alert_reading', 'ck_telemetry_alert_dismissal')"))
+                .isEqualTo("2");
     }
 
     @Test
@@ -206,7 +237,7 @@ class FlywayUpgradeIT {
         var result = flywayAs(user, password, schema, "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(19); // V10 to V28
+        assertThat(result.migrationsExecuted).isEqualTo(21); // V10 to V30
         assertThat(
                         scalar(
                                 schema,
@@ -243,7 +274,7 @@ class FlywayUpgradeIT {
         var result = flyway("upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(24); // V5 to V28
+        assertThat(result.migrationsExecuted).isEqualTo(26); // V5 to V30
         assertThat(scalar("upgrade", "SELECT count(*) FROM vehicle WHERE active")).isEqualTo("0");
         assertThat(
                         scalar(
@@ -314,7 +345,7 @@ class FlywayUpgradeIT {
         var result = flyway("relocation_upgrade", "latest").migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(9); // V20 to V28
+        assertThat(result.migrationsExecuted).isEqualTo(11); // V20 to V30
         assertThat(
                         scalar(
                                 "relocation_upgrade",

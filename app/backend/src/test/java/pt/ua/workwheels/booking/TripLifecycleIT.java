@@ -69,8 +69,11 @@ class TripLifecycleIT extends TripITSupport {
                 assertThat(one("SELECT status FROM trip WHERE id=?::uuid", trip))
                         .isEqualTo("COMPLETED");
                 assertThat(ledger(booking))
-                        .as("run %s: one hold and one release", run)
-                        .containsExactly("DEPOSIT_HOLD:SUCCEEDED", "DEPOSIT_RELEASE:PENDING");
+                        .as("run %s: one hold, one release and one overtime charge (WW-118)", run)
+                        .containsExactly(
+                                "DEPOSIT_HOLD:SUCCEEDED",
+                                "DEPOSIT_RELEASE:PENDING",
+                                "OVERTIME:PENDING");
                 assertThat(
                                 one(
                                         "SELECT state || ':' || current_hub_id FROM vehicle v JOIN trip t ON t.vehicle_id=v.id WHERE t.id=?::uuid",
@@ -155,7 +158,9 @@ class TripLifecycleIT extends TripITSupport {
         assertThat(returned.read("$.status")).isEqualTo("COMPLETED");
         assertThat(closeAfterRecovery(org.id(), trip)).isEqualTo(TransitionOutcome.NOT_ACTIVE);
         assertThat(ledger(booking))
-                .containsExactly("DEPOSIT_HOLD:SUCCEEDED", "DEPOSIT_RELEASE:PENDING");
+                // WW-118: the return was 30 minutes late, so it also records its overtime charge.
+                .containsExactly(
+                        "DEPOSIT_HOLD:SUCCEEDED", "DEPOSIT_RELEASE:PENDING", "OVERTIME:PENDING");
         settleReleases();
     }
 
@@ -174,6 +179,9 @@ class TripLifecycleIT extends TripITSupport {
         assertThat(closeAfterRecovery(org.id(), trip)).isEqualTo(TransitionOutcome.TRANSITIONED);
         assertThat(closeAfterRecovery(org.id(), trip)).isEqualTo(TransitionOutcome.UNCHANGED);
         assertThat(one("SELECT status FROM trip WHERE id=?::uuid", trip)).isEqualTo("RECOVERED");
+        // WW-118 FR-006 (Francisco, point 3): the closing instant is the trip's actual end.
+        assertThat(one("SELECT (actual_end IS NOT NULL)::text FROM trip WHERE id=?::uuid", trip))
+                .isEqualTo("true");
     }
 
     /** The read WW-31 uses for BOOKING_IN_PROGRESS: only product trips, only in their tenant. */
@@ -275,7 +283,10 @@ class TripLifecycleIT extends TripITSupport {
     private TransitionOutcome closeAfterRecovery(UUID organization, String trip) {
         return TenantContext.call(
                 TenantContext.Scope.of(organization),
-                () -> tx.execute(status -> lifecycle.closeAfterRecovery(UUID.fromString(trip))));
+                () ->
+                        tx.execute(status ->
+                                lifecycle.closeAfterRecovery(
+                                        UUID.fromString(trip), Instant.now())));
     }
 
     private TripHistoryPage history(String subject, Instant cursorStart, UUID cursorId) {

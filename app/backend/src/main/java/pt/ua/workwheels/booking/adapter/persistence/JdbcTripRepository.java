@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 import pt.ua.workwheels.booking.application.TripStore;
 import pt.ua.workwheels.booking.domain.Trip;
 import pt.ua.workwheels.booking.domain.TripStatus;
+import pt.ua.workwheels.organization.api.RuleDefaults;
 
 @Repository
 public class JdbcTripRepository implements TripStore {
@@ -134,10 +135,50 @@ public class JdbcTripRepository implements TripStore {
     public List<Trip> findOverdue(Instant before) {
         return jdbc.sql(
                         SELECT
-                                + " WHERE status='IN_PROGRESS' AND planned_end<? ORDER BY planned_end,id LIMIT 200")
+                                // WW-118 FR-004: the real threshold T = E + (F - 1) x D, in SQL
+                                // before
+                                // the limit, so trips not yet overdue never starve one that is.
+                                + " WHERE status='IN_PROGRESS' AND EXISTS (SELECT 1 FROM booking b WHERE b.id=trip.booking_id AND trip.planned_end + (b.end_at - b.start_at) * ? <= ?) ORDER BY planned_end,id LIMIT 200")
+                .param(RuleDefaults.OVERDUE_FACTOR - 1)
                 .param(Timestamp.from(before))
                 .query(MAPPER)
                 .list();
+    }
+
+    @Override
+    public List<Trip> findOverdueStatus(int limit) {
+        return jdbc.sql(SELECT + " WHERE status='OVERDUE' ORDER BY planned_end,id LIMIT ?")
+                .param(limit)
+                .query(MAPPER)
+                .list();
+    }
+
+    @Override
+    public List<UUID> activeWithoutOvertimeStop(int limit) {
+        return jdbc.sql(
+                        "SELECT id FROM trip WHERE status IN ('IN_PROGRESS','OVERDUE') AND overtime_stopped_at IS NULL ORDER BY actual_start,id LIMIT ?")
+                .param(limit)
+                .query(UUID.class)
+                .list();
+    }
+
+    @Override
+    public boolean recordOvertimeStop(UUID tripId, Instant stoppedAt) {
+        return jdbc.sql(
+                                "UPDATE trip SET overtime_stopped_at=? WHERE id=? AND overtime_stopped_at IS NULL AND status IN ('IN_PROGRESS','OVERDUE')")
+                        .params(Timestamp.from(stoppedAt), tripId)
+                        .update()
+                == 1;
+    }
+
+    @Override
+    public Optional<Instant> overtimeStoppedAt(UUID tripId) {
+        return jdbc.sql("SELECT overtime_stopped_at FROM trip WHERE id=?")
+                .param(tripId)
+                .query((rs, n) -> rs.getTimestamp(1))
+                .optional()
+                .filter(java.util.Objects::nonNull)
+                .map(Timestamp::toInstant);
     }
 
     @Override
@@ -154,6 +195,30 @@ public class JdbcTripRepository implements TripStore {
         return jdbc.sql(
                         SELECT
                                 + " WHERE subject=? AND status IN ('IN_PROGRESS','OVERDUE','COMPLETED','RECOVERED') AND (actual_start<? OR (actual_start=? AND id<?)) ORDER BY actual_start DESC,id DESC LIMIT ?")
+                .params(
+                        subject,
+                        Timestamp.from(cursorActualStart),
+                        Timestamp.from(cursorActualStart),
+                        cursorTripId,
+                        limitPlusOne)
+                .query(MAPPER)
+                .list();
+    }
+
+    @Override
+    public List<Trip> completedHistory(
+            String subject, Instant cursorActualStart, UUID cursorTripId, int limitPlusOne) {
+        if (cursorActualStart == null || cursorTripId == null) {
+            return jdbc.sql(
+                            SELECT
+                                    + " WHERE subject=? AND status IN ('COMPLETED','RECOVERED') ORDER BY actual_start DESC,id DESC LIMIT ?")
+                    .params(subject, limitPlusOne)
+                    .query(MAPPER)
+                    .list();
+        }
+        return jdbc.sql(
+                        SELECT
+                                + " WHERE subject=? AND status IN ('COMPLETED','RECOVERED') AND (actual_start<? OR (actual_start=? AND id<?)) ORDER BY actual_start DESC,id DESC LIMIT ?")
                 .params(
                         subject,
                         Timestamp.from(cursorActualStart),

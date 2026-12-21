@@ -28,6 +28,8 @@ public class Reconciler {
 
     private final JdbcClient jdbc;
     private final DepositsService deposits;
+    private final OvertimeCharges overtime;
+    private final DepositCaptures captures;
     private final Clock clock;
     private final TransactionTemplate read;
     private final AtomicLong oldestPendingAgeSeconds = new AtomicLong();
@@ -35,11 +37,15 @@ public class Reconciler {
     public Reconciler(
             JdbcClient jdbc,
             DepositsService deposits,
+            OvertimeCharges overtime,
+            DepositCaptures captures,
             Clock clock,
             PlatformTransactionManager transactions,
             MeterRegistry meters) {
         this.jdbc = jdbc;
         this.deposits = deposits;
+        this.overtime = overtime;
+        this.captures = captures;
         this.clock = clock;
         this.read = new TransactionTemplate(transactions);
         this.read.setReadOnly(true);
@@ -87,6 +93,35 @@ public class Reconciler {
                                         .list()));
         process(rows, deposits::reconcileRelease);
         process(lostConfirmations(), deposits::reconcileLostConfirmation);
+        process(pendingOvertime(), overtime::execute);
+        process(pending("DEPOSIT_CAPTURE"), captures::execute);
+    }
+
+    private List<Candidate> pending(String kind) {
+        return TenantContext.system(() ->
+                read.execute(status ->
+                        jdbc.sql(
+                                        "SELECT trip_id, organization_id FROM ledger_entry WHERE kind=? AND status='PENDING' AND (lease_until IS NULL OR lease_until<=?) ORDER BY created_at, trip_id LIMIT 500")
+                                .params(kind, Timestamp.from(clock.instant()))
+                                .query((rs, row) ->
+                                        new Candidate(
+                                                rs.getObject("trip_id", UUID.class),
+                                                rs.getObject("organization_id", UUID.class)))
+                                .list()));
+    }
+
+    /** WW-118: OVERTIME charges recorded at trip end or closure and not settled yet. */
+    private List<Candidate> pendingOvertime() {
+        return TenantContext.system(() ->
+                read.execute(status ->
+                        jdbc.sql(
+                                        "SELECT trip_id, organization_id FROM ledger_entry WHERE kind='OVERTIME' AND status='PENDING' AND (lease_until IS NULL OR lease_until<=?) ORDER BY created_at, trip_id LIMIT 500")
+                                .param(Timestamp.from(clock.instant()))
+                                .query((rs, row) ->
+                                        new Candidate(
+                                                rs.getObject("trip_id", UUID.class),
+                                                rs.getObject("organization_id", UUID.class)))
+                                .list()));
     }
 
     private List<Candidate> lostConfirmations() {

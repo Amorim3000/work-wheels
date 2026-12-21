@@ -53,7 +53,8 @@ public final class StripeStub implements AutoCloseable {
         CREATE,
         CONFIRM,
         RETRIEVE,
-        CANCEL
+        CANCEL,
+        CAPTURE
     }
 
     public record Call(Operation operation, String trip, String intent, String key) {}
@@ -67,16 +68,18 @@ public final class StripeStub implements AutoCloseable {
         final String trip;
         final long amount;
         final String currency;
+        final boolean automaticCapture;
         String status = "requires_payment_method";
         boolean declined;
         int confirmations;
         int cancellations;
 
-        Intent(String id, String trip, long amount, String currency) {
+        Intent(String id, String trip, long amount, String currency, boolean automaticCapture) {
             this.id = id;
             this.trip = trip;
             this.amount = amount;
             this.currency = currency;
+            this.automaticCapture = automaticCapture;
         }
 
         String json() {
@@ -231,7 +234,29 @@ public final class StripeStub implements AutoCloseable {
         return counts;
     }
 
+    /** WW-118: automatic-capture intents (overtime) that moved money, per trip. */
+    public Map<String, Integer> chargesPerTrip() {
+        Map<String, Integer> counts = new TreeMap<>();
+        for (Intent intent : intents.values())
+            synchronized (intent) {
+                if (intent.automaticCapture && "succeeded".equals(intent.status))
+                    counts.merge(intent.trip, 1, Integer::sum);
+            }
+        return counts;
+    }
+
     /** Trips for which funds are authorised now, one element per authorisation. */
+    /** WW-118: trips whose deposit hold was captured. */
+    public List<String> depositsCaptured() {
+        List<String> captured = new ArrayList<>();
+        for (Intent intent : intents.values())
+            synchronized (intent) {
+                if (!intent.automaticCapture && "succeeded".equals(intent.status))
+                    captured.add(intent.trip);
+            }
+        return captured;
+    }
+
     public List<String> fundsHeld() {
         List<String> held = new ArrayList<>();
         for (Intent intent : intents.values())
@@ -268,7 +293,9 @@ public final class StripeStub implements AutoCloseable {
                                     ? Operation.RETRIEVE
                                     : "confirm".equals(parts[4])
                                             ? Operation.CONFIRM
-                                            : Operation.CANCEL;
+                                            : "capture".equals(parts[4])
+                                                    ? Operation.CAPTURE
+                                                    : Operation.CANCEL;
             Intent target = parts.length == 3 ? null : intents.get(parts[3]);
             if (parts.length > 3 && target == null) {
                 answer(exchange, 404, error("invalid_request_error", "resource_missing"), false);
@@ -350,7 +377,9 @@ public final class StripeStub implements AutoCloseable {
                             "pi_stub_" + sequence.incrementAndGet(),
                             call.trip() == null ? "unknown" : call.trip(),
                             Long.parseLong(form.get("amount")),
-                            form.get("currency"));
+                            form.get("currency"),
+                            // WW-118: an OVERTIME charge captures on confirmation.
+                            "automatic".equals(form.get("capture_method")));
             intents.put(created.id, created);
             return new Saved(parameters, 200, created.json());
         }
@@ -368,7 +397,16 @@ public final class StripeStub implements AutoCloseable {
                         return new Saved(parameters, 402, error("card_error", "card_declined"));
                     }
                     target.declined = false;
-                    target.status = "requires_capture";
+                    target.status = target.automaticCapture ? "succeeded" : "requires_capture";
+                }
+                case CAPTURE -> {
+                    // WW-118: the deposit of an unreturned vehicle is captured.
+                    if (!"requires_capture".equals(target.status))
+                        return new Saved(
+                                parameters,
+                                400,
+                                error("invalid_request_error", "unexpected_state"));
+                    target.status = "succeeded";
                 }
                 case CANCEL -> {
                     if ("canceled".equals(target.status))

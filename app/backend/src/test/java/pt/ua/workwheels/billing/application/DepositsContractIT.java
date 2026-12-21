@@ -218,8 +218,9 @@ class DepositsContractIT {
                                     Instant.now(),
                                     Instant.now(),
                                     60,
+                                    null,
                                     false,
-                                    false);
+                                    null);
                     return new ReleaseOutcome[] {
                         settlement.onTripEnded(facts), settlement.onTripEnded(facts)
                     };

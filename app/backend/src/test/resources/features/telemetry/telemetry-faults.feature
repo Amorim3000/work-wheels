@@ -7,8 +7,8 @@ Feature: Maintenance tickets for telemetry faults (US08)
   # Contract: the telemetry ingestion port and the fault outbox (specs/WW-28-telemetry-faults/spec.md, decision E2). The Xray
   # Tests of the criteria are AT-US08-AC1 to AC7 = WW-43 and WW-167 to WW-172, plus AT-US08-R4 = WW-239 (GPS position,
   # R-4); every scenario carries the @TEST_ key of the Test of its criterion. AC1 and the booking move of AC2 run against
-  # the real search and booking (WW-29, WW-30) since 2026-12-18; AC6 is pending a PO decision (W28-D3), so it has no
-  # scenario yet. Priorities
+  # the real search and booking (WW-29, WW-30) since 2026-12-18; AC6 is in telemetry-alerts.feature (W28-D3
+  # decided 2026-12-20). Priorities
   # follow the owner's proposal W28-D1, pending PO approval. Readings enter through the same inbound port as MQTT, the
   # second-source path of AC7 (ADR 0006); the MQTT path itself is covered by TelemetryFaultTicketIT. Synthetic data only.
 
