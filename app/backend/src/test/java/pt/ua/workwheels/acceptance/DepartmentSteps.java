@@ -175,6 +175,18 @@ public class DepartmentSteps {
         db.deactivate(subject(person));
     }
 
+    @Given("{string} has no bookings")
+    public void noBookings(String person) {
+        // Asserted on the booking table, which exists since WW-30 (the old "no module" premise is
+        // gone).
+        assertThat(
+                        verify.sql("SELECT count(*) FROM booking WHERE subject = ?")
+                                .param(subject(person))
+                                .query(Long.class)
+                                .single())
+                .isZero();
+    }
+
     // ---- signing in ----
 
     @Given("I am signed in as {string}")
@@ -204,6 +216,11 @@ public class DepartmentSteps {
             case "ADMIN" -> signInWith(TestTokens.admin());
             default -> throw new IllegalArgumentException(role);
         }
+    }
+
+    @Given("I am signed in as the platform admin")
+    public void platformAdmin() {
+        signInWith(TestTokens.admin());
     }
 
     @Given("{string} has an open browser session and a bearer token issued before the change")

@@ -42,6 +42,11 @@ public class TicketSteps {
         api.signInAs(Persona.EMPLOYEE);
     }
 
+    @Given("I am signed in as a technician")
+    public void signedInAsTechnician() {
+        api.signInAs(Persona.TECHNICIAN);
+    }
+
     @Given(
             "an open ticket with priority {string}, fault category {string} and blocking {string} for vehicle {string}")
     public void openTicket(String priority, String category, String blocking, String identifier) {

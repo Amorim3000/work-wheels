@@ -340,6 +340,30 @@ public class AccessSteps {
         csrf = browser.csrfToken();
     }
 
+    @Given("{string} signed in through the browser {int} minutes {int} seconds ago")
+    public void signedInAgo(String name, int minutes, int seconds) {
+        signIn(
+                name,
+                Instant.now().minusSeconds(minutes * 60L + seconds),
+                Map.of("groups", people.get(name).groups()));
+    }
+
+    @When("{string} signs in through the browser with the ADMIN group")
+    public void signsInClaimingAdmin(String name) {
+        signIn(name, Instant.now(), Map.of("groups", List.of("work-wheels-admin")));
+    }
+
+    @When("{string} signs in through the browser with a pending invitation")
+    public void signsInWithInvitation(String name) {
+        signIn(
+                name,
+                Instant.now(),
+                invitationClaims(
+                        invitationOf("ana.new@a.example"),
+                        "EMPLOYEE",
+                        address("ana.new@a.example")));
+    }
+
     /** The database is shared by the suite: a pending row would be retried by other tests. */
     @After
     public void leaveNothingToSynchronize() {
