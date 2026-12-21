@@ -11,7 +11,7 @@ A fleet-as-a-service platform for managing shared electric bikes and cargo bikes
 [![Docs](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml/badge.svg?branch=main)](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml)
 [![SonarCloud](https://img.shields.io/badge/Quality-SonarCloud-4E9BCD)](https://sonarcloud.io/dashboard?id=Amorim3000_work-wheels)
 
-[Product Specification](docs/TQS26-Product-Specification-v1.pdf) · [Architecture](doc/content/architecture/index.md) · [QA Manual](docs/TQS26-Quality-Manual-v1.pdf) · [Jira Board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog)
+[Product Specification v2](docs/TQS26-Product-Specification-v2.pdf) · [Architecture](doc/content/architecture/index.md) · [QA Manual](docs/TQS26-Quality-Manual-v1.pdf) · [Final Evidence](docs/evidence/final/README.md) · [Jira Board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog)
 
 </div>
 
@@ -27,11 +27,19 @@ Work Wheels brings fleet operations, employee mobility and vehicle telemetry tog
 | Technicians | Handle maintenance and relocation tasks |
 | Platform administrators | Manage technical administration and account provisioning |
 
-### Current progress
+### Team & responsibilities
 
-- **Available:** sign-in, invitation activation, password recovery, role-based access, vehicle registration/editing/listing, tenant isolation and latest-state MQTT telemetry.
-- **In development:** vehicle lifecycle, organisation and hub management, bookings, maintenance workflows, trip history and billing.
-- **Delivery:** local development and automated verification are available; remote deployment and monitoring are not yet verified.
+| Member | Role | Main focus |
+| --- | --- | --- |
+| Afonso Santos | Product Owner / Backend | Product specification, booking/trip domain, requirements & acceptance |
+| Nuno Costa | QA Engineer | Quality manual, BDD/Xray traceability, PICT/jqwik, AI log, reviews |
+| Francisco Correia | DevOps Master | CI/CD, Quality Passport, GHCR delivery, observability, SLO runner, VM readiness |
+
+### Current progress (`main` `7f5dd3ae` + open PRs)
+
+- **Integrated on `main`:** sign-in (BFF/OIDC via Authentik), invitations, password recovery, RBAC, organizations, departments, rules of use, hubs, vehicle registration/editing/allocation/activation/relocation, tenant isolation (PostgreSQL RLS), availability search (`WW-29`), booking (`WW-30`), trip start/end (`WW-87`/`WW-88`), fault reporting & maintenance tickets, MQTT telemetry & latest state, business KPIs (`WW-90`, PR #179), technical metrics (`WW-117`), admin platform health (`WW-86`), and single-lifecycle CI with Quality Passport (`WW-104`).
+- **Open PRs (not yet merged):** QA Manual v2 ([#176](https://github.com/Amorim3000/work-wheels/pull/176)), personal trips & charges dashboard ([#177](https://github.com/Amorim3000/work-wheels/pull/177)), AI log human dispositions ([#178](https://github.com/Amorim3000/work-wheels/pull/178)), telemetry operator alerts ([#180](https://github.com/Amorim3000/work-wheels/pull/180)), overtime & overdue recovery ([#181](https://github.com/Amorim3000/work-wheels/pull/181)).
+- **Delivery & observability (`WW-131`):** `delivery` trigger fixed (`!cancelled()`), backend image switched to Alpine to clear base-image CVEs, hardened deploy/preflight/smoke/promotion/VM-readiness scripts, opt-in remote candidate journey, 8-SLO evaluator, 7 `promtool`-verified alert rules and Grafana SLO panels are prepared in this branch. **No live DETI VM deployment, Grafana URL or public app URL exists yet** (awaiting VM access, checklist `H01–H06`).
 
 See the [implementation gap register](doc/content/architecture/implementation-gaps.md) and [Jira backlog](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) for the detailed status and acceptance criteria. The application uses synthetic demo data; implemented features are not a claim of full MVP acceptance.
 
@@ -173,8 +181,11 @@ Automated verification covers unit and integration tests, Cucumber, frontend tes
 
 | Resource | Link |
 | --- | --- |
-| Product requirements | [Specification PDF](docs/TQS26-Product-Specification-v1.pdf) · [Snapshot](doc/content/requirements/product-specification.md) · [Product baseline](doc/content/requirements/product-baseline.md) · [Who owns what](doc/content/development/information-ownership.md) |
-| Quality strategy | [QA Manual PDF](docs/TQS26-Quality-Manual-v1.pdf) · [Snapshot](doc/content/qa/quality-manual.md) |
+| Product requirements | [Specification v2 PDF](docs/TQS26-Product-Specification-v2.pdf) (20 Dec) · [v1 PDF](docs/TQS26-Product-Specification-v1.pdf) · [Product baseline](doc/content/requirements/product-baseline.md) · [Who owns what](doc/content/development/information-ownership.md) |
+| Quality strategy | [QA Manual (Google Doc)](https://docs.google.com/document/d/1pk6avKXwXixY2oFsnq31O88akmcvGH-KMkrFohSYmrk/edit) · [QA Manual v1 PDF](docs/TQS26-Quality-Manual-v1.pdf) · [v2 snapshot PR #176](https://github.com/Amorim3000/work-wheels/pull/176) |
+| Final evidence & compliance | [Evidence index](docs/evidence/final/README.md) · [34-practice matrix](docs/evidence/final/compliance-matrix.md) · [Demo script](docs/evidence/final/demo-script.md) |
+| Delivery & runbook | [DETI VM runbook](doc/content/development/delivery-rollback.md) · [SLO & load guide](doc/content/qa/slo-and-load.md) · [Label catalogue](.github/labels/README.md) |
+| API docs (local) | Swagger UI `http://localhost:8080/swagger-ui.html` · OpenAPI JSON `http://localhost:8080/v3/api-docs` |
 | Sprint planning | [Jira Scrum board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) |
 | User stories | [Jira stories](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Story) |
 | Acceptance tests | [Jira/Xray tests](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Test) · [Dashboard](https://work-wheels-tqs.atlassian.net/jira/dashboards/10001) |

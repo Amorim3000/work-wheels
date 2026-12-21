@@ -13,8 +13,10 @@ push to main -> ci.yml (validation graph, Quality Passport, quality-gate)
 promote.yml (manual, main only, `demo` environment reviewers) -> same digests to demo, no rebuild
 ```
 
-- **Trust.** `delivery.yml` has only a `workflow_call` trigger. It checks that the caller is a push to `main`, that `source_sha`, run id and attempt equal the calling run, then downloads the `quality-passport` artifact of the same run and verifies it with `app/deploy/verify-passport.sh` (repository, SHA, run, attempt, push to main, `eligibility.merge`, every merge-required check `PASS` or explicit `N/A` with a reason). A missing or failing Passport means no image is built. There is no `workflow_run` trigger, no manual ref and no pull-request path (zizmor `dangerous-triggers`). A `main` run is never cancelled by a newer push; GitHub keeps one *pending* run per concurrency group, so an older pending run can be replaced by the newest validated one.
-- **Build once.** Each of backend, frontend and simulator is built once with Buildx, pushed to GHCR with the discovery tag `sha-<commit>`, with its native SBOM and provenance attached. Deployment never uses the tag: only digests.
+- **Trust.** `delivery.yml` has only a `workflow_call` trigger. In `ci.yml`, `delivery.if` uses `!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.quality-gate.result == 'success'` (fixing the implicit `success()` skip caused whenever transitive `e2e` is skipped on push, observed in runs `50677078718` and `50705648917`). `delivery.yml` checks that the caller is a push to `main`, that `source_sha`, run id and attempt equal the calling run, then downloads the `quality-passport` artifact of the same run and verifies it with `app/deploy/verify-passport.sh` (repository, SHA, run, attempt, push to main, `eligibility.merge`, every merge-required check `PASS` or explicit `N/A` with a reason). A missing or failing Passport means no image is built. There is no `workflow_run` trigger, no manual ref and no pull-request path (zizmor `dangerous-triggers`). A `main` run is never cancelled by a newer push; GitHub keeps one *pending* run per concurrency group, so an older pending run can be replaced by the newest validated one.
+- **Disabled VM guards.** When `vars.STAGING_ENABLED != 'true'`, `delivery.yml` runs a hosted `stage-disabled` job that writes an explicit `NOT_RUN` summary and never schedules a self-hosted job. When `vars.DEMO_ENABLED != 'true'`, `promote.yml` runs a hosted `preflight` job that writes `NOT_RUN` and exits without queueing the demo runner. When enabled, both workflows validate the target HTTPS origin on GitHub-hosted runners before dispatching to the DETI VM.
+- **Runner labels (TP07 model).** Staging targets `[self-hosted, linux, deti-vm, staging]`; Demo targets `[self-hosted, linux, deti-vm, demo]` (declared in `.github/actionlint.yaml`).
+- **Build once.** Each of backend, frontend and simulator is built once with Buildx, pushed to GHCR with the discovery tag `sha-<commit>`, with its native SBOM and provenance attached. Deployment never uses the tag: only digests. `app/backend/Dockerfile` uses `eclipse-temurin:21-jre-alpine` with `apk upgrade --no-cache` and `bash` (avoiding Ubuntu 26.04's `/usr/bin/pebble` CVEs while keeping `compose.yml`'s `/dev/tcp` healthcheck).
 - **Scan by digest.** Trivy, HIGH and CRITICAL **including findings without a fix**; an accepted exception exists only as an entry in `.trivyignore.yaml` (reason, owner, expiry) added in a reviewed PR. An SPDX SBOM per image is stored as an artifact. A failed scan fails the job and no manifest is written. `image-scan.yml` remains the preventive PR/weekly scan and is not release evidence.
 - **Manifest.** `release-manifest.json` (schema 1) holds repository, `source_sha`, validation run, `flyway_latest`, the three `image@digest` pairs and the scan result. `app/deploy/validate-manifest.sh` rejects a tag instead of a digest, an image outside `ghcr.io/<owner>/work-wheels-<service>`, a missing service, a failed scan and a wrong SHA, and prints the manifest's SHA-256, which the qualification record binds to.
 - **Attestations.** GitHub artifact attestations are not claimed: they need a plan this private repository may not have. Provenance is the Buildx provenance plus the digest and run links above.
@@ -81,3 +83,61 @@ VM with capacity for two environments plus monitoring; restricted self-hosted ru
 ## Evidence status
 
 Repository-side only, on the branch head (no deployment): delivery-script tests (`app/deploy/test/run.sh`), Compose rendering, Prometheus rule tests and configuration checks, workflow lint, backend tests including the Prometheus scrape and seed integration tests. Real image digests, staging smoke, qualification, promotion, rollback drill and alert delivery are **not** done and are not claimed.
+
+## DETI VM Self-Hosted Runner Setup & Activation (`WW-131`, TP07 Model)
+
+> **Public-repository security warning:** Because `Amorim3000/work-wheels` is public, **never** run untrusted pull requests or arbitrary workflows on a persistent runner with Docker socket access. Keep `STAGING_ENABLED` and `DEMO_ENABLED` unset/false until you verify trusted-workflow isolation (GitHub branch/ref restrictions or isolated deployment infrastructure) and human environment reviewers.
+
+### Required GitHub Variables, Environments & Permissions (no secrets committed)
+
+| Setting | Scope | Purpose |
+| --- | --- | --- |
+| `STAGING_ENABLED` | Repo variable | Set to `true` **only** after the staging runner is isolated and verified. |
+| `STAGING_URL` | Repo variable | Public HTTPS origin without path, credentials or trailing slash (e.g. `https://<deti-stage-host>`). |
+| `DEMO_ENABLED` | Repo variable | Set to `true` **only** after demo environment reviewers and runner are configured. |
+| `DEMO_URL` | Repo variable | Public HTTPS origin for the isolated demo environment. |
+| Environment `staging` | GitHub Environment | Restricts deployment secrets/vars to `main` pushes. |
+| Environment `demo` | GitHub Environment | Require **human reviewer approval** before promotion executes. |
+| `K6_BEARER_TOKENS` | Repo/Env secret | Optional synthetic tokens for `load-test.yml` (origin-restricted to `STAGING_URL`/`DEMO_URL`). |
+
+### Host Provisioning Checklist (execute when DETI VM access returns)
+
+1. **System prerequisites:** Docker + Compose v2, `jq`, `curl`, `flock`, `openssl`, `python3`, NTP clock sync (`timedatectl status`), ≥ 20 GiB free disk, outbound HTTPS (443) to `github.com`, `api.github.com`, `ghcr.io`, and `objects.githubusercontent.com` (no inbound SSH from Actions required).
+2. **Firewall & TLS reverse proxy:** Expose only `80/443` publicly via reverse proxy (Caddy/Nginx with TLS) forwarding `STAGING_URL` → `127.0.0.1:3101` and `DEMO_URL` → `127.0.0.1:3102`. Keep ports `5432`, `1883`, `8080`, `8081`, `9000`, `1025`, `8025`, `9090`, `3100` unpublished. Protect Grafana (`127.0.0.1:3201` / `3202`) behind proxy authentication.
+3. **Separate runner users & labels (never pass registration tokens inline in saved scripts/logs):**
+   - Generate two registration tokens in GitHub UI (**Settings → Actions → Runners → New self-hosted runner**).
+   - Register the **staging** runner with labels: `self-hosted,linux,deti-vm,staging` (service via `sudo ./svc.sh install && sudo ./svc.sh start`).
+   - Register the **demo** runner with labels: `self-hosted,linux,deti-vm,demo`.
+   - Removal: `sudo ./svc.sh stop && sudo ./svc.sh uninstall && ./config.sh remove` using a fresh removal token.
+4. **Environment files (outside Git, mode `0600`):**
+   - Copy `app/deploy.env.example` to `/etc/work-wheels/stage.env` and `/etc/work-wheels/demo.env` with distinct secrets, ports, and `WW_BROKER_PASSWD_FILE` paths.
+   - Generate Mosquitto passwd files: `app/deploy/broker-auth.sh /etc/work-wheels/stage.env /etc/work-wheels/stage/passwd`.
+   - If `WW_MONITORING_ENABLED=true`, render Alertmanager config: `app/deploy/render-alertmanager.sh /etc/work-wheels/stage.env /etc/work-wheels/stage/alertmanager.yml`.
+   - Run read-only host check:
+     ```sh
+     app/deploy/vm-readiness.sh stage /etc/work-wheels/stage.env /etc/work-wheels/demo.env /path/to/actions-runner-stage/.runner
+     ```
+5. **Qualification, remote E2E, SLOs & manual restore:**
+   - Remote smoke (checks JSON/HTML/OIDC + `/actuator/prometheus` not exposed): `app/deploy/smoke.sh "$STAGING_URL"`
+   - Opt-in deployed Playwright journey: `WW_REMOTE_USER=... WW_REMOTE_PASSWORD=... app/deploy/remote-e2e.sh "$STAGING_URL"`
+   - Unified 8-SLO evaluation: `python3 app/deploy/slo-runner.py --input results.json --out slo-report.json --strict`
+   - Human-controlled restore from verified backup (when automatic rollback refuses a newer Flyway version):
+     ```sh
+     # Stop backend/frontend first, restore into a fresh DB container/volume, verify schema version, then redeploy qualified manifest.
+     docker compose -p work-wheels-stage exec -T db pg_restore -U workwheels -d workwheels --clean --if-exists < /var/lib/work-wheels/stage/backups/<backup>.dump
+     ```
+6. **Repository labels (separate from runner labels; human-executed only):**
+   ```sh
+   python3 .github/labels/sync.py --offline
+   python3 .github/labels/sync.py          # read-only preview
+   python3 .github/labels/sync.py --apply  # creates missing labels only; never edits/deletes
+   ```
+
+### Ordered Operator Checklist (`H01–H06`)
+
+- **H01:** Human review & merge WW-131 PR; confirm trusted `main` run builds 3 GHCR images by digest, Trivy scans, SBOMs, `release-manifest.json`, and explicit `NOT_RUN` staging status while disabled.
+- **H02:** Verify public-repo trust boundary, VM capacity, isolated identities, environment reviewers (`demo`), DNS/TLS, firewall and outbound HTTPS; register runners only after isolation is confirmed.
+- **H03:** Provision `/etc/work-wheels/{stage,demo}.env`, broker passwd files, Alertmanager config, synthetic data and test-mode Stripe key; run `vm-readiness.sh`; set `STAGING_ENABLED=true`.
+- **H04:** Trigger trusted `main` push (or compliant rerun); confirm deployed digests match `release-manifest.json` and `smoke.sh` passes.
+- **H05:** Execute `remote-e2e.sh`, 8-SLO checks (`slo-runner.py`), and isolated staging broker-outage/recovery drill; record evidence with `qualify.sh`.
+- **H06:** Obtain human `demo` approval, run `promote.yml` for identical digests, verify public reachability for the lecturer, and hand links to QA and PO.

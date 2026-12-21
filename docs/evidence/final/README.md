@@ -1,0 +1,86 @@
+# Work Wheels — Final Delivery Evidence Index (`WW-131`)
+
+**Snapshot date:** 2026-12-21 · **Base `main` SHA:** [`7f5dd3ae`](https://github.com/Amorim3000/work-wheels/commit/7f5dd3ae6160335fc8876b7c0f3f5d21e53407ed) (includes PR #179 `WW-90`) · **Branch:** `WW-131-final-delivery`
+**Related documents:** [34-practice compliance matrix](compliance-matrix.md) · [3-minute DevOps demo script](demo-script.md) · [Delivery & rollback runbook](../../../doc/content/development/delivery-rollback.md) · [Product Specification v2 PDF](../../TQS26-Product-Specification-v2.pdf) · [QA Manual v2 PR #176](https://github.com/Amorim3000/work-wheels/pull/176)
+
+> **Evidence integrity rule:** Every row distinguishes **CI hosted**, **local isolated**, **fixture/simulation**, **deployed environment** and **NOT_RUN**. No VM, staging or demo deployment has occurred yet, so no deployed qualification, SLO attainment or promotion is claimed.
+
+## 1. CI, Quality Passport & Merge Gate
+
+| Area | Status | Evidence | Notes |
+| --- | --- | --- | --- |
+| Aggregate gate (`quality-gate` / `SonarQube quality gate`) | PASS (CI) | [CI run 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917) (`7f5dd3ae`) | All mandatory jobs green; `E2E` explicitly skipped on push (`e2e=false`, scheduled/release scope). |
+| Delivery caller root cause | FIXED (PR) | [CI 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917), [CI 50677078718](https://github.com/Amorim3000/work-wheels/actions/runs/50677078718) | Implicit `success()` skipped `delivery` whenever transitive `e2e` was skipped on push. Fixed with `!cancelled()` + explicit gate/event/ref check; guarded by `.github/scripts/test-delivery-trigger.py`. Post-merge confirmation pending on next trusted push to `main`. |
+| Quality Passport (`schema_version: 1`) | PASS (CI) | Produced on every CI run; contract tested via `.github/scripts/test_passport_verifier_contract.py` | Verified exact SHA/run/attempt before any GHCR publish in `delivery.yml`. |
+| Merge blocking evidence | PASS (CI/historical) | Ruleset requires `SonarQube quality gate` + 1 non-author approval; red gate blocked PR #112 (17 Dec) | Recorded in QA Manual I5 §1 (Q2, D1). |
+
+## 2. Automated Testing & Coverage (`origin/main` `7f5dd3ae`)
+
+| Suite | Count / Coverage | Status | Source |
+| --- | --- | --- | --- |
+| Backend unit (Surefire, Docker-free guard) | 1,430 tests, 0 failures, 0 skipped | PASS (CI) | [CI 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917) |
+| Backend integration (Failsafe + Testcontainers) | 3,588 tests, 0 failures, 0 skipped (218 JUnit files total: 5,018 tests) | PASS (CI) | [CI 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917) |
+| Cucumber BDD | 579 scenarios passed (23 `.feature` files, 146 distinct `@TEST_WW-*`/`@REQ_WW-*` keys) | PASS (CI) | [CI 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917) |
+| JaCoCo coverage | Line **95.9%** (9,501/9,912) · Branch **84.4%** (2,860/3,388) · Instruction **95.9%** (44,330/46,217) | PASS (CI) | [CI 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917) |
+| SonarCloud Quality Gate | **PASSED** (705/705 source files analyzed, branch `main`) | PASS (CI) | [CI 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917) · [SonarCloud](https://sonarcloud.io/project/overview?id=Amorim3000_work-wheels) |
+| Playwright E2E | 33 `.spec.ts` files on `main` (+1 opt-in `remote-candidate.spec.ts` added in WW-131); last weekly run green | PASS (CI, 14 Dec) | [E2E run 49371853922](https://github.com/Amorim3000/work-wheels/actions/runs/49371853922) |
+| Accessibility (`@axe-core/playwright`) | **19** Playwright specs invoke `AxeBuilder` (up from 16 in QA Manual v2) | PASS (automated) | `app/e2e/tests/*.spec.ts` (manual WCAG review still pending) |
+| PICT pairwise models | **8** `.pict` models (`WW-29`, `WW-30`, `WW-85`, `WW-87`, `WW-88`) | PASS (CI) | `specs/**/test-design/**/*.pict` |
+| jqwik property-based tests | **7** test classes using `@Property` (up from 6 in QA Manual v2) | PASS (CI) | `app/backend/src/test/` |
+| Xray import | Last workflow run green (18 Dec); Executions WW-178, WW-193, WW-245 | PASS (import) | [Xray import 50332295195](https://github.com/Amorim3000/work-wheels/actions/runs/50332295195) (per-Test PO acceptance readback still pending) |
+
+## 3. Security & Supply Chain (`Q3`, `Q6`)
+
+| Control | Status | Evidence / Notes |
+| --- | --- | --- |
+| Dependency scan (Trivy FS + CycloneDX Maven SBOM) | PASS (CI) | Required `Security scan` job in [CI 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917). `.trivyignore.yaml` empty. |
+| Container image scan (`image-scan.yml`, Q6) | FAIL → FIXED (PR) | Previous scheduled run [49388738419](https://github.com/Amorim3000/work-wheels/actions/runs/49388738419) (14 Dec) failed on `ww-backend:scan` with 4 HIGH `libc` CVEs on `eclipse-temurin:21-jre`. Adding `apt-get upgrade` cleared OS CVEs (0) and `app.jar` (0), but revealed 6 HIGH CVEs in Ubuntu 26.04's bundled `/usr/bin/pebble` binary. Switched to `eclipse-temurin:21-jre-alpine` + `apk upgrade --no-cache && apk add --no-cache bash` (see PR verification for final Trivy result). |
+| Workflow lint (`actionlint` + `zizmor`) | PASS (CI & local) | SHA-pinned actions, minimal permissions, `deti-vm` label registered in `.github/actionlint.yaml`. |
+
+## 4. Test-Driven Development (`T6`) & Non-Functional Stress (`T10`) Evidence for QA
+
+### T6 — Verified RED → GREEN Commit Pairs on `main`
+- **`0b4eefdc` → `8744eba3`** (`WW-29`): Failing test `NearestHubsTest` enforcing RQ-12 tie-break by hub ID (RED), then 4-line fix in `AvailabilityService.java` (GREEN).
+- **`6490831c` → `2107496f`** (`WW-29`): Failing tests `SearchConnectionUseTest` / `SearchConnectionPoolIT` reproducing connection starvation on empty searches (RED), then fix moving alternatives outside search transaction (GREEN).
+- Additional WW-29/WW-30 pairs on `main`: `62faff36` → `659a2a58`, `aa0e676f` → `2e38b644`, `e517c66e` → `439f589b`, `98ae603b` → `46191f94`, `01815746` → `920aa9f6`, `36249278` (WW-30 RED domain & jqwik tests).
+
+### T10 — Local Stress & Query-Plan Evidence (`specs/WW-29-availability-search/test-design/performance/`)
+- **Environment caveat:** Local laptop rehearsal (Intel i5-8365U, 15 GB, single host, 2m duration + 30s warm-up; NOT the reference VM environment).
+- **Results (2026-12-16, seed `292026`, 60 vehicles, 10,000 bookings):**
+  - Mixed search (50 VUs, 1–3s think): 3,001 req, 100% right answers, **p95 42 ms**, p99 111 ms (met locally; empty subset p95 106 ms).
+  - Stress (empty searches only, 50 VUs, 0 think, ~57 req/s): 8,516 req, 100% right answers, **p95 1.48 s**, p99 1.99 s (**not met** — CPU-saturated; motivated V23 index fix).
+  - PostgreSQL `auto_explain` page reads per normal search dropped from **911 → 158 pages** (booking overlap/quota/previous-booking under RLS).
+
+## 5. Eight SLOs Status Matrix (`Product Spec §4.2`)
+
+| SLO | Threshold | Current Status | Evidence / Remaining Gap |
+| --- | --- | --- | --- |
+| SLO1 — Booking | `POST /api/v1/bookings` p95 < 500 ms, tech errors < 1%, 50 VUs × 5 min | NOT_RUN (deployed) | `app/load/k6-booking-flow.js` + `app/deploy/slo-runner.py` ready. Note: `SyntheticDataset` seeds 1 operator + 2 client orgs (resolve `MIN_ORGS=3` fixture without reusing a token). |
+| SLO2 — Search | p95 < 300 ms, 50 VUs, 60 vehicles & 10,000 bookings | LOCAL_PASS (mix) / NOT_RUN (ref VM) | Local rehearsal p95 42 ms (mix) / 1.48 s (stress). Route discrepancy flagged for PO: WW-29 uses `/api/v1/availability` vs spec table `/api/v1/vehicles`. |
+| SLO3 — Telemetry | p95 lag < 5 s, 100 vehicles, 10 msg/s × 5 min | NOT_RUN (deployed) | `telemetry_lag_seconds` histogram + `TelemetryLagHigh` alert tested via `promtool`; live sustained run pending VM. |
+| SLO4 — Consistency | 200 concurrent contenders, 0 overlaps & 0 quota overruns | Automated IT (`BookingConcurrencyIT`) | Verified in backend integration suite (`make verify`); remote k6 contention run pending VM. |
+| SLO5 — Dashboards | p95 < 800 ms, 25 users | NOT_RUN (deployed) | `k6-dashboards.js` + `server_p95.py` ready; WW-89 personal dashboard still in open PR #177; WW-90 client KPIs merged in #179. |
+| SLO6 — Availability | ≥ 99% probes over 30 min window | NOT_RUN (deployed) | Blackbox probes + `HealthProbeFailing` alert ready; requires reachable deployed environment. |
+| SLO7 — Billing | 0 duplicates after 100 retries/timeouts | Automated IT (`PaymentDuplicationIT`) | Verified in backend integration suite against controlled Stripe HTTP stub. Overtime recovery (WW-118) still in open PR #181. |
+| SLO8 — Journey | ≤ 3 screens to confirmed booking | PASS (isolated CI) / NOT_RUN (deployed) | Verified by `availability-journey.spec.ts` in [E2E 49371853922](https://github.com/Amorim3000/work-wheels/actions/runs/49371853922). Opt-in `remote-candidate.spec.ts` ready for staging/demo. |
+
+## 6. Open PRs & Pending Human Actions
+
+- **PR #176** (`WW-81-qa-manual-v2`): OPEN — QA Manual v2 PDF & Markdown (identical SHA-256 `7309ee71...839e8` to live Google Doc of 19 Dec).
+- **PR #177** (`WW-89-implementation`): OPEN — Personal trips & charges dashboard.
+- **PR #178** (`WW-83-ai-log-decisions`): OPEN — Human dispositions by Nuno Costa for 40 pending AI log rows (2026-12-19).
+- **PR #179** (`WW-90-implementation`): **MERGED** (`7f5dd3ae`, 2026-12-21) — Business KPIs for client managers.
+- **PR #180** (`WW-28-telemetry-alerts`): OPEN — Operator alerts from telemetry.
+- **PR #181** (`WW-118-implementation`): OPEN — Overtime charges, overdue trips & recovery.
+- **VM / Delivery / Observability:** All repo scripts, guards, runner labels (`deti-vm`), alerts and runbooks are prepared; live execution awaits DETI VM access (`H01–H06` in [delivery-rollback.md](../../../doc/content/development/delivery-rollback.md)).
+- **Jira:** No Jira CLI/MCP access in this session; update `WW-131` status/links manually.
+
+## 7. Regenerating & Archiving the Final Run Index
+
+```sh
+# Generate a deterministic, sanitised Markdown index from collected JSON evidence:
+python3 docs/evidence/final/generate-index.py --input path/to/final-evidence.json --out /tmp/final-evidence-index.md --fail-on-error
+
+# Download and archive key GitHub Actions artifacts for the final main run (outside Git):
+gh run download <RUN_ID> --repo Amorim3000/work-wheels --dir /tmp/ww-final-artifacts-<RUN_ID>
+```
