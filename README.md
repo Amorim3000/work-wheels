@@ -11,7 +11,7 @@ A fleet-as-a-service platform for managing shared electric bikes and cargo bikes
 [![Docs](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml/badge.svg?branch=main)](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml)
 [![SonarCloud](https://img.shields.io/badge/Quality-SonarCloud-4E9BCD)](https://sonarcloud.io/dashboard?id=Amorim3000_work-wheels)
 
-[Product Specification v2](docs/TQS26-Product-Specification-v2.pdf) · [Architecture](doc/content/architecture/index.md) · [QA Manual](docs/TQS26-Quality-Manual-v1.pdf) · [Final Evidence](docs/evidence/final/README.md) · [Jira Board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog)
+[Product Specification v2](docs/TQS26-Product-Specification-v2.pdf) · [Architecture](doc/content/architecture/index.md) · [QA Manual v2](docs/TQS26-Quality-Manual-v2.pdf) · [Final Evidence](docs/evidence/final/README.md) · [Jira Board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog)
 
 </div>
 
@@ -35,13 +35,12 @@ Work Wheels brings fleet operations, employee mobility and vehicle telemetry tog
 | Nuno Costa | QA Engineer | Quality manual, BDD/Xray traceability, PICT/jqwik, AI log, reviews |
 | Francisco Correia | DevOps Master | CI/CD, Quality Passport, GHCR delivery, observability, SLO runner, VM readiness |
 
-### Current progress (`main` `7f5dd3ae` + open PRs)
+### Current progress (`main` `50de37dc`)
 
-- **Integrated on `main`:** sign-in (BFF/OIDC via Authentik), invitations, password recovery, RBAC, organizations, departments, rules of use, hubs, vehicle registration/editing/allocation/activation/relocation, tenant isolation (PostgreSQL RLS), availability search (`WW-29`), booking (`WW-30`), trip start/end (`WW-87`/`WW-88`), fault reporting & maintenance tickets, MQTT telemetry & latest state, business KPIs (`WW-90`, PR #179), technical metrics (`WW-117`), admin platform health (`WW-86`), and single-lifecycle CI with Quality Passport (`WW-104`).
-- **Open PRs (not yet merged):** QA Manual v2 ([#176](https://github.com/Amorim3000/work-wheels/pull/176)), personal trips & charges dashboard ([#177](https://github.com/Amorim3000/work-wheels/pull/177)), AI log human dispositions ([#178](https://github.com/Amorim3000/work-wheels/pull/178)), telemetry operator alerts ([#180](https://github.com/Amorim3000/work-wheels/pull/180)), overtime & overdue recovery ([#181](https://github.com/Amorim3000/work-wheels/pull/181)).
-- **Delivery & observability (`WW-131`):** `delivery` trigger fixed (`!cancelled()`), backend image switched to Alpine to clear base-image CVEs, hardened deploy/preflight/smoke/promotion/VM-readiness scripts, opt-in remote candidate journey, 8-SLO evaluator, 7 `promtool`-verified alert rules and Grafana SLO panels are prepared in this branch. **No live DETI VM deployment, Grafana URL or public app URL exists yet** (awaiting VM access, checklist `H01–H06`).
+- **Integrated on `main`:** sign-in (BFF/OIDC via Authentik), invitations, password recovery, RBAC, organizations, departments, rules of use, hubs, vehicle registration/editing/allocation/activation/relocation, tenant isolation (PostgreSQL RLS), availability search (`WW-29`), booking (`WW-30`), trip start/end (`WW-87`/`WW-88`), fault reporting & maintenance tickets, MQTT telemetry & operator alerts (`WW-28`, PR #180), personal mobility & charges dashboard (`WW-89`, PR #177), business KPIs (`WW-90`, PR #179), overtime charges & overdue recovery (`WW-118`, PR #181), technical metrics (`WW-117`), admin platform health (`WW-86`), QA Manual v2 (`WW-81`, PR #176), AI log human dispositions (`WW-83`, PR #178), and single-lifecycle CI with Quality Passport (`WW-104`).
+- **Delivery & observability (`WW-131`, PR #182):** `delivery` trigger fixed (`!cancelled()`), backend image switched to Alpine to clear base-image CVEs, hardened deploy/preflight/smoke/promotion/VM-readiness scripts (verified with two isolated Unix users), opt-in remote candidate journey, 8-SLO evaluator, real `k6` SLO1 & SLO5 harnesses/adapters, 7 `promtool`-verified alert rules and Grafana SLO panels are prepared in this branch. **No live DETI VM deployment, Grafana URL or public app URL exists yet** (awaiting VM access, checklist `H01–H06`).
 
-See the [implementation gap register](doc/content/architecture/implementation-gaps.md) and [Jira backlog](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) for the detailed status and acceptance criteria. The application uses synthetic demo data; implemented features are not a claim of full MVP acceptance.
+See the [final evidence index](docs/evidence/final/README.md), [historical implementation gap register](doc/content/architecture/implementation-gaps.md) and [Jira backlog](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) for the detailed status and acceptance criteria. The application uses synthetic demo data; implemented features are not a claim of full MVP acceptance.
 
 ## Get started
 
@@ -236,6 +235,6 @@ Kept in its own section so concurrent documentation PRs (e.g. QA Manual v2 in [#
 - **Latest Product Specification PDF (20 Dec 2026):** [docs/TQS26-Product-Specification-v2.pdf](docs/TQS26-Product-Specification-v2.pdf)
 - **Evidence index, 34-practice matrix & demo script:** [docs/evidence/final/README.md](docs/evidence/final/README.md) · [compliance-matrix.md](docs/evidence/final/compliance-matrix.md) · [demo-script.md](docs/evidence/final/demo-script.md)
 - **DETI VM runbook & troubleshooting (`H01–H06`):** [doc/content/development/delivery-rollback.md](doc/content/development/delivery-rollback.md)
-- **SLO evaluation & k6 adapter:** `app/deploy/slo-runner.py` · `app/deploy/k6-adapter.py` · `app/deploy/k6-slo1-booking.js` · `app/deploy/prepare-load-fixture.py`
+- **SLO evaluation & k6 harnesses/adapters:** `app/deploy/slo-runner.py` · `app/deploy/k6-adapter.py` · `app/deploy/check-load-result.py` · `app/deploy/k6-slo1-booking.js` · `app/deploy/k6-slo5-dashboards.js` · `app/deploy/prepare-load-fixture.py`
 - **Repository label catalogue (offline/preview only):** [.github/labels/README.md](.github/labels/README.md)
-- **Local OpenAPI docs:** `http://localhost:8080/swagger-ui.html` · `http://localhost:8080/v3/api-docs`
+- **OpenAPI / Swagger UI (local stack only until a deployed host is provisioned):** `http://localhost:8080/swagger-ui.html` · `http://localhost:8080/v3/api-docs` (run `make up` first)

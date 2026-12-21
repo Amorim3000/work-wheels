@@ -1,5 +1,7 @@
 # Architecture-to-implementation gap register
 
+> **Historical document:** This register captured the initial walking-skeleton gaps (I2/I3) and is preserved for historical traceability. For the current delivery state and merged features (`WW-28`, `WW-29`, `WW-30`, `WW-87`, `WW-88`, `WW-89`, `WW-90`, `WW-118`, `WW-131`), see `docs/evidence/final/README.md` and the per-feature specs under `specs/`.
+
 The ADRs in the [register](decisions/index.md) are accepted, but architecture decisions and implemented capabilities are distinct. The table below helps reviewers see what the walking skeleton provides and what still needs coding and evidence.
 
 | Decision / subsystem | Implemented in skeleton | Next proof required |

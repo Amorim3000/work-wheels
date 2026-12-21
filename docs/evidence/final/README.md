@@ -1,7 +1,7 @@
 # Work Wheels — Final Delivery Evidence Index (`WW-131`)
 
-**Snapshot date:** 2026-12-21 · **Base `main` SHA:** [`7f5dd3ae`](https://github.com/Amorim3000/work-wheels/commit/7f5dd3ae6160335fc8876b7c0f3f5d21e53407ed) (includes PR #179 `WW-90`) · **Branch:** `WW-131-final-delivery`
-**Related documents:** [34-practice compliance matrix](compliance-matrix.md) · [3-minute DevOps demo script](demo-script.md) · [Delivery & rollback runbook](../../../doc/content/development/delivery-rollback.md) · [Product Specification v2 PDF](../../TQS26-Product-Specification-v2.pdf) · [QA Manual v2 PR #176](https://github.com/Amorim3000/work-wheels/pull/176)
+**Snapshot date:** 2026-12-21 · **Base `main` SHA:** [`50de37dc`](https://github.com/Amorim3000/work-wheels/commit/50de37dc) (includes merged PRs #176, #177, #178, #179, #180, #181) · **Branch:** `WW-131-final-delivery`
+**Related documents:** [34-practice compliance matrix](compliance-matrix.md) · [3-minute DevOps demo script](demo-script.md) · [Delivery & rollback runbook](../../../doc/content/development/delivery-rollback.md) · [Product Specification v2 PDF](../../TQS26-Product-Specification-v2.pdf) · [QA Manual v2 PDF](../../TQS26-Quality-Manual-v2.pdf)
 
 > **Evidence integrity rule:** Every row distinguishes **CI hosted**, **local isolated**, **fixture/simulation**, **deployed environment** and **NOT_RUN**. No VM, staging or demo deployment has occurred yet, so no deployed qualification, SLO attainment or promotion is claimed.
 
@@ -56,24 +56,19 @@
 
 | SLO | Threshold | Current Status | Evidence / Remaining Gap |
 | --- | --- | --- | --- |
-| SLO1 — Booking | `POST /api/v1/bookings` p95 < 500 ms, tech errors < 1%, 50 VUs × 5 min | NOT_RUN (deployed) | `app/load/k6-booking-flow.js` + `app/deploy/slo-runner.py` ready. Note: `SyntheticDataset` seeds 1 operator + 2 client orgs (resolve `MIN_ORGS=3` fixture without reusing a token). |
-| SLO2 — Search | p95 < 300 ms, 50 VUs, 60 vehicles & 10,000 bookings | LOCAL_PASS (mix) / NOT_RUN (ref VM) | Local rehearsal p95 42 ms (mix) / 1.48 s (stress). Route discrepancy flagged for PO: WW-29 uses `/api/v1/availability` vs spec table `/api/v1/vehicles`. |
+| SLO1 — Booking | `POST /api/v1/bookings` p95 < 500 ms, tech errors < 1%, 50 VUs × 5 min | NOT_RUN (deployed) | `app/deploy/k6-slo1-booking.js` + `app/deploy/k6-adapter.py` + `app/deploy/slo-runner.py` verified against real `grafana/k6:1.3.0 --summary-export` (reports `created_ratio` & `refusal_ratio`). Note: `SyntheticDataset` seeds 1 operator + 2 client orgs (`prepare-load-fixture.py` provisions a 3rd client org without token reuse). |
+| SLO2 — Search | `GET /api/v1/availability` p95 < 300 ms, 50 VUs, 60 vehicles & 10,000 bookings | LOCAL_PASS (mix) / NOT_RUN (ref VM) | Local rehearsal p95 42 ms (mix) / 1.48 s (stress). **PO confirmed route `GET /api/v1/availability` on 2026-12-21** (300 ms threshold unchanged; Google Doc & final PDF sync owned by PO). |
 | SLO3 — Telemetry | p95 lag < 5 s, 100 vehicles, 10 msg/s × 5 min | NOT_RUN (deployed) | `telemetry_lag_seconds` histogram + `TelemetryLagHigh` alert tested via `promtool`; live sustained run pending VM. |
 | SLO4 — Consistency | 200 concurrent contenders, 0 overlaps & 0 quota overruns | Automated IT (`BookingConcurrencyIT`) | Verified in backend integration suite (`make verify`); remote k6 contention run pending VM. |
-| SLO5 — Dashboards | p95 < 800 ms, 25 users | NOT_RUN (deployed) | `k6-dashboards.js` + `server_p95.py` ready; WW-89 personal dashboard still in open PR #177; WW-90 client KPIs merged in #179. |
+| SLO5 — Dashboards | p95 < 800 ms, 25 users (`GET /api/v1/me/mobility` + `GET /api/v1/business-kpis`) | NOT_RUN (deployed) | `app/deploy/k6-slo5-dashboards.js` + `k6-adapter.py` + `slo-runner.py` verified against real `grafana/k6:1.3.0` with separate `EMPLOYEE` and `CLIENT_MANAGER` tokens and exit-code propagation (both WW-89 #177 and WW-90 #179 are now merged on `main`). |
 | SLO6 — Availability | ≥ 99% probes over 30 min window | NOT_RUN (deployed) | Blackbox probes + `HealthProbeFailing` alert ready; requires reachable deployed environment. |
-| SLO7 — Billing | 0 duplicates after 100 retries/timeouts | Automated IT (`PaymentDuplicationIT`) | Verified in backend integration suite against controlled Stripe HTTP stub. Overtime recovery (WW-118) still in open PR #181. |
-| SLO8 — Journey | ≤ 3 screens to confirmed booking | PASS (isolated CI) / NOT_RUN (deployed) | Verified by `availability-journey.spec.ts` in [E2E 49371853922](https://github.com/Amorim3000/work-wheels/actions/runs/49371853922). Opt-in `remote-candidate.spec.ts` ready for staging/demo. |
+| SLO7 — Billing | 0 duplicates after 100 retries/timeouts | Automated IT (`PaymentDuplicationIT` + `OvertimeDuplicationIT`) | Verified in backend integration suite against controlled Stripe HTTP stub (including WW-118 #181 overtime/capture, now merged on `main`). |
+| SLO8 — Journey | ≤ 3 screens to confirmed booking | PASS (isolated CI) / NOT_RUN (deployed) | Verified by `availability-journey.spec.ts` in CI. Opt-in `remote-candidate.spec.ts` validates `/api/v1/status` `release`, booking confirmation ≤ 3 screens, optional real foreign hub cross-tenant denial (`WW_REMOTE_FOREIGN_HUB_ID`), and `GET /api/v1/me/mobility`. |
 
-## 6. Open PRs & Pending Human Actions
+## 6. Recently Merged PRs & Pending Human Actions
 
-- **PR #176** (`WW-81-qa-manual-v2`): OPEN — QA Manual v2 PDF & Markdown (identical SHA-256 `7309ee71...839e8` to live Google Doc of 19 Dec).
-- **PR #177** (`WW-89-implementation`): OPEN — Personal trips & charges dashboard.
-- **PR #178** (`WW-83-ai-log-decisions`): OPEN — Human dispositions by Nuno Costa for 40 pending AI log rows (2026-12-19).
-- **PR #179** (`WW-90-implementation`): **MERGED** (`7f5dd3ae`, 2026-12-21) — Business KPIs for client managers.
-- **PR #180** (`WW-28-telemetry-alerts`): OPEN — Operator alerts from telemetry.
-- **PR #181** (`WW-118-implementation`): OPEN — Overtime charges, overdue trips & recovery.
-- **VM / Delivery / Observability:** All repo scripts, guards, runner labels (`deti-vm`), alerts and runbooks are prepared; live execution awaits DETI VM access (`H01–H06` in [delivery-rollback.md](../../../doc/content/development/delivery-rollback.md)).
+- **Merged on `main` (`50de37dc`):** PR #176 (`WW-81` QA Manual v2), PR #177 (`WW-89` personal mobility dashboard), PR #178 (`WW-83` 40 AI log human dispositions), PR #179 (`WW-90` business KPIs), PR #180 (`WW-28` telemetry operator alerts), and PR #181 (`WW-118` overtime charges & overdue recovery).
+- **VM / Delivery / Observability:** All repo scripts, guards, runner labels (`deti-vm`), two-user permissions (validated in a disposable container with `ww-stage` and `ww-demo`), alerts and runbooks are prepared; live execution awaits DETI VM access (`H01–H06` in [delivery-rollback.md](../../../doc/content/development/delivery-rollback.md)).
 - **Jira:** No Jira CLI/MCP access in this session; update `WW-131` status/links manually.
 
 ## 7. Regenerating & Archiving the Final Run Index
@@ -100,6 +95,8 @@ Independent review of PR #182 (`394ca55a`) caught real defects in AI-authored De
 | `remote-candidate.spec.ts` ended at search panel & assumed wrong WW-89 routes | Never confirmed booking/trip/deposit/cross-tenant; used `/api/v1/trips/mine` instead of `/api/v1/me/trips` & `/api/v1/me/mobility`; relative JUnit path broke after `cd`. | Rewrote full journey with authenticated `page.request`, real WW-89 endpoints, absolute JUnit resolution, and origin allowlist. |
 | Unsafe `pg_restore --clean --if-exists` example in runbook | Contradicted "fresh database" recovery text. | Replaced with isolated `work-wheels-restore-verify` recovery procedure in `delivery-rollback.md`. |
 | `generate-index.py` allowed mandatory `PASS` without SHA/link | Only validated `N/A` reason. | Rejects mandatory `PASS` missing `revision` or `link`. Covered in `docs/evidence/final/test_generate_index.py`. |
-| `#176 × #182` `README.md` merge conflict | Edited the same `Project resources` rows as PR #176. | Restored original table rows and moved WW-131 links to a dedicated section (verified clean via `git merge-tree`). |
-
-**Parallel PR conflict notice (not touched by WW-131):** `git merge-tree` shows open PRs **#177 (`WW-89`) × #181 (`WW-118`)** conflict in `TripSteps.java` and `RouteRegistry.java`. Left untouched for Nuno/Amorim to resolve.
+| `#176 × #182` `README.md` merge conflict | Edited the same `Project resources` rows as PR #176. | Restored original table rows and moved WW-131 links to a dedicated section (verified clean merge with `origin/main` `50de37dc`). |
+| `W131-F-01` (PR #182 review on `79ed3ecb`): `load-test.yml` green when k6 fails | `continue-on-error: true` with `--mode exploratory` never failed the job. | Added `app/deploy/check-load-result.py` after artifact upload; fails job on non-zero k6 exit, missing report, or any `FAIL` SLO while keeping `NOT_RUN` visible. |
+| `W131-F-02` (`79ed3ecb`): `k6-adapter.py` failed healthy SLO1 runs | Real `k6 --summary-export` omits zero-sample counters and exports `Rate` as `value`, not `rate`. | Added `count>=0` thresholds in `k6-slo1-booking.js`, read `value` (fallback `rate`) in `k6-adapter.py`, verified against real `grafana/k6:1.3.0 --summary-export` fixture. |
+| `W131-F-03` (`79ed3ecb`): VM runbook two-user permissions & `.runner` label check | `shared/` `0750` wasn't writable, `handoff/stage` lacked setgid, root `broker-auth.sh` created `0700` dir, official `.runner` stores no labels. | Fixed to `2770`/`2750`, pre-created `0700` per-env dir owned by runner user (`passwd` stays `0600` UID 1883), dropped `.labels` from `.runner` (check via GitHub UI/API). Validated with real `ww-stage` & `ww-demo` users in Alpine container. |
+| `W131-F-04` (`79ed3ecb`): Remote SHA, fake foreign hub & SLO5 | `/api/v1/status` lacked `release`, foreign hub defaulted to fake UUID, SLO5 mapped `fleet` as `client_kpis` and dropped exit code. | Exposed `release` in `StatusController`/`StatusResponse`, removed fake UUID default (`NOT_RUN` if `WW_REMOTE_FOREIGN_HUB_ID` unset), added `k6-slo5-dashboards.js` (`/api/v1/me/mobility` + `/api/v1/business-kpis`) with role tokens and exit-code propagation. |

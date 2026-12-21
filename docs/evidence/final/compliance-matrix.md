@@ -2,7 +2,7 @@
 
 This matrix supports QA's final compliance review against Section 5 of the TQS Project Assignment Guidelines (v2026-11-24). **QA (Nuno Costa) retains authority** over final practice ratings; nothing here modifies the original QA Manual Google Doc or claims unverified sign-off.
 
-**Baseline:** `origin/main` [`7f5dd3ae`](https://github.com/Amorim3000/work-wheels/commit/7f5dd3ae6160335fc8876b7c0f3f5d21e53407ed) · [CI run 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917) (2026-12-21) · [QA Manual v2 PR #176](https://github.com/Amorim3000/work-wheels/pull/176) (19 Dec, `0c882952`)
+**Baseline:** `origin/main` [`50de37dc`](https://github.com/Amorim3000/work-wheels/commit/50de37dc) (includes merged PRs #176–#181) · [CI run 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917) (pre-merge `7f5dd3ae`) · [QA Manual v2 PDF](../../TQS26-Quality-Manual-v2.pdf) (merged in PR #176)
 
 | ID | Practice | E/V | QA Manual (19 Dec) | Observed Now (21 Dec) | Permanent Evidence Link | SHA / Run | Limitations | Pending Work | Owner |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -15,7 +15,7 @@ This matrix supports QA's final compliance review against Section 5 of the TQS P
 | T2 | Unit tests for business logic | E | Done | Done (**1,430 tests**) | [CI 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917) | `7f5dd3ae` | Docker-free guard; JaCoCo 95.9% line / 84.4% branch | Update counts in QA Manual | Dev / QA |
 | T3 | Integration tests separately | E | Done | Done (**3,588 tests**) | [CI 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917) | `7f5dd3ae` | Testcontainers PG + MQTT | Update counts in QA Manual | Dev / QA |
 | T4 | End-to-end tests of web UI | E | Done | Done (**33 specs** + 1 opt-in) | [E2E 49371853922](https://github.com/Amorim3000/work-wheels/actions/runs/49371853922) | `f7797b4a` | Weekly run 14 Dec; deployed journey awaits VM | Run `remote-e2e.sh` on staging | QA / DevOps |
-| T5 | SLOs checked by k6 load test | E | Partial | Partial | [slo-and-load.md](../../../doc/content/qa/slo-and-load.md) · [`app/deploy/slo-runner.py`](../../../app/deploy/slo-runner.py) | PR WW-131 | `load-test.yml` never run live; 3-org seed gap | Execute against staging VM | DevOps / QA |
+| T5 | SLOs checked by k6 load test | E | Partial | Partial | [slo-and-load.md](../../../doc/content/qa/slo-and-load.md) · [`app/deploy/slo-runner.py`](../../../app/deploy/slo-runner.py) | PR #182 | PO confirmed SLO2=`/api/v1/availability`; SLO1 & SLO5 harnesses verified against real k6; live VM run pending | Execute against staging VM | DevOps / QA |
 | T6 | Test-driven development | V | Not adopted | **Evidenced on `main` (candidate upgrade)** | [`0b4eefdc`](https://github.com/Amorim3000/work-wheels/commit/0b4eefdc) → [`8744eba3`](https://github.com/Amorim3000/work-wheels/commit/8744eba3) · [`6490831c`](https://github.com/Amorim3000/work-wheels/commit/6490831c) → [`2107496f`](https://github.com/Amorim3000/work-wheels/commit/2107496f) | WW-29 / WW-30 | Multiple RED→GREEN pairs verified in Git history | Nuno to validate & update T6 rating | QA (Nuno) |
 | T7 | Pairwise testing | V | Done | Done (8 PICT models) | [`specs/**/test-design/**/*.pict`](../../../specs/) | `7f5dd3ae` | `BookingPictApiIT` & `AvailabilityPictTest` pass | Keep synced | QA (Nuno) |
 | T8 | Automated accessibility checks | V | Done (auto) | Done (auto, **19 specs**) | [`app/e2e/tests/`](../../../app/e2e/tests/) | `7f5dd3ae` | Up from 16 → 19 axe specs; manual WCAG missing | Update count & plan manual check | QA (Nuno) |
@@ -35,9 +35,9 @@ This matrix supports QA's final compliance review against Section 5 of the TQS P
 | D6 | Observability with SLO alerts | V | Partial | Partial (7 rules tested, not deployed) | [`app/monitoring/alerts.yml`](../../../app/monitoring/alerts.yml) · [`work-wheels-baseline.json`](../../../app/monitoring/grafana/dashboards/work-wheels-baseline.json) | WW-131 PR | `promtool` verified 7 rules; live alert drill pending | Execute broker outage drill on staging | DevOps |
 | AI1 | AI policy & declaration | E | Partial | Partial | [ai-log.md](../../../doc/content/qa/ai-log.md) · PR template | — | Per-member confirmation missing | Members sign off declaration | Team |
 | AI2 | Versioned agent instructions | E | Done | Done | [AGENTS.md](../../../AGENTS.md) · [CLAUDE.md](../../../CLAUDE.md) · [qa/README.md](../../../qa/README.md) | `7f5dd3ae` | Used across specs | Keep synced | Team |
-| AI3 | AI-assisted code review | E | Partial | Partial (40 rows in PR #178) | [PR #178](https://github.com/Amorim3000/work-wheels/pull/178) · [ai-log.md](../../../doc/content/qa/ai-log.md) | PR #178 OPEN | PR #178 awaiting merge | Review & merge PR #178 | QA (Nuno) |
+| AI3 | AI-assisted code review | E | Partial | Partial (40 rows merged in #178 + W131-F-01..04) | [PR #178](https://github.com/Amorim3000/work-wheels/pull/178) · [ai-log.md](../../../doc/content/qa/ai-log.md) | `50de37dc` | PR #178 merged; WW-131 review rows ready for QA disposition | Record WW-131 review dispositions | QA (Nuno) |
 | AI4 | Spec-driven generation (≥ 2) | E | Partial | Partial | [`specs/`](../../../specs/) | WW-105/117/22/23 | Formal story acceptance pending | PO acceptance | PO / QA |
-| AI5 | Critical analysis of AI | E | Partial | Partial (40 dispositions in #178) | [PR #178](https://github.com/Amorim3000/work-wheels/pull/178) · [ai-log.md](../../../doc/content/qa/ai-log.md) | PR #178 OPEN | No matched human-vs-AI comparison | Merge #178 & summarize | QA (Nuno) |
+| AI5 | Critical analysis of AI | E | Partial | Partial (40 dispositions merged in #178) | [PR #178](https://github.com/Amorim3000/work-wheels/pull/178) · [ai-log.md](../../../doc/content/qa/ai-log.md) | `50de37dc` | No matched human-vs-AI comparison | Summarize WW-131 findings | QA (Nuno) |
 | AI6 | Multi-agent coordination | V | Partial | Partial | [qa/handoff-contract.md](../../../qa/handoff-contract.md) | `7f5dd3ae` | Separate roles & worktrees; no repeatable run record | Optional benchmark note | Team |
 | AI7 | Agents in CI pipeline | V | Not adopted | Not adopted | — | — | No AI workflow in CI | Out of MVP scope | Team |
 
@@ -50,4 +50,4 @@ This matrix supports QA's final compliance review against Section 5 of the TQS P
 5. **T10 (Further non-functional):** Re-evaluate from *Not adopted* citing `specs/WW-29-availability-search/test-design/performance/` (explicitly keeping the laptop-rehearsal caveat).
 6. **Q6 (Image scan):** Note the 14 Dec failure (`49388738419`, `libc` + `pebble` CVEs) and the WW-131 Alpine fix.
 7. **D3, D4, D5, D6:** Update status after WW-131 merges (D4 trigger fix verified on main push; live VM deployment stays *Partial*/*Not adopted* until H01–H06 run).
-8. **AI3, AI5:** Reflect PR #178's 40 human dispositions once merged.
+8. **AI3, AI5:** Reflect merged PR #178 (`50de37dc`) and WW-131 review rows (`W131-F-01`..`W131-F-04`).

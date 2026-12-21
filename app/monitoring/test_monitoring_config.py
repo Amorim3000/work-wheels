@@ -19,6 +19,10 @@ class MonitoringConfigTest(unittest.TestCase):
         titles = " ".join(p["title"] for p in panels)
         for expected in ("SLO1", "SLO2", "SLO3", "SLO5", "Backend logs"):
             self.assertIn(expected, titles)
+        slo5_panel = next(p for p in panels if "SLO5" in p["title"])
+        slo5_expr = slo5_panel["targets"][0]["expr"]
+        for route_fragment in ("business-kpis", "department-usage", "me/.*"):
+            self.assertIn(route_fragment, slo5_expr)
         for panel in panels:
             ds_uid = panel["datasource"]["uid"]
             self.assertIn(ds_uid, ("prometheus", "loki"))

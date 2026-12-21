@@ -8,7 +8,10 @@ from pathlib import Path
 REPO = "Amorim3000/work-wheels"
 
 
-def catalogue(path=Path(__file__).with_name("catalog.json")):
+DEFAULT_CATALOG = Path(__file__).with_name("catalog.json")
+
+
+def catalogue(path=DEFAULT_CATALOG):
     labels = json.loads(path.read_text(encoding="utf-8"))
     seen = set()
     for item in labels:

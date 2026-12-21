@@ -27,7 +27,7 @@ Counted as failed: network errors and any HTTP status other than 200, 201, 409 a
 
 **Approval.** Agreed by the Product Owner (Afonso) on 2026-11-25 ([ADR 0017](../architecture/decisions/0017-mvp-scope-extensions-and-quality-targets.md)); record it also as a Jira comment on WW-57. The numbers are working figures to be recalibrated after the first baseline run on representative data (I4).
 
-**SLO2 route change (pending official sync).** WW-29 attaches SLO2 to `GET /api/v1/availability`, a read-only employee search with the same four values the booking body takes. The 300 ms threshold, the 50 virtual users, the 5-minute window and the dataset do not change. The Product Specification (Table 4.2) and the product baseline still name `GET /api/v1/vehicles` with a slot filter; the owner must sync that text before the official baseline (WW-29 RQ-01). `GET /api/v1/vehicles` stays the inventory route and keeps its own roles, filters and response shape; it is not the SLO2 route.
+**SLO2 route confirmed (PO decision, 2026-12-21).** The Product Owner confirmed that SLO2 measures `GET /api/v1/availability` (WW-29's read-only employee search with the same four values the booking body takes). The 300 ms threshold, the 50 virtual users, the 5-minute window and the dataset do not change. The Product Specification source Google Doc and final PDF export remain owned by the PO to sync. `GET /api/v1/vehicles` stays the inventory route and keeps its own roles, filters and response shape; it is not the SLO2 route.
 
 ### SLO5: dashboard endpoints
 
