@@ -205,7 +205,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif self.path == "/":
                 self._send(200, "text/html; charset=utf-8", b"<!doctype html><html><body>ok</body></html>")
             elif self.path == "/application/o/work-wheels/.well-known/openid-configuration":
-                self._send(200, "application/json", b'{"issuer":"https://stage.test/application/o/work-wheels/"}')
+                iss = f'{{"issuer":"http://127.0.0.1:{self.server.server_address[1]}/application/o/work-wheels/"}}'.encode()
+                self._send(200, "application/json", iss)
             elif self.path == "/v3/api-docs":
                 self._send(200, "application/json", b'{"openapi":"3.1.0"}')
             else:
@@ -224,7 +225,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif self.path == "/":
                 self._send(200, "text/html", b"<!doctype html><html></html>")
             else:
-                self._send(200, "application/json", b'{"issuer":"https://stage.test/"}')
+                iss = f'{{"issuer":"http://127.0.0.1:{self.server.server_address[1]}/"}}'.encode()
+                self._send(200, "application/json", iss)
     def _send(self, code, ctype, body):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -341,6 +343,88 @@ SQ=$T/bad-qual.json SD=$T/st/deployed.json expect_fail "build-promotion-qual rej
 jq 'del(.qualification.checks.e2e)' "$T/st/qualified.json" > "$T/miss-qual.json"
 SQ=$T/miss-qual.json SD=$T/st/deployed.json expect_fail "build-promotion-qual rejects missing mandatory check" "missing required checks: e2e" bpq_verify
 SQ=$T/st/qualified.json SD=$T/st/deployed.json PSHA=fedcba9876543210fedcba9876543210fedcba98 expect_fail "build-promotion-qual rejects wrong SHA" "does not match" bpq_verify
+
+# smoke.sh must reject an OIDC issuer whose scheme or origin differs from the probed URL
+cat > "$T/bin/curl" <<'FAKECURL'
+#!/usr/bin/env bash
+hdr="" out="" url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -D) hdr=$2; shift 2 ;;
+    -o) out=$2; shift 2 ;;
+    -w) shift 2 ;;
+    --max-time) shift 2 ;;
+    -sS) shift ;;
+    *) url=$1; shift ;;
+  esac
+done
+case "$url" in
+  */api/v1/status)
+    printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n' > "$hdr"
+    printf '{"service":"work-wheels","release":"4e584af00cf1"}' > "$out"
+    printf '200' ;;
+  */)
+    printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n' > "$hdr"
+    printf '<!doctype html><html></html>' > "$out"
+    printf '200' ;;
+  */.well-known/openid-configuration)
+    printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n' > "$hdr"
+    printf '{"issuer":"%s"}' "${FAKE_OIDC_ISSUER}" > "$out"
+    printf '200' ;;
+  */actuator/prometheus)
+    printf 'HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\n\r\n' > "$hdr"
+    printf 'not found' > "$out"
+    printf '404' ;;
+  *)
+    printf 'HTTP/1.1 404 Not Found\r\n\r\n' > "$hdr"
+    printf '' > "$out"
+    printf '404' ;;
+esac
+FAKECURL
+chmod +x "$T/bin/curl"
+expect_ok   "smoke accepts matching https OIDC issuer" env PATH="$T/bin:$PATH" FAKE_OIDC_ISSUER="https://stage.work-wheels.test/application/o/work-wheels/" "$here/smoke.sh" "https://stage.work-wheels.test"
+expect_fail "smoke rejects http OIDC issuer behind https origin" "unexpected JSON payload" env PATH="$T/bin:$PATH" FAKE_OIDC_ISSUER="http://stage.work-wheels.test/application/o/work-wheels/" "$here/smoke.sh" "https://stage.work-wheels.test"
+expect_fail "smoke rejects wrong-host OIDC issuer" "unexpected JSON payload" env PATH="$T/bin:$PATH" FAKE_OIDC_ISSUER="https://other.work-wheels.test/application/o/work-wheels/" "$here/smoke.sh" "https://stage.work-wheels.test"
+
+# render-alertmanager.sh: strict TLS default + optional internal Mailpit mode without auth
+cat > "$T/am-tls.env" <<'AMENV'
+ALERT_EMAIL_TO=ops@example.test
+ALERT_SMTP_FROM=alerts@example.test
+ALERT_SMTP_HOST=smtp.example.test:587
+ALERT_SMTP_USER=user
+ALERT_SMTP_PASSWORD=pass
+AMENV
+cat > "$T/am-noauth.env" <<'AMENV'
+ALERT_EMAIL_TO=devops-stage@work-wheels.local
+ALERT_SMTP_FROM=alertmanager@work-wheels.local
+ALERT_SMTP_HOST=mailpit:1025
+ALERT_SMTP_REQUIRE_TLS=false
+AMENV
+cat > "$T/am-halfauth.env" <<'AMENV'
+ALERT_EMAIL_TO=devops-stage@work-wheels.local
+ALERT_SMTP_FROM=alertmanager@work-wheels.local
+ALERT_SMTP_HOST=mailpit:1025
+ALERT_SMTP_REQUIRE_TLS=false
+ALERT_SMTP_USER=onlyuser
+AMENV
+cat > "$T/am-missing-auth.env" <<'AMENV'
+ALERT_EMAIL_TO=ops@example.test
+ALERT_SMTP_FROM=alerts@example.test
+ALERT_SMTP_HOST=smtp.example.test:587
+AMENV
+cat > "$T/am-bad-tls.env" <<'AMENV'
+ALERT_EMAIL_TO=ops@example.test
+ALERT_SMTP_FROM=alerts@example.test
+ALERT_SMTP_HOST=smtp.example.test:587
+ALERT_SMTP_REQUIRE_TLS=maybe
+AMENV
+expect_ok   "render-alertmanager defaults to TLS with auth" "$here/render-alertmanager.sh" "$T/am-tls.env" "$T/am/tls.yml"
+if grep -q 'auth_username: "user"' "$T/am/tls.yml" && ! grep -q 'require_tls: false' "$T/am/tls.yml"; then ok; else bad "TLS config carries auth without require_tls: false"; fi
+expect_fail "render-alertmanager requires auth by default" "ALERT_SMTP_USER is empty" "$here/render-alertmanager.sh" "$T/am-missing-auth.env" "$T/am/missing.yml"
+expect_ok   "render-alertmanager supports internal no-TLS no-auth sink" "$here/render-alertmanager.sh" "$T/am-noauth.env" "$T/am/noauth.yml"
+if grep -q 'require_tls: false' "$T/am/noauth.yml" && ! grep -q 'auth_username:' "$T/am/noauth.yml"; then ok; else bad "no-TLS no-auth config omits auth and sets require_tls: false"; fi
+expect_fail "render-alertmanager rejects half-configured auth" "must both be set or both empty" "$here/render-alertmanager.sh" "$T/am-halfauth.env" "$T/am/half.yml"
+expect_fail "render-alertmanager rejects invalid ALERT_SMTP_REQUIRE_TLS" "must be true or false" "$here/render-alertmanager.sh" "$T/am-bad-tls.env" "$T/am/badtls.yml"
 
 echo "delivery scripts: $pass passed, $failed failed"
 [ "$failed" = 0 ]
