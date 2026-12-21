@@ -10,7 +10,7 @@ On 2026-12-18 Francisco authorized implementing WW-31 before the formal approval
 
 | Item | Value |
 |---|---|
-| Branch | `WW-31-modify-cancel`, stacked on `WW-31-integration-base` (temporary, never merged) |
+| Branch | `WW-31-modify-cancel-booking`, from `main` `0127df3d` (see [Integration into main](#integration-into-main-2026-12-21)). First built on `WW-31-modify-cancel`, stacked on `WW-31-integration-base` (temporary, never merged) |
 | Reused code | `WW-30-booking` `20191f75` (#123) and `WW-87-88-implementation` `40711785` (#162), composed in merge `efc94ca0` |
 | Delivered | `PATCH /api/v1/bookings/{id}`, `POST /api/v1/bookings/{id}/cancel`, correction of two batch-cancel defects (`6afdd545`), tests |
 | Not delivered | frontend (Q17), trip extension (Q2), manager cancel (Q20) |
@@ -27,11 +27,25 @@ Negative controls: removing the reservation guard, the self-exclusion of the que
 
 1. PO approval of spec and plan; QA approval of the oracles.
 2. Answers to the open questions.
-3. Xray Tests for WW-31 and one `@TEST_<key>` per scenario of `booking-change-cancel.feature`. **Merging without them breaks the Xray import on `main`.**
-4. #123 and #162 merged first; then update this branch from `main`, retarget the PR and re-run the checks.
+3. Xray Tests for WW-31 and one `@TEST_<key>` per scenario of `booking-change-cancel.feature`. The import is manual and its preflight refuses a report with an unmapped scenario; `main` already has such scenarios from WW-29.
+4. Done: #123 and #162 are in `main` and the work was moved there (next section).
 5. Human review.
 
 The Jira issue was not read in these sessions (no Jira access); the sources were the repository documents and PR #124.
+
+## Integration into main (2026-12-21)
+
+PR #124 was approved by Afonso and merged into `WW-31-integration-base` on 2026-12-18, which never reached `main`. Its 17 commits were cherry-picked (`-x`, author kept) onto `main` `0127df3d`; the temporary composition merge `efc94ca0` was left out.
+
+| Point | Resolution |
+|---|---|
+| `JdbcBookingRepository`: `main` had rewritten the three availability and quota reads so that the index serves them under row-level security (WW-29) | the reads of `main`, plus the exclusion of the booking being changed |
+| `BookingController`: `main` derives `VEHICLE_WITHDRAWN` when a booking is read | both kept; the list and the detail also refuse a request without tenant scope (403) |
+| `InMemoryBookings` (WW-29 test double) did not implement the new reads | implemented with the same exclusion |
+| Route matrix of WW-85 (`RouteRegistry`, `ExistenceHidingIT`) had no row for the two routes | rows added: roles, credentials, and same answer for a foreign and an unknown id (Q22) |
+| The two batch-cancel defects were still in `main` | fixed by the commit of #124, with `BatchCancellationIT` |
+
+Known gap: the body of a `PATCH` that changes nothing does not carry `VEHICLE_WITHDRAWN`; `GET` does.
 
 ## AI assistance and sign-off (qa/handoff-contract.md §3, §4)
 
@@ -39,5 +53,6 @@ The Jira issue was not read in these sessions (no Jira access); the sources were
 |---|---|
 | Tool and model | Claude Code, Claude Sonnet 5.5 (implementation, tests, this update). Earlier documents: the package of 2026-12-13 (tool not recorded) and `integration-notes.md` of 18 December (ChatGPT) |
 | What it produced | Java code and tests of WW-31, the batch-cancel fix, document updates |
+| Integration into `main` | Claude Code, Claude Opus 5.5: cherry-picks, conflict resolution, test double, route matrix rows, this update |
 | Independent review | Codex (`gpt-6-luna`, high): one P1 finding, "replacement vehicles are not considered", rejected as false positive (`lockByIds` locks the whole hub/type set plus the given ids; `anEquivalentVehicleTakesOverWhenTheCurrentOneIsTaken` passes). Human disposition: pending |
 | Sign-off | pending; never filled in by the author or an agent |

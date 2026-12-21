@@ -1,5 +1,5 @@
-# No @TEST tag yet: the Xray Tests of WW-31 do not exist (tasks T075). QA adds one real key per
-# scenario before this reaches main, otherwise the Xray import preflight fails.
+# No @TEST_ tag: the Xray Tests of the WW-46 split do not exist yet (tasks T075, QA). Do not import
+# before QA adds one real key per scenario: the import preflight refuses a scenario without one.
 @REQ_WW-31
 Feature: Modify or cancel a booking (WW-31)
   As an employee
