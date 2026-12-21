@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { asBearer, personaSession } from './support/app';
+// REQ_WW-33 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-33 through the real stack: the fleet manager moves a vehicle between two hubs of a client organization, the
 // technician starts it, is refused while the destination is full and completes it once there is a place. The in-transit

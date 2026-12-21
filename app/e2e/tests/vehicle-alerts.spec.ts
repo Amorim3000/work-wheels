@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAs } from './support/app';
+// REQ_WW-28 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-28 AC6 UI contract: the vehicle alerts panel on the fleet Overview. Exact wording is checked with a stubbed answer; the
 // rules themselves are covered by AlertRulesTest, TelemetryAlertIT and the Cucumber feature telemetry-alerts.feature.

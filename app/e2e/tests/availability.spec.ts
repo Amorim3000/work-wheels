@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAs } from './support/app';
+// REQ_WW-29 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 test('employee searches, sees battery status and hands selection to booking within one page', async ({
   page,

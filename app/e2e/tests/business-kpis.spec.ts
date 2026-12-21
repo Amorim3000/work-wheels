@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { signInAs } from "./support/app";
+// REQ_WW-90 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-90 business KPIs. The first test reads the real backend (the demo organization's own history); the others
 // replace the JSON in the browser to show each state, which checks the presentation only, not any figure (the

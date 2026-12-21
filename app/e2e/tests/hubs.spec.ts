@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { asBearer, personaSession, signInAs } from './support/app';
+// REQ_WW-105 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-105 FR-020: the fleet manager's hub journey through the real stack, plus the read scope of a client manager (AC5).
 test('the fleet manager registers a hub, sees refusals as alerts and changes its capacity', async ({ page }) => {

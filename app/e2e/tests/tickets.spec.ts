@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { asBearer, personaSession, signInAs } from './support/app';
+// REQ_WW-116 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-116 UI contract (specs/WW-116-maintenance-tickets/spec.md, US3; plan.md Frontend). The tickets are the Maintenance section of
 // the Fleet area (/app/fleet/tickets), reached through the section navigation under the Fleet title, so the one-link-per-role

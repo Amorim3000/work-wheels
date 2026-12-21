@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { alertCountText, alertTime, kindLabel } from "./vehicleAlertsFormat";
+// REQ_WW-28 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 describe("vehicle alerts (WW-28 AC6)", () => {
   it("names each kind in plain words and keeps an unknown kind as it came", () => {

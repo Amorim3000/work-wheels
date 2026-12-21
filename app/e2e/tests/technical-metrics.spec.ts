@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAs, signOut } from './support/app';
+// REQ_WW-117 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-117 (specs/WW-117-technical-metrics/contracts/technical-metrics-api.md). The E2E stack has no Prometheus (RQ8), so the
 // real backend can only answer "unavailable"; the other states are shown by replacing the JSON in the browser, which checks

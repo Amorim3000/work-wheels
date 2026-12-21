@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { asBearer, personaSession, signInAs } from './support/app';
+// REQ_WW-90 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-90 Q-06 (PO decision, 20 Dec 2026): the operator sets each client's contract availability target, 90 % by default.
 test('the fleet manager sees the 90 % default of a new client and changes its target', async ({ page }) => {

@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { randomBytes } from 'node:crypto';
 import { GOOD_PASSWORD, activate, asBearer, bearerFor, provisionAccount, signIn, uniqueEmail } from './support/app';
 import { env, PERSONAS } from './support/env';
+// REQ_WW-29 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // No route is intercepted here: the browser session, the search, the booking and the database are the real ones.
 interface Site { home: string; homeId: string; other: string; email: string; password: string }

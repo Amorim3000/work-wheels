@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseTarget, targetText } from "./availabilityTarget";
+// REQ_WW-90 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 describe("parseTarget", () => {
   it("accepts 0 to 100 with up to two decimals, and a comma", () => {

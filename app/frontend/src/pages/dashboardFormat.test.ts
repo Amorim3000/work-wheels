@@ -10,6 +10,7 @@ import {
   unallocatedText,
   typesShown,
 } from "./dashboardFormat";
+// REQ_WW-26 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-26 helpers behind the operator dashboard (specs/WW-26-operator-dashboard/spec.md). The server counts; the screen only words.
 describe("countText", () => {

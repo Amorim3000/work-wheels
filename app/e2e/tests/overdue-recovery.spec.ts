@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAs } from './support/app';
+// REQ_WW-118 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-118 T035 (FR-006, FR-007): the fleet manager closes an overdue trip from its RECOVERY ticket. The list and the closure are
 // stubbed at the network edge, so the screen contract is checked on its own; the closure itself is covered by OverdueRecoveryIT

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { akShell, dbSql, provisionAccount, signIn, signInAs } from './support/app';
 import { PERSONAS } from './support/env';
+// REQ_WW-85 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-85 AC5 (PO decision W85-Q9, option B). login.spec.ts covers the person Authentik already refuses; here the deactivation exists only in
 // Work Wheels, so Authentik accepts the password and the backend has to refuse at the callback.
