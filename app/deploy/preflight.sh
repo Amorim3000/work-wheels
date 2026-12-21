@@ -9,9 +9,10 @@ env_name=${1:-}; env_file=${2:-}; manifest=${3:-}; url=${4:-}; other=${5:-}
 errs=()
 fail() { errs+=("$1"); }
 [[ $env_name =~ ^(stage|demo)$ ]] || fail "environment must be stage or demo"
-[[ $url =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?$ ]] || fail "URL must be an https origin without path (got an invalid or empty value)"
+[[ $url =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?$ ]] || fail "URL must be an https origin without path, credentials or trailing slash (got an invalid or empty value)"
 [[ $url =~ \.invalid|example\.|TBD ]] && fail "URL is a placeholder, not a provisioned host"
 digest_ok=$("$here/validate-manifest.sh" "$manifest" 2>&1 >/dev/null) || fail "$digest_ok"
+monitoring_enabled=false
 if [ ! -f "$env_file" ]; then fail "env file $env_file does not exist"; else
   mode=$(stat -c '%a' "$env_file"); [[ $mode =~ ^[46]00$ ]] || fail "env file must be mode 600 or 400 (is $mode)"
   [ "$(stat -c '%u' "$env_file")" = "$(id -u)" ] || fail "env file must be owned by the deploying user"
@@ -25,21 +26,44 @@ if [ ! -f "$env_file" ]; then fail "env file $env_file does not exist"; else
   [ "$(get WW_PUBLIC_URL)" = "$url" ] || fail "WW_PUBLIC_URL in the env file differs from the URL being deployed"
   [ "$(get MQTT_PUB_PASSWORD)" != "$(get MQTT_SUB_PASSWORD)" ] || fail "MQTT publisher and subscriber share a password"
   [ -f "$(get WW_BROKER_PASSWD_FILE)" ] || fail "broker password file missing (run app/deploy/broker-auth.sh)"
-  # Isolation: the two environments must not share ports or credentials.
+  stripe_key=$(get STRIPE_SECRET_KEY)
+  if [ -n "$stripe_key" ] && [[ ! $stripe_key =~ ^sk_test_ ]]; then
+    fail "STRIPE_SECRET_KEY must be a Stripe test key (sk_test_*), never a live key"
+  fi
+  if [ "$(get WW_MONITORING_ENABLED)" = "true" ]; then
+    monitoring_enabled=true
+    for v in GRAFANA_ADMIN_PASSWORD GRAFANA_HOST_PORT WW_ALERTMANAGER_CONFIG; do
+      val=$(get "$v"); [ -n "$val" ] || fail "$v is empty or missing (required when WW_MONITORING_ENABLED=true)"
+      [[ $val =~ ^(replace-with|REPLACE) ]] && fail "$v still holds the template placeholder"
+    done
+    am_cfg=$(get WW_ALERTMANAGER_CONFIG)
+    [ -r "$am_cfg" ] || fail "WW_ALERTMANAGER_CONFIG file is missing or unreadable (run app/deploy/render-alertmanager.sh)"
+  fi
+  # Isolation: the two environments must not share ports, broker passwd files or credentials.
   if [ -n "$other" ] && [ -f "$other" ]; then
     oget() { ( set -a; . "$other" >/dev/null 2>&1; printf '%s' "${!1:-}" ); }
-    for v in FRONTEND_HOST_PORT DB_PASSWORD AUTHENTIK_POSTGRES_PASSWORD MQTT_PUB_PASSWORD MQTT_SUB_PASSWORD WW_OIDC_CLIENT_SECRET; do
+    for v in FRONTEND_HOST_PORT DB_PASSWORD AUTHENTIK_POSTGRES_PASSWORD MQTT_PUB_PASSWORD MQTT_SUB_PASSWORD WW_OIDC_CLIENT_SECRET WW_BROKER_PASSWD_FILE; do
       [ "$(get "$v")" != "$(oget "$v")" ] || fail "$v is shared with the other environment"
     done
+    if [ "$monitoring_enabled" = "true" ] && [ -n "$(oget GRAFANA_HOST_PORT)" ]; then
+      [ "$(get GRAFANA_HOST_PORT)" != "$(oget GRAFANA_HOST_PORT)" ] || fail "GRAFANA_HOST_PORT is shared with the other environment"
+    fi
   fi
 fi
 avail_kb=$(df -Pk "${WW_STATE_PARENT:-/var/lib}" 2>/dev/null | awk 'NR==2{print $4}')
 [ "${avail_kb:-0}" -ge "${WW_MIN_FREE_KB:-5242880}" ] || fail "less than 5 GiB free for images and backups"
 if [ ${#errs[@]} -eq 0 ] && command -v "${WW_DOCKER:-docker}" >/dev/null; then
-  # shellcheck disable=SC2046
-  eval "$(jq -r '.images | to_entries[] | "export WW_\(.key|ascii_upcase)_IMAGE=\(.value.image)@\(.value.digest)"' "$manifest")"
+  # Read manifest fields directly without eval (never interpret manifest content as shell code).
+  WW_BACKEND_IMAGE="$(jq -r '.images.backend.image + "@" + .images.backend.digest' "$manifest")"
+  WW_FRONTEND_IMAGE="$(jq -r '.images.frontend.image + "@" + .images.frontend.digest' "$manifest")"
+  WW_SIMULATOR_IMAGE="$(jq -r '.images.simulator.image + "@" + .images.simulator.digest' "$manifest")"
+  export WW_BACKEND_IMAGE WW_FRONTEND_IMAGE WW_SIMULATOR_IMAGE
   set -a; . "$env_file"; set +a
-  "${WW_DOCKER:-docker}" compose -p "work-wheels-$env_name" -f "$here/../compose.yml" -f "$here/../compose.deploy.yml" config -q 2>/dev/null \
+  compose_files=(-f "$here/../compose.yml" -f "$here/../compose.deploy.yml")
+  if [ "$monitoring_enabled" = "true" ]; then
+    compose_files+=(-f "$here/../compose.monitoring.yml")
+  fi
+  "${WW_DOCKER:-docker}" compose -p "work-wheels-$env_name" "${compose_files[@]}" config -q 2>/dev/null \
     || fail "docker compose config does not render with this env file and manifest"
 fi
 if [ ${#errs[@]} -gt 0 ]; then printf 'preflight FAILED (nothing was changed):\n'; printf '  - %s\n' "${errs[@]}"; exit 1; fi

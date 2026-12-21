@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC1090,SC1091
+# Read-only readiness check for a DETI VM self-hosted deployment host (usable offline with disposable fixtures).
+# Checks tools, disk space, optional clock sync, env file permissions/isolation (never prints secret values) and
+# optional GitHub Actions runner `.runner` labels (must include deti-vm + staging or demo).
+# Usage: vm-readiness.sh <stage|demo> <env-file> [other-env-file] [runner-config-json]
+set -uo pipefail
+env_name=${1:-}; env_file=${2:-}; other=${3:-}; runner_json=${4:-}
+errs=()
+warns=()
+fail() { errs+=("$1"); }
+warn() { warns+=("$1"); }
+
+[[ $env_name =~ ^(stage|demo)$ ]] || fail "environment must be stage or demo"
+
+docker_bin=${WW_DOCKER:-docker}
+for tool in jq curl flock "$docker_bin"; do
+  command -v "$tool" >/dev/null 2>&1 || fail "missing required tool: $tool"
+done
+if command -v "$docker_bin" >/dev/null 2>&1; then
+  "$docker_bin" compose version >/dev/null 2>&1 || fail "docker compose v2 unavailable"
+fi
+
+avail_kb=$(df -Pk "${WW_STATE_PARENT:-/var/lib}" 2>/dev/null | awk 'NR==2{print $4}')
+[ "${avail_kb:-0}" -ge "${WW_MIN_FREE_KB:-5242880}" ] || fail "less than required free disk space under ${WW_STATE_PARENT:-/var/lib}"
+
+if command -v timedatectl >/dev/null 2>&1; then
+  sync_state=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo unknown)
+  [ "$sync_state" = "yes" ] || warn "NTP clock synchronization is not confirmed (NTPSynchronized=$sync_state)"
+fi
+
+if [ ! -f "$env_file" ]; then
+  fail "env file $env_file does not exist"
+else
+  mode=$(stat -c '%a' "$env_file")
+  [[ $mode =~ ^[46]00$ ]] || fail "env file must be mode 600 or 400 (is $mode)"
+  [ "$(stat -c '%u' "$env_file")" = "$(id -u)" ] || fail "env file must be owned by the current user"
+  get() { ( set -a; . "$env_file" >/dev/null 2>&1; printf '%s' "${!1:-}" ); }
+  for v in WW_ENVIRONMENT WW_PUBLIC_URL FRONTEND_HOST_PORT DB_PASSWORD AUTHENTIK_SECRET_KEY WW_OIDC_CLIENT_SECRET MQTT_PUB_PASSWORD MQTT_SUB_PASSWORD WW_BROKER_PASSWD_FILE; do
+    val=$(get "$v")
+    [ -n "$val" ] || fail "$v is empty or missing in env file"
+    [[ $val =~ ^(replace-with|REPLACE) ]] && fail "$v still holds a template placeholder"
+  done
+  [ "$(get WW_ENVIRONMENT)" = "$env_name" ] || fail "WW_ENVIRONMENT is not $env_name"
+  pub=$(get WW_PUBLIC_URL)
+  [[ $pub =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?$ ]] || fail "WW_PUBLIC_URL must be an https origin without path or credentials"
+  [[ $pub =~ \.invalid|example\.|TBD ]] && fail "WW_PUBLIC_URL is a placeholder"
+  stripe_key=$(get STRIPE_SECRET_KEY)
+  if [ -n "$stripe_key" ] && [[ ! $stripe_key =~ ^sk_test_ ]]; then
+    fail "STRIPE_SECRET_KEY must be a test key (sk_test_*)"
+  fi
+  if [ "$(get WW_MONITORING_ENABLED)" = "true" ]; then
+    for v in GRAFANA_ADMIN_PASSWORD GRAFANA_HOST_PORT WW_ALERTMANAGER_CONFIG; do
+      val=$(get "$v")
+      [ -n "$val" ] || fail "$v is empty or missing (WW_MONITORING_ENABLED=true)"
+    done
+    [ -r "$(get WW_ALERTMANAGER_CONFIG)" ] || fail "WW_ALERTMANAGER_CONFIG is missing or unreadable"
+  fi
+  if [ -n "$other" ] && [ -f "$other" ]; then
+    oget() { ( set -a; . "$other" >/dev/null 2>&1; printf '%s' "${!1:-}" ); }
+    for v in FRONTEND_HOST_PORT DB_PASSWORD AUTHENTIK_POSTGRES_PASSWORD MQTT_PUB_PASSWORD MQTT_SUB_PASSWORD WW_OIDC_CLIENT_SECRET WW_BROKER_PASSWD_FILE; do
+      [ "$(get "$v")" != "$(oget "$v")" ] || fail "$v is shared with the other environment"
+    done
+    if [ "$(get WW_MONITORING_ENABLED)" = "true" ] && [ -n "$(oget GRAFANA_HOST_PORT)" ]; then
+      [ "$(get GRAFANA_HOST_PORT)" != "$(oget GRAFANA_HOST_PORT)" ] || fail "GRAFANA_HOST_PORT is shared with the other environment"
+    fi
+  fi
+fi
+
+if [ -n "$runner_json" ]; then
+  if [ ! -f "$runner_json" ] || ! jq -e . "$runner_json" >/dev/null 2>&1; then
+    fail "runner config $runner_json is missing or invalid JSON"
+  else
+    runner_env_label="staging"
+    [ "$env_name" = "demo" ] && runner_env_label="demo"
+    for req in deti-vm "$runner_env_label"; do
+      jq -e --arg r "$req" '((.labels // []) | map(if type=="object" then .name else . end)) | index($r) != null' "$runner_json" >/dev/null \
+        || fail "runner config is missing required label: $req"
+    done
+  fi
+fi
+
+for w in "${warns[@]}"; do
+  printf 'WARN: %s\n' "$w"
+done
+if [ ${#errs[@]} -gt 0 ]; then
+  printf 'vm-readiness FAILED for %s:\n' "$env_name"
+  printf '  - %s\n' "${errs[@]}"
+  exit 1
+fi
+echo "vm-readiness ok for $env_name"

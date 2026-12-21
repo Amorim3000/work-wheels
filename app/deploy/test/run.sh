@@ -54,10 +54,15 @@ mkdir -p "$T/bin" "$T/state"; touch "$T/passwd"
 cat > "$T/bin/docker" <<'FAKE'
 #!/usr/bin/env bash
 # Recording fake of the docker CLI; behaviour is chosen with FAKE_* variables.
-echo "$*" >> "$FAKE_LOG"
+echo "$* [DOCKER_CONFIG=${DOCKER_CONFIG:-}]" >> "$FAKE_LOG"
 case "$*" in
+  *"compose version"*) exit 0 ;;
   *" config -q"*) [ -z "${FAKE_CONFIG_FAIL:-}" ] ;;
-  *" ps -q db"*) [ -z "${FAKE_DB_EXISTS:-}" ] || echo abc123 ;;
+  *" ps -a -q db"*) [ -z "${FAKE_DB_STOPPED_FAIL:-}" ] || { echo "daemon error"; exit 1; }; [ -z "${FAKE_DB_STOPPED:-}" ] || echo def456 ;;
+  *" ps -q db"*) [ -z "${FAKE_DB_PS_FAIL:-}" ] || { echo "daemon error"; exit 1; }; [ -z "${FAKE_DB_EXISTS:-}" ] || echo abc123 ;;
+  *"volume ls"*) [ -z "${FAKE_VOL_FAIL:-}" ] || { echo "vol error"; exit 1; }; [ -z "${FAKE_DB_VOLUME:-}" ] || echo "work-wheels-stage_db_data" ;;
+  *"login ghcr.io"*) [ -z "${FAKE_LOGIN_FAIL:-}" ] ;;
+  *"logout ghcr.io"*) true ;;
   *pg_dump*) [ -n "${FAKE_DUMP_FAIL:-}" ] && exit 1; echo PGDMP-fake ;;
   *pg_restore*) [ -z "${FAKE_RESTORE_FAIL:-}" ] ;;
   *psql*) echo "${FAKE_DB_VERSION:-8}" ;;
@@ -71,7 +76,9 @@ cat > "$T/bin/smoke" <<'FAKE'
 echo "smoke $*" >> "$FAKE_LOG"; [ -z "${FAKE_SMOKE_FAIL:-}" ]
 FAKE
 chmod +x "$T/bin/docker" "$T/bin/smoke"
-envfile() { # envfile <file> <port> <suffix>
+touch "$T/passwd" "$T/passwd-demo"
+envfile() { # envfile <file> <port> <suffix> [passwd-file]
+  local pf_file=${4:-$T/passwd}
   cat > "$1" <<ENVEOF
 AUTHENTIK_SECRET_KEY=k$3
 AUTHENTIK_POSTGRES_PASSWORD=a$3
@@ -81,7 +88,7 @@ WW_OIDC_CLIENT_SECRET=o$3
 DB_PASSWORD=d$3
 MQTT_PUB_PASSWORD=p$3
 MQTT_SUB_PASSWORD=s$3
-WW_BROKER_PASSWD_FILE=$T/passwd
+WW_BROKER_PASSWD_FILE=$pf_file
 FRONTEND_HOST_PORT=$2
 WW_PUBLIC_URL=https://stage.work-wheels.test
 WW_ENVIRONMENT=stage
@@ -105,8 +112,9 @@ sed 's/^DB_PASSWORD=.*/DB_PASSWORD=replace-with-a-random-database-password/' "$T
 E=$T/ph.env expect_fail "preflight rejects template placeholder" "placeholder" pf
 sed 's/^WW_ENVIRONMENT=.*/WW_ENVIRONMENT=demo/' "$T/stage.env" > "$T/wrongenv.env"; chmod 600 "$T/wrongenv.env"
 E=$T/wrongenv.env expect_fail "preflight rejects env/name mismatch" "is not stage" pf
-envfile "$T/demo.env" 3101 2; O=$T/demo.env expect_fail "preflight rejects shared port with other environment" "FRONTEND_HOST_PORT is shared" pf
-envfile "$T/demo.env" 3102 2; O=$T/demo.env expect_ok "preflight accepts distinct environments" pf
+envfile "$T/demo.env" 3101 2 "$T/passwd-demo"; O=$T/demo.env expect_fail "preflight rejects shared port with other environment" "FRONTEND_HOST_PORT is shared" pf
+envfile "$T/demo-shared-pw.env" 3102 2 "$T/passwd"; O=$T/demo-shared-pw.env expect_fail "preflight rejects shared broker passwd file" "WW_BROKER_PASSWD_FILE is shared" pf
+envfile "$T/demo.env" 3102 2 "$T/passwd-demo"; O=$T/demo.env expect_ok "preflight accepts distinct environments" pf
 manifest "$T/bad.json" '.images.backend.digest="x"'; M=$T/bad.json expect_fail "preflight rejects bad manifest" "digest" pf
 FAKE_CONFIG_FAIL=1 expect_fail "preflight rejects non-rendering compose" "does not render" pf
 expect_fail "preflight rejects unknown environment" "stage or demo" "$here/preflight.sh" prod "$T/stage.env" "$T/m.json" "$URL"
@@ -147,7 +155,7 @@ if [ "$(jq -r .source_sha "$T/st/qualified.json")" = "$SHA" ]; then ok; else bad
 ( exec 9>"$T/st/lock"; flock -n 9; WW_STATE_DIR="$T/st" "$here/deploy.sh" stage "$T/stage.env" "$T/m2.json" "$URL" >"$T/out" 2>&1 ) && bad "lock" \
   || { if grep -q "another deployment" "$T/out"; then ok; else bad "second deployment refused while locked"; fi; }
 # the other environment keeps its own state
-rm -rf "$T/st2"; sed 's/^WW_ENVIRONMENT=.*/WW_ENVIRONMENT=demo/;s/^FRONTEND_HOST_PORT=.*/FRONTEND_HOST_PORT=3102/;s/\(PASSWORD\|SECRET\|TOKEN\|HASH\|KEY\)=\(.*\)/\1=\2x/' "$T/stage.env" > "$T/d.env"
+rm -rf "$T/st2"; sed "s/^WW_ENVIRONMENT=.*/WW_ENVIRONMENT=demo/;s/^FRONTEND_HOST_PORT=.*/FRONTEND_HOST_PORT=3102/;s|^WW_BROKER_PASSWD_FILE=.*|WW_BROKER_PASSWD_FILE=$T/passwd-demo|;s/\\(PASSWORD\\|SECRET\\|TOKEN\\|HASH\\|KEY\\)=\\(.*\\)/\\1=\\2x/" "$T/stage.env" > "$T/d.env"
 chmod 600 "$T/d.env"
 FAKE_DB_EXISTS="" WW_STATE_DIR="$T/st2" "$here/deploy.sh" demo "$T/d.env" "$T/m.json" "$URL" "$T/stage.env" >"$T/out" 2>&1
 if [ -f "$T/st2/deployed.json" ] && [ ! -f "$T/st2/qualified.json" ]; then ok; else bad "demo keeps its own state: $(head -3 "$T/out")"; fi
@@ -167,6 +175,124 @@ if [ "$(jq -r .manifest_sha256 "$T/st/qualified.json")" = "$(sha256sum "$T/m.jso
 # --- smoke ----------------------------------------------------------------------------------------------------------------
 expect_fail "smoke requires an absolute URL" "usage" "$here/smoke.sh"
 expect_fail "smoke rejects a relative host" "usage" "$here/smoke.sh" "localhost:3000"
+
+# Disposable local HTTP stub to prove smoke rejects HTML fallbacks, redirects and exposed metrics (AC08/FR04).
+run_smoke_stub() {
+  local mode=$1
+  python3 - "$mode" "$here/smoke.sh" <<'PY'
+import http.server, socketserver, subprocess, sys, threading
+
+mode, smoke = sys.argv[1], sys.argv[2]
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+    def do_GET(self):
+        if mode == "ok":
+            if self.path == "/api/v1/status":
+                self._send(200, "application/json", b'{"status":"UP"}')
+            elif self.path == "/":
+                self._send(200, "text/html; charset=utf-8", b"<!doctype html><html><body>ok</body></html>")
+            elif self.path == "/application/o/work-wheels/.well-known/openid-configuration":
+                self._send(200, "application/json", b'{"issuer":"https://stage.test/application/o/work-wheels/"}')
+            elif self.path == "/v3/api-docs":
+                self._send(200, "application/json", b'{"openapi":"3.1.0"}')
+            else:
+                self._send(404, "text/plain", b"not found")
+        elif mode == "html-api":
+            self._send(200, "text/html", b"<!doctype html><html><body>spa fallback</body></html>")
+        elif mode == "redirect":
+            self.send_response(302)
+            self.send_header("Location", "/login")
+            self.end_headers()
+        elif mode == "metrics-leak":
+            if self.path == "/actuator/prometheus":
+                self._send(200, "text/plain", b"# HELP up scrape status\nup 1\n")
+            elif self.path == "/api/v1/status":
+                self._send(200, "application/json", b'{"status":"UP"}')
+            elif self.path == "/":
+                self._send(200, "text/html", b"<!doctype html><html></html>")
+            else:
+                self._send(200, "application/json", b'{"issuer":"https://stage.test/"}')
+    def _send(self, code, ctype, body):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+with socketserver.TCPServer(("127.0.0.1", 0), Handler) as srv:
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        res = subprocess.run([smoke, f"http://127.0.0.1:{port}"], capture_output=True, text=True)
+        print(res.stdout + res.stderr, end="")
+        sys.exit(res.returncode)
+    finally:
+        srv.shutdown()
+PY
+}
+expect_ok   "smoke accepts valid JSON/HTML/OIDC and non-exposed metrics" run_smoke_stub ok
+SMOKE_CHECK_OPENAPI=true expect_ok "smoke accepts valid OpenAPI JSON when enabled" run_smoke_stub ok
+expect_fail "smoke rejects HTML fallback on API" "expected JSON" run_smoke_stub html-api
+expect_fail "smoke rejects 302 redirect on API" "got 302" run_smoke_stub redirect
+expect_fail "smoke rejects publicly exposed /actuator/prometheus" "must not be publicly exposed" run_smoke_stub metrics-leak
+
+# --- WW-131 preflight / deploy / DB / monitoring / isolated login / vm-readiness / promotion -----------------------------
+U="https://user:pass@stage.work-wheels.test" expect_fail "preflight rejects URL credentials" "https origin" pf
+sed 's/$/\nSTRIPE_SECRET_KEY=sk_live_secret/' "$T/stage.env" > "$T/live.env"; chmod 600 "$T/live.env"
+E=$T/live.env expect_fail "preflight rejects Stripe live key" "sk_test_" pf
+touch "$T/am.yml"
+cat "$T/stage.env" > "$T/mon.env"
+cat >> "$T/mon.env" <<MONEOF
+WW_MONITORING_ENABLED=true
+GRAFANA_ADMIN_PASSWORD=gpass1
+GRAFANA_HOST_PORT=3201
+WW_ALERTMANAGER_CONFIG=$T/am.yml
+STRIPE_SECRET_KEY=sk_test_ok
+MONEOF
+chmod 600 "$T/mon.env"
+E=$T/mon.env expect_ok "preflight ok with monitoring enabled" pf
+sed 's/^WW_ALERTMANAGER_CONFIG=.*/WW_ALERTMANAGER_CONFIG=\/nonexistent\/am.yml/' "$T/mon.env" > "$T/monbad.env"; chmod 600 "$T/monbad.env"
+E=$T/monbad.env expect_fail "preflight rejects missing alertmanager config" "WW_ALERTMANAGER_CONFIG" pf
+
+# Monitoring overlay included and image vars passed BEFORE db inspection
+dep_mon() { rm -f "$FAKE_LOG" "$T/state/up"; WW_STATE_DIR="$T/st_mon" "$here/deploy.sh" stage "$T/mon.env" "$T/m.json" "$URL"; }
+FAKE_DB_EXISTS="" expect_ok "deploy with monitoring overlay succeeds" dep_mon
+if grep -q "compose.monitoring.yml" "$FAKE_LOG"; then ok; else bad "deploy passes compose.monitoring.yml when enabled"; fi
+if grep -q "DOCKER_CONFIG=/tmp/" "$FAKE_LOG"; then ok; else bad "deploy uses isolated temp DOCKER_CONFIG"; fi
+
+# Temp DOCKER_CONFIG removed even on failure
+GHCR_TOKEN=fake_tok GHCR_USER=bot FAKE_PULL_FAIL=1 expect_fail "deploy pull fail with token" "image pull failed" dep_mon
+tmp_cfg=$(grep -oE 'DOCKER_CONFIG=/tmp/[^] ]+' "$FAKE_LOG" | tail -1 | cut -d= -f2)
+if [ -n "$tmp_cfg" ] && [ ! -d "$tmp_cfg" ]; then ok; else bad "temp DOCKER_CONFIG cleaned on exit ($tmp_cfg)"; fi
+
+# DB inspection failure, stopped DB container, and persistent DB volume refuse first-deploy path
+FAKE_DB_PS_FAIL=1 expect_fail "db ps error refuses deploy" "database inspection failed" dep2
+FAKE_DB_EXISTS="" FAKE_DB_STOPPED=1 expect_fail "stopped db container refuses first deploy" "stopped" dep2
+FAKE_DB_EXISTS="" FAKE_DB_VOLUME=1 expect_fail "existing db volume refuses first deploy" "persistent database volume" dep2
+
+# vm-readiness.sh with synthetic runner config
+jq -n '{labels:[{name:"self-hosted"},{name:"linux"},{name:"deti-vm"},{name:"staging"}]}' > "$T/runner-ok.json"
+jq -n '{labels:[{name:"self-hosted"},{name:"staging"}]}' > "$T/runner-bad.json"
+expect_ok   "vm-readiness ok with complete runner labels" "$here/vm-readiness.sh" stage "$T/mon.env" "" "$T/runner-ok.json"
+expect_fail "vm-readiness rejects missing deti-vm label" "missing required label: deti-vm" "$here/vm-readiness.sh" stage "$T/mon.env" "" "$T/runner-bad.json"
+
+# build-promotion-qual.sh positive & negative controls (AC11)
+bpq() { "$here/build-promotion-qual.sh" "${SQ:-$T/st/qualified.json}" "${SD:-$T/st/deployed.json}" "${PM:-$T/m.json}" "${PSHA:-$SHA}" 999 "$T/promo.json"; }
+dep   # ensure st/deployed.json matches m.json and st/qualified.json
+expect_ok "build-promotion-qual builds valid promotion payload" bpq
+if jq -e '.promoted_from == "stage" and .checks.smoke.status == "PASS" and .checks.security.status == "PASS" and .checks.e2e.status == "NOT_RUN"' "$T/promo.json" >/dev/null; then ok; else bad "promotion payload carries staging checks"; fi
+cp "$T/st/deployed.json" "$T/stale-deployed.json"
+jq '.source_sha="fedcba9876543210fedcba9876543210fedcba98"' "$T/stale-deployed.json" > "$T/stale-deployed2.json"
+SD=$T/stale-deployed2.json expect_fail "build-promotion-qual rejects stale deployed stage" "stale qualification" bpq
+PM=$T/m2.json expect_fail "build-promotion-qual rejects mixed manifest digests" "does not match|differ" bpq
+jq '.qualification.checks.security.status="FAIL"' "$T/st/qualified.json" > "$T/bad-qual.json"
+SQ=$T/bad-qual.json expect_fail "build-promotion-qual rejects failed stage check" "non-passing checks" bpq
+jq 'del(.qualification.checks.e2e)' "$T/st/qualified.json" > "$T/miss-qual.json"
+SQ=$T/miss-qual.json expect_fail "build-promotion-qual rejects missing mandatory check" "missing required checks: e2e" bpq
+PSHA=fedcba9876543210fedcba9876543210fedcba98 expect_fail "build-promotion-qual rejects wrong SHA" "does not match" bpq
 
 echo "delivery scripts: $pass passed, $failed failed"
 [ "$failed" = 0 ]
