@@ -1,0 +1,67 @@
+[
+  {
+    "name": "area:backend",
+    "color": "265D97",
+    "description": "Backend services, APIs and persistence"
+  },
+  {
+    "name": "area:frontend",
+    "color": "6751AD",
+    "description": "Web client and browser experience"
+  },
+  {
+    "name": "area:devops",
+    "color": "096B61",
+    "description": "CI, delivery and infrastructure"
+  },
+  {
+    "name": "area:qa",
+    "color": "156B9F",
+    "description": "Test design, automation and traceability"
+  },
+  {
+    "name": "area:observability",
+    "color": "326C42",
+    "description": "Metrics, dashboards, logs and alerts"
+  },
+  {
+    "name": "area:docs",
+    "color": "425269",
+    "description": "Documentation and course evidence"
+  },
+  {
+    "name": "type:feature",
+    "color": "186644",
+    "description": "New product behaviour"
+  },
+  {
+    "name": "type:fix",
+    "color": "A93828",
+    "description": "Correction of existing behaviour"
+  },
+  {
+    "name": "type:maintenance",
+    "color": "53647B",
+    "description": "Engineering, tooling or dependency maintenance"
+  },
+  {
+    "name": "risk:critical",
+    "color": "A01F34",
+    "description": "Requires explicit review of a critical guarantee"
+  },
+  {
+    "name": "needs:vm",
+    "color": "FFDD93",
+    "description": "Waiting for an authorised VM check"
+  },
+  {
+    "name": "needs:evidence",
+    "color": "FFF1B6",
+    "description": "A result is still missing or unverified"
+  },
+  {
+    "name": "needs:human-review",
+    "color": "DAD1FA",
+    "description": "Human verification or decision is pending"
+  }
+]
