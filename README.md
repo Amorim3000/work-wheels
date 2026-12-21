@@ -11,7 +11,7 @@ A fleet-as-a-service platform for managing shared electric bikes and cargo bikes
 [![Docs](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml/badge.svg?branch=main)](https://github.com/Amorim3000/work-wheels/actions/workflows/docs-deploy.yml)
 [![SonarCloud](https://img.shields.io/badge/Quality-SonarCloud-4E9BCD)](https://sonarcloud.io/dashboard?id=Amorim3000_work-wheels)
 
-[Product Specification v2](docs/TQS26-Product-Specification-v2.pdf) · [Architecture](doc/content/architecture/index.md) · [QA Manual v2](docs/TQS26-Quality-Manual-v2.pdf) · [Final Evidence](docs/evidence/final/README.md) · [Jira Board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog)
+[Product Specification v3](docs/TQS26-Product-Specification-v3.pdf) · [Architecture](doc/content/architecture/index.md) · [QA Manual v3](docs/TQS26-Quality-Manual-v3.pdf) · [Final Evidence](docs/evidence/final/README.md) · [Jira Board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog)
 
 </div>
 
@@ -35,10 +35,11 @@ Work Wheels brings fleet operations, employee mobility and vehicle telemetry tog
 | Nuno Costa | QA Engineer | Quality manual, BDD/Xray traceability, PICT/jqwik, AI log, reviews |
 | Francisco Correia | DevOps Master | CI/CD, Quality Passport, GHCR delivery, observability, SLO runner, VM readiness |
 
-### Current progress (`main` `dece20be`)
+### Current progress (21 Dec checkpoint, `main` `6f72b87f`)
 
 - **Integrated on `main`:** sign-in (BFF/OIDC via Authentik), invitations, password recovery, RBAC, organizations, departments, rules of use, hubs, vehicle registration/editing/allocation/activation/relocation, tenant isolation (PostgreSQL RLS), availability search (`WW-29`), booking (`WW-30`), modify & cancel booking (`WW-31`, PR #192), trip start/end (`WW-87`/`WW-88`), fault reporting & maintenance tickets, MQTT telemetry & operator alerts (`WW-28`, PR #180), personal mobility & charges dashboard (`WW-89`, PR #177), business KPIs (`WW-90`, PR #179), overtime charges & overdue recovery (`WW-118`, PR #181), technical metrics (`WW-117`), admin platform health (`WW-86`), QA Manual v2 (`WW-81`, PR #176), AI log human dispositions (`WW-83`, PR #178), and single-lifecycle CI with Quality Passport (`WW-104`).
-- **Delivery & observability (`WW-131`, PR #182):** `delivery` trigger fixed (`!cancelled()`), backend image switched to Alpine to clear base-image CVEs, hardened deploy/preflight/smoke/promotion/VM-readiness scripts (verified with two isolated Unix users), opt-in remote candidate journey (`remote-e2e.sh` verified against an isolated full stack), 8-SLO evaluator, real `k6` SLO1 & SLO5 harnesses/adapters, 7 `promtool`-verified alert rules and Grafana SLO panels are prepared in this branch. **The DETI VM (`deti-tqs-05.ua.pt`) is available; live deployment, remote qualification and Grafana exposure remain `NOT_RUN` until post-merge `H01–H06` execution.**
+- **Delivery & observability (`WW-131`, PR #182):** `delivery` trigger fixed (`!cancelled()`), backend image switched to Alpine to clear base-image CVEs, hardened deploy/preflight/smoke/promotion/VM-readiness scripts (verified with two isolated Unix users), opt-in remote candidate journey (`remote-e2e.sh` verified against an isolated full stack), 8-SLO evaluator, real `k6` SLO1 & SLO5 harnesses/adapters, 7 `promtool`-verified alert rules and Grafana SLO panels are integrated on `main`. **The DETI VM (`deti-tqs-05.ua.pt`) is available; live qualification has begun but is not complete (OIDC issuer mismatch, PR #196). Final remote qualification and SLO evidence remain pending.**
+- **Release checkpoint:** WW-295 regression fix (#195) is integrated. At this cutoff #193 (Xray mapping), #196 (DETI deployment fix) and #197 (UI/UX refinement) were open; candidate CI, actual Xray readback, human QA and release acceptance remain pending.
 
 See the [final evidence index](docs/evidence/final/README.md), [historical implementation gap register](doc/content/architecture/implementation-gaps.md) and [Jira backlog](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) for the detailed status and acceptance criteria. The application uses synthetic demo data; implemented features are not a claim of full MVP acceptance.
 
@@ -180,8 +181,8 @@ Automated verification covers unit and integration tests, Cucumber, frontend tes
 
 | Resource | Link |
 | --- | --- |
-| Product requirements | [Specification PDF](docs/TQS26-Product-Specification-v1.pdf) · [Snapshot](doc/content/requirements/product-specification.md) · [Product baseline](doc/content/requirements/product-baseline.md) · [Who owns what](doc/content/development/information-ownership.md) |
-| Quality strategy | [QA Manual (Google Doc)](https://docs.google.com/document/d/1pk6avKXwXixY2oFsnq31O88akmcvGH-KMkrFohSYmrk/edit) · [QA Manual v2 PDF](docs/TQS26-Quality-Manual-v2.pdf) · [Snapshot v2](doc/content/qa/quality-manual-v2.md) (19 Dec) · [v1 PDF](docs/TQS26-Quality-Manual-v1.pdf) · [Snapshot v1](doc/content/qa/quality-manual.md) |
+| Product requirements | [Specification v3 PDF](docs/TQS26-Product-Specification-v3.pdf) · [v2 PDF](docs/TQS26-Product-Specification-v2.pdf) · [v1 PDF](docs/TQS26-Product-Specification-v1.pdf) · [Historical snapshot](doc/content/requirements/product-specification.md) · [Product baseline](doc/content/requirements/product-baseline.md) · [Who owns what](doc/content/development/information-ownership.md) |
+| Quality strategy | [QA Manual (Google Doc)](https://docs.google.com/document/d/1pk6avKXwXixY2oFsnq31O88akmcvGH-KMkrFohSYmrk/edit) · [QA Manual v3 PDF](docs/TQS26-Quality-Manual-v3.pdf) (21 Dec checkpoint) · [v2 PDF](docs/TQS26-Quality-Manual-v2.pdf) · [Historical snapshot v2](doc/content/qa/quality-manual-v2.md) (19 Dec) · [v1 PDF](docs/TQS26-Quality-Manual-v1.pdf) · [Snapshot v1](doc/content/qa/quality-manual.md) |
 | Sprint planning | [Jira Scrum board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) |
 | User stories | [Jira stories](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Story) |
 | Acceptance tests | [Jira/Xray tests](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Test) · [Dashboard](https://work-wheels-tqs.atlassian.net/jira/dashboards/10001) |
@@ -232,7 +233,7 @@ All members contribute to development and review.
 
 Kept in its own section so concurrent documentation PRs (e.g. QA Manual v2 in [#176](https://github.com/Amorim3000/work-wheels/pull/176)) merge without conflicting on the `Project resources` table above.
 
-- **Latest Product Specification PDF (20 Dec 2026):** [docs/TQS26-Product-Specification-v2.pdf](docs/TQS26-Product-Specification-v2.pdf)
+- **Latest report PDFs (21 Dec 2026, release-candidate checkpoint, not final qualification):** [Product Specification v3](docs/TQS26-Product-Specification-v3.pdf) · [QA Manual v3](docs/TQS26-Quality-Manual-v3.pdf)
 - **Evidence index, 34-practice matrix & demo script:** [docs/evidence/final/README.md](docs/evidence/final/README.md) · [compliance-matrix.md](docs/evidence/final/compliance-matrix.md) · [demo-script.md](docs/evidence/final/demo-script.md)
 - **DETI VM runbook & troubleshooting (`H01–H06`):** [doc/content/development/delivery-rollback.md](doc/content/development/delivery-rollback.md)
 - **SLO evaluation & k6 harnesses/adapters:** `app/deploy/slo-runner.py` · `app/deploy/k6-adapter.py` · `app/deploy/check-load-result.py` · `app/deploy/k6-slo1-booking.js` · `app/deploy/k6-slo5-dashboards.js` · `app/deploy/prepare-load-fixture.py`
