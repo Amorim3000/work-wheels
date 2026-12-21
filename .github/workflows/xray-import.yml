@@ -37,6 +37,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Safe order of an import: 1. read the identity of the source run, 2. check out the feature files of exactly that commit,
+      # 3. preflight (identity, mapping, no key dropped from the report), 4. only then talk to Xray. Nothing before step 3 mutates anything.
+      - name: Identity of the source run
+        id: source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          gh api "repos/$REPO/actions/runs/$RUN_ID" > run.json
+          echo "sha=$(jq -r .head_sha run.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: source  # a subfolder: the workspace root (run.json, later reports/) is kept
+          sparse-checkout: app/backend/src/test/resources/features
+          persist-credentials: false
       - name: Newest cucumber-reports artifact of the run
         id: artifact
         env:
@@ -59,11 +76,16 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
           RUN_ATTEMPT: ${{ inputs.run_attempt }}
           REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: |
+          # The default shell is `bash -e` without pipefail: without this line a failing preflight would be hidden by `| tee`.
+          set -o pipefail
           # Latest attempt on purpose: artifacts are per run and a re-run replaces them, so only the latest attempt's report is
           # downloadable; asking for an older attempt fails the attempt check instead of importing another attempt's report.
-          gh api "repos/$REPO/actions/runs/$RUN_ID" > run.json
-          .github/scripts/xray-preflight.py --run run.json --report reports/cucumber.json --repo "$REPO" --attempt "$RUN_ATTEMPT" | tee preflight.json
+          # --sha and --features-dir: the feature files are those of the run's own commit, so a key that the files carry but the
+          # report lacks (a scenario excluded or not run) is lost coverage and stops the import.
+          .github/scripts/xray-preflight.py --run run.json --report reports/cucumber.json --repo "$REPO" --attempt "$RUN_ATTEMPT" \
+            --sha "$SOURCE_SHA" --features-dir source/app/backend/src/test/resources/features | tee preflight.json
       - name: Authenticate and import
         env:
           XRAY_URL: https://xray.cloud.getxray.app/api/v2
