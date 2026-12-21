@@ -4,7 +4,10 @@
 Story -> acceptance criterion -> Xray Test -> BDD scenarios, JUnit/e2e tests -> result.
 Everything comes from the repository: the @REQ_/@AC/@TEST_ tags of the .feature files and the
 same REQ_ token (a JUnit @Tag("REQ_WW-n") or a comment) in the other test sources. Results are
-optional: pass the cucumber.json and the surefire/failsafe XML directory of a CI run.
+optional: pass the evidence directory of a CI run (--evidence, checked against --sha) or --cucumber/--junit directly.
+Result vocabulary: PASSED/FAILED (a Cucumber outcome), NOT_RUN (results loaded, nothing ran this Test) and UNAVAILABLE
+(no results loaded, so nothing is known). A JUnit/frontend/Playwright file tagged REQ_WW-n is only *associated* with
+the story: only a Gherkin scenario with an @AC tag proves a single criterion.
 The page is generated at build time and git-ignored, so it cannot go stale.
 Requirement coverage here is the share of stories and criteria that a test points at; it says
 nothing about code coverage (JaCoCo). Existence of a key in Xray is only checked on import.
@@ -117,14 +120,33 @@ def junit_results(directory):
     return out
 
 
+def load_evidence(directory, sha):
+    """(cucumber.json, junit dir, reason): the backend-evidence artifact of this run, or why it cannot be trusted."""
+    d = Path(directory)
+    try:
+        built = json.loads((d / "meta.json").read_text()).get("source_sha")
+    except (OSError, ValueError):
+        return None, None, f"no readable meta.json in {d}"
+    if sha and built != sha:
+        return None, None, f"evidence was built at {str(built)[:9]}, this page at {sha[:9]}"
+    if not (d / "cucumber.json").is_file():
+        return None, None, "evidence has no cucumber.json"
+    return d / "cucumber.json", d, None
+
+
 def link(label, path, line=None):
     return f"[{label}]({BLOB}{path}{'#L%d' % line if line else ''})"
 
 
 def build(args):
     sc, src, st, notrun = feature_scenarios(), tagged_sources(), stories(), junit_only_tests()
-    cuc = cucumber_results(args.cucumber) if args.cucumber else {}
-    jun = junit_results(args.junit) if args.junit else {}
+    cucumber, junit, why = getattr(args, "cucumber", None), getattr(args, "junit", None), None
+    if getattr(args, "evidence", None):
+        cucumber, junit, why = load_evidence(args.evidence, getattr(args, "sha", None))
+    cuc = cucumber_results(cucumber) if cucumber else {}
+    jun = junit_results(junit) if junit else {}
+    run_url = getattr(args, "run_url", None)
+    loaded = bool(cucumber)
     gaps = []
     for s in sc:
         where = f"{s['file']}:{s['line']}"
@@ -157,32 +179,44 @@ def build(args):
           "| Measure | Value |", "| --- | --- |",
           f"| Stories (the 15 of traceability.md plus any a test references) | {len(every)} |",
           f"| Stories with an executable Gherkin scenario | {len(with_bdd)} of {len(every)} |",
-          f"| Stories pointed at by other tests (JUnit, frontend, Playwright) | {len(with_other)} of {len(every)} |",
+          f"| Stories associated with other tests (JUnit, frontend, Playwright; association only, not criterion proof) | {len(with_other)} of {len(every)} |",
           f"| Stories with neither | {len(every - with_bdd - with_other)} of {len(every)} |",
           f"| Gherkin scenarios / examples run | {len(sc)} / {sum(s['size'] for s in sc)} |",
           f"| Xray Test keys carried by scenarios | {len(tests)} |",
+          f"| Criteria (story, AC) with a Gherkin scenario | {len({(s0, a0) for s in sc for s0 in s['reqs'] for a0 in s['acs'] if a0 != '-'})} |",
           f"| Business Tests with JUnit only (stay NOT_RUN: JUnit is never imported) | {len(notrun)} |",
           f"| Scenarios waiting for a PO decision (`@pending_po`) | {len(pending)} |",
           f"| Scenarios without an @AC tag (convention not applied yet) | {sum(s['acs'] == ['-'] for s in sc)} |",
           f"| Traceability gaps found | {len(gaps)} |", ""]
-    md += ["**Execution**: " + (f"{len(cuc)} Tests with a Cucumber outcome from `{Path(args.cucumber).name}`." if cuc
-           else "no results loaded; build with `--cucumber` and `--junit` from a CI run to fill the Result column."), ""]
+    if loaded:
+        md += [f"**Execution**: {len(cuc)} Tests with a Cucumber outcome, from the CI run of this same commit"
+               + (f" ([run]({run_url}); artifacts `cucumber-reports`, `backend-junit-reports`, `jacoco-report`)." if run_url else "."), ""]
+    else:
+        md += [f"**Execution**: UNAVAILABLE{' (' + why + ')' if why else ''}. No results were loaded, so the Result column says "
+               "UNAVAILABLE (unknown), not NOT_RUN (known not to have run).", ""]
     md += ["## Gaps", ""] + ([f"- {g}" for g in gaps] or ["None."]) + [""]
-    md += ["## Matrix", "", "| Story | AC | Xray Test | Gherkin scenarios (examples) | Other tests | Result |", "| --- | --- | --- | --- | --- | --- |"]
-    for story in sorted(set(st) | set(rows) | set(src), key=lambda k: int(k.split("-")[1])):
+    md += ["## Matrix: criterion-level proof", "",
+           "One row per story, criterion and Xray Test that a Gherkin scenario exercises. Only these rows prove a criterion.", "",
+           "| Story | AC | Xray Test | Gherkin scenarios (examples) | Result |", "| --- | --- | --- | --- | --- |"]
+    for story in sorted(set(st) | set(rows), key=lambda k: int(k.split("-")[1])):
         label = f"[{story}]({JIRA}{story}) {st.get(story, ('', ''))[0]}".strip()
-        others = "<br>".join(link(f"{lay} {name}", p) for lay, name, p in src.get(story, [])) or "-"
         if story not in rows:
             umbrella = f"[{st[story][1]}]({JIRA}{st[story][1]}) (umbrella)" if story in st else "-"
-            md.append(f"| {label} | - | {umbrella} | none | {others} | NOT_RUN |")
+            md.append(f"| {label} | - | {umbrella} | none | NOT_RUN |")
             continue
         for (ac, test), scs in sorted(rows[story].items()):
-            t = f"[{test}]({JIRA}{test})" if test != "-" else "**no key**"
+            t_ = f"[{test}]({JIRA}{test})" if test != "-" else "**no key**"
             bdd = "<br>".join(f"{link(s['name'][:60], s['file'], s['line'])} ({s['size']})" for s in scs)
-            res = cuc.get(test, "NOT_RUN" if not cuc else "not in report")
-            md.append(f"| {label} | {ac} | {t} | {bdd} | {others} | {res} |")
+            res = cuc.get(test, "NOT_RUN") if loaded else "UNAVAILABLE"
+            md.append(f"| {label} | {ac} | {t_} | {bdd} | {res} |")
     for test, (story, name, path) in sorted(notrun.items()):
-        md.append(f"| [{story}]({JIRA}{story}) | - | [{test}]({JIRA}{test}) | none | JUnit only, see {link('traceability', path)} | NOT_RUN |")
+        md.append(f"| [{story}]({JIRA}{story}) | - | [{test}]({JIRA}{test}) | none (JUnit only, see {link('traceability', path)}) | NOT_RUN |")
+    md += ["", "## Story association: other tests", "",
+           "A file tagged `REQ_WW-n` belongs to the story. It does **not** show that it covers every criterion of it, "
+           "so these tests never turn a criterion row above green.", "",
+           "| Story | Tests associated to the story (JUnit, frontend, Playwright) |", "| --- | --- |"]
+    for story in sorted(src, key=lambda k: int(k.split("-")[1])):
+        md.append(f"| [{story}]({JIRA}{story}) {st.get(story, ('', ''))[0]} | " + "<br>".join(link(f"{lay} {name}", p) for lay, name, p in src[story]) + " |")
     if jun:
         md += ["", "## JUnit results of the tagged classes", "", "| Class | Tests | Failed | Skipped |", "| --- | ---: | ---: | ---: |"]
         for name in sorted({x[1] for v in src.values() for x in v if x[0] == "JUnit"}):
@@ -196,6 +230,9 @@ def main():
     ap.add_argument("--out", default=str(ROOT / "doc/content/qa/traceability-matrix.md"))
     ap.add_argument("--cucumber")
     ap.add_argument("--junit")
+    ap.add_argument("--evidence", help="backend-evidence artifact directory of a CI run (cucumber.json, unit/, it/, meta.json)")
+    ap.add_argument("--sha", help="commit this page is built at; --evidence from another commit is ignored")
+    ap.add_argument("--run-url", help="CI run whose artifacts back the results")
     ap.add_argument("--strict", action="store_true", help="exit 1 when a traceability gap is found")
     a = ap.parse_args()
     page, gaps = build(a)

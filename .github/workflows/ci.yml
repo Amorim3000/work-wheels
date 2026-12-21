@@ -199,18 +199,34 @@ jobs:
 
   docs:
     name: MkDocs strict
+    # The traceability matrix shows the results of this very run, so the page waits for the backend job; always() keeps it
+    # building (Result column UNAVAILABLE) when the backend failed or its artifact is missing. Not a gate on its own.
+    needs: backend
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # By artifact id (never by name, see the backend outputs). A missing artifact is not an error: the page then says UNAVAILABLE.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.backend.outputs.evidence-artifact-id != ''
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ needs.backend.outputs.evidence-artifact-id }}
+          merge-multiple: true
+          path: evidence
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: doc/requirements.txt
       - run: python -m pip install -r doc/requirements.txt
-      - run: python3 .github/scripts/traceability-matrix.py  # generated page and dashboard; gaps are warnings
+      # Generated page and dashboard; gaps are warnings. The evidence is used only if it was built at this exact commit.
+      - name: Traceability matrix with the results of this run
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 .github/scripts/traceability-matrix.py --evidence evidence --sha "$GITHUB_SHA" --run-url "$RUN_URL"
       - run: mkdocs build -f doc/mkdocs.yml --strict
 
   # Q3 (mandatory dependency scanning). Q6 (voluntary image scan) lives in image-scan.yml and is not a required check.
