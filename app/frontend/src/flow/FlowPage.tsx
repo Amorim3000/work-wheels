@@ -1,5 +1,7 @@
 import { LOGIN_URL } from "../auth/bff";
+import { AuthLayout } from "../brand";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { LoaderCircle } from "lucide-react";
 
 // Renders Authentik flows (login, recovery, invitation enrollment, logout) with Work Wheels components through the
 // Flow Executor API, so the user never sees Authentik's own UI. Credentials only ever travel to Authentik.
@@ -116,7 +118,13 @@ export default function FlowPage({ slug }: { slug: string }) {
         Something went wrong reaching the sign-in service. <a href={window.location.href}>Try again</a>
       </p>
     );
-  else if (!challenge) body = <p className="muted">Loading…</p>;
+  else if (!challenge)
+    body = (
+      <p className="muted loading">
+        <LoaderCircle className="spin" size={18} aria-hidden="true" />
+        Loading…
+      </p>
+    );
   else
     switch (challenge.component) {
       case "ak-stage-identification":
@@ -237,13 +245,10 @@ export default function FlowPage({ slug }: { slug: string }) {
     }
 
   return (
-    <main className="center">
-      <section className="card">
-        <h1>Work Wheels</h1>
-        <h2>{TITLES[slug] ?? "Account"}</h2>
-        {body}
-      </section>
-    </main>
+    <AuthLayout>
+      <h1>{TITLES[slug] ?? "Account"}</h1>
+      {body}
+    </AuthLayout>
   );
 }
 

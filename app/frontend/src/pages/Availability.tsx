@@ -102,53 +102,55 @@ export function Availability({
   return (
     <section className="panel" id="availability" aria-label="Search available vehicles">
       <h2>Search available vehicles</h2>
-      <p>This search is advice, not a reservation. Availability is checked again when you book.</p>
+      <p className="muted">This search is advice, not a reservation. Availability is checked again when you book.</p>
       <form onSubmit={(event) => void search(event)}>
-        <label>
-          Hub{" "}
-          <select value={hubId} onChange={(event) => setHubId(event.target.value)} required>
-            {hubs.map((hub) => (
-              <option key={hub.id} value={hub.id}>
-                {hub.name}
-              </option>
-            ))}
-          </select>
-          {fieldErrors.hubId && <small role="alert">{fieldErrors.hubId}</small>}
-        </label>
-        <label>
-          Vehicle type{" "}
-          <select value={type} onChange={(event) => setType(event.target.value)}>
-            <option value="ELECTRIC_BIKE">Electric bike</option>
-            <option value="CARGO_BIKE">Cargo bike</option>
-            <option value="ELECTRIC_SCOOTER">Electric scooter</option>
-          </select>
-          {fieldErrors.type && <small role="alert">{fieldErrors.type}</small>}
-        </label>
-        <label>
-          Start{" "}
-          <input
-            value={start}
-            onChange={(event) => setStart(event.target.value)}
-            required
-            aria-describedby="availability-start-help"
-          />
-          {fieldErrors.start && <small role="alert">{fieldErrors.start}</small>}
-        </label>
-        <p id="availability-start-help">
+        <div className="field-row">
+          <label>
+            Hub{" "}
+            <select value={hubId} onChange={(event) => setHubId(event.target.value)} required>
+              {hubs.map((hub) => (
+                <option key={hub.id} value={hub.id}>
+                  {hub.name}
+                </option>
+              ))}
+            </select>
+            {fieldErrors.hubId && <small role="alert">{fieldErrors.hubId}</small>}
+          </label>
+          <label>
+            Vehicle type{" "}
+            <select value={type} onChange={(event) => setType(event.target.value)}>
+              <option value="ELECTRIC_BIKE">Electric bike</option>
+              <option value="CARGO_BIKE">Cargo bike</option>
+              <option value="ELECTRIC_SCOOTER">Electric scooter</option>
+            </select>
+            {fieldErrors.type && <small role="alert">{fieldErrors.type}</small>}
+          </label>
+          <label>
+            Start{" "}
+            <input
+              value={start}
+              onChange={(event) => setStart(event.target.value)}
+              required
+              aria-describedby="availability-start-help"
+            />
+            {fieldErrors.start && <small role="alert">{fieldErrors.start}</small>}
+          </label>
+          <label>
+            Duration (minutes){" "}
+            <input
+              type="number"
+              min="1"
+              value={durationMinutes}
+              onChange={(event) => setDurationMinutes(Number(event.target.value))}
+              required
+            />
+            {fieldErrors.durationMinutes && <small role="alert">{fieldErrors.durationMinutes}</small>}
+          </label>
+        </div>
+        <p id="availability-start-help" className="field-help">
           Enter now, or a date and time with a UTC offset, such as 2026-12-16T14:00:00Z, from 5 minutes to 30 days
           ahead.
         </p>
-        <label>
-          Duration (minutes){" "}
-          <input
-            type="number"
-            min="1"
-            value={durationMinutes}
-            onChange={(event) => setDurationMinutes(Number(event.target.value))}
-            required
-          />
-          {fieldErrors.durationMinutes && <small role="alert">{fieldErrors.durationMinutes}</small>}
-        </label>
         <button disabled={busy || !hubId}>{busy ? "Searching…" : "Search"}</button>
       </form>
       {error && <p role="alert">{error}</p>}

@@ -4,15 +4,30 @@ import { NavContext, within } from "./nav";
 import FlowPage from "./flow/FlowPage";
 import { isPlainClick } from "./links";
 import { AdminArea, ClientArea, EmployeeArea, FleetArea, TechnicianArea } from "./pages/Areas";
+import { AuthLayout, BrandMark } from "./brand";
+import { Bike, Building2, Compass, LoaderCircle, LogOut, ShieldCheck, UserRound, Wrench } from "lucide-react";
 import "./styles.css";
 
 const AREAS = [
   // `sectioned` areas own the sub-paths under them (/app/fleet/vehicles); the others answer only their exact path.
-  { path: "/app/fleet", role: "ROLE_FLEET_MANAGER", label: "Fleet", element: <FleetArea />, sectioned: true },
-  { path: "/app/client", role: "ROLE_CLIENT_MANAGER", label: "Organization", element: <ClientArea /> },
-  { path: "/app/employee", role: "ROLE_EMPLOYEE", label: "My mobility", element: <EmployeeArea /> },
-  { path: "/app/technician", role: "ROLE_TECHNICIAN", label: "Field service", element: <TechnicianArea /> },
-  { path: "/app/admin", role: "ROLE_ADMIN", label: "Administration", element: <AdminArea /> },
+  {
+    path: "/app/fleet",
+    role: "ROLE_FLEET_MANAGER",
+    label: "Fleet",
+    icon: Bike,
+    element: <FleetArea />,
+    sectioned: true,
+  },
+  { path: "/app/client", role: "ROLE_CLIENT_MANAGER", label: "Organization", icon: Building2, element: <ClientArea /> },
+  { path: "/app/employee", role: "ROLE_EMPLOYEE", label: "My mobility", icon: Compass, element: <EmployeeArea /> },
+  {
+    path: "/app/technician",
+    role: "ROLE_TECHNICIAN",
+    label: "Field service",
+    icon: Wrench,
+    element: <TechnicianArea />,
+  },
+  { path: "/app/admin", role: "ROLE_ADMIN", label: "Administration", icon: ShieldCheck, element: <AdminArea /> },
 ];
 
 /** The signed-in person's own details: one page for every role, opened from their name in the bar. */
@@ -42,23 +57,21 @@ function LoginPage() {
     if (status === "authenticated") window.location.replace("/app");
   }, [status]);
   return (
-    <main className="center">
-      <section className="card">
-        <h1>Work Wheels</h1>
-        <p className="muted">Fleet-as-a-Service for institutional service pools.</p>
-        {message && (
-          <p role="alert" className="error">
-            {message}
-          </p>
-        )}
-        <button onClick={() => login("/app")}>Sign in</button>
-        {signedInWithoutMembership && (
-          <button className="secondary" onClick={logout}>
-            Use another account
-          </button>
-        )}
-      </section>
-    </main>
+    <AuthLayout>
+      <h1>Sign in to Work Wheels</h1>
+      <p className="lead">Use the account your organization or the fleet operator created for you.</p>
+      {message && (
+        <p role="alert" className="error">
+          {message}
+        </p>
+      )}
+      <button onClick={() => login("/app")}>Sign in</button>
+      {signedInWithoutMembership && (
+        <button className="secondary" onClick={logout}>
+          Use another account
+        </button>
+      )}
+    </AuthLayout>
   );
 }
 
@@ -124,9 +137,11 @@ function UserMenu({ path, go }: { path: string; go: (to: string) => void }) {
               go(ACCOUNT_PATH);
             }}
           >
+            <UserRound size={16} aria-hidden="true" />
             Account
           </a>
           <button type="button" onClick={logout}>
+            <LogOut size={16} aria-hidden="true" />
             Sign out
           </button>
         </div>
@@ -141,7 +156,10 @@ function Shell({ children, path, go }: { children: ReactNode; path: string; go: 
   return (
     <>
       <header className="bar">
-        <strong>Work Wheels</strong>
+        <strong className="brand">
+          <BrandMark />
+          Work Wheels
+        </strong>
         <nav aria-label="Primary">
           {allowed.map((a) => (
             <a
@@ -154,6 +172,7 @@ function Shell({ children, path, go }: { children: ReactNode; path: string; go: 
                 go(a.path);
               }}
             >
+              <a.icon size={16} aria-hidden="true" />
               {a.label}
             </a>
           ))}
@@ -173,9 +192,12 @@ function AccountPage() {
   if (!me) return null;
   return (
     <>
-      <h1 ref={heading} tabIndex={-1}>
-        Account
-      </h1>
+      <header className="section-head">
+        <h1 ref={heading} tabIndex={-1}>
+          Account
+        </h1>
+        <p className="muted">Who you are signed in as, your role and your organization.</p>
+      </header>
       <Profile />
     </>
   );
@@ -234,14 +256,14 @@ function Authenticated({ path, go }: { path: string; go: (to: string, replace?: 
   else if (area && hasRole(area.role)) content = area.element;
   else if (area || path.startsWith("/app"))
     content = (
-      <section className="panel" role="alert">
+      <section className="panel notice" role="alert">
         <h1>Access denied</h1>
         <p>Your role does not give access to this area.</p>
       </section>
     );
   else
     content = (
-      <section className="panel">
+      <section className="panel notice">
         <h1>Page not found</h1>
       </section>
     );
@@ -270,7 +292,8 @@ function Router() {
   if (status === "loading")
     return (
       <main className="center">
-        <p className="muted" role="status">
+        <p className="muted loading" role="status">
+          <LoaderCircle className="spin" size={18} aria-hidden="true" />
           Signing you in…
         </p>
       </main>

@@ -24,6 +24,7 @@ import { MaintenanceTickets } from "./Tickets";
 import { MyTickets } from "./MyTickets";
 import { FaultReportForm } from "./FaultReport";
 import { MyMobility } from "./MyMobility";
+import { Bike, Building2, Gauge, Users, Wrench } from "lucide-react";
 
 interface Org {
   id: string;
@@ -379,8 +380,9 @@ export function FleetArea() {
           slug: "",
           label: "Overview",
           summary: "The state of the fleet at a glance.",
+          icon: Gauge,
           element: (
-            <>
+            <div className="overview-grid">
               <FleetDashboard
                 ticketsLink={
                   <SectionLink to="/app/fleet/tickets" current={false}>
@@ -391,25 +393,28 @@ export function FleetArea() {
               <VehicleAlertsPanel />
               <TechnicalMetricsPanel />
               <FleetOverview orgs={orgs} orgsError={orgsError} />
-            </>
+            </div>
           ),
         },
         {
           slug: "vehicles",
           label: "Vehicles",
           summary: "Register, edit and list the vehicles of the fleet.",
+          icon: Bike,
           element: <VehicleInventory canManage orgs={orgs} orgsError={orgsError} onSavingChange={setSaving} />,
         },
         {
           slug: "tickets",
           label: "Maintenance",
           summary: "Open maintenance tickets and assign them to technicians.",
+          icon: Wrench,
           element: <MaintenanceTickets />,
         },
         {
           slug: "organizations",
           label: "Organizations",
           summary: "The client organizations and hubs the fleet serves.",
+          icon: Building2,
           element: (
             <>
               <div className="split">
@@ -439,6 +444,7 @@ export function FleetArea() {
           slug: "people",
           label: "People",
           summary: "Invite Client Managers and Technicians. They receive an email to create their account.",
+          icon: Users,
           element: (
             <>
               <InviteForm key={`invite-${chosen}`} orgs={orgs} initialOrganizationId={chosen} />
@@ -451,21 +457,38 @@ export function FleetArea() {
     />
   );
 }
+/** The title of an area that is one page (no side menu): what it is for, in one line. */
+function AreaHeader({ title, summary, narrow = false }: { title: string; summary: string; narrow?: boolean }) {
+  return (
+    <header className={narrow ? "section-head area-narrow" : "section-head"}>
+      <h1>{title}</h1>
+      <p className="muted">{summary}</p>
+    </header>
+  );
+}
+
 export function ClientArea() {
+  const { me } = useSession();
   const { orgs, error } = useOrgs();
   const [departmentChanges, setDepartmentChanges] = useState(0);
+  // Figures first, then the settings the Client Manager changes, then the reference lists.
   return (
     <>
-      <h1>Client organization</h1>
+      <AreaHeader
+        title="Client organization"
+        summary={`Usage, departments, quotas and rules of use${me?.organization.name ? ` for ${me.organization.name}` : ""}.`}
+      />
       <Stats path="/api/v1/demo/client" title="Organization overview" />
-      <VehicleInventory orgs={orgs} />
-      <TechnicalMetricsPanel />
-      <Orgs orgs={orgs} error={error} />
       <BusinessKpisPanel />
       <DepartmentUsagePanel reloadKey={departmentChanges} />
       <DepartmentsPanel onChanged={() => setDepartmentChanges((n) => n + 1)} />
       <RulesOfUsePanel reloadKey={departmentChanges} />
-      <InviteForm orgs={orgs} />
+      <div className="split">
+        <InviteForm orgs={orgs} />
+        <Orgs orgs={orgs} error={error} />
+      </div>
+      <VehicleInventory orgs={orgs} />
+      <TechnicalMetricsPanel />
     </>
   );
 }
@@ -473,7 +496,11 @@ export function EmployeeArea() {
   const [prefill, setPrefill] = useState<BookingPrefill | null>(null);
   return (
     <>
-      <h1>My mobility</h1>
+      <AreaHeader
+        narrow
+        title="My mobility"
+        summary="Find and book a vehicle, start and end your trips, and report a fault."
+      />
       <MyMobility />
       <Availability onBook={setPrefill} />
       <Bookings prefill={prefill} />
@@ -484,7 +511,7 @@ export function EmployeeArea() {
 }
 export const TechnicianArea = () => (
   <>
-    <h1>Field service</h1>
+    <AreaHeader narrow title="Field service" summary="The maintenance and relocation tickets assigned to you." />
     <MyTickets />
   </>
 );
@@ -493,14 +520,10 @@ export function AdminArea() {
   const [invitations, setInvitations] = useState(0);
   return (
     <>
-      <h1>Platform administration</h1>
-      <section className="panel">
-        <h2>Scope</h2>
-        <p>
-          Signed in as {me?.name}. The administrator provisions Fleet Managers and Client Managers and operates the
-          platform; business data stays with the business roles.
-        </p>
-      </section>
+      <AreaHeader
+        title="Platform administration"
+        summary={`Signed in as ${me?.name ?? ""}. The administrator provisions Fleet Managers and Client Managers and operates the platform; business data stays with the business roles.`}
+      />
       {/* WW-86 AC6 / WW-117: platform health (and the technical metrics) without a route to /actuator. */}
       <TechnicalMetricsPanel />
       <AccountsPanel reloadKey={invitations} />

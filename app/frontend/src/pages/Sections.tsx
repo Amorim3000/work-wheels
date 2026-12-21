@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 import { useNav } from "../nav";
 
 export interface Section {
@@ -6,6 +7,8 @@ export interface Section {
   slug: string;
   label: string;
   summary: string;
+  /** Decorative icon beside the label in the side menu. */
+  icon?: LucideIcon;
   element: ReactNode;
 }
 
@@ -75,6 +78,7 @@ export function SectionedArea({
               if (!locked) go(href(s));
             }}
           >
+            {s.icon && <s.icon size={18} aria-hidden="true" />}
             {s.label}
           </a>
         ))}

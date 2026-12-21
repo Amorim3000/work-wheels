@@ -287,27 +287,29 @@ export function Trips() {
               immediateKey.current = null;
             }}
           >
-            <label>
-              Hub
-              <select value={hubId} onChange={(e) => setHubId(e.target.value)}>
-                {hubs.map((hub) => (
-                  <option value={hub.id} key={hub.id}>
-                    {hub.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Vehicle type
-              <select name="type">
-                <option value="ELECTRIC_BIKE">Electric bike</option>
-                <option value="CARGO_BIKE">Cargo bike</option>
-              </select>
-            </label>
-            <label>
-              Duration in minutes
-              <input name="duration" type="number" min="1" defaultValue="30" required />
-            </label>
+            <div className="field-row">
+              <label>
+                Hub
+                <select value={hubId} onChange={(e) => setHubId(e.target.value)}>
+                  {hubs.map((hub) => (
+                    <option value={hub.id} key={hub.id}>
+                      {hub.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Vehicle type
+                <select name="type">
+                  <option value="ELECTRIC_BIKE">Electric bike</option>
+                  <option value="CARGO_BIKE">Cargo bike</option>
+                </select>
+              </label>
+              <label>
+                Duration in minutes
+                <input name="duration" type="number" min="1" defaultValue="30" required />
+              </label>
+            </div>
             <button type="submit" disabled={busy || !hubId}>
               {busy ? "Starting…" : "Start immediate use"}
             </button>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api";
+import { vehicleTypeLabel } from "./mobilityFormat";
 
 interface HubOption {
   id: string;
@@ -157,42 +158,44 @@ export function Bookings({ prefill }: { prefill?: BookingPrefill | null }) {
     <section className="panel" aria-label="Bookings">
       <h2>Book a vehicle</h2>
       <form onSubmit={submit} className="stack">
-        <label>
-          Hub
-          <select value={hubId} onChange={(e) => setHubId(e.target.value)} disabled={loading}>
-            {hubs.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Vehicle type
-          <select value={type} onChange={(e) => setType(e.target.value)}>
-            {VEHICLE_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Start (now or ISO-8601)
-          <input value={start} onChange={(e) => setStart(e.target.value)} aria-describedby="booking-start-help" />
-          <small id="booking-start-help">
-            Future starts must be at least 5 minutes away and no more than 30 days ahead.
-          </small>
-        </label>
-        <label>
-          Duration (minutes)
-          <input
-            type="number"
-            min={1}
-            value={durationMinutes}
-            onChange={(e) => setDurationMinutes(Number(e.target.value))}
-          />
-        </label>
+        <div className="field-row">
+          <label>
+            Hub
+            <select value={hubId} onChange={(e) => setHubId(e.target.value)} disabled={loading}>
+              {hubs.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Vehicle type
+            <select value={type} onChange={(e) => setType(e.target.value)}>
+              {VEHICLE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {vehicleTypeLabel(t)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Start (now or ISO-8601)
+            <input value={start} onChange={(e) => setStart(e.target.value)} aria-describedby="booking-start-help" />
+          </label>
+          <label>
+            Duration (minutes)
+            <input
+              type="number"
+              min={1}
+              value={durationMinutes}
+              onChange={(e) => setDurationMinutes(Number(e.target.value))}
+            />
+          </label>
+        </div>
+        <small id="booking-start-help" className="field-help">
+          Future starts must be at least 5 minutes away and no more than 30 days ahead.
+        </small>
         <button type="submit" aria-disabled={submitting || !hubId}>
           {submitting ? "Booking…" : "Confirm booking"}
         </button>
@@ -282,12 +285,12 @@ export function Bookings({ prefill }: { prefill?: BookingPrefill | null }) {
             <tbody>
               {bookings.map((b) => (
                 <tr key={b.id}>
-                  <td>{b.vehicle.identifier}</td>
-                  <td>{b.type}</td>
+                  <td className="code">{b.vehicle.identifier}</td>
+                  <td>{vehicleTypeLabel(b.type)}</td>
                   <td>{b.start}</td>
                   <td>{b.end}</td>
                   <td>
-                    {b.status}
+                    <span className={`badge status status-${b.status.toLowerCase()}`}>{b.status}</span>
                     {b.warnings?.includes("VEHICLE_WITHDRAWN") && (
                       <span className="error"> — vehicle withdrawn, a replacement is being searched</span>
                     )}
