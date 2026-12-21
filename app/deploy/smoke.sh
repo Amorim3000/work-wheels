@@ -70,7 +70,7 @@ check_metrics_not_exposed() {
 
 check_json_endpoint "/api/v1/status" 'type == "object"'
 check_html_root
-check_json_endpoint "/application/o/work-wheels/.well-known/openid-configuration" 'type == "object" and (.issuer | type == "string") and (.issuer | length > 0)'
+check_json_endpoint "/application/o/work-wheels/.well-known/openid-configuration" "type == \"object\" and (.issuer | type == \"string\") and (.issuer | startswith(\"${url}/\"))"
 check_metrics_not_exposed
 if [ "${SMOKE_CHECK_OPENAPI:-false}" = "true" ]; then
   check_json_endpoint "/v3/api-docs" 'type == "object" and (.openapi | type == "string")'
