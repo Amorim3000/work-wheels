@@ -41,6 +41,7 @@ import pt.ua.workwheels.support.StripeStub.Operation;
 import pt.ua.workwheels.support.TestTokens;
 
 /** WW-31 acceptance criteria over HTTP and PostgreSQL; oracles of the independent test design. */
+@org.junit.jupiter.api.Tag("REQ_WW-31")
 class ChangeAndCancelBookingIT extends ChangeCancelSupport {
     @Autowired private PersonBookingsPort port;
     @Autowired private ClientRegistrationRepository registrations;

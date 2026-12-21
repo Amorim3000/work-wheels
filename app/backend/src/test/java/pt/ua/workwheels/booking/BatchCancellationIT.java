@@ -15,6 +15,7 @@ import pt.ua.workwheels.organization.api.PersonBookingsPort;
 /**
  * Regressions of the two defects of the WW-87/88 batch cancel: whose reservation, and lock order.
  */
+@org.junit.jupiter.api.Tag("REQ_WW-31")
 class BatchCancellationIT extends TripITSupport {
     @Autowired private PersonBookingsPort port;
 

@@ -25,6 +25,7 @@ import pt.ua.workwheels.fleet.api.HubVehicles;
 import pt.ua.workwheels.fleet.api.ReservationOutcome;
 import pt.ua.workwheels.fleet.api.VehicleHubs;
 
+@org.junit.jupiter.api.Tag("REQ_WW-31")
 class BookingCancellationTest {
     @Test
     void deactivationCancelsAndReleasesAStartingAttemptInLockOrder() {

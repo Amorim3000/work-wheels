@@ -27,6 +27,7 @@ import pt.ua.workwheels.organization.AuthentikClient;
  * WW-31 concurrency pairs of the independent test design, free races on real PostgreSQL. A deadlock
  * or lock timeout surfaces as 503 (or an exception), which no case allows.
  */
+@org.junit.jupiter.api.Tag("REQ_WW-31")
 class ChangeCancelConcurrencyIT extends ChangeCancelSupport {
     private static final int ROUNDS = 100;
 
