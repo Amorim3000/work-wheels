@@ -115,6 +115,15 @@ export function draftStart(d: Pick<Draft, "when" | "date" | "time" | "exact">): 
   return d.exact ?? toApiStart(d.date, d.time);
 }
 
+/** A refusal of one field, under it; the field points at it with aria-describedby. */
+function FieldError({ id, text }: { id: string; text?: string }) {
+  return text ? (
+    <small id={id} role="alert">
+      {text}
+    </small>
+  ) : null;
+}
+
 /**
  * WW-30 / WW-29: one form books a vehicle of a type at a hub, now or at a chosen time; the server picks the vehicle
  * (BR20). Checking availability first is optional and uses the same fields.
@@ -126,9 +135,12 @@ export function BookVehicle() {
   const [draft, setDraft] = useState<Draft>({ ...DEFAULTS, hubId: "" });
   const [submitting, setSubmitting] = useState(false);
   const [dateError, setDateError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [alternatives, setAlternatives] = useState<BookingAlternatives | null>(null);
   const [confirmed, setConfirmed] = useState<BookingView | null>(null);
+  // A new round after each confirmed booking: the availability shown for the booked values is dropped with them.
+  const [round, setRound] = useState(0);
   // One key per booking the employee means: a retry after an unknown outcome repeats it, any edit starts a new one.
   const key = useRef<string | null>(null);
   const inFlight = useRef(false);
@@ -145,6 +157,7 @@ export function BookVehicle() {
 
   function edit(change: Partial<Draft>) {
     key.current = null;
+    setFieldErrors({});
     setDraft((d) => ({ ...d, ...change }));
   }
 
@@ -176,6 +189,7 @@ export function BookVehicle() {
       });
       key.current = null;
       setConfirmed(created);
+      setRound((n) => n + 1);
       setDraft((d) => ({ ...DEFAULTS, hubId: hubs[0]?.id ?? d.hubId }));
     } catch (err) {
       // The server may have booked: only a repeat with the same key is safe. Otherwise the next try is a new booking.
@@ -238,6 +252,8 @@ export function BookVehicle() {
               value={draft.hubId}
               onChange={(e) => edit({ hubId: e.target.value })}
               disabled={!hubs.length}
+              aria-invalid={fieldErrors.hubId ? true : undefined}
+              aria-describedby={fieldErrors.hubId ? "booking-hub-error" : undefined}
               required
             >
               {hubs.map((h) => (
@@ -246,16 +262,23 @@ export function BookVehicle() {
                 </option>
               ))}
             </select>
+            <FieldError id="booking-hub-error" text={fieldErrors.hubId} />
           </label>
           <label>
             Vehicle type
-            <select value={draft.type} onChange={(e) => edit({ type: e.target.value })}>
+            <select
+              value={draft.type}
+              onChange={(e) => edit({ type: e.target.value })}
+              aria-invalid={fieldErrors.type ? true : undefined}
+              aria-describedby={fieldErrors.type ? "booking-type-error" : undefined}
+            >
               {VEHICLE_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {vehicleTypeLabel(t)}
                 </option>
               ))}
             </select>
+            <FieldError id="booking-type-error" text={fieldErrors.type} />
           </label>
           {draft.when === "scheduled" && (
             <>
@@ -307,21 +330,29 @@ export function BookVehicle() {
                   />
                 </div>
               </div>
-              <label>
-                <span>
-                  Time <span className="muted format">hh:mm</span>
-                </span>
+              <div className="field">
+                <div className="label-row">
+                  <label htmlFor="booking-time">
+                    Time <span className="muted format">hh:mm</span>
+                  </label>
+                </div>
                 <input
+                  id="booking-time"
                   inputMode="numeric"
                   autoComplete="off"
                   placeholder="hh:mm"
                   value={draft.time}
-                  aria-invalid={dateError ? true : undefined}
-                  aria-describedby={dateError ? "booking-date-error" : undefined}
+                  aria-invalid={dateError || fieldErrors.start ? true : undefined}
+                  aria-describedby={
+                    [dateError && "booking-date-error", fieldErrors.start && "booking-start-error"]
+                      .filter(Boolean)
+                      .join(" ") || undefined
+                  }
                   onChange={(e) => edit({ time: e.target.value, exact: null })}
                   required
                 />
-              </label>
+                <FieldError id="booking-start-error" text={fieldErrors.start} />
+              </div>
             </>
           )}
           <div className="field">
@@ -337,10 +368,14 @@ export function BookVehicle() {
               min={1}
               inputMode="numeric"
               value={draft.durationMinutes}
-              aria-describedby="booking-duration-tip"
+              aria-invalid={fieldErrors.durationMinutes ? true : undefined}
+              aria-describedby={
+                fieldErrors.durationMinutes ? "booking-duration-tip booking-duration-error" : "booking-duration-tip"
+              }
               onChange={(e) => edit({ durationMinutes: Number(e.target.value) })}
               required
             />
+            <FieldError id="booking-duration-error" text={fieldErrors.durationMinutes} />
           </div>
         </div>
         {dateError && (
@@ -393,6 +428,7 @@ export function BookVehicle() {
             {submitting ? "Booking…" : "Confirm booking"}
           </button>
           <AvailabilityCheck
+            key={round}
             request={
               draft.hubId && start
                 ? { hubId: draft.hubId, type: draft.type, start, durationMinutes: draft.durationMinutes }
@@ -400,6 +436,7 @@ export function BookVehicle() {
             }
             onUseHub={(hubId) => apply({ hubId })}
             onUseStart={(at) => apply({ when: "scheduled", ...fromInstant(at), exact: at })}
+            onFieldErrors={setFieldErrors}
           />
         </div>
       </form>

@@ -203,7 +203,7 @@
 .use-now-row label {
   margin: 0;
 }
-.trip-active .details.inline {
+.trip-active .trip-line {
   margin-bottom: var(--s4);
 }
 .end-trip {

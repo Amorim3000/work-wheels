@@ -1,3 +1,4 @@
+import { vehicleTypeLabel } from "./mobilityFormat";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type FieldError } from "../api";
 import type { Hub } from "./Hubs";
@@ -260,7 +261,7 @@ function TypesForm({ department, onSaved }: { department: Department; onSaved: (
       setResult({
         ok: true,
         text: saved.allowed.length
-          ? `${department.name} can book: ${saved.allowed.join(", ")}.`
+          ? `${department.name} can book: ${saved.allowed.map(vehicleTypeLabel).join(", ")}.`
           : `${department.name} cannot book any vehicle type.`,
       });
       onSaved();
@@ -275,7 +276,7 @@ function TypesForm({ department, onSaved }: { department: Department; onSaved: (
         {all.map((type) => (
           <label key={type}>
             <input type="checkbox" checked={!restricted.has(type)} onChange={() => toggle(type)} />
-            {type}
+            {vehicleTypeLabel(type)}
           </label>
         ))}
       </fieldset>
@@ -414,7 +415,9 @@ export function RulesOfUsePanel({
                     </th>
                     <td>{d.quota.configuredQuota}</td>
                     <td>{d.quota.effectiveQuota}</td>
-                    <td>{d.vehicleTypes.allowed.length ? d.vehicleTypes.allowed.join(", ") : "none"}</td>
+                    <td>
+                      {d.vehicleTypes.allowed.length ? d.vehicleTypes.allowed.map(vehicleTypeLabel).join(", ") : "none"}
+                    </td>
                   </tr>
                 ))}
               </tbody>

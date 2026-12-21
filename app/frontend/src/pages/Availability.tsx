@@ -45,11 +45,14 @@ export function AvailabilityCheck({
   request,
   onUseHub,
   onUseStart,
+  onFieldErrors,
 }: {
   /** The booking form's current values, or null while they are incomplete. */
   request: SearchRequest | null;
   onUseHub: (hubId: string) => void;
   onUseStart: (start: string) => void;
+  /** Field-level refusals, shown by the form beside each field (hubId, type, start, durationMinutes). */
+  onFieldErrors: (errors: Record<string, string>) => void;
 }) {
   const [result, setResult] = useState<SearchResult | null>(null);
   const [searched, setSearched] = useState<SearchRequest | null>(null);
@@ -60,6 +63,7 @@ export function AvailabilityCheck({
     if (!next || busy) return;
     setBusy(true);
     setError("");
+    onFieldErrors({});
     try {
       const params = new URLSearchParams({
         hubId: next.hubId,
@@ -72,13 +76,10 @@ export function AvailabilityCheck({
     } catch (reason) {
       setResult(null);
       setSearched(null);
-      if (reason instanceof ApiError)
-        setError(
-          reason.fields.length
-            ? reason.fields.map((f) => `${f.field}: ${f.message}`).join("; ")
-            : `Search failed (${reason.code}).`,
-        );
-      else setError("Search failed.");
+      if (reason instanceof ApiError) {
+        onFieldErrors(Object.fromEntries(reason.fields.map((f) => [f.field, f.message])));
+        setError(reason.fields.length ? "Check the highlighted fields." : `Search failed (${reason.code}).`);
+      } else setError("Search failed.");
     } finally {
       setBusy(false);
     }

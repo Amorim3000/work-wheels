@@ -217,22 +217,16 @@ export function Trips() {
             <h2>Trip in progress</h2>
             <span className="badge status status-started">{trip.status === "OVERDUE" ? "Overdue" : "In use"}</span>
           </div>
-          <dl className="details inline">
-            <div>
-              <dt>Vehicle</dt>
-              <dd className="code">{trip.vehicleIdentifier}</dd>
-            </div>
-            <div>
-              <dt>Planned end</dt>
-              <dd>{localTime(trip.plannedEnd)}</dd>
-            </div>
+          <p className="trip-line">
+            Vehicle <strong className="code">{trip.vehicleIdentifier}</strong>. Planned end{" "}
+            <strong>{localTime(trip.plannedEnd)}</strong>.
             {trip.returnBy && (
-              <div>
-                <dt>Return by</dt>
-                <dd>{localTime(trip.returnBy)}</dd>
-              </div>
+              <>
+                {" "}
+                Return by <strong>{localTime(trip.returnBy)}</strong>.
+              </>
             )}
-          </dl>
+          </p>
           {shownReminder && (
             <div className="trip-warning overtime-reminder" role="alert">
               <p>

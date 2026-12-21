@@ -217,7 +217,7 @@ export function EmployeeOverview() {
               </RouteLink>
             )}
           </div>
-          <dl className="details inline" aria-label="Upcoming bookings">
+          <dl className="details inline">
             <div>
               <dt>Date</dt>
               <dd>{day(next.start)}</dd>

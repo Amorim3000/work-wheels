@@ -94,6 +94,23 @@ test.describe('on a 360 px phone', () => {
     });
   }
 
+  // WW-302: the areas are now several pages each; every page fits, not only the landing one.
+  for (const [role, pages] of [
+    ['EMPLOYEE', ['/app/employee/book', '/app/employee/trips', '/app/employee/history', '/app/employee/report']],
+    ['CLIENT_MANAGER', ['/app/client/departments', '/app/client/members', '/app/client/rules', '/app/client/vehicles', '/app/client/metrics']],
+    ['ADMIN', ['/app/admin/health']],
+  ] as [RoleName, string[]][]) {
+    test(`WW-302: every page of the ${role.toLowerCase().replace('_', ' ')} area fits the screen`, async ({ page }) => {
+      await signInAs(page, role);
+      for (const path of pages) {
+        await page.goto(path);
+        await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+        await page.waitForLoadState('networkidle');
+        expect(await overflow(page), path).toBeLessThanOrEqual(0);
+      }
+    });
+  }
+
   test('WW-243 AC1, AC2, AC4: each vehicle and each ticket is one labelled card, still a table for screen readers', async ({ browser, page, request }) => {
     const manager = await personaSession(browser, 'FLEET_MANAGER');
     const identifier = await vehicleWithTicket(request, manager.token);
