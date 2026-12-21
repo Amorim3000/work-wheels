@@ -29,7 +29,7 @@ test('a fleet manager sees the platform, its health and no invented numbers with
 
 test('a client manager sees no platform numbers or health while the organization scope is not approved', async ({ page }) => {
   await signInAs(page, 'CLIENT_MANAGER');
-  await page.goto('/app/client');
+  await page.goto('/app/client/metrics');
 
   await expect(panel(page).getByText('Scope: Your organization')).toBeVisible();
   await expect(panel(page).getByText('not collected per organization yet')).toHaveCount(3);

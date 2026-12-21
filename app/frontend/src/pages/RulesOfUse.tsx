@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type FieldError } from "../api";
 import type { Hub } from "./Hubs";
 import { useBusy } from "../useBusy";
+import { InfoTip } from "../InfoTip";
 
 /** Rules of use as the client manager API returns them (WW-23, contracts/rules-http-api.md). */
 export interface Rules {
@@ -173,7 +174,7 @@ function RulesForm({ rules, onSaved }: { rules: Rules; onSaved: () => void }) {
 
   return (
     <form className="panel" onSubmit={submit} aria-label="Rules of use" noValidate>
-      <h2>Rules of use</h2>
+      <h2 className="sr-only">Rules of use</h2>
       {field("maxDurationMinutes", "Maximum booking duration", "minutes")}
       {field("minBatteryPercent", "Minimum battery", "%")}
       {field("turnaroundMinutes", "Turnaround", "minutes")}
@@ -346,7 +347,14 @@ function RuleCapacityForm({ hub, onSaved }: { hub: Hub; onSaved: () => void }) {
 }
 
 /** Client manager page (WW-23): rules of use, department quotas and types, hub rule capacities. */
-export function RulesOfUsePanel({ reloadKey }: { reloadKey?: number }) {
+export function RulesOfUsePanel({
+  reloadKey,
+  part = "all",
+}: {
+  reloadKey?: number;
+  /** "quotas" is the department quotas and types, "rules" the rules form and the hub rule capacities. */
+  part?: "all" | "rules" | "quotas";
+}) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [hubs, setHubs] = useState<Hub[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -373,56 +381,62 @@ export function RulesOfUsePanel({ reloadKey }: { reloadKey?: number }) {
 
   return (
     <>
-      <RulesForm rules={overview.rules} onSaved={load} />
-      <section className="panel rules" aria-labelledby="departments-title">
-        <h2 id="departments-title">Department quotas</h2>
-        {allocated !== undefined && (
-          <p className="muted">
-            Your organization has {allocated} allocated vehicles. A quota above that is refused; the effective quota is
-            never more than the allocated vehicles.
-          </p>
-        )}
-        {/* Scrolls sideways on a phone: focusable so a keyboard can scroll it (WCAG 2.1.1). */}
-        <div className="table-wrap" tabIndex={0} role="group" aria-label="Department quotas">
-          <table>
-            <caption className="muted">Configured and effective quota of each department</caption>
-            <thead>
-              <tr>
-                <th scope="col">Department</th>
-                <th scope="col">Configured</th>
-                <th scope="col">Effective</th>
-                <th scope="col">Allowed types</th>
-              </tr>
-            </thead>
-            <tbody>
-              {overview.departments.map((d) => (
-                <tr key={d.id}>
-                  <th scope="row">
-                    {d.name}
-                    {d.isDefault ? " (default)" : ""}
-                  </th>
-                  <td>{d.quota.configuredQuota}</td>
-                  <td>{d.quota.effectiveQuota}</td>
-                  <td>{d.vehicleTypes.allowed.length ? d.vehicleTypes.allowed.join(", ") : "none"}</td>
+      {part !== "quotas" && <RulesForm rules={overview.rules} onSaved={load} />}
+      {part !== "rules" && (
+        <section className="panel rules" aria-labelledby="departments-title">
+          <h2 id="departments-title">Department quotas</h2>
+          {allocated !== undefined && (
+            <p className="muted">
+              Your organization has {allocated} allocated vehicles; a quota above that is refused.
+              <InfoTip label="About effective quota">
+                The effective quota is never more than the allocated vehicles.
+              </InfoTip>
+            </p>
+          )}
+          {/* Scrolls sideways on a phone: focusable so a keyboard can scroll it (WCAG 2.1.1). */}
+          <div className="table-wrap" tabIndex={0} role="group" aria-label="Department quotas">
+            <table>
+              <caption className="sr-only">Configured and effective quota of each department</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Department</th>
+                  <th scope="col">Configured</th>
+                  <th scope="col">Effective</th>
+                  <th scope="col">Allowed types</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {overview.departments.map((d) => (
-          <div key={d.id}>
-            <QuotaForm department={d} onSaved={load} />
-            <TypesForm department={d} onSaved={load} />
+              </thead>
+              <tbody>
+                {overview.departments.map((d) => (
+                  <tr key={d.id}>
+                    <th scope="row">
+                      {d.name}
+                      {d.isDefault ? " (default)" : ""}
+                    </th>
+                    <td>{d.quota.configuredQuota}</td>
+                    <td>{d.quota.effectiveQuota}</td>
+                    <td>{d.vehicleTypes.allowed.length ? d.vehicleTypes.allowed.join(", ") : "none"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
-      </section>
-      <section className="panel" aria-labelledby="hub-rules-title">
-        <h2 id="hub-rules-title">Hub rule capacity</h2>
-        {hubs && hubs.length === 0 && <p className="muted">Your organization has no hubs yet.</p>}
-        {hubs?.map((h) => (
-          <RuleCapacityForm key={h.id} hub={h} onSaved={load} />
-        ))}
-      </section>
+          {overview.departments.map((d) => (
+            <div key={d.id} className="dept-edit">
+              <QuotaForm department={d} onSaved={load} />
+              <TypesForm department={d} onSaved={load} />
+            </div>
+          ))}
+        </section>
+      )}
+      {part !== "quotas" && (
+        <section className="panel hub-rules" aria-labelledby="hub-rules-title">
+          <h2 id="hub-rules-title">Hub rule capacity</h2>
+          {hubs && hubs.length === 0 && <p className="muted">Your organization has no hubs yet.</p>}
+          {hubs?.map((h) => (
+            <RuleCapacityForm key={h.id} hub={h} onSaved={load} />
+          ))}
+        </section>
+      )}
     </>
   );
 }
