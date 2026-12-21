@@ -1997,6 +1997,8 @@ td.code {
   display: grid;
   gap: var(--s4);
   min-width: 0;
+  /* Each panel keeps its own height: a short panel beside a tall one leaves no blank card. */
+  align-items: start;
 }
 @media (min-width: 1100px) {
   .overview-grid {
