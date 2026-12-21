@@ -238,12 +238,49 @@ jobs:
           path: release-manifest.json
           retention-days: 90
 
+  stage-disabled:
+    name: Staging deployment status (disabled)
+    needs: manifest
+    if: ${{ !cancelled() && needs.manifest.result == 'success' && vars.STAGING_ENABLED != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Record explicit NOT_RUN status (no self-hosted runner scheduled)
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          {
+            echo "### Staging deployment NOT_RUN for \`${SHA}\`"
+            echo ""
+            echo "- \`STAGING_ENABLED\` is not \`true\`: no self-hosted runner job was scheduled and no host secret was read."
+            echo "- Release artifacts (three GHCR images by digest, Trivy scans, SPDX SBOMs and \`release-manifest.json\`) were built and retained."
+            echo "- No release is qualified or promoted until a human provisions the DETI VM runner and completes the runbook."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  stage-preflight:
+    name: Hosted staging precheck
+    needs: manifest
+    if: ${{ !cancelled() && needs.manifest.result == 'success' && vars.STAGING_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Validate public STAGING_URL before scheduling the VM runner
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: |
+          [[ $STAGING_URL =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?$ ]] \
+            || { echo "::error::STAGING_URL must be an https origin without path, credentials or trailing slash"; exit 1; }
+          [[ ! $STAGING_URL =~ \.invalid|example\.|TBD ]] \
+            || { echo "::error::STAGING_URL is a placeholder, not a provisioned host"; exit 1; }
+
   stage:
     name: Deploy to staging (by digest)
-    needs: manifest
-    # NOT_RUN (skipped) until a human provisions the VM and sets STAGING_ENABLED=true: skipped never means qualified.
-    if: ${{ vars.STAGING_ENABLED == 'true' }}
-    runs-on: [self-hosted, staging]
+    needs: [manifest, stage-preflight]
+    # NOT_RUN (skipped) until a human provisions the DETI VM runner and sets STAGING_ENABLED=true: skipped never means qualified.
+    if: ${{ !cancelled() && needs.stage-preflight.result == 'success' && vars.STAGING_ENABLED == 'true' }}
+    runs-on: [self-hosted, linux, deti-vm, staging]
     timeout-minutes: 30
     # Serialised per environment and never cancelled mid-flight.
     concurrency:
@@ -278,11 +315,11 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           # Deployed and smoke-tested is NOT qualified. Qualification needs the deployed-candidate remote E2E and the applicable
-          # security/SLO checks; the E2E interface belongs to WW-104 and no SLO endpoint exists in this slice. Until those are
-          # run and recorded with app/deploy/qualify.sh, this release stays unqualified and promotion to demo is blocked.
+          # security/SLO checks; run app/deploy/remote-e2e.sh and app/deploy/slo-runner.py, then record the verified result with
+          # app/deploy/qualify.sh. Until then this release stays unqualified and promotion to demo is blocked.
           {
             echo "### Staging ${SHA}"; echo
             echo "- Deployed by digest, smoke test passed."
-            echo "- **Not qualified**: remote E2E against the deployed candidate NOT_RUN (interface pending WW-104); SLO checks NOT_RUN (no endpoint in this slice)."
+            echo "- **Not qualified**: remote candidate E2E (\`app/deploy/remote-e2e.sh\`) and SLO checks (\`app/deploy/slo-runner.py\`) are NOT_RUN until executed against the deployed origin."
             echo "- Promotion to demo is blocked until \`qualify.sh\` records a qualification (see delivery-rollback.md)."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -22,9 +22,55 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Hosted promotion precheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - name: Trusted context, disabled guard and manifest run check
+        id: check
+        env:
+          REF: ${{ github.ref }}
+          SHA: ${{ inputs.source_sha }}
+          RUN: ${{ inputs.delivery_run_id }}
+          DEMO_ENABLED: ${{ vars.DEMO_ENABLED }}
+          DEMO_URL: ${{ vars.DEMO_URL }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          [ "$REF" = refs/heads/main ] || { echo "::error::promotion runs only from main"; exit 1; }
+          [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::source_sha must be 40 hex characters"; exit 1; }
+          [[ $RUN =~ ^[0-9]+$ ]] || { echo "::error::delivery_run_id must be numeric"; exit 1; }
+          if [ "${DEMO_ENABLED:-}" != "true" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Demo promotion NOT_RUN for \`${SHA}\`"
+              echo ""
+              echo "- \`DEMO_ENABLED\` is not \`true\`: no self-hosted demo runner job was scheduled and nothing was promoted."
+              echo "- Enable \`DEMO_ENABLED=true\` and configure protected environment \`demo\` reviewers only after the DETI VM runner is isolated and verified."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ $DEMO_URL =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?$ ]] \
+            || { echo "::error::DEMO_URL must be an https origin without path, credentials or trailing slash"; exit 1; }
+          [[ ! $DEMO_URL =~ \.invalid|example\.|TBD ]] \
+            || { echo "::error::DEMO_URL is a placeholder, not a provisioned host"; exit 1; }
+          gh api "repos/$REPO/actions/runs/$RUN" --jq '[.event, .head_branch, .head_sha, .path, .conclusion] | @tsv' > run.tsv
+          IFS=$'\t' read -r event branch sha path conclusion < run.tsv
+          [ "$event" = push ] && [ "$branch" = main ] && [ "$sha" = "$SHA" ] && [ "$path" = .github/workflows/ci.yml ] && [ "$conclusion" = success ] \
+            || { echo "::error::run $RUN is not a successful ci.yml push run on main for $SHA (got event=$event branch=$branch conclusion=$conclusion)"; exit 1; }
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
   promote:
     name: Promote ${{ inputs.source_sha }}
-    runs-on: [self-hosted, demo]
+    needs: preflight
+    if: ${{ !cancelled() && needs.preflight.outputs.enabled == 'true' }}
+    runs-on: [self-hosted, linux, deti-vm, demo]
     timeout-minutes: 30
     environment:
       name: demo
@@ -34,32 +80,21 @@ jobs:
       actions: read
       packages: read
     steps:
-      - name: Trusted context and inputs
-        env:
-          REF: ${{ github.ref }}
-          SHA: ${{ inputs.source_sha }}
-          RUN: ${{ inputs.delivery_run_id }}
-          DEMO_URL: ${{ vars.DEMO_URL }}
-        run: |
-          [ "$REF" = refs/heads/main ] || { echo "::error::promotion runs only from main"; exit 1; }
-          [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::source_sha must be 40 hex characters"; exit 1; }
-          [[ $RUN =~ ^[0-9]+$ ]] || { echo "::error::delivery_run_id must be numeric"; exit 1; }
-          [ -n "$DEMO_URL" ] || { echo "::error::DEMO_URL is not set"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: The run that produced the manifest is a CI push run on main for this commit
+      - name: Re-verify the run that produced the manifest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           RUN: ${{ inputs.delivery_run_id }}
           SHA: ${{ inputs.source_sha }}
         run: |
-          gh api "repos/$REPO/actions/runs/$RUN" --jq '[.event, .head_branch, .head_sha, .path] | @tsv' > run.tsv
-          IFS=$'\t' read -r event branch sha path < run.tsv
-          [ "$event" = push ] && [ "$branch" = main ] && [ "$sha" = "$SHA" ] && [ "$path" = .github/workflows/ci.yml ] \
-            || { echo "::error::run $RUN is not a ci.yml push run on main for $SHA"; exit 1; }
+          gh api "repos/$REPO/actions/runs/$RUN" --jq '[.event, .head_branch, .head_sha, .path, .conclusion] | @tsv' > run.tsv
+          IFS=$'\t' read -r event branch sha path conclusion < run.tsv
+          [ "$event" = push ] && [ "$branch" = main ] && [ "$sha" = "$SHA" ] && [ "$path" = .github/workflows/ci.yml ] && [ "$conclusion" = success ] \
+            || { echo "::error::run $RUN is not a successful ci.yml push run on main for $SHA"; exit 1; }
       - name: Download the manifest of that run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -79,16 +114,7 @@ jobs:
           GHCR_USER: ${{ github.actor }}
           RUN_ID: ${{ github.run_id }}
         run: |
-          manifest_hash=$(app/deploy/validate-manifest.sh manifest/release-manifest.json "$SHA")
           stage=/var/lib/work-wheels/stage
-          [ -f "$stage/qualified.json" ] || { echo "::error::staging has no qualified release: promotion blocked"; exit 1; }
-          [ "$(jq -r .source_sha "$stage/qualified.json")" = "$SHA" ] \
-            || { echo "::error::staging's qualified release is not $SHA (a newer or different candidate is qualified): promotion blocked"; exit 1; }
-          [ "$(jq -r .manifest_sha256 "$stage/qualified.json")" = "$manifest_hash" ] \
-            || { echo "::error::manifest differs from the one staging qualified: promotion blocked"; exit 1; }
-          [ "$(jq -c .images "$stage/qualified.json")" = "$(jq -c .images manifest/release-manifest.json)" ] \
-            || { echo "::error::digest set differs from the qualified release: promotion blocked"; exit 1; }
+          app/deploy/build-promotion-qual.sh "$stage/qualified.json" "$stage/deployed.json" manifest/release-manifest.json "$SHA" "$RUN_ID" promotion.json >/dev/null
           app/deploy/deploy.sh demo /etc/work-wheels/demo.env manifest/release-manifest.json "$DEMO_URL" /etc/work-wheels/stage.env
-          jq -n --arg from "$SHA" --arg run "$RUN_ID" \
-            '{checks: {smoke: {status: "PASS", evidence: "deploy.sh smoke at promotion"}}, scope: ("promoted from staging, qualification recorded there; run " + $run), promoted_from: "stage"}' > promotion.json
           app/deploy/qualify.sh demo manifest/release-manifest.json promotion.json
