@@ -441,7 +441,7 @@ function VehicleTable({
                     {ACTIONS.filter((action) => action.allowed(v)).map((action) => (
                       <button
                         key={action.path}
-                        className="secondary small"
+                        className={action.path === "retire" ? "secondary small danger-text" : "secondary small"}
                         aria-label={`${action.button} ${v.identifier}`}
                         onClick={() => onAction?.(v, action)}
                         disabled={editLocked}

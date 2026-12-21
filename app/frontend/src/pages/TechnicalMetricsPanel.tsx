@@ -16,7 +16,7 @@ function Metric({ label, metric }: { label: string; metric: TechnicalMetric }) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd>{text.value}</dd>
+      <dd className={metric.status === "AVAILABLE" ? undefined : "metric-unavailable"}>{text.value}</dd>
       <dd className="metric-detail muted">{text.detail}</dd>
     </div>
   );

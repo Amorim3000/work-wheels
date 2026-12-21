@@ -151,7 +151,10 @@ export function Availability({
           Enter now, or a date and time with a UTC offset, such as 2026-12-16T14:00:00Z, from 5 minutes to 30 days
           ahead.
         </p>
-        <button disabled={busy || !hubId}>{busy ? "Searching…" : "Search"}</button>
+        {/* Advice only: booking is the primary action on this page. */}
+        <button className="secondary" disabled={busy || !hubId}>
+          {busy ? "Searching…" : "Search"}
+        </button>
       </form>
       {error && <p role="alert">{error}</p>}
       {result && (

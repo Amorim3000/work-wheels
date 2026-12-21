@@ -62,5 +62,9 @@ export function warningText(code: string): string {
   }
 }
 
-const TYPE_LABEL: Record<string, string> = { ELECTRIC_BIKE: "Electric bike", CARGO_BIKE: "Cargo bike" };
+const TYPE_LABEL: Record<string, string> = {
+  ELECTRIC_BIKE: "Electric bike",
+  CARGO_BIKE: "Cargo bike",
+  ELECTRIC_SCOOTER: "Electric scooter",
+};
 export const vehicleTypeLabel = (type: string) => TYPE_LABEL[type] ?? type.toLowerCase().replace(/_/g, " ");
