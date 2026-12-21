@@ -117,12 +117,12 @@ public class ChangeBooking {
 
         // Unlocked first read: it refuses early and names the department to lock before the row.
         Booking seen = owned(repository.findByIdForOwner(command.bookingId(), command.subject()));
-        requireChangeable(seen, command.version());
+        requireChangeable(seen, command.version(), now());
         DepartmentQuota quota = lockQuota(seen.departmentId());
         Booking booking = owned(repository.lockByIdForOwner(seen.id(), command.subject()));
-        requireChangeable(booking, command.version());
-
         Instant now = now();
+        requireChangeable(booking, command.version(), now);
+
         Instant start = change.start() == null ? booking.startAt() : change.start();
         Duration duration =
                 change.duration() == null
@@ -227,7 +227,7 @@ public class ChangeBooking {
                 () -> new BookingNotFoundException("BOOKING_NOT_FOUND", "Booking not found"));
     }
 
-    private void requireChangeable(Booking booking, Long version) {
+    private void requireChangeable(Booking booking, Long version, Instant now) {
         switch (booking.status()) {
             case CANCELLED ->
                     throw new BookingStateException(
@@ -236,7 +236,7 @@ public class ChangeBooking {
             case STARTED -> throw BookingStateException.started(booking.id(), trips);
             case CONFIRMED -> {}
         }
-        if (!now().isBefore(booking.startAt())) {
+        if (!now.isBefore(booking.startAt())) {
             throw new BookingStateException(
                     "BOOKING_WINDOW_OPEN", "The booking has started: start or cancel it.");
         }
@@ -266,6 +266,15 @@ public class ChangeBooking {
             }
         } catch (BookingRequestPolicy.ValidationException e) {
             throw invalid(e);
+        }
+        // The shared policy rejects past starts but accepts equality for immediate creation.
+        if (moved && start.equals(now)) {
+            throw new BookingValidationException(
+                    "VALIDATION_FAILED",
+                    "Validation failed",
+                    List.of(
+                            new BookingValidationException.FieldError(
+                                    "start", "must be in the future")));
         }
     }
 
