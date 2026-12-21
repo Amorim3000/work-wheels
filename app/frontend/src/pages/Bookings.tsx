@@ -289,7 +289,7 @@ export function Bookings({ prefill }: { prefill?: BookingPrefill | null }) {
                     {b.vehicle.identifier}
                   </td>
                   <td role="cell" data-label="Type">
-                    {vehicleTypeLabel(b.type)}
+                    {b.type && vehicleTypeLabel(b.type)}
                   </td>
                   <td role="cell" data-label="Start">
                     {b.start}
