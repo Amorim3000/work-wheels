@@ -55,7 +55,10 @@ public class BookingController {
             long version,
             List<String> warnings,
             Instant cancelledAt,
-            String cancelReason) {
+            String cancelReason,
+            // WW-302: the end of the start window (BR21), so the client offers Start trip only
+            // while it is open.
+            Instant noShowDeadline) {
         static BookingResponse from(Booking b) {
             return from(b, List.of());
         }
@@ -79,7 +82,8 @@ public class BookingController {
                     b.version(),
                     warnings,
                     cancelledAt,
-                    cancelReason);
+                    cancelReason,
+                    b.noShowDeadline());
         }
 
         BookingResponse withWarning(String warning) {
@@ -95,7 +99,8 @@ public class BookingController {
                     version,
                     List.of(warning),
                     cancelledAt,
-                    cancelReason);
+                    cancelReason,
+                    noShowDeadline);
         }
     }
 
