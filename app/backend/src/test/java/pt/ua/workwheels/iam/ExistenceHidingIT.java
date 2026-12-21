@@ -147,6 +147,7 @@ class ExistenceHidingIT extends RunningServer {
      */
     private static final Map<String, String> VALID_BODIES =
             Map.of(
+                    "PATCH /api/v1/bookings/{id}", "{\"durationMinutes\":45}",
                     "PUT /api/v1/hubs/{hubId}/rule-capacity", "{\"ruleCapacity\":3}",
                     "PUT /api/v1/departments/{departmentId}/quota", "{\"quota\":1}",
                     "PUT /api/v1/departments/{departmentId}/vehicle-types", "{\"restricted\":[]}",
