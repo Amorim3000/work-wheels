@@ -19,7 +19,7 @@ promote.yml (manual, main only, `demo` environment reviewers) -> same digests to
 - **Build once.** Each of backend, frontend and simulator is built once with Buildx, pushed to GHCR with the discovery tag `sha-<commit>`, with its native SBOM and provenance attached. Deployment never uses the tag: only digests. `app/backend/Dockerfile` uses `eclipse-temurin:21-jre-alpine` with `apk upgrade --no-cache` and `bash` (avoiding Ubuntu 26.04's `/usr/bin/pebble` CVEs while keeping `compose.yml`'s `/dev/tcp` healthcheck).
 - **Scan by digest.** Trivy, HIGH and CRITICAL **including findings without a fix**; an accepted exception exists only as an entry in `.trivyignore.yaml` (reason, owner, expiry) added in a reviewed PR. An SPDX SBOM per image is stored as an artifact. A failed scan fails the job and no manifest is written. `image-scan.yml` remains the preventive PR/weekly scan and is not release evidence.
 - **Manifest.** `release-manifest.json` (schema 1) holds repository, `source_sha`, validation run, `flyway_latest`, the three `image@digest` pairs and the scan result. `app/deploy/validate-manifest.sh` rejects a tag instead of a digest, an image outside `ghcr.io/<owner>/work-wheels-<service>`, a missing service, a failed scan and a wrong SHA, and prints the manifest's SHA-256, which the qualification record binds to.
-- **Attestations.** GitHub artifact attestations are not claimed: they need a plan this private repository may not have. Provenance is the Buildx provenance plus the digest and run links above.
+- **Attestations.** GitHub artifact attestations are not claimed: provenance is the Buildx provenance plus the digest, SBOM and run links above.
 
 ## Environments
 
@@ -38,7 +38,7 @@ One VM, two isolated Compose projects: `work-wheels-stage` and `work-wheels-demo
 
 ## Synthetic seed
 
-`WW_SYNTHETIC_DATA_ENABLED=true` loads profile `synthetic-inventory-100` at backend start: 3 organisations, 6 departments, 4 hub labels (a vehicle attribute: no hub entity exists) and 100 vehicles (`bike-001`…), deterministic for seed 77, idempotent. It never overwrites: an organisation or department id holding other content (including a different default flag), a vehicle owned by another organisation, or an existing vehicle whose type or attributes differ, aborts the start. Each organisation gets exactly one V8 default department (Fleet Operations, Mobility & Facilities, Campus Mobility: the same defaults as the development seed, which shares these ids), so invited users have a department to land in and the two seeds can run against one database in either order. The startup log prints the manifest (counts and SHA-256 of the generated vehicles). Run one backend instance when seeding (the overlay runs one). Off by default; never enable it on a real data set.
+`WW_SYNTHETIC_DATA_ENABLED=true` loads profile `synthetic-inventory-100` at backend start: 3 organisations, 6 departments, 4 hubs (`hub` entities provisioned since WW-105) and 100 vehicles (`bike-001`…), deterministic for seed 77, idempotent. It never overwrites: an organisation or department id holding other content (including a different default flag), a vehicle owned by another organisation, or an existing vehicle whose type or attributes differ, aborts the start. Each organisation gets exactly one V8 default department (Fleet Operations, Mobility & Facilities, Campus Mobility: the same defaults as the development seed, which shares these ids), so invited users have a department to land in and the two seeds can run against one database in either order. The startup log prints the manifest (counts and SHA-256 of the generated vehicles). Run one backend instance when seeding (the overlay runs one). Off by default; never enable it on a real data set.
 
 This is the *inventory* profile. The telemetry-100 workload (100 simulated vehicles, 10 msg/s, 5 min) and the search-60/10k-bookings profile are separate and are **not** provided by this seed: SLO2 and SLO3 are not claimed from it.
 
@@ -98,7 +98,9 @@ Repository-side only, on the branch head (no deployment): delivery-script tests 
 | `DEMO_URL` | Repo variable | Public HTTPS origin for the isolated demo environment. |
 | Environment `staging` | GitHub Environment | Restricts deployment secrets/vars to `main` pushes. |
 | Environment `demo` | GitHub Environment | Require **human reviewer approval** before promotion executes. |
-| `K6_BEARER_TOKENS` | Repo/Env secret | Optional synthetic tokens for `load-test.yml` (origin-restricted to `STAGING_URL`/`DEMO_URL`). |
+| `K6_BEARER_TOKENS` | Repo/Env secret | Optional synthetic EMPLOYEE tokens for `load-test.yml` (`booking-flow` / `slo1-booking`, origin-restricted). |
+| `K6_EMPLOYEE_TOKENS` | Repo/Env secret | Optional synthetic EMPLOYEE tokens for `load-test.yml` (`slo5-dashboards`: `GET /api/v1/me/mobility`). |
+| `K6_CLIENT_MANAGER_TOKENS` | Repo/Env secret | Optional synthetic CLIENT_MANAGER tokens for `load-test.yml` (`slo5-dashboards`: `GET /api/v1/business-kpis`). |
 
 ### Host Provisioning Checklist (execute when DETI VM access returns)
 
@@ -110,34 +112,52 @@ Repository-side only, on the branch head (no deployment): delivery-script tests 
      sudo groupadd -f ww-promote
      sudo useradd -m -s /bin/bash -G docker,ww-promote ww-stage
      sudo useradd -m -s /bin/bash -G docker,ww-promote ww-demo
-     sudo install -d -o ww-stage -g ww-promote -m 0750 /var/lib/work-wheels/handoff/stage
-     sudo install -d -o root     -g ww-promote -m 0750 /var/lib/work-wheels/shared
+     sudo install -d -o root     -g root       -m 0755 /var/lib/work-wheels /var/lib/work-wheels/handoff
+     sudo install -d -o ww-stage -g ww-promote -m 2750 /var/lib/work-wheels/handoff/stage
+     sudo install -d -o root     -g ww-promote -m 2770 /var/lib/work-wheels/shared
      sudo install -d -o ww-stage -g ww-stage   -m 0700 /var/lib/work-wheels/stage
      sudo install -d -o ww-demo  -g ww-demo    -m 0700 /var/lib/work-wheels/demo
      ```
+   - Setgid (`2`) on `handoff/stage` (`2750`) and `shared` (`2770`) ensures files created by `ww-stage` and `ww-demo` inherit group `ww-promote` (readable `0640` by the peer runner, never world-readable and never exposing `0700` state or `0600` `.env` files).
    - Generate two registration tokens in GitHub UI (**Settings → Actions → Runners → New self-hosted runner**).
    - Register the **staging** runner as `ww-stage` with labels: `self-hosted,linux,deti-vm,staging` (`sudo ./svc.sh install ww-stage && sudo ./svc.sh start`).
    - Register the **demo** runner as `ww-demo` with labels: `self-hosted,linux,deti-vm,demo` (`sudo ./svc.sh install ww-demo && sudo ./svc.sh start`).
+   - Verify runner labels in GitHub UI (**Settings → Actions → Runners**) or via `gh api repos/Amorim3000/work-wheels/actions/runners --jq '.runners[] | {name, status, labels: [.labels[].name]}'` (the local `.runner` dotfile does **not** store labels).
    - Removal: `sudo ./svc.sh stop && sudo ./svc.sh uninstall && ./config.sh remove` using a fresh removal token.
 4. **Environment files & non-secret isolation metadata (outside Git, mode `0600`):**
-   - Copy `app/deploy.env.example` to `/etc/work-wheels/stage.env` (owner `ww-stage:ww-stage`, `0600`) and `/etc/work-wheels/demo.env` (owner `ww-demo:ww-demo`, `0600`) with distinct secrets, ports, Stripe test keys (never placeholder `sk_test_replace-*`, never `WW_BILLING_STUB=true` on `demo`), and `WW_BROKER_PASSWD_FILE` paths.
-   - Generate Mosquitto passwd files: `app/deploy/broker-auth.sh /etc/work-wheels/stage.env /etc/work-wheels/stage/passwd`.
-   - Export non-secret isolation metadata (ports + SHA-256 secret fingerprints, zero plaintext secrets) for cross-runner checks:
+   - Pre-create `/etc/work-wheels` (`0755`) and per-environment config directories owned by each runner user (`0700`) so each runner can traverse its own directory for `preflight.sh` and render Alertmanager config while keeping the other user completely out:
+     ```sh
+     sudo install -d -o root     -g root     -m 0755 /etc/work-wheels
+     sudo install -d -o ww-stage -g ww-stage -m 0700 /etc/work-wheels/stage
+     sudo install -d -o ww-demo  -g ww-demo  -m 0700 /etc/work-wheels/demo
+     ```
+   - Copy `app/deploy.env.example` to `/etc/work-wheels/stage.env` (owner `ww-stage:ww-stage`, `0600`) and `/etc/work-wheels/demo.env` (owner `ww-demo:ww-demo`, `0600`) with distinct secrets, ports, Stripe test keys (never placeholder `sk_test_replace-*`, never `WW_BILLING_STUB=true` on `demo`), and `WW_BROKER_PASSWD_FILE` paths (`/etc/work-wheels/stage/passwd`, `/etc/work-wheels/demo/passwd`).
+   - Generate Mosquitto passwd files as root (keeps `passwd` at `0600` UID `1883:1883` inside the `0700` `ww-stage`/`ww-demo` directory):
+     ```sh
+     sudo app/deploy/broker-auth.sh /etc/work-wheels/stage.env /etc/work-wheels/stage/passwd
+     sudo app/deploy/broker-auth.sh /etc/work-wheels/demo.env  /etc/work-wheels/demo/passwd
+     ```
+   - Export non-secret isolation metadata (ports + SHA-256 secret fingerprints, zero plaintext secrets) into `shared/` (`2770 root:ww-promote`) for cross-runner checks:
      ```sh
      sudo -u ww-stage app/deploy/export-env-meta.sh /etc/work-wheels/stage.env /var/lib/work-wheels/shared/stage.meta.json
      sudo -u ww-demo  app/deploy/export-env-meta.sh /etc/work-wheels/demo.env  /var/lib/work-wheels/shared/demo.meta.json
      ```
-   - If `WW_MONITORING_ENABLED=true`, render Alertmanager config: `app/deploy/render-alertmanager.sh /etc/work-wheels/stage.env /etc/work-wheels/stage/alertmanager.yml`.
-   - Run read-only host check (comparing against peer `.meta.json`, never peer `.env`):
+   - If `WW_MONITORING_ENABLED=true`, render Alertmanager config as the environment's runner user (never root):
+     ```sh
+     sudo -u ww-stage app/deploy/render-alertmanager.sh /etc/work-wheels/stage.env /etc/work-wheels/stage/alertmanager.yml
+     ```
+   - Run read-only host check (comparing against peer `.meta.json`, never peer `.env`; optionally pass a `gh api` runners JSON as 5th argument to check labels):
      ```sh
      sudo -u ww-stage app/deploy/vm-readiness.sh stage /etc/work-wheels/stage.env /var/lib/work-wheels/shared/demo.meta.json /home/ww-stage/actions-runner/.runner
      ```
+   - *Single-environment fallback (PO decision, 21 Dec):* If only staging is provisioned to protect delivery timelines, omit `ww-demo` / `demo.env` and record promotion & handoff steps as `NOT_RUN`.
 5. **Qualification, remote E2E, k6 adapter & SLOs:**
    - Remote smoke (checks JSON/HTML/OIDC + `/actuator/prometheus` not exposed): `app/deploy/smoke.sh "$STAGING_URL"`
-   - Opt-in deployed Playwright journey (full booking→trip→deposit→return→cross-tenant→WW-89 check; resolves JUnit path absolutely):
+   - Opt-in deployed Playwright journey (full booking→trip→deposit→return→cross-tenant→WW-89 check; resolves JUnit path absolutely). Provide `WW_REMOTE_FOREIGN_HUB_ID` pointing to a **real hub UUID from another organization** to prove cross-tenant denial (when omitted, cross-tenant is reported `NOT_RUN`):
      ```sh
      WW_REMOTE_ALLOWED_ORIGINS="$STAGING_URL" WW_REMOTE_EXPECTED_SHA="<40-hex>" \
        WW_REMOTE_USER="<synthetic-user>" WW_REMOTE_PASSWORD="<synthetic-pass>" \
+       WW_REMOTE_FOREIGN_HUB_ID="<real-foreign-org-hub-uuid>" \
        app/deploy/remote-e2e.sh "$STAGING_URL" /tmp/remote-candidate-junit.xml
      ```
    - Optional 3rd client org for `k6-booking-flow.js` `MIN_ORGS=3` (no token reuse):
@@ -145,10 +165,16 @@ Repository-side only, on the branch head (no deployment): delivery-script tests 
      python3 app/deploy/prepare-load-fixture.py --dry-run
      WW_OPERATOR_TOKEN="<operator-token>" python3 app/deploy/prepare-load-fixture.py --base-url "$STAGING_URL" --check
      ```
-   - k6 → adapter → strict SLO evaluator (exploratory vs final qualification):
+   - k6 → adapter → strict SLO evaluator (SLO1/SLO2 and SLO5 with role-appropriate tokens; SLO2 confirmed on `GET /api/v1/availability` by PO on 2026-12-21):
      ```sh
-     python3 app/deploy/k6-adapter.py --summary k6-summary.json --scenario slo1-booking \
-       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 50 --duration-s 300 --exit-code 0 --out slo-input.json
+     # SLO1 (booking flow counters)
+     python3 app/deploy/k6-adapter.py --summary k6-slo1.json --scenario slo1-booking \
+       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 50 --duration-s 300 --exit-code 0 --out slo1-input.json
+     # SLO5 (personal /api/v1/me/mobility as EMPLOYEE + /api/v1/business-kpis as CLIENT_MANAGER)
+     BASE_URL="$STAGING_URL" EMPLOYEE_TOKENS="$EMP_TOK" CLIENT_MANAGER_TOKENS="$CM_TOK" \
+       k6 run --summary-export=k6-slo5.json app/deploy/k6-slo5-dashboards.js
+     python3 app/deploy/k6-adapter.py --summary k6-slo5.json --scenario slo5-dashboards \
+       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 25 --duration-s 180 --exit-code 0 --out slo5-input.json
      python3 app/deploy/slo-runner.py --input slo-input.json --mode qualify --out slo-report.json
      ```
    - Record staging qualification (`scope: "final"` requires `smoke`, `security`, `e2e` and `slo` all `PASS` with `evidence` and `executed_at`):
@@ -189,8 +215,8 @@ Repository-side only, on the branch head (no deployment): delivery-script tests 
 
 | Symptom | Likely cause | Check / Remediation |
 | --- | --- | --- |
-| `Permission denied` on `handoff/stage` or `*.meta.json` | User missing `ww-promote` group or wrong dir mode | Verify `id ww-demo`, dir `0750` (`ww-stage:ww-promote`), files `0640`; re-run `export-env-meta.sh`. |
-| Runner stays offline / job queued | Service stopped or wrong labels | `sudo ./svc.sh status`; confirm `.runner` contains `deti-vm` + `staging`/`demo`; check outbound HTTPS 443. |
+| `Permission denied` on `handoff/stage` or `*.meta.json` | User missing `ww-promote` group or missing setgid bit | Verify `id ww-demo`, `handoff/stage` is `2750` (`ww-stage:ww-promote`), `shared/` is `2770` (`root:ww-promote`), files are `0640` with group `ww-promote`; re-run `export-env-meta.sh`. |
+| Runner stays offline / job queued | Service stopped or wrong labels | `sudo ./svc.sh status`; verify labels in GitHub UI (**Settings → Actions → Runners**) or `gh api repos/Amorim3000/work-wheels/actions/runners` (`.runner` does not store labels); check outbound HTTPS 443. |
 | GHCR `unauthorized` on pull | Token lacks `packages: read` or expired | Confirm `delivery.yml`/`promote.yml` job `permissions: packages: read`; never persist personal tokens on host. |
 | OIDC redirect mismatch / 400 | `WW_PUBLIC_URL` differs from proxy origin | Verify `WW_PUBLIC_URL` matches HTTPS origin with no trailing slash or path. |
 | TLS / browser certificate warning | Proxy cert missing or expired | Check reverse proxy logs & cert renewal timer; verify port 443 forwards to `127.0.0.1:3101/3102`. |

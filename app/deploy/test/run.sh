@@ -303,11 +303,15 @@ FAKE_DB_PS_FAIL=1 expect_fail "db ps error refuses deploy" "database inspection 
 FAKE_DB_EXISTS="" FAKE_DB_STOPPED=1 expect_fail "stopped db container refuses first deploy" "stopped" dep2
 FAKE_DB_EXISTS="" FAKE_DB_VOLUME=1 expect_fail "existing db volume refuses first deploy" "persistent database volume" dep2
 
-# vm-readiness.sh with synthetic runner config
-jq -n '{labels:[{name:"self-hosted"},{name:"linux"},{name:"deti-vm"},{name:"staging"}]}' > "$T/runner-ok.json"
-jq -n '{labels:[{name:"self-hosted"},{name:"staging"}]}' > "$T/runner-bad.json"
-expect_ok   "vm-readiness ok with complete runner labels" "$here/vm-readiness.sh" stage "$T/mon.env" "" "$T/runner-ok.json"
-expect_fail "vm-readiness rejects missing deti-vm label" "missing required label: deti-vm" "$here/vm-readiness.sh" stage "$T/mon.env" "" "$T/runner-bad.json"
+# vm-readiness.sh: official .runner has no labels (agentName + gitHubUrl only); labels come from GitHub API JSON
+jq -n '{agentId:1,agentName:"deti-stage",poolId:1,poolName:"Default",serverUrl:"https://pipelines.actions.githubusercontent.com/x",gitHubUrl:"https://github.com/Amorim3000/work-wheels",workFolder:"_work"}' > "$T/dot-runner.json"
+jq -n '{agentName:""}' > "$T/dot-runner-bad.json"
+jq -n '{runners:[{name:"deti-stage",status:"online",labels:[{name:"self-hosted"},{name:"linux"},{name:"deti-vm"},{name:"staging"}]}]}' > "$T/api-runner-ok.json"
+jq -n '{runners:[{name:"deti-stage",status:"online",labels:[{name:"self-hosted"},{name:"linux"},{name:"staging"}]}]}' > "$T/api-runner-bad.json"
+expect_ok   "vm-readiness accepts realistic official .runner without labels" "$here/vm-readiness.sh" stage "$T/mon.env" "" "$T/dot-runner.json"
+expect_fail "vm-readiness rejects incomplete .runner dotfile" "missing expected actions/runner fields" "$here/vm-readiness.sh" stage "$T/mon.env" "" "$T/dot-runner-bad.json"
+expect_ok   "vm-readiness accepts valid GitHub API runner labels" "$here/vm-readiness.sh" stage "$T/mon.env" "" "$T/dot-runner.json" "$T/api-runner-ok.json"
+expect_fail "vm-readiness rejects missing deti-vm label in GitHub API JSON" "missing required label: deti-vm" "$here/vm-readiness.sh" stage "$T/mon.env" "" "$T/dot-runner.json" "$T/api-runner-bad.json"
 
 # build-promotion-qual.sh two-phase positive & negative controls (AC11)
 dep   # ensure st/deployed.json matches m.json and st/qualified.json

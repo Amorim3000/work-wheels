@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC1090,SC1091
 # Read-only readiness check for a DETI VM self-hosted deployment host (usable offline with disposable fixtures).
-# Checks tools, disk space, optional clock sync, env file permissions/isolation (supports non-secret .meta.json peer files)
-# and optional GitHub Actions runner `.runner` labels (must include deti-vm + staging or demo).
-# Usage: vm-readiness.sh <stage|demo> <env-file> [other-env-or-meta] [runner-config-json]
+# Checks tools, disk space, optional clock sync, env file permissions/isolation (supports non-secret .meta.json peer files),
+# broker passwd visibility, optional official `.runner` registration JSON (which does NOT store labels) and optional
+# GitHub API runner JSON (from `gh api repos/<owner>/<repo>/actions/runners`) for label checks.
+# Usage: vm-readiness.sh <stage|demo> <env-file> [other-env-or-meta] [runner-dotfile] [gh-api-runner-json]
 set -uo pipefail
-env_name=${1:-}; env_file=${2:-}; other=${3:-}; runner_json=${4:-}
+env_name=${1:-}; env_file=${2:-}; other=${3:-}; runner_json=${4:-}; api_runner_json=${5:-}
 errs=()
 warns=()
 fail() { errs+=("$1"); }
@@ -47,6 +48,7 @@ else
     [[ $val =~ ^(replace-with|REPLACE) ]] && fail "$v still holds a template placeholder"
   done
   [ "$(get WW_ENVIRONMENT)" = "$env_name" ] || fail "WW_ENVIRONMENT is not $env_name"
+  [ -f "$(get WW_BROKER_PASSWD_FILE)" ] || fail "broker password file missing or parent dir untraversable (check /etc/work-wheels/$env_name permissions and run broker-auth.sh)"
   pub=$(get WW_PUBLIC_URL)
   [[ $pub =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?$ ]] || fail "WW_PUBLIC_URL must be an https origin without path or credentials"
   [[ $pub =~ \.invalid|example\.|TBD ]] && fail "WW_PUBLIC_URL is a placeholder"
@@ -101,13 +103,27 @@ fi
 
 if [ -n "$runner_json" ]; then
   if [ ! -f "$runner_json" ] || ! jq -e . "$runner_json" >/dev/null 2>&1; then
-    fail "runner config $runner_json is missing or invalid JSON"
+    fail "runner dotfile $runner_json is missing or invalid JSON"
+  else
+    jq -e '((.agentName // "") | length > 0) and ((.gitHubUrl // "") | length > 0)' "$runner_json" >/dev/null \
+      || fail "runner dotfile $runner_json is missing expected actions/runner fields (agentName, gitHubUrl)"
+    echo "NOTE: actions/runner .runner does not store labels; verify [self-hosted, linux, deti-vm, $([ "$env_name" = "demo" ] && echo demo || echo staging)] in GitHub UI or via gh api repos/<owner>/<repo>/actions/runners"
+  fi
+fi
+
+if [ -n "$api_runner_json" ]; then
+  if [ ! -f "$api_runner_json" ] || ! jq -e . "$api_runner_json" >/dev/null 2>&1; then
+    fail "GitHub API runner JSON $api_runner_json is missing or invalid JSON"
   else
     runner_env_label="staging"
     [ "$env_name" = "demo" ] && runner_env_label="demo"
-    for req in deti-vm "$runner_env_label"; do
-      jq -e --arg r "$req" '((.labels // []) | map(if type=="object" then .name else . end)) | index($r) != null' "$runner_json" >/dev/null \
-        || fail "runner config is missing required label: $req"
+    for req in self-hosted linux deti-vm "$runner_env_label"; do
+      jq -e --arg r "$req" '
+        (if has("runners") then .runners else [.] end)
+        | map((.labels // []) | map(if type=="object" then .name else . end))
+        | any(index($r) != null)
+      ' "$api_runner_json" >/dev/null \
+        || fail "GitHub API runner JSON is missing required label: $req"
     done
   fi
 fi

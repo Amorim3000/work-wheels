@@ -57,7 +57,10 @@ publish_handoff() {
 }
 
 "$here/preflight.sh" "$env_name" "$env_file" "$manifest" "$url" "$other" || exit 1
-mkdir -p "$state/backups" && chmod 0700 "$state" || { echo "cannot initialize state directory $state" >&2; exit 1; }
+if ! mkdir -p "$state/backups" || ! chmod 0700 "$state"; then
+  echo "cannot initialize state directory $state" >&2
+  exit 1
+fi
 exec 9>"$state/lock" || { echo "cannot open deployment lock in $state" >&2; exit 1; }
 flock -n 9 || { echo "another deployment of $env_name is running (serialised per environment, never cancelled)" >&2; exit 1; }
 set -a; . "$env_file"; set +a
