@@ -214,6 +214,9 @@ final class RouteRegistry {
                     route("GET", "/api/v1/trips/{tripId}", EMPLOYEE).answers(404, "TRIP_NOT_FOUND"),
                     route("POST", "/api/v1/trips/{tripId}/end", EMPLOYEE)
                             .answers(422, "VALIDATION_FAILED"),
+                    // WW-89 spec FR-001/FR-003: the employee's own trips, bookings and charges
+                    route("GET", "/api/v1/me/mobility", EMPLOYEE),
+                    route("GET", "/api/v1/me/trips", EMPLOYEE).answers(400, "INVALID_CURSOR"),
                     // WW-90 FR-001
                     route("GET", "/api/v1/business-kpis", CLIENT_MANAGER),
                     // WW-24 department-usage-api.md

@@ -165,6 +165,30 @@ public class JdbcTripRepository implements TripStore {
     }
 
     @Override
+    public List<Trip> completedHistory(
+            String subject, Instant cursorActualStart, UUID cursorTripId, int limitPlusOne) {
+        if (cursorActualStart == null || cursorTripId == null) {
+            return jdbc.sql(
+                            SELECT
+                                    + " WHERE subject=? AND status IN ('COMPLETED','RECOVERED') ORDER BY actual_start DESC,id DESC LIMIT ?")
+                    .params(subject, limitPlusOne)
+                    .query(MAPPER)
+                    .list();
+        }
+        return jdbc.sql(
+                        SELECT
+                                + " WHERE subject=? AND status IN ('COMPLETED','RECOVERED') AND (actual_start<? OR (actual_start=? AND id<?)) ORDER BY actual_start DESC,id DESC LIMIT ?")
+                .params(
+                        subject,
+                        Timestamp.from(cursorActualStart),
+                        Timestamp.from(cursorActualStart),
+                        cursorTripId,
+                        limitPlusOne)
+                .query(MAPPER)
+                .list();
+    }
+
+    @Override
     public List<Trip> completedBetween(UUID organizationId, Instant from, Instant to) {
         return jdbc.sql(
                         SELECT

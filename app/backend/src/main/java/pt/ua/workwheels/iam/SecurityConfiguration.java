@@ -121,6 +121,11 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.GET, "/api/v1/demo/technician")
                 .hasRole("TECHNICIAN")
+                // WW-89 "My mobility": the employee's own trips, bookings and charges.
+                .requestMatchers(HttpMethod.GET, "/api/v1/me/mobility", "/api/v1/me/trips")
+                .hasRole("EMPLOYEE")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/me/mobility", "/api/v1/me/trips")
+                .hasRole("EMPLOYEE")
                 // WW-90 business KPIs: the client manager's own organization only.
                 .requestMatchers(HttpMethod.GET, "/api/v1/business-kpis")
                 .hasRole("CLIENT_MANAGER")

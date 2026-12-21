@@ -203,6 +203,11 @@ class InMemoryBookings implements BookingStore {
     }
 
     @Override
+    public List<Booking> upcomingMine(UUID organizationId, String subject, Instant now, int limit) {
+        throw unused();
+    }
+
+    @Override
     public boolean hasActiveTrip(String subject) {
         throw unused();
     }
