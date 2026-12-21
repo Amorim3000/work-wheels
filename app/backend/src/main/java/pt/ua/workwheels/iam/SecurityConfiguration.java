@@ -173,6 +173,13 @@ public class SecurityConfiguration {
                 .hasRole("EMPLOYEE")
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/fault-reports/categories")
                 .hasRole("EMPLOYEE")
+                // WW-28 AC6 vehicle alerts: fleet manager only, like the dashboard (W26-D7).
+                .requestMatchers(HttpMethod.GET, "/api/v1/telemetry-alerts")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.HEAD, "/api/v1/telemetry-alerts")
+                .hasRole("FLEET_MANAGER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/telemetry-alerts/*/dismiss")
+                .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/vehicles")
                 .hasRole("FLEET_MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/vehicles/*")

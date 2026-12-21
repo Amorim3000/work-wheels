@@ -8,7 +8,21 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record TelemetryProperties(
         Mqtt mqtt,
         @DefaultValue("PT5M") Duration maxFutureSkew,
-        @DefaultValue("20") int lowBatteryPercent) {
+        @DefaultValue("20") int lowBatteryPercent,
+        @DefaultValue Alerts alerts) {
+
+    /**
+     * WW-28 AC6 thresholds: configurable defaults approved by the PO on 2026-12-20 (W28-D3). {@code
+     * offlineAfter} unset means the BR5 staleness limit ({@code
+     * work-wheels.telemetry.stale-after}).
+     */
+    public record Alerts(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("15") int batteryDropPoints,
+            @DefaultValue("PT10M") Duration batteryDropWindow,
+            @DefaultValue("0") double movementMinimumMeters,
+            @DefaultValue("PT24H") Duration window,
+            Duration offlineAfter) {}
 
     public record Mqtt(
             @DefaultValue("false") boolean enabled,
