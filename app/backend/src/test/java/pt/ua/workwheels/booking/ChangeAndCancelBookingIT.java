@@ -520,6 +520,19 @@ class ChangeAndCancelBookingIT extends ChangeCancelSupport {
                 .isEqualTo(200);
     }
 
+    /** Q12 (PO, 21 Dec): lengthening, like shortening, keeps an unchanged start inside the lead. */
+    @Test
+    void anUnchangedStartCanBeLengthenedInsideTheFiveMinuteLead() {
+        UUID soon = reserve(employee, vehicle, CLOCK.instant().plusSeconds(120), 30);
+        Instant start = startOf(soon);
+
+        Answer longer = change(soon, employee, null, 60);
+
+        assertThat(longer.status()).as(longer.body()).isEqualTo(200);
+        assertThat(minutesOf(soon)).isEqualTo(60);
+        assertThat(startOf(soon)).isEqualTo(start);
+    }
+
     // ------------------------------------------------------------------ AC3 trip in progress
 
     @Test

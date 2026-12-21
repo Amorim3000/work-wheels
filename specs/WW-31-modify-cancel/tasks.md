@@ -51,5 +51,5 @@
 - [ ] T072 PIT on `booking.domain` (goal at least 80%, every survivor classified); `make verify` — open: PIT not run
 - [ ] T073 AI declaration (tool, model, what it produced) in the PR; handoff-contract §3
 - [ ] T074 Independent AI review of the PR against the approved criteria; human disposition of each finding (finding, severity, file/line, evidence, accepted/rejected/false positive, verification) recorded in the PR
-- [ ] T075 Xray: QA creates the 13 in-scope Tests of the WW-46 split (exclude historical split 7); replace every `TBD-new-split-of-WW-46-n` tag by the real key, then import the execution on the integrated revision (`xray-preflight.py` needs real keys before merge to main)
+- [ ] T075 Xray: QA creates the 13 in-scope Tests of the WW-46 split (exclude historical split 7); replace every `TBD-new-split-of-WW-46-n` tag by the real key, then import the execution on the integrated revision (`xray-preflight.py` needs real keys before merge to main) Mapping done in WW-294 (21 Dec): 6 scenarios tagged WW-281/283/285/286/287/291; import and readback pending a main run.
 - [ ] T076 PO and QA acceptance; a merge alone does not close the story

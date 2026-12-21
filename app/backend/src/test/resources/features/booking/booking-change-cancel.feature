@@ -1,5 +1,5 @@
-# No @TEST_ tag: the Xray Tests of the WW-46 split do not exist yet (tasks T075, QA). Do not import
-# before QA adds one real key per scenario: the import preflight refuses a scenario without one.
+# Xray (WW-294, T075): one Test of the WW-46 split per scenario. The other Tests of the split (WW-282,
+# WW-284, WW-288 to WW-290, WW-292, WW-293) are covered by JUnit tests only; see specs/WW-31-modify-cancel/traceability.md.
 @REQ_WW-31
 Feature: Modify or cancel a booking (WW-31)
   As an employee
@@ -12,23 +12,28 @@ Feature: Modify or cancel a booking (WW-31)
     When I request a 60 minute booking at that hub
     Then the booking response is 201 and has status "CONFIRMED"
 
-  @AC1
+  @AC1 @TEST_WW-285
   Scenario: Cancelling before the start frees the vehicle and the quota
     When I cancel that booking
     Then the booking response is 200 and has status "CANCELLED"
     When I request another 30 minute booking at the same interval
     Then the booking response is 201 and has status "CONFIRMED"
 
-  @AC2
-  Scenario: A valid change is saved and a refused one keeps the original booking
+  @AC2 @TEST_WW-281
+  Scenario: A valid change is saved
     When I change that booking to 45 minutes
     Then the booking response is 200 and has status "CONFIRMED"
     And that booking lasts 45 minutes
+
+  @AC2 @TEST_WW-283
+  Scenario: A change over the maximum duration keeps the original booking
+    When I change that booking to 45 minutes
+    Then the booking response is 200 and has status "CONFIRMED"
     When I change that booking to 91 minutes
     Then the booking response is 422 with code "MAX_DURATION"
     And that booking lasts 45 minutes
 
-  @AC3
+  @AC3 @TEST_WW-287
   Scenario: A booking with a started trip cannot be changed or cancelled
     Given the trip of that booking has started
     When I cancel that booking
@@ -36,7 +41,7 @@ Feature: Modify or cancel a booking (WW-31)
     When I change that booking to 30 minutes
     Then the booking response is 409 with code "BOOKING_IN_PROGRESS"
 
-  @AC4
+  @AC4 @TEST_WW-291
   Scenario: Another employee's booking cannot be changed or cancelled
     Given I am another employee of the same organization
     When I cancel that booking
@@ -44,7 +49,7 @@ Feature: Modify or cancel a booking (WW-31)
     When I change that booking to 30 minutes
     Then the booking response is 404 with code "BOOKING_NOT_FOUND"
 
-  @AC5
+  @AC5 @TEST_WW-286
   Scenario: Cancelling twice releases nothing twice
     When I cancel that booking
     Then the booking response is 200 and has status "CANCELLED"
