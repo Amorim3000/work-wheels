@@ -57,6 +57,18 @@ class GenerateIndexTest(unittest.TestCase):
             gen.render_markdown({"records": [{"id": "x", "status": "N/A", "reason": ""}]})
         with self.assertRaises(ValueError):
             gen.render_markdown({"records": [{"id": "y", "status": "N/A", "reason": "skip", "mandatory": True}]})
+        with self.assertRaises(ValueError):
+            gen.render_markdown(
+                {
+                    "records": [
+                        {"id": "z", "status": "PASS", "mandatory": True, "revision": "", "link": "https://example.test"}
+                    ]
+                }
+            )
+        with self.assertRaises(ValueError):
+            gen.render_markdown(
+                {"records": [{"id": "w", "status": "PASS", "mandatory": True, "revision": "abc1234", "link": ""}]}
+            )
 
     def test_cli_fail_on_error(self):
         with tempfile.TemporaryDirectory() as tmp:

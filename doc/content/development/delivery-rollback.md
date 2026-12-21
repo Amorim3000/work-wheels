@@ -104,34 +104,99 @@ Repository-side only, on the branch head (no deployment): delivery-script tests 
 
 1. **System prerequisites:** Docker + Compose v2, `jq`, `curl`, `flock`, `openssl`, `python3`, NTP clock sync (`timedatectl status`), ≥ 20 GiB free disk, outbound HTTPS (443) to `github.com`, `api.github.com`, `ghcr.io`, and `objects.githubusercontent.com` (no inbound SSH from Actions required).
 2. **Firewall & TLS reverse proxy:** Expose only `80/443` publicly via reverse proxy (Caddy/Nginx with TLS) forwarding `STAGING_URL` → `127.0.0.1:3101` and `DEMO_URL` → `127.0.0.1:3102`. Keep ports `5432`, `1883`, `8080`, `8081`, `9000`, `1025`, `8025`, `9090`, `3100` unpublished. Protect Grafana (`127.0.0.1:3201` / `3202`) behind proxy authentication.
-3. **Separate runner users & labels (never pass registration tokens inline in saved scripts/logs):**
+3. **Separate runner users, group & labels (never pass registration tokens inline in saved scripts/logs):**
+   - Create two unprivileged users (`ww-stage`, `ww-demo`) plus a shared read-only metadata group (`ww-promote`):
+     ```sh
+     sudo groupadd -f ww-promote
+     sudo useradd -m -s /bin/bash -G docker,ww-promote ww-stage
+     sudo useradd -m -s /bin/bash -G docker,ww-promote ww-demo
+     sudo install -d -o ww-stage -g ww-promote -m 0750 /var/lib/work-wheels/handoff/stage
+     sudo install -d -o root     -g ww-promote -m 0750 /var/lib/work-wheels/shared
+     sudo install -d -o ww-stage -g ww-stage   -m 0700 /var/lib/work-wheels/stage
+     sudo install -d -o ww-demo  -g ww-demo    -m 0700 /var/lib/work-wheels/demo
+     ```
    - Generate two registration tokens in GitHub UI (**Settings → Actions → Runners → New self-hosted runner**).
-   - Register the **staging** runner with labels: `self-hosted,linux,deti-vm,staging` (service via `sudo ./svc.sh install && sudo ./svc.sh start`).
-   - Register the **demo** runner with labels: `self-hosted,linux,deti-vm,demo`.
+   - Register the **staging** runner as `ww-stage` with labels: `self-hosted,linux,deti-vm,staging` (`sudo ./svc.sh install ww-stage && sudo ./svc.sh start`).
+   - Register the **demo** runner as `ww-demo` with labels: `self-hosted,linux,deti-vm,demo` (`sudo ./svc.sh install ww-demo && sudo ./svc.sh start`).
    - Removal: `sudo ./svc.sh stop && sudo ./svc.sh uninstall && ./config.sh remove` using a fresh removal token.
-4. **Environment files (outside Git, mode `0600`):**
-   - Copy `app/deploy.env.example` to `/etc/work-wheels/stage.env` and `/etc/work-wheels/demo.env` with distinct secrets, ports, and `WW_BROKER_PASSWD_FILE` paths.
+4. **Environment files & non-secret isolation metadata (outside Git, mode `0600`):**
+   - Copy `app/deploy.env.example` to `/etc/work-wheels/stage.env` (owner `ww-stage:ww-stage`, `0600`) and `/etc/work-wheels/demo.env` (owner `ww-demo:ww-demo`, `0600`) with distinct secrets, ports, Stripe test keys (never placeholder `sk_test_replace-*`, never `WW_BILLING_STUB=true` on `demo`), and `WW_BROKER_PASSWD_FILE` paths.
    - Generate Mosquitto passwd files: `app/deploy/broker-auth.sh /etc/work-wheels/stage.env /etc/work-wheels/stage/passwd`.
+   - Export non-secret isolation metadata (ports + SHA-256 secret fingerprints, zero plaintext secrets) for cross-runner checks:
+     ```sh
+     sudo -u ww-stage app/deploy/export-env-meta.sh /etc/work-wheels/stage.env /var/lib/work-wheels/shared/stage.meta.json
+     sudo -u ww-demo  app/deploy/export-env-meta.sh /etc/work-wheels/demo.env  /var/lib/work-wheels/shared/demo.meta.json
+     ```
    - If `WW_MONITORING_ENABLED=true`, render Alertmanager config: `app/deploy/render-alertmanager.sh /etc/work-wheels/stage.env /etc/work-wheels/stage/alertmanager.yml`.
-   - Run read-only host check:
+   - Run read-only host check (comparing against peer `.meta.json`, never peer `.env`):
      ```sh
-     app/deploy/vm-readiness.sh stage /etc/work-wheels/stage.env /etc/work-wheels/demo.env /path/to/actions-runner-stage/.runner
+     sudo -u ww-stage app/deploy/vm-readiness.sh stage /etc/work-wheels/stage.env /var/lib/work-wheels/shared/demo.meta.json /home/ww-stage/actions-runner/.runner
      ```
-5. **Qualification, remote E2E, SLOs & manual restore:**
+5. **Qualification, remote E2E, k6 adapter & SLOs:**
    - Remote smoke (checks JSON/HTML/OIDC + `/actuator/prometheus` not exposed): `app/deploy/smoke.sh "$STAGING_URL"`
-   - Opt-in deployed Playwright journey: `WW_REMOTE_USER=... WW_REMOTE_PASSWORD=... app/deploy/remote-e2e.sh "$STAGING_URL"`
-   - Unified 8-SLO evaluation: `python3 app/deploy/slo-runner.py --input results.json --out slo-report.json --strict`
-   - Human-controlled restore from verified backup (when automatic rollback refuses a newer Flyway version):
+   - Opt-in deployed Playwright journey (full booking→trip→deposit→return→cross-tenant→WW-89 check; resolves JUnit path absolutely):
      ```sh
-     # Stop backend/frontend first, restore into a fresh DB container/volume, verify schema version, then redeploy qualified manifest.
-     docker compose -p work-wheels-stage exec -T db pg_restore -U workwheels -d workwheels --clean --if-exists < /var/lib/work-wheels/stage/backups/<backup>.dump
+     WW_REMOTE_ALLOWED_ORIGINS="$STAGING_URL" WW_REMOTE_EXPECTED_SHA="<40-hex>" \
+       WW_REMOTE_USER="<synthetic-user>" WW_REMOTE_PASSWORD="<synthetic-pass>" \
+       app/deploy/remote-e2e.sh "$STAGING_URL" /tmp/remote-candidate-junit.xml
      ```
-6. **Repository labels (separate from runner labels; human-executed only):**
+   - Optional 3rd client org for `k6-booking-flow.js` `MIN_ORGS=3` (no token reuse):
+     ```sh
+     python3 app/deploy/prepare-load-fixture.py --dry-run
+     WW_OPERATOR_TOKEN="<operator-token>" python3 app/deploy/prepare-load-fixture.py --base-url "$STAGING_URL" --check
+     ```
+   - k6 → adapter → strict SLO evaluator (exploratory vs final qualification):
+     ```sh
+     python3 app/deploy/k6-adapter.py --summary k6-summary.json --scenario slo1-booking \
+       --sha "<40-hex>" --origin "$STAGING_URL" --environment reference --vus 50 --duration-s 300 --exit-code 0 --out slo-input.json
+     python3 app/deploy/slo-runner.py --input slo-input.json --mode qualify --out slo-report.json
+     ```
+   - Record staging qualification (`scope: "final"` requires `smoke`, `security`, `e2e` and `slo` all `PASS` with `evidence` and `executed_at`):
+     ```sh
+     WW_HANDOFF_DIR=/var/lib/work-wheels/handoff/stage app/deploy/qualify.sh stage release-manifest.json qualification.json
+     ```
+6. **Safe isolated database recovery (never `--clean` over a live DB):**
+   When `deploy.sh` refuses automatic rollback because Flyway moved past the qualified version, restore into a **separate disposable recovery DB**, validate integrity and schema version, and cut over only under explicit human decision:
+   ```sh
+   DUMP=/var/lib/work-wheels/stage/backups/<verified>.dump
+   RESTORE_PROJECT=work-wheels-restore-verify   # distinct from work-wheels-stage / work-wheels-demo
+   # 1) Verify dump checksum/TOC first
+   pg_restore --list "$DUMP" > /dev/null
+   # 2) Start a fresh isolated PostgreSQL container (separate volume, no ports published)
+   docker run -d --name "$RESTORE_PROJECT-db" -e POSTGRES_DB=workwheels_restore -e POSTGRES_USER=workwheels -e POSTGRES_PASSWORD="<disposable-pass>" postgres:18-alpine
+   # 3) Wait until healthy, then restore into the FRESH empty database
+   docker exec -i "$RESTORE_PROJECT-db" pg_restore -U workwheels -d workwheels_restore --exit-on-error --no-owner < "$DUMP"
+   # 4) Verify Flyway schema version & row counts before any human cutover
+   docker exec "$RESTORE_PROJECT-db" psql -U workwheels -d workwheels_restore -c "SELECT max(version::int), bool_and(success) FROM flyway_schema_history;"
+   # 5) Clean up disposable verification container when finished (or promote under human maintenance window)
+   docker rm -f "$RESTORE_PROJECT-db"
+   ```
+7. **Staging-only broker outage & recovery drill (never run on `demo`):**
+   ```sh
+   docker compose -p work-wheels-stage stop broker
+   # Confirm TelemetryBrokerDisconnected fires in Prometheus/Alertmanager and Loki shows {service="backend"} reconnect attempts
+   docker compose -p work-wheels-stage start broker
+   # Confirm telemetry_mqtt_subscribed returns to 1 and TelemetryBrokerDisconnected resolves automatically
+   ```
+8. **Repository labels (separate from runner labels; human-executed only):**
    ```sh
    python3 .github/labels/sync.py --offline
    python3 .github/labels/sync.py          # read-only preview
    python3 .github/labels/sync.py --apply  # creates missing labels only; never edits/deletes
    ```
+
+### Troubleshooting Checklist (Common VM Issues)
+
+| Symptom | Likely cause | Check / Remediation |
+| --- | --- | --- |
+| `Permission denied` on `handoff/stage` or `*.meta.json` | User missing `ww-promote` group or wrong dir mode | Verify `id ww-demo`, dir `0750` (`ww-stage:ww-promote`), files `0640`; re-run `export-env-meta.sh`. |
+| Runner stays offline / job queued | Service stopped or wrong labels | `sudo ./svc.sh status`; confirm `.runner` contains `deti-vm` + `staging`/`demo`; check outbound HTTPS 443. |
+| GHCR `unauthorized` on pull | Token lacks `packages: read` or expired | Confirm `delivery.yml`/`promote.yml` job `permissions: packages: read`; never persist personal tokens on host. |
+| OIDC redirect mismatch / 400 | `WW_PUBLIC_URL` differs from proxy origin | Verify `WW_PUBLIC_URL` matches HTTPS origin with no trailing slash or path. |
+| TLS / browser certificate warning | Proxy cert missing or expired | Check reverse proxy logs & cert renewal timer; verify port 443 forwards to `127.0.0.1:3101/3102`. |
+| MQTT `TelemetryBrokerDisconnected` | Missing/unreadable passwd file or wrong UID | Re-run `broker-auth.sh`; ensure passwd file is `0600` owned by UID `1883`. |
+| `Automatic rollback refused: V>want` | Failed release ran a newer Flyway migration | Do NOT downgrade images; use isolated recovery procedure in step 6 above. |
+| `STRIPE_SECRET_KEY holds a placeholder` | Template value left in `.env` | Replace with real Stripe test key (`sk_test_*`) or remove for non-payment checks. |
 
 ### Ordered Operator Checklist (`H01–H06`)
 

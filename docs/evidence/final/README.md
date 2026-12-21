@@ -34,7 +34,8 @@
 | Control | Status | Evidence / Notes |
 | --- | --- | --- |
 | Dependency scan (Trivy FS + CycloneDX Maven SBOM) | PASS (CI) | Required `Security scan` job in [CI 50705648917](https://github.com/Amorim3000/work-wheels/actions/runs/50705648917). `.trivyignore.yaml` empty. |
-| Container image scan (`image-scan.yml`, Q6) | FAIL → FIXED (PR) | Previous scheduled run [49388738419](https://github.com/Amorim3000/work-wheels/actions/runs/49388738419) (14 Dec) failed on `ww-backend:scan` with 4 HIGH `libc` CVEs on `eclipse-temurin:21-jre`. Adding `apt-get upgrade` cleared OS CVEs (0) and `app.jar` (0), but revealed 6 HIGH CVEs in Ubuntu 26.04's bundled `/usr/bin/pebble` binary. Switched to `eclipse-temurin:21-jre-alpine` + `apk upgrade --no-cache && apk add --no-cache bash` (see PR verification for final Trivy result). |
+| Container image scan (`image-scan.yml`, Q6) | PASS (CI) | [Image scan 50714838439](https://github.com/Amorim3000/work-wheels/actions/runs/50714838439) (PR #182, 21 Dec): **backend (1m24s), frontend (33s), simulator (23s) all passed** with 0 HIGH/CRITICAL. Previous scheduled failure [49388738419](https://github.com/Amorim3000/work-wheels/actions/runs/49388738419) (14 Dec) was fixed by switching `app/backend/Dockerfile` to `eclipse-temurin:21-jre-alpine` + `apk upgrade --no-cache && apk add --no-cache bash`. |
+| PR #182 full CI + E2E | PASS (CI) | [CI 50714838432](https://github.com/Amorim3000/work-wheels/actions/runs/50714838432) (`394ca55a`): 5,018 backend tests (1,430 unit + 3,588 IT), 579 Cucumber scenarios, JaCoCo 95.9% line / 84.4% branch, SonarCloud PASSED, E2E Playwright green (12m53s) using the Alpine backend image. *(Re-run will follow the remediation commits in this PR.)* |
 | Workflow lint (`actionlint` + `zizmor`) | PASS (CI & local) | SHA-pinned actions, minimal permissions, `deti-vm` label registered in `.github/actionlint.yaml`. |
 
 ## 4. Test-Driven Development (`T6`) & Non-Functional Stress (`T10`) Evidence for QA
@@ -84,3 +85,21 @@ python3 docs/evidence/final/generate-index.py --input path/to/final-evidence.jso
 # Download and archive key GitHub Actions artifacts for the final main run (outside Git):
 gh run download <RUN_ID> --repo Amorim3000/work-wheels --dir /tmp/ww-final-artifacts-<RUN_ID>
 ```
+
+## 8. AI5 — Defects Caught by Independent Review in `WW-131` (for QA)
+
+Independent review of PR #182 (`394ca55a`) caught real defects in AI-authored DevOps code. All were reproduced before fixing and locked down with regression tests:
+
+| Defect found by review | Root cause | Fix & regression test |
+| --- | --- | --- |
+| `slo-runner.py` false positives (5 cases) | Defaulted missing `duplicates`/`overlaps`/`technical_errors` to `0`, ignored `vus`/`duration_s`/`route`, allowed login-only `SLO8`, and returned exit `0` for `{}` under `--strict`. | Rewrote strict type/finiteness/denominator checks, added `--mode exploratory|qualify`, never defaults missing fields to `0`. Covered by `app/deploy/test_slo_runner.py` (9 tests). |
+| `qualify.sh` accepted evidence-less `final` scope | Only checked status strings, not `evidence`/`executed_at` or mandatory `slo` check. | Enforced `evidence` + `executed_at` on every `PASS`, required `smoke`/`security`/`e2e`/`slo` for `scope: "final"`, separated `baseline`. Covered in `app/deploy/test/run.sh`. |
+| `build-promotion-qual.sh` pre-recorded demo `smoke: PASS` | Emitted `smoke: PASS` before `deploy.sh demo` ran. | Split into `--verify-only` (pre-deploy, verifies `handoff.sha256` & freshness) and `--record` (post-deploy, verifies `demo/deployed.json`). Covered in `app/deploy/test/run.sh`. |
+| Two-runner `Permission denied` & silent isolation skip | Separate `ww-stage`/`ww-demo` users cannot read each other's `0700`/`0600` files. | Added `export-env-meta.sh` (SHA-256 secret fingerprints, zero plaintext), non-secret `WW_HANDOFF_DIR` + `handoff.sha256`, and fail-closed checks on unreadable peer files. |
+| `compose.deploy.yml` did not forward `WW_BILLING_STUB` / `STRIPE_BASE_URL` | Present in `deploy.env.example` but missing in `compose.deploy.yml`. | Forwarded explicitly and verified in `app/deploy/test/compose-render.sh`; placeholder `sk_test_replace-*` and demo stubbing rejected. |
+| `remote-candidate.spec.ts` ended at search panel & assumed wrong WW-89 routes | Never confirmed booking/trip/deposit/cross-tenant; used `/api/v1/trips/mine` instead of `/api/v1/me/trips` & `/api/v1/me/mobility`; relative JUnit path broke after `cd`. | Rewrote full journey with authenticated `page.request`, real WW-89 endpoints, absolute JUnit resolution, and origin allowlist. |
+| Unsafe `pg_restore --clean --if-exists` example in runbook | Contradicted "fresh database" recovery text. | Replaced with isolated `work-wheels-restore-verify` recovery procedure in `delivery-rollback.md`. |
+| `generate-index.py` allowed mandatory `PASS` without SHA/link | Only validated `N/A` reason. | Rejects mandatory `PASS` missing `revision` or `link`. Covered in `docs/evidence/final/test_generate_index.py`. |
+| `#176 × #182` `README.md` merge conflict | Edited the same `Project resources` rows as PR #176. | Restored original table rows and moved WW-131 links to a dedicated section (verified clean via `git merge-tree`). |
+
+**Parallel PR conflict notice (not touched by WW-131):** `git merge-tree` shows open PRs **#177 (`WW-89`) × #181 (`WW-118`)** conflict in `TripSteps.java` and `RouteRegistry.java`. Left untouched for Nuno/Amorim to resolve.

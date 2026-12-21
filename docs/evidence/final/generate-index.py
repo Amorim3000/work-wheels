@@ -41,6 +41,13 @@ def render_markdown(data: dict) -> str:
             raise ValueError(f"N/A record {rec.get('id')!r} requires an explicit reason")
         if rec.get("mandatory") and status == "N/A":
             raise ValueError(f"mandatory record {rec.get('id')!r} cannot be marked N/A")
+        if rec.get("mandatory") and status == "PASS":
+            rev = str(rec.get("revision", "")).strip()
+            link = str(rec.get("link", "")).strip()
+            if not rev:
+                raise ValueError(f"mandatory PASS record {rec.get('id')!r} requires a non-empty revision/SHA")
+            if not link:
+                raise ValueError(f"mandatory PASS record {rec.get('id')!r} requires a non-empty evidence link")
 
     lines = [
         f"# Work Wheels — Generated Evidence Index ({generated_for})",

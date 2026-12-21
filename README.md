@@ -181,11 +181,8 @@ Automated verification covers unit and integration tests, Cucumber, frontend tes
 
 | Resource | Link |
 | --- | --- |
-| Product requirements | [Specification v2 PDF](docs/TQS26-Product-Specification-v2.pdf) (20 Dec) · [v1 PDF](docs/TQS26-Product-Specification-v1.pdf) · [Product baseline](doc/content/requirements/product-baseline.md) · [Who owns what](doc/content/development/information-ownership.md) |
-| Quality strategy | [QA Manual (Google Doc)](https://docs.google.com/document/d/1pk6avKXwXixY2oFsnq31O88akmcvGH-KMkrFohSYmrk/edit) · [QA Manual v1 PDF](docs/TQS26-Quality-Manual-v1.pdf) · [v2 snapshot PR #176](https://github.com/Amorim3000/work-wheels/pull/176) |
-| Final evidence & compliance | [Evidence index](docs/evidence/final/README.md) · [34-practice matrix](docs/evidence/final/compliance-matrix.md) · [Demo script](docs/evidence/final/demo-script.md) |
-| Delivery & runbook | [DETI VM runbook](doc/content/development/delivery-rollback.md) · [SLO & load guide](doc/content/qa/slo-and-load.md) · [Label catalogue](.github/labels/README.md) |
-| API docs (local) | Swagger UI `http://localhost:8080/swagger-ui.html` · OpenAPI JSON `http://localhost:8080/v3/api-docs` |
+| Product requirements | [Specification PDF](docs/TQS26-Product-Specification-v1.pdf) · [Snapshot](doc/content/requirements/product-specification.md) · [Product baseline](doc/content/requirements/product-baseline.md) · [Who owns what](doc/content/development/information-ownership.md) |
+| Quality strategy | [QA Manual PDF](docs/TQS26-Quality-Manual-v1.pdf) · [Snapshot](doc/content/qa/quality-manual.md) |
 | Sprint planning | [Jira Scrum board](https://work-wheels-tqs.atlassian.net/jira/software/projects/WW/boards/1/backlog) |
 | User stories | [Jira stories](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Story) |
 | Acceptance tests | [Jira/Xray tests](https://work-wheels-tqs.atlassian.net/issues/?jql=project%20%3D%20WW%20AND%20issuetype%20%3D%20Test) · [Dashboard](https://work-wheels-tqs.atlassian.net/jira/dashboards/10001) |
@@ -231,3 +228,14 @@ All members contribute to development and review.
 **Work Wheels** · TQS 2026/27 · Universidade de Aveiro
 
 </div>
+
+## Final delivery & quality evidence (`WW-131`)
+
+Kept in its own section so concurrent documentation PRs (e.g. QA Manual v2 in [#176](https://github.com/Amorim3000/work-wheels/pull/176)) merge without conflicting on the `Project resources` table above.
+
+- **Latest Product Specification PDF (20 Dec 2026):** [docs/TQS26-Product-Specification-v2.pdf](docs/TQS26-Product-Specification-v2.pdf)
+- **Evidence index, 34-practice matrix & demo script:** [docs/evidence/final/README.md](docs/evidence/final/README.md) · [compliance-matrix.md](docs/evidence/final/compliance-matrix.md) · [demo-script.md](docs/evidence/final/demo-script.md)
+- **DETI VM runbook & troubleshooting (`H01–H06`):** [doc/content/development/delivery-rollback.md](doc/content/development/delivery-rollback.md)
+- **SLO evaluation & k6 adapter:** `app/deploy/slo-runner.py` · `app/deploy/k6-adapter.py` · `app/deploy/k6-slo1-booking.js` · `app/deploy/prepare-load-fixture.py`
+- **Repository label catalogue (offline/preview only):** [.github/labels/README.md](.github/labels/README.md)
+- **Local OpenAPI docs:** `http://localhost:8080/swagger-ui.html` · `http://localhost:8080/v3/api-docs`
