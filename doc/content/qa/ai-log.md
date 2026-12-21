@@ -455,6 +455,19 @@ Nuno ran the approval and merge of #127 himself. The dispositions below are Nuno
 - The full read of the test design found 10 oracles contradicted by a contract, a PO decision or the design itself. QA corrected them in #173.
 - 17 Xray Tests were created to replace the umbrellas WW-94 and WW-95.
 
+## 20. WW-89 implementation before approval (2026-12-19)
+
+Claude Code (Opus 5.5, the same session as §15 to §19) implemented WW-89 part 1 and the charge read on branch `WW-89-implementation`, at Nuno's request and with his explicit authorization (19 Dec), before the PO approved the spec and plan (QA Manual §2.3). The PR is a draft and the deviation is recorded in `specs/WW-89-user-dashboard/handoff.md`. Nothing here is an approval; every disposition stays **pending** until a person decides.
+
+| ID | Finding | Check and evidence | Class | Disposition |
+|---|---|---|---|---|
+| W89-F-01 | `GET /api/v1/me/trips` without a cursor answered 403 instead of a 400: the missing-parameter error went to `/error`, which the default deny refuses | `AccessMatrixIT` failed on its new row (4 cases, 400 expected, 403 seen); fixed with `INVALID_CURSOR` and a case in `MyMobilityIT` | true, fixed | pending |
+| W89-F-02 | The agent's own altered-cursor test changed only the padding bits of the signature's last base64 character, so the "altered" cursor was the same cursor | `MyMobilityIT` failed with 200; the test now alters the payload's first character. Not a product defect | true (test defect), fixed | pending |
+| W89-F-03 | The pagination and privacy tests must fail without the rules they protect | Negative controls run and reverted: `historyOf` in place of `completedHistoryOf` fails 3 of 6 `MyMobilityIT` tests; removing the owner filter from the history query fails the privacy test | verified | pending |
+| W89-F-04 | "Upcoming" is read as `CONFIRMED` bookings that have **not ended**, not those that have not started, so a booking whose window is open but not started yet stays visible | Plan said "start in the future"; spec US3 says "in the future". Changed on purpose, recorded in the handoff **Overtaken 19 Dec:** the PO decided Q-05 as "start in the future" (#175); the query now uses `start_at > now`, `MyMobilityIT` adds a booking that started 5 minutes ago, and the Cucumber AC3 scenario was split in two | resolved by the PO decision | pending: reviewer |
+| W89-F-05 | Charge states shown: an `OVERTIME` row in any state but `CLOSED` shows its amount; a `DEPOSIT_CAPTURE` is "kept" only when `SUCCEEDED`, "in progress" when `PENDING` or `FAILED`, hidden when `CLOSED` | Spec edge cases ("capture still pending or failed", "abandoned shows nothing"); `TripChargesService`, `MyMobilityIT` fixture | open decision; PO decided in the #177 review of 20 Dec (paid / in progress / failed overtime; failed capture hidden), implemented | pending: reviewer |
+| W89-F-06 | `TripDeadlineRaceIT#aPaymentAnsweredAtTheEndOfTheGraceActivatesOrReleasesButNeverBoth` failed once in the full `./mvnw verify` (seed 87100: 100 of 100 rounds went to `START`, the test requires both outcomes); other Maven runs were sharing the machine at the time | Rerun alone twice: 8/8 both times. Not WW-89 code (trip start and no-show race of #162) | **possible flake, open** | pending: Afonso (test owner) |
+
 ## 21. WW-90 implementation before formal approval (2026-12-19)
 
 Claude Code (Opus 5.5, the same session as §15 to §19) implemented WW-90 on branch `WW-90-implementation`, at Nuno's request and with his explicit authorization (19 Dec), before the formal approval of spec and plan, following the WW-117 and WW-89 precedent. The PO answered Q-01 to Q-05 during the work (Afonso, #175, 17:48); the code follows those answers. The PR is a draft and is not for merge until the spec and plan are approved and someone other than the implementer has checked the fixture by hand (D16). Human decision is **pending** on every row.
