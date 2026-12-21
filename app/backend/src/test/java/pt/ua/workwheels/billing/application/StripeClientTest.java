@@ -55,10 +55,39 @@ class StripeClientTest {
                         .withHeader("Stripe-Version", equalTo("2026-11-18.endive"))
                         .withHeader("Idempotency-Key", equalTo("trip:trip-1:DEPOSIT_HOLD/create"))
                         .withRequestBody(containing("capture_method=manual"))
+                        .withRequestBody(containing("automatic_payment_methods%5Benabled%5D=true"))
+                        .withRequestBody(
+                                containing("automatic_payment_methods%5Ballow_redirects%5D=never"))
+                        .withRequestBody(notContaining("payment_method_types"))
                         .withRequestBody(containing("currency=eur"))
                         .withRequestBody(containing("metadata%5Btrip_id%5D=trip-1"))
                         .withRequestBody(containing("metadata%5Bkind%5D=DEPOSIT_HOLD"))
                         .withRequestBody(containing("metadata%5Bledger_entry_id%5D=ledger-1")));
+    }
+
+    @Test
+    void createsOvertimeChargeWithAutomaticPaymentMethodsAndNoLegacyPaymentMethodTypes() {
+        server.stubFor(
+                post(urlEqualTo("/v1/payment_intents"))
+                        .willReturn(
+                                okJson(
+                                        "{\"id\":\"pi_ot\",\"status\":\"requires_payment_method\",\"amount\":500}")));
+
+        StripeClient.Intent result =
+                client.createCharge(500, "EUR", "trip-1", "ledger-2", "trip:trip-1:OVERTIME");
+
+        assertEquals(
+                new StripeClient.Intent("pi_ot", "requires_payment_method", 500, false), result);
+        server.verify(
+                postRequestedFor(urlEqualTo("/v1/payment_intents"))
+                        .withHeader("Stripe-Version", equalTo("2026-11-18.endive"))
+                        .withHeader("Idempotency-Key", equalTo("trip:trip-1:OVERTIME/create"))
+                        .withRequestBody(containing("capture_method=automatic"))
+                        .withRequestBody(containing("automatic_payment_methods%5Benabled%5D=true"))
+                        .withRequestBody(
+                                containing("automatic_payment_methods%5Ballow_redirects%5D=never"))
+                        .withRequestBody(notContaining("payment_method_types"))
+                        .withRequestBody(containing("metadata%5Bkind%5D=OVERTIME")));
     }
 
     @Test
