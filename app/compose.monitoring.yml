@@ -13,7 +13,7 @@ services:
       MANAGEMENT_SERVER_PORT: "8081"
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,metrics,prometheus
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=7d
@@ -46,7 +46,7 @@ services:
     mem_limit: 512m
     restart: unless-stopped
   alloy:
-    image: grafana/alloy:v1.22.0
+    image: grafana/alloy:v1.22.1
     command: ["run", "/etc/alloy/config.alloy"]
     environment:
       WW_ENVIRONMENT: ${WW_ENVIRONMENT:?Set WW_ENVIRONMENT}
