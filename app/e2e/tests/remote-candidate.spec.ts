@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 // WW-131 (AC08, FR05, SLO8): Full opt-in synthetic journey against an already-deployed candidate.
@@ -10,6 +11,8 @@ const allowedOrigins = (process.env.WW_REMOTE_ALLOWED_ORIGINS ?? '')
   .split(',')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function assertOriginAuthorized(base: string) {
   if (!allowHttp) {
@@ -38,11 +41,29 @@ test.describe('Deployed candidate journey (WW-131, opt-in)', () => {
     expect(statusResp.headers()['content-type'] ?? '').toContain('application/json');
     const statusBody = await statusResp.json();
     expect(statusBody && typeof statusBody === 'object').toBe(true);
+
+    const observedRelease = String(statusBody.release ?? '').trim();
     const expectedSha = process.env.WW_REMOTE_EXPECTED_SHA?.trim();
     if (expectedSha) {
-      const observed = String(statusBody.release ?? statusBody.version ?? statusBody.commit ?? '');
-      expect(observed, `status payload must match expected SHA prefix ${expectedSha.slice(0, 12)}`).toContain(
-        expectedSha.slice(0, 12),
+      expect(expectedSha, 'WW_REMOTE_EXPECTED_SHA must be at least 12 hex characters').toMatch(/^[0-9a-f]{12,40}$/i);
+      const expectedPrefix = expectedSha.slice(0, 12).toLowerCase();
+      expect(observedRelease.toLowerCase(), `GET /api/v1/status release must match ${expectedPrefix}`).toBe(
+        expectedPrefix,
+      );
+    }
+
+    const deployedJsonPath = process.env.WW_REMOTE_DEPLOYED_JSON?.trim();
+    if (deployedJsonPath) {
+      const deployed = JSON.parse(fs.readFileSync(deployedJsonPath, 'utf-8'));
+      const deployedSha = String(deployed.source_sha ?? '').trim();
+      expect(deployedSha, 'deployed.json must carry a 40-hex source_sha').toMatch(/^[0-9a-f]{40}$/i);
+      if (expectedSha) {
+        expect(deployedSha.toLowerCase(), 'deployed.json source_sha must match WW_REMOTE_EXPECTED_SHA').toMatch(
+          new RegExp(`^${expectedSha.toLowerCase()}`),
+        );
+      }
+      expect(observedRelease.toLowerCase(), 'GET /api/v1/status release must match deployed.json source_sha').toBe(
+        deployedSha.slice(0, 12).toLowerCase(),
       );
     }
 
@@ -63,7 +84,7 @@ test.describe('Deployed candidate journey (WW-131, opt-in)', () => {
     expect(metricsResp.status() === 200 && /^# (HELP|TYPE) /m.test(metricsBody)).toBe(false);
   });
 
-  test('full synthetic journey: sign in, search, confirm booking (SLO8 <=3 screens), start/end trip, deposit, cross-tenant denial and optional WW-89/WW-118 checks', async ({
+  test('full synthetic journey: sign in, search, confirm booking (SLO8 <=3 screens), start/end trip, real cross-tenant denial and WW-89 mobility check', async ({
     page,
   }) => {
     expect(rawUrl, 'WW_REMOTE_CANDIDATE_URL is required in qualification mode').toBeTruthy();
@@ -102,6 +123,9 @@ test.describe('Deployed candidate journey (WW-131, opt-in)', () => {
 
     // 2. Search availability using the first hub offered to this synthetic employee (or WW_REMOTE_HUB).
     const hubSelect = searchPanel.getByLabel('Hub');
+    const ownHubIds = await hubSelect.locator('option').evaluateAll((opts) =>
+      opts.map((o) => (o as HTMLOptionElement).value.trim()).filter(Boolean),
+    );
     const configuredHub = process.env.WW_REMOTE_HUB?.trim();
     if (configuredHub) {
       await hubSelect.selectOption({ label: configuredHub });
@@ -145,33 +169,50 @@ test.describe('Deployed candidate journey (WW-131, opt-in)', () => {
     }
 
     // 5. Cross-tenant isolation check using the AUTHENTICATED browser session (page.request).
-    const foreignHubId = process.env.WW_REMOTE_FOREIGN_HUB_ID ?? '00000000-0000-4000-8000-000000000099';
-    const crossResp = await page.request.get(
-      `${base}/api/v1/availability?hubId=${encodeURIComponent(foreignHubId)}&type=ELECTRIC_BIKE&start=${encodeURIComponent(startIso)}&durationMinutes=45`,
-    );
-    expect([403, 404], `cross-tenant probe must return 403 or 404, got ${crossResp.status()}`).toContain(
-      crossResp.status(),
-    );
-
-    // 6. Optional WW-89 (#177) personal dashboard routes — true contract paths via authenticated session.
-    for (const path of ['/api/v1/me/mobility', '/api/v1/me/trips']) {
-      const resp = await page.request.get(`${base}${path}`);
-      if (resp.status() === 404) {
-        test.info().annotations.push({
-          type: `WW-89 ${path}`,
-          description: `NOT_RUN: ${path} not integrated on deployed revision`,
-        });
-      } else {
-        expect(resp.status(), `${path} must return 200 when present (got ${resp.status()})`).toBe(200);
-        expect(resp.headers()['content-type'] ?? '').toContain('application/json');
-      }
+    // Never falls back to a fabricated UUID (a 404 for a non-existent id does not prove tenant isolation).
+    const foreignHubId = process.env.WW_REMOTE_FOREIGN_HUB_ID?.trim();
+    if (!foreignHubId) {
+      test.info().annotations.push({
+        type: 'Cross-tenant isolation',
+        description:
+          'NOT_RUN: WW_REMOTE_FOREIGN_HUB_ID is not set (provide a real hub UUID belonging to another organization)',
+      });
+    } else {
+      expect(foreignHubId, 'WW_REMOTE_FOREIGN_HUB_ID must be a real UUID').toMatch(UUID_RE);
+      expect(ownHubIds, 'WW_REMOTE_FOREIGN_HUB_ID must belong to another organization, not the signed-in user').not.toContain(
+        foreignHubId,
+      );
+      const crossResp = await page.request.get(
+        `${base}/api/v1/availability?hubId=${encodeURIComponent(foreignHubId)}&type=ELECTRIC_BIKE&start=${encodeURIComponent(startIso)}&durationMinutes=45`,
+      );
+      expect([403, 404], `cross-tenant probe must return 403 or 404, got ${crossResp.status()}`).toContain(
+        crossResp.status(),
+      );
+      test.info().annotations.push({
+        type: 'Cross-tenant isolation',
+        description: `PASS: real foreign hub ${foreignHubId} denied with HTTP ${crossResp.status()}`,
+      });
     }
 
-    // WW-118 (#181) overtime recovery is a POST action (/api/v1/trips/{tripId}/recovery) — documented as NOT_RUN
-    // here until integrated and exercised in a dedicated recovery window.
+    // 6. WW-89 personal mobility dashboard (merged on main): GET /api/v1/me/mobility and optional paginated /api/v1/me/trips.
+    const mobilityResp = await page.request.get(`${base}/api/v1/me/mobility`);
+    expect(mobilityResp.status(), `/api/v1/me/mobility must return 200 (got ${mobilityResp.status()})`).toBe(200);
+    expect(mobilityResp.headers()['content-type'] ?? '').toContain('application/json');
+    const mobilityBody = await mobilityResp.json();
+    expect(Array.isArray(mobilityBody.history)).toBe(true);
+    if (typeof mobilityBody.nextCursor === 'string' && mobilityBody.nextCursor.length > 0) {
+      const nextResp = await page.request.get(
+        `${base}/api/v1/me/trips?cursor=${encodeURIComponent(mobilityBody.nextCursor)}`,
+      );
+      expect(nextResp.status(), `/api/v1/me/trips with nextCursor must return 200 (got ${nextResp.status()})`).toBe(200);
+      expect(nextResp.headers()['content-type'] ?? '').toContain('application/json');
+    }
+
+    // WW-118 overtime recovery (POST /api/v1/trips/{tripId}/recovery) is an operator recovery action tested in a
+    // dedicated staging drill rather than inside the employee booking journey.
     test.info().annotations.push({
       type: 'WW-118 overtime recovery',
-      description: 'NOT_RUN: POST /api/v1/trips/{tripId}/recovery requires integrated WW-118 and dedicated drill',
+      description: 'NOT_RUN: operator POST /api/v1/trips/{tripId}/recovery is exercised in a dedicated staging drill',
     });
   });
 });
