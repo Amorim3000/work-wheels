@@ -121,26 +121,6 @@ public class AvailabilitySearchSteps {
         telemetry(id, battery, Instant.now().minusSeconds(1));
     }
 
-    @Given("the WW-29 vehicle {string} is inactive")
-    public void inactive(String alias) {
-        db.system(() -> {
-            jdbc.sql("UPDATE vehicle SET active = false WHERE id = ?")
-                    .param(vehicleIds.get(alias))
-                    .update();
-            return null;
-        });
-    }
-
-    @Given("the WW-29 vehicle {string} is in maintenance")
-    public void maintenance(String alias) {
-        db.system(() -> {
-            jdbc.sql("UPDATE vehicle SET state = 'MAINTENANCE' WHERE id = ?")
-                    .param(vehicleIds.get(alias))
-                    .update();
-            return null;
-        });
-    }
-
     @Given(
             "the WW-29 employee books the searched hub type {string} at the base time for {int} minutes")
     public void book(String type, int minutes) {
@@ -245,18 +225,6 @@ public class AvailabilitySearchSteps {
     @Then("the availability response reason is {string}")
     public void reason(String value) {
         assertThat((Object) JsonPath.read(api.last().body(), "$.reason")).isEqualTo(value);
-    }
-
-    @Then("the availability response reason is empty")
-    public void reasonEmpty() {
-        Object value = JsonPath.read(api.last().body(), "$.reason");
-        assertThat(value).isNull();
-    }
-
-    @Then("the availability next free start is the base time plus {int} minutes")
-    public void nextFreeStart(int minutes) {
-        assertThat((String) JsonPath.read(api.last().body(), "$.alternatives.nextFreeStart.start"))
-                .isEqualTo(base.plusSeconds(minutes * 60L).toString());
     }
 
     @Then("the availability response has no other hubs")

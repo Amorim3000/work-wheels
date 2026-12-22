@@ -10,6 +10,7 @@ authorised step; this script never calls the network.
 Usage: xray-preflight.py --run run.json --report cucumber.json --repo owner/name --attempt N [--sha SHA]
 """
 import argparse
+import pathlib
 import json
 import re
 import sys
@@ -36,7 +37,7 @@ def verify_run(run, repo, attempt, sha):
 
 
 def map_scenarios(features):
-    errs, tests = [], {}
+    errs, tests, stories = [], {}, {}
     scenarios = [e for f in features for e in f.get("elements", []) if e.get("type") == "scenario"]
     if not scenarios:
         return ["no scenarios in cucumber.json: nothing to import"], {}
@@ -50,13 +51,24 @@ def map_scenarios(features):
             errs.append(f"scenario '{e.get('name')}' has no @REQ tag")
         steps = [s.get("result", {}).get("status", "undefined") for s in e.get("steps", [])]
         status = next((s for s in ("failed", "undefined", "pending", "skipped") if s in steps), "passed" if steps else "undefined")
+        # One Test is one criterion of one story: the same key under two different stories is a mapping mistake.
+        stories.setdefault(keys[0], set()).add(frozenset(m.group(1) for t in tags for m in [REQ.fullmatch(t)] if m))
         t = tests.setdefault(keys[0], {"names": set(), "statuses": []})
         t["names"].add(e.get("name"))
         t["statuses"].append(status)
+    errs += [f"Test {k} is tagged under different stories: {sorted(sorted(r) for r in v)}" for k, v in stories.items() if len(v) > 1]
     # A Test covering several scenarios or outline examples is explicit aggregation: it passes only if every one passed.
     out = {k: {"scenarios": len(t["statuses"]), "distinct_scenarios": len(t["names"]), "outcome": "PASSED" if set(t["statuses"]) == {"passed"} else "FAILED",
                "statuses": sorted(set(t["statuses"]))} for k, t in tests.items()}
     return errs, out
+
+
+def coverage_errors(features, features_dir):
+    """Keys that .feature files on disk carry but the report lacks: a feature or scenario dropped from the run is lost coverage."""
+    on_disk = {m.group(1) for f in pathlib.Path(features_dir).rglob("*.feature") for line in f.read_text().splitlines()
+               if line.lstrip().startswith("@") for m in TEST.finditer(line)}
+    in_report = {m.group(1) for f in features for e in f.get("elements", []) for t in e.get("tags", []) for m in [TEST.fullmatch(t.get("name", ""))] if m}
+    return [f"Test {k} is in the feature files but not in the report (scenario excluded or not run)" for k in sorted(on_disk - in_report)]
 
 
 def main():
@@ -66,6 +78,7 @@ def main():
     ap.add_argument("--repo", required=True)
     ap.add_argument("--attempt", required=True)
     ap.add_argument("--sha")
+    ap.add_argument("--features-dir", help="optional: also fail when a @TEST_ key of these .feature files is missing from the report")
     a = ap.parse_args()
     try:
         run = json.load(open(a.run))
@@ -76,6 +89,8 @@ def main():
     errs = verify_run(run, a.repo, a.attempt, a.sha)
     merrs, mapping = map_scenarios(features)
     errs += merrs
+    if a.features_dir:
+        errs += coverage_errors(features, a.features_dir)
     for e in errs:
         print(f"::error::Xray preflight: {e}", file=sys.stderr)
     if errs:

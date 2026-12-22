@@ -1,11 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { signInAs } from "./support/app";
+// REQ_WW-89 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-89 "My mobility" (specs/WW-89-user-dashboard/spec.md). The API is stubbed with the spec's fixture so the page is checked
-// on its own; the server rules are covered by MyMobilityIT.
-const panel = (page: Page) =>
-  page.getByRole("region", { name: "My trips and charges" });
+// on its own; the server rules are covered by MyMobilityIT. WW-302: the active trip and the next booking are on the
+// Overview (/app/employee), the past trips and their charges on Trip history (/app/employee/history).
+const panel = (page: Page) => page.getByRole("region", { name: "Overview" });
+const historyPanel = (page: Page) =>
+  page.getByRole("region", { name: "Trip history" });
 
 const mobility = {
   activeTrip: {
@@ -91,7 +94,7 @@ const older = {
 
 async function accessible(page: Page) {
   const result = await new AxeBuilder({ page })
-    .include('[aria-labelledby="my-mobility-title"]')
+    .include("main")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(result.violations).toEqual([]);
@@ -128,9 +131,20 @@ for (const viewport of [
       ),
     ).toBeVisible();
     await expect(
-      region.getByRole("list", { name: "Upcoming bookings" }),
+      region.getByRole("definition").filter({ hasText: "WW-E2E-89" }),
+    ).toBeVisible();
+    await expect(
+      region.getByRole("region", { name: "Next booking" }),
     ).toContainText("Cargo bike");
-    const past = region.getByRole("list", { name: "Past trips" });
+    // The Overview shows the latest trips only; the full list is on Trip history.
+    await expect(region.getByRole("table", { name: "Recent trips" })).toContainText(
+      "Closed by the operator",
+    );
+    await accessible(page);
+
+    await page.goto("/app/employee/history");
+    const history = historyPanel(page);
+    const past = history.getByRole("table", { name: "Past trips" });
     await expect(past).toContainText("Closed by the operator");
     await expect(past).toContainText(
       "Overtime €4.00, paid, billed to Logistics",
@@ -142,10 +156,10 @@ for (const viewport of [
     await expect(past).not.toContainText(/hold|release/i);
     await accessible(page);
 
-    await region.getByRole("button", { name: "Load more trips" }).click();
+    await history.getByRole("button", { name: "Load more trips" }).click();
     await expect(past).toContainText("Deposit capture in progress");
     await expect(
-      region.getByRole("button", { name: "Load more trips" }),
+      history.getByRole("button", { name: "Load more trips" }),
     ).toHaveCount(0);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -155,7 +169,7 @@ for (const viewport of [
   });
 }
 
-test("an employee without trips or bookings is pointed to the vehicle search", async ({
+test("an employee without trips or bookings is pointed to booking", async ({
   page,
 }) => {
   await page.route("**/api/v1/me/mobility", (route) =>
@@ -175,7 +189,10 @@ test("an employee without trips or bookings is pointed to the vehicle search", a
     panel(page).getByText("You have no trips or bookings yet."),
   ).toBeVisible();
   await expect(
-    panel(page).getByRole("link", { name: "Find a vehicle" }),
-  ).toHaveAttribute("href", "#availability");
+    panel(page).getByRole("link", { name: "Book a vehicle" }),
+  ).toHaveAttribute("href", "/app/employee/book");
+  await panel(page).getByRole("link", { name: "Book a vehicle" }).click();
+  await expect(page).toHaveURL(/\/app\/employee\/book$/);
+  await expect(page.getByRole("form", { name: "Book a vehicle" })).toBeVisible();
   await accessible(page);
 });

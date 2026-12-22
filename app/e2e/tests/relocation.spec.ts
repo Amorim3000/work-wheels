@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { asBearer, personaSession } from './support/app';
+import { asBearer, filterList, personaSession } from './support/app';
+// REQ_WW-33 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-33 through the real stack: the fleet manager moves a vehicle between two hubs of a client organization, the
 // technician starts it, is refused while the destination is full and completes it once there is a place. The in-transit
@@ -84,6 +85,7 @@ test('a vehicle is relocated between two hubs, waiting while the destination is 
   await form.getByLabel('Reason for the move').fill('Rebalance the hubs');
   await form.getByRole('button', { name: 'Create relocation' }).press('Enter');
   await expect(form.getByRole('status')).toContainText(`Relocation of ${identifier}`);
+  await filterList(manager.page, 'Filter by vehicle', identifier);
   const row = panel(manager.page).getByRole('table', { name: 'Open tickets' }).getByRole('row').filter({ hasText: origin.name });
   await expect(row).toContainText(`${origin.name} → ${destination.name}`);
   await row.getByLabel(`Technician for ${identifier}, Relocation`).selectOption(me);
@@ -100,6 +102,7 @@ test('a vehicle is relocated between two hubs, waiting while the destination is 
   await expect(panel(tech.page).getByRole('status').filter({ hasText: 'is in transit' })).toBeFocused();
   await expect(card).toContainText(`In transit to ${destination.name}`);
   await manager.page.reload();
+  await filterList(manager.page, 'Filter by vehicle', identifier); // a reload clears the filter; the row may be on a later page
   await expect(row).toContainText(`In transit to ${destination.name}`);
   expect(await count(request, manager.token, origin.id)).toBe(0);
   expect(await count(request, manager.token, destination.id)).toBe(1);

@@ -44,6 +44,7 @@ import pt.ua.workwheels.support.TestTokens;
     TestJwtConfiguration.class,
     AvailabilityTestConfiguration.class
 })
+@org.junit.jupiter.api.Tag("REQ_WW-29")
 class AvailabilitySearchIT {
     private static final Instant NOW = AvailabilityScenario.NOW;
 

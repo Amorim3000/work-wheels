@@ -30,6 +30,20 @@ class PreflightTest(unittest.TestCase):
                       {"repository": {"full_name": "x/y"}}, {"head_repository": {"full_name": "fork/r"}}, {"head_sha": "b" * 40}):
             self.assertTrue(xp.verify_run({**RUN, **patch}, "o/r", 1, "a" * 40), patch)
 
+    def test_a_test_key_cannot_span_two_stories(self):
+        f = [{"elements": [sc("a", ["@REQ_WW-25", "@TEST_WW-60"]), sc("b", ["@REQ_WW-29", "@TEST_WW-60"])]}]
+        self.assertTrue(any("different stories" in e for e in xp.map_scenarios(f)[0]))
+
+    def test_a_key_on_disk_missing_from_the_report_is_lost_coverage(self):
+        import pathlib
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            pathlib.Path(d, "x.feature").write_text("@REQ_WW-25\nFeature: x\n  @TEST_WW-60\n  Scenario: a\n  @TEST_WW-61\n  Scenario: b\n")
+            errs = xp.coverage_errors(GOOD, d)
+            self.assertEqual([], errs)
+            pathlib.Path(d, "y.feature").write_text("@TEST_WW-99\nScenario: gone\n")
+            self.assertEqual(1, len(xp.coverage_errors(GOOD, d)))
+
     def test_empty_and_unmapped(self):
         self.assertTrue(xp.map_scenarios([])[0])
         self.assertTrue(xp.map_scenarios([{"elements": []}])[0])

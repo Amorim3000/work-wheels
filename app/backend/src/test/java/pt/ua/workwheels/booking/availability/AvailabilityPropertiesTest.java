@@ -32,6 +32,7 @@ import pt.ua.workwheels.booking.domain.BookingInterval;
  * from a relation between two runs, never from the production rules. The seed is fixed so that the
  * gate is reproducible; remove it to explore new states.
  */
+@org.junit.jupiter.api.Tag("REQ_WW-29")
 class AvailabilityPropertiesTest {
     @Provide
     Arbitrary<AvailabilityScenario> states() {

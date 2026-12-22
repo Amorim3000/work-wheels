@@ -135,6 +135,9 @@ class BookingNowStartIT {
                         .andExpect(jsonPath("$.status").value("CONFIRMED"))
                         .andExpect(jsonPath("$.start").value(NOW.toString()))
                         .andExpect(jsonPath("$.end").value(NOW.plusSeconds(3600).toString()))
+                        // WW-302: min(start + 15 min no-show, end), the end of the start window.
+                        .andExpect(
+                                jsonPath("$.noShowDeadline").value(NOW.plusSeconds(900).toString()))
                         .andReturn()
                         .getResponse()
                         .getContentAsString();

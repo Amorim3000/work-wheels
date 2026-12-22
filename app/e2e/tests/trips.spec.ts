@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { asBearer, dbSql, personaSession, signInAs } from "./support/app";
+// REQ_WW-87 REQ_WW-88 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 const panel = (page: Page) => page.getByRole("region", { name: "Trips" });
 const hubId = "11111111-1111-1111-1111-111111111111";
@@ -55,13 +56,14 @@ test("employee confirms trip return accessibly and sees completion", async ({
   });
 
   await signInAs(page, "EMPLOYEE");
-  await page.goto("/app/employee");
+  await page.goto("/app/employee/trips");
   // The first warning shows the planned end, not the end of the grace (Q88-1).
   const plannedEnd = await page.evaluate(
     (instant) =>
       new Intl.DateTimeFormat(undefined, {
         hour: "2-digit",
         minute: "2-digit",
+        hourCycle: "h23", // WW-302: times read hh:mm, 24-hour, as everywhere else in the app
       }).format(new Date(instant)),
     activeTrip.plannedEnd,
   );
@@ -140,7 +142,7 @@ test("employee can choose a nearby hub after the selected hub is full", async ({
   });
 
   await signInAs(page, "EMPLOYEE");
-  await page.goto("/app/employee");
+  await page.goto("/app/employee/trips");
   await panel(page).getByRole("button", { name: "End trip" }).click();
   await panel(page)
     .getByRole("alertdialog")
@@ -209,7 +211,7 @@ test("employee retries pending and refused deposit messages before a booked trip
   });
 
   await signInAs(page, "EMPLOYEE");
-  await page.goto("/app/employee");
+  await page.goto("/app/employee/trips");
   await panel(page).getByRole("button", { name: "Start trip" }).click();
   await expect(panel(page).getByRole("alert")).toHaveText(
     "Deposit status is still pending. Retry shortly.",
@@ -252,7 +254,7 @@ test("employee starts immediate use with an idempotency key and sees the active 
   });
 
   await signInAs(page, "EMPLOYEE");
-  await page.goto("/app/employee");
+  await page.goto("/app/employee/trips");
   const startNow = panel(page).getByRole("button", {
     name: "Start immediate use",
   });
@@ -311,7 +313,7 @@ test("employee uses a vehicle now and returns it to another hub", async ({
     UPDATE department SET quota = greatest(quota, 5) WHERE organization_id = '${hospital}';`);
 
   await signInAs(page, "EMPLOYEE");
-  await page.goto("/app/employee");
+  await page.goto("/app/employee/trips");
   await panel(page).getByLabel("Hub").selectOption(from);
   await panel(page)
     .getByRole("button", { name: "Start immediate use" })
@@ -383,10 +385,20 @@ test("employee in overtime gets one accessible reminder every 15 minutes", async
   );
 
   await signInAs(page, "EMPLOYEE");
-  await page.goto("/app/employee");
+  await page.goto("/app/employee/trips");
   const reminder = panel(page).getByRole("alert");
   await expect(reminder).toContainText("Overtime has started");
   await accessible(page);
+
+  // WW-302: the reminder is in-app (Q88-9), so it follows the employee to the area's other pages.
+  for (const other of ["/app/employee", "/app/employee/book"]) {
+    await page.goto(other);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Overtime has started" }),
+    ).toHaveCount(1);
+  }
+  await page.goto("/app/employee/trips");
+  await expect(reminder).toContainText("Overtime has started");
 
   await reminder.getByRole("button", { name: "Dismiss reminder" }).click();
   await expect(reminder).toHaveCount(0);
@@ -404,4 +416,136 @@ test("employee in overtime gets one accessible reminder every 15 minutes", async
   await page.reload();
   await expect(panel(page).getByText("Your return is overdue.")).toBeVisible();
   await expect(reminder).toHaveCount(0);
+});
+
+// WW-302: Start trip is offered only inside the start window the server sends (BR21: from the start, inclusive, to the
+// booking's own noShowDeadline, exclusive), and appears and disappears as the clock crosses either edge without a reload.
+test("Start trip follows the booking's own start window as time passes", async ({
+  page,
+}) => {
+  const start = "2026-12-16T10:00:00Z";
+  // Deliberately not start + 15 min: the page must use the deadline it is given.
+  const noShowDeadline = "2026-12-16T10:07:00Z";
+  await page.route("**/api/v1/hubs", (route) =>
+    route.fulfill({ json: [{ id: hubId, name: "Campus Hub" }] }),
+  );
+  await page.route("**/api/v1/bookings", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: bookingId,
+            status: "CONFIRMED",
+            start,
+            end: "2026-12-16T10:30:00Z",
+            hubId,
+            type: "ELECTRIC_BIKE",
+            vehicle: { identifier: "WW-E2E-01" },
+            noShowDeadline,
+          },
+        ],
+        total: 1,
+      },
+    }),
+  );
+  await page.route("**/api/v1/trips/active", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+
+  await signInAs(page, "EMPLOYEE");
+  // Installed after signing in, so the sign-in round trip cannot eat into the time before the window opens.
+  await page.clock.install({ time: new Date("2026-12-16T09:55:00Z") });
+  await page.goto("/app/employee/trips");
+  const row = panel(page).getByRole("row").filter({ hasText: "WW-E2E-01" });
+  await expect(row).toContainText("Campus Hub");
+  await expect(row.getByRole("button", { name: "Start trip" })).toHaveCount(0);
+
+  await page.clock.fastForward("05:00");
+  await expect(row.getByRole("button", { name: "Start trip" })).toBeVisible();
+  await expect(row).toContainText("Ready to start");
+
+  await page.clock.fastForward("07:00");
+  await expect(row.getByRole("button", { name: "Start trip" })).toHaveCount(0);
+  await expect(row).toContainText("Start window closed");
+  await accessible(page);
+});
+
+test("upcoming bookings are listed in date order with date, time, hub, vehicle and state", async ({
+  page,
+}) => {
+  const later = { id: "b2", status: "CONFIRMED", start: "2026-12-30T09:00:00Z", end: "2026-12-30T09:30:00Z", hubId, type: "CARGO_BIKE", vehicle: { identifier: "WW-LATER" }, noShowDeadline: "2026-12-30T09:15:00Z" };
+  const sooner = { ...later, id: "b1", start: "2026-12-29T09:00:00Z", end: "2026-12-29T09:30:00Z", vehicle: { identifier: "WW-SOONER" }, noShowDeadline: "2026-12-29T09:15:00Z" };
+  const released = { ...later, id: "b3", status: "RELEASED", vehicle: { identifier: "WW-RELEASED" } };
+  await page.route("**/api/v1/hubs", (route) =>
+    route.fulfill({ json: [{ id: hubId, name: "Campus Hub" }] }),
+  );
+  await page.route("**/api/v1/bookings", (route) =>
+    route.fulfill({ json: { items: [later, released, sooner], total: 3 } }),
+  );
+  await page.route("**/api/v1/trips/active", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+
+  await signInAs(page, "EMPLOYEE");
+  await page.goto("/app/employee/trips");
+  // Without an active trip, immediate use comes first.
+  await expect(page.getByRole("form", { name: "Use a vehicle now" })).toBeVisible();
+  const rows = panel(page).getByRole("table").getByRole("row");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toContainText("WW-SOONER");
+  await expect(rows.nth(2)).toContainText("WW-LATER");
+  await expect(rows.nth(2)).toContainText("Cargo bike");
+  await expect(rows.nth(2)).toContainText("Campus Hub");
+  await expect(rows.nth(2)).toContainText("Confirmed");
+  await expect(panel(page)).not.toContainText("WW-RELEASED");
+});
+
+// WW-87 Q-04: a start begun inside the window keeps a 45-second server grace. When its outcome is unknown (the deposit is
+// still pending), the retry stays offered after the deadline, while no new start is offered for other bookings.
+test("a pending start can be retried after the deadline it was begun before", async ({ page }) => {
+  let attempts = 0;
+  await page.route("**/api/v1/hubs", (route) => route.fulfill({ json: [{ id: hubId, name: "Campus Hub" }] }));
+  await page.route("**/api/v1/bookings", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: bookingId,
+            status: "CONFIRMED",
+            start: "2026-12-16T10:00:00Z",
+            end: "2026-12-16T10:30:00Z",
+            hubId,
+            type: "ELECTRIC_BIKE",
+            vehicle: { identifier: "WW-E2E-01" },
+            noShowDeadline: "2026-12-16T10:15:00Z",
+          },
+        ],
+        total: 1,
+      },
+    }),
+  );
+  await page.route("**/api/v1/trips/active", (route) => route.fulfill({ status: 204 }));
+  await page.route(`**/api/v1/bookings/${bookingId}/trip`, (route) => {
+    attempts += 1;
+    if (attempts === 1)
+      return route.fulfill({
+        status: 409,
+        contentType: "application/problem+json",
+        body: JSON.stringify({ status: 409, code: "PAYMENT_PENDING" }),
+      });
+    return route.fulfill({ json: { ...activeTrip, bookingId } });
+  });
+
+  await signInAs(page, "EMPLOYEE");
+  await page.clock.install({ time: new Date("2026-12-16T10:14:50Z") });
+  await page.goto("/app/employee/trips");
+  const row = panel(page).getByRole("row").filter({ hasText: "WW-E2E-01" });
+  await row.getByRole("button", { name: "Start trip" }).click();
+  await expect(panel(page).getByRole("alert")).toHaveText("Deposit status is still pending. Retry shortly.");
+
+  await page.clock.fastForward("00:20"); // past the deadline, inside the grace
+  await expect(row).toContainText("Start window closed");
+  await row.getByRole("button", { name: "Start trip" }).click();
+  await expect(panel(page).getByText(/Vehicle WW-E2E-01/)).toBeVisible();
+  expect(attempts).toBe(2);
 });

@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { asBearer, bearerFor, personaSession, signInAs } from './support/app';
+import { asBearer, bearerFor, filterList, personaSession, signInAs } from './support/app';
 import { env } from './support/env';
+// REQ_WW-22 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-22: the client manager's departments and members through the real stack (Authentik, BFF, RLS). The member list shows
 // the subject when an account has no profile name yet (no profile is filled at provisioning; see the handoff).
 test('a client manager creates a department, sees a duplicate refused and moves an employee into it', async ({ page, browser, request }) => {
   const name = `E2E Dept ${Date.now().toString(36)}`;
   await signInAs(page, 'CLIENT_MANAGER');
-  await page.goto('/app/client');
+  await page.goto('/app/client/departments');
 
   const create = page.getByRole('form', { name: 'Create a department' });
   await create.getByLabel('New department').fill(`  ${name}  `);
@@ -20,9 +21,12 @@ test('a client manager creates a department, sees a duplicate refused and moves 
   await create.getByRole('button', { name: 'Create' }).click();
   await expect(create.getByRole('alert')).toHaveText('A department with this name already exists.');
 
-  // Move Marta (an employee of the same organization) into the new department, through the page.
+  // Move Marta (an employee of the same organization) into the new department, through the Members page.
   const employee = await personaSession(browser, 'EMPLOYEE');
   const me = await (await request.get('/api/v1/me', asBearer(employee.token))).json();
+  // WW-302: the members are paged; the filter also matches the account id, whether or not the name could be read.
+  await page.goto('/app/client/members');
+  await filterList(page, 'Filter by name or e-mail', me.subject);
   const placement = page.getByRole('form', { name: new RegExp(`^Placement of (Marta Oliveira|${me.subject})$`) });
   await placement.getByLabel('Department').selectOption({ label: name });
   await placement.getByRole('button', { name: 'Save' }).click();

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { asBearer, personaSession, signInAs } from './support/app';
+// REQ_WW-23 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-23: the client manager's rules-of-use screen through the real stack. Every value changed here is put back, because
 // the e2e organizations are shared by the other specs of the run.
@@ -17,7 +18,7 @@ test('the client manager sees F, is refused F + 1, saves F and changes the maxim
 
   try {
     await signInAs(page, 'CLIENT_MANAGER');
-    await page.goto('/app/client');
+    await page.goto('/app/client/departments');
     await expect(page.getByText(`Your organization has ${f} allocated vehicles`)).toBeVisible();
 
     // BR2: F + 1 is refused with the reason, F is accepted.
@@ -29,7 +30,8 @@ test('the client manager sees F, is refused F + 1, saves F and changes the maxim
     await quota.getByRole('button', { name: 'Save quota' }).click();
     await expect(quota.getByRole('status')).toContainText(`is now ${f}`);
 
-    // Every invalid rule is reported at once and the input is marked.
+    // Every invalid rule is reported at once and the input is marked (the rules have their own page).
+    await page.goto('/app/client/rules');
     const rules = page.getByRole('form', { name: 'Rules of use' });
     const battery = rules.getByLabel('Minimum battery (%)');
     await battery.fill('101');

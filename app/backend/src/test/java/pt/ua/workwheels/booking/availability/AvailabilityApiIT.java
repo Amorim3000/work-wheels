@@ -56,6 +56,7 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
     AvailabilityTestConfiguration.class
 })
 @ExtendWith(OutputCaptureExtension.class)
+@org.junit.jupiter.api.Tag("REQ_WW-29")
 class AvailabilityApiIT {
     private static final Bike HERE = Bike.at(Place.REQUESTED, "EB-1");
     private static final Request TOMORROW = Request.at(1_740, 60);

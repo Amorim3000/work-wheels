@@ -111,8 +111,7 @@ export function MyTickets() {
   );
 
   return (
-    <section className="panel" aria-labelledby="my-tickets-heading">
-      <h2 id="my-tickets-heading">My tickets</h2>
+    <section className="tech-tickets" aria-label="My tickets">
       {notice && (
         <p role="status" className="ok" tabIndex={-1} ref={noticeRef}>
           {notice}
@@ -209,10 +208,13 @@ function Body({
   });
   return (
     <>
-      <label className="check">
-        <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
-        Group by hub
-      </label>
+      <div className="tech-toolbar">
+        <Summary tickets={tickets} />
+        <label className="check">
+          <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
+          Group by hub
+        </label>
+      </div>
       {grouped
         ? groupByHub(placed).map((group) => (
             <section key={group.hub ?? "unknown"} aria-label={`Hub ${group.hub ?? "unknown location"}`}>
@@ -224,6 +226,39 @@ function Body({
     </>
   );
 }
+
+/** What needs the technician first, counted from the list they already have. */
+function Summary({ tickets }: { tickets: MyTicket[] }) {
+  const overdue = tickets.filter((t) => t.timeLeftSeconds < 0).length;
+  const blocking = tickets.filter((t) => t.blocking).length;
+  const started = tickets.filter((t) => t.status === "IN_PROGRESS").length;
+  return (
+    <ul className="tech-summary" aria-label="Ticket summary">
+      <li>
+        <strong>{tickets.length}</strong> open
+      </li>
+      {overdue > 0 && (
+        <li className="late">
+          <strong>{overdue}</strong> overdue
+        </li>
+      )}
+      {blocking > 0 && (
+        <li>
+          <strong>{blocking}</strong> blocking
+        </li>
+      )}
+      {started > 0 && (
+        <li>
+          <strong>{started}</strong> in progress
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/** The card's edge colour: late first, then a blocking or top-priority ticket, then the rest. */
+const urgency = (t: MyTicket) =>
+  t.timeLeftSeconds < 0 ? "overdue" : t.blocking || t.priority === "P1" ? "urgent" : undefined;
 
 function TicketCards({
   tickets,
@@ -252,27 +287,33 @@ function TicketCards({
         const open = openId === t.id;
         const relocation = relocations[t.id];
         return (
-          <li key={t.id} className={t.timeLeftSeconds < 0 ? "overdue" : undefined}>
+          <li key={t.id} className={urgency(t)}>
+            <div className="tk-head">
+              <div>
+                <p className="ticket-title">{vehicle}</p>
+                <p className="muted">
+                  {KIND_LABEL[t.kind] ?? t.kind}
+                  {t.kind === "REPAIR" ? `: ${categoryLabel(t.faultCategory)}` : ""}
+                </p>
+              </div>
+              <p className="tk-time">
+                {formatTimeLeft(t.timeLeftSeconds)}
+                {t.timeLeftSeconds >= 0 ? " left" : ""}
+              </p>
+            </div>
             <div className="badges">
               <span className={`badge priority-${t.priority.toLowerCase()}`}>{t.priority}</span>
               {t.blocking && <span className="badge blocking">Blocking</span>}
               {t.timeLeftSeconds < 0 && <span className="badge warn">Overdue</span>}
               {t.status === "IN_PROGRESS" && <span className="badge">{STATUS_LABEL.IN_PROGRESS ?? "In progress"}</span>}
             </div>
-            <p className="ticket-title">{vehicle}</p>
-            <p className="muted">
-              {KIND_LABEL[t.kind] ?? t.kind}
-              {t.kind === "REPAIR" ? `: ${categoryLabel(t.faultCategory)}` : ""}
-            </p>
             {relocation && <p>{routeText(relocation)}</p>}
-            <p>
+            <p className="tk-where">
               {t.kind === "RELOCATION"
                 ? relocation
                   ? relocationLocation(relocation)
                   : "Route not loaded"
                 : locationLabel(t.hub, t.locationStale, t.locationAgeSeconds)}
-              . {formatTimeLeft(t.timeLeftSeconds)}
-              {t.timeLeftSeconds >= 0 ? " left" : ""}
             </p>
             <div className="card-actions">
               {/* While the details are open they offer the same button; one at a time. */}

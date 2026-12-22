@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { akShell, restartBackendWith, signInAs } from './support/app';
 import { PERSONAS } from './support/env';
+// REQ_WW-85 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-85 AC6 in real time, against the real stack. The limits are shortened (30 minutes and 8 hours do not fit in a test); the mechanism is
 // the production one. No test removes or edits a cookie: the session ends because the backend ends it.
@@ -9,6 +10,13 @@ test.setTimeout(240_000);
 test.afterAll(() => restartBackendWith());
 
 const sessionCookie = async (page: Page) => (await page.context().cookies()).find((c) => c.name === 'ww_session')?.value;
+
+// WW-302: the invitation form is on the organization's Members page. Opened before any idle wait, so the wait stays idle.
+async function openMembers(page: Page) {
+  await page.goto('/app/client/members');
+  await expect(page.getByRole('form', { name: 'Invite a user' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+}
 
 async function inviteFromThePage(page: Page) {
   const form = page.getByRole('form', { name: 'Invite a user' });
@@ -28,6 +36,7 @@ test.describe('idle limit', () => {
 
   test('an idle session ends by itself and the person signs in again', async ({ page }) => {
     await signInAs(page, 'CLIENT_MANAGER');
+    await openMembers(page);
     const before = await sessionCookie(page);
     let calls = 0;
     page.on('request', (r) => { if (r.url().includes('/api/v1/')) calls += 1; });
@@ -44,6 +53,7 @@ test.describe('idle limit', () => {
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByTestId('who')).toHaveText(PERSONAS.CLIENT_MANAGER.name);
     expect(await sessionCookie(page)).not.toBe(before);
+    await openMembers(page);
 
     // Once the Authentik session ended as well, the password is asked for.
     akShell(`from authentik.core.models import AuthenticatedSession\nAuthenticatedSession.objects.filter(user__username="${PERSONAS.CLIENT_MANAGER.username}").delete()`);
@@ -60,6 +70,7 @@ test.describe('absolute limit', () => {
 
   test('a busy session ends at its age limit', async ({ page }) => {
     await signInAs(page, 'CLIENT_MANAGER');
+    await openMembers(page);
     const signedIn = Date.now();
     const answers: number[] = [];
     await expect.poll(async () => {

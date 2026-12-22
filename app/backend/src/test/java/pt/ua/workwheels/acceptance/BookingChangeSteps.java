@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.workwheels.organization.api.Role;
+import pt.ua.workwheels.support.MutableClock;
 import pt.ua.workwheels.support.OrganizationFixtures;
 import pt.ua.workwheels.support.TestTokens;
 
@@ -21,11 +22,14 @@ public class BookingChangeSteps {
     private final ApiClient api;
     private final JdbcClient jdbc;
     private final OrganizationFixtures fixtures;
+    private final MutableClock clock;
     private UUID booking;
 
     @Autowired
-    BookingChangeSteps(ApiClient api, JdbcClient jdbc, TransactionTemplate tx) {
+    BookingChangeSteps(
+            ApiClient api, JdbcClient jdbc, TransactionTemplate tx, MutableClock clock) {
         this.api = api;
+        this.clock = clock;
         this.jdbc = jdbc;
         this.fixtures = new OrganizationFixtures(jdbc, tx);
     }
@@ -49,6 +53,41 @@ public class BookingChangeSteps {
                 "PATCH",
                 "/api/v1/bookings/" + thatBooking(),
                 "{\"durationMinutes\":" + minutes + "}");
+    }
+
+    @When("I move that booking to start {int} minutes from now")
+    public void moveStart(int minutes) {
+        api.send(
+                "PATCH",
+                "/api/v1/bookings/" + thatBooking(),
+                "{\"start\":\"" + clock.instant().plus(Duration.ofMinutes(minutes)) + "\"}");
+    }
+
+    @When("I send that booking the change {word}")
+    public void changeWithBody(String body) {
+        api.send("PATCH", "/api/v1/bookings/" + thatBooking(), body);
+    }
+
+    @Given("{int} minutes have passed")
+    public void timePasses(int minutes) {
+        thatBooking();
+        clock.set(clock.instant().plus(Duration.ofMinutes(minutes)));
+    }
+
+    @Then("the validation response lists field {string}")
+    public void listsField(String field) {
+        assertThat(JsonPath.<java.util.List<String>>read(api.last().body(), "$.fields[*].field"))
+                .contains(field);
+    }
+
+    @Then("that booking starts {int} minutes from now")
+    public void startsIn(int minutes) {
+        api.send("GET", "/api/v1/bookings/" + thatBooking(), null);
+        // A requested start is cut to the minute, so "N minutes from now" holds within one minute.
+        assertThat(Instant.parse(JsonPath.read(api.last().body(), "$.start")))
+                .isBetween(
+                        clock.instant().plus(Duration.ofMinutes(minutes)).minusSeconds(60),
+                        clock.instant().plus(Duration.ofMinutes(minutes)));
     }
 
     @Given("the trip of that booking has started")

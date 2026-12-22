@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { asBearer, personaSession, signInAs } from './support/app';
+// REQ_WW-13 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-13: the staged set-up of a client organization through the real stack (create, hub, allocate, invite).
 test('the fleet manager sets up a new client organization and allocates vehicles to it', async ({ page, browser, request }) => {
@@ -17,10 +18,12 @@ test('the fleet manager sets up a new client organization and allocates vehicles
   }
   await operator.context.close();
   await signInAs(page, 'FLEET_MANAGER');
+  // WW-302: organizations are created on their own page, which then opens Allocation with the new one selected.
   await page.goto('/app/fleet/organizations');
   const create = page.getByRole('form', { name: 'Create organization' });
   await create.getByLabel('Name').fill(name);
   await create.getByRole('button', { name: 'Create' }).click();
+  await expect(page).toHaveURL(/\/app\/fleet\/allocation$/);
 
   // The new organization is selected, and without hubs no vehicle can be allocated to it (BR23).
   const panel = page.getByRole('region', { name: 'Allocate vehicles' });
@@ -45,7 +48,7 @@ test('the fleet manager sets up a new client organization and allocates vehicles
   await expect(hub.getByRole('status')).toContainText('Main');
 
   // Keyboard only from the count to the submission.
-  await page.goto('/app/fleet/organizations');
+  await page.goto('/app/fleet/allocation');
   await panel.getByLabel('Client organization').selectOption({ label: name });
   await expect(panel).toContainText('200 in 1 hub');
   await count.fill('1');

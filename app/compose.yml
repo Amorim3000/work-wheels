@@ -215,6 +215,9 @@ services:
       # Optional demo knobs, empty means off: SEED, START_BATTERY, LOW_BATTERY_START, FAULT_AT (tick number), FAULT_CODE.
       SEED: ${SIM_SEED:-}
       START_BATTERY: ${SIM_START_BATTERY:-95}
+      # WW-309: recharge to START_BATTERY when a battery would fall to this level, so "now" searches keep working on a
+      # long-running stack. Empty turns it off (drain to 0 %). Above the default 20 % minimum battery of search and trip start.
+      RECHARGE_BELOW: ${SIM_RECHARGE_BELOW-30}
       LOW_BATTERY_START: ${SIM_LOW_BATTERY_START:-}
       FAULT_AT: ${SIM_FAULT_AT:-}
       FAULT_CODE: ${SIM_FAULT_CODE:-E42}

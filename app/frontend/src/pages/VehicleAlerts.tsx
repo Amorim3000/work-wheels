@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, ApiError } from "../api";
+import { InfoTip } from "../InfoTip";
 import { useRead } from "./Dashboard";
 import { alertCountText, alertTime, kindLabel, type VehicleAlerts } from "./vehicleAlertsFormat";
 
@@ -32,18 +33,25 @@ export function VehicleAlertsPanel() {
 
   return (
     <section className="panel dashboard" aria-labelledby="vehicle-alerts-heading">
-      <h2 id="vehicle-alerts-heading">
-        Vehicle alerts{" "}
-        {read.data && (
-          <span className={alerts.length ? "badge state-maintenance" : "badge state-available"}>
-            {alertCountText(alerts.length)}
-          </span>
-        )}
-      </h2>
-      <p className="muted hint-inline">
-        Offline vehicles, abnormal battery drops and movement without a trip, all clients. Offline clears with a fresh
-        reading; the others stay for 24 hours until dismissed.
-      </p>
+      <div className="panel-head">
+        <div className="head-title">
+          <h2 id="vehicle-alerts-heading">
+            Vehicle alerts{" "}
+            {read.data && (
+              <span className={alerts.length ? "badge state-maintenance" : "badge state-available"}>
+                {alertCountText(alerts.length)}
+              </span>
+            )}
+          </h2>
+          <InfoTip label="About the vehicle alerts">
+            Offline vehicles, abnormal battery drops and movement without a trip, all clients. Offline clears with a
+            fresh reading; the others stay for 24 hours until dismissed.
+          </InfoTip>
+        </div>
+        <button type="button" className="secondary small" onClick={() => setReloadKey((k) => k + 1)}>
+          Refresh alerts
+        </button>
+      </div>
       <p role="status" className="muted">
         {read.loading ? "Loading the vehicle alerts…" : ""}
       </p>
@@ -59,19 +67,22 @@ export function VehicleAlertsPanel() {
       )}
       {read.data && alerts.length === 0 && <p>No vehicle needs attention.</p>}
       {alerts.length > 0 && (
-        <ul className="ticket-cards" aria-label="Vehicle alerts">
+        <ul className="alert-rows" aria-label="Vehicle alerts">
           {alerts.map((a) => (
             <li key={a.id ?? `offline-${a.vehicleId}`}>
-              <h3>
-                {kindLabel(a.kind)}: {a.vehicleIdentifier}
-              </h3>
-              <p>{a.detail}</p>
-              <p className="muted">
-                {a.kind === "OFFLINE" ? "Last reading" : "Reading"} at {alertTime(a.at)}
-              </p>
+              <div>
+                <h3>
+                  {kindLabel(a.kind)}: {a.vehicleIdentifier}
+                </h3>
+                <p>{a.detail}</p>
+                <p className="muted">
+                  {a.kind === "OFFLINE" ? "Last reading" : "Reading"} at {alertTime(a.at)}
+                </p>
+              </div>
               {a.dismissible && a.id && (
                 <button
                   type="button"
+                  className="secondary"
                   disabled={busy === a.id}
                   onClick={() => dismiss(a.id as string)}
                   aria-label={`Dismiss the ${kindLabel(a.kind).toLowerCase()} alert of ${a.vehicleIdentifier}`}
@@ -83,9 +94,6 @@ export function VehicleAlertsPanel() {
           ))}
         </ul>
       )}
-      <button type="button" className="secondary" onClick={() => setReloadKey((k) => k + 1)}>
-        Refresh alerts
-      </button>
     </section>
   );
 }
