@@ -4,13 +4,13 @@ Concise live walkthrough for the TQS defence on **2026-12-22**.
 
 ## Exact URLs to Keep Open Before Starting
 
-- **Live staging app (UA campus network / VPN):** `https://deti-tqs-05.ua.pt` (`/api/v1/status` → `release: "60a0139d2bbb"`)
+- **Live staging app (UA campus network / VPN):** `https://deti-tqs-05.ua.pt` (`/api/v1/status` → `release: "9051902efaa6"`)
 - **Published docs (GitHub Pages):** `https://amorim3000.github.io/work-wheels/`
 - **Grafana (private loopback via SSH tunnel):**
   `ssh -i ~/.ssh/work-wheels-tqs -L 3201:127.0.0.1:3201 franciscocorreia@deti-tqs-05.ua.pt` → `http://localhost:3201`
-- **Latest green CD run (`60a0139d`):** `https://github.com/Amorim3000/work-wheels/actions/runs/50886810905`
+- **Latest green CD run (`9051902e`):** `https://github.com/Amorim3000/work-wheels/actions/runs/51032151374`
 - **SonarCloud:** `https://sonarcloud.io/project/overview?id=Amorim3000_work-wheels`
-- **Before a live booking or trip on the VM (WW-309):** the simulator drains every battery to 0 % after about 48 min, so search for "now" and trip start find no vehicle (fresh reading ≥ 20 % required). Check that PR #200 (recharge below 30 %) is deployed, or run `docker compose restart simulator` on the VM about 10 min before the defence.
+- **Before a live booking or trip on the VM (WW-309):** the simulator drains every battery to 0 % after about 48 min, so search for "now" and trip start find no vehicle (fresh reading ≥ 20 % required). PR #200 (recharge below 30 %) is deployed since 22 Dec (`9051902e`); if vehicles still show no charge, run `docker compose restart simulator` on the VM about 10 min before the defence.
 - **Latest PDFs:** `docs/TQS26-Product-Specification-v3.pdf` · `docs/TQS26-Quality-Manual-v3.pdf`
 
 ## Track A — Live VM Demo (~3 min)

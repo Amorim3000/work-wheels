@@ -3,6 +3,7 @@
   "snapshot_date": "2026-12-21",
   "repository": "Amorim3000/work-wheels",
   "latest_deployed": {
+    "as_of": "2026-12-21",
     "environment": "stage",
     "url": "https://deti-tqs-05.ua.pt",
     "host_ip": "192.168.160.29",
@@ -24,6 +25,20 @@
       {"run_id": "50883800966", "sha": "1cf6dab8", "pr": 198, "status": "success"},
       {"run_id": "50886810905", "sha": "60a0139d", "pr": 199, "status": "success"}
     ]
+  },
+  "current_staging_release": {
+    "as_of": "2026-12-22",
+    "source_sha": "9051902efaa6f51d93ff7d9fa837295d6ca493d6",
+    "ci_run_id": "51032151374",
+    "ci_run_url": "https://github.com/Amorim3000/work-wheels/actions/runs/51032151374",
+    "deployed_at_utc": "2026-12-22T11:06:14Z",
+    "merged_since_60a0139d": [
+      200,
+      193,
+      203,
+      197
+    ],
+    "note": "Only the SLO1/SLO2 load runs were measured on this release; every other record keeps its own source_sha."
   },
   "quality_passport_50886810905": {
     "backend_unit_tests": 1478,
@@ -60,20 +75,65 @@
   },
   "slos": {
     "SLO1": {
-      "status": "NOT_RUN",
-      "scope": "deployed",
+      "status": "PASS_WITH_CAVEAT",
+      "scope": "live-staging",
+      "source_sha": "9051902efaa6f51d93ff7d9fa837295d6ca493d6",
       "threshold": "POST /api/v1/bookings p95 < 500 ms, tech errors < 1%, 50 VUs x 5 min",
-      "note": "Pending 3rd client org user activation and UA-VPN reconnection."
+      "measured_on": "2026-12-22",
+      "runs": [
+        {
+          "run": 1,
+          "start_utc": "2026-12-22T11:56:42Z",
+          "booking_p95_ms": 368.8,
+          "bookings_created": 9706,
+          "technical_errors": 0,
+          "k6_exit_code": 99,
+          "note": "Exit 99 came from the search threshold of the same script; load generator busy."
+        },
+        {
+          "run": 2,
+          "start_utc": "2026-12-22T12:23:09Z",
+          "booking_p95_ms": 115.9,
+          "bookings_created": 9763,
+          "technical_errors": 0,
+          "k6_exit_code": 0
+        }
+      ],
+      "caveat": "2 client organizations instead of 3 (MIN_ORGS=2); every attempt returned 201, so the refusal path was not exercised.",
+      "details": "load-slo1-slo2-2026-12-22.json"
     },
     "SLO2": {
-      "status": "LOCAL_PASS",
-      "reference_vm_status": "NOT_RUN",
-      "scope": "local-rehearsal",
+      "status": "NOT_MET_AS_SPECIFIED",
+      "local_rehearsal_status": "LOCAL_PASS",
+      "reference_vm_status": "LATENCY_MEASURED_WITHOUT_REFERENCE_DATASET",
+      "scope": "live-staging latency + local-rehearsal",
       "route": "GET /api/v1/availability",
+      "live_staging": {
+        "source_sha": "9051902efaa6f51d93ff7d9fa837295d6ca493d6",
+        "measured_on": "2026-12-22",
+        "runs": [
+          {
+            "run": 1,
+            "search_p95_ms": 306.8,
+            "searches": 12925,
+            "under_300_ms": false,
+            "note": "Load generator busy; server-side p95 94 ms."
+          },
+          {
+            "run": 2,
+            "search_p95_ms": 89.4,
+            "searches": 14167,
+            "under_300_ms": true,
+            "note": "Server-side p95 70 ms."
+          }
+        ],
+        "limitations": "No 10 000-booking dataset on staging and 2 organizations instead of 3, so the objective is not claimed as met.",
+        "details": "load-slo1-slo2-2026-12-22.json"
+      },
       "dataset": "60 vehicles, 10000 bookings, seed 292026",
       "mixed_50vus_p95_ms": 42,
       "empty_stress_50vus_p95_ms": 1480,
-      "note": "PO confirmed GET /api/v1/availability on 2026-12-21. Reference VM 10k-booking run not executed."
+      "note": "PO confirmed GET /api/v1/availability on 2026-12-21. The dataset and the two local figures above belong to the laptop rehearsal; the reference VM has not been run with 10 000 bookings."
     },
     "SLO3": {
       "status": "PASS",
