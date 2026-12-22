@@ -1,7 +1,9 @@
+import os
 import unittest
+from unittest import mock
 from datetime import UTC, datetime
 
-from simulator import Fleet
+from simulator import Fleet, fleet_from_env
 
 NOW = datetime(2026, 11, 19, 10, 0, 0, tzinfo=UTC)
 
@@ -44,6 +46,26 @@ class FleetTest(unittest.TestCase):
         levels = [fleet.tick(NOW)[0][1]["battery_percent"] for _ in range(50)]
         self.assertEqual(levels, sorted(levels, reverse=True))
         self.assertEqual(levels[-1], 0)
+
+    def test_recharge_keeps_every_battery_above_the_threshold_on_a_long_run(self):
+        # WW-309: without a recharge, 3 vehicles reach 0 % after about 48 min and nothing can start "now".
+        fleet = Fleet(count=3, seed=7, recharge_below=30)
+        levels = [p["battery_percent"] for _ in range(2000) for _, p in fleet.tick(NOW)]
+        self.assertGreater(min(levels), 30)
+        self.assertIn(95, levels[3:])  # it really charged back up, not just stopped draining
+
+    def test_low_battery_vehicle_is_never_recharged(self):
+        # The WW-28 low-battery demo depends on the first vehicle staying low.
+        fleet = Fleet(count=2, seed=7, low_battery_start=15, recharge_below=30)
+        first = [fleet.tick(NOW)[0][1]["battery_percent"] for _ in range(200)]
+        self.assertEqual(first, sorted(first, reverse=True))
+        self.assertLessEqual(max(first), 15)
+
+    def test_recharge_is_read_from_the_environment(self):
+        with mock.patch.dict(os.environ, {"RECHARGE_BELOW": "30"}, clear=False):
+            self.assertEqual(fleet_from_env().recharge_below, 30)
+        with mock.patch.dict(os.environ, {"RECHARGE_BELOW": ""}, clear=False):
+            self.assertIsNone(fleet_from_env().recharge_below)
 
     def test_low_battery_start_applies_to_first_vehicle_only(self):
         messages = Fleet(count=2, seed=1, low_battery_start=15).tick(NOW)

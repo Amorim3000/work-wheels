@@ -105,7 +105,7 @@ docker compose up -d --build db broker authentik-db authentik-server authentik-w
 scripts/demo-telemetry.sh          # needs the fleet module (WW-25) and V1 migration in the same tree
 ```
 
-Simulator knobs (compose `SIM_*` variables): `SEED`, `FLEET_COUNT`, `INTERVAL_SECONDS`, `START_BATTERY`, `LOW_BATTERY_START` (first vehicle), `FAULT_AT` (tick number from which `bike-001` reports `FAULT_CODE`). Inspect the wire with `docker compose exec broker mosquitto_sub -t 'fleet/+/telemetry' -v`.
+Simulator knobs (compose `SIM_*` variables): `SEED`, `FLEET_COUNT`, `INTERVAL_SECONDS`, `START_BATTERY`, `LOW_BATTERY_START` (first vehicle), `RECHARGE_BELOW` (default 30 in compose: a battery that would fall to this level is recharged to `START_BATTERY`; the `LOW_BATTERY_START` vehicle is never recharged; empty turns it off), `FAULT_AT` (tick number from which `bike-001` reports `FAULT_CODE`). Inspect the wire with `docker compose exec broker mosquitto_sub -t 'fleet/+/telemetry' -v`.
 
 ## Not implemented (gaps, on purpose)
 
