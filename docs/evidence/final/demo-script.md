@@ -10,6 +10,7 @@ Concise live walkthrough for the TQS defence on **2026-12-22**.
   `ssh -i ~/.ssh/work-wheels-tqs -L 3201:127.0.0.1:3201 franciscocorreia@deti-tqs-05.ua.pt` → `http://localhost:3201`
 - **Latest green CD run (`60a0139d`):** `https://github.com/Amorim3000/work-wheels/actions/runs/50886810905`
 - **SonarCloud:** `https://sonarcloud.io/project/overview?id=Amorim3000_work-wheels`
+- **Before a live booking or trip on the VM (WW-309):** the simulator drains every battery to 0 % after about 48 min, so search for "now" and trip start find no vehicle (fresh reading ≥ 20 % required). Check that PR #200 (recharge below 30 %) is deployed, or run `docker compose restart simulator` on the VM about 10 min before the defence.
 - **Latest PDFs:** `docs/TQS26-Product-Specification-v3.pdf` · `docs/TQS26-Quality-Manual-v3.pdf`
 
 ## Track A — Live VM Demo (~3 min)
