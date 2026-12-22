@@ -7,10 +7,12 @@ import { asBearer, personaSession, signInAs } from './support/app';
 test('the fleet manager sees the 90 % default of a new client and changes its target', async ({ page }) => {
   const name = `E2E Target ${Date.now().toString(36)}`;
   await signInAs(page, 'FLEET_MANAGER');
+  // WW-302: organizations are created on their own page, which then opens Allocation with the new one selected.
   await page.goto('/app/fleet/organizations');
   const create = page.getByRole('form', { name: 'Create organization' });
   await create.getByLabel('Name').fill(name);
   await create.getByRole('button', { name: 'Create' }).click();
+  await expect(page).toHaveURL(/\/app\/fleet\/allocation$/);
 
   const panel = page.getByRole('region', { name: 'Availability target' });
   await expect(panel).toContainText('90 %');

@@ -18,7 +18,7 @@ test('the client manager sees F, is refused F + 1, saves F and changes the maxim
 
   try {
     await signInAs(page, 'CLIENT_MANAGER');
-    await page.goto('/app/client');
+    await page.goto('/app/client/departments');
     await expect(page.getByText(`Your organization has ${f} allocated vehicles`)).toBeVisible();
 
     // BR2: F + 1 is refused with the reason, F is accepted.
@@ -30,7 +30,8 @@ test('the client manager sees F, is refused F + 1, saves F and changes the maxim
     await quota.getByRole('button', { name: 'Save quota' }).click();
     await expect(quota.getByRole('status')).toContainText(`is now ${f}`);
 
-    // Every invalid rule is reported at once and the input is marked.
+    // Every invalid rule is reported at once and the input is marked (the rules have their own page).
+    await page.goto('/app/client/rules');
     const rules = page.getByRole('form', { name: 'Rules of use' });
     const battery = rules.getByLabel('Minimum battery (%)');
     await battery.fill('101');

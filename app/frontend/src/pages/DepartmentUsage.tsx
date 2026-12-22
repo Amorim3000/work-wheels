@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
+import { InfoTip } from "../InfoTip";
 import { addDays, hours, periodText, presetRange, PRESETS, type Preset, type Range } from "./departmentUsageFormat";
 
 // WW-24: department usage against quota, read-only. An unavailable section has no numbers: zero is only ever shown when
@@ -165,7 +166,7 @@ export function DepartmentUsagePanel({ reloadKey = 0 }: { reloadKey?: number }) 
   };
 
   return (
-    <section className="panel" aria-label="Department usage">
+    <section className="panel usage" aria-label="Department usage">
       <h2>Department usage</h2>
       {error && (
         <p role="alert" className="error">
@@ -174,55 +175,68 @@ export function DepartmentUsagePanel({ reloadKey = 0 }: { reloadKey?: number }) 
       )}
       {!error && !data && <p className="muted">Loading…</p>}
 
-      <h3>Current quota usage</h3>
-      {data && (
-        <>
-          <p className="muted">
-            Simultaneous bookings at {new Date(data.asOf).toLocaleString("en-GB", { timeZone: "Europe/Lisbon" })}.
-          </p>
-          {data.current.available ? (
-            <CurrentSection rows={data.current.departments ?? []} />
-          ) : (
-            <p role="status">{UNAVAILABLE}</p>
-          )}
-        </>
-      )}
+      <div className="usage-grid">
+        <div>
+          <div className="subhead">
+            <h3>Current quota usage</h3>
+            {data && (
+              <p className="muted">
+                As of {new Date(data.asOf).toLocaleString("en-GB", { timeZone: "Europe/Lisbon" })}
+              </p>
+            )}
+          </div>
+          {data &&
+            (data.current.available ? (
+              <CurrentSection rows={data.current.departments ?? []} />
+            ) : (
+              <p role="status">{UNAVAILABLE}</p>
+            ))}
+        </div>
 
-      <h3>Historical usage</h3>
-      <label>
-        Period
-        <select value={preset} onChange={(e) => choose(e.target.value as Preset)}>
-          {PRESETS.map(([value, text]) => (
-            <option key={value} value={value}>
-              {text}
-            </option>
-          ))}
-        </select>
-      </label>
-      {preset === "CUSTOM" && (
-        <form onSubmit={apply} aria-label="Custom period">
-          <label>
-            First day
-            <input type="date" value={first} onChange={(e) => setFirst(e.target.value)} required />
-          </label>
-          <label>
-            Last day
-            <input type="date" value={last} min={first} onChange={(e) => setLast(e.target.value)} required />
-          </label>
-          <button>Show period</button>
-        </form>
-      )}
-      <p>{periodText(range)}</p>
-      {!history && !error && data && <p className="muted">Loading…</p>}
-      {history &&
-        (history.available ? (
-          <>
-            <HistoricalSection rows={history.departments ?? []} />
-            <p className="muted">Recovered (unreturned) trips are not included.</p>
-          </>
-        ) : (
-          <p role="status">{UNAVAILABLE}</p>
-        ))}
+        <div>
+          <div className="subhead">
+            <h3>
+              <span className="label-row">
+                Historical usage{" "}
+                <InfoTip label="About historical usage">Recovered (unreturned) trips are not included.</InfoTip>
+              </span>
+            </h3>
+            <div className="period-bar">
+              <label>
+                Period
+                <select value={preset} onChange={(e) => choose(e.target.value as Preset)}>
+                  {PRESETS.map(([value, text]) => (
+                    <option key={value} value={value}>
+                      {text}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>{periodText(range)}</p>
+            </div>
+          </div>
+          {preset === "CUSTOM" && (
+            <form onSubmit={apply} aria-label="Custom period" className="custom-period">
+              <label>
+                First day
+                <input type="date" value={first} onChange={(e) => setFirst(e.target.value)} required />
+              </label>
+              <label>
+                Last day
+                <input type="date" value={last} min={first} onChange={(e) => setLast(e.target.value)} required />
+              </label>
+              <button>Show period</button>
+            </form>
+          )}
+          {!history && !error && data && <p className="muted">Loading…</p>}
+          {history &&
+            (history.available ? (
+              <HistoricalSection rows={history.departments ?? []} />
+            ) : (
+              <p role="status">{UNAVAILABLE}</p>
+            ))}
+        </div>
+      </div>
     </section>
   );
 }

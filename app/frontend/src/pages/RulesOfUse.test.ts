@@ -95,7 +95,7 @@ describe("client manager rules of use page (WW-23)", () => {
     const host = await render();
     const row = host.querySelector("tbody tr")!;
     expect(row.querySelector("th")!.textContent).toBe("General (default)");
-    expect(Array.from(row.querySelectorAll("td")).map((c) => c.textContent)).toEqual(["12", "10", "BIKE, SCOOTER"]);
+    expect(Array.from(row.querySelectorAll("td")).map((c) => c.textContent)).toEqual(["12", "10", "bike, scooter"]);
     expect(host.textContent).toContain("10 allocated vehicles");
     expect(host.textContent).toContain("10.00 EUR");
   });
@@ -170,7 +170,7 @@ describe("client manager rules of use page (WW-23)", () => {
     await submit(types);
     const put = calls.find((c) => c.init.method === "PUT")!;
     expect(JSON.parse(String(put.init.body))).toEqual({ restricted: ["BIKE", "CAR"] });
-    expect(types.querySelector('[role="status"]')!.textContent).toContain("General can book: SCOOTER.");
+    expect(types.querySelector('[role="status"]')!.textContent).toContain("General can book: scooter.");
   });
 
   it("sets and clears a hub's rule capacity and reports the margin warning as status", async () => {

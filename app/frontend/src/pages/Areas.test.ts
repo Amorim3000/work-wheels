@@ -47,15 +47,6 @@ async function render(path: string, go: (to: string) => void = () => {}) {
   );
   await act(async () => new Promise((r) => setTimeout(r, 0)));
 }
-/** The fleet summary as label → value. */
-const tiles = () =>
-  Object.fromEntries(
-    [...host.querySelectorAll('[aria-label="Fleet summary"] dl > div')].map((d) => [
-      d.querySelector("dt")!.textContent,
-      d.querySelector("dd")!.textContent,
-    ]),
-  );
-
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
@@ -64,33 +55,24 @@ afterEach(() => {
 });
 
 describe("fleet area: organizations that cannot be read are unavailable, never zero (ADR 0013)", () => {
-  it("counts the client organizations only, and counts Inactive by the activation flag, not by the state", async () => {
-    server({
-      status: 200,
-      body: [
-        { id: "o1", name: "Hospital Norte", kind: "CLIENT", defaultDepartmentId: "d1" },
-        { id: "o2", name: "Work Wheels", kind: "OPERATOR", defaultDepartmentId: "d2" },
-      ],
-    });
-    await render("/app/fleet");
-    expect(tiles()).toEqual({
-      Vehicles: "3",
-      Available: "2",
-      Inactive: "1",
-      "In maintenance": "1",
-      "Client organizations": "1",
-    });
-  });
-
   it.each([
-    ["a refused request", { status: 500, body: { code: "INTERNAL_ERROR" } }],
-    ["a network failure", null],
-  ])("shows the client organization count as unavailable after %s", async (_, reply) => {
-    server(reply);
-    await render("/app/fleet");
-    expect(tiles()["Client organizations"]).toBe("Unavailable");
-    expect(tiles().Vehicles).toBe("3");
-  });
+    [
+      "answered",
+      { status: 200, body: [{ id: "o1", name: "Hospital Norte", kind: "CLIENT", defaultDepartmentId: "d1" }] },
+    ],
+    ["refused", { status: 500, body: { code: "INTERNAL_ERROR" } }],
+    ["unreachable", null],
+  ])(
+    "repeats no figure on the Overview when the organizations are %s: no summary and no quick actions",
+    async (_, reply) => {
+      server(reply);
+      await render("/app/fleet");
+      // The counts live in Fleet status and the shortcuts in the side menu; the Overview shows each once (WW-302).
+      expect(host.querySelector('[aria-label="Fleet summary"]')).toBeNull();
+      expect(host.querySelector('[aria-label="Quick actions"]')).toBeNull();
+      expect(host.textContent).not.toContain("Client organizations");
+    },
+  );
 
   it("explains an unavailable organization list instead of saying there are none", async () => {
     server(null);
@@ -150,6 +132,8 @@ describe("fleet area layout: one place per task, the Overview only reads", () =>
     ["/app/fleet/vehicles", "Vehicles"],
     ["/app/fleet/tickets", "Maintenance"],
     ["/app/fleet/organizations", "Organizations"],
+    ["/app/fleet/allocation", "Allocation"],
+    ["/app/fleet/hubs", "Hubs"],
     ["/app/fleet/people", "People"],
   ];
   const ok = () =>
@@ -188,21 +172,19 @@ describe("fleet area layout: one place per task, the Overview only reads", () =>
       "Relocate a vehicle": ["Maintenance"],
       "Open a ticket": ["Maintenance"],
       "Create organization": ["Organizations"],
-      "Allocate vehicles to an organization": ["Organizations"],
-      "Register a hub": ["Organizations"],
+      "Allocate vehicles to an organization": ["Allocation"],
+      "Register a hub": ["Hubs"],
       "Invite a user": ["People"],
       "Find a person": ["People"],
     });
   });
 
-  it("reaches the maintenance tickets from a quick action of the Overview", async () => {
+  it("reaches the maintenance tickets from the link of the Overview's ticket panel", async () => {
     ok();
-    const go = vi.fn();
-    await render("/app/fleet", go);
-    const action = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Quick actions"] button')].find(
-      (b) => b.textContent === "Maintenance tickets",
+    await render("/app/fleet");
+    const link = [...host.querySelectorAll<HTMLAnchorElement>("main a, .workspace-main a")].find(
+      (a) => a.textContent === "View the ticket list",
     )!;
-    await act(async () => action.click());
-    expect(go).toHaveBeenCalledWith("/app/fleet/tickets");
+    expect(link.getAttribute("href")).toBe("/app/fleet/tickets");
   });
 });

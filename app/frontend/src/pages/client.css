@@ -1,0 +1,205 @@
+/* Client Manager area (WW-302). Page-level layout only; the shared components keep their own styles. */
+.client-page {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+.client-page > .panel {
+  margin: 0;
+}
+
+/* Period picker: the select and the days it covers on one line, beside the heading. */
+.period-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+}
+.period-bar label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+}
+.period-bar p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.custom-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2) var(--s3);
+  margin: 0 0 var(--s3);
+}
+.custom-period > label {
+  margin: 0;
+}
+.panel-head:has(.period-bar) {
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+}
+
+/* KPIs: one strip divided by hairlines (the .stats pattern), figures first. */
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+.kpi-strip > li {
+  padding: var(--s3) var(--s4);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  margin: 0 -1px -1px 0;
+  min-width: 0;
+}
+.kpi-strip h3 {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.kpi-strip .kpi-value {
+  margin: var(--s1) 0;
+  font-size: 1.6rem;
+  line-height: 1.2;
+}
+.kpi-strip p {
+  margin: 0;
+  font-size: 0.8rem;
+}
+.kpi-strip p[role="status"] {
+  font-size: 0.9rem;
+}
+
+/* Department usage: the quota table first; the period's history beside it from a laptop up. */
+.usage-grid {
+  display: grid;
+  gap: var(--s5);
+  min-width: 0;
+}
+.usage-grid > div {
+  min-width: 0;
+}
+.subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s1) var(--s4);
+  margin-bottom: var(--s2);
+}
+.subhead h3,
+.subhead p {
+  margin: 0;
+}
+.usage progress {
+  width: 6rem;
+  vertical-align: middle;
+}
+@media (min-width: 1200px) {
+  .usage-grid {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+/* Departments: names as a compact wrapped list above the create form. */
+.panel.departments ul.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0 0 var(--s3);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  list-style: none;
+}
+.panel.departments ul.chip-list > li {
+  margin: 0;
+  padding: 0.25rem var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-2);
+}
+.panel.departments form[aria-label="Create a department"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2) var(--s3);
+}
+.panel.departments form[aria-label="Create a department"] > label {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+  margin: 0;
+}
+.panel.departments form[aria-label="Create a department"] > [role] {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+/* Per department: its quota and its vehicle types side by side, one divider between departments. */
+.dept-edit {
+  display: grid;
+  gap: 0 var(--s5);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+  margin-top: var(--s3);
+}
+.dept-edit > form.inline {
+  border-top: 0;
+  padding-top: 0;
+  margin-bottom: var(--s3);
+}
+.dept-edit > form.inline > fieldset {
+  flex: 1 1 auto;
+}
+@media (min-width: 900px) {
+  .dept-edit {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+  }
+}
+
+/* Hub rule capacity: one line per hub, no divider stack. */
+.hub-rules form.inline:last-child {
+  margin-bottom: 0;
+}
+
+/* Invite: name, e-mail and the button on one line above the list. */
+.client-page > form[aria-label="Invite a user"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2) var(--s3);
+}
+.client-page > form[aria-label="Invite a user"] > h2 {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.client-page > form[aria-label="Invite a user"] > label {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+  margin: 0;
+}
+.client-page > form[aria-label="Invite a user"] > :not(h2):not(label):not(button) {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+/* A phone: the usage tables fit the width instead of scrolling for one column. */
+@media (max-width: 520px) {
+  .usage .table th,
+  .usage .table td {
+    padding-inline: var(--s2);
+    letter-spacing: 0;
+  }
+  .usage progress {
+    width: 4rem;
+  }
+}

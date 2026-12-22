@@ -195,7 +195,11 @@ describe("the fleet manager's role search", () => {
     await click(button(host, "Find"));
     expect(calls.map((c) => c.url)).toContain("/api/v1/role-targets?query=marta&page=0&size=20");
     expect(host.querySelector("form[aria-label='Roles of Marta Oliveira']")).not.toBeNull();
-    expect([...host.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Find", "Save roles"]);
+    // The search field's Info icon has no text; the text buttons are the ones an account offers.
+    expect([...host.querySelectorAll("button")].map((b) => b.textContent).filter(Boolean)).toEqual([
+      "Find",
+      "Save roles",
+    ]);
   });
 });
 

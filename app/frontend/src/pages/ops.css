@@ -1,0 +1,358 @@
+/* Operations areas (administration, field service, fleet): layout built on the shared tokens and classes of styles.css. */
+
+/* ---- field service: the technician's queue, phone first ---------------------------------------------------------- */
+.tech-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  margin-bottom: var(--s3);
+}
+.tech-toolbar label.check {
+  min-height: 44px;
+  margin: 0;
+}
+.tech-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.tech-summary strong {
+  color: var(--ink);
+  font-size: 1rem;
+}
+.tech-summary .late,
+.tech-summary .late strong {
+  color: var(--danger);
+}
+.tech-tickets > [role="status"],
+.tech-tickets > [role="alert"] {
+  margin: 0 0 var(--s3);
+}
+.tech-tickets .ticket-cards {
+  margin: 0;
+}
+.tech-tickets .ticket-cards > li {
+  padding: var(--s4);
+  border-left: 4px solid var(--line-strong);
+}
+.tech-tickets .ticket-cards > li.urgent {
+  border-left-color: var(--warn);
+}
+.tech-tickets .ticket-cards > li.overdue {
+  border-left-color: var(--danger);
+  background: var(--surface);
+  box-shadow: none;
+}
+.tk-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.tk-head p {
+  margin: 0;
+}
+.tk-head .ticket-title {
+  font-size: 1.125rem;
+}
+.tk-time {
+  flex: none;
+  text-align: right;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.overdue .tk-time {
+  color: var(--danger);
+}
+.urgent .tk-time {
+  color: var(--warn);
+}
+.tech-tickets .badges {
+  margin: var(--s2) 0;
+}
+.tk-where {
+  color: var(--muted);
+}
+.tech-tickets .card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+@media (max-width: 520px) {
+  .tech-tickets .card-actions > button:first-child:not(:last-child) {
+    flex: 1 1 60%;
+  }
+  .tk-head {
+    flex-direction: column;
+    gap: var(--s1);
+  }
+  .tk-time {
+    text-align: left;
+  }
+}
+
+/* ---- administration ---------------------------------------------------------------------------------------------- */
+/* The invitation is the page's main action: one compact row above the list instead of a tall stacked form. */
+.ops-invite > form.panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: var(--s3) var(--s4);
+  align-items: end;
+}
+.ops-invite > form.panel > h2,
+.ops-invite > form.panel > [role] {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.ops-invite > form.panel > label {
+  margin: 0;
+}
+.ops-invite > form.panel > button {
+  justify-self: start;
+}
+/* The search is a toolbar, the account's actions one aligned cluster. */
+.ops-accounts form[aria-label="Search accounts"],
+.ops-accounts form[aria-label="Find a person"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+.ops-accounts form[aria-label="Search accounts"] label,
+.ops-accounts form[aria-label="Find a person"] label,
+.ops-accounts form[aria-label="Find a person"] .field {
+  margin: 0;
+  flex: 1 1 14rem;
+  max-width: 22rem;
+}
+.ops-accounts td.stack-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.ops-accounts td.stack-actions form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.ops-accounts td.stack-actions form label {
+  margin: 0;
+  white-space: nowrap;
+}
+.ops-accounts td.stack-actions [role="alertdialog"],
+.ops-accounts td.stack-actions p[role] {
+  flex: 1 1 100%;
+  margin: 0;
+}
+@media (min-width: 900px) {
+  .ops-accounts td.stack-actions > div,
+  .ops-accounts td.stack-actions form {
+    flex-wrap: nowrap;
+  }
+}
+@media (min-width: 521px) {
+  .ops-accounts td.stack-actions > div {
+    justify-content: flex-end;
+  }
+  .ops-accounts td.stack-actions button {
+    white-space: nowrap;
+  }
+}
+
+/* ---- fleet overview: attention first, then the fleet under one pair of filters ----------------------------------- */
+.head-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  min-width: 0;
+}
+.head-title h2 {
+  margin: 0;
+}
+.panel-head:first-child {
+  margin-bottom: var(--s3);
+}
+.period-field {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  white-space: nowrap;
+}
+.period-field select {
+  width: auto;
+  min-width: 9rem;
+}
+.ops-overview {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+  /* Each panel keeps its own height, so a short one has no blank space. */
+  align-items: start;
+}
+.ops-overview > * {
+  min-width: 0;
+  margin: 0;
+}
+@media (min-width: 1100px) {
+  .ops-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ops-overview > .ops-filters,
+  .ops-overview > .technical-metrics {
+    grid-column: 1 / -1;
+  }
+}
+/* The filters are the page's toolbar, not a panel of their own. */
+.ops-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s3) var(--s4);
+  padding-bottom: var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+.ops-filters label {
+  margin: 0;
+  flex: 0 1 16rem;
+  min-width: min(100%, 11rem);
+}
+.ops-filters .refresh-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-left: auto;
+}
+/* Figures sit on the panel itself, separated by hairlines: no tinted box inside a box. */
+.ops-overview .stats {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  margin: 0 0 var(--s2);
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+}
+.ops-overview .stats > div {
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-left: 1px solid var(--line);
+  margin: 0;
+}
+.ops-overview .stats > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.ops-overview .stats dd {
+  font-size: 1.5rem;
+}
+.ops-overview .technical-metrics .stats dd {
+  font-size: 1.125rem;
+}
+.ops-overview .dashboard h3,
+.ops-overview .dashboard h3:first-of-type {
+  margin: var(--s4) 0 var(--s1);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ops-overview .dashboard h3:first-of-type {
+  margin-top: 0;
+}
+.stat-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0 var(--s5);
+}
+.ops-overview .alert-rows h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+@media (max-width: 520px) {
+  .ops-overview .stats > div:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .ops-filters .refresh-bar {
+    margin-left: 0;
+  }
+}
+/* Alerts are rows with their action on the right, not a grid of cards. */
+.alert-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.alert-rows > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.alert-rows p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+/* ---- fleet: allocation, hubs, maintenance ------------------------------------------------------------------------ */
+.ops-allocation {
+  display: grid;
+  gap: var(--s4);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .ops-allocation {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+.capacity-forms h3 {
+  margin: var(--s4) 0 var(--s2);
+}
+.capacity-forms > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+  gap: 0 var(--s6);
+}
+.capacity-forms form.inline {
+  margin: 0 0 var(--s3);
+  padding-top: 0;
+  border-top: 0;
+}
+.ops-forms .label-row label {
+  margin: 0;
+}
+
+/* Three metrics do not fit two to a row on a phone: one per row, so "Unavailable" is never cut mid-word. */
+@media (max-width: 520px) {
+  .technical-metrics .stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .technical-metrics .stats dd {
+    overflow-wrap: normal;
+  }
+  .ops-overview .technical-metrics .stats > div,
+  .ops-overview .technical-metrics .stats > div:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}

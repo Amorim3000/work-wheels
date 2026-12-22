@@ -79,20 +79,25 @@ export function BusinessKpisPanel() {
   };
 
   return (
-    <section className="panel" aria-labelledby="business-kpis-title">
-      <h2 id="business-kpis-title">Business KPIs</h2>
-      <label>
-        Period
-        <select value={preset} onChange={(e) => choose(e.target.value as Preset)}>
-          {PRESETS.map(([value, text]) => (
-            <option key={value} value={value}>
-              {text}
-            </option>
-          ))}
-        </select>
-      </label>
+    <section className="panel kpis" aria-labelledby="business-kpis-title">
+      <div className="panel-head">
+        <h2 id="business-kpis-title">Business KPIs</h2>
+        <div className="period-bar">
+          <label>
+            Period
+            <select value={preset} onChange={(e) => choose(e.target.value as Preset)}>
+              {PRESETS.map(([value, text]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>{periodText(range)}</p>
+        </div>
+      </div>
       {preset === "CUSTOM" && (
-        <form onSubmit={apply} aria-label="Custom KPI period">
+        <form onSubmit={apply} aria-label="Custom KPI period" className="custom-period">
           <label>
             First day
             <input type="date" value={first} onChange={(e) => setFirst(e.target.value)} required />
@@ -104,7 +109,6 @@ export function BusinessKpisPanel() {
           <button>Show period</button>
         </form>
       )}
-      <p>{periodText(range)}</p>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -112,10 +116,10 @@ export function BusinessKpisPanel() {
       )}
       {!error && !shown && <p className="muted">Loading…</p>}
       {shown && (
-        <ul className="ticket-cards" aria-label="Business KPIs for the period">
+        <ul className="kpi-strip" aria-label="Business KPIs for the period">
           <Tile title="Utilization" name="utilization" kpi={shown.utilization} />
           <Tile title="Availability" name="availability" kpi={shown.availability}>
-            <p>{targetText(shown.availability)}</p>
+            <p className="muted">{targetText(shown.availability)}</p>
           </Tile>
           <Tile title="Uses per active vehicle per day" name="uses" kpi={shown.usesPerVehicleDay} />
           <Tile title="Mean time to repair" name="repair" kpi={shown.meanTimeToRepair} />

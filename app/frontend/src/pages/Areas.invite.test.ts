@@ -3,7 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "../auth/session";
 import { NavContext } from "../nav";
-import { AdminArea, ClientArea, FleetArea } from "./Areas";
+import { FleetArea } from "./Areas";
+import { ClientArea } from "./ClientArea";
+import { AdminArea } from "./AdminArea";
 // REQ_WW-85 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,6 +23,13 @@ const cases: [string[], keyof typeof areas, string[]][] = [
   [["CLIENT_MANAGER"], "client", ["EMPLOYEE"]],
   [["CLIENT_MANAGER", "EMPLOYEE"], "client", ["EMPLOYEE"]],
 ];
+
+/** Where each area shows its invitation form. */
+const formPath: Record<keyof typeof areas, string> = {
+  admin: "/app/admin",
+  fleet: "/app/fleet/people",
+  client: "/app/client/members",
+};
 
 const clinic = { id: "o1", name: "Clinic", kind: "CLIENT", defaultDepartmentId: "d1" };
 
@@ -46,7 +55,7 @@ function server(roles: string[]) {
 }
 
 const roots: Root[] = [];
-async function render(area: ComponentType) {
+async function render(area: ComponentType, path = "/app/fleet/people") {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -55,7 +64,7 @@ async function render(area: ComponentType) {
     root.render(
       createElement(
         NavContext.Provider,
-        { value: { path: "/app/fleet/people", go: () => {} } },
+        { value: { path, go: () => {} } },
         createElement(SessionProvider, null, createElement(area)),
       ),
     ),
@@ -101,7 +110,7 @@ afterEach(() => {
 describe("the roles a person can invite", () => {
   it.each(cases)("%j in the %s area: %j", async (roles, area, expected) => {
     const invited = server(roles.map((r) => `ROLE_${r}`));
-    const host = await render(areas[area]);
+    const host = await render(areas[area], formPath[area]);
     expect(await inviteWithEveryOfferedRole(host, invited)).toEqual(expected);
     // Only the fields of the contract: the backend refuses anything else (400).
     for (const body of invited)
@@ -112,7 +121,8 @@ describe("the roles a person can invite", () => {
     "%j gets no form at all, whatever the area",
     async (roles) => {
       server(roles.map((r) => `ROLE_${r}`));
-      for (const area of Object.values(areas)) expect(form(await render(area))).toBeNull();
+      for (const [name, area] of Object.entries(areas))
+        expect(form(await render(area, formPath[name as keyof typeof areas]))).toBeNull();
     },
   );
 });

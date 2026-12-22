@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { asBearer, personaSession, signInAs } from './support/app';
+import { asBearer, filterList, personaSession, signInAs } from './support/app';
 // REQ_WW-116 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-116 UI contract (specs/WW-116-maintenance-tickets/spec.md, US3; plan.md Frontend). The tickets are the Maintenance section of
@@ -38,6 +38,7 @@ test('a fleet manager opens a ticket, sees it in the list with its deadline, and
   await openTicket(page, vehicleId, { priority: 'P1', category: 'BRAKES', blocking: true, description: 'Rear brake squeals' });
   await expect(panel(page).getByRole('status').filter({ hasText: 'Ticket opened' })).toBeVisible();
 
+  await filterList(page, 'Filter by vehicle', identifier);
   const row = panel(page).getByRole('table', { name: 'Open tickets' }).getByRole('row').filter({ hasText: identifier });
   await expect(row).toHaveCount(1);
   await expect(row.getByRole('cell', { name: 'P1 Blocking', exact: true })).toBeVisible();
@@ -71,6 +72,7 @@ test('a second ticket for the same vehicle and category shows the existing ticke
   await openTicket(page, vehicleId, { priority: 'P3', category: 'MOTOR', blocking: false, description: 'Same fault again' });
 
   await expect(panel(page).getByRole('status').filter({ hasText: 'already has an open ticket' })).toBeVisible();
+  await filterList(page, 'Filter by vehicle', identifier);
   await expect(panel(page).getByRole('table', { name: 'Open tickets' }).getByRole('row').filter({ hasText: identifier })).toHaveCount(1);
   await manager.context.close();
 });
@@ -84,6 +86,7 @@ test('a stricter second request raises the existing ticket instead of adding one
 
   await openTicket(page, vehicleId, { priority: 'P3', category: 'BRAKES', blocking: false, description: 'Brakes feel soft' });
   await expect(panel(page).getByRole('status').filter({ hasText: 'Ticket opened' })).toBeVisible();
+  await filterList(page, 'Filter by vehicle', identifier);
   const row = panel(page).getByRole('table', { name: 'Open tickets' }).getByRole('row').filter({ hasText: identifier });
   await expect(row.getByRole('cell', { name: 'P3', exact: true })).toBeVisible();
 
@@ -134,6 +137,9 @@ test('invalid input is explained next to the field and nothing is created', asyn
   await openTicket(page, vehicleId, { priority: 'P1', category: 'BRAKES', blocking: true, description: '   ' });
 
   await expect(panel(page).getByRole('alert').filter({ hasText: /description/i })).toBeVisible();
+  // WW-302: an empty list has no table and no filter; otherwise the filter searches every page.
+  const filter = panel(page).getByLabel('Filter by vehicle');
+  if (await filter.count()) await filter.fill(identifier);
   await expect(panel(page).getByRole('table', { name: 'Open tickets' }).getByRole('row').filter({ hasText: identifier })).toHaveCount(0);
   await manager.context.close();
 });

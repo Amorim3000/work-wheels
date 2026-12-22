@@ -22,10 +22,15 @@ export async function signInAs(page: Page, role: RoleName) {
   await expect(page.getByTestId('who')).toHaveText(PERSONAS[role].name);
 }
 
+/** WW-302: long lists are paged in the browser; a test finds its row by typing it in the list's filter, as a person would. */
+export async function filterList(page: Page, label: 'Filter by identifier' | 'Filter by vehicle' | 'Filter by name or e-mail', text: string) {
+  await page.getByRole('main').getByLabel(label).fill(text);
+}
+
 /** The account details are their own page, opened from the person's name in the bar. */
 export async function openAccount(page: Page) {
   await page.getByTestId('who').click();
-  await page.getByRole('link', { name: 'Account' }).click();
+  await page.getByRole('link', { name: 'Account', exact: true }).click(); // not the admin's "Accounts" page
   await expect(page).toHaveURL(/\/app\/account$/);
 }
 

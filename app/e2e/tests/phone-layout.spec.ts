@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { asBearer, personaSession, signInAs } from './support/app';
+import { asBearer, filterList, personaSession, signInAs } from './support/app';
 import { PERSONAS, type RoleName } from './support/env';
 
 // WW-241 (F-02 of EXP-I5-MAINT-02), WW-242 (O-01) and WW-243 (O-02): the areas on a 360 px phone. Found in the exploratory
 // session and reproduced by Nuno Costa on 2026-12-18. Layout only; the screens' behaviour is covered by their own specs.
 const PHONE = { width: 360, height: 740 };
-const FLEET_SECTIONS = ['Overview', 'Vehicles', 'Maintenance', 'Organizations', 'People'];
+const FLEET_SECTIONS = ['Overview', 'Vehicles', 'Maintenance', 'Organizations', 'Allocation', 'Hubs', 'People'];
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 const overflow = (page: Page) =>
@@ -27,7 +27,7 @@ async function vehicleWithTicket(request: any, token: string) {
 
 // WW-247: the allocation panel's actions share one row (when the width allows) and the note never sits under them.
 async function allocationPanelIsTidy(page: Page, oneRow: boolean) {
-  await page.goto('/app/fleet/organizations');
+  await page.goto('/app/fleet/allocation');
   const panel = page.getByRole('region', { name: 'Allocate vehicles' });
   const picker = panel.getByLabel('Client organization');
   await picker.selectOption({ index: 1 });
@@ -94,6 +94,23 @@ test.describe('on a 360 px phone', () => {
     });
   }
 
+  // WW-302: the areas are now several pages each; every page fits, not only the landing one.
+  for (const [role, pages] of [
+    ['EMPLOYEE', ['/app/employee/book', '/app/employee/trips', '/app/employee/history', '/app/employee/report']],
+    ['CLIENT_MANAGER', ['/app/client/departments', '/app/client/members', '/app/client/rules', '/app/client/vehicles', '/app/client/metrics']],
+    ['ADMIN', ['/app/admin/health']],
+  ] as [RoleName, string[]][]) {
+    test(`WW-302: every page of the ${role.toLowerCase().replace('_', ' ')} area fits the screen`, async ({ page }) => {
+      await signInAs(page, role);
+      for (const path of pages) {
+        await page.goto(path);
+        await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+        await page.waitForLoadState('networkidle');
+        expect(await overflow(page), path).toBeLessThanOrEqual(0);
+      }
+    });
+  }
+
   test('WW-243 AC1, AC2, AC4: each vehicle and each ticket is one labelled card, still a table for screen readers', async ({ browser, page, request }) => {
     const manager = await personaSession(browser, 'FLEET_MANAGER');
     const identifier = await vehicleWithTicket(request, manager.token);
@@ -101,6 +118,7 @@ test.describe('on a 360 px phone', () => {
     await signInAs(page, 'FLEET_MANAGER');
 
     await page.goto('/app/fleet/vehicles');
+    await filterList(page, 'Filter by identifier', identifier);
     const row = page.getByRole('main').getByRole('row').filter({ hasText: identifier });
     await expect(row).toHaveCount(1);
     const card = (await row.boundingBox())!;
@@ -120,6 +138,7 @@ test.describe('on a 360 px phone', () => {
     expect((await new AxeBuilder({ page }).include('main').withTags(TAGS).analyze()).violations).toEqual([]);
 
     await page.goto('/app/fleet/tickets');
+    await filterList(page, 'Filter by vehicle', identifier);
     const ticket = page.getByRole('table', { name: 'Open tickets' }).getByRole('row').filter({ hasText: identifier });
     await expect(ticket).toHaveCount(1);
     const box = (await ticket.boundingBox())!;
@@ -144,6 +163,7 @@ test.describe('on a desktop', () => {
     await manager.context.close();
     await signInAs(page, 'FLEET_MANAGER');
     await page.goto('/app/fleet/vehicles');
+    await filterList(page, 'Filter by identifier', identifier);
 
     await expect(page.getByRole('main').getByRole('columnheader', { name: 'Model' })).toBeVisible();
     const row = page.getByRole('main').getByRole('row').filter({ hasText: identifier });
@@ -182,6 +202,8 @@ test.describe('on a desktop', () => {
       // Retire is offered only to available or in-maintenance vehicles; a reserved one (left by other specs) has no Retire.
       ['Deactivate', rows.filter({ has: page.getByRole('button', { name: /^Deactivate / }) }).filter({ has: page.getByRole('button', { name: /^Retire / }) }).first()],
     ] as const) {
+      // WW-302: the new inactive vehicle is found through the filter; the synthetic rows are on the first page.
+      await filterList(page, 'Filter by identifier', what === 'Activate' ? inactive : '');
       await expect(row, `a row with ${what}`).toBeVisible();
       const buttons = await row.getByRole('button').all();
       expect(buttons.length, `Edit, ${what} and Retire`).toBeGreaterThanOrEqual(3);
@@ -203,6 +225,7 @@ test.describe('on a small laptop', () => {
     await manager.context.close();
     await signInAs(page, 'FLEET_MANAGER');
     await page.goto('/app/fleet/vehicles');
+    await filterList(page, 'Filter by identifier', identifier);
     const wrap = page.getByRole('main').locator('.table-wrap').filter({ hasText: identifier });
     await expect(wrap).toBeVisible();
     expect(await wrap.evaluate((d) => d.scrollWidth - d.clientWidth), 'the table does not scroll sideways').toBeLessThanOrEqual(0);
@@ -226,7 +249,7 @@ test.describe('between a phone and a tablet', () => {
       await manager.context.close();
       await page.setViewportSize({ width, height: 900 });
       await signInAs(page, 'FLEET_MANAGER');
-      for (const section of ['vehicles', 'maintenance', 'organizations', 'people']) {
+      for (const section of ['vehicles', 'tickets', 'organizations', 'allocation', 'hubs', 'people']) {
         await page.goto(`/app/fleet/${section}`);
         await page.waitForLoadState('networkidle');
         await expect(page.getByRole('main')).toBeVisible();

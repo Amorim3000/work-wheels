@@ -8,7 +8,7 @@ import { env, FLEET_MANAGER_ADMIN } from './support/env';
 
 test('the administrator sees the platform health in the administration area', async ({ page }) => {
   await signInAs(page, 'ADMIN');
-  await page.goto('/app/admin');
+  await page.goto('/app/admin/health');
   const panel = page.getByRole('region', { name: 'Technical metrics' });
   await expect(panel).toContainText('Platform health: Up');
   const scan = await new AxeBuilder({ page }).include('[aria-label="Technical metrics"]').analyze();
@@ -18,7 +18,7 @@ test('the administrator sees the platform health in the administration area', as
 test('a fleet manager who is also administrator sees it there too', async ({ page }) => {
   await signIn(page, FLEET_MANAGER_ADMIN.username, env.password);
   await expect(page.getByTestId('who')).toHaveText(FLEET_MANAGER_ADMIN.name);
-  await page.goto('/app/admin');
+  await page.goto('/app/admin/health');
   await expect(page.getByRole('region', { name: 'Technical metrics' })).toContainText('Platform health: Up');
 });
 

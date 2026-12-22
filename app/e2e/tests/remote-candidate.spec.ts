@@ -100,8 +100,10 @@ test.describe('Deployed candidate journey (WW-131, opt-in)', () => {
     page.on('framenavigated', (frame) => {
       try {
         const path = new URL(frame.url()).pathname;
-        if (frame === page.mainFrame() && /^\/(login|if\/flow\/[^/]+|app\/.+)\/?$/.test(path)) {
-          screens.add(path);
+        // SLO8 counted as WW-30 FR-020 (RQ-24): from the first authenticated view; the identity-provider sign-in is
+        // not counted (WW-302, approved by the author 2026-12-21, pending QA confirmation in PR #197).
+        if (frame === page.mainFrame() && /^\/app\/.+?\/?$/.test(path)) {
+          screens.add(path.replace(/\/+$/, ''));
         }
       } catch {
         // ignore non-HTTP frames such as about:blank
@@ -116,13 +118,15 @@ test.describe('Deployed candidate journey (WW-131, opt-in)', () => {
     await page.getByRole('button', { name: /continue|sign in/i }).click();
     await expect(page.getByTestId('who')).toBeVisible({ timeout: 30_000 });
 
-    const searchPanel = page.getByRole('region', { name: 'Search available vehicles' });
-    const bookingPanel = page.getByRole('region', { name: 'Bookings' });
+    // WW-302: one booking form (/app/employee/book); availability is its secondary check; trips are their own page.
+    await page.getByRole('link', { name: 'Book a vehicle' }).first().click();
+    const bookingPanel = page.getByRole('form', { name: 'Book a vehicle' });
+    const searchPanel = page.getByRole('region', { name: 'Availability' });
     const tripsPanel = page.getByRole('region', { name: 'Trips' });
-    await expect(searchPanel).toBeVisible({ timeout: 30_000 });
+    await expect(bookingPanel).toBeVisible({ timeout: 30_000 });
 
     // 2. Search availability using the first hub offered to this synthetic employee (or WW_REMOTE_HUB).
-    const hubSelect = searchPanel.getByLabel('Hub');
+    const hubSelect = bookingPanel.getByLabel('Hub');
     const ownHubIds = await hubSelect.locator('option').evaluateAll((opts) =>
       opts.map((o) => (o as HTMLOptionElement).value.trim()).filter(Boolean),
     );
@@ -133,17 +137,21 @@ test.describe('Deployed candidate journey (WW-131, opt-in)', () => {
     const startDate = new Date(Date.now() + 48 * 3600_000);
     startDate.setUTCSeconds(0, 0);
     const startIso = startDate.toISOString().replace('.000Z', 'Z');
-    await searchPanel.getByLabel('Start').fill(startIso);
-    await searchPanel.getByLabel('Duration (minutes)').fill('45');
-    await searchPanel.getByRole('button', { name: 'Search', exact: true }).click();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    await bookingPanel.getByRole('radio', { name: 'Scheduled' }).check();
+    await bookingPanel
+      .getByRole('textbox', { name: /^Date/ })
+      .fill(`${pad(startDate.getDate())}/${pad(startDate.getMonth() + 1)}/${startDate.getFullYear()}`);
+    await bookingPanel.getByRole('textbox', { name: /^Time/ }).fill(`${pad(startDate.getHours())}:${pad(startDate.getMinutes())}`);
+    await bookingPanel.getByLabel('Duration (minutes)').fill('45');
+    await bookingPanel.getByRole('button', { name: 'Check availability' }).click();
     await expect(searchPanel.getByRole('heading', { name: /\d+ vehicles? available/i })).toBeVisible({
       timeout: 15_000,
     });
 
     // 3. Confirm booking and measure SLO8 AT confirmation (<= 3 screens).
-    await searchPanel.getByRole('button', { name: 'Continue to booking' }).click();
     await bookingPanel.getByRole('button', { name: 'Confirm booking' }).click();
-    const confirmation = bookingPanel.getByRole('status');
+    const confirmation = page.getByRole('status').filter({ hasText: 'Booking confirmed' });
     await expect(confirmation).toHaveText(/^Booking confirmed on \S+ \(CONFIRMED\)\.$/, { timeout: 15_000 });
     const confirmationText = (await confirmation.textContent())!;
     test.info().annotations.push({ type: 'SLO8 screens', description: [...screens].join(' -> ') });
@@ -152,6 +160,7 @@ test.describe('Deployed candidate journey (WW-131, opt-in)', () => {
 
     // 4. Optional real trip start/return (immediate use at a valid hub; never mocks payments or mutates DB).
     if (process.env.WW_REMOTE_SKIP_TRIP !== '1') {
+      await page.getByRole('link', { name: 'Trips', exact: true }).click();
       const startNow = tripsPanel.getByRole('button', { name: 'Start immediate use' });
       await expect(startNow).toBeVisible({ timeout: 10_000 });
       await startNow.click();

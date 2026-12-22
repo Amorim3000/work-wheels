@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { ListFilter, Pager, usePagedList } from "./paging";
 import { api, ApiError } from "../api";
 import { useBusy } from "../useBusy";
 
@@ -61,13 +62,27 @@ function Message({ result }: { result: Result | null }) {
 
 const label = (m: Member) => m.name ?? m.email ?? m.subject;
 
-export function DepartmentsPanel({ onChanged }: { onChanged?: () => void }) {
+/** `part` picks the departments list (with its create form), the members list, or both (the default). */
+export function DepartmentsPanel({
+  onChanged,
+  part = "both",
+}: {
+  onChanged?: () => void;
+  part?: "departments" | "members" | "both";
+}) {
   const [departments, setDepartments] = useState<Department[] | null>(null);
   const [members, setMembers] = useState<Member[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // WW-302: a large organization's members are shown 25 at a time; the filter also matches the account id.
+  const list = usePagedList(members ?? [], (m) => `${label(m)} ${m.email ?? ""} ${m.subject}`);
 
   const reload = () => {
-    Promise.all([api<Department[]>("/api/v1/departments"), api<Member[]>("/api/v1/memberships")])
+    // The departments page needs no member list, and the departments of a members page only fill the placement menus.
+    const noMembers = Promise.resolve<Member[]>([]);
+    Promise.all([
+      api<Department[]>("/api/v1/departments"),
+      part === "departments" ? noMembers : api<Member[]>("/api/v1/memberships"),
+    ])
       .then(([d, m]) => {
         setDepartments(d);
         setMembers(m);
@@ -83,54 +98,96 @@ export function DepartmentsPanel({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <>
-      <section className="panel" aria-label="Departments">
-        <h2>Departments</h2>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        {!departments && !error && <p className="muted">Loading departments…</p>}
-        <ul>
-          {departments?.map((d) => (
-            <li key={d.id}>
-              {d.name} {d.isDefault && <span className="muted">(default)</span>}
-            </li>
-          ))}
-        </ul>
-        <CreateDepartment onCreated={saved} />
-      </section>
-      <section className="panel members" aria-label="Members">
-        <h2>Members</h2>
-        {!members && !error && <p className="muted">Loading members…</p>}
-        {/* Five columns with a form in each row are wider than a phone; scroll inside the panel like the other tables. */}
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">E-mail</th>
-                <th scope="col">Roles</th>
-                <th scope="col">Status</th>
-                <th scope="col">Department and employee role</th>
-              </tr>
-            </thead>
-            <tbody>
-              {members?.map((m) => (
-                <tr key={m.subject}>
-                  <th scope="row">{label(m)}</th>
-                  <td>{m.email ?? ""}</td>
-                  <td>{m.roles.join(", ")}</td>
-                  <td>{m.status.toLowerCase()}</td>
-                  <td>
-                    <Placement member={m} departments={departments ?? []} onSaved={saved} />
-                  </td>
+      {part !== "members" && (
+        <section className="panel departments" aria-label="Departments">
+          <h2>Departments</h2>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          {!departments && !error && <p className="muted">Loading departments…</p>}
+          <ul className="chip-list">
+            {departments?.map((d) => (
+              <li key={d.id}>
+                {d.name} {d.isDefault && <span className="muted">(default)</span>}
+              </li>
+            ))}
+          </ul>
+          <CreateDepartment onCreated={saved} />
+        </section>
+      )}
+      {part !== "departments" && (
+        <section className="panel members" aria-label="Members">
+          <h2 className={part === "members" ? "sr-only" : undefined}>Members</h2>
+          {part === "members" && error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          {!members && !error && <p className="muted">Loading members…</p>}
+          {members && members.length > 0 && (
+            <ListFilter label="Filter by name or e-mail" value={list.query} onChange={list.setQuery} />
+          )}
+          {members && members.length > 0 && list.matching === 0 && (
+            <p className="muted">No member matches this name or e-mail.</p>
+          )}
+          {/* Five columns with a form in each row are wider than a phone: below 520 px each member is a labelled card
+            (WW-302, the .stack-table pattern of WW-243); the explicit roles keep the table semantics display:block drops. */}
+          <div className="table-wrap">
+            <table className="stack-table" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">
+                    Name
+                  </th>
+                  <th scope="col" role="columnheader">
+                    E-mail
+                  </th>
+                  <th scope="col" role="columnheader">
+                    Roles
+                  </th>
+                  <th scope="col" role="columnheader">
+                    Status
+                  </th>
+                  <th scope="col" role="columnheader">
+                    Department and employee role
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              </thead>
+              <tbody role="rowgroup">
+                {list.rows.map((m) => (
+                  <tr key={m.subject} role="row">
+                    <th scope="row" role="rowheader" className="stack-title">
+                      {label(m)}
+                    </th>
+                    <td role="cell" data-label="E-mail">
+                      {m.email ?? ""}
+                    </td>
+                    <td role="cell" data-label="Roles">
+                      {m.roles.join(", ")}
+                    </td>
+                    <td role="cell" data-label="Status">
+                      {m.status.toLowerCase()}
+                    </td>
+                    <td role="cell" className="stack-actions">
+                      <Placement member={m} departments={departments ?? []} onSaved={saved} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pager
+            label="Member pages"
+            page={list.page}
+            pages={list.pages}
+            total={list.matching}
+            noun="members"
+            onChange={list.setPage}
+          />
+        </section>
+      )}
     </>
   );
 }

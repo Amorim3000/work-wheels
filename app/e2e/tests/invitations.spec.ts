@@ -22,6 +22,7 @@ test('a fleet manager invites a technician who activates the account and signs i
 
 test('a client manager invites an employee into their own organization through the UI', async ({ browser, page }) => {
   await signInAs(page, 'CLIENT_MANAGER');
+  await page.goto('/app/client/members');
   const email = uniqueEmail('employee');
   await page.getByRole('form', { name: 'Invite a user' }).getByLabel('Full name').fill('Ana Employee');
   await page.getByRole('form', { name: 'Invite a user' }).getByLabel('Email').fill(email);

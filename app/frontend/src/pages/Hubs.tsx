@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type FieldError } from "../api";
 import { useBusy } from "../useBusy";
+import { InfoTip } from "../InfoTip";
 
 /** One hub as the operator API returns it (WW-105, contracts/hubs-rest-api.md). */
 export interface Hub {
@@ -241,7 +242,12 @@ export function HubsPanel({ orgs, initialOrganizationId = "" }: { orgs: Org[]; i
   return (
     <>
       <section className="panel hubs" aria-labelledby="hubs-title">
-        <h2 id="hubs-title">Hubs</h2>
+        <h2 id="hubs-title">
+          <span className="label-row">
+            Hubs
+            <InfoTip label="About the hub capacity">Places in use against the effective capacity of each hub.</InfoTip>
+          </span>
+        </h2>
         {error && (
           <p role="alert" className="error">
             Hubs unavailable ({error})
@@ -249,9 +255,10 @@ export function HubsPanel({ orgs, initialOrganizationId = "" }: { orgs: Org[]; i
         )}
         {hubs && hubs.length === 0 && <p className="muted">No hubs registered yet.</p>}
         {hubs && hubs.length > 0 && (
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="group" aria-label="Hubs and their capacity">
+            {/* Scrolls sideways on a phone: focusable so a keyboard can scroll it (WCAG 2.1.1). */}
             <table>
-              <caption className="muted">Places in use against the effective capacity of each hub</caption>
+              <caption className="sr-only">Places in use against the effective capacity of each hub</caption>
               <thead>
                 <tr>
                   <th scope="col">Hub</th>
@@ -279,9 +286,16 @@ export function HubsPanel({ orgs, initialOrganizationId = "" }: { orgs: Org[]; i
             </table>
           </div>
         )}
-        {hubs?.map((h) => (
-          <CapacityForm key={h.id} hub={h} onSaved={load} />
-        ))}
+        {hubs && hubs.length > 0 && (
+          <div className="capacity-forms">
+            <h3>Change physical capacity</h3>
+            <div>
+              {hubs.map((h) => (
+                <CapacityForm key={h.id} hub={h} onSaved={load} />
+              ))}
+            </div>
+          </div>
+        )}
       </section>
       <RegisterHub orgs={orgs} onSaved={load} initialOrganizationId={initialOrganizationId} />
     </>
