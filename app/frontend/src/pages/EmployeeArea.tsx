@@ -5,6 +5,7 @@ import { FaultReportForm } from "./FaultReport";
 import { EmployeeOverview, TripHistory } from "./MyMobility";
 import { SectionedArea } from "./Sections";
 import { Trips } from "./Trips";
+import { TripNotices } from "./tripWarnings";
 import "./employee.css";
 
 const BASE = "/app/employee";
@@ -31,12 +32,47 @@ export function EmployeeArea() {
               </RouteLink>
             </div>
           ),
-          element: <EmployeeOverview />,
+          element: (
+            <>
+              <TripNotices reminderOnly />
+              <EmployeeOverview />
+            </>
+          ),
         },
-        { slug: "book", label: "Book a vehicle", icon: CalendarPlus, element: <BookVehicle /> },
+        {
+          slug: "book",
+          label: "Book a vehicle",
+          icon: CalendarPlus,
+          element: (
+            <>
+              <TripNotices />
+              <BookVehicle />
+            </>
+          ),
+        },
         { slug: "trips", label: "Trips", icon: Route, element: <Trips /> },
-        { slug: "history", label: "Trip history", icon: History, element: <TripHistory /> },
-        { slug: "report", label: "Report an issue", icon: TriangleAlert, element: <FaultReportForm /> },
+        {
+          slug: "history",
+          label: "Trip history",
+          icon: History,
+          element: (
+            <>
+              <TripNotices />
+              <TripHistory />
+            </>
+          ),
+        },
+        {
+          slug: "report",
+          label: "Report an issue",
+          icon: TriangleAlert,
+          element: (
+            <>
+              <TripNotices />
+              <FaultReportForm />
+            </>
+          ),
+        },
       ]}
     />
   );

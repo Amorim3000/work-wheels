@@ -3,15 +3,7 @@ import { ApiError, api } from "../api";
 import { InfoTip } from "../InfoTip";
 import { fromInstant, msUntilNextBoundary, startWindow } from "./bookingTime";
 import { vehicleTypeLabel } from "./mobilityFormat";
-import {
-  dismiss,
-  loadReminderState,
-  msUntilNextReminder,
-  observeTrip,
-  overtimeMinutes,
-  saveReminderState,
-  visibleReminder,
-} from "./overtimeReminder";
+import { localTime, TripWarnings, useActiveTrip, type Trip } from "./tripWarnings";
 
 interface Hub {
   id: string;
@@ -29,20 +21,6 @@ interface Booking {
   /** End of the start window (BR21); older answers may lack it. */
   noShowDeadline?: string | null;
 }
-interface TripWarning {
-  code: string;
-  at: string;
-  returnBy: string | null;
-}
-interface Trip {
-  id: string;
-  bookingId: string;
-  status: string;
-  vehicleIdentifier: string;
-  plannedEnd: string;
-  returnBy: string | null;
-  warnings: TripWarning[];
-}
 interface Alternative {
   hubId: string;
   name: string;
@@ -50,41 +28,21 @@ interface Alternative {
   distanceMeters: number;
 }
 
-const sessionStore = () => (typeof window === "undefined" ? undefined : window.sessionStorage);
-
-const localTime = (instant: string) =>
-  new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
-    new Date(instant),
-  );
-
 export function Trips() {
   const [hubs, setHubs] = useState<Hub[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [trip, setTrip] = useState<Trip | null>(null);
+  const { trip, applyTrip, reminder, dismissReminder } = useActiveTrip();
   const [hubId, setHubId] = useState("");
   const [alternatives, setAlternatives] = useState<Alternative[]>([]);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [reminder, setReminder] = useState(() => loadReminderState(sessionStore()));
   const [now, setNow] = useState(() => Date.now());
   // The booking whose start answered with an unknown outcome (e.g. PAYMENT_PENDING): its retry stays offered.
   const [pendingStart, setPendingStart] = useState<string | null>(null);
   // One key per request the employee means: repeating it resumes the same booking and deposit.
   const immediateKey = useRef<string | null>(null);
-
-  /** Every server read of the active trip goes through here, so reminders follow the same data. */
-  const applyTrip = useCallback((next: Trip | null) => {
-    setTrip(next);
-    setReminder((state) => observeTrip(state, next));
-  }, []);
-
-  const refreshTrip = useCallback(() => {
-    void api<Trip | null>("/api/v1/trips/active")
-      .then(applyTrip)
-      .catch(() => undefined);
-  }, [applyTrip]);
 
   const load = useCallback(async () => {
     try {
@@ -109,20 +67,6 @@ export function Trips() {
   useEffect(() => {
     void load();
   }, [load]);
-
-  useEffect(() => {
-    const timer = window.setInterval(refreshTrip, 30_000);
-    return () => window.clearInterval(timer);
-  }, [refreshTrip]);
-
-  // Re-read when the next 15-minute reminder is due rather than up to 30 seconds later.
-  useEffect(() => {
-    if (reminder.current === null) return;
-    const timer = window.setTimeout(refreshTrip, msUntilNextReminder(reminder.current, Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [reminder.current, refreshTrip]);
-
-  useEffect(() => saveReminderState(sessionStore(), reminder), [reminder]);
 
   // Start trip appears when a booking's window opens and goes when it closes, without a reload.
   useEffect(() => {
@@ -204,7 +148,6 @@ export function Trips() {
     }
   }
 
-  const shownReminder = trip ? visibleReminder(reminder) : null;
   const hubName = (id: string) => hubs.find((h) => h.id === id)?.name ?? "Unknown hub";
 
   return (
@@ -238,28 +181,7 @@ export function Trips() {
               </>
             )}
           </p>
-          {shownReminder && (
-            <div className="trip-warning overtime-reminder" role="alert">
-              <p>
-                {overtimeMinutes(shownReminder, trip.returnBy) === 0
-                  ? `Overtime has started: your return was due at ${trip.returnBy ? localTime(trip.returnBy) : localTime(trip.plannedEnd)}.`
-                  : `Overtime reminder: your return was due at ${trip.returnBy ? localTime(trip.returnBy) : localTime(trip.plannedEnd)}, ${overtimeMinutes(shownReminder, trip.returnBy)} minutes ago.`}{" "}
-                Please return the vehicle as soon as possible.
-              </p>
-              <button type="button" className="secondary small" onClick={() => setReminder(dismiss)}>
-                Dismiss reminder
-              </button>
-            </div>
-          )}
-          {trip.warnings.map((warning) => (
-            <p key={warning.code} className="trip-warning" role="status" aria-live="polite">
-              {warning.code === "END_APPROACHING"
-                ? `Your trip ends soon, at ${localTime(trip.plannedEnd)}.`
-                : warning.code === "RETURN_BY"
-                  ? `Return by ${warning.returnBy ? localTime(warning.returnBy) : localTime(trip.plannedEnd)}.`
-                  : "Your return is overdue. Please return the vehicle now."}
-            </p>
-          ))}
+          <TripWarnings trip={trip} reminder={reminder} onDismiss={dismissReminder} />
           <div className="end-trip">
             <label>
               Return hub

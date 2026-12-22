@@ -390,6 +390,16 @@ test("employee in overtime gets one accessible reminder every 15 minutes", async
   await expect(reminder).toContainText("Overtime has started");
   await accessible(page);
 
+  // WW-302: the reminder is in-app (Q88-9), so it follows the employee to the area's other pages.
+  for (const other of ["/app/employee", "/app/employee/book"]) {
+    await page.goto(other);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Overtime has started" }),
+    ).toHaveCount(1);
+  }
+  await page.goto("/app/employee/trips");
+  await expect(reminder).toContainText("Overtime has started");
+
   await reminder.getByRole("button", { name: "Dismiss reminder" }).click();
   await expect(reminder).toHaveCount(0);
   // The 30-second re-reads return the same reminder: it is not shown again.

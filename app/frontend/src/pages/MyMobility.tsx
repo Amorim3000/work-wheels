@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api";
 import { RouteLink } from "../RouteLink";
 import { fromInstant } from "./bookingTime";
+import { TRIP_REFRESH_MS } from "./tripWarnings";
 import { chargeTexts, elapsed, vehicleTypeLabel, warningText, type ChargeLine } from "./mobilityFormat";
 
 interface Warning {
@@ -93,7 +94,7 @@ function useMobility() {
       setLoadingMore(false);
     }
   }
-  return { data, history, cursor, error, loadingMore, loadMore };
+  return { data, history, cursor, error, loadingMore, load, loadMore };
 }
 
 /** The elapsed time moves once a minute; the polite live region announces at most that often. */
@@ -135,7 +136,12 @@ function Charges({ lines }: { lines: ChargeLine[] }) {
 
 /** The employee's landing page: what needs attention now (the trip in progress or the next booking) and recent trips. */
 export function EmployeeOverview() {
-  const { data, history, cursor, error } = useMobility();
+  const { data, history, cursor, error, load } = useMobility();
+  // The landing page stays open during a trip: its warnings and overdue state must not wait for a reload.
+  useEffect(() => {
+    const timer = window.setInterval(() => void load(), TRIP_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [load]);
   const now = useMinute();
   const active = data?.activeTrip ?? null;
   const next = data?.upcoming[0] ?? null;
