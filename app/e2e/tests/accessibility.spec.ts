@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signIn, signInAs } from './support/app';
 import { env, FLEET_MANAGER_ADMIN } from './support/env';
+// REQ_WW-22 REQ_WW-23 REQ_WW-86 REQ_WW-105 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // The account, department, rules and hub screens (WW-86, WW-22, WW-23, WW-105) against WCAG 2.2 A and AA. Automated
 // checks find only part of the problems; keyboard and screen-reader behaviour still needs a person.

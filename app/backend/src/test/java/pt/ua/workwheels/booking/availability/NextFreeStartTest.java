@@ -17,6 +17,7 @@ import pt.ua.workwheels.booking.availability.AvailabilityWorld.NextStart;
  * US4.3, FR-014, BR26: the suggestion is the earliest start at which quota and a vehicle both allow
  * the same duration. Every expected minute below is worked out by hand from the bookings.
  */
+@org.junit.jupiter.api.Tag("REQ_WW-29")
 class NextFreeStartTest {
     private static final Bike HERE = Bike.at(Place.REQUESTED, "EB-1");
     private static final Bike ELSEWHERE = Bike.at(Place.NEAR, "EB-2");

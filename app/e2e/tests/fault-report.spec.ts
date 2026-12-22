@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { asBearer, personaSession, signInAs } from './support/app';
+// REQ_WW-32 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-32 UI contract (specs/WW-32-fault-report/spec.md): the employee reports a fault from "My mobility" (/app/employee/report, "Report an issue" since WW-302).
 // Allocation (WW-13) has no API on this branch, so the real backend is used for the refusal path (a vehicle that is not

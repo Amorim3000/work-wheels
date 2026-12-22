@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { asBearer, dbSql, filterList, personaSession, signInAs } from './support/app';
+// REQ_WW-25 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // US05 / WW-25 through the real UI: frontend, backend, PostgreSQL and Authentik (no mocks). These tests prove only that the
 // pieces work together. Business rules (initial state, uniqueness, version conflicts, validation) belong to the backend tests

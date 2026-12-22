@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Browser, type Page, type Res
 import { akShell, asBearer, bearerFor, dbSql, GOOD_PASSWORD, provisionAccount, signIn, uniqueEmail, type Account } from './support/app';
 import { env, FLEET_MANAGER_ADMIN } from './support/env';
 import { linkFromMail } from './support/mailpit';
+// REQ_WW-85 REQ_WW-86 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-85 AC5, oracle row E8: whoever does not hold the password or the mailbox cannot tell a deactivated account from an address that
 // never existed. Authentik gives these answers, so they are compared against the real one: the raw answer (status, header names, cookie

@@ -17,3 +17,6 @@
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Generated at build time by .github/scripts/traceability-matrix.py
+doc/content/qa/traceability-matrix.md

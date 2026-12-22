@@ -12,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** WW-31: the syntax of a change and the reschedule transition. */
+@org.junit.jupiter.api.Tag("REQ_WW-31")
 class BookingChangeDomainTest {
     private static final Instant NOW = Instant.parse("2026-12-14T09:00:00Z");
     private static final Instant START = NOW.plus(Duration.ofHours(5));

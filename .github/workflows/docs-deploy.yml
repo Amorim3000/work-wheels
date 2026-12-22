@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'doc/**'
+      - '.github/scripts/traceability-matrix.py'
       - '.github/workflows/docs-deploy.yml'
   workflow_dispatch:
 
@@ -28,6 +29,8 @@ jobs:
           cache: pip
           cache-dependency-path: doc/requirements.txt
       - run: python -m pip install -r doc/requirements.txt
+      # The matrix page is generated and git-ignored, but doc/mkdocs.yml lists it: without results here (Result: UNAVAILABLE).
+      - run: python3 .github/scripts/traceability-matrix.py
       - run: mkdocs build --strict -f doc/mkdocs.yml
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

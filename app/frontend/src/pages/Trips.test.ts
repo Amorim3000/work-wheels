@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import { keepImmediateKey, outcomeUnknown } from "./Trips";
+// REQ_WW-87 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 const refused = (status: number, code: string) => new ApiError(status, code);
 

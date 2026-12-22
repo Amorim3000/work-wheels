@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { signInAs } from "./support/app";
+// REQ_WW-89 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-89 "My mobility" (specs/WW-89-user-dashboard/spec.md). The API is stubbed with the spec's fixture so the page is checked
 // on its own; the server rules are covered by MyMobilityIT. WW-302: the active trip and the next booking are on the

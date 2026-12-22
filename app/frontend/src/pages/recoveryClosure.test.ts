@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recoveryErrorMessage, recoveryTripId } from "./recoveryClosure";
+// REQ_WW-118 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 describe("recoveryTripId", () => {
   const id = "1b0a3985-4503-4110-a762-d54e05a3def1";

@@ -15,6 +15,7 @@ import pt.ua.workwheels.organization.api.PersonBookingsPort;
 /**
  * Regressions of the two defects of the WW-87/88 batch cancel: whose reservation, and lock order.
  */
+@org.junit.jupiter.api.Tag("REQ_WW-31")
 class BatchCancellationIT extends TripITSupport {
     @Autowired private PersonBookingsPort port;
 
@@ -66,7 +67,7 @@ class BatchCancellationIT extends TripITSupport {
                                     }
                                 })
                         .start();
-                sleep(1500); // the batch now holds `high` and waits for `low`
+                awaitSomeoneWaitingForALock(); // the batch now holds `high` and waits for `low`
                 lock(high);
                 return 0;
             });
@@ -90,11 +91,25 @@ class BatchCancellationIT extends TripITSupport {
                 .single();
     }
 
-    private static void sleep(long ms) {
-        try {
-            Thread.sleep(ms);
-        } catch (InterruptedException e) {
-            throw new IllegalStateException(e);
+    /** Polls instead of sleeping a fixed time: on a slow machine a fixed wait could end before the batch reached the lock. */
+    private void awaitSomeoneWaitingForALock() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (waitingForALock() == 0) {
+            assertThat(System.nanoTime()).as("the batch never waited").isLessThan(deadline);
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
         }
+    }
+
+    private long waitingForALock() {
+        return jdbc.sql(
+                        "SELECT count(*) FROM pg_stat_activity"
+                                + " WHERE datname = current_database() AND wait_event_type = 'Lock'")
+                .query(Long.class)
+                .single();
     }
 }

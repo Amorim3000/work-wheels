@@ -2,6 +2,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { dbSql, signInAs } from "./support/app";
 import { bookingForm, dayTime, fillBooking } from "./support/booking";
+// REQ_WW-30 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-30 booking UI. WW-302: one form ("Book a vehicle", /app/employee/book) books now or at a scheduled date and time;
 // the server assigns the vehicle (BR20) and the confirmation names it; the booking then appears under Trips.

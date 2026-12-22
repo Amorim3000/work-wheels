@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAs } from './support/app';
+// REQ_WW-24 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-24 (specs/WW-24-department-usage/contracts/department-usage-api.md). Completed trips (WW-88) feed the
 // historical section; nothing feeds the current one yet, so the real backend answers "unavailable" for it. The other states are shown by replacing the JSON in the browser, which checks the

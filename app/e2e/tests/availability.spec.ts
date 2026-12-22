@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAs } from './support/app';
 import { bookingForm, dayTime, fillBooking, localParts } from './support/booking';
+// REQ_WW-29 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-29 availability. WW-302: the search is a secondary "Check availability" action of the one booking form; it uses the
 // form's own values, so there is nothing to hand over: "Confirm booking" books exactly what was checked.

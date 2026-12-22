@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { asBearer, dbSql, personaSession, signInAs } from "./support/app";
+// REQ_WW-87 REQ_WW-88 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 const panel = (page: Page) => page.getByRole("region", { name: "Trips" });
 const hubId = "11111111-1111-1111-1111-111111111111";

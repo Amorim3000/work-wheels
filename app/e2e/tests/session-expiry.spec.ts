@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { akShell, restartBackendWith, signInAs } from './support/app';
 import { PERSONAS } from './support/env';
+// REQ_WW-85 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-85 AC6 in real time, against the real stack. The limits are shortened (30 minutes and 8 hours do not fit in a test); the mechanism is
 // the production one. No test removes or edits a cookie: the session ends because the backend ends it.

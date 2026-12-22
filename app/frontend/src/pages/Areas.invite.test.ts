@@ -6,6 +6,7 @@ import { NavContext } from "../nav";
 import { FleetArea } from "./Areas";
 import { ClientArea } from "./ClientArea";
 import { AdminArea } from "./AdminArea";
+// REQ_WW-85 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

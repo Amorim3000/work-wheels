@@ -12,6 +12,7 @@ import {
   saveReminderState,
   visibleReminder,
 } from "./overtimeReminder";
+// REQ_WW-118 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 const RETURN_BY = "2026-12-17T10:10:00.000Z";
 const plus = (minutes: number) => new Date(Date.parse(RETURN_BY) + minutes * 60_000).toISOString();

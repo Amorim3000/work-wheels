@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signIn, signInAs } from './support/app';
 import { env, FLEET_MANAGER_ADMIN } from './support/env';
+// REQ_WW-86 REQ_WW-117 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-86 AC6 with WW-117: the administration area shows the platform health the backend computes.
 
