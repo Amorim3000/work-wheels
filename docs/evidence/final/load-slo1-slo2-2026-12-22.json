@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "measured_on": "2026-12-22",
+  "repository": "Amorim3000/work-wheels",
+  "environment": "stage",
+  "url": "https://deti-tqs-05.ua.pt",
+  "source_sha": "9051902efaa6f51d93ff7d9fa837295d6ca493d6",
+  "deployed_by_ci_run_id": "51032151374",
+  "release_unchanged_during_runs": true,
+  "harness": {
+    "script": "app/deploy/k6-slo1-booking.js",
+    "script_sha256": "1a823d3704914d40cc762ad35ab00e95bb04345adccaa4f559324dcb2a2669d2",
+    "k6_image": "grafana/k6:1.3.0@sha256:3ddc8b1a33a2c3d8edc6e99b6a762ae36cba08788463458f5e6a7703e14eb77d",
+    "vus": 50,
+    "duration_s": 300,
+    "min_orgs": 2,
+    "client_organizations": [
+      "Hospital da Ria",
+      "Universidade de Aveiro"
+    ],
+    "tokens": "one EMPLOYEE bearer token per client organization, strict TLS against the Caddy root CA",
+    "load_generator": "laptop on the UA network"
+  },
+  "objectives": {
+    "SLO1": "POST /api/v1/bookings p95 < 500 ms and error rate < 1 %, 50 concurrent users for 5 minutes, mixed organizations",
+    "SLO2": "GET /api/v1/availability p95 < 300 ms, 50 concurrent users, 60 vehicles, 10 000 bookings"
+  },
+  "limitations": [
+    "2 client organizations instead of the 3 the harness asks for by default (staging has only two; MIN_ORGS=2).",
+    "Staging was not seeded with the 10 000-booking dataset of SLO2. The only extra rows were the cancelled bookings this test left behind (about 9 800 before run 2), which are not that dataset.",
+    "k6 latency is measured from the laptop; the server-side p95 comes from Prometheus histogram buckets (bounds 50/100/200/300/500 ms), so it is coarser than the k6 figure.",
+    "Every booking attempt was accepted (201): the 409/422 refusal path was not exercised. Searches that offered no vehicle were not followed by a booking attempt."
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "first_request_utc": "2026-12-22T11:56:42Z",
+      "last_request_utc": "2026-12-22T12:01:42Z",
+      "k6_exit_code": 99,
+      "load_generator": {
+        "cpu_busy_percent_avg": 32.2,
+        "cpu_busy_percent_max": 99,
+        "note": "Busy rendering video for the first half of the run (CPU at or above 50 % in 20 of 61 samples). In that half k6 measured search p95 553 ms while the server-side search p95 stayed at 86 ms."
+      },
+      "http_requests": 22634,
+      "http_requests_per_s": 75.2,
+      "http_req_failed_percent": 0.0,
+      "booking": {
+        "requests": 9706,
+        "created_201": 9706,
+        "refused_409_422": 0,
+        "technical_errors": 0,
+        "p95_ms": 368.8,
+        "p95_ms_created_only": 368.8,
+        "under_500_ms": true
+      },
+      "search": {
+        "requests": 12925,
+        "requests_per_s": 42.9,
+        "p95_ms": 306.8,
+        "under_300_ms": false
+      },
+      "server_side_prometheus": {
+        "booking_p95_ms": 162.3,
+        "search_p95_ms": 94.0
+      },
+      "k6_thresholds_passed": false
+    },
+    {
+      "run": 2,
+      "first_request_utc": "2026-12-22T12:23:09Z",
+      "last_request_utc": "2026-12-22T12:28:09Z",
+      "k6_exit_code": 0,
+      "load_generator": {
+        "cpu_busy_percent_avg": 7.1,
+        "cpu_busy_percent_max": 13,
+        "note": "Idle. Single agreed repetition, decided before run 1: repeat once with a free load generator only if run 1 failed."
+      },
+      "http_requests": 23933,
+      "http_requests_per_s": 79.5,
+      "http_req_failed_percent": 0.0,
+      "booking": {
+        "requests": 9763,
+        "created_201": 9763,
+        "refused_409_422": 0,
+        "technical_errors": 0,
+        "p95_ms": 115.9,
+        "p95_ms_created_only": 115.9,
+        "under_500_ms": true
+      },
+      "search": {
+        "requests": 14167,
+        "requests_per_s": 47.1,
+        "p95_ms": 89.4,
+        "under_300_ms": true
+      },
+      "server_side_prometheus": {
+        "booking_p95_ms": 99.3,
+        "search_p95_ms": 69.7
+      },
+      "k6_thresholds_passed": true
+    }
+  ],
+  "cleanup": {
+    "bookings_created_including_rehearsal": 19564,
+    "cancelled_through_api": 19564,
+    "left_confirmed": 0
+  },
+  "verdict": {
+    "SLO1": "PASS_WITH_CAVEAT",
+    "SLO1_note": "Booking p95 was under 500 ms with 0 errors in both runs (368.8 ms and 115.9 ms). Caveat: 2 organizations instead of 3.",
+    "SLO2": "NOT_MET_AS_SPECIFIED",
+    "SLO2_note": "Search latency under 50 users: 306.8 ms in run 1 (over the threshold, load generator busy) and 89.4 ms in run 2. Not claimed as met because staging lacks the 10 000-booking dataset of the objective."
+  },
+  "raw_data": "k6 summaries, per-request output and logs are kept outside the repository; no tokens or user names are recorded here."
+}
