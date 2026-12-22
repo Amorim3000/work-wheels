@@ -93,36 +93,7 @@ export function FleetDashboard({ ticketsLink, alerts }: { ticketsLink: ReactNode
 
   return (
     <>
-      <section className="panel dashboard" aria-labelledby="ticket-panel-heading">
-        <div className="panel-head">
-          <div className="head-title">
-            <h2 id="ticket-panel-heading">Maintenance tickets</h2>
-            <InfoTip label="About the ticket counts">
-              All clients and vehicle types; the filters below do not apply here.
-            </InfoTip>
-          </div>
-          <span>{ticketsLink}</span>
-        </div>
-        {/* Always mounted, only its text changes, so screen readers announce it (W26-F-14). */}
-        <p role="status" className="muted">
-          {tickets.loading ? "Loading the ticket counts…" : ""}
-        </p>
-        {tickets.error && (
-          <p role="alert" className="error">
-            The ticket counts are unavailable right now.
-          </p>
-        )}
-        {(tickets.data || tickets.error) && (
-          <dl className="stats" aria-label="Ticket counts">
-            <Count label="Open" value={countText(tickets.data?.open)} />
-            <Count label="Unassigned" value={countText(tickets.data?.unassigned)} />
-            <Count label="Near deadline" value={countText(tickets.data?.nearDeadline)} />
-          </dl>
-        )}
-      </section>
-
-      {alerts}
-
+      {/* First, so the filters are within reach on a phone (WW-26); they apply to the two fleet panels only. */}
       <form className="ops-filters" aria-label="Dashboard filters" onSubmit={(e) => e.preventDefault()}>
         <label>
           Client
@@ -158,6 +129,37 @@ export function FleetDashboard({ ticketsLink, alerts }: { ticketsLink: ReactNode
           {counts && <span className="muted">Counts as of {formatReadTime(counts.generatedAt)}</span>}
         </div>
       </form>
+
+      <section className="panel dashboard" aria-labelledby="ticket-panel-heading">
+        <div className="panel-head">
+          <div className="head-title">
+            <h2 id="ticket-panel-heading">Maintenance tickets</h2>
+            <InfoTip label="About the ticket counts">
+              All clients and vehicle types: the client and type filters apply to Fleet status and Vehicles by client
+              only.
+            </InfoTip>
+          </div>
+          <span>{ticketsLink}</span>
+        </div>
+        {/* Always mounted, only its text changes, so screen readers announce it (W26-F-14). */}
+        <p role="status" className="muted">
+          {tickets.loading ? "Loading the ticket counts…" : ""}
+        </p>
+        {tickets.error && (
+          <p role="alert" className="error">
+            The ticket counts are unavailable right now.
+          </p>
+        )}
+        {(tickets.data || tickets.error) && (
+          <dl className="stats" aria-label="Ticket counts">
+            <Count label="Open" value={countText(tickets.data?.open)} />
+            <Count label="Unassigned" value={countText(tickets.data?.unassigned)} />
+            <Count label="Near deadline" value={countText(tickets.data?.nearDeadline)} />
+          </dl>
+        )}
+      </section>
+
+      {alerts}
 
       <section className="panel dashboard" aria-labelledby="fleet-status-heading">
         <h2 id="fleet-status-heading">Fleet status</h2>

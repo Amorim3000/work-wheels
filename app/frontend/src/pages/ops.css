@@ -217,14 +217,14 @@
     grid-column: 1 / -1;
   }
 }
-/* The filters are one toolbar for the two panels under it, not a panel of their own. */
+/* The filters are the page's toolbar, not a panel of their own. */
 .ops-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--s3) var(--s4);
-  padding-top: var(--s2);
-  border-top: 1px solid var(--line);
+  padding-bottom: var(--s3);
+  border-bottom: 1px solid var(--line);
 }
 .ops-filters label {
   margin: 0;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   defaultScheduled,
   fromInstant,
@@ -25,6 +25,26 @@ describe("dd/mm/yyyy and hh:mm", () => {
     expect(parseTime("23:59")).toEqual({ h: 23, min: 59 });
     expect(parseTime("24:00")).toBeNull();
     expect(parseTime("9.05")).toBeNull();
+  });
+
+  // A phone's numeric keypad may have no ":" or "/" (iOS), so the digits alone are enough.
+  it("accepts the digits alone, as typed on a numeric keypad", () => {
+    expect(parseTime("1430")).toEqual({ h: 14, min: 30 });
+    expect(parseTime("905")).toEqual({ h: 9, min: 5 });
+    expect(parseTime("2460")).toBeNull();
+    expect(parseDate("16022027")).toEqual({ y: 2027, m: 2, d: 16 });
+    expect(parseDate("31022027")).toBeNull();
+    expect(parseDate("1622027")).toBeNull();
+  });
+
+  it("refuses a local time that the clock skips (spring forward), instead of shifting it", () => {
+    vi.stubEnv("TZ", "Europe/Lisbon");
+    try {
+      expect(toApiStart("28/03/2027", "01:30")).toBeNull();
+      expect(toApiStart("28/03/2027", "02:30")).toBe("2027-03-28T01:30:00.000Z");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("sends the local date and time as the same instant in UTC", () => {

@@ -69,6 +69,8 @@ export function Trips() {
   const [busy, setBusy] = useState(false);
   const [reminder, setReminder] = useState(() => loadReminderState(sessionStore()));
   const [now, setNow] = useState(() => Date.now());
+  // The booking whose start answered with an unknown outcome (e.g. PAYMENT_PENDING): its retry stays offered.
+  const [pendingStart, setPendingStart] = useState<string | null>(null);
   // One key per request the employee means: repeating it resumes the same booking and deposit.
   const immediateKey = useRef<string | null>(null);
 
@@ -124,7 +126,13 @@ export function Trips() {
 
   // Start trip appears when a booking's window opens and goes when it closes, without a reload.
   useEffect(() => {
-    const wait = msUntilNextBoundary(bookings, now);
+    const current = Date.now();
+    // The bookings may arrive well after `now` was read: re-evaluate the windows from the real clock first.
+    if (current - now > 1_000) {
+      setNow(current);
+      return;
+    }
+    const wait = msUntilNextBoundary(bookings, current);
     if (wait === null) return;
     const timer = window.setTimeout(() => setNow(Date.now()), Math.min(wait + 50, 2 ** 31 - 1));
     return () => window.clearTimeout(timer);
@@ -136,8 +144,11 @@ export function Trips() {
     setMessage(null);
     try {
       const started = await api<Trip>(`/api/v1/bookings/${bookingId}/trip`, { method: "POST" });
+      setPendingStart(null);
       applyTrip(started);
     } catch (e) {
+      // A start begun inside the window keeps its server grace (WW-87 Q-04), so its retry outlives the deadline.
+      setPendingStart(outcomeUnknown(e) ? bookingId : null);
       setError(e instanceof ApiError ? startMessage(e.code) : "Could not start the trip.");
     } finally {
       setBusy(false);
@@ -398,7 +409,7 @@ export function Trips() {
                         )}
                       </td>
                       <td role="cell" className="row-action">
-                        {window === "open" && !trip && (
+                        {(window === "open" || pendingStart === booking.id) && !trip && (
                           <button
                             type="button"
                             className="small"

@@ -106,6 +106,9 @@ function useMinute() {
   return now;
 }
 
+// The mobility read returns the first 10 upcoming bookings only (WW-89 FR-001): at the cap the total is unknown.
+const UPCOMING_CAP = 10;
+
 /**
  * Trips started in the last 30 days, from the trips already loaded (newest first). When the loaded page ends inside the
  * 30 days and more pages exist, the count is a lower bound and says so ("20+").
@@ -240,7 +243,9 @@ export function EmployeeOverview() {
           {data!.upcoming.length > 1 && (
             <p className="panel-note">
               <RouteLink to="/app/employee/trips">
-                {data!.upcoming.length - 1} more {data!.upcoming.length === 2 ? "booking" : "bookings"}
+                {data!.upcoming.length >= UPCOMING_CAP
+                  ? "More bookings"
+                  : `${data!.upcoming.length - 1} more ${data!.upcoming.length === 2 ? "booking" : "bookings"}`}
               </RouteLink>
             </p>
           )}
@@ -269,7 +274,7 @@ export function EmployeeOverview() {
           <dl className="stats">
             <div>
               <dt>Upcoming bookings</dt>
-              <dd>{data.upcoming.length}</dd>
+              <dd>{data.upcoming.length >= UPCOMING_CAP ? `${UPCOMING_CAP}+` : data.upcoming.length}</dd>
             </div>
             <div>
               <dt>Trips in the last 30 days</dt>

@@ -2,18 +2,18 @@
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** A real calendar day from "dd/mm/yyyy" (31/02 is refused), or null. */
+/** A real calendar day from "dd/mm/yyyy", or "ddmmyyyy" from a keypad without "/" (31/02 is refused), or null. */
 export function parseDate(text: string): { y: number; m: number; d: number } | null {
-  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text.trim());
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text.trim()) ?? /^(\d{2})(\d{2})(\d{4})$/.exec(text.trim());
   if (!match) return null;
   const [d, m, y] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const probe = new Date(y, m - 1, d);
   return probe.getFullYear() === y && probe.getMonth() === m - 1 && probe.getDate() === d ? { y, m, d } : null;
 }
 
-/** "hh:mm" on a 24-hour clock, or null. */
+/** "hh:mm" on a 24-hour clock, or "hhmm" from a keypad without ":", or null. */
 export function parseTime(text: string): { h: number; min: number } | null {
-  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(text.trim());
+  const match = /^([01]?\d|2[0-3]):?([0-5]\d)$/.exec(text.trim());
   return match ? { h: Number(match[1]), min: Number(match[2]) } : null;
 }
 
@@ -22,7 +22,10 @@ export function toApiStart(date: string, time: string): string | null {
   const day = parseDate(date);
   const clock = parseTime(time);
   if (!day || !clock) return null;
-  return new Date(day.y, day.m - 1, day.d, clock.h, clock.min).toISOString();
+  const at = new Date(day.y, day.m - 1, day.d, clock.h, clock.min);
+  // A time the clock skips (spring forward) would silently move an hour later: refuse it instead.
+  if (at.getHours() !== clock.h || at.getMinutes() !== clock.min) return null;
+  return at.toISOString();
 }
 
 /** An instant as the form shows it, in local time. */

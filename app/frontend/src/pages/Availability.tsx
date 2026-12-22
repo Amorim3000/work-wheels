@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { vehicleTypeLabel } from "./mobilityFormat";
 import { dayTime } from "./bookingTime";
 import { api, ApiError } from "../api";
@@ -15,7 +15,7 @@ type SearchResult = {
   reason: "QUOTA_EXCEEDED" | "NO_VEHICLE_AVAILABLE" | null;
   alternatives: { nextFreeStart: Suggestion | null; otherHubs: AlternativeHub[] } | null;
 };
-type SearchRequest = { hubId: string; type: string; start: string; durationMinutes: number };
+export type SearchRequest = { hubId: string; type: string; start: string; durationMinutes: number };
 
 export function bookingStart(requestedStart: string, resolvedStart: string): string {
   return requestedStart === "now" ? "now" : resolvedStart;
@@ -57,7 +57,10 @@ export function AvailabilityCheck({
   const [result, setResult] = useState<SearchResult | null>(null);
   const [searched, setSearched] = useState<SearchRequest | null>(null);
   const [error, setError] = useState("");
+  const [failed, setFailed] = useState<SearchRequest | null>(null);
   const [busy, setBusy] = useState(false);
+  const latest = useRef(request);
+  latest.current = request;
 
   async function search(next: SearchRequest | null) {
     if (!next || busy) return;
@@ -76,6 +79,9 @@ export function AvailabilityCheck({
     } catch (reason) {
       setResult(null);
       setSearched(null);
+      // The form changed while the check ran: the refusal is about values that are no longer there.
+      if (latest.current === null || !matchesSearchRequest(next, latest.current)) return;
+      setFailed(next);
       if (reason instanceof ApiError) {
         onFieldErrors(Object.fromEntries(reason.fields.map((f) => [f.field, f.message])));
         setError(reason.fields.length ? "Check the highlighted fields." : `Search failed (${reason.code}).`);
@@ -86,16 +92,18 @@ export function AvailabilityCheck({
   }
 
   const current = request !== null && matchesSearchRequest(searched, request);
+  // An error speaks of the values it was given; once the form changes, it is gone with them.
+  const shownError = request !== null && matchesSearchRequest(failed, request) ? error : "";
   return (
     <>
       <button type="button" className="link-button" disabled={busy || !request} onClick={() => void search(request)}>
         {busy ? "Checking…" : "Check availability"}
       </button>
-      {(error || result) && (
+      {(shownError || result) && (
         <section className="availability" aria-label="Availability" aria-live="polite">
-          {error && (
+          {shownError && (
             <p role="alert" className="error">
-              {error}
+              {shownError}
             </p>
           )}
           {result && (

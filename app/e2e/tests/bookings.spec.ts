@@ -247,8 +247,10 @@ test("employee books a real seeded vehicle through the full stack", async ({ pag
   const hubsResponse = await page.request.get("/api/v1/hubs");
   expect(hubsResponse.ok(), await hubsResponse.text()).toBeTruthy();
   const hubs = (await hubsResponse.json()) as { id: string; name: string }[];
-  expect(hubs.length).toBeGreaterThan(0);
-  await fillBooking(page, { hubId: hubs[0].id, start: "now" });
+  // A seeded hub: hubs that other tests create (named "E2E …") may hold no vehicle on a stack that has run before.
+  const seeded = hubs.find((hub) => !hub.name.startsWith("E2E"));
+  expect(seeded, "the synthetic data seeds the employee's hubs").toBeTruthy();
+  await fillBooking(page, { hubId: seeded!.id, start: "now" });
   await panel(page).getByRole("button", { name: "Confirm booking" }).click();
 
   const confirmation = page.getByRole("status").filter({ hasText: "Booking confirmed" });

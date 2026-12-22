@@ -488,3 +488,53 @@ test("upcoming bookings are listed in date order with date, time, hub, vehicle a
   await expect(rows.nth(2)).toContainText("Confirmed");
   await expect(panel(page)).not.toContainText("WW-RELEASED");
 });
+
+// WW-87 Q-04: a start begun inside the window keeps a 45-second server grace. When its outcome is unknown (the deposit is
+// still pending), the retry stays offered after the deadline, while no new start is offered for other bookings.
+test("a pending start can be retried after the deadline it was begun before", async ({ page }) => {
+  let attempts = 0;
+  await page.route("**/api/v1/hubs", (route) => route.fulfill({ json: [{ id: hubId, name: "Campus Hub" }] }));
+  await page.route("**/api/v1/bookings", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: bookingId,
+            status: "CONFIRMED",
+            start: "2026-12-16T10:00:00Z",
+            end: "2026-12-16T10:30:00Z",
+            hubId,
+            type: "ELECTRIC_BIKE",
+            vehicle: { identifier: "WW-E2E-01" },
+            noShowDeadline: "2026-12-16T10:15:00Z",
+          },
+        ],
+        total: 1,
+      },
+    }),
+  );
+  await page.route("**/api/v1/trips/active", (route) => route.fulfill({ status: 204 }));
+  await page.route(`**/api/v1/bookings/${bookingId}/trip`, (route) => {
+    attempts += 1;
+    if (attempts === 1)
+      return route.fulfill({
+        status: 409,
+        contentType: "application/problem+json",
+        body: JSON.stringify({ status: 409, code: "PAYMENT_PENDING" }),
+      });
+    return route.fulfill({ json: { ...activeTrip, bookingId } });
+  });
+
+  await signInAs(page, "EMPLOYEE");
+  await page.clock.install({ time: new Date("2026-12-16T10:14:50Z") });
+  await page.goto("/app/employee/trips");
+  const row = panel(page).getByRole("row").filter({ hasText: "WW-E2E-01" });
+  await row.getByRole("button", { name: "Start trip" }).click();
+  await expect(panel(page).getByRole("alert")).toHaveText("Deposit status is still pending. Retry shortly.");
+
+  await page.clock.fastForward("00:20"); // past the deadline, inside the grace
+  await expect(row).toContainText("Start window closed");
+  await row.getByRole("button", { name: "Start trip" }).click();
+  await expect(panel(page).getByText(/Vehicle WW-E2E-01/)).toBeVisible();
+  expect(attempts).toBe(2);
+});
