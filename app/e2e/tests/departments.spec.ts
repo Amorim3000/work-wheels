@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { asBearer, bearerFor, personaSession, signInAs } from './support/app';
 import { env } from './support/env';
+// REQ_WW-22 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-22: the client manager's departments and members through the real stack (Authentik, BFF, RLS). The member list shows
 // the subject when an account has no profile name yet (no profile is filled at provisioning; see the handoff).

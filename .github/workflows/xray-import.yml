@@ -2,13 +2,28 @@ name: Xray import
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'import (default); check-test-types (read-only Test Types of the @TEST_ keys); readback (read-only Test Runs of an execution and members of a Test Plan)'
+        required: false
+        default: 'import'
+        type: choice
+        options: [import, check-test-types, readback]
+      test_execution:
+        description: 'readback only: Test Execution key whose Test Runs are listed, e.g. WW-245 (empty: plan only)'
+        required: false
+        type: string
+      test_plan:
+        description: 'readback only: Test Plan key whose members are listed'
+        required: false
+        default: 'WW-130'
+        type: string
       run_id:
-        description: 'CI run ID whose artifact cucumber-reports holds cucumber.json'
-        required: true
+        description: 'import only: CI run ID whose artifact cucumber-reports holds cucumber.json'
+        required: false
         type: string
       run_attempt:
-        description: 'Attempt of that run; must be its latest attempt, because the artifact belongs to that attempt'
-        required: true
+        description: 'import only: attempt of that run; must be its latest attempt, because the artifact belongs to that attempt'
+        required: false
         default: '1'
         type: string
 
@@ -19,13 +34,177 @@ permissions:
 # Imports Cucumber JSON, not JUnit XML: the JUnit endpoint creates new Test issues for
 # testcases it cannot map. Each scenario must carry @TEST_<key> of an existing Xray Test.
 jobs:
-  import:
-    name: Import Cucumber results to Xray Cloud
+  # Read-only (WW-294, authorised by the PO on 21 Dec 2026): authenticate and run one GraphQL *query*; no mutation, no import,
+  # no result is written. Only keys and Test Type names are printed, never a token, a secret or a response body.
+  check-test-types:
+    name: Read the Xray Test Type of the @TEST_ keys (read-only)
+    if: inputs.mode == 'check-test-types'
     runs-on: ubuntu-latest
     env:
       XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
       XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: app/backend/src/test/resources/features
+      - name: Query the Test Type
+        run: |
+          python3 - <<'PY'
+          import collections, json, os, pathlib, re, sys
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          base = "https://xray.cloud.getxray.app/api/v2"
+
+          def call(path, payload, token=None):
+              headers = {"Content-Type": "application/json"}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              try:
+                  with urlopen(Request(base + path, json.dumps(payload).encode(), headers=headers, method="POST"), timeout=60) as r:
+                      return json.loads(r.read().decode())
+              except HTTPError as e:
+                  sys.exit(f"::error::Xray answered HTTP {e.code} on {path}")  # the body is never printed
+
+          keys = sorted({k for f in pathlib.Path("app/backend/src/test/resources/features").rglob("*.feature")
+                         for k in re.findall(r"@TEST_(WW-\d+)\b", f.read_text())})
+          token = call("/authenticate", {"client_id": os.environ["XRAY_CLIENT_ID"], "client_secret": os.environ["XRAY_CLIENT_SECRET"]})
+          query = "query($jql: String) { getTests(jql: $jql, limit: 100) { results { testType { name } jira(fields: [\"key\"]) } } }"
+          found = {}
+          for i in range(0, len(keys), 50):
+              chunk = keys[i:i + 50]
+              answer = call("/graphql", {"query": query, "variables": {"jql": "key in (" + ",".join(chunk) + ")"}}, token)
+              if answer.get("errors"):
+                  sys.exit("::error::Xray GraphQL error: " + str(answer["errors"][0].get("message"))[:200])
+              for r in answer["data"]["getTests"]["results"]:
+                  found[r["jira"]["key"]] = (r["testType"] or {}).get("name", "?")
+          counts = collections.Counter(found.values())
+          lines = [f"{len(keys)} @TEST_ keys in the feature files, {len(found)} found in Xray", ""]
+          lines += [f"- {name}: {n}" for name, n in sorted(counts.items())]
+          lines += ["", "Not found in Xray: " + (", ".join(k for k in keys if k not in found) or "none"),
+                    "Not of type Cucumber: " + (", ".join(f"{k} ({v})" for k, v in sorted(found.items()) if v != "Cucumber") or "none")]
+          text = "\n".join(lines)
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s:
+              s.write(text + "\n")
+          PY
+
+  # Read-only (WW-294, D07 readback): one authentication and GraphQL *queries* only; no mutation, no import. Prints keys,
+  # Test Types and run statuses, never a token, a secret or a response body.
+  readback:
+    name: Read back Test Runs and Test Plan members (read-only)
+    if: inputs.mode == 'readback'
+    runs-on: ubuntu-latest
+    env:
+      XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
+      XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
+      TEST_EXECUTION: ${{ inputs.test_execution }}
+      TEST_PLAN: ${{ inputs.test_plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: app/backend/src/test/resources/features
+      - name: Read back
+        run: |
+          python3 - <<'PY'
+          import collections, json, os, pathlib, re, sys
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          base = "https://xray.cloud.getxray.app/api/v2"
+          KEY = re.compile(r"^WW-\d+$")
+          execution = os.environ.get("TEST_EXECUTION", "").strip()
+          plan = os.environ.get("TEST_PLAN", "").strip()
+          for value in (execution, plan):
+              if value and not KEY.match(value):
+                  sys.exit("::error::keys must look like WW-123")
+
+          def call(path, payload, token=None):
+              headers = {"Content-Type": "application/json"}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              try:
+                  with urlopen(Request(base + path, json.dumps(payload).encode(), headers=headers, method="POST"), timeout=60) as r:
+                      return json.loads(r.read().decode())
+              except HTTPError as e:
+                  sys.exit(f"::error::Xray answered HTTP {e.code} on {path}")  # the body is never printed
+
+          token = call("/authenticate", {"client_id": os.environ["XRAY_CLIENT_ID"], "client_secret": os.environ["XRAY_CLIENT_SECRET"]})
+
+          def query(q, variables):
+              answer = call("/graphql", {"query": q, "variables": variables}, token)
+              if answer.get("errors"):
+                  sys.exit("::error::Xray GraphQL error: " + str(answer["errors"][0].get("message"))[:200])
+              return answer["data"]
+
+          def paged(root, field, jql, fields):
+              # Pages a connection (limit 100) of the single issue found by jql; returns (issue key or None, results).
+              out, start = [], 0
+              while True:
+                  q = ("query($jql: String, $start: Int) { %s(jql: $jql, limit: 1) { results { jira(fields: [\"key\"]) "
+                       "%s(limit: 100, start: $start) { total results { %s } } } } }") % (root, field, fields)
+                  results = query(q, {"jql": jql, "start": start})[root]["results"]
+                  if not results:
+                      return None, []
+                  page = results[0][field]
+                  out += page["results"]
+                  start += 100
+                  if start >= (page["total"] or 0):
+                      return results[0]["jira"]["key"], out
+
+          def key(node):
+              return ((node or {}).get("jira") or {}).get("key", "?")
+
+          feature_keys = sorted({k for f in pathlib.Path("app/backend/src/test/resources/features").rglob("*.feature")
+                                 for k in re.findall(r"@TEST_(WW-\d+)\b", f.read_text())}, key=lambda k: int(k[3:]))
+          lines = []
+          if execution:
+              found, runs = paged("getTestExecutions", "testRuns", f"key = {execution}",
+                                  'status { name } test { jira(fields: [\"key\"]) testType { name } }')
+              if found is None:
+                  sys.exit(f"::error::Test Execution {execution} not found")
+              by_status = collections.Counter(r["status"]["name"] for r in runs)
+              by_type = collections.Counter(((r["test"].get("testType") or {}).get("name", "?"), r["status"]["name"]) for r in runs)
+              lines += [f"## Test Execution {execution}: {len(runs)} Test Runs", ""]
+              lines += [f"- {s}: {n}" for s, n in sorted(by_status.items())]
+              lines += ["", "By Test Type and status:"] + [f"- {t} / {s}: {n}" for (t, s), n in sorted(by_type.items())]
+              lines += ["", "Runs: " + ", ".join(f"{key(r['test'])}={r['status']['name']}" for r in sorted(runs, key=lambda r: int(key(r['test'])[3:]) if key(r['test'])[3:].isdigit() else 0)), ""]
+          if plan:
+              found, tests = paged("getTestPlans", "tests", f"key = {plan}", 'jira(fields: [\"key\"]) testType { name }')
+              if found is None:
+                  sys.exit(f"::error::Test Plan {plan} not found")
+              _, executions = paged("getTestPlans", "testExecutions", f"key = {plan}", 'jira(fields: [\"key\"])')
+              members = {key(t) for t in tests}
+              lines += [f"## Test Plan {plan}: {len(members)} Tests, {len(executions)} Test Executions", ""]
+              lines += ["Test Executions: " + (", ".join(sorted(key(e) for e in executions)) or "none")]
+              lines += [f"@TEST_ keys of this ref not in the plan ({len([k for k in feature_keys if k not in members])}): "
+                        + (", ".join(k for k in feature_keys if k not in members) or "none")]
+              lines += [f"Plan members without a scenario on this ref ({len(members - set(feature_keys))}): "
+                        + (", ".join(sorted(members - set(feature_keys), key=lambda k: int(k[3:]) if k[3:].isdigit() else 0)) or "none")]
+          text = "\n".join(lines)
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s:
+              s.write(text + "\n")
+          PY
+
+  import:
+    name: Import Cucumber results to Xray Cloud
+    if: inputs.mode == 'import' || inputs.mode == ''
+    runs-on: ubuntu-latest
+    env:
+      XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
+      XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
+    steps:
+      - name: Require the run to import
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          if [ -z "$RUN_ID" ]; then
+            echo "::error::run_id is required to import"
+            exit 1
+          fi
       - name: Require Xray configuration
         run: |
           if [ -z "$XRAY_CLIENT_ID" ] || [ -z "$XRAY_CLIENT_SECRET" ]; then
@@ -36,6 +215,23 @@ jobs:
       # A run re-run with "Re-run failed jobs" keeps each attempt's cucumber-reports under the same name; take the newest.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      # Safe order of an import: 1. read the identity of the source run, 2. check out the feature files of exactly that commit,
+      # 3. preflight (identity, mapping, no key dropped from the report), 4. only then talk to Xray. Nothing before step 3 mutates anything.
+      - name: Identity of the source run
+        id: source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          gh api "repos/$REPO/actions/runs/$RUN_ID" > run.json
+          echo "sha=$(jq -r .head_sha run.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: source  # a subfolder: the workspace root (run.json, later reports/) is kept
+          sparse-checkout: app/backend/src/test/resources/features
           persist-credentials: false
       - name: Newest cucumber-reports artifact of the run
         id: artifact
@@ -59,11 +255,16 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
           RUN_ATTEMPT: ${{ inputs.run_attempt }}
           REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: |
+          # The default shell is `bash -e` without pipefail: without this line a failing preflight would be hidden by `| tee`.
+          set -o pipefail
           # Latest attempt on purpose: artifacts are per run and a re-run replaces them, so only the latest attempt's report is
           # downloadable; asking for an older attempt fails the attempt check instead of importing another attempt's report.
-          gh api "repos/$REPO/actions/runs/$RUN_ID" > run.json
-          .github/scripts/xray-preflight.py --run run.json --report reports/cucumber.json --repo "$REPO" --attempt "$RUN_ATTEMPT" | tee preflight.json
+          # --sha and --features-dir: the feature files are those of the run's own commit, so a key that the files carry but the
+          # report lacks (a scenario excluded or not run) is lost coverage and stops the import.
+          .github/scripts/xray-preflight.py --run run.json --report reports/cucumber.json --repo "$REPO" --attempt "$RUN_ATTEMPT" \
+            --sha "$SOURCE_SHA" --features-dir source/app/backend/src/test/resources/features | tee preflight.json
       - name: Authenticate and import
         env:
           XRAY_URL: https://xray.cloud.getxray.app/api/v2

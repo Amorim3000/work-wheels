@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import { bookingAlternatives, formatBookingError } from "./Bookings";
+// REQ_WW-30 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 describe("formatBookingError", () => {
   it("maps booking refusal codes to clear messages", () => {

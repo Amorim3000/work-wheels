@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { asBearer, personaSession, signInAs } from './support/app';
+// REQ_WW-13 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-13: the staged set-up of a client organization through the real stack (create, hub, allocate, invite).
 test('the fleet manager sets up a new client organization and allocates vehicles to it', async ({ page, browser, request }) => {

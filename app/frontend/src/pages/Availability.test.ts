@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { batteryText, bookingStart, matchesSearchRequest } from "./Availability";
+// REQ_WW-29 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 describe("availability booking handover", () => {
   it("preserves the now token so booking does not receive a past resolved instant", () => {

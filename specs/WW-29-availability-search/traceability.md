@@ -1,4 +1,4 @@
-> Status: Local implementation and selected executable tests are complete; independent PO/spec approval, QA oracle approval, and Xray split/import remain external. Scenario placeholders are not Xray keys: `TBD-new (split of WW-44)` marks Tests QA must create; Gherkin uses `@TEST_TBD-new-split-of-WW-44-<part>`.
+> Status: Local implementation and selected executable tests are complete; independent PO/spec approval, QA oracle approval, and Xray split/import remain external. The six AC Tests of the WW-44 split exist (WW-296 to WW-301, WW-294) and the Gherkin carries their keys; the remaining `TBD-new (split of WW-44)` rows (INVENTORY, ADVISORY, AGREEMENT, E2E, PERF) have no Gherkin scenario and no Test.
 
 # Traceability: WW-29
 
@@ -6,12 +6,12 @@ Umbrella Test **WW-44** ("AT-US09 — Availability interval overlap and isolatio
 
 | Jira AC | Requirements (spec) | Scenarios (feature file; count) | Umbrella scenario | Xray Test | Level |
 |---|---|---|---|---|---|
-| AC1 filters, with battery | FR-004, FR-005, FR-009, FR-011, FR-012; BR1, BR4, BR17, BR20; UC1 | `WW-29-availability-search.feature`: AC1; quota and battery decisions approved in PR #122. Executed API filter cases and PICT model rows. | WW-44 sc1, sc3 | TBD-new (split of WW-44), AC1; generated cases in `app/backend/src/test/resources/availability/` | A, I, U, P |
-| AC2 turnaround | FR-005, FR-006; BR22, BR1 | same file: AC2 boundary examples; stored 10-minute booking buffer is PO-approved (RQ-23/XD-09). Integration test exercises 10-minute cutoff and alternatives. | WW-44 sc2 (**outdated**), sc3 | TBD-new (split of WW-44), AC2 | U, P, A |
-| AC3 stale = "battery unknown" | FR-010; BR5; D-02, P-3 | same file: AC3 with PO-approved RQ-02/RQ-03/RQ-22. Integration tests exercise stale future and stale-now; PICT/jqwik exercise battery boundaries. | **none** | TBD-new (split of WW-44), AC3 | U, A, I |
-| AC4 nothing available | FR-013 to FR-015; UC1, S2 | same file: AC4 (8): next free start, gap too short, horizon, other hubs, quota cause, nothing created | **none** | TBD-new (split of WW-44), AC4 | A, I, P |
-| AC5 invalid input | FR-002; BR3, BR26 | same file: AC5 (13): duration, start, malformed, all errors together, order 422 before 404 | WW-44 sc4 | TBD-new (split of WW-44), AC5 | U, P, A |
-| AC6 tenant isolation | FR-003, FR-007; BR17, ADR 0016 | same file: AC6 (10): 404 equality, same hub name in two organizations, alternatives leak, RLS without scope, role matrix (`@pending_po`, RQ-10) | WW-44 sc5 | TBD-new (split of WW-44), AC6 | A, C, I |
+| AC1 filters, with battery | FR-004, FR-005, FR-009, FR-011, FR-012; BR1, BR4, BR17, BR20; UC1 | `WW-29-availability-search.feature`: AC1; quota and battery decisions approved in PR #122. Executed API filter cases and PICT model rows. | WW-44 sc1, sc3 | WW-296; generated cases in `app/backend/src/test/resources/availability/` | A, I, U, P |
+| AC2 turnaround | FR-005, FR-006; BR22, BR1 | same file: AC2 boundary examples; stored 10-minute booking buffer is PO-approved (RQ-23/XD-09). Integration test exercises 10-minute cutoff and alternatives. | WW-44 sc2 (**outdated**), sc3 | WW-297 | U, P, A |
+| AC3 stale = "battery unknown" | FR-010; BR5; D-02, P-3 | same file: AC3 with PO-approved RQ-02/RQ-03/RQ-22. Integration tests exercise stale future and stale-now; PICT/jqwik exercise battery boundaries. | **none** | WW-298 | U, A, I |
+| AC4 nothing available | FR-013 to FR-015; UC1, S2 | same file: AC4 (8): next free start, gap too short, horizon, other hubs, quota cause, nothing created | **none** | WW-299 | A, I, P |
+| AC5 invalid input | FR-002; BR3, BR26 | same file: AC5 (13): duration, start, malformed, all errors together, order 422 before 404 | WW-44 sc4 | WW-300 | U, P, A |
+| AC6 tenant isolation | FR-003, FR-007; BR17, ADR 0016 | same file: AC6 (10): 404 equality, same hub name in two organizations, alternatives leak, RLS without scope, role matrix (`@pending_po`, RQ-10) | WW-44 sc5 | WW-301 | A, C, I |
 
 ## Executed tests per criterion (2026-12-16)
 
@@ -56,3 +56,12 @@ WW-44 must be split into AC1, AC2, AC3, AC4, AC5, AC6, INVENTORY, ADVISORY, AGRE
 ## WW-44 split package for QA (prepared 2026-12-15)
 
 QA can create one atomic Xray Test for each existing placeholder suffix: AC1, AC2, AC3, AC4, AC5, AC6, INVENTORY, ADVISORY, AGREEMENT, E2E and PERF. The Given/When/Then scenarios and oracle inputs are in `test-design/features/` and `test-design/oracle-matrix.md`; the current suite has no invented keys or recorded executions. QA must approve the corrected no-per-department-eligibility oracle before importing or replacing the placeholders. Preserve WW-44 as the umbrella link unless QA chooses another convention. This is a preparation package, not the QA mutation itself.
+
+## Xray mapping (WW-294, 21 Dec 2026, AI-assisted, Nuno)
+
+- WW-44 is split into one Test per Jira criterion: WW-296 (AC1), WW-297 (AC2), WW-298 (AC3), WW-299 (AC4), WW-300 (AC5) and WW-301 (AC6). All six are linked to WW-29 as "tests"; WW-44 stays as the umbrella with its history.
+- Each of the 33 executable scenarios and outline examples, in `availability.feature` (27) and `availability-search.feature` (6), carries exactly one `@TEST_` key. `@TEST_pending` is gone. A scenario tagged with two criteria uses the Test of its main oracle: quota emptying the result → AC4; invalid input and a foreign hub → AC5; a role refused before any lookup → AC1.
+- No Tests were created for INVENTORY, ADVISORY, AGREEMENT, E2E or PERF. They have no Gherkin scenario on `main` (JUnit, Playwright and k6 only), and an empty Test would show NOT_RUN forever. If the PO wants them in Xray, that is a separate decision.
+- `@pending_po` is still on two scenarios of `availability-search.feature`. The table above says RQ-02, RQ-03 and RQ-04 were approved in PR #122, and the Jira AC1 and AC3 now include quota and "battery unknown". So the tag looks out of date, but removing it is the author's call.
+- Local Cucumber run: 33 WW-29 scenarios, 0 failures. `xray-preflight.py`: exit 0. No Xray import was done and no Test Run result is claimed.
+

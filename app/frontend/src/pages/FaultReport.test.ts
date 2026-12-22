@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reportConfirmation, reportErrorMessage } from "./FaultReport";
+// REQ_WW-32 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 const base = { ticketId: "t-1", vehicleIdentifier: "bike-007", faultCategory: "BRAKES" };
 

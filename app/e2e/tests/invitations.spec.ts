@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { activate, akShell, asBearer, bearerFor, createAuthentikUser, dbSql, GOOD_PASSWORD, openAccount, personaSession, provisionAccount, signIn, signInAs, uniqueEmail } from './support/app';
 import { env, FLEET_MANAGER_ADMIN } from './support/env';
 import { linkFromMail, mailCount } from './support/mailpit';
+// REQ_WW-85 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 async function invite(request: any, token: string, data: object) {
   return request.post('/api/v1/invitations', { ...asBearer(token), data });

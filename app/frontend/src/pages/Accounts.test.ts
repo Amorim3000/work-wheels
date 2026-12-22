@@ -12,6 +12,7 @@ import {
   rolesFor,
   statusText,
 } from "./Accounts";
+// REQ_WW-86 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -19,6 +19,7 @@ import {
   technicianLabel,
   ticketErrorMessage,
 } from "./ticketFormat";
+// REQ_WW-34 REQ_WW-35 REQ_WW-116 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-116 helpers behind the operator list (FR-010): the server sends timeLeftSeconds; the screen only formats it.
 describe("formatTimeLeft", () => {

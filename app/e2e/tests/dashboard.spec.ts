@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAs } from './support/app';
+// REQ_WW-26 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // A select inside its label is named by the label and the selected option ("Client All clients"), hence the /^Client/ names.
 // WW-26 UI contract (specs/WW-26-operator-dashboard/spec.md): the Overview of the Fleet area is the operator dashboard. The e2e

@@ -33,6 +33,7 @@ import pt.ua.workwheels.support.TestJwtConfiguration;
     TestJwtConfiguration.class,
     AvailabilityTestConfiguration.class
 })
+@org.junit.jupiter.api.Tag("REQ_WW-29")
 class AvailabilityAgreementIT {
     private static final int GENERATED_STATES = 150;
     private static final long SEED = 20261216;

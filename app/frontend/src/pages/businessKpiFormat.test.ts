@@ -8,6 +8,7 @@ import {
   type AvailabilityKpi,
   type Kpi,
 } from "./businessKpiFormat";
+// REQ_WW-90 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 const kpi = (over: Partial<Kpi>): Kpi => ({
   available: true,

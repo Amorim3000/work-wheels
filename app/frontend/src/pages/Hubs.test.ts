@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HubsPanel, refusalText, warningText, type Hub } from "./Hubs";
+// REQ_WW-105 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

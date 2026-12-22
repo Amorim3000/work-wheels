@@ -54,6 +54,7 @@ public class TripSteps {
     private String person;
     private String tripId;
     private String previousTripId;
+    private long providerCallsAtOutage;
     private String colleague;
     private String colleagueTrip;
     private List<HttpResponse<String>> both;
@@ -75,7 +76,7 @@ public class TripSteps {
         this.hubs = new HubFixtures(jdbc, tx);
     }
 
-    @After("@REQ_WW-87 or @REQ_WW-88 or @REQ_WW-89 or @REQ_WW-118")
+    @After("@REQ_WW-87 or @REQ_WW-88 or @REQ_WW-89 or @REQ_WW-118 or @TEST_WW-290")
     public void removePayments() {
         CucumberSpringConfiguration.STRIPE.reset();
         if (org == null) return;
@@ -172,6 +173,18 @@ public class TripSteps {
         CucumberSpringConfiguration.STRIPE.failNext(Operation.CONFIRM, Fault.RESET_AFTER);
     }
 
+    /** WW-290: the provider fails every call from now on; the calls made so far are counted. */
+    @Given("the provider is unavailable")
+    public void providerUnavailable() {
+        providerCallsAtOutage = CucumberSpringConfiguration.STRIPE.log().size();
+        CucumberSpringConfiguration.STRIPE.faults(call -> Fault.ERROR_BEFORE);
+    }
+
+    @Given("the provider is available again")
+    public void providerAvailableAgain() {
+        CucumberSpringConfiguration.STRIPE.faults(call -> null);
+    }
+
     @Given("a blocking ticket is open for the vehicle")
     public void blockingTicket() {
         organizations.system(() ->
@@ -207,6 +220,27 @@ public class TripSteps {
     @When("I start that booked trip")
     public void startBookedTrip() {
         remember(api.send("POST", "/api/v1/bookings/" + booking + "/trip", null));
+    }
+
+    @When("I cancel my booking")
+    public void cancelMyBooking() {
+        api.send("POST", "/api/v1/bookings/" + booking + "/cancel", null);
+    }
+
+    /** Same loop as the integration tests: a release may need several passes of the reconciler. */
+    @When("the pending releases are settled")
+    public void pendingReleasesSettled() {
+        for (int i = 0; i < 60 && pendingReleases() > 0; i++) {
+            reconciler.runOnce();
+        }
+        assertThat(pendingReleases()).as("releases that never settled").isZero();
+    }
+
+    private long pendingReleases() {
+        return Long.parseLong(
+                one(
+                        "SELECT count(*)::text FROM ledger_entry WHERE organization_id=? AND kind='DEPOSIT_RELEASE' AND status='PENDING'",
+                        org.id()));
     }
 
     @When("I use a vehicle now for {int} minutes")
@@ -357,6 +391,34 @@ public class TripSteps {
     public void answerWithStatus(int status, String tripStatus) {
         assertThat(api.last().statusCode()).as(api.last().body()).isEqualTo(status);
         assertThat(JsonPath.<String>read(api.last().body(), "$.status")).isEqualTo(tripStatus);
+    }
+
+    @Then("the cancel answer is {int}")
+    public void cancelAnswer(int status) {
+        assertThat(api.last().statusCode()).as(api.last().body()).isEqualTo(status);
+    }
+
+    /** Keyed by booking: a start that was never answered leaves no trip id on the client side. */
+    @Then("the ledger of my booking has exactly {int} deposit release(s) and no capture")
+    public void ledgerOfTheBooking(int releases) {
+        String trips = "trip_id IN (SELECT id FROM trip WHERE booking_id=?)";
+        assertThat(
+                        one(
+                                "SELECT count(*)::text FROM ledger_entry WHERE kind='DEPOSIT_RELEASE' AND "
+                                        + trips,
+                                booking))
+                .isEqualTo(Integer.toString(releases));
+        assertThat(
+                        one(
+                                "SELECT count(*)::text FROM ledger_entry WHERE kind='DEPOSIT_CAPTURE' AND "
+                                        + trips,
+                                booking))
+                .isEqualTo("0");
+    }
+
+    @Then("the cancel made no call to the provider")
+    public void cancelMadeNoProviderCall() {
+        assertThat(CucumberSpringConfiguration.STRIPE.log()).hasSize((int) providerCallsAtOutage);
     }
 
     @Then("the trip answer is {int} with code {string}")

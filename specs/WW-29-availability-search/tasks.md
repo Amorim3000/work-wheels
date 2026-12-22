@@ -49,5 +49,5 @@ Evidence: [handoff.md](handoff.md) section 2, [test results](test-design/results
 - [x] T070 checks on the composed tree, with their limits, in the handoff
 - [~] T071 AI log up to date; the AI declaration is posted in PR #122
 - [~] T072 independent AI review and audit recorded ([independent-ai-review.md](independent-ai-review.md)); the disposition by a person is pending. **Reviewer**
-- [ ] T073 QA creates the Xray Tests of the WW-44 split and replaces the `@TEST_TBD-...` tags. The executable feature carries no test key until then. **QA**
+- [ ] T073 QA creates the Xray Tests of the WW-44 split and replaces the `@TEST_TBD-...` tags. The executable feature carries no test key until then. **QA** Done for AC1–AC6 in WW-294 (21 Dec): WW-296 to WW-301, 33 scenarios tagged; import and readback pending a main run.
 - [ ] T074 Product Owner and QA acceptance

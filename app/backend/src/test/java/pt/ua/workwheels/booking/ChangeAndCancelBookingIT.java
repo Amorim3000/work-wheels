@@ -41,6 +41,7 @@ import pt.ua.workwheels.support.StripeStub.Operation;
 import pt.ua.workwheels.support.TestTokens;
 
 /** WW-31 acceptance criteria over HTTP and PostgreSQL; oracles of the independent test design. */
+@org.junit.jupiter.api.Tag("REQ_WW-31")
 class ChangeAndCancelBookingIT extends ChangeCancelSupport {
     @Autowired private PersonBookingsPort port;
     @Autowired private ClientRegistrationRepository registrations;
@@ -518,6 +519,19 @@ class ChangeAndCancelBookingIT extends ChangeCancelSupport {
                 .isEqualTo("VALIDATION_FAILED");
         assertThat(change(soon, employee, CLOCK.instant().plusSeconds(300), null).status())
                 .isEqualTo(200);
+    }
+
+    /** Q12 (PO, 21 Dec): lengthening, like shortening, keeps an unchanged start inside the lead. */
+    @Test
+    void anUnchangedStartCanBeLengthenedInsideTheFiveMinuteLead() {
+        UUID soon = reserve(employee, vehicle, CLOCK.instant().plusSeconds(120), 30);
+        Instant start = startOf(soon);
+
+        Answer longer = change(soon, employee, null, 60);
+
+        assertThat(longer.status()).as(longer.body()).isEqualTo(200);
+        assertThat(minutesOf(soon)).isEqualTo(60);
+        assertThat(startOf(soon)).isEqualTo(start);
     }
 
     // ------------------------------------------------------------------ AC3 trip in progress

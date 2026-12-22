@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { akShell, provisionAccount, signIn, signInAs } from './support/app';
 import { env, FLEET_MANAGER_ADMIN } from './support/env';
+// REQ_WW-86 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-86 through the real stack: Authentik, BFF, PostgreSQL and the backend's real service account. Booking does not exist
 // yet (WW-30/31/87), so the deactivation here cancels nothing; the booking effects are covered by fakes in the backend ITs.

@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetCsrfToken } from "../auth/bff";
 import { INPUT_RULES, VehicleInventory, type Vehicle } from "./Vehicles";
+// REQ_WW-25 REQ_WW-91 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

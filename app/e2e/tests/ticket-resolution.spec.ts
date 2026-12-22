@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { asBearer, personaSession } from './support/app';
+// REQ_WW-35 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 // WW-35 UI contract (specs/WW-35-resolve-tickets/spec.md): the technician starts and resolves their ticket from the detail panel
 // of "My tickets" (/app/technician) and sees its history. Phone first: every test runs at a phone-sized viewport.

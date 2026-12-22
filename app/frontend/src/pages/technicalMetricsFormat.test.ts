@@ -7,6 +7,7 @@ import {
   scopeLabel,
   type TechnicalMetric,
 } from "./technicalMetricsFormat";
+// REQ_WW-117 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 const metric = (change: Partial<TechnicalMetric>): TechnicalMetric => ({
   status: "AVAILABLE",

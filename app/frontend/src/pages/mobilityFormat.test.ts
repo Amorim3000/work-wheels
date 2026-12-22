@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chargeTexts, elapsed, money, warningText } from "./mobilityFormat";
+// REQ_WW-89 (story association for traceability-matrix.py; criterion-level proof is the Gherkin @AC)
 
 describe("My mobility wording (WW-89)", () => {
   it("formats sandbox amounts in euros with two decimals", () => {
