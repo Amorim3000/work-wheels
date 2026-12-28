@@ -3,7 +3,7 @@
 services:
   stripe-stub:
     profiles: ["app"]
-    image: maven:3.9-eclipse-temurin-21
+    image: maven:3.10.2-eclipse-temurin-27
     command: ["java", "/stub/StripeStub.java", "12111"]
     volumes:
       - ./backend/src/test/java/pt/ua/workwheels/support/StripeStub.java:/stub/StripeStub.java:ro
