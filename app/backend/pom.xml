@@ -147,7 +147,7 @@
       <!-- WW-117: HTTP behaviour of the Prometheus adapter (RQ8). Standalone: it brings no transitive versions. -->
       <groupId>org.wiremock</groupId>
       <artifactId>wiremock-standalone</artifactId>
-      <version>3.13.2</version>
+      <version>3.13.3</version>
       <scope>test</scope>
     </dependency>
     <dependency>
